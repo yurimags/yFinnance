@@ -132,7 +132,10 @@ export function receitaParaCategoria(db, opcoes) {
 
   const receitas = db
     .prepare(
-      `SELECT ifnull(categoria_nome, 'Outras entradas') AS categoria, sum(valor_centavos) AS total_centavos, count(*) AS quantidade
+      // `categoria_id` vai junto porque a tela detalha a linha: sem ele, o
+      // único jeito de achar os lançamentos seria casar pelo NOME da
+      // categoria, e nome não é chave.
+      `SELECT categoria_id, ifnull(categoria_nome, 'Outras entradas') AS categoria, sum(valor_centavos) AS total_centavos, count(*) AS quantidade
          FROM v_transacoes ${r.where} AND valor_centavos > 0
         GROUP BY categoria_id ORDER BY total_centavos DESC`,
     )
@@ -140,7 +143,7 @@ export function receitaParaCategoria(db, opcoes) {
 
   const gastos = db
     .prepare(
-      `SELECT ifnull(categoria_nome, 'Sem categoria') AS categoria, -sum(valor_centavos) AS total_centavos, count(*) AS quantidade
+      `SELECT categoria_id, ifnull(categoria_nome, 'Sem categoria') AS categoria, -sum(valor_centavos) AS total_centavos, count(*) AS quantidade
          FROM v_transacoes ${r.where} AND valor_centavos < 0
         GROUP BY categoria_id ORDER BY total_centavos DESC`,
     )

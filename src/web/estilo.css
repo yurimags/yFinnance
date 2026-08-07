@@ -530,6 +530,85 @@ span.marca { display: inline-block; }
 .gb__barra--neg { background: var(--negativo); }
 .gb__rotulo { font-size: 0.68rem; color: var(--tinta-fraca); text-align: center; padding-top: 0.25rem; }
 
+/* A leitura por cursor (`graficoDeBarras`). O contêiner é a superfície de
+   captura: TODO pixel dele pertence a uma coluna, então não há vão morto. */
+.grafico { position: relative; outline: none; }
+.grafico:focus-visible { outline: 2px solid var(--acento); outline-offset: 4px; border-radius: var(--raio-p); }
+
+/* A coluna ativa se marca por uma faixa de fundo que cobre a ALTURA INTEIRA,
+   e não por mudança na barra: é a faixa que mostra que o vão também responde. */
+.gb__coluna { position: relative; border-radius: var(--raio-p); transition: background-color 120ms ease; }
+.gb__coluna--ativa { background: var(--realce-forte); }
+.gb__coluna--ativa .gb__barra--pos { background: color-mix(in srgb, var(--positivo) 82%, white); }
+.gb__coluna--ativa .gb__barra--neg { background: color-mix(in srgb, var(--negativo) 82%, white); }
+.gb__coluna--ativa .gb__rotulo { color: var(--tinta); font-weight: 600; }
+
+.gb__dica {
+  position: absolute; top: 0; transform: translateX(-50%);
+  min-width: 11rem; padding: 0.55rem 0.7rem;
+  background: var(--papel); border: 1px solid var(--borda-forte); border-radius: var(--raio);
+  box-shadow: var(--sombra-alta); font-size: 0.8rem;
+  opacity: 0; visibility: hidden; pointer-events: none; z-index: 20;
+  transition: opacity 110ms ease, visibility 110ms;
+}
+.grafico--lendo .gb__dica { opacity: 1; visibility: visible; }
+.gb__dica-titulo { font-family: var(--fonte-titulo); font-weight: 600; margin-bottom: 0.35rem; }
+.gb__dica-linha { display: flex; justify-content: space-between; gap: 1.25rem; line-height: 1.6; }
+.gb__dica-rotulo { color: var(--tinta-media); }
+.gb__dica-valor { font-family: var(--fonte-mono); white-space: nowrap; }
+
+/* --------------------------------------------------------------------------
+   Detalhamento de linha — prévia no cursor, lista completa no clique
+   -------------------------------------------------------------------------- */
+
+.tabela tr.expansivel { cursor: pointer; }
+.tabela tr.expansivel > td:first-child { position: relative; padding-left: 1.5rem; }
+/* O triângulo é o único aviso de que a linha abre. Sem ele o recurso existe
+   e ninguém descobre. */
+.tabela tr.expansivel > td:first-child::before {
+  content: '▸'; position: absolute; left: 0.5rem;
+  color: var(--tinta-fraca); font-size: 0.7rem;
+  transition: transform 140ms ease; display: inline-block;
+}
+.tabela tr.expansivel--aberta > td:first-child::before { transform: rotate(90deg); color: var(--acento); }
+.tabela tr.expansivel--aberta { background: var(--acento-fraco); }
+.tabela tr.expansivel:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+
+.tabela tr.linha-detalhe { display: none; }
+.tabela tr.linha-detalhe--aberta { display: table-row; }
+.tabela tr.linha-detalhe:hover { background: transparent; }
+.tabela tr.linha-detalhe > td { padding: 0; border-bottom: 1px solid var(--borda); background: var(--papel-2); }
+.detalhe__area { padding: 0.75rem 1rem 1rem 1.5rem; }
+.detalhe__area .tabela { font-size: 0.8rem; }
+.detalhe__area .rolagem { max-height: 22rem; overflow-y: auto; }
+.detalhe__estado { color: var(--tinta-fraca); font-size: 0.85rem; padding: 0.5rem 0; }
+.detalhe__estado--erro { color: var(--negativo); }
+.detalhe__resumo { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; font-size: 0.8rem; color: var(--tinta-media); margin-bottom: 0.6rem; }
+.detalhe__resumo strong { font-family: var(--fonte-mono); color: var(--tinta); font-weight: 600; }
+.detalhe__aviso { color: var(--atencao); font-size: 0.8rem; margin-bottom: 0.6rem; }
+
+.cartao-previa {
+  position: fixed; z-index: 70; min-width: 15rem; max-width: 22rem;
+  padding: 0.65rem 0.8rem;
+  background: var(--papel); border: 1px solid var(--borda-forte); border-radius: var(--raio);
+  box-shadow: var(--sombra-alta); font-size: 0.8rem;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 110ms ease, visibility 110ms;
+}
+.cartao-previa--visivel { opacity: 1; visibility: visible; }
+.cp__titulo { font-family: var(--fonte-titulo); font-weight: 600; margin-bottom: 0.4rem; }
+.cp__linha { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 0.9rem; align-items: baseline; line-height: 1.55; }
+.cp__nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp__valor { font-family: var(--fonte-mono); white-space: nowrap; }
+.cp__barra { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--realce-forte); margin-bottom: 0.2rem; }
+.cp__barra i { display: block; height: 100%; border-radius: 2px; background: var(--negativo); }
+.cp__barra--pos i { background: var(--positivo); }
+.cp__rodape { margin-top: 0.45rem; padding-top: 0.4rem; border-top: 1px solid var(--borda); color: var(--tinta-fraca); font-size: 0.75rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gb__coluna, .gb__dica, .cartao-previa, .tabela tr.expansivel > td:first-child::before { transition: none; }
+}
+
 /* --------------------------------------------------------------------------
    Categorias
    -------------------------------------------------------------------------- */

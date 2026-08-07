@@ -6,6 +6,7 @@
  * estragar a marcação por acidente.
  */
 import * as anim from './anim.js';
+import { indiceDaColuna } from './agregar.js';
 
 export function el(tag, attrs = {}, filhos = []) {
   const n = document.createElement(tag);
@@ -110,28 +111,152 @@ export function botao(rotulo, aoClicar, { classe = '', titulo = null, desabilita
   return b;
 }
 
-export function tabela(colunas, linhas, { vazio = 'Nada aqui ainda.', aoClicarLinha = null } = {}) {
+/**
+ * Tabela. Com `detalhe`, cada linha vira abrível: o clique expande um bloco
+ * logo abaixo dela, e o cursor sobre a linha mostra um cartão de prévia.
+ *
+ * Os dois verbos existem porque respondem a perguntas diferentes. O cartão de
+ * hover responde "quem levou a maior parte disto?" sem tirar a mão do mouse; a
+ * expansão responde "quais lançamentos exatamente?", e essa lista precisa
+ * poder ser rolada e clicada — coisa que balão nenhum permite.
+ *
+ * Ambos carregam SOB DEMANDA e guardam o resultado: abrir dez categorias não
+ * pode virar dez requisições repetidas a cada passada do cursor.
+ */
+export function tabela(colunas, linhas, {
+  vazio = 'Nada aqui ainda.', aoClicarLinha = null, detalhe = null, previa = null,
+} = {}) {
   if (linhas.length === 0) return el('p', { class: 'tabela__vazia', texto: vazio });
+  const corpo = el('tbody', {});
+
+  for (const [i, l] of linhas.entries()) {
+    const tr = el('tr', {}, colunas.map((c) => {
+      const conteudo = c.render ? c.render(l, i) : l[c.chave];
+      const td = el('td', { class: [c.num ? 'num' : '', c.classe?.(l) ?? ''].filter(Boolean).join(' ') });
+      if (conteudo instanceof Node) td.appendChild(conteudo);
+      else td.textContent = conteudo === null || conteudo === undefined ? '—' : String(conteudo);
+      return td;
+    }));
+
+    if (aoClicarLinha) {
+      tr.classList.add('clicavel');
+      tr.addEventListener('click', () => aoClicarLinha(l));
+    }
+
+    corpo.appendChild(tr);
+    if (detalhe || previa) ligarDetalhe(tr, corpo, l, colunas.length, { detalhe, previa });
+  }
+
   return el('div', { class: 'rolagem' }, [
     el('table', { class: 'tabela' }, [
       el('thead', {}, [el('tr', {}, colunas.map((c) => el('th', { class: c.num ? 'num' : '', texto: c.titulo })))]),
-      el('tbody', {}, linhas.map((l, i) => {
-        const tr = el('tr', {}, colunas.map((c) => {
-          const conteudo = c.render ? c.render(l, i) : l[c.chave];
-          const td = el('td', { class: [c.num ? 'num' : '', c.classe?.(l) ?? ''].filter(Boolean).join(' ') });
-          if (conteudo instanceof Node) td.appendChild(conteudo);
-          else td.textContent = conteudo === null || conteudo === undefined ? '—' : String(conteudo);
-          return td;
-        }));
-        if (aoClicarLinha) {
-          tr.classList.add('clicavel');
-          tr.addEventListener('click', () => aoClicarLinha(l));
-        }
-        return tr;
-      })),
+      corpo,
     ]),
   ]);
 }
+
+/** Liga o par (linha, linha-de-detalhe) e o cartão de prévia de UMA linha. */
+function ligarDetalhe(tr, corpo, dados, qtdColunas, { detalhe, previa }) {
+  let cartaoPrevia = null; // Node já resolvido, ou null enquanto não carregou
+  let pedidoPrevia = null;
+  let temporizador = 0;
+
+  if (previa) {
+    // Bandeira própria em vez de `tr.matches(':hover')`: a prévia é assíncrona,
+    // e entre pedir e receber o cursor pode ter saído. `:hover` responderia a
+    // isso, mas só quando o ponteiro é de verdade — teste sintético e ponteiro
+    // capturado mentem. O par enter/leave é a única fonte que sempre existe.
+    let dentro = false;
+
+    tr.addEventListener('pointerenter', (ev) => {
+      // `pointerType` importa: em toque, `pointerenter` dispara junto do
+      // toque e o cartão apareceria por cima do que o dedo quer tocar.
+      if (ev.pointerType && ev.pointerType !== 'mouse') return;
+      dentro = true;
+      temporizador = setTimeout(async () => {
+        pedidoPrevia ??= Promise.resolve(previa(dados));
+        cartaoPrevia ??= await pedidoPrevia.catch(() => null);
+        if (cartaoPrevia && dentro) mostrarPrevia(cartaoPrevia, tr);
+      }, 110);
+    });
+
+    const sair = () => { dentro = false; clearTimeout(temporizador); esconderPrevia(); };
+    tr.addEventListener('pointerleave', sair);
+    tr.addEventListener('click', sair);
+  }
+
+  if (!detalhe) return;
+
+  const area = el('div', { class: 'detalhe__area' });
+  const trDetalhe = el('tr', { class: 'linha-detalhe' }, [el('td', { colspan: String(qtdColunas) }, [area])]);
+  corpo.appendChild(trDetalhe);
+
+  tr.classList.add('clicavel', 'expansivel');
+  tr.setAttribute('tabindex', '0');
+  tr.setAttribute('role', 'button');
+  tr.setAttribute('aria-expanded', 'false');
+
+  let carregado = false;
+
+  async function alternar() {
+    const abrindo = tr.getAttribute('aria-expanded') !== 'true';
+    tr.setAttribute('aria-expanded', String(abrindo));
+    tr.classList.toggle('expansivel--aberta', abrindo);
+    trDetalhe.classList.toggle('linha-detalhe--aberta', abrindo);
+    if (!abrindo || carregado) return;
+
+    carregado = true;
+    area.replaceChildren(el('p', { class: 'detalhe__estado', texto: 'Carregando lançamentos…' }));
+    try {
+      const no = await detalhe(dados);
+      area.replaceChildren(no ?? el('p', { class: 'detalhe__estado', texto: 'Nenhum lançamento.' }));
+    } catch (e) {
+      // Sem `carregado = false` o erro ficaria colado para sempre; fechar e
+      // reabrir tem de ser uma tentativa nova.
+      carregado = false;
+      area.replaceChildren(el('p', { class: 'detalhe__estado detalhe__estado--erro', texto: e.message }));
+    }
+  }
+
+  tr.addEventListener('click', alternar);
+  tr.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    ev.preventDefault();
+    alternar();
+  });
+}
+
+// --- cartão de prévia: UM nó para a página inteira -------------------------
+
+let cartao = null;
+
+function mostrarPrevia(conteudo, ancora) {
+  cartao ??= el('div', { class: 'cartao-previa', role: 'tooltip' });
+  if (!cartao.isConnected) document.body.appendChild(cartao);
+  cartao.replaceChildren(conteudo);
+  cartao.classList.add('cartao-previa--visivel');
+
+  const r = ancora.getBoundingClientRect();
+  const largura = cartao.offsetWidth;
+  const alturaCartao = cartao.offsetHeight;
+  const margem = 8;
+
+  const x = Math.max(margem, Math.min(window.innerWidth - largura - margem, r.left + 24));
+  // Abaixo da linha por padrão; acima quando não couber — um cartão cortado
+  // pela dobra da janela é pior do que nenhum cartão.
+  const abaixo = r.bottom + margem + alturaCartao <= window.innerHeight;
+  const y = abaixo ? r.bottom + margem : Math.max(margem, r.top - alturaCartao - margem);
+
+  cartao.style.left = `${Math.round(x)}px`;
+  cartao.style.top = `${Math.round(y)}px`;
+}
+
+function esconderPrevia() {
+  cartao?.classList.remove('cartao-previa--visivel');
+}
+
+// Rolar com o cartão aberto o deixaria flutuando longe da linha que o gerou.
+globalThis.document?.addEventListener('scroll', esconderPrevia, { passive: true, capture: true });
 
 // ---------------------------------------------------------------------------
 // Formulário
@@ -339,6 +464,106 @@ export function barra(fracao, { classe = '', rotulo = null } = {}) {
   const preenchida = el('div', { class: 'barra__preenchida' });
   anim.preencher(preenchida, pct);
   return el('div', { class: `barra ${classe}`.trim(), title: rotulo, role: 'img', 'aria-label': rotulo ?? '' }, [preenchida]);
+}
+
+// ---------------------------------------------------------------------------
+// Gráfico de barras com leitura por cursor
+// ---------------------------------------------------------------------------
+
+/**
+ * Gráfico de barras divergentes (entrada acima do eixo, saída abaixo).
+ *
+ * `pontos`: `{ rotulo, titulo, acima, abaixo, dica: [{ rotulo, valor, classe }] }`.
+ * A escala sai do maior valor absoluto da série, como antes.
+ */
+export function graficoDeBarras(pontos, { aria = 'Gráfico de barras' } = {}) {
+  const n = pontos.length;
+  const maximo = Math.max(1, ...pontos.map((p) => Math.max(Math.abs(p.acima ?? 0), Math.abs(p.abaixo ?? 0))));
+  const altura = (v) => `${(Math.abs(v ?? 0) / maximo) * 100}%`;
+
+  const colunas = pontos.map((p) => el('div', { class: 'gb__coluna' }, [
+    el('div', { class: 'gb__acima' }, [el('div', { class: 'gb__barra gb__barra--pos', estilo: { height: altura(p.acima) } })]),
+    el('div', { class: 'gb__eixo' }),
+    el('div', { class: 'gb__abaixo' }, [el('div', { class: 'gb__barra gb__barra--neg', estilo: { height: altura(p.abaixo) } })]),
+    el('div', { class: 'gb__rotulo', texto: p.rotulo }),
+  ]));
+
+  const faixa = el('div', { class: 'grafico-barras', role: 'img', 'aria-label': aria }, colunas);
+  const dica = el('div', { class: 'gb__dica', role: 'status', 'aria-live': 'polite' });
+  const caixa = el('div', {
+    class: 'grafico',
+    tabindex: '0',
+    'aria-label': `${aria}. Use as setas para percorrer os períodos.`,
+  }, [faixa, dica]);
+
+  let ativo = -1;
+  let quadro = 0;
+
+  function posicionar(i) {
+    const largura = faixa.clientWidth;
+    if (!largura) return;
+    // A dica ancora no CENTRO da coluna, não no cursor: seguir o ponteiro pixel
+    // a pixel faz o texto tremer e ficar mais difícil de ler do que o gráfico.
+    const centro = ((i + 0.5) / n) * largura;
+    const meia = dica.offsetWidth / 2;
+    dica.style.left = `${Math.round(Math.max(meia, Math.min(largura - meia, centro)))}px`;
+  }
+
+  function mostrar(i) {
+    if (i === ativo) return;
+    colunas[ativo]?.classList.remove('gb__coluna--ativa');
+    if (i < 0 || i >= n) {
+      ativo = -1;
+      caixa.classList.remove('grafico--lendo');
+      return;
+    }
+    ativo = i;
+    colunas[i].classList.add('gb__coluna--ativa');
+    dica.replaceChildren(
+      el('div', { class: 'gb__dica-titulo', texto: pontos[i].titulo ?? pontos[i].rotulo }),
+      ...(pontos[i].dica ?? []).map((d) => el('div', { class: 'gb__dica-linha' }, [
+        el('span', { class: 'gb__dica-rotulo', texto: d.rotulo }),
+        el('span', { class: `gb__dica-valor ${d.classe ?? ''}`.trim(), texto: d.valor }),
+      ])),
+    );
+    caixa.classList.add('grafico--lendo');
+    posicionar(i);
+  }
+
+  function daPosicao(clientX) {
+    const r = faixa.getBoundingClientRect();
+    mostrar(indiceDaColuna(clientX - r.left, r.width, n));
+  }
+
+  // Um quadro, uma leitura. Sem o `requestAnimationFrame` o `pointermove`
+  // dispara dezenas de vezes por quadro e cada uma mede layout — é o caminho
+  // curto para o gráfico engasgar justamente enquanto se passa o cursor.
+  //
+  // `ultimoX` guardado FORA do quadro, e não capturado no `const` do evento:
+  // capturando, o quadro usaria a PRIMEIRA posição do intervalo, isto é, a
+  // mais velha das que chegaram — o destaque atrasaria um quadro inteiro em
+  // relação ao cursor, que é justamente o que se quer eliminar.
+  let ultimoX = null;
+  caixa.addEventListener('pointermove', (ev) => {
+    ultimoX = ev.clientX;
+    if (quadro) return;
+    quadro = requestAnimationFrame(() => { quadro = 0; daPosicao(ultimoX); });
+  });
+  caixa.addEventListener('pointerdown', (ev) => daPosicao(ev.clientX));
+  caixa.addEventListener('pointerleave', () => mostrar(-1));
+  caixa.addEventListener('blur', () => mostrar(-1));
+
+  caixa.addEventListener('keydown', (ev) => {
+    const passo = { ArrowRight: 1, ArrowLeft: -1 };
+    if (ev.key in passo) mostrar(Math.min(n - 1, Math.max(0, (ativo < 0 ? (passo[ev.key] > 0 ? -1 : n) : ativo) + passo[ev.key])));
+    else if (ev.key === 'Home') mostrar(0);
+    else if (ev.key === 'End') mostrar(n - 1);
+    else if (ev.key === 'Escape') mostrar(-1);
+    else return;
+    ev.preventDefault();
+  });
+
+  return caixa;
 }
 
 export { anim };

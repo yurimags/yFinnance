@@ -4,9 +4,10 @@
 import {
   el, secao, linha, pauta, botao, tabela, campo, texto, numeroInput, dataInput,
   selecao, caixa, modal, fecharModal, confirmar, aviso, listaVirtual, ALTURA_LINHA,
-  barra, marca, vazio, frag, baixarCsv, csvValor, hero, heroValor,
+  barra, marca, vazio, frag, baixarCsv, csvValor, hero, heroValor, graficoDeBarras,
 } from './componentes.js';
 import * as F from './formato.js';
+import * as A from './agregar.js';
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
   definirRegime, navegar, rotaAtual,
@@ -118,15 +119,25 @@ TELAS.painel = {
     }));
 
     // Top categorias
+    const totalCategorias = porCategoria.reduce((a, b) => a + b.total, 0);
     raiz.appendChild(secao('Maiores categorias do mês',
       porCategoria.length === 0
         ? vazio('Nada categorizado neste mês', 'Categorize seus lançamentos para ver esta análise.')
         : tabela([
           { chave: 'categoria', titulo: 'Categoria' },
           { titulo: 'Total', num: true, render: (r) => el('span', { class: 'v-neg', texto: F.brl(r.total) }) },
-          { titulo: 'Participação', render: (r) => barra(r.total / (porCategoria[0]?.total || 1), { rotulo: F.percentual(r.total, porCategoria.reduce((a, b) => a + b.total, 0)) }) },
+          { titulo: 'Participação', render: (r) => barra(r.total / (porCategoria[0]?.total || 1), { rotulo: F.percentual(r.total, totalCategorias) }) },
           { chave: 'quantidade', titulo: 'Qtd', num: true },
-        ], porCategoria)));
+        ], porCategoria, {
+          // Nenhuma requisição nova: `topCategorias` já trouxe os lançamentos.
+          // E nenhuma conferência: total e lista saem do MESMO array, então
+          // compará-los seria uma tautologia com cara de portão. A conferência
+          // só faz sentido onde agregado e detalhe são duas consultas — nos
+          // relatórios.
+          previa: (r) => previaDeContrapartes(r.linhas, { titulo: r.categoria }),
+          detalhe: (r) => detalheDeLancamentos(r.linhas),
+        }),
+      { nota: 'Passe o cursor por uma categoria para ver quem recebeu a maior parte; clique para abrir todos os lançamentos.' }));
 
     // Alertas
     const alertas = montarAlertas(doMes);
@@ -230,16 +241,28 @@ async function seriePorMes(n) {
 }
 
 function grafico12Meses(serie) {
-  const maximo = Math.max(1, ...serie.map((s) => Math.max(s.entradas, Math.abs(s.saidas))));
-  return el('div', { class: 'grafico-barras', role: 'img', 'aria-label': 'Entradas e saídas dos últimos 12 meses' },
-    serie.map((s) => el('div', { class: 'gb__coluna', title: `${F.mesExtenso(s.mes)}\nEntradas ${F.brl(s.entradas)}\nSaídas ${F.brl(s.saidas)}\nResultado ${F.brl(s.resultado)}` }, [
-      el('div', { class: 'gb__acima' }, [el('div', { class: 'gb__barra gb__barra--pos', estilo: { height: `${(s.entradas / maximo) * 100}%` } })]),
-      el('div', { class: 'gb__eixo' }),
-      el('div', { class: 'gb__abaixo' }, [el('div', { class: 'gb__barra gb__barra--neg', estilo: { height: `${(Math.abs(s.saidas) / maximo) * 100}%` } })]),
-      el('div', { class: 'gb__rotulo', texto: F.mesCurto(s.mes) }),
-    ])));
+  return graficoDeBarras(serie.map((s) => ({
+    rotulo: F.mesCurto(s.mes),
+    titulo: F.mesExtenso(s.mes),
+    acima: s.entradas,
+    abaixo: s.saidas,
+    dica: [
+      { rotulo: 'Entradas', valor: F.brl(s.entradas), classe: 'v-pos' },
+      { rotulo: 'Saídas', valor: F.brl(s.saidas), classe: 'v-neg' },
+      { rotulo: 'Resultado', valor: F.brl(s.resultado), classe: F.classeValor(s.resultado) },
+      { rotulo: 'Lançamentos', valor: String(s.quantidade) },
+    ],
+  })), { aria: 'Entradas e saídas dos últimos 12 meses' });
 }
 
+/**
+ * As maiores saídas do mês, por categoria.
+ *
+ * Guarda os LANÇAMENTOS de cada grupo, e não só o total. A tela já baixou
+ * todos eles para somar; jogá-los fora e ir buscar de novo ao abrir o
+ * detalhe seria uma segunda consulta com um segundo filtro escrito à mão —
+ * isto é, uma segunda chance de o detalhe discordar do total que ele explica.
+ */
 async function topCategorias(mes) {
   const r = await api('/api/transacoes', {
     query: { mes, regime: estado.regime, apenas_resultado: '1', sentido: 'saida', limite: 2000 },
@@ -247,12 +270,108 @@ async function topCategorias(mes) {
   const mapa = new Map();
   for (const t of r.linhas) {
     const nome = t.categoria_nome ?? 'Sem categoria';
-    const atual = mapa.get(nome) ?? { categoria: nome, total: 0, quantidade: 0 };
+    const atual = mapa.get(nome) ?? { categoria: nome, total: 0, quantidade: 0, linhas: [] };
     atual.total += Math.abs(t.valor_centavos);
     atual.quantidade += 1;
+    atual.linhas.push(t);
     mapa.set(nome, atual);
   }
   return [...mapa.values()].sort((a, b) => b.total - a.total).slice(0, 8);
+}
+
+// ---------------------------------------------------------------------------
+// Detalhamento de linha agregada — "quem recebeu isto?"
+//
+// Toda tabela que mostra um TOTAL agregado esconde a mesma pergunta: quais
+// lançamentos somaram esse número, e para quem foram. As duas funções abaixo
+// respondem em dois níveis — o cartão do cursor dá a resposta curta (as cinco
+// maiores contrapartes), o bloco do clique dá a lista inteira e clicável.
+// ---------------------------------------------------------------------------
+
+/** Cartão do cursor: as 5 maiores contrapartes e o peso de cada uma. */
+function previaDeContrapartes(linhas, { titulo, positivo = false } = {}) {
+  const grupos = A.porContraparte(linhas);
+  const cabeca = el('div', { class: 'cp__titulo', texto: titulo });
+  if (grupos.length === 0) {
+    return el('div', {}, [cabeca, el('div', { class: 'cp__rodape', texto: 'Nenhum lançamento.' })]);
+  }
+
+  const total = A.somaAbsoluta(linhas);
+  const topo = grupos.slice(0, 5);
+  const resto = grupos.slice(5);
+  const restoTotal = resto.reduce((s, g) => s + g.total, 0);
+
+  return el('div', {}, [
+    cabeca,
+    ...topo.map((g) => el('div', { class: 'cp__linha' }, [
+      el('span', { class: 'cp__nome', texto: g.nome, title: g.nome }),
+      el('span', { class: 'cp__valor', texto: `${F.brl(g.total)} · ${F.percentual(g.total, total)}` }),
+      el('span', { class: `cp__barra ${positivo ? 'cp__barra--pos' : ''}`.trim() }, [
+        el('i', { estilo: { width: `${(g.total / topo[0].total) * 100}%` } }),
+      ]),
+    ])),
+    el('div', {
+      class: 'cp__rodape',
+      texto: resto.length
+        ? `+ ${resto.length} outra(s) · ${F.brl(restoTotal)}. Clique para ver os ${linhas.length} lançamentos.`
+        : `${linhas.length} lançamento(s). Clique para ver todos.`,
+    }),
+  ]);
+}
+
+/** Bloco do clique: todo lançamento que compõe a linha, do maior ao menor. */
+function detalheDeLancamentos(linhas, { esperadoCentavos = null, esperadoQuantidade = null } = {}) {
+  const problemas = A.conferir({ esperadoCentavos, esperadoQuantidade }, linhas);
+  const grupos = A.porContraparte(linhas);
+  const ordenadas = [...linhas].sort((a, b) => Math.abs(b.valor_centavos) - Math.abs(a.valor_centavos));
+
+  return el('div', {}, [
+    el('div', { class: 'detalhe__resumo' }, [
+      el('span', {}, [`${linhas.length} lançamento(s) · `, el('strong', { texto: F.brl(A.somaAbsoluta(linhas)) })]),
+      el('span', {}, [`${grupos.length} contraparte(s)`]),
+      grupos[0] ? el('span', {}, ['maior: ', el('strong', { texto: `${grupos[0].nome} — ${F.brl(grupos[0].total)}` })]) : null,
+    ]),
+    // O aviso é a razão de `conferir` existir: agregado e lista são DUAS
+    // consultas, e se um dia discordarem a tela diz, em vez de exibir uma
+    // lista plausível que não explica o total ao lado dela.
+    ...problemas.map((p) => el('p', { class: 'detalhe__aviso', texto: `⚠ Detalhe divergente: ${p}.` })),
+    tabela([
+      { titulo: 'Data', render: (t) => F.data(estado.regime === 'caixa' ? (t.data_caixa ?? t.data) : t.data) },
+      { titulo: 'Para quem', render: (t) => A.paraQuem(t) },
+      { titulo: 'Descrição', render: (t) => t.descricao },
+      { titulo: 'Conta', chave: 'conta_nome' },
+      { titulo: 'Categoria', render: (t) => t.categoria_nome ?? '—' },
+      { titulo: 'Valor', num: true, render: (t) => el('span', { class: F.classeValor(t.valor_centavos), texto: F.brl(t.valor_centavos) }) },
+    ], ordenadas, { aoClicarLinha: (t) => formularioTransacao(t), vazio: 'Nenhum lançamento no recorte.' }),
+  ]);
+}
+
+/**
+ * Busca os lançamentos que compõem uma linha agregada de relatório.
+ *
+ * `exata` decide se as subcategorias entram, e não é detalhe: o relatório
+ * `por_categoria` soma as filhas dentro do pai (então incluir CASA com a
+ * linha), enquanto `receita_para_categoria` agrupa por `categoria_id` cru
+ * (então incluir traria lançamentos que aquela linha não conta).
+ */
+async function lancamentosDaLinha({ categoriaId = null, exata = false, sentido, de, ate, contaId = '' }) {
+  const r = await api('/api/transacoes', {
+    query: {
+      de,
+      ate,
+      regime: estado.regime,
+      conta_id: contaId || undefined,
+      categoria_id: categoriaId ?? undefined,
+      sem_categoria: categoriaId === null || categoriaId === undefined ? '1' : undefined,
+      categoria_exata: exata ? '1' : undefined,
+      apenas_resultado: '1',
+      sentido,
+      limite: 2000,
+      ordenar_por: 'valor',
+      ordem: sentido === 'entrada' ? 'desc' : 'asc',
+    },
+  });
+  return r.linhas;
 }
 
 // ===========================================================================
@@ -2138,6 +2257,23 @@ function desenharRelatorio(d, meta) {
   }
 }
 
+/**
+ * Lançamentos de uma linha de `por_categoria`.
+ *
+ * `exata: i.nivel === 1` — a linha-filha é uma categoria só; a linha-pai já
+ * soma as filhas dentro dela, então o detalhe do pai tem de incluí-las.
+ */
+function gastosDaCategoria(d, i) {
+  return lancamentosDaLinha({
+    categoriaId: i.categoria_id,
+    exata: i.nivel === 1,
+    sentido: 'saida',
+    de: d.periodo.inicio,
+    ate: d.periodo.fim,
+    contaId: filtroRelatorio.conta_id,
+  });
+}
+
 function relatorioPorCategoria(d, meta) {
   const planas = [];
   for (const i of d.itens) {
@@ -2168,7 +2304,16 @@ function relatorioPorCategoria(d, meta) {
           render: (i) => barra(i.participacao, { rotulo: F.percentual(i.gasto_centavos, d.total_gasto_centavos, 1) }),
         },
         { titulo: '', render: (i) => (i.nivel === 0 && i.essencial ? marca('essencial', 'ok') : '') },
-      ], planas),
+      ], planas, {
+        previa: async (i) => previaDeContrapartes(await gastosDaCategoria(d, i), { titulo: i.categoria }),
+        detalhe: async (i) => detalheDeLancamentos(await gastosDaCategoria(d, i), {
+          // Só o VALOR é conferido. `quantidade` neste relatório é `count(*)`
+          // do grupo inteiro — inclui os lançamentos POSITIVOS da categoria
+          // (um estorno, por exemplo), que o detalhe de gasto não lista. Casar
+          // as duas contagens acusaria divergência onde não há.
+          esperadoCentavos: i.gasto_centavos,
+        }),
+      }),
     ];
 
   return comExportacao(d, meta.titulo, [
@@ -2177,6 +2322,24 @@ function relatorioPorCategoria(d, meta) {
     { titulo: 'Lançamentos', valor: (i) => i.quantidade },
     { titulo: 'Participação', valor: (i) => (i.participacao * 100).toFixed(1).replace('.', ',') },
   ], planas, conteudo);
+}
+
+/**
+ * Lançamentos de uma linha de `receita_para_categoria`.
+ *
+ * `exata: true` sempre: este relatório agrupa por `categoria_id` cru, sem
+ * juntar filha no pai. Incluir as subcategorias traria lançamentos que a linha
+ * clicada não conta — o detalhe mostraria mais do que o total que ele explica.
+ */
+function entradasOuSaidas(d, linhaAgregada, sentido) {
+  return lancamentosDaLinha({
+    categoriaId: linhaAgregada.categoria_id,
+    exata: true,
+    sentido,
+    de: d.periodo.inicio,
+    ate: d.periodo.fim,
+    contaId: filtroRelatorio.conta_id,
+  });
 }
 
 function relatorioReceita(d, meta) {
@@ -2195,7 +2358,13 @@ function relatorioReceita(d, meta) {
       { titulo: 'Total', num: true, render: (r) => el('span', { class: 'v-pos', texto: F.brl(r.total_centavos) }) },
       { titulo: 'Lanç.', num: true, render: (r) => String(r.quantidade) },
       { titulo: 'Do total', render: (r) => barra(r.total_centavos / (d.total_receita_centavos || 1), { rotulo: F.percentual(r.total_centavos, d.total_receita_centavos) }) },
-    ], d.receitas, { vazio: 'Nenhuma entrada no período.' }),
+    ], d.receitas, {
+      vazio: 'Nenhuma entrada no período.',
+      previa: async (r) => previaDeContrapartes(await entradasOuSaidas(d, r, 'entrada'), { titulo: `${r.categoria} — quem pagou`, positivo: true }),
+      detalhe: async (r) => detalheDeLancamentos(await entradasOuSaidas(d, r, 'entrada'), {
+        esperadoCentavos: r.total_centavos, esperadoQuantidade: r.quantidade,
+      }),
+    }),
     el('h4', { class: 'secao__titulo', texto: 'Para onde foi' }),
     tabela([
       { chave: 'categoria', titulo: 'Destino' },
@@ -2206,7 +2375,15 @@ function relatorioReceita(d, meta) {
         render: (g) => (g.fracao_da_receita === null ? '—'
           : barra(g.fracao_da_receita, { rotulo: F.percentual(g.total_centavos, d.total_receita_centavos, 1) })),
       },
-    ], d.gastos, { vazio: 'Nenhuma saída no período.' }),
+    ], d.gastos, {
+      vazio: 'Nenhuma saída no período.',
+      previa: async (g) => previaDeContrapartes(await entradasOuSaidas(d, g, 'saida'), { titulo: `${g.categoria} — quem recebeu` }),
+      detalhe: async (g) => detalheDeLancamentos(await entradasOuSaidas(d, g, 'saida'), {
+        // Aqui as DUAS conferências valem: neste relatório o `count(*)` já
+        // vem filtrado pelo sinal, ao contrário do `por_categoria`.
+        esperadoCentavos: g.total_centavos, esperadoQuantidade: g.quantidade,
+      }),
+    }),
   ];
 
   return comExportacao(d, meta.titulo, [
@@ -2221,20 +2398,22 @@ function relatorioReceita(d, meta) {
 }
 
 function relatorioSerie(d, meta) {
-  const maximo = Math.max(1, ...d.pontos.map((p) => Math.max(p.entradas, Math.abs(p.saidas))));
   const conteudo = d.pontos.length === 0
     ? vazio('Nada no período', 'Ajuste o recorte acima.')
     : [
-      el('div', { class: 'grafico-barras', role: 'img', 'aria-label': 'Entradas e saídas ao longo do tempo' },
-        d.pontos.map((p) => el('div', {
-          class: 'gb__coluna',
-          title: `${p.periodo}\nEntradas ${F.brl(p.entradas)}\nSaídas ${F.brl(p.saidas)}\nResultado ${F.brl(p.resultado)}`,
-        }, [
-          el('div', { class: 'gb__acima' }, [el('div', { class: 'gb__barra gb__barra--pos', estilo: { height: `${(p.entradas / maximo) * 100}%` } })]),
-          el('div', { class: 'gb__eixo' }),
-          el('div', { class: 'gb__abaixo' }, [el('div', { class: 'gb__barra gb__barra--neg', estilo: { height: `${(Math.abs(p.saidas) / maximo) * 100}%` } })]),
-          el('div', { class: 'gb__rotulo', texto: p.periodo.length === 7 ? F.mesCurto(p.periodo) : F.dataCurta(p.periodo) }),
-        ]))),
+      graficoDeBarras(d.pontos.map((p) => ({
+        rotulo: p.periodo.length === 7 ? F.mesCurto(p.periodo) : F.dataCurta(p.periodo),
+        titulo: p.periodo.length === 7 ? F.mesExtenso(p.periodo) : F.data(p.periodo),
+        acima: p.entradas,
+        abaixo: p.saidas,
+        dica: [
+          { rotulo: 'Entradas', valor: F.brl(p.entradas), classe: 'v-pos' },
+          { rotulo: 'Saídas', valor: F.brl(p.saidas), classe: 'v-neg' },
+          { rotulo: 'Resultado', valor: F.brl(p.resultado), classe: F.classeValor(p.resultado) },
+          { rotulo: 'Média móvel', valor: F.brl(p.media_movel_saidas) },
+          { rotulo: 'Lançamentos', valor: String(p.quantidade) },
+        ],
+      })), { aria: 'Entradas e saídas ao longo do tempo' }),
       tabela([
         { titulo: 'Período', render: (p) => (p.periodo.length === 7 ? F.mesExtenso(p.periodo) : F.data(p.periodo)) },
         { titulo: 'Entradas', num: true, render: (p) => el('span', { class: 'v-pos', texto: F.brl(p.entradas) }) },
@@ -2493,26 +2672,16 @@ TELAS.fluxo = {
 };
 
 function graficoDeSaldo(projecoes) {
-  const valores = projecoes.map((p) => p.saldo_final_centavos);
-  const maximo = Math.max(1, ...valores.map(Math.abs));
-  return el('div', { class: 'grafico-barras', role: 'img', 'aria-label': 'Saldo projetado dos próximos 12 meses' },
-    projecoes.map((p) => el('div', {
-      class: 'gb__coluna',
-      title: `${F.mesExtenso(p.mes_referencia)}\nSaldo final ${F.brl(p.saldo_final_centavos)}\nVariação ${F.brl(p.variacao_centavos)}`,
-    }, [
-      el('div', { class: 'gb__acima' }, [
-        p.saldo_final_centavos > 0
-          ? el('div', { class: 'gb__barra gb__barra--pos', estilo: { height: `${(p.saldo_final_centavos / maximo) * 100}%` } })
-          : null,
-      ]),
-      el('div', { class: 'gb__eixo' }),
-      el('div', { class: 'gb__abaixo' }, [
-        p.saldo_final_centavos < 0
-          ? el('div', { class: 'gb__barra gb__barra--neg', estilo: { height: `${(Math.abs(p.saldo_final_centavos) / maximo) * 100}%` } })
-          : null,
-      ]),
-      el('div', { class: 'gb__rotulo', texto: F.mesCurto(p.mes_referencia) }),
-    ])));
+  return graficoDeBarras(projecoes.map((p) => ({
+    rotulo: F.mesCurto(p.mes_referencia),
+    titulo: F.mesExtenso(p.mes_referencia),
+    acima: Math.max(0, p.saldo_final_centavos),
+    abaixo: Math.min(0, p.saldo_final_centavos),
+    dica: [
+      { rotulo: 'Saldo final', valor: F.brl(p.saldo_final_centavos), classe: F.classeValor(p.saldo_final_centavos) },
+      { rotulo: 'Variação', valor: F.brl(p.variacao_centavos), classe: F.classeValor(p.variacao_centavos) },
+    ],
+  })), { aria: 'Saldo projetado dos próximos 12 meses' });
 }
 
 // ===========================================================================

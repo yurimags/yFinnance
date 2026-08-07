@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { bancoMigrado, fecharBanco, contaCorrente, cartao, categoriaPorNome, lancar, servidorDeTeste } from './ajuda.mjs';
 import * as relatorios from '../src/dominio/relatorios.mjs';
 import * as faturas from '../src/dominio/faturas.mjs';
+import * as transacoes from '../src/dominio/transacoes.mjs';
 import { paraCentavos } from '../src/core/money.mjs';
 
 const HOJE = '2026-02-10';
@@ -365,4 +366,77 @@ test('API: os sete relatórios respondem e declaram o regime', async () => {
   } finally {
     await s.fechar();
   }
+});
+
+// ===========================================================================
+// Detalhamento de linha — a tela abre a categoria e lista os lançamentos
+//
+// A tela mostra um TOTAL agregado e, ao lado, a lista que supostamente o
+// explica. São duas consultas com dois filtros escritos à mão: se o filtro do
+// detalhe não casar com o agrupamento do relatório, a tela exibe uma lista
+// plausível que soma outro número. Estes testes travam o casamento dos dois.
+// ===========================================================================
+
+test('detalhe de "por categoria": o filtro do pai soma exatamente o total do pai', () => {
+  const { db } = cenario();
+  const r = relatorios.porCategoria(db, JANEIRO);
+  const alimentacao = r.itens.find((i) => i.categoria === 'Alimentação');
+
+  // A tela do pai NÃO usa `categoria_exata`, porque a linha do pai já soma as
+  // filhas. É este casamento que se está medindo.
+  const detalhe = transacoes.listar(db, {
+    ...JANEIRO, categoria_id: alimentacao.categoria_id, sentido: 'saida', apenas_resultado: '1', limite: 2000,
+  });
+  const soma = detalhe.linhas.reduce((s, t) => s + Math.abs(t.valor_centavos), 0);
+
+  assert.equal(soma, alimentacao.gasto_centavos, 'o detalhe do pai tem de explicar o total do pai');
+  assert.equal(detalhe.linhas.length, 4, 'mercado 2 + restaurante 2');
+});
+
+test('detalhe de "por categoria": a linha-filha usa categoria_exata e não puxa as irmãs', () => {
+  const { db } = cenario();
+  const r = relatorios.porCategoria(db, JANEIRO);
+  const mercado = r.itens.find((i) => i.categoria === 'Alimentação').filhas.find((f) => f.categoria === 'Mercado');
+
+  const exato = transacoes.listar(db, {
+    ...JANEIRO, categoria_id: mercado.categoria_id, categoria_exata: '1', sentido: 'saida', apenas_resultado: '1',
+  });
+  assert.equal(exato.linhas.reduce((s, t) => s + Math.abs(t.valor_centavos), 0), mercado.gasto_centavos);
+  assert.equal(exato.linhas.length, 2);
+});
+
+test('receita para categoria devolve categoria_id — nome não é chave', () => {
+  const { db } = cenario();
+  const r = relatorios.receitaParaCategoria(db, JANEIRO);
+
+  // Sem `categoria_id` na resposta, a tela só teria o NOME para achar os
+  // lançamentos da linha. Duas categorias podem ter o mesmo nome sob pais
+  // diferentes, e "Sem categoria" não tem nome nenhum no banco.
+  assert.ok(r.receitas.every((x) => 'categoria_id' in x), 'toda origem precisa de chave');
+  assert.ok(r.gastos.every((x) => 'categoria_id' in x), 'todo destino precisa de chave');
+});
+
+test('detalhe de "receita para categoria": exata, porque a linha NÃO soma as filhas', () => {
+  const { db } = cenario();
+  const r = relatorios.receitaParaCategoria(db, JANEIRO);
+  const mercado = r.gastos.find((g) => g.categoria === 'Mercado');
+
+  const exato = transacoes.listar(db, {
+    ...JANEIRO, categoria_id: mercado.categoria_id, categoria_exata: '1', sentido: 'saida', apenas_resultado: '1',
+  });
+  assert.equal(exato.linhas.reduce((s, t) => s + Math.abs(t.valor_centavos), 0), mercado.total_centavos);
+  assert.equal(exato.linhas.length, mercado.quantidade, 'aqui o count(*) já vem filtrado pelo sinal');
+
+  // E a prova de que `categoria_exata` não é enfeite: sem ele, a mesma linha
+  // traria as irmãs junto e o detalhe somaria mais do que a linha declara.
+  const largo = transacoes.listar(db, {
+    ...JANEIRO, categoria_id: mercado.categoria_id, sentido: 'saida', apenas_resultado: '1',
+  });
+  assert.equal(largo.linhas.length, exato.linhas.length, 'Mercado é folha: sem filhas, os dois coincidem');
+
+  const alimentacao = categoriaPorNome(db, 'Alimentação').categoria_id;
+  const paiExato = transacoes.listar(db, { ...JANEIRO, categoria_id: alimentacao, categoria_exata: '1', sentido: 'saida' });
+  const paiLargo = transacoes.listar(db, { ...JANEIRO, categoria_id: alimentacao, sentido: 'saida' });
+  assert.equal(paiExato.linhas.length, 0, 'nada é lançado no pai diretamente nesta fixture');
+  assert.equal(paiLargo.linhas.length, 4, 'sem categoria_exata, o pai puxa as 4 das filhas');
 });

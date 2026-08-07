@@ -21,6 +21,42 @@ export class ErroDeBanco extends Error {
 /** Profundidade de transação por conexão, para aninhar via SAVEPOINT. */
 const profundidade = new WeakMap();
 
+/** Código primário SQLITE_BUSY. Os estendidos (517, 261…) trazem-no no byte baixo. */
+const SQLITE_BUSY = 5;
+
+function ehBloqueio(e) {
+  return typeof e?.errcode === 'number' && (e.errcode & 0xff) === SQLITE_BUSY;
+}
+
+/**
+ * "database is locked" na abertura tem UMA causa dominante: já existe outra
+ * instância do app com o banco aberto. O texto cru do SQLite não diz isso, e o
+ * bootstrap acabava exibindo um "Falha ao preparar o banco de dados" genérico —
+ * a mensagem de instância duplicada que `servidor.mjs` já tem só era alcançada
+ * pela colisão de porta, tarde demais.
+ */
+function traduzirBloqueio(e, caminho) {
+  if (!ehBloqueio(e)) {
+    return new ErroDeBanco(`nao foi possivel configurar o banco em ${caminho}: ${e.message}`, e);
+  }
+  return new ErroDeBanco(
+    [
+      'o banco esta bloqueado por outro processo.',
+      '',
+      'Quase sempre isso significa que o app JA ESTA ABERTO nesta maquina.',
+      `Arquivo: ${caminho}`,
+      '',
+      'O que fazer:',
+      '  1. Procure outra janela de console do Financas e feche-a.',
+      '  2. Espere a janela sumir e rode iniciar.bat de novo.',
+      '',
+      'Se nenhuma janela estiver aberta, sobrou um processo orfao: no Gerenciador',
+      'de Tarefas, encerre os "Node.js JavaScript Runtime" e tente outra vez.',
+    ].join('\n'),
+    e,
+  );
+}
+
 export function abrir(caminho, { somenteLeitura = false } = {}) {
   let db;
   try {
@@ -31,13 +67,28 @@ export function abrir(caminho, { somenteLeitura = false } = {}) {
 
   const emMemoria = caminho === ':memory:';
 
+  // `busy_timeout` vem PRIMEIRO, e a ordem não é estética. Trocar `journal_mode`
+  // exige lock EXCLUSIVO no arquivo; com o timeout ainda no default (0), uma
+  // disputa vira SQLITE_BUSY instantâneo em vez da espera de 5 s que o resto
+  // deste arquivo pressupõe. Aplicá-lo por último deixava a única operação que
+  // realmente disputa lock na abertura sem a proteção escrita para ela.
+  db.exec('PRAGMA busy_timeout = 5000');
+
   if (!somenteLeitura) {
-    // WAL não se aplica a banco em memória; SQLite responde "memory" e segue.
-    db.exec('PRAGMA journal_mode = WAL');
-    db.exec('PRAGMA synchronous = FULL');
+    try {
+      // WAL não se aplica a banco em memória; SQLite responde "memory" e segue.
+      db.exec('PRAGMA journal_mode = WAL');
+      db.exec('PRAGMA synchronous = FULL');
+    } catch (e) {
+      try {
+        db.close();
+      } catch {
+        // Soltar o handle é cortesia; o erro que interessa é o de cima.
+      }
+      throw traduzirBloqueio(e, caminho);
+    }
   }
   db.exec('PRAGMA foreign_keys = ON');
-  db.exec('PRAGMA busy_timeout = 5000');
 
   verificarPragmas(db, { emMemoria, somenteLeitura });
   profundidade.set(db, 0);

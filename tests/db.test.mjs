@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { abrir, transacao, emTransacao, verificarPragmas, verificarIntegridade, tabelasDeUsuario, tamanhoDoBancoBytes, fechar } from '../src/core/db.mjs';
 
 function bancoDeTeste() {
@@ -42,6 +43,50 @@ test('arquivo em disco entra em WAL e synchronous FULL', () => {
   assert.equal(db.prepare('PRAGMA synchronous').get().synchronous, 2, '2 = FULL');
   fechar(db);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/**
+ * Regressão medida em 07/08/2026: com uma instância do app já rodando, o boot
+ * morria em `PRAGMA journal_mode = WAL` com um "database is locked" cru e
+ * `exit 4` genérico. Duas causas, as duas cobertas aqui:
+ *
+ *   1. `busy_timeout` era o ÚLTIMO PRAGMA. A única operação da abertura que
+ *      disputa lock exclusivo rodava com o timeout ainda em 0 — falhava em 0ms
+ *      em vez de esperar os 5 s. Aqui isso vira uma asserção de DURAÇÃO;
+ *   2. o erro não dizia que a causa provável é outra instância aberta.
+ *
+ * O cenário exige banco em modo `delete`: em WAL a troca é no-op e duas
+ * conexões convivem — foi assim que o defeito passou despercebido.
+ */
+test('banco travado por outra conexão: espera o busy_timeout e explica a causa', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-lock-'));
+  const caminho = path.join(dir, 'teste.db');
+
+  const outra = new DatabaseSync(caminho);
+  outra.exec('PRAGMA journal_mode = DELETE');
+  outra.exec('CREATE TABLE t (id INTEGER PRIMARY KEY)');
+  outra.exec('BEGIN'); // segura um SHARED até o ROLLBACK
+  outra.prepare('SELECT * FROM t').all();
+
+  const inicio = Date.now();
+  try {
+    assert.throws(
+      () => abrir(caminho),
+      (e) => {
+        assert.equal(e.name, 'ErroDeBanco');
+        assert.equal(e.cause?.errcode & 0xff, 5, 'SQLITE_BUSY');
+        assert.match(e.message, /JA ESTA ABERTO/);
+        assert.match(e.message, /iniciar\.bat/);
+        return true;
+      },
+    );
+    // Antes da correção: ~0ms. O piso confirma que o busy_timeout pegou.
+    assert.ok(Date.now() - inicio >= 4000, `esperou apenas ${Date.now() - inicio}ms`);
+  } finally {
+    outra.exec('ROLLBACK');
+    outra.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('foreign_keys ON de verdade: ON DELETE RESTRICT bloqueia', () => {

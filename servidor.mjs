@@ -92,7 +92,9 @@ async function principal() {
       log.fatal('Falha nas migrations', String(e.message).split('\n'));
       process.exit(3);
     }
-    log.fatal('Falha ao preparar o banco de dados', [e.message]);
+    // `split` e nao `[e.message]`: as mensagens de varias linhas (banco
+    // bloqueado, por exemplo) sairiam com a indentacao do bloco quebrada.
+    log.fatal('Falha ao preparar o banco de dados', String(e.message).split('\n'));
     process.exit(4);
   }
 

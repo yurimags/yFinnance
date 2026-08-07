@@ -52,11 +52,19 @@ export function montarFiltro(f = {}) {
     const ids = listaDeIds(f.categoria_id);
     if (ids.length) {
       // Filtrar por categoria pai inclui as filhas — é o que a tela promete.
-      cond.push(
-        `(categoria_id IN (${ids.map(() => '?').join(',')})
-          OR categoria_id IN (SELECT categoria_id FROM categorias WHERE categoria_pai_id IN (${ids.map(() => '?').join(',')})))`,
-      );
-      params.push(...ids, ...ids);
+      //
+      // `categoria_exata` desliga isso, e existe porque nem toda tela agrega
+      // igual: o relatório `por_categoria` soma as filhas dentro do pai (a
+      // inclusão CASA com a linha), mas `receita_para_categoria` agrupa por
+      // `categoria_id` cru, uma linha por categoria. Detalhar a linha do pai
+      // com as filhas juntas mostraria mais lançamentos do que a linha conta —
+      // o detalhe divergindo do total que ele explica.
+      cond.push(f.categoria_exata
+        ? `categoria_id IN (${ids.map(() => '?').join(',')})`
+        : `(categoria_id IN (${ids.map(() => '?').join(',')})
+            OR categoria_id IN (SELECT categoria_id FROM categorias WHERE categoria_pai_id IN (${ids.map(() => '?').join(',')})))`);
+      params.push(...ids);
+      if (!f.categoria_exata) params.push(...ids);
     }
   }
 

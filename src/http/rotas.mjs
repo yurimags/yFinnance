@@ -29,6 +29,7 @@ for (const [nome, tipo] of [
   ['telas.js', 'text/javascript; charset=utf-8'],
   ['componentes.js', 'text/javascript; charset=utf-8'],
   ['formato.js', 'text/javascript; charset=utf-8'],
+  ['agregar.js', 'text/javascript; charset=utf-8'],
   ['anim.js', 'text/javascript; charset=utf-8'],
 ]) {
   ESTATICOS.set(`/${nome}`, { arquivo: nome, tipo });
