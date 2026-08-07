@@ -410,6 +410,14 @@ rota('GET', '/api/pluggy', ({ db }) => pluggy.estado(db), { status: 200 });
 
 rota('PUT', '/api/pluggy/ativa', ({ db, corpo }) => pluggy.definirAtiva(db, !!corpo.ativa), { status: 200 });
 
+// Grava as credenciais no `.env` e testa a conexão. A resposta NUNCA devolve
+// valor de credencial — só booleanos de presença. Ver ADR-0032.
+rota('PUT', '/api/pluggy/credenciais', ({ db, corpo }) => pluggy.salvarCredenciais(db, {
+  client_id: corpo.client_id,
+  client_secret: corpo.client_secret,
+  item_id: corpo.item_id,
+}, { testar: corpo.testar !== false }), { status: 200 });
+
 rota('POST', '/api/pluggy/sincronizar', ({ db, corpo }) => pluggy.sincronizar(db, {
   dias: corpo?.dias ? Number(corpo.dias) : null,
 }), { status: 200 });

@@ -726,3 +726,136 @@ a cada troca de tela é o que faz alguém desistir do teclado.
 Mais: foco visível em **tudo** o que é alcançável por teclado — item de menu,
 cabeçalho ordenável, caixa de seleção, lista virtualizada — e não só em
 `.botao`. E `prefers-reduced-motion` desliga as animações de entrada das seções.
+
+---
+
+# Pós-fase 6 — identidade visual e conexão
+
+---
+
+## ADR-0030 — Três bibliotecas de animação, versionadas, e o que isso custou
+
+**Contexto.** Pedido explícito do dono do projeto: usar `three.js`, `gsap`,
+`anime.js` e `motion.dev`. Isso colide com duas restrições fixadas por ele
+mesmo — a 2.1 (zero rede em runtime) e a 2.6 (zero dependência).
+
+**Decisão.** Versionar **três** em `src/web/vendor/`, servidas pelo próprio
+app. **`three.js` ficou de fora**: ele é WebGL 3D, este app mostra números em
+tabela, e a restrição 2.6 exige justificativa escrita — que eu não tinha.
+
+| Arquivo | Pacote | Licença | Tamanho |
+|---|---|---|---:|
+| `motion.js` | motion 13.0.0 | MIT | 136,4 KB |
+| `anime.js` | animejs 4.5.0 | MIT | 115,3 KB |
+| `gsap.js` | gsap 3.15.0 | *Standard "no charge"* | 71,2 KB |
+| | | **total** | **323 KB** |
+
+**Erro meu, corrigido aqui.** Ao apresentar as opções eu estimei "~105 KB". O
+número real é **323 KB** — três vezes maior. A estimativa veio dos tamanhos
+divulgados dos núcleos, não dos bundles UMD auto-contidos que o navegador
+precisa. Como o app é local e os arquivos não são baixados pela rede, o custo
+não é de desempenho: é de **superfície a auditar** e de tamanho de repositório.
+
+**CDN é impossível, e isso é bom.** A CSP tem `script-src 'self'` e o app
+precisa funcionar offline. Versionar é a única forma — e tem a vantagem de o
+código ser exatamente o que foi auditado, sem depender de um terceiro continuar
+servindo a mesma coisa.
+
+**O que substitui a garantia perdida.** "Zero dependência" era item do DoD.
+Ele foi decomposto em quatro portões, que juntos dizem mais do que o original:
+
+1. `dependencies` e `devDependencies` continuam **vazios** — não há nada a
+   instalar nem a resolver, e `node_modules` não deve existir;
+2. a lista de bibliotecas é **fechada**: exatamente três, nomeadas. Uma quarta
+   reprova o teste;
+3. **nenhuma delas contém primitiva de rede** — `fetch(`, `XMLHttpRequest`,
+   `WebSocket`, `sendBeacon`, `importScripts`, `EventSource`. Medido, não
+   presumido. É isto que sustenta a restrição 2.1;
+4. o HTML carrega tudo por caminho **relativo**; nenhum `src` aponta para fora.
+
+⚠️ **O GSAP não é MIT.** Usa a *Standard "no charge" license* da GreenSock, que
+cobre uso sem custo em produto que não cobra do usuário final. Este app é
+pessoal e não distribuído, então está dentro — mas **muda se ele virar produto
+pago**. Registrado em `src/web/vendor/LICENCAS.md`.
+
+**Uma camada só.** `src/web/anim.js` é a única coisa que toca os globais
+`Motion`, `gsap` e `anime`. Nenhuma tela chama as três APIs direto, e nenhuma
+animação pode atrasar a leitura de um número: o valor final é escrito no DOM
+**antes** de animar, então biblioteca ausente ou `prefers-reduced-motion`
+deixam o número certo, sem transição.
+
+---
+
+## ADR-0031 — Direção visual nova: documento financeiro sóbrio
+
+**Contexto.** A direção anterior era "livro-razão / instrumento": pauta
+listrada de fundo, versalete, índices de seção, tipografia condensada. O dono
+do projeto avaliou como confusa.
+
+**O que estava errado, concretamente:**
+
+| Problema | Efeito |
+|---|---|
+| MAIÚSCULAS em menu, títulos, rótulos, botões e marcas | quando tudo grita, nada se destaca; caixa alta destrói a forma da palavra, que é como se lê rápido |
+| três vozes tipográficas (condensada + serifada + mono) | nenhuma hierarquia legível, três personalidades na mesma tela |
+| `letter-spacing: 0.22em` nos títulos | separa as letras a ponto de virar esforço |
+| pauta listrada de fundo a cada 28px | competia com as linhas das próprias tabelas |
+| coluna de índices `00/01/02` | 3,25rem de largura sem nenhuma informação |
+| 12 itens de menu no mesmo nível | nada dizia que "Faturas" e "Lançamentos" são a mesma atividade |
+| acento diferente em cada tema (ferrugem/dourado) | a identidade trocava junto com o tema |
+
+**Decisão.** Hierarquia por **tamanho e espaço**, não por caixa alta e régua.
+
+- **Duas vozes**: uma neutra (Segoe UI Variable) para tudo textual, mono
+  (Cascadia) **só** para número, data e valor — que é o único lugar onde ela
+  ajuda a ler, porque alinha coluna de dinheiro;
+- **um matiz de acento**, o mesmo nos dois temas;
+- **cor com função**: verde/vermelho reservados a sinal de dinheiro, âmbar a
+  aviso, azul a interativo. Nada decorativo;
+- **seções viram superfícies** com borda e sombra leve, separadas por espaço;
+- **menu agrupado** em quatro blocos por pergunta que respondem: Visão geral,
+  Movimento, Planejamento, Organização;
+- **número principal em destaque** (`.hero__valor`), contado por animação a
+  partir do zero;
+- a tecla de atalho sai da coluna fixa e vira dica no hover.
+
+**O que NÃO mudou.** Nenhuma fonte de arquivo, nenhuma origem externa — as
+famílias já existem no Windows 11 e têm cadeia de reserva (ADR-0011 continua
+valendo). E `prefers-reduced-motion` desliga tudo.
+
+---
+
+## ADR-0032 — Credencial pode ENTRAR pelo navegador; continua sem SAIR
+
+**Contexto.** Conectar a Pluggy exigia: achar Ajustes, rolar até a seção, ligar
+o interruptor, **sair do app**, abrir o `.env` no bloco de notas, colar três
+valores, salvar, voltar e sincronizar. O pedido foi que a conexão fosse
+"rápida, simples e intuitiva".
+
+**A tensão.** A restrição 2.3 diz: *"Credenciais só em `.env`, lidas apenas
+pelo backend, nunca serializadas para o browser."*
+
+**Decisão.** Um formulário no assistente de conexão envia as credenciais para
+o backend, que as grava no `.env`. A restrição continua valendo **no sentido
+em que foi escrita** — nenhuma resposta desta API devolve valor de credencial,
+nem eco, nem prefixo, nem tamanho. O que muda é o sentido inverso: o valor
+pode entrar.
+
+**Por que é aceitável aqui, e não seria num app hospedado:**
+
+- o servidor escuta só em `127.0.0.1` e a requisição não sai da máquina;
+- o valor é escrito direto no arquivo — **não passa pelo banco, não entra em
+  log, não volta em resposta nenhuma**;
+- os campos são `type="password"` com `autocomplete="off"`;
+- o `.env` é gravado com modo `0600`, e linhas de outras chaves são
+  preservadas.
+
+**O que a conexão ganhou.** Um botão permanente na lateral, que diz o estado em
+uma linha; um assistente com três passos visíveis, sendo o primeiro o aviso de
+privacidade — que não tem como ser pulado; e o **teste da conexão junto do
+salvamento**: autentica de verdade, conta quantas contas achou e já sincroniza.
+Credencial errada aparece na hora, não numa sincronização três dias depois.
+
+**O que não mudou.** A integração continua opt-in, nasce desligada, e desligada
+**nenhuma requisição sai** — teste com `fetch` falso conta as chamadas e exige
+zero.

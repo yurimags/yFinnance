@@ -15,14 +15,17 @@
 
     <aside class="lateral">
       <a class="marca" href="#/painel">
-        <span class="marca__texto">Finan<span>ç</span>as</span>
-        <span class="marca__sub">100% local</span>
+        <span>
+          <span class="marca__texto">Finan<span>ç</span>as</span>
+          <span class="marca__sub">Seus dados, nesta máquina</span>
+        </span>
       </a>
       <nav class="menu" id="menu" aria-label="Navegação principal"></nav>
       <div class="lateral__rodape">
+        <!-- Chamada da Pluggy: preenchida por `montarConexao()` em app.js. -->
+        <div id="conexao"></div>
         <div class="barra-estado" id="barra-estado"></div>
         <button type="button" class="botao botao--tema" id="botao-tema">Tema: automático</button>
-        <p class="lateral__nota">Nenhum dado sai desta máquina.<br>127.0.0.1 · somente loopback</p>
       </div>
     </aside>
 
@@ -37,6 +40,18 @@
     </main>
 
   </div>
+
+  <!--
+    Bibliotecas de animação, servidas do próprio app (ADR-0030). São builds UMD
+    e expõem `Motion`, `gsap` e `anime` no escopo global; `anim.js` é a única
+    coisa que os lê, e é ela que o resto do app importa.
+
+    `defer` mantém a ordem e garante que estejam prontas antes do módulo.
+    Nenhuma vem de CDN: a CSP tem `script-src 'self'` e o app funciona offline.
+  -->
+  <script defer src="/vendor/motion.js"></script>
+  <script defer src="/vendor/gsap.js"></script>
+  <script defer src="/vendor/anime.js"></script>
 
   <!-- Sem script inline: a CSP não tem 'unsafe-inline', por decisão. -->
   <script type="module" src="/app.js"></script>

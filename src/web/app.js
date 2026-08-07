@@ -5,7 +5,8 @@
  * framework, sem dependência (secao 8).
  */
 import { el, aviso, fecharModal, resetarIndice } from './componentes.js';
-import { TELAS, ORDEM_TELAS } from './telas.js';
+import { TELAS, ORDEM_TELAS, GRUPOS_MENU } from './telas.js';
+import * as anim from './anim.js';
 
 // ---------------------------------------------------------------------------
 // Token de sessão (ADR-0003: vem no fragmento, não na query)
@@ -159,6 +160,10 @@ export async function navegar(rota, { forcar = false } = {}) {
     const no = await tela.render(alvo.args);
     area.replaceChildren(no);
     document.title = `${tela.titulo} · Finanças`;
+    // Entrada escalonada dos blocos. Puramente visual: o conteúdo já está no
+    // DOM e legível antes de a animação começar.
+    anim.surgir(area.querySelectorAll('.secao'));
+    anim.crescer(area.querySelectorAll('.gb__barra'));
   } catch (e) {
     area.replaceChildren(telaDeErro(e));
   } finally {
@@ -174,6 +179,8 @@ export function irPara(caminho) {
 /** Recarrega dados-base e redesenha a tela atual. Usado após qualquer escrita. */
 export async function atualizar() {
   await recarregarBase();
+  document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
+  montarConexao();
   await navegar(rotaAtual(), { forcar: true });
 }
 
@@ -231,18 +238,72 @@ function iniciarTema() {
 
 function montarMenu() {
   const nav = document.getElementById('menu');
-  nav.replaceChildren(...ORDEM_TELAS.map((nome) => {
-    const t = TELAS[nome];
-    return el('a', {
-      class: 'menu__item',
-      href: `#/${nome}`,
-      dados: { tela: nome },
-      title: t.dica ?? t.titulo,
-    }, [
-      el('span', { class: 'menu__tecla', texto: t.tecla ?? '' }),
-      el('span', { class: 'menu__nome', texto: t.titulo }),
-    ]);
-  }));
+  nav.replaceChildren(...GRUPOS_MENU.map((grupo) => el('div', { class: 'menu__grupo' }, [
+    el('p', { class: 'menu__grupo-titulo', texto: grupo.titulo }),
+    ...grupo.telas.filter((nome) => TELAS[nome]).map((nome) => {
+      const t = TELAS[nome];
+      return el('a', {
+        class: 'menu__item',
+        href: `#/${nome}`,
+        dados: { tela: nome },
+        title: `${t.dica ?? t.titulo}${t.tecla ? `  (G ${t.tecla})` : ''}`,
+      }, [
+        el('span', { class: 'menu__nome', texto: t.titulo }),
+        el('span', { class: 'menu__tecla', texto: t.tecla ?? '' }),
+      ]);
+    }),
+  ])));
+}
+
+/**
+ * Chamada da Pluggy na lateral, acima do rodapé.
+ *
+ * Ela ficava só dentro de Ajustes, no meio de banco, backups e auditoria —
+ * ou seja, invisível para quem não fosse procurar. Aqui ela é encontrável e
+ * diz, em uma linha, em que estado está.
+ */
+async function montarConexao() {
+  const alvo = document.getElementById('conexao');
+  if (!alvo) return;
+
+  let p;
+  try {
+    p = await api('/api/pluggy');
+  } catch {
+    return; // sem estado, melhor não mostrar nada do que mostrar errado
+  }
+
+  const pronta = p.ativa && p.credenciais.completo;
+  const classe = pronta ? 'conectar--ligada' : p.ativa ? 'conectar--pendente' : '';
+  const sub = pronta
+    ? (p.ultima_sincronizacao ? `Sincronizado ${formatarQuando(p.ultima_sincronizacao)}` : 'Pronta para sincronizar')
+    : p.ativa ? 'Falta preencher as credenciais' : 'Importe do banco automaticamente';
+
+  const botaoConexao = el('button', {
+    type: 'button',
+    class: `conectar ${classe}`.trim(),
+    title: pronta ? 'Sincronizar ou ajustar a conexão' : 'Conectar sua conta pelo Open Finance',
+    onclick: () => TELAS.ajustes.conectar?.(),
+  }, [
+    el('span', { class: 'conectar__ponto' }),
+    el('span', { class: 'conectar__texto' }, [
+      el('span', { texto: pronta ? 'Banco conectado' : 'Conectar banco' }),
+      el('span', { class: 'conectar__sub', texto: sub }),
+    ]),
+  ]);
+
+  alvo.replaceChildren(botaoConexao);
+}
+
+function formatarQuando(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'agora';
+  const minutos = Math.round((Date.now() - d.getTime()) / 60000);
+  if (minutos < 1) return 'agora';
+  if (minutos < 60) return `há ${minutos} min`;
+  const horas = Math.round(minutos / 60);
+  if (horas < 24) return `há ${horas} h`;
+  return `há ${Math.round(horas / 24)} d`;
 }
 
 function atalhos() {
@@ -314,18 +375,26 @@ async function iniciar() {
   }
 
   document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
+  montarConexao();
   if (!location.hash) location.hash = '#/painel';
   await navegar(rotaAtual(), { forcar: true });
 }
 
+/**
+ * Rodapé da lateral. Só o que muda a minha decisão: se o banco está íntegro e
+ * quanto tem dentro. A versão do schema e o estado da Pluggy saíram — a
+ * primeira é informação de desenvolvedor, e a segunda passou a ter o botão de
+ * conexão logo acima, que diz a mesma coisa com mais utilidade.
+ */
 function barraDeEstado() {
   const i = estado.info;
   return [
-    el('span', {}, [el('span', { class: `pip ${i.integridade.ok ? 'pip--ok' : 'pip--erro'}` }), i.integridade.ok ? 'íntegro' : 'PROBLEMA']),
-    el('span', { texto: `${i.banco.linhas.transacoes} lançamentos` }),
-    el('span', { texto: `${i.banco.linhas.contas} contas` }),
-    el('span', {}, [el('span', { class: `pip ${i.pluggy.ativo ? 'pip--atencao' : 'pip--ok'}` }), i.pluggy.ativo ? 'Pluggy LIGADA' : 'Pluggy desligada']),
-    el('span', { texto: `schema v${i.banco.versao_schema}` }),
+    el('span', { title: i.integridade.ok ? 'Banco íntegro' : 'Falha na verificação de integridade' }, [
+      el('span', { class: `pip ${i.integridade.ok ? 'pip--ok' : 'pip--erro'}` }),
+      i.integridade.ok ? 'Íntegro' : 'Problema',
+    ]),
+    el('span', { texto: `${i.banco.linhas.transacoes} lanç.` }),
+    el('span', { texto: `${i.banco.linhas.contas} conta(s)` }),
   ];
 }
 

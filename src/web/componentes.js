@@ -5,6 +5,7 @@
  * arquivo do Windows ou uma descrição de extrato com `<` já basta para
  * estragar a marcação por acidente.
  */
+import * as anim from './anim.js';
 
 export function el(tag, attrs = {}, filhos = []) {
   const n = document.createElement(tag);
@@ -38,19 +39,45 @@ export const frag = (filhos) => {
 let indice = 0;
 export function resetarIndice() { indice = 0; }
 
-export function secao(titulo, conteudo, { nota = null, acoes = null, indiceManual = null } = {}) {
-  const idx = indiceManual ?? String(indice++).padStart(2, '0');
+/**
+ * Bloco de conteúdo.
+ *
+ * A coluna de índice 00/01/02 saiu com a direção nova (ADR-0031): ela não
+ * carregava informação, e as seções agora se separam por espaço e superfície,
+ * não por numeração. `indice` continua sendo contado porque `resetarIndice`
+ * é chamado pelo roteador e a entrada escalonada usa a ordem.
+ */
+export function secao(titulo, conteudo, { nota = null, acoes = null } = {}) {
+  indice += 1;
   const cab = el('h2', { class: 'secao__titulo' }, [titulo]);
-  const s = el('section', { class: 'secao' }, [
-    el('div', { class: 'secao__indice', texto: idx }),
+  return el('section', { class: 'secao' }, [
     el('div', { class: 'secao__corpo' }, [
       acoes ? el('div', { class: 'secao__cabecalho' }, [cab, acoes]) : cab,
       nota ? el('p', { class: 'secao__nota', texto: nota }) : null,
       ...[].concat(conteudo),
     ]),
   ]);
-  s.style.animationDelay = `${Math.min(indice * 40, 320)}ms`;
-  return s;
+}
+
+/**
+ * Número que a tela quer que você leia primeiro.
+ *
+ * `contar` anima do zero até o valor — e escreve o valor final ANTES de
+ * animar, então uma biblioteca ausente ou `prefers-reduced-motion` deixam o
+ * número certo na tela, sem transição.
+ */
+export function heroValor(rotulo, centavos, formatar, { classe = '', nota = null } = {}) {
+  const valor = el('span', { class: `hero__valor ${classe}`.trim() });
+  anim.contar(valor, centavos, formatar);
+  return el('div', { class: 'hero__bloco' }, [
+    el('span', { class: 'hero__rotulo', texto: rotulo }),
+    valor,
+    nota ? el('span', { class: 'hero__nota', texto: nota }) : null,
+  ]);
+}
+
+export function hero(blocos) {
+  return el('div', { class: 'hero' }, blocos.filter(Boolean));
 }
 
 export function linha(rotulo, valor, classe = '') {
@@ -179,6 +206,8 @@ export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) 
   document.body.classList.add('travado');
   modalAberto = { fundo, caixa: caixaModal };
 
+  anim.abrirModal(fundo, caixaModal);
+
   const focavel = caixaModal.querySelector('input, select, textarea, button:not(.modal__fechar)');
   (focavel ?? caixaModal).focus?.();
 
@@ -253,9 +282,11 @@ export function aviso(mensagem, tipo = 'ok', ms = 4200) {
   }
   const a = el('div', { class: `aviso-flutuante aviso-flutuante--${tipo}`, texto: mensagem });
   pilha.appendChild(a);
-  setTimeout(() => {
+  anim.entrarAviso(a);
+  setTimeout(async () => {
     a.classList.add('saindo');
-    setTimeout(() => a.remove(), 260);
+    await anim.sairAviso(a);
+    a.remove();
   }, ms);
 }
 
@@ -305,10 +336,12 @@ export function listaVirtual({ total, altura = 560, renderLinha, aoPedirFaixa, m
 
 export function barra(fracao, { classe = '', rotulo = null } = {}) {
   const pct = Math.max(0, Math.min(1, Number.isFinite(fracao) ? fracao : 0));
-  return el('div', { class: `barra ${classe}`.trim(), title: rotulo, role: 'img', 'aria-label': rotulo ?? '' }, [
-    el('div', { class: 'barra__preenchida', estilo: { width: `${(pct * 100).toFixed(2)}%` } }),
-  ]);
+  const preenchida = el('div', { class: 'barra__preenchida' });
+  anim.preencher(preenchida, pct);
+  return el('div', { class: `barra ${classe}`.trim(), title: rotulo, role: 'img', 'aria-label': rotulo ?? '' }, [preenchida]);
 }
+
+export { anim };
 
 export function pip(tipo = '', rotulo = '') {
   return el('span', {}, [el('span', { class: `pip ${tipo ? `pip--${tipo}` : ''}`.trim() }), rotulo]);

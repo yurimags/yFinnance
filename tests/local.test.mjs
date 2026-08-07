@@ -22,12 +22,23 @@ import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Todo arquivo de código do app, exceto `node_modules`, `dados` e testes. */
+/** Bibliotecas de terceiro versionadas (ADR-0030). Lista fechada. */
+const VENDOR = ['motion.js', 'gsap.js', 'anime.js'];
+const DIR_VENDOR = path.join(RAIZ, 'src', 'web', 'vendor');
+
+/**
+ * Todo arquivo de código ESCRITO NESTE PROJETO.
+ *
+ * `src/web/vendor/` fica de fora: são artefatos de terceiro, minificados, e
+ * varrê-los com as regras de estilo do projeto não diria nada. Eles têm
+ * portão próprio, logo abaixo — e o portão deles é mais forte, porque afirma
+ * que não contêm primitiva de rede nenhuma.
+ */
 function arquivosDoApp() {
   const encontrados = [];
   const percorrer = (dir) => {
     for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (['node_modules', '.git', 'dados', 'importar', 'fixtures'].includes(entrada.name)) continue;
+      if (['node_modules', '.git', 'dados', 'importar', 'fixtures', 'vendor'].includes(entrada.name)) continue;
       const completo = path.join(dir, entrada.name);
       if (entrada.isDirectory()) { percorrer(completo); continue; }
       if (/\.(mjs|js|html|css|svg)$/.test(entrada.name)) encontrados.push(completo);
@@ -140,11 +151,58 @@ test('DoD — o endereço de escuta é 127.0.0.1 e não é configurável', () =>
   }
 });
 
-test('DoD — zero dependência de terceiro', () => {
+test('DoD — zero dependência de NPM: nada a instalar, nada a resolver', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(RAIZ, 'package.json'), 'utf8'));
-  assert.deepEqual(pkg.dependencies ?? {}, {});
+  assert.deepEqual(pkg.dependencies ?? {}, {}, 'nenhum pacote resolvido em tempo de instalação');
   assert.deepEqual(pkg.devDependencies ?? {}, {});
   assert.match(pkg.engines.node, />=22/, 'o piso de Node 22 é requisito de node:sqlite (ADR-0001)');
+  assert.ok(!fs.existsSync(path.join(RAIZ, 'node_modules')), 'não deve existir node_modules');
+});
+
+/**
+ * As bibliotecas de animação são de TERCEIRO e ficam versionadas (ADR-0030).
+ * A lista é fechada: uma quarta não pode aparecer sem passar por aqui.
+ */
+test('VENDOR — exatamente três bibliotecas, nomeadas e documentadas', () => {
+  const noDisco = fs.readdirSync(DIR_VENDOR).filter((n) => n.endsWith('.js')).sort();
+  assert.deepEqual(noDisco, [...VENDOR].sort(), 'a lista de bibliotecas versionadas mudou sem passar pelo portão');
+
+  const licencas = fs.readFileSync(path.join(DIR_VENDOR, 'LICENCAS.md'), 'utf8');
+  for (const arquivo of VENDOR) {
+    assert.ok(licencas.includes(`\`${arquivo}\``), `${arquivo} não está documentado em LICENCAS.md`);
+  }
+  assert.match(licencas, /GSAP não é MIT/, 'a licença não-permissiva do GSAP precisa continuar sinalizada');
+});
+
+/**
+ * O portão que de fato importa: **nenhuma das três faz rede.**
+ *
+ * É o que permite manter a restrição 2.1 com 328 KB de código de terceiro
+ * rodando no navegador. Se uma versão nova introduzir telemetria, um
+ * "check for updates" ou qualquer chamada, este teste reprova.
+ */
+test('VENDOR — nenhuma biblioteca versionada contém primitiva de rede', () => {
+  const proibidos = ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'importScripts', 'EventSource'];
+  const infracoes = [];
+
+  for (const arquivo of VENDOR) {
+    const conteudo = fs.readFileSync(path.join(DIR_VENDOR, arquivo), 'utf8');
+    for (const p of proibidos) {
+      if (conteudo.includes(p)) infracoes.push(`${arquivo}: ${p}`);
+    }
+  }
+  assert.deepEqual(infracoes, [], `biblioteca versionada com primitiva de rede:\n${infracoes.join('\n')}`);
+});
+
+test('VENDOR — as bibliotecas são carregadas do próprio app, nunca de CDN', () => {
+  const html = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'index.html'), 'utf8');
+  for (const arquivo of VENDOR) {
+    assert.match(html, new RegExp(`src="/vendor/${arquivo.replace('.', '\\.')}"`), `${arquivo} não é carregado no HTML`);
+  }
+  // Nenhum `src` do HTML aponta para fora.
+  for (const src of html.match(/src="([^"]+)"/g) ?? []) {
+    assert.match(src, /src="\//, `carregamento externo no HTML: ${src}`);
+  }
 });
 
 test('DoD — nenhum segredo versionado, e o .env está ignorado', () => {
@@ -193,21 +251,25 @@ test('DoD — a CSP continua sem unsafe-inline e sem origem externa', async () =
 
 test('DoD — todo arquivo servido está no mapa explícito de estáticos', () => {
   const rotas = fs.readFileSync(path.join(RAIZ, 'src', 'http', 'rotas.mjs'), 'utf8');
-  const noDisco = fs.readdirSync(path.join(RAIZ, 'src', 'web'));
+  const dirWeb = path.join(RAIZ, 'src', 'web');
 
-  for (const arquivo of noDisco) {
-    assert.ok(rotas.includes(`'${arquivo}'`), `${arquivo} existe em src/web mas não está no mapa de estáticos`);
+  const servivel = (n) => /\.(html|js|css|svg)$/.test(n);
+  for (const entrada of fs.readdirSync(dirWeb, { withFileTypes: true })) {
+    if (entrada.isDirectory()) continue;
+    if (!servivel(entrada.name)) continue;
+    assert.ok(rotas.includes(`'${entrada.name}'`), `${entrada.name} existe em src/web mas não está no mapa`);
+  }
+  for (const arquivo of fs.readdirSync(DIR_VENDOR).filter(servivel)) {
+    assert.ok(rotas.includes(`'${arquivo}'`), `vendor/${arquivo} existe mas não está no mapa`);
   }
 
   // E o inverso: o mapa não pode apontar para arquivo inexistente. Foi
   // exatamente esse caso (`graficos.js`) que derrubava o processo — ver
   // ADR-0018.
-  for (const nome of rotas.match(/arquivo: '([^']+)'/g) ?? []) {
-    const alvo = nome.replace(/arquivo: '|'/g, '');
-    assert.ok(
-      fs.existsSync(path.join(RAIZ, 'src', 'web', alvo)),
-      `o mapa de estáticos aponta para ${alvo}, que não existe`,
-    );
+  for (const nome of rotas.match(/arquivo: `?'?([\w./-]+\.\w+)'?`?/g) ?? []) {
+    const alvo = nome.replace(/arquivo: |['`]/g, '');
+    if (alvo.includes('${')) continue; // entrada montada em laço, conferida acima
+    assert.ok(fs.existsSync(path.join(dirWeb, alvo)), `o mapa aponta para ${alvo}, que não existe`);
   }
 });
 

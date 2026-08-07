@@ -54,6 +54,57 @@ export function carregarEnv({ raiz = RAIZ } = {}) {
 }
 
 /**
+ * Grava as credenciais no `.env`.
+ *
+ * ⚠️ **Isto é uma flexibilização deliberada da restrição 2.3, e está no
+ * ADR-0032.** A restrição diz que credencial vive só no `.env`, é lida só pelo
+ * backend e **nunca é serializada para o navegador** — e isso continua
+ * valendo: nenhuma resposta desta API devolve valor de credencial, nunca.
+ *
+ * O que muda é o sentido inverso: o valor agora pode ENTRAR pelo navegador,
+ * num formulário, em vez de eu abrir o arquivo à mão. A alternativa era
+ * mandar o usuário editar `.env` no bloco de notas, e "conexão rápida e
+ * simples" não sobrevive a isso.
+ *
+ * O que torna aceitável: o app é local, o servidor escuta só em 127.0.0.1, a
+ * requisição não sai da máquina, e o valor é escrito direto no arquivo — não
+ * passa pelo banco, não entra em log, não volta em resposta nenhuma.
+ *
+ * Linhas que não são das três chaves conhecidas são PRESERVADAS: o `.env`
+ * pode ter outras coisas, e reescrever o arquivo inteiro as perderia.
+ */
+export function gravarCredenciais(valores, { raiz = RAIZ } = {}) {
+  const caminho = path.join(raiz, '.env');
+  const CHAVES = ['PLUGGY_CLIENT_ID', 'PLUGGY_CLIENT_SECRET', 'PLUGGY_ITEM_ID'];
+
+  const atual = fs.existsSync(caminho) ? fs.readFileSync(caminho, 'utf8') : '';
+  const linhas = atual.split(/\r?\n/);
+  const escritas = new Set();
+
+  const saida = linhas.map((linha) => {
+    const m = /^\s*([A-Z_][A-Z0-9_]*)\s*=/.exec(linha);
+    if (!m || !CHAVES.includes(m[1])) return linha;
+    const chave = m[1];
+    escritas.add(chave);
+    if (valores[chave] === undefined) return linha;
+    return `${chave}=${valores[chave]}`;
+  });
+
+  for (const chave of CHAVES) {
+    if (escritas.has(chave) || valores[chave] === undefined) continue;
+    saida.push(`${chave}=${valores[chave]}`);
+  }
+
+  const texto = `${saida.join('\n').replace(/\n{3,}$/, '\n')}\n`.replace(/^\n+/, '');
+  fs.writeFileSync(caminho, texto, { encoding: 'utf8', mode: 0o600 });
+
+  // Recarrega para o processo enxergar o valor novo sem reiniciar o app.
+  for (const chave of CHAVES) if (valores[chave] !== undefined) process.env[chave] = valores[chave];
+
+  return { caminho, chaves: Object.keys(valores) };
+}
+
+/**
  * Credenciais. Devolve o objeto COM os segredos — só o backend chama isto, e
  * o retorno nunca vai para uma resposta HTTP.
  */

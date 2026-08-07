@@ -23,7 +23,7 @@ import { classificar, confirmar as confirmarImportacao } from './importacao.mjs'
 import { hashDedupe } from '../importadores/dedupe.mjs';
 import {
   autenticar, listarContas, listarTransacoes, listarFaturas,
-  credenciais, estadoDasCredenciais, carregarEnv, ErroPluggy,
+  credenciais, estadoDasCredenciais, carregarEnv, gravarCredenciais, ErroPluggy,
 } from '../integracoes/pluggy-api.mjs';
 
 export const AVISO_PRIVACIDADE =
@@ -110,6 +110,62 @@ export function definirAtiva(db, ligada) {
     contexto: ligada ? `LIGADA. ${AVISO_PRIVACIDADE}` : 'desligada',
   });
   return { ativa: !!ligada, aviso: AVISO_PRIVACIDADE };
+}
+
+/**
+ * Salva as credenciais no `.env` e, opcionalmente, TESTA a conexão.
+ *
+ * O teste é o que faz a diferença entre "salvei, boa sorte" e "está
+ * funcionando": ele autentica de verdade contra a Pluggy e devolve quantas
+ * contas encontrou. Se a credencial estiver errada, o erro aparece na hora,
+ * na tela, e não numa sincronização qualquer três dias depois.
+ *
+ * NADA do que entra aqui volta na resposta — nem eco, nem prefixo, nem
+ * tamanho. Ver ADR-0032.
+ */
+export async function salvarCredenciais(db, entrada, { env = process.env, buscar = fetch, testar = true } = {}) {
+  const valores = {};
+  for (const [chave, campo] of [
+    ['PLUGGY_CLIENT_ID', 'client_id'],
+    ['PLUGGY_CLIENT_SECRET', 'client_secret'],
+    ['PLUGGY_ITEM_ID', 'item_id'],
+  ]) {
+    const v = entrada[campo];
+    if (v === undefined || v === null) continue;
+    const limpo = String(v).trim();
+    if (limpo === '') continue;
+    if (/[\r\n]/.test(limpo)) {
+      throw new ErroDeDominio(`${chave} não pode conter quebra de linha`, { campo });
+    }
+    valores[chave] = limpo;
+  }
+
+  if (Object.keys(valores).length === 0) {
+    throw new ErroDeDominio('nenhuma credencial informada', { campo: 'client_id' });
+  }
+
+  gravarCredenciais(valores);
+  registrar(db, {
+    entidade: 'pluggy',
+    acao: 'atualizar',
+    depois: { chaves_gravadas: Object.keys(valores) },
+    contexto: 'credenciais gravadas no .env (o VALOR não é registrado em lugar nenhum)',
+  });
+
+  const estadoAgora = estadoDasCredenciais({ env });
+  if (!testar || !estadoAgora.completo) {
+    return { salvo: true, credenciais: estadoAgora, testada: false };
+  }
+
+  const apiKey = await autenticar({ env, buscar });
+  const contas = await listarContas(apiKey, credenciais({ env }).itemId, { buscar });
+  return {
+    salvo: true,
+    credenciais: estadoAgora,
+    testada: true,
+    contas_encontradas: contas.length,
+    contas: contas.map((c) => ({ id: String(c.id), nome: String(c.name ?? ''), tipo: String(c.type ?? '') })),
+  };
 }
 
 /** Associa uma conta remota a uma conta local. Sem isso, nada é importado. */

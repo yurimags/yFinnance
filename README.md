@@ -3,8 +3,8 @@
 Controle financeiro pessoal, uso individual, **100% local**. Windows, sem
 hospedagem, sem cloud, sem Docker, sem conta em serviço nenhum.
 
-**Estado: Fases 0 a 6 concluídas.** **317 testes verdes**, zero dependência de
-terceiro.
+**Estado: Fases 0 a 6 concluídas.** **328 testes verdes**, banco limpo e pronto
+para uso real.
 
 ---
 
@@ -21,6 +21,16 @@ exatamente isso, em português, sem stack trace.
 |---|---|
 | `iniciar.bat` | sobe o app e abre o navegador |
 | `backup-agora.bat` | backup manual. `/json` gera também a exportação legível |
+
+Para zerar os dados e recomeçar (faz backup antes, e sem `--confirmar` só
+mostra o que seria apagado):
+
+```bash
+node --disable-warning=ExperimentalWarning src/ferramentas/limpar.mjs
+```
+
+As 62 categorias e as configurações são **preservadas** — apagá-las exigiria
+recriar o banco, e não é isso que "começar limpo" quer dizer.
 
 ### Atalhos de teclado
 
@@ -97,7 +107,7 @@ mostra o delta e lista os candidatos. Nada é corrigido sozinho.
 npm test
 ```
 
-**317 testes, 317 verdes** (medido em 07/08/2026, Node 22.19.0, ~5 s).
+**328 testes, 328 verdes** (medido em 07/08/2026, Node 22.19.0, ~5 s).
 
 | Suíte | Cobre |
 |---|---|
@@ -115,6 +125,7 @@ npm test
 | `relatorios.test.mjs` | os sete relatórios, regime declarado |
 | `pluggy.test.mjs` | staging, dedupe compartilhado, zero rede desligada |
 | `desempenho.test.mjs` | **50.000 lançamentos** |
+| `anim.test.mjs` | animação nunca deixa número errado na tela |
 | `local.test.mjs` | o Definition of Done, como portão |
 
 Para subir o servidor sem abrir o navegador:
@@ -163,18 +174,44 @@ Dependem de você, e **não** dá para automatizar aqui:
 
 ## Dependências
 
-**Zero.** `dependencies: {}` e `devDependencies: {}`, verificado por teste.
+**Nada a instalar.** `dependencies: {}` e `devDependencies: {}`, verificado por
+teste — `npm ci` não roda e `node_modules` não deve existir.
 
-O runtime é a stdlib do Node 22 (`node:sqlite`, `node:http`, `node:crypto`,
-`node:zlib`, `node:fs`); o runner é `node --test`, nativo. Não há árvore de
-suprimento a auditar e não há binding nativo — portanto não há `node-gyp`, que
-é onde projetos assim quebram no Windows (ADR-0001).
+O backend é só a stdlib do Node 22 (`node:sqlite`, `node:http`, `node:crypto`,
+`node:zlib`, `node:fs`); o runner é `node --test`, nativo. Não há binding
+nativo — portanto não há `node-gyp`, que é onde projetos assim quebram no
+Windows (ADR-0001). A extração de texto de PDF foi resolvida com `node:zlib`
+(ADR-0021).
 
-A extração de texto de PDF, que seria a primeira candidata a dependência, foi
-resolvida com `node:zlib` (ADR-0021).
+**No frontend há três bibliotecas de animação, versionadas** em
+`src/web/vendor/` e servidas pelo próprio app (ADR-0030):
 
-Toda dependência futura precisa de justificativa escrita **aqui**, e o critério
-é: JS puro, sem binding nativo, licença permissiva.
+| Arquivo | Pacote | Licença | Tamanho |
+|---|---|---|---:|
+| `motion.js` | motion 13.0.0 | MIT | 136,4 KB |
+| `anime.js` | animejs 4.5.0 | MIT | 115,3 KB |
+| `gsap.js` | gsap 3.15.0 | *Standard "no charge"* ⚠️ | 71,2 KB |
+
+Nenhuma vem de CDN — a CSP tem `script-src 'self'` e o app funciona offline.
+Quatro portões substituem a garantia de "zero dependência":
+
+1. nada a instalar nem resolver (`package.json` vazio, sem `node_modules`);
+2. a lista é **fechada**: exatamente três, nomeadas. Uma quarta reprova;
+3. **nenhuma contém primitiva de rede** — `fetch`, `XMLHttpRequest`,
+   `WebSocket`, `sendBeacon`, `EventSource`. Medido, não presumido;
+4. o HTML carrega tudo por caminho relativo; nenhum `src` aponta para fora.
+
+⚠️ **O GSAP não é MIT.** Cobre uso sem custo em produto que não cobra do
+usuário final — este app está dentro, mas isso **muda se ele virar produto
+pago**. Detalhes em `src/web/vendor/LICENCAS.md`.
+
+`src/web/anim.js` é a única coisa que toca essas bibliotecas. Nenhuma animação
+pode atrasar nem corromper a leitura de um número: o valor final vai para o DOM
+**antes** de animar, a aba oculta não anima, e um temporizador de segurança
+restaura o valor se a animação travar (medido: com a aba em segundo plano o
+motor roda ~2 quadros por segundo).
+
+Toda dependência futura precisa de justificativa escrita **aqui** e de ADR.
 
 ---
 
@@ -242,10 +279,14 @@ Não existe API oficial do Nubank para pessoa física. A `pynubank` está morta
 desde ago/2023 (o banco passou a exigir verificação facial) — **não vou tentar
 usá-la**: não funciona e cria risco de bloqueio da conta.
 
-Para ligar: preencha `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` e
-`PLUGGY_ITEM_ID` em `.env` (copie de `.env.example`), e ligue em **Ajustes**.
-As credenciais são lidas só pelo servidor e **nunca** são enviadas ao
-navegador — a tela vê apenas se cada uma está preenchida.
+**Para conectar:** clique em **"Conectar banco"**, no rodapé da barra lateral.
+O assistente mostra o aviso de privacidade, pede as três credenciais da Pluggy
+(Client ID, Client Secret e Item ID, que você copia do painel em
+`meu.pluggy.ai`), grava direto no `.env`, testa a conexão e já traz os
+lançamentos para revisão — tudo numa tela só.
+
+As credenciais **nunca voltam para o navegador**: depois de salvas, a tela só
+mostra "preenchido". Elas não entram no banco de dados nem em log (ADR-0032).
 
 O caminho é `Pluggy → área de espera → revisão + dedupe → você confirma →
 lançamentos`. **Nada escreve direto nos seus lançamentos** (ADR-0025).
@@ -281,14 +322,15 @@ financas/
 │  ├─ importadores/       ofx · csv · pdf-fatura · dedupe
 │  ├─ integracoes/        pluggy-api.mjs   ← ÚNICO módulo que fala com a rede
 │  ├─ http/               seguranca.mjs · rotas.mjs · api.mjs
-│  ├─ ferramentas/        backup-agora.mjs
+│  ├─ ferramentas/        backup-agora.mjs · limpar.mjs
 │  └─ web/                index.html · app.js · telas.js · componentes.js
-│                         formato.js · estilo.css   (ES modules, sem bundler)
+│     │                   formato.js · anim.js · estilo.css  (sem bundler)
+│     └─ vendor/          motion · gsap · anime  + LICENCAS.md
 ├─ dados/                 financas.db + backups/     [gitignored]
 ├─ importar/              onde você joga OFX/CSV/PDF  [gitignored]
-├─ tests/                 317 testes, node --test
+├─ tests/                 328 testes, node --test
 ├─ fixtures/              100% sintéticas
-└─ docs/                  schema.md · decisoes.md (29 ADRs)
+└─ docs/                  schema.md · decisoes.md (32 ADRs)
 ```
 
 ---

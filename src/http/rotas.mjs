@@ -29,8 +29,20 @@ for (const [nome, tipo] of [
   ['telas.js', 'text/javascript; charset=utf-8'],
   ['componentes.js', 'text/javascript; charset=utf-8'],
   ['formato.js', 'text/javascript; charset=utf-8'],
+  ['anim.js', 'text/javascript; charset=utf-8'],
 ]) {
   ESTATICOS.set(`/${nome}`, { arquivo: nome, tipo });
+}
+
+/**
+ * Bibliotecas de terceiro, servidas do PRÓPRIO app (ADR-0030).
+ *
+ * Entrada explícita por arquivo, e não um diretório servido: o mapa do
+ * ADR-0009 existe justamente para não haver caminho arbitrário a percorrer.
+ * Três linhas é o preço de manter essa garantia.
+ */
+for (const nome of ['motion.js', 'gsap.js', 'anime.js']) {
+  ESTATICOS.set(`/vendor/${nome}`, { arquivo: `vendor/${nome}`, tipo: 'text/javascript; charset=utf-8' });
 }
 
 /** Rotas que dispensam token: só o healthcheck, e ele não revela nada. */

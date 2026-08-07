@@ -4,7 +4,7 @@
 import {
   el, secao, linha, pauta, botao, tabela, campo, texto, numeroInput, dataInput,
   selecao, caixa, modal, fecharModal, confirmar, aviso, listaVirtual, ALTURA_LINHA,
-  barra, marca, vazio, frag, baixarCsv, csvValor,
+  barra, marca, vazio, frag, baixarCsv, csvValor, hero, heroValor,
 } from './componentes.js';
 import * as F from './formato.js';
 import {
@@ -16,6 +16,21 @@ export const TELAS = {};
 export const ORDEM_TELAS = [
   'painel', 'transacoes', 'relatorios', 'faturas', 'fluxo', 'orcamentos',
   'assinaturas', 'reconciliacao', 'importar', 'contas', 'categorias', 'ajustes',
+];
+
+/**
+ * As 12 telas agrupadas por PERGUNTA que elas respondem.
+ *
+ * Doze itens no mesmo nível era o defeito de navegação mais visível: nada
+ * dizia que "Faturas" e "Lançamentos" são a mesma atividade, nem que
+ * "Categorias" é cadastro e não análise. O agrupamento não esconde nada — só
+ * dá ao olho um lugar por onde começar.
+ */
+export const GRUPOS_MENU = [
+  { titulo: 'Visão geral', telas: ['painel', 'relatorios'] },
+  { titulo: 'Movimento', telas: ['transacoes', 'faturas', 'importar'] },
+  { titulo: 'Planejamento', telas: ['fluxo', 'orcamentos', 'assinaturas'] },
+  { titulo: 'Organização', telas: ['reconciliacao', 'contas', 'categorias', 'ajustes'] },
 ];
 
 const q = (raiz, nome) => raiz.querySelector(`[name="${nome}"]`);
@@ -54,14 +69,21 @@ TELAS.painel = {
     const raiz = el('div', {});
     raiz.appendChild(cabecalhoDeTela('Painel', `${F.mesExtenso(mes)} · ${rotuloRegime()}`, seletorDeRegime()));
 
-    // Saldos
+    // Saldos — o número consolidado é o que a tela quer que se leia primeiro.
     const contasAtivas = estado.contas.filter((c) => !c.arquivada);
     const consolidado = estado.consolidado ?? {};
+    const semContas = Object.keys(consolidado).length === 0;
+
     raiz.appendChild(secao('Saldos', [
-      Object.keys(consolidado).length === 0
-        ? vazio('Nenhuma conta ainda', 'Cadastre sua conta do Nubank para começar.', botao('Criar conta', () => irPara('contas'), { classe: 'botao--forte' }))
-        : pauta(Object.entries(consolidado).map(([moeda, d]) =>
-          linha(`Consolidado ${moeda}`, F.brl(d.total_centavos), `destaque ${F.classeValor(d.total_centavos)}`))),
+      semContas
+        ? vazio('Nenhuma conta ainda',
+          'Cadastre a conta onde seu dinheiro fica. Depois dá para importar o extrato ou conectar o banco.',
+          botao('Criar conta', () => irPara('contas'), { classe: 'botao--forte' }))
+        : hero(Object.entries(consolidado).map(([moeda, d]) => heroValor(
+          moeda === 'BRL' ? 'Saldo consolidado' : `Consolidado ${moeda}`,
+          d.total_centavos, (v) => F.brl(v),
+          { classe: F.classeValor(d.total_centavos), nota: `${d.contas} conta(s)` },
+        ))),
       contasAtivas.length ? tabela([
         { chave: 'nome', titulo: 'Conta' },
         { chave: 'tipo', titulo: 'Tipo', render: (c) => rotuloTipoConta(c.tipo) },
@@ -73,20 +95,22 @@ TELAS.painel = {
     // Resultado do mês
     const variacao = (a, b) => (b === 0 ? null : (a - b) / Math.abs(b));
     raiz.appendChild(secao(`Resultado de ${F.mesExtenso(mes)}`, [
+      hero([
+        heroValor('Entradas', doMes.entradas, (v) => F.brl(v), { classe: 'v-pos' }),
+        heroValor('Saídas', doMes.saidas, (v) => F.brl(v), { classe: 'v-neg' }),
+        heroValor('Resultado', doMes.resultado, (v) => F.brl(v), {
+          classe: F.classeValor(doMes.resultado),
+          nota: doAnterior.quantidade > 0 ? comparativo(doMes, doAnterior, variacao) : null,
+        }),
+      ]),
       pauta([
-        linha('Entradas', F.brl(doMes.entradas), 'v-pos'),
-        linha('Saídas', F.brl(doMes.saidas), 'v-neg'),
-        linha('Resultado', F.brl(doMes.resultado), `destaque ${F.classeValor(doMes.resultado)}`),
         linha('Lançamentos', String(doMes.quantidade)),
         linha('Essenciais', F.brl(doMes.essenciais)),
         linha('Discricionários', F.brl(doMes.discricionarios)),
         linha('Sem categoria', String(doMes.sem_categoria), doMes.sem_categoria > 0 ? 'v-aten' : ''),
         linha('Não conciliados', String(doMes.nao_conciliadas)),
       ]),
-      doAnterior.quantidade > 0
-        ? el('p', { class: 'secao__nota', texto: comparativo(doMes, doAnterior, variacao) })
-        : null,
-    ], { nota: `Transferências entre contas e pagamentos de fatura ficam fora destes totais (regras 6.2 e 6.3).` }));
+    ], { nota: 'Transferências entre contas e pagamentos de fatura ficam fora destes totais (regras 6.2 e 6.3).' }));
 
     // Evolução 12 meses
     raiz.appendChild(secao('Evolução de 12 meses', grafico12Meses(serie), {
@@ -1105,6 +1129,8 @@ function telaDePrevia(previa) {
 TELAS.ajustes = {
   titulo: 'Ajustes',
   tecla: 'A',
+  // Chamado pelo botão "Conectar banco" da lateral (app.js).
+  conectar: () => assistenteDeConexao(),
   async render() {
     const [info, pluggy] = await Promise.all([api('/api/estado'), api('/api/pluggy')]);
     const raiz = el('div', {});
@@ -1209,7 +1235,121 @@ TELAS.ajustes = {
 };
 
 // ===========================================================================
-// PLUGGY — opt-in, desligada por padrão (secao 9)
+// PLUGGY — assistente de conexão
+// ===========================================================================
+
+/**
+ * Conectar o banco em uma tela só.
+ *
+ * Antes, conectar exigia: achar Ajustes, rolar até a seção, ligar o
+ * interruptor, sair do app, abrir o `.env` no bloco de notas, colar três
+ * valores, salvar, voltar, sincronizar. Agora é um botão na lateral e este
+ * assistente.
+ *
+ * O aviso de privacidade é o PRIMEIRO passo e não tem como ser pulado — é a
+ * única coisa aqui que o usuário não pode deixar de ler.
+ */
+async function assistenteDeConexao() {
+  const p = await api('/api/pluggy');
+  const corpo = el('div', {});
+  const passos = el('div', { class: 'passos' });
+  const area = el('div', {});
+
+  const jaTem = p.credenciais;
+  corpo.append(
+    el('div', { class: 'aviso aviso--erro' }, [
+      el('strong', { texto: 'Isto tira seus dados desta máquina. ' }),
+      p.aviso,
+    ]),
+    passos,
+    area,
+  );
+
+  passos.append(
+    passo(p.ativa, 'Autorizar a conexão',
+      p.ativa ? 'Autorizada. Você pode desligar quando quiser, em Ajustes.'
+        : 'Você confirma que aceita que os dados passem por um serviço externo.'),
+    passo(jaTem.completo, 'Informar as credenciais da Pluggy',
+      jaTem.completo ? 'As três credenciais estão preenchidas.'
+        : 'Crie uma conta em meu.pluggy.ai, conecte seu banco e copie as três credenciais do painel.'),
+    passo(!!p.ultima_sincronizacao, 'Trazer os lançamentos',
+      p.ultima_sincronizacao ? `Última sincronização ${F.instante(p.ultima_sincronizacao)}.`
+        : 'O app baixa e mostra para você conferir antes de gravar qualquer coisa.'),
+  );
+
+  const campos = el('div', { class: 'formulario' });
+  campos.append(
+    campo('Client ID', texto('client_id', '', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: jaTem.client_id_presente ? '•••••• (já preenchido)' : '' })),
+    campo('Client Secret', texto('client_secret', '', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: jaTem.client_secret_presente ? '•••••• (já preenchido)' : '' })),
+    campo('Item ID', texto('item_id', '', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: jaTem.item_id_presente ? '•••••• (já preenchido)' : '' }), {
+      dica: 'É o identificador da conexão com o seu banco, criado quando você conecta o Nubank no painel da Pluggy.',
+    }),
+    el('p', { class: 'secao__nota', texto:
+      'Os valores vão direto para o arquivo .env nesta máquina. Eles não entram no banco de dados, não aparecem '
+      + 'em log, e nenhuma tela deste app volta a mostrá-los — daqui em diante você só vê "preenchido".' }),
+  );
+  area.appendChild(campos);
+
+  const salvar = async () => {
+    const dados = {
+      client_id: val(campos, 'client_id') || undefined,
+      client_secret: val(campos, 'client_secret') || undefined,
+      item_id: val(campos, 'item_id') || undefined,
+    };
+    if (!dados.client_id && !dados.client_secret && !dados.item_id) {
+      if (!jaTem.completo) throw new Error('preencha as credenciais antes de continuar');
+      return { salvo: true, testada: false, credenciais: jaTem };
+    }
+    return api('/api/pluggy/credenciais', { metodo: 'PUT', corpo: dados });
+  };
+
+  modal('Conectar seu banco', corpo, {
+    largura: '38rem',
+    acoes: [
+      p.ativa
+        ? botao('Desligar', async () => {
+          await api('/api/pluggy/ativa', { metodo: 'PUT', corpo: { ativa: false } });
+          fecharModal();
+          aviso('Pluggy desligada. O app voltou a ser 100% local.');
+          await atualizar();
+        }, { classe: 'botao--perigo' })
+        : null,
+      botao('Agora não', fecharModal, { classe: 'botao--fantasma' }),
+      botao(p.ativa ? 'Salvar e conectar' : 'Autorizar e conectar', async () => {
+        if (!p.ativa) await api('/api/pluggy/ativa', { metodo: 'PUT', corpo: { ativa: true } });
+        const r = await salvar();
+
+        if (!r.testada) {
+          fecharModal();
+          aviso('Credenciais salvas. Sincronize em Ajustes quando quiser.', 'atencao');
+          await atualizar();
+          return;
+        }
+
+        const s = await api('/api/pluggy/sincronizar', { metodo: 'POST', corpo: {} });
+        fecharModal();
+        aviso(
+          `Conectado. ${r.contas_encontradas} conta(s) encontrada(s), ${s.novos} lançamento(s) baixados para revisão.`,
+          'ok',
+        );
+        await atualizar();
+        irPara('ajustes');
+      }, { classe: 'botao--forte' }),
+    ].filter(Boolean),
+  });
+}
+
+function passo(feito, titulo, texto_) {
+  return el('div', { class: `passo ${feito ? 'passo--feito' : ''}`.trim() }, [
+    el('div', { class: 'passo__corpo' }, [
+      el('span', { class: 'passo__titulo', texto: titulo }),
+      el('span', { class: 'passo__texto', texto: texto_ }),
+    ]),
+  ]);
+}
+
+// ===========================================================================
+// PLUGGY — seção completa em Ajustes
 // ===========================================================================
 
 function secaoPluggy(p) {
@@ -1239,17 +1379,8 @@ function secaoPluggy(p) {
     + 'esta tela vê apenas se cada uma está preenchida, nunca o valor.' }));
 
   conteudo.push(el('div', { class: 'filtro__acoes' }, [
-    botao(p.ativa ? 'Desligar Pluggy' : 'Ligar Pluggy', async () => {
-      if (!p.ativa) {
-        const ok = await confirmar('Ligar a Pluggy',
-          `${p.aviso}\n\nO app deixa de funcionar 100% local enquanto ela estiver ligada. Confirma?`,
-          { rotuloConfirmar: 'Ligar mesmo assim', perigo: true });
-        if (!ok) return;
-      }
-      await api('/api/pluggy/ativa', { metodo: 'PUT', corpo: { ativa: !p.ativa } });
-      aviso(p.ativa ? 'Pluggy desligada. O app voltou a ser 100% local.' : 'Pluggy ligada.', p.ativa ? 'ok' : 'atencao');
-      await atualizar();
-    }, { classe: p.ativa ? 'botao--perigo' : 'botao--fantasma' }),
+    botao(p.ativa && p.credenciais.completo ? 'Ajustar conexão' : 'Conectar banco',
+      () => assistenteDeConexao(), { classe: p.ativa && p.credenciais.completo ? 'botao--fantasma' : 'botao--forte' }),
 
     p.ativa && p.credenciais.completo
       ? botao('Sincronizar agora', async () => {
@@ -1258,6 +1389,14 @@ function secaoPluggy(p) {
           'atencao');
         await atualizar();
       }, { classe: 'botao--forte' })
+      : null,
+
+    p.ativa
+      ? botao('Desligar Pluggy', async () => {
+        await api('/api/pluggy/ativa', { metodo: 'PUT', corpo: { ativa: false } });
+        aviso('Pluggy desligada. O app voltou a ser 100% local.');
+        await atualizar();
+      }, { classe: 'botao--perigo' })
       : null,
   ].filter(Boolean)));
 
