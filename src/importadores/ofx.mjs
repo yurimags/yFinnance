@@ -1,0 +1,230 @@
+/**
+ * ofx.mjs — parser de OFX, nos dois dialetos.
+ *
+ * OFX 1.x é SGML: as tags não fecham (`<TRNAMT>-12.34` e acabou). OFX 2.x é
+ * XML bem formado. O mesmo arquivo pode vir de qualquer um dos dois, então o
+ * parser normaliza SGML para tags fechadas antes de percorrer.
+ *
+ * Encoding: o cabeçalho declara `CHARSET`/`ENCODING`, mas nem todo emissor é
+ * honesto. A detecção abaixo confere o resultado e cai para ISO-8859-1 quando
+ * a decodificação UTF-8 produz o caractere de substituição.
+ */
+
+export class ErroDeOfx extends Error {
+  constructor(mensagem, { linha = null } = {}) {
+    super(mensagem);
+    this.name = 'ErroDeOfx';
+    this.linha = linha;
+  }
+}
+
+/**
+ * Decodifica o buffer respeitando o cabeçalho e, principalmente, o resultado.
+ * Um OFX latino declarado como UTF-8 existe no mundo real.
+ */
+export function decodificar(buffer) {
+  const amostra = buffer.subarray(0, 2048).toString('latin1');
+  const declarado = /CHARSET:\s*([\w-]+)/i.exec(amostra)?.[1]
+    ?? /encoding\s*=\s*"([\w-]+)"/i.exec(amostra)?.[1]
+    ?? null;
+
+  const ehLatino = declarado && /1252|8859|LATIN/i.test(declarado);
+  if (ehLatino) return { texto: buffer.toString('latin1'), encoding: 'latin1', declarado };
+
+  const utf8 = buffer.toString('utf8');
+  // U+FFFD é o sinal de que a decodificação falhou de verdade.
+  if (utf8.includes('�')) {
+    return { texto: buffer.toString('latin1'), encoding: 'latin1', declarado, corrigido: true };
+  }
+  return { texto: utf8, encoding: 'utf8', declarado };
+}
+
+/** Transforma SGML de OFX 1.x em algo percorrível: fecha as tags de valor. */
+function normalizar(texto) {
+  // A checagem tem de ser explícita: `replace` com lookahead que não casa
+  // devolve o texto INTACTO, então testar o resultado por vazio nunca dispara.
+  const inicio = texto.search(/<OFX>/i);
+  if (inicio === -1) {
+    throw new ErroDeOfx('não encontrei o bloco <OFX> no arquivo — ele é mesmo um extrato OFX?');
+  }
+  const corpo = texto.slice(inicio);
+
+  // `<TAG>valor` sem `</TAG>` vira `<TAG>valor</TAG>`.
+  return corpo.replace(/<([A-Z0-9._]+)>([^<\r\n]*)(?=\s*<)/gi, (todo, tag, valor) => {
+    if (valor.trim() === '') return `<${tag}>`; // tag de abertura de bloco
+    return `<${tag}>${valor.trim()}</${tag}>`;
+  });
+}
+
+function extrairBlocos(texto, tag) {
+  const re = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'gi');
+  const blocos = [];
+  let m;
+  while ((m = re.exec(texto)) !== null) blocos.push(m[1]);
+  return blocos;
+}
+
+function campo(bloco, tag) {
+  const m = new RegExp(`<${tag}>([^<]*)</${tag}>`, 'i').exec(bloco);
+  return m ? decodificarEntidades(m[1].trim()) : null;
+}
+
+function decodificarEntidades(s) {
+  return s
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+}
+
+/**
+ * `DTPOSTED` vem como `AAAAMMDD` com hora e fuso opcionais:
+ * `20260115`, `20260115120000`, `20260115120000.000[-3:BRT]`.
+ *
+ * Só os 8 primeiros dígitos importam — e é de propósito. Converter o instante
+ * com fuso para data local mudaria o dia em lançamento perto da meia-noite,
+ * que é exatamente o deslocamento que a regra 6.8 proíbe.
+ */
+export function dataOfx(bruto) {
+  if (!bruto) return null;
+  const m = /^(\d{4})(\d{2})(\d{2})/.exec(String(bruto).trim());
+  if (!m) return null;
+  const [, ano, mes, dia] = m;
+  const iso = `${ano}-${mes}-${dia}`;
+  const nMes = Number(mes);
+  const nDia = Number(dia);
+  if (nMes < 1 || nMes > 12 || nDia < 1 || nDia > 31) return null;
+  return iso;
+}
+
+/**
+ * `TRNAMT` é sempre ponto decimal no padrão OFX, mas há emissor usando
+ * vírgula. Convertido por string, sem `parseFloat`.
+ */
+export function valorOfx(bruto) {
+  if (bruto === null || bruto === undefined) throw new ErroDeOfx('lançamento sem TRNAMT');
+  let s = String(bruto).trim().replace(/\s/g, '');
+  if (!s) throw new ErroDeOfx('TRNAMT vazio');
+
+  let negativo = false;
+  if (s.startsWith('-')) { negativo = true; s = s.slice(1); } else if (s.startsWith('+')) s = s.slice(1);
+
+  // Um único separador é decimal; o padrão OFX não usa separador de milhar.
+  s = s.replace(',', '.');
+  const partes = s.split('.');
+  if (partes.length > 2) throw new ErroDeOfx(`TRNAMT com formato inesperado: ${bruto}`);
+  const inteiro = partes[0] || '0';
+  const decimal = (partes[1] ?? '').padEnd(2, '0');
+  if (decimal.length > 2) {
+    // OFX admite mais casas; dinheiro em BRL não. Truncar em silêncio seria
+    // perder centavo, então só aceitamos se o excedente for zero.
+    if (!/^0+$/.test(decimal.slice(2))) {
+      throw new ErroDeOfx(`TRNAMT com mais de 2 casas decimais significativas: ${bruto}`);
+    }
+  }
+  if (!/^\d+$/.test(inteiro)) throw new ErroDeOfx(`TRNAMT inválido: ${bruto}`);
+
+  const centavos = Number(inteiro + decimal.slice(0, 2));
+  if (!Number.isSafeInteger(centavos)) throw new ErroDeOfx(`TRNAMT fora do inteiro seguro: ${bruto}`);
+  return negativo ? -centavos : centavos;
+}
+
+const TIPO_PARA_METODO = {
+  XFER: 'transferencia_interna',
+  PAYMENT: 'boleto',
+  CASH: 'dinheiro',
+  ATM: 'dinheiro',
+  DEBIT: 'debito',
+  POS: 'debito',
+  CREDIT: null,
+  DEP: null,
+  DIRECTDEP: null,
+  INT: null,
+  FEE: null,
+  SRVCHG: null,
+  OTHER: null,
+};
+
+/**
+ * Lê um OFX (buffer ou string) e devolve os lançamentos normalizados.
+ * Não toca no banco: quem decide o que fazer é `importacao.mjs`.
+ */
+export function lerOfx(entrada) {
+  const buffer = Buffer.isBuffer(entrada) ? entrada : Buffer.from(String(entrada), 'utf8');
+  const { texto, encoding, declarado, corrigido } = decodificar(buffer);
+  const normalizado = normalizar(texto);
+
+  const blocos = extrairBlocos(normalizado, 'STMTTRN');
+  if (blocos.length === 0) {
+    throw new ErroDeOfx('nenhum lançamento <STMTTRN> encontrado. O arquivo é um extrato OFX?');
+  }
+
+  const avisos = [];
+  const lancamentos = [];
+
+  blocos.forEach((bloco, i) => {
+    const data = dataOfx(campo(bloco, 'DTPOSTED'));
+    if (!data) {
+      avisos.push(`lançamento ${i + 1}: DTPOSTED ausente ou ilegível — descartado`);
+      return;
+    }
+    let valor;
+    try {
+      valor = valorOfx(campo(bloco, 'TRNAMT'));
+    } catch (e) {
+      avisos.push(`lançamento ${i + 1}: ${e.message} — descartado`);
+      return;
+    }
+    if (valor === 0) {
+      avisos.push(`lançamento ${i + 1}: valor zero — descartado`);
+      return;
+    }
+
+    const memo = campo(bloco, 'MEMO');
+    const nome = campo(bloco, 'NAME');
+    const tipo = (campo(bloco, 'TRNTYPE') ?? '').toUpperCase();
+
+    lancamentos.push({
+      data,
+      data_caixa: dataOfx(campo(bloco, 'DTAVAIL')) ?? null,
+      valor_centavos: valor,
+      descricao_original: (nome && memo && nome !== memo) ? `${nome} — ${memo}` : (memo ?? nome ?? 'Sem descrição'),
+      contraparte: nome ?? '',
+      fitid: campo(bloco, 'FITID'),
+      metodo: TIPO_PARA_METODO[tipo] ?? null,
+      trntype: tipo || null,
+      checknum: campo(bloco, 'CHECKNUM'),
+    });
+  });
+
+  const datas = lancamentos.map((l) => l.data).sort();
+
+  return {
+    formato: 'ofx',
+    dialeto: /<\?xml/i.test(texto) ? 'xml' : 'sgml',
+    encoding,
+    encodingDeclarado: declarado,
+    encodingCorrigido: !!corrigido,
+    conta: {
+      // Só informativo: quem escolhe a conta de destino sou eu, na tela.
+      numero: campo(normalizado, 'ACCTID'),
+      banco: campo(normalizado, 'BANKID'),
+      tipo: campo(normalizado, 'ACCTTYPE'),
+      moeda: campo(normalizado, 'CURDEF'),
+    },
+    periodo: { inicio: datas[0] ?? null, fim: datas.at(-1) ?? null },
+    saldo: (() => {
+      const bloco = extrairBlocos(normalizado, 'LEDGERBAL')[0];
+      if (!bloco) return null;
+      try {
+        return { valor_centavos: valorOfx(campo(bloco, 'BALAMT')), data: dataOfx(campo(bloco, 'DTASOF')) };
+      } catch {
+        return null;
+      }
+    })(),
+    lancamentos,
+    avisos,
+  };
+}

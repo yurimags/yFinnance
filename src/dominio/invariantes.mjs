@@ -1,0 +1,254 @@
+/**
+ * invariantes.mjs — "Verificar integridade" para as REGRAS, não para o arquivo.
+ *
+ * `PRAGMA integrity_check` responde se o arquivo SQLite está são. Não responde
+ * se a soma das parcelas bate com o total, nem se um pagamento de fatura
+ * escapou para dentro das despesas. Este módulo responde essas.
+ *
+ * Cada verificação devolve as LINHAS ofensoras, não um booleano: um relatório
+ * que só diz "algo está errado" não conserta nada. E todas leem — nenhuma
+ * escreve, nunca.
+ */
+import { faturaDaCompra } from './faturas.mjs';
+
+/**
+ * Uma verificação = um nome, uma pergunta em português e um SQL que devolve
+ * SÓ o que está errado. Zero linha é o resultado bom.
+ */
+const CONSULTAS = [
+  {
+    nome: 'parcelamento_soma',
+    regra: '6.5',
+    descricao: 'A soma das parcelas tem de ser exatamente o valor total do parcelamento.',
+    sql: `SELECT p.parcelamento_id, p.descricao, p.valor_total_centavos,
+                 ifnull((SELECT sum(t.valor_centavos) FROM transacoes t
+                          WHERE t.parcelamento_id = p.parcelamento_id), 0) AS soma_parcelas
+            FROM parcelamentos p
+           WHERE p.valor_total_centavos <> ifnull((SELECT sum(t.valor_centavos) FROM transacoes t
+                                                    WHERE t.parcelamento_id = p.parcelamento_id), 0)`,
+  },
+  {
+    nome: 'parcelamento_contagem',
+    regra: '6.5',
+    descricao: 'O parcelamento tem de ter exatamente o número de parcelas que declara.',
+    sql: `SELECT p.parcelamento_id, p.descricao, p.numero_parcelas,
+                 (SELECT count(*) FROM transacoes t WHERE t.parcelamento_id = p.parcelamento_id) AS geradas
+            FROM parcelamentos p
+           WHERE p.numero_parcelas <> (SELECT count(*) FROM transacoes t WHERE t.parcelamento_id = p.parcelamento_id)`,
+  },
+  // NÃO existe aqui a verificação óbvia — "pagamento de fatura com
+  // conta_no_resultado = 1". Ela seria TAUTOLÓGICA: `v_transacoes` calcula
+  // `conta_no_resultado` a partir de `pagamento_de_fatura_id IS NOT NULL`, e
+  // por isso nunca devolveria linha nenhuma. Uma verificação que não pode
+  // falhar não é verificação; é decoração. Escrevi essa versão primeiro e o
+  // teste que a sabotava passou — foi assim que descobri (ADR-0017).
+  //
+  // O que a view NÃO garante, e portanto vale medir, é o par: as duas pernas
+  // do pagamento têm de existir e somar zero.
+  {
+    nome: 'pagamento_desbalanceado',
+    regra: '6.3',
+    descricao: 'As duas pernas do pagamento de fatura têm de somar exatamente zero.',
+    sql: `SELECT pagamento_de_fatura_id AS fatura_id, count(*) AS pernas,
+                 sum(valor_centavos) AS soma
+            FROM transacoes
+           WHERE pagamento_de_fatura_id IS NOT NULL
+           GROUP BY pagamento_de_fatura_id
+          HAVING sum(valor_centavos) <> 0 OR count(*) <> 2`,
+  },
+  {
+    nome: 'pagamento_com_categoria_errada',
+    regra: '6.3',
+    descricao: 'O pagamento de fatura usa a categoria de sistema, cujo tipo é "transferencia".',
+    sql: `SELECT t.transacao_id, t.data, t.descricao, cat.nome AS categoria, cat.tipo
+            FROM transacoes t
+            LEFT JOIN categorias cat ON cat.categoria_id = t.categoria_id
+           WHERE t.pagamento_de_fatura_id IS NOT NULL
+             AND (cat.tipo IS NULL OR cat.tipo <> 'transferencia')`,
+  },
+  {
+    nome: 'pagamento_sem_par',
+    regra: '6.3',
+    descricao: 'Pagamento de fatura são DUAS pernas: sem par, virou despesa solta.',
+    sql: `SELECT transacao_id, conta_id, data, descricao, valor_centavos
+            FROM transacoes
+           WHERE pagamento_de_fatura_id IS NOT NULL AND transferencia_par_id IS NULL`,
+  },
+  {
+    nome: 'transferencia_nao_reciproca',
+    regra: '6.2',
+    descricao: 'Se A aponta para B como par de transferência, B tem de apontar de volta para A.',
+    sql: `SELECT a.transacao_id, a.transferencia_par_id, a.data, a.descricao
+            FROM transacoes a
+            LEFT JOIN transacoes b ON b.transacao_id = a.transferencia_par_id
+           WHERE a.transferencia_par_id IS NOT NULL
+             AND (b.transacao_id IS NULL OR b.transferencia_par_id IS NOT a.transacao_id)`,
+  },
+  {
+    nome: 'fatura_de_outra_conta',
+    regra: '6.3',
+    descricao: 'Um lançamento não pode estar na fatura de um cartão que não é o dele.',
+    sql: `SELECT t.transacao_id, t.conta_id, f.conta_id AS conta_da_fatura, t.descricao
+            FROM transacoes t
+            JOIN faturas f ON f.fatura_id = t.fatura_id
+           WHERE t.conta_id <> f.conta_id`,
+  },
+  {
+    nome: 'fatura_data_caixa',
+    regra: '6.4',
+    descricao: 'A data de caixa de uma compra no cartão é o vencimento da fatura em que ela caiu.',
+    sql: `SELECT t.transacao_id, t.data, t.data_caixa, f.data_vencimento, t.descricao
+            FROM transacoes t
+            JOIN faturas f ON f.fatura_id = t.fatura_id
+           WHERE t.data_caixa IS NOT f.data_vencimento`,
+  },
+  {
+    nome: 'fatura_pagamento_incoerente',
+    regra: '6.3',
+    descricao: 'Fatura com valor pago tem de ter a transação do pagamento, e vice-versa.',
+    sql: `SELECT fatura_id, mes_referencia, total_pago_centavos, pagamento_transacao_id
+            FROM faturas
+           WHERE (total_pago_centavos <> 0) <> (pagamento_transacao_id IS NOT NULL)`,
+  },
+  {
+    nome: 'reconciliacao_delta',
+    regra: '6.10',
+    descricao: 'O delta gravado tem de ser exatamente informado menos calculado.',
+    sql: `SELECT reconciliacao_id, data, saldo_informado_centavos, saldo_calculado_centavos, delta_centavos
+            FROM reconciliacoes
+           WHERE delta_centavos <> saldo_informado_centavos - saldo_calculado_centavos`,
+  },
+  {
+    nome: 'assinatura_conta_errada',
+    regra: '7.5',
+    descricao: 'A cobrança vinculada a uma assinatura tem de estar na conta em que ela é cobrada.',
+    sql: `SELECT t.transacao_id, t.data, t.descricao, t.conta_id, a.conta_id AS conta_da_assinatura, a.nome
+            FROM transacoes t
+            JOIN assinaturas a ON a.assinatura_id = t.assinatura_id
+           WHERE t.conta_id <> a.conta_id`,
+  },
+  {
+    nome: 'assinatura_cobranca_como_entrada',
+    regra: '7.5',
+    descricao: 'Cobrança de assinatura é saída. Uma entrada vinculada é estorno mal classificado.',
+    sql: `SELECT t.transacao_id, t.data, t.descricao, t.valor_centavos, a.nome
+            FROM transacoes t
+            JOIN assinaturas a ON a.assinatura_id = t.assinatura_id
+           WHERE t.valor_centavos > 0`,
+  },
+  {
+    nome: 'orcamento_em_categoria_nao_despesa',
+    regra: '7.5',
+    descricao: 'Orçamento é teto de gasto: só existe em categoria de despesa.',
+    sql: `SELECT o.orcamento_id, o.mes, c.nome AS categoria, c.tipo
+            FROM orcamentos o
+            JOIN categorias c ON c.categoria_id = o.categoria_id
+           WHERE c.tipo <> 'despesa'`,
+  },
+  {
+    nome: 'dinheiro_fracionario',
+    regra: '4.2',
+    descricao: 'Todo valor monetário é INTEGER em centavos. Nada de REAL.',
+    sql: `SELECT transacao_id, data, descricao, valor_centavos
+            FROM transacoes
+           WHERE typeof(valor_centavos) <> 'integer'`,
+  },
+  {
+    nome: 'parcela_fora_da_faixa',
+    regra: '6.5',
+    descricao: 'A parcela 4/3 não existe.',
+    sql: `SELECT transacao_id, descricao, parcela_numero, parcela_total
+            FROM transacoes
+           WHERE parcela_total IS NOT NULL
+             AND (parcela_numero IS NULL OR parcela_numero < 1 OR parcela_numero > parcela_total)`,
+  },
+];
+
+/**
+ * Esta não vira SQL: precisa do calendário do cartão, que é código.
+ * Confere se cada compra está na fatura em que o dia de fechamento manda.
+ */
+function faturasNoMesCerto(db) {
+  const linhas = db
+    .prepare(
+      `SELECT t.transacao_id, t.data, t.descricao, f.mes_referencia, c.dia_fechamento
+         FROM transacoes t
+         JOIN faturas f ON f.fatura_id = t.fatura_id
+         JOIN contas c  ON c.conta_id = f.conta_id
+        WHERE c.dia_fechamento IS NOT NULL`,
+    )
+    .all();
+
+  return linhas
+    .filter((l) => faturaDaCompra(l.data, l.dia_fechamento) !== l.mes_referencia)
+    .map((l) => ({
+      transacao_id: l.transacao_id,
+      data: l.data,
+      descricao: l.descricao,
+      fatura_atual: l.mes_referencia,
+      fatura_correta: faturaDaCompra(l.data, l.dia_fechamento),
+    }));
+}
+
+/** Tabela ausente = fase que ainda não rodou. Não é inconsistência. */
+function tabelaExiste(db, nome) {
+  return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name = ?").get(nome);
+}
+
+const DEPENDENCIAS = {
+  parcelamento_soma: 'parcelamentos',
+  parcelamento_contagem: 'parcelamentos',
+  pagamento_desbalanceado: 'faturas',
+  pagamento_com_categoria_errada: 'faturas',
+  pagamento_sem_par: 'faturas',
+  fatura_de_outra_conta: 'faturas',
+  fatura_data_caixa: 'faturas',
+  fatura_pagamento_incoerente: 'faturas',
+  reconciliacao_delta: 'reconciliacoes',
+  assinatura_conta_errada: 'assinaturas',
+  assinatura_cobranca_como_entrada: 'assinaturas',
+  orcamento_em_categoria_nao_despesa: 'orcamentos',
+};
+
+/**
+ * Roda tudo e devolve `{ ok, problemas, verificadas }`.
+ *
+ * `problemas` traz, por regra violada, as linhas concretas — no máximo 20 de
+ * cada, porque um relatório de 5.000 linhas não é lido por ninguém.
+ */
+export function verificar(db, { limitePorRegra = 20 } = {}) {
+  const problemas = [];
+  const verificadas = [];
+
+  for (const c of CONSULTAS) {
+    const dependencia = DEPENDENCIAS[c.nome];
+    if (dependencia && !tabelaExiste(db, dependencia)) continue;
+
+    const linhas = db.prepare(c.sql).all();
+    verificadas.push(c.nome);
+    if (linhas.length === 0) continue;
+    problemas.push({
+      nome: c.nome,
+      regra: c.regra,
+      descricao: c.descricao,
+      quantidade: linhas.length,
+      exemplos: linhas.slice(0, limitePorRegra),
+    });
+  }
+
+  if (tabelaExiste(db, 'faturas')) {
+    verificadas.push('fatura_mes_de_competencia');
+    const erradas = faturasNoMesCerto(db);
+    if (erradas.length > 0) {
+      problemas.push({
+        nome: 'fatura_mes_de_competencia',
+        regra: '6.4',
+        descricao: 'A compra tem de estar na fatura que o dia de fechamento determina.',
+        quantidade: erradas.length,
+        exemplos: erradas.slice(0, limitePorRegra),
+      });
+    }
+  }
+
+  return { ok: problemas.length === 0, problemas, verificadas };
+}

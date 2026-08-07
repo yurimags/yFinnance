@@ -1,0 +1,40 @@
+# Restrição 2.8: nenhum dado financeiro real entra no repositório. Jamais.
+
+# Banco e tudo que dele deriva
+dados/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Arquivos que eu jogo aqui para importar (extratos, faturas)
+importar/*
+!importar/.gitkeep
+
+# Exportações
+*-export.json
+export-*.json
+
+# Segredos (restrição 2.3)
+.env
+.env.*
+!.env.example
+
+# Fixtures reais nunca devem existir, mas se alguém criar por engano:
+fixtures/**/real*
+fixtures/**/*-real.*
+fixtures/**/nubank-*.ofx
+fixtures/**/nubank-*.csv
+fixtures/**/nubank-*.pdf
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Sistema operacional / editores
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

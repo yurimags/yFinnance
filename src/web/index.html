@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Finanças</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <div class="app">
+
+    <aside class="lateral">
+      <a class="marca" href="#/painel">
+        <span class="marca__texto">Finan<span>ç</span>as</span>
+        <span class="marca__sub">100% local</span>
+      </a>
+      <nav class="menu" id="menu" aria-label="Navegação principal"></nav>
+      <div class="lateral__rodape">
+        <div class="barra-estado" id="barra-estado"></div>
+        <button type="button" class="botao botao--tema" id="botao-tema">Tema: automático</button>
+        <p class="lateral__nota">Nenhum dado sai desta máquina.<br>127.0.0.1 · somente loopback</p>
+      </div>
+    </aside>
+
+    <!--
+      `aria-live` NÃO fica aqui, de propósito. O <main> inteiro como região
+      viva faria o leitor de tela reler a página toda a cada navegação. Quem
+      anuncia é a pilha de avisos (`.avisos`, aria-live="polite") e o
+      `aria-busy` que o roteador liga durante o carregamento.
+    -->
+    <main class="folha" id="conteudo" tabindex="-1" aria-label="Conteúdo da tela">
+      <p class="carregando">Lendo o estado do servidor…</p>
+    </main>
+
+  </div>
+
+  <!-- Sem script inline: a CSP não tem 'unsafe-inline', por decisão. -->
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

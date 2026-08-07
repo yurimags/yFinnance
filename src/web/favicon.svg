@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" fill="#17140f"/>
+  <g stroke="#efeae0" stroke-width="2" fill="none">
+    <path d="M6 8h20M6 14h20M6 20h20M6 26h20" opacity="0.28"/>
+  </g>
+  <path d="M8 24V8h13" stroke="#efeae0" stroke-width="3.4" fill="none"/>
+  <path d="M8 16h10" stroke="#d9a441" stroke-width="3.4" fill="none"/>
+</svg>

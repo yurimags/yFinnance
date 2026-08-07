@@ -1,0 +1,637 @@
+/**
+ * Fase 2 — OFX, CSV, deduplicação, pré-visualização, lote e reversão.
+ *
+ * Todas as fixtures são SINTÉTICAS (restrição 2.8). Nenhum valor, descrição
+ * ou identificador vem de extrato real.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { bancoMigrado, fecharBanco, contaCorrente, cartao, tempDir, lancar } from './ajuda.mjs';
+import { lerOfx, dataOfx, valorOfx, decodificar, ErroDeOfx } from '../src/importadores/ofx.mjs';
+import { lerCsv, analisar, detectarDelimitador, lerData, dataAmbigua, proporMapeamento, aplicar, lerParcela } from '../src/importadores/csv.mjs';
+import { hashDedupe, normalizarDescricao, semelhanca } from '../src/importadores/dedupe.mjs';
+import * as importacao from '../src/dominio/importacao.mjs';
+import * as transacoes from '../src/dominio/transacoes.mjs';
+import { paraCentavos } from '../src/core/money.mjs';
+
+// ---------------------------------------------------------------------------
+// Fixtures sintéticas
+// ---------------------------------------------------------------------------
+
+const OFX_SGML = `OFXHEADER:100
+DATA:OFXSGML
+VERSION:102
+SECURITY:NONE
+ENCODING:USASCII
+CHARSET:1252
+
+<OFX>
+<BANKMSGSRSV1><STMTTRNRS><STMTRS>
+<CURDEF>BRL
+<BANKACCTFROM><BANKID>0000<ACCTID>12345-6<ACCTTYPE>CHECKING</BANKACCTFROM>
+<BANKTRANLIST>
+<DTSTART>20260801<DTEND>20260831
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260803120000[-3:BRT]<TRNAMT>-89.90<FITID>SINT0001<MEMO>MERCADO SINTETICO LTDA</STMTTRN>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260805<TRNAMT>5000.00<FITID>SINT0002<MEMO>DEPOSITO SALARIO<NAME>EMPRESA FICTICIA</STMTTRN>
+<STMTTRN><TRNTYPE>PIX<DTPOSTED>20260810<TRNAMT>-150.55<FITID>SINT0003<MEMO>PIX ENVIADO</STMTTRN>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260812<TRNAMT>-12.00<FITID>SINT0004<MEMO>CAFE DA ESQUINA</STMTTRN>
+</BANKTRANLIST>
+<LEDGERBAL><BALAMT>4747.55<DTASOF>20260831</LEDGERBAL>
+</STMTRS></STMTTRNRS></BANKMSGSRSV1>
+</OFX>`;
+
+const OFX_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<?OFX OFXHEADER="200" VERSION="211"?>
+<OFX>
+  <BANKMSGSRSV1><STMTTRNRS><STMTRS>
+    <CURDEF>BRL</CURDEF>
+    <BANKTRANLIST>
+      <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20260901</DTPOSTED><TRNAMT>-42.10</TRNAMT><FITID>XML0001</FITID><MEMO>PADARIA S&amp;A</MEMO></STMTTRN>
+      <STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20260902</DTPOSTED><TRNAMT>100.00</TRNAMT><FITID>XML0002</FITID><MEMO>ESTORNO</MEMO></STMTTRN>
+    </BANKTRANLIST>
+  </STMTRS></STMTTRNRS></BANKMSGSRSV1>
+</OFX>`;
+
+const CSV_EXTRATO = `Data,Descrição,Valor
+03/08/2026,"MERCADO SINTETICO LTDA",-89.90
+05/08/2026,"DEPOSITO SALARIO",5000.00
+10/08/2026,"PIX ENVIADO - JOAO",-150.55
+`;
+
+const CSV_PT_BR = `Data;Histórico;Valor (R$)
+03/08/2026;MERCADO SINTETICO;-89,90
+05/08/2026;SALARIO;5.000,00
+10/08/2026;PIX ENVIADO;-150,55
+`;
+
+const CSV_FATURA = `date,title,amount
+2026-08-03,MERCADO SINTETICO,89.90
+2026-08-07,LOJA ONLINE 2/6,120.00
+2026-08-15,ESTORNO COMPRA,-45.00
+`;
+
+const CSV_ENTRADA_SAIDA = `Data;Descricao;Entrada;Saida
+03/08/2026;MERCADO;;89,90
+05/08/2026;SALARIO;5000,00;
+`;
+
+// ===========================================================================
+// OFX
+// ===========================================================================
+
+test('OFX SGML: lê os 4 lançamentos com sinal, data e FITID', () => {
+  const r = lerOfx(OFX_SGML);
+  assert.equal(r.dialeto, 'sgml');
+  assert.equal(r.lancamentos.length, 4);
+
+  const [a, b, c] = r.lancamentos;
+  assert.equal(a.data, '2026-08-03');
+  assert.equal(a.valor_centavos, -8990);
+  assert.equal(a.fitid, 'SINT0001');
+  assert.equal(a.descricao_original, 'MERCADO SINTETICO LTDA');
+  assert.equal(a.metodo, 'debito');
+
+  assert.equal(b.valor_centavos, 500000);
+  assert.equal(b.descricao_original, 'EMPRESA FICTICIA — DEPOSITO SALARIO', 'NAME e MEMO diferentes são juntados');
+  assert.equal(b.contraparte, 'EMPRESA FICTICIA');
+
+  assert.equal(c.valor_centavos, -15055);
+  assert.equal(r.conta.numero, '12345-6');
+  assert.equal(r.saldo.valor_centavos, 474755);
+  assert.deepEqual(r.periodo, { inicio: '2026-08-03', fim: '2026-08-12' });
+});
+
+test('OFX XML: mesmo parser, e entidade XML é decodificada', () => {
+  const r = lerOfx(OFX_XML);
+  assert.equal(r.dialeto, 'xml');
+  assert.equal(r.lancamentos.length, 2);
+  assert.equal(r.lancamentos[0].descricao_original, 'PADARIA S&A', '&amp; tem de virar &');
+  assert.equal(r.lancamentos[0].valor_centavos, -4210);
+  assert.equal(r.lancamentos[1].valor_centavos, 10000);
+});
+
+test('OFX: DTPOSTED com fuso NÃO desloca o dia (regra 6.8)', () => {
+  // 20260803 às 00:30 com [-3:BRT] — converter o instante mudaria o dia.
+  assert.equal(dataOfx('20260803003000[-3:BRT]'), '2026-08-03');
+  assert.equal(dataOfx('20260803233000[-3:BRT]'), '2026-08-03');
+  assert.equal(dataOfx('20260101'), '2026-01-01');
+  assert.equal(dataOfx('20261231235959.000[-3:BRT]'), '2026-12-31');
+  assert.equal(dataOfx('lixo'), null);
+  assert.equal(dataOfx(''), null);
+});
+
+test('OFX: TRNAMT vira centavos sem passar por float', () => {
+  assert.equal(valorOfx('-89.90'), -8990);
+  assert.equal(valorOfx('8.15'), 815, 'o caso que 8.15*100 quebra em float');
+  assert.equal(valorOfx('5000.00'), 500000);
+  assert.equal(valorOfx('100'), 10000);
+  assert.equal(valorOfx('-0.01'), -1);
+  assert.equal(valorOfx('+12.34'), 1234);
+  assert.equal(valorOfx('12,34'), 1234, 'emissor fora do padrão usando vírgula');
+  assert.equal(valorOfx('10.500'), 1050, 'terceira casa zero é aceita');
+  assert.throws(() => valorOfx('10.505'), ErroDeOfx, 'centavo significativo perdido tem de abortar');
+  assert.throws(() => valorOfx(''), ErroDeOfx);
+  assert.throws(() => valorOfx(null), ErroDeOfx);
+});
+
+test('OFX: encoding latino é detectado mesmo declarado errado', () => {
+  const latino = Buffer.from('OFXHEADER:100\nCHARSET:1252\n\n<OFX><STMTTRN><DTPOSTED>20260101<TRNAMT>-1.00<MEMO>PADARIA SÃO JOÃO</MEMO></STMTTRN></OFX>', 'latin1');
+  const d = decodificar(latino);
+  assert.equal(d.encoding, 'latin1');
+  assert.ok(d.texto.includes('SÃO JOÃO'));
+
+  // UTF-8 declarado como 1252 continua legível porque a declaração vence.
+  const r = lerOfx(latino);
+  assert.equal(r.lancamentos[0].descricao_original, 'PADARIA SÃO JOÃO');
+});
+
+test('OFX: arquivo sem <OFX> e sem lançamento aborta com mensagem clara', () => {
+  assert.throws(() => lerOfx('isto não é um ofx'), /não encontrei o bloco <OFX>/);
+  assert.throws(() => lerOfx('<OFX><BANKTRANLIST></BANKTRANLIST></OFX>'), /nenhum lançamento/);
+});
+
+test('OFX: lançamento ilegível é descartado COM aviso, não em silêncio', () => {
+  const ruim = OFX_SGML.replace('<TRNAMT>-12.00', '<TRNAMT>xyz');
+  const r = lerOfx(ruim);
+  assert.equal(r.lancamentos.length, 3);
+  assert.equal(r.avisos.length, 1);
+  assert.match(r.avisos[0], /descartado/);
+});
+
+// ===========================================================================
+// CSV
+// ===========================================================================
+
+test('CSV: detecta delimitador vírgula e ponto e vírgula', () => {
+  assert.equal(detectarDelimitador(CSV_EXTRATO), ',');
+  assert.equal(detectarDelimitador(CSV_PT_BR), ';');
+  assert.equal(detectarDelimitador('a\tb\tc\n1\t2\t3'), '\t');
+});
+
+test('CSV: parser respeita aspas, aspas escapadas e vírgula dentro do campo', () => {
+  const linhas = analisar('a,b\n"x, com vírgula","diz ""oi"""\n', ',');
+  assert.deepEqual(linhas, [['a', 'b'], ['x, com vírgula', 'diz "oi"']]);
+});
+
+test('CSV: quebra de linha dentro de campo entre aspas', () => {
+  const linhas = analisar('a,b\n"linha 1\nlinha 2",fim\n', ',');
+  assert.equal(linhas.length, 2);
+  assert.equal(linhas[1][0], 'linha 1\nlinha 2');
+});
+
+test('CSV: BOM UTF-8 é removido', () => {
+  const comBom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(CSV_EXTRATO, 'utf8')]);
+  const r = lerCsv(comBom);
+  assert.equal(r.encoding, 'utf8-bom');
+  assert.equal(r.linhas[0][0], 'Data', 'o BOM não pode grudar no primeiro cabeçalho');
+});
+
+test('CSV: encoding latino cai para latin1 sem virar caractere de substituição', () => {
+  const latino = Buffer.from('Data;Histórico;Valor\n03/08/2026;PADARIA SÃO JOÃO;-10,00\n', 'latin1');
+  const r = lerCsv(latino);
+  assert.equal(r.encoding, 'latin1');
+  assert.ok(r.linhas[1][1].includes('SÃO JOÃO'));
+});
+
+test('CSV: arquivo vazio e truncado abortam com mensagem clara', () => {
+  assert.throws(() => lerCsv(''), /vazio/);
+  assert.throws(() => analisar('a,b\n"aberta sem fechar\n', ','), /truncado/);
+});
+
+test('CSV: data pt-BR, ISO, curta e ambígua', () => {
+  assert.equal(lerData('03/08/2026'), '2026-08-03', 'pt-BR é o padrão do app');
+  assert.equal(lerData('2026-08-03'), '2026-08-03');
+  assert.equal(lerData('13/08/2026'), '2026-08-13', 'primeiro > 12: só pode ser dia');
+  assert.equal(lerData('08/13/2026'), '2026-08-13', 'segundo > 12: MDY inequívoco');
+  assert.equal(lerData('03/08/26'), '2026-08-03');
+  assert.equal(lerData('03-08-2026'), '2026-08-03');
+  assert.equal(lerData('3 de ago de 2026'), '2026-08-03');
+  assert.equal(lerData('31/02/2026'), null, '31/02 não existe');
+  assert.equal(lerData('nada'), null);
+
+  // O caso ambíguo é SINALIZADO para a tela avisar.
+  assert.equal(dataAmbigua('03/08/2026'), true);
+  assert.equal(dataAmbigua('13/08/2026'), false);
+  assert.equal(dataAmbigua('05/05/2026'), false, 'mesmo número dá a mesma data');
+  assert.equal(lerData('03/08/2026', { formato: 'MDY' }), '2026-03-08', 'formato explícito manda');
+});
+
+test('CSV: mapeamento é PROPOSTO pelo cabeçalho', () => {
+  const { linhas } = lerCsv(CSV_PT_BR);
+  const p = proporMapeamento(linhas);
+  assert.equal(p.temCabecalho, true);
+  assert.equal(p.mapeamento.data, 0);
+  assert.equal(p.mapeamento.descricao, 1);
+  assert.equal(p.mapeamento.valor, 2);
+  assert.deepEqual(p.problemas, []);
+  assert.equal(p.confianca.data, 'cabeçalho');
+});
+
+test('CSV: mapeamento é PROPOSTO pelo conteúdo quando não há cabeçalho', () => {
+  const semCabecalho = '03/08/2026;MERCADO SINTETICO LTDA;-89,90\n05/08/2026;SALARIO DO MES;5000,00\n10/08/2026;PIX ENVIADO PARA ALGUEM;-150,55\n';
+  const { linhas } = lerCsv(semCabecalho);
+  const p = proporMapeamento(linhas);
+  assert.equal(p.temCabecalho, false);
+  assert.equal(p.mapeamento.data, 0);
+  assert.equal(p.mapeamento.valor, 2);
+  assert.equal(p.mapeamento.descricao, 1);
+  assert.match(p.confianca.data, /conteúdo/);
+});
+
+test('CSV: colunas FORA DE ORDEM continuam sendo identificadas', () => {
+  const fora = 'Valor;Data;Descrição\n-89,90;03/08/2026;MERCADO\n5.000,00;05/08/2026;SALARIO\n';
+  const { linhas } = lerCsv(fora);
+  const p = proporMapeamento(linhas);
+  assert.equal(p.mapeamento.valor, 0);
+  assert.equal(p.mapeamento.data, 1);
+  assert.equal(p.mapeamento.descricao, 2);
+});
+
+test('CSV: aplicar converte com vírgula decimal e ponto de milhar', () => {
+  const { linhas } = lerCsv(CSV_PT_BR);
+  const p = proporMapeamento(linhas);
+  const r = aplicar(linhas, { mapeamento: p.mapeamento, temCabecalho: true });
+  assert.equal(r.lancamentos.length, 3);
+  assert.equal(r.lancamentos[0].valor_centavos, -8990);
+  assert.equal(r.lancamentos[1].valor_centavos, 500000, '5.000,00 é cinco mil');
+  assert.deepEqual(r.rejeitadas, []);
+  assert.deepEqual(r.periodo, { inicio: '2026-08-03', fim: '2026-08-10' });
+});
+
+test('CSV: par entrada/saída vira um único valor com sinal', () => {
+  const { linhas } = lerCsv(CSV_ENTRADA_SAIDA);
+  const p = proporMapeamento(linhas);
+  assert.equal(p.mapeamento.entrada, 2);
+  assert.equal(p.mapeamento.saida, 3);
+  const r = aplicar(linhas, { mapeamento: p.mapeamento, temCabecalho: true });
+  assert.equal(r.lancamentos[0].valor_centavos, -8990, 'saída é negativa');
+  assert.equal(r.lancamentos[1].valor_centavos, 500000, 'entrada é positiva');
+});
+
+test('CSV de fatura: inverterSinal transforma a dívida em despesa', () => {
+  const { linhas } = lerCsv(CSV_FATURA);
+  const p = proporMapeamento(linhas);
+  const r = aplicar(linhas, { mapeamento: p.mapeamento, temCabecalho: true, inverterSinal: true });
+  assert.equal(r.lancamentos[0].valor_centavos, -8990, 'compra na fatura é despesa');
+  assert.equal(r.lancamentos[2].valor_centavos, 4500, 'estorno na fatura é entrada');
+});
+
+test('CSV: linha ilegível é REJEITADA com número de linha, não descartada em silêncio', () => {
+  const comLixo = 'Data;Descrição;Valor\n03/08/2026;OK;-10,00\nnão é data;RUIM;-20,00\n05/08/2026;SEM VALOR;abc\n';
+  const { linhas } = lerCsv(comLixo);
+  const p = proporMapeamento(linhas, { temCabecalho: true });
+  const r = aplicar(linhas, { mapeamento: { data: 0, descricao: 1, valor: 2 }, temCabecalho: true });
+  assert.equal(r.lancamentos.length, 1);
+  assert.equal(r.rejeitadas.length, 2);
+  assert.equal(r.rejeitadas[0].linha, 3, 'o número da linha é o do arquivo, contando o cabeçalho');
+  assert.match(r.rejeitadas[0].motivo, /data ilegível/);
+  assert.ok(p.mapeamento);
+});
+
+test('parcela "2/6" é reconhecida na descrição', () => {
+  assert.deepEqual(lerParcela('LOJA ONLINE 2/6'), { numero: 2, total: 6 });
+  assert.deepEqual(lerParcela('Parcela 3 de 10'), { numero: 3, total: 10 });
+  assert.equal(lerParcela('MERCADO'), null);
+  assert.equal(lerParcela('12/2026'), null, 'mês/ano não é parcela');
+  assert.equal(lerParcela('7/5'), null, 'parcela maior que o total não existe');
+});
+
+// ===========================================================================
+// Deduplicação
+// ===========================================================================
+
+test('normalização remove acento, caixa, pontuação e sufixo volátil', () => {
+  assert.equal(normalizarDescricao('MERCADO SÃO JOÃO'), 'mercado sao joao');
+  assert.equal(normalizarDescricao('Mercado  São   João'), 'mercado sao joao');
+  assert.equal(normalizarDescricao('LOJA X - Parcela 3/10'), 'loja x');
+  assert.equal(normalizarDescricao('LOJA X 3/10'), 'loja x');
+  assert.equal(normalizarDescricao('COMPRA - final 1234'), 'compra');
+  assert.equal(normalizarDescricao('PIX 14:32'), 'pix');
+  assert.equal(normalizarDescricao('C.A.F.E.'), 'c a f e');
+});
+
+test('FITID tem precedência absoluta sobre os demais campos', () => {
+  const base = { contaId: 1, data: '2026-08-03', valorCentavos: -8990, descricaoOriginal: 'MERCADO' };
+  const comFitid = hashDedupe({ ...base, fitid: 'ABC123' });
+  const mesmoFitidTudoDiferente = hashDedupe({
+    contaId: 1, data: '2026-12-25', valorCentavos: -1, descricaoOriginal: 'OUTRA COISA', fitid: 'ABC123',
+  });
+  assert.equal(comFitid, mesmoFitidTudoDiferente, 'o FITID sozinho define a identidade');
+  assert.notEqual(comFitid, hashDedupe(base), 'sem FITID o hash é outro');
+});
+
+test('hash é estável para descrição equivalente e muda com o essencial', () => {
+  const base = { contaId: 1, data: '2026-08-03', valorCentavos: -8990, descricaoOriginal: 'MERCADO SÃO JOÃO' };
+  assert.equal(hashDedupe(base), hashDedupe({ ...base, descricaoOriginal: 'mercado  sao joao' }));
+  assert.notEqual(hashDedupe(base), hashDedupe({ ...base, valorCentavos: -8991 }));
+  assert.notEqual(hashDedupe(base), hashDedupe({ ...base, data: '2026-08-04' }));
+  assert.notEqual(hashDedupe(base), hashDedupe({ ...base, contaId: 2 }), 'conta faz parte da identidade');
+});
+
+test('semelhança separa parecido de diferente', () => {
+  assert.equal(semelhanca('MERCADO SAO JOAO', 'MERCADO SAO JOAO'), 1);
+  assert.ok(semelhanca('MERCADO SAO JOAO LTDA', 'MERCADO SAO JOAO') > 0.7);
+  assert.ok(semelhanca('MERCADO SAO JOAO', 'POSTO IPIRANGA') < 0.2);
+});
+
+// ===========================================================================
+// Pré-visualização, confirmação e reversão
+// ===========================================================================
+
+function comArquivo(conteudo, nome) {
+  const dir = tempDir('financas-imp-');
+  fs.writeFileSync(path.join(dir, nome), conteudo);
+  return dir;
+}
+
+test('listagem de importar/ só mostra extensões conhecidas', () => {
+  const dir = comArquivo(OFX_SGML, 'extrato.ofx');
+  fs.writeFileSync(path.join(dir, 'planilha.csv'), CSV_EXTRATO);
+  fs.writeFileSync(path.join(dir, 'foto.jpg'), 'x');
+  fs.writeFileSync(path.join(dir, 'notas.md'), 'x');
+
+  const arquivos = importacao.listarArquivos(dir);
+  const nomes = arquivos.map((a) => a.nome).sort();
+  assert.deepEqual(nomes, ['extrato.ofx', 'planilha.csv']);
+  assert.equal(arquivos.find((a) => a.nome === 'extrato.ofx').formato_provavel, 'ofx');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('PATH TRAVERSAL é recusado pelo caminho seguro', () => {
+  const dir = comArquivo(OFX_SGML, 'extrato.ofx');
+  for (const tentativa of ['../package.json', '..\\package.json', 'sub/../../.env', '/etc/passwd', 'C:\\Windows\\win.ini']) {
+    assert.throws(() => importacao.caminhoSeguro(dir, tentativa), (e) => {
+      assert.ok(e.status === 403 || e.status === 400 || e.status === 404, `status inesperado: ${e.status}`);
+      return true;
+    }, `"${tentativa}" deveria ser recusado`);
+  }
+  assert.ok(importacao.caminhoSeguro(dir, 'extrato.ofx'));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('prévia classifica novas, duplicadas e suspeitas', () => {
+  const db = bancoMigrado();
+  const conta = contaCorrente(db);
+  const dir = comArquivo(OFX_SGML, 'extrato.ofx');
+
+  const p1 = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  assert.equal(p1.resumo.total, 4);
+  assert.equal(p1.resumo.novas, 4);
+  assert.equal(p1.resumo.duplicadas, 0);
+  assert.equal(p1.resumo.suspeitas, 0);
+  assert.deepEqual(p1.periodo, { inicio: '2026-08-03', fim: '2026-08-12' });
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fecharBanco(db);
+});
+
+test('NADA entra no banco só por pré-visualizar', () => {
+  const db = bancoMigrado();
+  const conta = contaCorrente(db);
+  const dir = comArquivo(OFX_SGML, 'extrato.ofx');
+
+  importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0);
+  assert.equal(db.prepare('SELECT count(*) n FROM lotes_importacao').get().n, 0);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fecharBanco(db);
+});
+
+test('REIMPORTAR O MESMO ARQUIVO -> ZERO NOVAS (critério da secao 11)', () => {
+  const db = bancoMigrado();
+  const conta = contaCorrente(db);
+  const dir = comArquivo(OFX_SGML, 'extrato.ofx');
+  const base = { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' };
+
+  const p1 = importacao.previsualizar(db, base);
+  importacao.confirmar(db, {
+    arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p1.itens,
+    hashesAceitos: p1.itens.map((i) => i.hash_dedupe), hashArquivo: p1.hash_arquivo,
+  });
+  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 4);
+
+  const p2 = importacao.previsualizar(db, base);
+  assert.equal(p2.resumo.novas, 0, 'reimportar o mesmo arquivo não pode gerar nenhuma nova');
+  assert.equal(p2.resumo.duplicadas, 4);
+  assert.equal(p2.ja_importado.length, 1, 'o app avisa que este arquivo exato já entrou');
+  assert.match(p2.itens[0].motivo, /FITID/);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fecharBanco(db);
+});
+
+test('OVERLAP PARCIAL: só as linhas novas entram', () => {
+  const db = bancoMigrado();
+  const conta = contaCorrente(db);
+  const dir = comArquivo(OFX_SGML, 'agosto.ofx');
+  const base = { dirImportar: dir, arquivo: 'agosto.ofx', contaId: conta.conta_id, formato: 'ofx' };
+
+  const p1 = importacao.previsualizar(db, base);
+  importacao.confirmar(db, {
+    arquivo: 'agosto.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p1.itens,
+    hashesAceitos: p1.itens.map((i) => i.hash_dedupe),
+  });
+
+  // Segundo arquivo: repete 2 lançamentos e traz 2 novos.
+  const segundo = OFX_SGML
+    .replace('<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260803120000[-3:BRT]<TRNAMT>-89.90<FITID>SINT0001<MEMO>MERCADO SINTETICO LTDA</STMTTRN>', '')
+    .replace('<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260805<TRNAMT>5000.00<FITID>SINT0002<MEMO>DEPOSITO SALARIO<NAME>EMPRESA FICTICIA</STMTTRN>', '')
+    .replace('</BANKTRANLIST>', `<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260820<TRNAMT>-33.00<FITID>SINT0005<MEMO>NOVO A</STMTTRN>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260821<TRNAMT>-44.00<FITID>SINT0006<MEMO>NOVO B</STMTTRN>
+</BANKTRANLIST>`);
+  fs.writeFileSync(path.join(dir, 'setembro.ofx'), segundo);
+
+  const p2 = importacao.previsualizar(db, { ...base, arquivo: 'setembro.ofx' });
+  assert.equal(p2.resumo.duplicadas, 2, 'as duas repetidas são reconhecidas');
+  assert.equal(p2.resumo.novas, 2, 'as duas novas passam');
+
+  importacao.confirmar(db, {
+    arquivo: 'setembro.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p2.itens,
+    hashesAceitos: p2.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe),
+  });
+  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 6);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fecharBanco(db);
+});
+
+test('lançamento parecido vira SUSPEITA, não é bloqueado', () => {
+  const db = bancoMigrado();
+  const conta = contaCorrente(db);
+  // Já existe uma compra parecida, 1 dia antes, mesmo valor, sem FITID.
+  lancar(db, conta.conta_id, '2026-08-02', 'MERCADO SINTETICO LTDA FILIAL', '-89,90');
+
+  const semFitid = OFX_SGML.replace(/<FITID>SINT000\d/g, '<FITID>');
+  const dir = comArquivo(semFitid, 'extrato.ofx');
+  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+
+  const suspeita = p.itens.find((i) => i.situacao === 'suspeita');
+  assert.ok(suspeita, 'esperava ao menos uma suspeita');
+  assert.match(suspeita.motivo, /parecido com um lançamento de 2026-08-02/);
+  assert.ok(suspeita.conflito.transacao_id);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fecharBanco(db);
+});
+
+test('só entra o que eu marquei', () => {
+  const db = bancoMigrado();
+  const conta = contaCorrente(db);
+  const dir = comArquivo(OFX_SGML, 'extrato.ofx');
+  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+
+  const r = importacao.confirmar(db, {
+    arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p.itens,
+    hashesAceitos: [p.itens[0].hash_dedupe, p.itens[2].hash_dedupe],
+  });
+  assert.equal(r.gravadas, 2);
+  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 2);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fecharBanco(db);
+});
+
+test('ATOMICIDADE: falha no meio do lote não deixa NADA no banco', () => {
+  const db = bancoMigrado();
+  const conta = contaCorrente(db);
+  const dir = comArquivo(OFX_SGML, 'extrato.ofx');
+  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+
+  // Duplica o hash do 1º item no 4º: o INSERT vai violar UNIQUE no meio.
+  const itens = p.itens.map((i, idx) => (idx === 3 ? { ...i, hash_dedupe: p.itens[0].hash_dedupe } : i));
+
+  assert.throws(() => importacao.confirmar(db, {
+    arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens,
+    hashesAceitos: itens.map((i) => i.hash_dedupe),
+  }), /já existe nesta conta/);
+
+  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0, 'nem as 3 primeiras podem ter ficado');
+  assert.equal(db.prepare('SELECT count(*) n FROM lotes_importacao').get().n, 0, 'nem o lote');
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fecharBanco(db);
+});
+
+test('DESFAZER LOTE remove os lançamentos e preserva os que eu editei', () => {
+  const db = bancoMigrado();
+  const conta = contaCorrente(db);
+  const dir = comArquivo(OFX_SGML, 'extrato.ofx');
+  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  const r = importacao.confirmar(db, {
+    arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p.itens,
+    hashesAceitos: p.itens.map((i) => i.hash_dedupe),
+  });
+
+  // Eu edito um deles depois de importar.
+  const primeira = db.prepare('SELECT * FROM transacoes ORDER BY transacao_id LIMIT 1').get();
+  transacoes.atualizar(db, primeira.transacao_id, { descricao: 'Mercado (renomeado por mim)' });
+
+  const desfeito = importacao.desfazer(db, r.lote_id);
+  assert.equal(desfeito.removidas, 3);
+  assert.equal(desfeito.preservadas.length, 1, 'o que eu editei não pode ser apagado');
+  assert.match(desfeito.aviso, /mantidos porque você os editou/);
+
+  const restante = db.prepare('SELECT * FROM transacoes').all();
+  assert.equal(restante.length, 1);
+  assert.equal(restante[0].descricao, 'Mercado (renomeado por mim)');
+  assert.equal(restante[0].lote_importacao_id, null, 'perde o vínculo com o lote');
+
+  assert.throws(() => importacao.desfazer(db, r.lote_id), /já foi desfeito/);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fecharBanco(db);
+});
+
+test('lote registrado guarda período e contagens, e aparece no histórico', () => {
+  const db = bancoMigrado();
+  const conta = contaCorrente(db);
+  const dir = comArquivo(OFX_SGML, 'extrato.ofx');
+  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  importacao.confirmar(db, {
+    arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p.itens,
+    hashesAceitos: p.itens.map((i) => i.hash_dedupe), bytes: 1234, hashArquivo: p.hash_arquivo,
+  });
+
+  const [lote] = importacao.listarLotes(db);
+  assert.equal(lote.arquivo, 'extrato.ofx');
+  assert.equal(lote.qtd_novas, 4);
+  assert.equal(lote.periodo_inicio, '2026-08-03');
+  assert.equal(lote.periodo_fim, '2026-08-12');
+  assert.equal(lote.conta_nome, 'Conta Corrente');
+  assert.equal(lote.transacoes_atuais, 4);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fecharBanco(db);
+});
+
+test('importação de CSV de fatura em conta de cartão, com sinal invertido', () => {
+  const db = bancoMigrado();
+  const c = cartao(db);
+  const dir = comArquivo(CSV_FATURA, 'fatura.csv');
+
+  const p = importacao.previsualizar(db, {
+    dirImportar: dir, arquivo: 'fatura.csv', contaId: c.conta_id, formato: 'csv_fatura', inverterSinal: true,
+  });
+  assert.equal(p.resumo.novas, 3);
+  assert.equal(p.itens[0].valor_centavos, -8990);
+  assert.equal(p.itens[2].valor_centavos, 4500, 'estorno vira entrada');
+  assert.equal(p.itens[1].parcela_total, 6, 'parcela lida da descrição');
+
+  importacao.confirmar(db, {
+    arquivo: 'fatura.csv', formato: 'csv_fatura', contaId: c.conta_id, itens: p.itens,
+    hashesAceitos: p.itens.map((i) => i.hash_dedupe),
+  });
+  assert.equal(db.prepare('SELECT count(*) n FROM transacoes WHERE origem = ?').get('csv_fatura').n, 3);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fecharBanco(db);
+});
+
+test('perfil de mapeamento é salvo e reencontrado pela assinatura', () => {
+  const db = bancoMigrado();
+  const lido = lerCsv(CSV_PT_BR);
+  importacao.salvarPerfil(db, {
+    nome: 'Extrato sintético', formato: 'csv_conta', delimitador: ';',
+    mapeamento: { data: 0, descricao: 1, valor: 2 }, temCabecalho: true, assinatura: lido.assinatura,
+  });
+
+  const achado = importacao.perfilPorAssinatura(db, lido.assinatura);
+  assert.ok(achado);
+  assert.equal(achado.nome, 'Extrato sintético');
+  assert.deepEqual(achado.mapeamento, { data: 0, descricao: 1, valor: 2 });
+  assert.equal(importacao.perfilPorAssinatura(db, 'outra-coisa'), null);
+
+  // Salvar de novo com o mesmo nome atualiza em vez de duplicar.
+  const r = importacao.salvarPerfil(db, {
+    nome: 'Extrato sintético', formato: 'csv_conta', delimitador: ';',
+    mapeamento: { data: 1, descricao: 0, valor: 2 }, temCabecalho: true, assinatura: lido.assinatura,
+  });
+  assert.equal(r.atualizado, true);
+  assert.equal(importacao.listarPerfis(db).length, 1);
+
+  fecharBanco(db);
+});
+
+test('importar deixa saldo correto e não conta transferência à toa', () => {
+  const db = bancoMigrado();
+  const conta = contaCorrente(db, 'Conta', { saldo_inicial_centavos: paraCentavos('1.000,00') });
+  const dir = comArquivo(OFX_SGML, 'extrato.ofx');
+  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  importacao.confirmar(db, {
+    arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p.itens,
+    hashesAceitos: p.itens.map((i) => i.hash_dedupe),
+  });
+
+  const saldo = db.prepare('SELECT saldo_centavos FROM v_saldos WHERE conta_id = ?').get(conta.conta_id).saldo_centavos;
+  // 1000,00 - 89,90 + 5000,00 - 150,55 - 12,00
+  assert.equal(saldo, paraCentavos('5.747,55'));
+
+  const t = transacoes.totais(db, {});
+  assert.equal(t.entradas + t.saidas, t.resultado);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fecharBanco(db);
+});

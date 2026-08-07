@@ -1,0 +1,15 @@
+# O git no Windows reescreve quebra de linha no checkout. Sem isto, o conteúdo
+# no disco difere do conteúdo no repositório — e o checksum de migration
+# (ADR-0007) existe justamente porque essa diferença não é de conteúdo.
+# Aqui a intenção fica explícita em vez de depender de core.autocrlf.
+
+*           text=auto eol=lf
+
+# .bat PRECISA de CRLF: o cmd.exe do Windows interpreta mal um .bat com LF puro
+# em algumas construções (rótulos e blocos multi-linha).
+*.bat       text eol=crlf
+
+*.db        binary
+*.png       binary
+*.jpg       binary
+*.pdf       binary
