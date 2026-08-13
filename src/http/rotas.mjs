@@ -23,6 +23,7 @@ const ESTATICOS = new Map([
   ['/index.html', { arquivo: 'index.html', tipo: 'text/html; charset=utf-8' }],
   ['/app.js', { arquivo: 'app.js', tipo: 'text/javascript; charset=utf-8' }],
   ['/estilo.css', { arquivo: 'estilo.css', tipo: 'text/css; charset=utf-8' }],
+  ['/fontes.css', { arquivo: 'fontes.css', tipo: 'text/css; charset=utf-8' }],
   ['/favicon.svg', { arquivo: 'favicon.svg', tipo: 'image/svg+xml' }],
 ]);
 
@@ -32,8 +33,27 @@ for (const [nome, tipo] of [
   ['formato.js', 'text/javascript; charset=utf-8'],
   ['agregar.js', 'text/javascript; charset=utf-8'],
   ['anim.js', 'text/javascript; charset=utf-8'],
+  ['substrato.js', 'text/javascript; charset=utf-8'],
+  ['som.js', 'text/javascript; charset=utf-8'],
+  ['hud.js', 'text/javascript; charset=utf-8'],
 ]) {
   ESTATICOS.set(`/${nome}`, { arquivo: nome, tipo });
+}
+
+/**
+ * As fontes da identidade, hospedadas aqui (OFL 1.1 — ver `vendor/LICENCAS.md`).
+ *
+ * A lista é DERIVADA do diretório, e não escrita à mão, porque são 14 arquivos
+ * gerados por `infra/baixar-fontes.mjs` — repetir os nomes aqui criaria a
+ * segunda fonte que envelhece na primeira vez que um peso for acrescentado.
+ *
+ * Isso NÃO reabre o path traversal que o mapa explícito fecha: a leitura do
+ * diretório acontece uma vez, na subida, e o que entra no mapa são as chaves
+ * fixas resultantes. Nenhum caminho vem da URL. O filtro por extensão é a
+ * segunda guarda — um arquivo solto ali não vira rota.
+ */
+for (const nome of fs.readdirSync(path.join(DIR_WEB, 'fontes')).filter((n) => n.endsWith('.woff2'))) {
+  ESTATICOS.set(`/fontes/${nome}`, { arquivo: `fontes/${nome}`, tipo: 'font/woff2' });
 }
 
 /**
@@ -43,7 +63,18 @@ for (const [nome, tipo] of [
  * ADR-0009 existe justamente para não haver caminho arbitrário a percorrer.
  * Três linhas é o preço de manter essa garantia.
  */
-for (const nome of ['motion.js', 'gsap.js', 'anime.js']) {
+for (const nome of [
+  'motion.js',
+  'gsap.js',
+  'anime.js',
+  // O three é ESM e vem em DOIS arquivos: o build principal abre com
+  // `import … from "./three.core.min.js"`, resolvido pelo navegador contra a
+  // URL do próprio módulo. Servir só o primeiro daria um 404 tardio, dentro do
+  // `import()` — que o `catch` de `substrato.js` trata como "sem malha", ou
+  // seja, o app pareceria degradar corretamente enquanto o defeito era nosso.
+  'three.module.min.js',
+  'three.core.min.js',
+]) {
   ESTATICOS.set(`/vendor/${nome}`, { arquivo: `vendor/${nome}`, tipo: 'text/javascript; charset=utf-8' });
 }
 
