@@ -50,6 +50,44 @@ export function origensPermitidas(porta) {
  * `mutacaoConhecida` indica que o caminho existe, mas só como rota de mutação;
  * acessá-lo por GET tem de dar 405, não 404 (secao 10, testes de segurança).
  */
+/** Lê um cookie do header, sem dependência. */
+export function lerCookie(req, nome) {
+  const bruto = req.headers.cookie;
+  if (!bruto) return null;
+  for (const parte of bruto.split(';')) {
+    const i = parte.indexOf('=');
+    if (i < 0) continue;
+    if (parte.slice(0, i).trim() === nome) return decodeURIComponent(parte.slice(i + 1).trim());
+  }
+  return null;
+}
+
+/**
+ * Cookie do refresh token.
+ *
+ * `HttpOnly` para que XSS não consiga lê-lo; `SameSite=Strict` para que
+ * nenhuma outra origem consiga enviá-lo; `Path=/api/auth` para que ele não
+ * acompanhe TODA requisição do app — só as três rotas que precisam dele.
+ *
+ * Sem `Secure`: o app roda em `http://127.0.0.1`, e um cookie `Secure` não é
+ * enviado por HTTP. Em servidor de verdade, com TLS, esta é a primeira linha a
+ * mudar — e é por isso que ela está isolada aqui, e não espalhada.
+ */
+export function cookieDeRefresh(token, { segundos }) {
+  const partes = [
+    `yf_refresh=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'SameSite=Strict',
+    'Path=/api/auth',
+    `Max-Age=${segundos}`,
+  ];
+  return partes.join('; ');
+}
+
+export function cookieApagado() {
+  return 'yf_refresh=; HttpOnly; SameSite=Strict; Path=/api/auth; Max-Age=0';
+}
+
 export function avaliar(req, { porta, token, exigeToken, mutacaoConhecida = false }) {
   if (!ehLoopback(req)) {
     return { status: 403, motivo: 'origem fora do loopback' };
@@ -89,6 +127,35 @@ export function avaliar(req, { porta, token, exigeToken, mutacaoConhecida = fals
   }
 
   return null;
+}
+
+/**
+ * Identifica quem está pedindo, quando existe conta cadastrada.
+ *
+ * A precedência é o ponto:
+ *
+ *   · **sem nenhuma conta**, o token de inicialização vale — é o app local
+ *     de sempre, e é o que permite abrir o programa e usar antes de criar
+ *     login;
+ *   · **com conta criada**, o token de inicialização DEIXA DE VALER para tudo
+ *     que não seja `/api/auth/*`, e só o access token identifica. Criar uma
+ *     senha fecha a porta que existia antes dela — se a porta velha continuasse
+ *     aberta, a senha seria decoração.
+ *
+ * Devolve `{ ok }` ou `{ status, motivo }`.
+ */
+export function identificar(req, { temUsuarios, ehRotaDeAuth, verificarAccess }) {
+  if (!temUsuarios) return { ok: true, usuario: null, modo: 'local' };
+  if (ehRotaDeAuth) return { ok: true, usuario: null, modo: 'auth' };
+
+  const cabecalho = req.headers.authorization ?? '';
+  const m = /^Bearer\s+(.+)$/i.exec(cabecalho.trim());
+  if (!m) return { status: 401, motivo: 'faça login para continuar' };
+
+  const conteudo = verificarAccess(m[1]);
+  if (!conteudo) return { status: 401, motivo: 'sessão expirada' };
+
+  return { ok: true, usuario: conteudo, modo: 'sessao' };
 }
 
 /**

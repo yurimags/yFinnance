@@ -23,7 +23,12 @@ import * as assinaturas from '../dominio/assinaturas.mjs';
 import * as orcamentos from '../dominio/orcamentos.mjs';
 import * as fluxo from '../dominio/fluxo.mjs';
 import * as relatorios from '../dominio/relatorios.mjs';
-import * as pluggy from '../dominio/pluggy.mjs';
+
+import * as entrada from '../dominio/entrada.mjs';
+import * as assistente from '../dominio/assistente.mjs';
+import * as auth from '../dominio/auth.mjs';
+import { listarAprendido, esquecer } from '../dominio/categorizar.mjs';
+import { cookieDeRefresh, cookieApagado, lerCookie } from './seguranca.mjs';
 import * as log from '../core/log.mjs';
 
 export const ROTAS = [];
@@ -54,7 +59,7 @@ rota('GET', '/api/estado', ({ ctx, db }) => {
     db.prepare('SELECT chave, valor FROM configuracoes ORDER BY chave').all().map((r) => [r.chave, r.valor]),
   );
   return {
-    app: { nome: 'Finanças', fase: 6, iniciado_em: ctx.iniciadoEm },
+    app: { nome: 'yFinnance', fase: 7, iniciado_em: ctx.iniciadoEm },
     ambiente: {
       node: process.version,
       sqlite: db.prepare('SELECT sqlite_version() AS v').get().v,
@@ -84,7 +89,6 @@ rota('GET', '/api/estado', ({ ctx, db }) => {
       ultimo_automatico: ctx.ultimoBackupAutomatico,
     },
     configuracoes: config,
-    pluggy: { ativo: config.pluggy_ativo === '1', observacao: 'Desligada por padrão. Ver secao 9 do briefing.' },
   };
 }, { status: 200 });
 
@@ -184,6 +188,13 @@ rota('POST', '/api/transacoes/lote', ({ db, corpo }) => transacoes.emLote(db, co
 rota('GET', '/api/transacoes/:id', ({ db, params }) => transacoes.porId(db, idDe(params)) ?? naoEncontrado('lançamento'), { status: 200 });
 rota('PUT', '/api/transacoes/:id', ({ db, params, corpo }) => transacoes.atualizar(db, idDe(params), corpo), { status: 200 });
 rota('DELETE', '/api/transacoes/:id', ({ db, params }) => transacoes.excluir(db, idDe(params)), { status: 200 });
+
+// Converte um lançamento à vista já registrado em parcelamento (regra 6.5).
+// Fica aqui, e não em /api/parcelamentos, porque o recurso de entrada é o
+// lançamento: é ele que deixa de existir.
+rota('POST', '/api/transacoes/:id/parcelar', ({ db, params, corpo }) => parcelamentos.parcelar(db, idDe(params), {
+  numero_parcelas: Number(corpo?.numero_parcelas),
+}));
 
 // ---------------------------------------------------------------------------
 // Importação (Fase 2)
@@ -399,50 +410,145 @@ rota('GET', '/api/relatorios/:nome', ({ db, params, query }) => relatorios.gerar
   limite: query.limite ?? 25,
 }), { status: 200 });
 
+
+// Provisiona as recorrências marcadas para lançar sozinhas. Idempotente: só
+// cria o que ainda não existe, então pode ser chamada à vontade.
+rota('POST', '/api/assinaturas/provisionar', ({ db }) => assinaturas.provisionar(db), { status: 200 });
+
 // ---------------------------------------------------------------------------
-// Pluggy (Fase 5) — OPT-IN, desligada por padrão
-//
-// Nenhuma rota daqui é chamada sozinha, e nenhuma delas devolve credencial:
-// `estado` traz apenas booleanos de presença (restrição 2.3).
+// Autenticação (Fase 8)
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/pluggy', ({ db }) => pluggy.estado(db), { status: 200 });
+const segundosDoRefresh = auth.REFRESH_DIAS * 86400;
+const deOnde = (req) => ({
+  userAgent: req.headers['user-agent'] ?? '',
+  ip: req.socket?.remoteAddress ?? '',
+});
 
-rota('PUT', '/api/pluggy/ativa', ({ db, corpo }) => pluggy.definirAtiva(db, !!corpo.ativa), { status: 200 });
-
-// Grava as credenciais no `.env` e testa a conexão. A resposta NUNCA devolve
-// valor de credencial — só booleanos de presença. Ver ADR-0032.
-rota('PUT', '/api/pluggy/credenciais', ({ db, corpo }) => pluggy.salvarCredenciais(db, {
-  client_id: corpo.client_id,
-  client_secret: corpo.client_secret,
-  item_id: corpo.item_id,
-}, { testar: corpo.testar !== false }), { status: 200 });
-
-rota('POST', '/api/pluggy/sincronizar', ({ db, corpo }) => pluggy.sincronizar(db, {
-  dias: corpo?.dias ? Number(corpo.dias) : null,
+// Diz ao cliente o que ele deve mostrar: tela de criar conta, tela de login,
+// ou nada (app local sem conta). É pública de propósito — não revela e-mail,
+// nome, nem quantas contas existem além de "zero ou não".
+rota('GET', '/api/auth/estado', ({ db }) => ({
+  precisa_criar_conta: auth.quantosUsuarios(db) === 0,
+  exige_login: auth.quantosUsuarios(db) > 0,
 }), { status: 200 });
 
-rota('PUT', '/api/pluggy/contas/:accountId', ({ db, params, corpo }) => pluggy.mapearConta(db, params.accountId, corpo.conta_id ?? null), { status: 200 });
+rota('POST', '/api/auth/registrar', ({ db, corpo, req }) => {
+  const u = auth.registrar_(db, { email: corpo?.email, senha: corpo?.senha, nome: corpo?.nome ?? '' });
+  const completo = auth.porEmail(db, u.email);
+  const s = auth.abrirSessao(db, completo, deOnde(req));
+  log.info('auth', `conta criada: ${u.email}`);
+  return {
+    usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
+    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh }),
+  };
+});
 
-rota('GET', '/api/pluggy/previa', ({ db, query }) => {
-  if (!query.conta_id) {
-    const e = new Error('informe conta_id: a prévia é de uma conta local específica');
-    e.status = 400;
-    e.campo = 'conta_id';
-    throw e;
-  }
-  return pluggy.previa(db, Number(query.conta_id));
+rota('POST', '/api/auth/login', ({ db, corpo, req }) => {
+  const u = auth.autenticar(db, { email: corpo?.email, senha: corpo?.senha });
+  const s = auth.abrirSessao(db, u, deOnde(req));
+  log.info('auth', `login: ${u.email}`);
+  return {
+    usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
+    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh }),
+    __status: 200,
+  };
 }, { status: 200 });
 
-rota('POST', '/api/pluggy/confirmar', ({ db, corpo }) => pluggy.confirmar(db, {
-  contaId: corpo.conta_id,
-  itens: corpo.itens ?? [],
-  hashesAceitos: corpo.hashes_aceitos ?? [],
-  categoriaPadraoId: corpo.categoria_padrao_id ?? null,
-  observacao: corpo.observacao ?? '',
+rota('POST', '/api/auth/refresh', ({ db, req }) => {
+  const token = lerCookie(req, 'yf_refresh');
+  if (!token) {
+    const e = new Error('sem sessão para renovar');
+    e.status = 401;
+    throw e;
+  }
+  const s = auth.renovar(db, token, deOnde(req));
+  return {
+    usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
+    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh }),
+    __status: 200,
+  };
+}, { status: 200 });
+
+rota('POST', '/api/auth/logout', ({ db, req }) => {
+  const token = lerCookie(req, 'yf_refresh');
+  const r = token ? auth.encerrarSessao(db, token) : { encerradas: 0 };
+  // Apaga o cookie mesmo quando não havia sessão: sair tem de sair.
+  return { ...r, __cookie: cookieApagado(), __status: 200 };
+}, { status: 200 });
+
+rota('GET', '/api/auth/eu', ({ db, usuario }) => {
+  if (!usuario) return { usuario: null, modo: 'local' };
+  return { usuario: auth.publico(auth.porId(db, usuario.sub)), modo: 'sessao' };
+}, { status: 200 });
+
+rota('GET', '/api/auth/sessoes', ({ db, usuario }) => {
+  if (!usuario) return { sessoes: [] };
+  return { sessoes: auth.listarSessoes(db, usuario.sub) };
+}, { status: 200 });
+
+rota('POST', '/api/auth/senha', ({ db, corpo, usuario }) => {
+  if (!usuario) {
+    const e = new Error('faça login para trocar a senha');
+    e.status = 401;
+    throw e;
+  }
+  const r = auth.trocarSenha(db, usuario.sub, { atual: corpo?.atual, nova: corpo?.nova });
+  // A troca derrubou todas as sessões, inclusive a atual — o cookie tem de ir
+  // junto, senão o cliente tentaria renovar com um refresh já revogado e
+  // levaria um 401 sem entender por quê.
+  return { ...r, __cookie: cookieApagado(), __status: 200 };
+}, { status: 200 });
+
+rota('POST', '/api/auth/revogar', ({ db, usuario }) => {
+  if (!usuario) {
+    const e = new Error('faça login primeiro');
+    e.status = 401;
+    throw e;
+  }
+  return { revogadas: auth.revogarTudo(db, usuario.sub, 'revogadas pelo usuário'), __cookie: cookieApagado(), __status: 200 };
+}, { status: 200 });
+
+// ---------------------------------------------------------------------------
+// Assistente do Telegram (Fase 7)
+// ---------------------------------------------------------------------------
+
+rota('GET', '/api/assistente', ({ db, ctx }) => ({
+  ...assistente.estado(db, { dirAnexos: ctx.dirAnexos }),
+  // O laço vive no processo, não no banco: o estado real é o do `ctx`.
+  laco: { rodando: Boolean(ctx.laco?.rodando), motivo: ctx.laco?.motivo ?? null },
+}), { status: 200 });
+
+rota('GET', '/api/entrada', ({ db, query }) => entrada.listar(db, {
+  situacao: query.situacao ?? null,
+  limite: query.limite,
+}), { status: 200 });
+
+// Rota própria só para o contador do sino da barra superior. Separada da
+// listagem porque ela é chamada a cada navegação, e trazer 100 mensagens para
+// mostrar um número seria desperdício por navegação.
+rota('GET', '/api/entrada/resumo', ({ db }) => entrada.resumo(db), { status: 200 });
+
+rota('POST', '/api/entrada/confirmar/:id', ({ db, params, corpo }) =>
+  entrada.confirmar(db, idDe(params), corpo ?? {}), { status: 200 });
+
+rota('POST', '/api/entrada/descartar/:id', ({ db, params }) =>
+  entrada.descartar(db, idDe(params)), { status: 200 });
+
+// Entrada manual pelo mesmo caminho do bot. Existe por dois motivos: dá para
+// testar o parser inteiro sem token nenhum, e é o campo de "lançamento rápido"
+// da tela — a mesma frase que eu mandaria no chat.
+rota('POST', '/api/entrada/texto', ({ db, corpo }) => entrada.receber(db, {
+  canal: 'manual',
+  origemMsgId: `manual:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`,
+  remetente: 'app',
+  tipo: 'texto',
+  texto: String(corpo?.texto ?? ''),
 }));
 
-rota('POST', '/api/pluggy/ignorar', ({ db, corpo }) => pluggy.ignorar(db, corpo.staging_ids ?? []), { status: 200 });
+rota('GET', '/api/entrada/aprendido', ({ db }) => ({ termos: listarAprendido(db) }), { status: 200 });
+rota('DELETE', '/api/entrada/aprendido/:termo', ({ db, params }) =>
+  esquecer(db, decodeURIComponent(params.termo)), { status: 200 });
 
 function naoEncontrado(oque) {
   const e = new Error(`${oque} não encontrado`);

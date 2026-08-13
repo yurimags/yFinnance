@@ -1,7 +1,7 @@
 {
-  "name": "financas",
-  "version": "0.1.0",
-  "description": "Controle financeiro pessoal, 100% local. Node 22 + node:sqlite, sem rede, sem dependência de terceiro.",
+  "name": "yfinnance",
+  "version": "0.2.0",
+  "description": "yFinnance — controle financeiro pessoal, local. Node 22 + node:sqlite, sem dependência de terceiro. A única saída de rede é o assistente do Telegram, e ele é opcional.",
   "private": true,
   "type": "module",
   "license": "UNLICENSED",

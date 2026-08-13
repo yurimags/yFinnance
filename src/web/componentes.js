@@ -34,6 +34,107 @@ export const frag = (filhos) => {
 };
 
 // ---------------------------------------------------------------------------
+// SVG
+// ---------------------------------------------------------------------------
+
+const NS_SVG = 'http://www.w3.org/2000/svg';
+
+/**
+ * Irmão de `el` para SVG.
+ *
+ * Existe separado porque `createElement` NÃO cria elemento SVG: cria um
+ * HTMLUnknownElement com o mesmo nome, que entra no DOM, não desenha nada e
+ * não dá erro nenhum. O sintoma é um gráfico em branco sem uma linha no
+ * console — por isso vale um construtor próprio em vez de um parâmetro.
+ *
+ * Os atributos vão crus no `setAttribute`: em SVG o nome é `stroke-width`, e
+ * qualquer tradução de camelCase aqui só criaria uma segunda grafia para a
+ * mesma coisa.
+ */
+export function svg(tag, attrs = {}, filhos = []) {
+  const n = document.createElementNS(NS_SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'texto') n.textContent = String(v);
+    else if (k.startsWith('on') && typeof v === 'function') n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, String(v));
+  }
+  for (const f of [].concat(filhos)) if (f) n.appendChild(f);
+  return n;
+}
+
+/**
+ * Ícones de 24×24, traço de 2px, cor herdada.
+ *
+ * São desenhados aqui, e não carregados de um arquivo, por dois motivos: são
+ * dezoito, e um `<img>` por ícone não herdaria a cor do item ativo do menu.
+ * Cada um é uma ou duas linhas de path — a biblioteca inteira cabe numa tela.
+ */
+const ICONES = {
+  painel: ['M3 12 L12 4 L21 12', 'M5.5 10.5 V20 h13 V10.5'],
+  transacoes: ['M4 8h13', 'M14 5l3 3-3 3', 'M20 16H7', 'M10 13l-3 3 3 3'],
+  relatorios: ['M4 20V10', 'M10 20V4', 'M16 20v-7', 'M22 20H2'],
+  faturas: ['M2.5 7.5h19v11h-19z', 'M2.5 11h19'],
+  fluxo: ['M3 17 L9 11 L13 15 L21 6', 'M21 11V6h-5'],
+  orcamentos: ['M12 3a9 9 0 1 0 9 9', 'M12 3v9h9', 'M12 12l6-6'],
+  assinaturas: ['M20 12a8 8 0 1 1-2.4-5.7', 'M20 4v4h-4'],
+  reconciliacao: ['M4 12l5 5L20 6'],
+  importar: ['M12 3v11', 'M8 10l4 4 4-4', 'M4 19h16'],
+  contas: ['M3 10 L12 4 L21 10', 'M5 10v9', 'M12 10v9', 'M19 10v9', 'M3 20h18'],
+  categorias: ['M3.5 3.5h7v7h-7z', 'M13.5 3.5h7v7h-7z', 'M3.5 13.5h7v7h-7z', 'M13.5 13.5h7v7h-7z'],
+  ajustes: ['M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', 'M4 12h2', 'M18 12h2', 'M12 4v2', 'M12 18v2', 'M6.9 6.9l1.4 1.4', 'M15.7 15.7l1.4 1.4', 'M17.1 6.9l-1.4 1.4', 'M8.3 15.7l-1.4 1.4'],
+  entrada: ['M3 6.5h18v13H3z', 'M3 7l9 6.5L21 7'],
+  sino: ['M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6z', 'M10.5 20a2 2 0 0 0 3 0'],
+  lua: ['M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'],
+  paleta: ['M12 3a9 9 0 0 0 0 18c1.4 0 2-.9 2-1.8 0-1.2-1-1.7-1-2.7 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7-9-7z', 'M7.5 12.5h.01', 'M9.5 8.5h.01', 'M14 7.5h.01'],
+  seta_cima: ['M12 19V5', 'M6 11l6-6 6 6'],
+  seta_baixo: ['M12 5v14', 'M6 13l6 6 6-6'],
+  cifrao: ['M12 3v18', 'M16 7.5c0-1.7-1.8-2.5-4-2.5s-4 .8-4 2.5S9.8 11 12 11s4 .9 4 2.8-1.8 2.7-4 2.7-4-.9-4-2.7'],
+  cartao: ['M2.5 6.5h19v11h-19z', 'M2.5 10h19', 'M6 14h3'],
+  alvo: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M12 11.5v.01'],
+};
+
+/**
+ * A marca do yFinnance.
+ *
+ * Um "y" cujo braço direito é uma reta ascendente terminada em ponto: em 16px
+ * ainda é um "y", em tamanho grande é uma linha de tendência subindo.
+ *
+ * Existe AQUI e em mais nenhum lugar do JavaScript. Antes havia três cópias —
+ * o SVG inline do `index.html`, este desenho, e um `$` que eu pus por engano na
+ * tela de login. Três cópias de uma marca é uma marca que diverge, e foi
+ * exatamente o que aconteceu: a tela de entrada mostrava um cifrão genérico
+ * enquanto a lateral mostrava o "y".
+ *
+ * O traço é mais grosso do que parece necessário na tela grande (13% da
+ * largura). É proposital: em 16px, traço fino vira cinza chapado.
+ */
+export function marcaY({ tamanho = 30, classe = '' } = {}) {
+  return svg('svg', {
+    viewBox: '0 0 32 32', width: tamanho, height: tamanho,
+    'aria-hidden': 'true', focusable: 'false', class: classe,
+  }, [
+    svg('g', {
+      fill: 'none', stroke: 'currentColor', 'stroke-width': 4.2, 'stroke-linecap': 'round',
+    }, [
+      svg('path', { d: 'M9 9.5 L15.6 19.5' }),
+      svg('path', { d: 'M23.2 10.5 L12.6 27' }),
+    ]),
+    svg('circle', { cx: 23.2, cy: 10.5, r: 3.4, fill: 'currentColor' }),
+  ]);
+}
+
+export function icone(nome, { tamanho = 20, classe = '' } = {}) {
+  const traços = ICONES[nome] ?? ICONES.painel;
+  return svg('svg', {
+    viewBox: '0 0 24 24', width: tamanho, height: tamanho,
+    fill: 'none', stroke: 'currentColor', 'stroke-width': 2,
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    'aria-hidden': 'true', focusable: 'false', class: classe,
+  }, traços.map((d) => svg('path', { d })));
+}
+
+// ---------------------------------------------------------------------------
 // Estrutura de página
 // ---------------------------------------------------------------------------
 
@@ -572,8 +673,16 @@ export function pip(tipo = '', rotulo = '') {
   return el('span', {}, [el('span', { class: `pip ${tipo ? `pip--${tipo}` : ''}`.trim() }), rotulo]);
 }
 
+/**
+ * Etiqueta de estado ("ok", "erro", "pendente").
+ *
+ * A classe se chamava `marca`, o mesmo nome da marca do app, e por isso o CSS
+ * precisava de uma lista de seletores de escopo (`.tabela .marca`,
+ * `.alerta .marca`…) só para desempatar os dois. O nome da função continua
+ * `marca` porque é o que as telas chamam; o que mudou é a classe emitida.
+ */
 export function marca(texto, tipo = '') {
-  return el('span', { class: `marca ${tipo ? `marca--${tipo}` : ''}`.trim(), texto });
+  return el('span', { class: `etiqueta ${tipo ? `etiqueta--${tipo}` : ''}`.trim(), texto });
 }
 
 // ---------------------------------------------------------------------------
@@ -618,6 +727,365 @@ export function csvValor(centavos) {
   const sinal = n < 0 ? '-' : '';
   const abs = Math.abs(n);
   return `${sinal}${Math.trunc(abs / 100)},${String(abs % 100).padStart(2, '0')}`;
+}
+
+// ---------------------------------------------------------------------------
+// Pílula, cartão de indicador e controle segmentado
+// ---------------------------------------------------------------------------
+
+/** Pílula de estado. `tom`: pos | neg | aten | info | marca | (vazio). */
+export function pill(texto, tom = '', { num = false } = {}) {
+  return el('span', {
+    class: `pill ${tom ? `pill--${tom}` : ''} ${num ? 'pill--num' : ''}`.trim().replace(/\s+/g, ' '),
+    texto,
+  });
+}
+
+/**
+ * Cartão de indicador.
+ *
+ * É o bloco que a referência usa para os quatro números do topo, e o que ele
+ * acrescenta ao `hero` que existia não é enfeite: o ícone dá ao cartão uma
+ * identidade que se reconhece de relance (não é preciso ler "Despesas" para
+ * saber qual é o vermelho), e a pílula responde "para onde foi" — a variação
+ * contra o período anterior — que antes não cabia em lugar nenhum.
+ *
+ * `centavos` + `formatar` fazem o número subir do zero (`anim.contar`, que
+ * escreve o valor final ANTES de animar). Quem não tem dinheiro para mostrar
+ * passa `texto` direto.
+ */
+export function kpi({
+  rotulo, centavos = null, texto = null, formatar = String,
+  icone: nomeIcone = 'cifrao', tom = 'info',
+  delta = null, nota = null, aoClicar = null,
+}) {
+  const valor = el('div', { class: 'kpi__valor' });
+  if (centavos === null) valor.textContent = String(texto ?? '—');
+  else anim.contar(valor, centavos, formatar);
+
+  const filhos = [
+    el('div', { class: 'kpi__topo' }, [
+      el('span', { class: 'kpi__icone' }, [icone(nomeIcone, { tamanho: 19 })]),
+      delta ? pill(delta.texto, delta.tom ?? '') : null,
+    ]),
+    el('div', { class: 'kpi__rotulo', texto: rotulo }),
+    valor,
+    nota ? el('div', { class: 'kpi__rodape' }, [
+      typeof nota === 'string' ? el('span', { class: 'kpi__nota', texto: nota }) : nota,
+    ]) : null,
+  ];
+
+  const classe = `kpi kpi--${tom}`;
+  if (!aoClicar) return el('div', { class: classe }, filhos);
+  return el('button', { type: 'button', class: classe, onclick: aoClicar }, filhos);
+}
+
+export function kpis(cartoes) {
+  return el('div', { class: 'kpis' }, cartoes.filter(Boolean));
+}
+
+/**
+ * Controle segmentado (Área | Linha | Barra).
+ *
+ * Devolve o elemento já ligado: clicar troca a marcação e chama `aoMudar`. O
+ * estado vive no DOM, e não numa variável de módulo, porque a tela é
+ * redesenhada inteira a cada navegação — guardar fora duraria mais que o
+ * controle e reapareceria trocado na tela seguinte.
+ */
+export function segmentado(opcoes, valorInicial, aoMudar, { aria = 'Formato' } = {}) {
+  const botoes = [];
+  const caixa = el('div', { class: 'segmentado', role: 'group', 'aria-label': aria });
+  for (const o of opcoes) {
+    const b = el('button', {
+      type: 'button',
+      class: `segmentado__op ${o.valor === valorInicial ? 'ativo' : ''}`.trim(),
+      texto: o.rotulo,
+      'aria-pressed': o.valor === valorInicial ? 'true' : 'false',
+      onclick: () => {
+        for (const outro of botoes) {
+          const ativo = outro.dataset.valor === String(o.valor);
+          outro.classList.toggle('ativo', ativo);
+          outro.setAttribute('aria-pressed', ativo ? 'true' : 'false');
+        }
+        aoMudar(o.valor);
+      },
+    });
+    b.dataset.valor = String(o.valor);
+    botoes.push(b);
+    caixa.appendChild(b);
+  }
+  return caixa;
+}
+
+/** Linha de movimento: ícone redondo, descrição, meta e valor. */
+export function movimento({ titulo, meta, valor, positivo, aoClicar = null }) {
+  const filhos = [
+    el('span', { class: 'movimento__icone' }, [icone(positivo ? 'seta_baixo' : 'seta_cima', { tamanho: 15 })]),
+    el('span', { class: 'movimento__texto' }, [
+      el('span', { class: 'movimento__nome', texto: titulo }),
+      el('span', { class: 'movimento__meta', texto: meta }),
+    ]),
+    el('span', { class: `movimento__valor ${positivo ? 'v-pos' : 'v-neg'}`, texto: valor }),
+  ];
+  const classe = `movimento movimento--${positivo ? 'pos' : 'neg'}`;
+  if (!aoClicar) return el('div', { class: classe }, filhos);
+  return el('button', { type: 'button', class: classe, onclick: aoClicar }, filhos);
+}
+
+export function movimentos(linhas) {
+  return el('div', { class: 'movimentos' }, linhas.filter(Boolean));
+}
+
+// ---------------------------------------------------------------------------
+// Rosca (donut)
+// ---------------------------------------------------------------------------
+
+/**
+ * Paleta categórica.
+ *
+ * Não é a cor da marca em seis tons: fatias vizinhas de um mesmo matiz são
+ * indistinguíveis num anel fino. São matizes separados, e a ordem foi escolhida
+ * para que duas consecutivas nunca fiquem próximas no círculo cromático.
+ *
+ * Verde e vermelho ficam de FORA de propósito: neste app os dois já querem
+ * dizer entrada e saída, e reaproveitá-los para "categoria 3" faria a rosca
+ * mentir para quem lê rápido.
+ */
+export const PALETA = ['#2563eb', '#f59e0b', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#c2410c', '#0d9488', '#6366f1', '#a16207'];
+
+/**
+ * Rosca com percentual no centro e legenda clicável ao lado.
+ *
+ * O centro mostra o TOTAL enquanto nada está sob o cursor, e passa a mostrar a
+ * fatia apontada. É o que faz o gráfico responder duas perguntas — "quanto no
+ * total?" e "quanto este?" — sem precisar de um segundo número na tela.
+ *
+ * `fatias`: `{ nome, valor, pct? }`. `valor` é sempre positivo (módulo).
+ */
+export function rosca(fatias, {
+  formatar = String, rotuloCentro = 'Total', aoClicar = null, aria = 'Participação por categoria',
+} = {}) {
+  const total = fatias.reduce((a, f) => a + Math.abs(f.valor), 0);
+  const R = 52;
+  const CIRC = 2 * Math.PI * R;
+
+  const centroValor = el('div', { class: 'rosca__centro-valor', texto: formatar(total) });
+  const centroRotulo = el('div', { class: 'rosca__centro-rotulo', texto: rotuloCentro });
+
+  let deslocamento = 0;
+  const arcos = [];
+  const itens = [];
+
+  fatias.forEach((f, i) => {
+    const cor = f.cor ?? PALETA[i % PALETA.length];
+    const fracao = total > 0 ? Math.abs(f.valor) / total : 0;
+    const arco = svg('circle', {
+      class: 'rosca__fatia',
+      cx: 60, cy: 60, r: R,
+      fill: 'none', stroke: cor, 'stroke-width': 16,
+      'stroke-dasharray': `${(fracao * CIRC).toFixed(2)} ${CIRC.toFixed(2)}`,
+      'stroke-dashoffset': (-deslocamento * CIRC).toFixed(2),
+    });
+    deslocamento += fracao;
+    arcos.push(arco);
+
+    const destacar = (ligado) => {
+      for (const [j, a] of arcos.entries()) a.classList.toggle('rosca__fatia--apagada', ligado && j !== i);
+      centroValor.textContent = ligado ? formatar(Math.abs(f.valor)) : formatar(total);
+      centroRotulo.textContent = ligado ? f.nome : rotuloCentro;
+    };
+
+    const item = el('button', {
+      type: 'button', class: 'rosca__item',
+      onpointerenter: () => destacar(true),
+      onpointerleave: () => destacar(false),
+      onfocus: () => destacar(true),
+      onblur: () => destacar(false),
+      onclick: aoClicar ? () => aoClicar(f) : null,
+    }, [
+      el('span', { class: 'rosca__cor', estilo: { background: cor } }),
+      el('span', { class: 'rosca__nome', texto: f.nome }),
+      el('span', { class: 'rosca__valor', texto: formatar(Math.abs(f.valor)) }),
+      el('span', { class: 'rosca__pct', texto: `${(fracao * 100).toFixed(1).replace('.', ',')}%` }),
+    ]);
+    itens.push(item);
+  });
+
+  return el('div', { class: 'rosca' }, [
+    el('div', { class: 'rosca__grafico' }, [
+      svg('svg', { class: 'rosca__svg', viewBox: '0 0 120 120', role: 'img', 'aria-label': aria }, [
+        svg('circle', { cx: 60, cy: 60, r: R, fill: 'none', stroke: 'var(--realce-forte)', 'stroke-width': 16 }),
+        ...arcos,
+      ]),
+      el('div', { class: 'rosca__centro' }, [centroValor, centroRotulo]),
+    ]),
+    el('div', { class: 'rosca__legenda' }, itens),
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Gráfico de área / linha / barra
+// ---------------------------------------------------------------------------
+
+let seqGradiente = 0;
+
+/**
+ * Série temporal com leitura por cursor, nos três formatos da referência.
+ *
+ * `pontos`: `[{ rotulo, titulo, valores: { chave: número } }]`
+ * `series`: `[{ chave, rotulo, cor }]`
+ *
+ * A escala é sempre ancorada em ZERO. Cortar o eixo faz uma diferença de 3%
+ * parecer o dobro — num app de dinheiro isso não é estilo, é erro de leitura.
+ *
+ * A captura do cursor é feita por retângulos transparentes de coluna inteira,
+ * e não pelos pontos: acertar um círculo de 4px com o mouse é trabalho, e a
+ * pergunta que se faz ao gráfico é sempre "o que houve NESTE mês", não "neste
+ * pixel".
+ */
+export function graficoDeArea(pontos, series, {
+  formatar = String, formatarEixo = null, modo = 'area', altura = 240, aria = 'Série temporal',
+} = {}) {
+  const L = 760;
+  const A = altura;
+  const padE = 58; const padD = 12; const padT = 14; const padB = 26;
+  const n = pontos.length;
+  const curto = formatarEixo ?? formatar;
+
+  const maximo = Math.max(1, ...pontos.flatMap((p) => series.map((s) => Math.abs(p.valores[s.chave] ?? 0))));
+  const x = (i) => (n <= 1 ? (padE + L - padD) / 2 : padE + (i * (L - padE - padD)) / (n - 1));
+  const y = (v) => A - padB - (Math.abs(v) / maximo) * (A - padT - padB);
+
+  const filhos = [];
+  const defs = svg('defs', {});
+  filhos.push(defs);
+
+  // Grade e eixo Y: quatro níveis. Mais que isso vira hachura.
+  for (let k = 0; k <= 4; k++) {
+    const v = (maximo * k) / 4;
+    const yy = y(v);
+    filhos.push(svg('line', { class: 'area__grade', x1: padE, y1: yy, x2: L - padD, y2: yy }));
+    filhos.push(svg('text', { class: 'area__eixo-y', x: padE - 8, y: yy + 3.5, 'text-anchor': 'end', texto: curto(v) }));
+  }
+
+  // Eixo X: só alguns rótulos, senão eles se sobrepõem em 12 meses.
+  const passo = Math.max(1, Math.ceil(n / 6));
+  pontos.forEach((p, i) => {
+    if (i % passo !== 0 && i !== n - 1) return;
+    filhos.push(svg('text', { class: 'area__eixo-x', x: x(i), y: A - 8, 'text-anchor': 'middle', texto: p.rotulo }));
+  });
+
+  const pontosDaSerie = [];
+
+  for (const [si, s] of series.entries()) {
+    const coords = pontos.map((p, i) => [x(i), y(p.valores[s.chave] ?? 0)]);
+
+    if (modo === 'barra') {
+      const largura = Math.max(3, ((L - padE - padD) / Math.max(n, 1)) * 0.34);
+      const desvio = (si - (series.length - 1) / 2) * (largura + 2);
+      coords.forEach(([cx, cy]) => {
+        filhos.push(svg('rect', {
+          x: cx + desvio - largura / 2, y: cy, width: largura, height: Math.max(1, A - padB - cy),
+          rx: 3, fill: s.cor,
+        }));
+      });
+    } else {
+      const d = coords.map(([cx, cy], i) => `${i ? 'L' : 'M'}${cx.toFixed(1)} ${cy.toFixed(1)}`).join(' ');
+      if (modo === 'area') {
+        const id = `grad-${(seqGradiente += 1)}`;
+        defs.appendChild(svg('linearGradient', { id, x1: '0', y1: '0', x2: '0', y2: '1' }, [
+          svg('stop', { offset: '0', 'stop-color': s.cor, 'stop-opacity': '0.32' }),
+          svg('stop', { offset: '1', 'stop-color': s.cor, 'stop-opacity': '0.02' }),
+        ]));
+        const base = A - padB;
+        filhos.push(svg('path', {
+          d: `${d} L${coords[coords.length - 1][0].toFixed(1)} ${base} L${coords[0][0].toFixed(1)} ${base} Z`,
+          fill: `url(#${id})`, stroke: 'none',
+        }));
+      }
+      filhos.push(svg('path', { class: 'area__linha', d, stroke: s.cor }));
+    }
+
+    pontosDaSerie.push(coords.map(([cx, cy]) => svg('circle', {
+      class: 'area__ponto', cx, cy, r: 4, fill: 'var(--papel)', stroke: s.cor, 'stroke-width': 2.5,
+    })));
+  }
+
+  const cursor = svg('line', { class: 'area__cursor', x1: 0, y1: padT, x2: 0, y2: A - padB });
+  filhos.push(cursor);
+  for (const grupo of pontosDaSerie) for (const c of grupo) filhos.push(c);
+
+  const dica = el('div', { class: 'area__dica', role: 'status', 'aria-live': 'polite' });
+  const desenho = svg('svg', { class: 'area__svg', viewBox: `0 0 ${L} ${A}`, role: 'img', 'aria-label': aria }, filhos);
+  const caixa = el('div', {
+    class: 'area', tabindex: '0',
+    'aria-label': `${aria}. Use as setas para percorrer os períodos.`,
+  }, [desenho, dica]);
+
+  let ativo = -1;
+
+  function mostrar(i) {
+    if (i === ativo) return;
+    for (const grupo of pontosDaSerie) grupo.forEach((c, j) => { c.style.opacity = j === i ? '1' : '0'; });
+    if (i < 0 || i >= n) {
+      ativo = -1;
+      caixa.classList.remove('area--lendo');
+      return;
+    }
+    ativo = i;
+    const px = x(i);
+    cursor.setAttribute('x1', px);
+    cursor.setAttribute('x2', px);
+    dica.replaceChildren(
+      el('div', { class: 'area__dica-titulo', texto: pontos[i].titulo ?? pontos[i].rotulo }),
+      ...series.map((s) => el('div', { class: 'area__dica-linha' }, [
+        el('span', { class: 'area__dica-rotulo' }, [
+          el('span', { class: 'legenda__ponto', estilo: { background: s.cor } }),
+          s.rotulo,
+        ]),
+        el('span', { class: 'area__dica-valor', texto: formatar(pontos[i].valores[s.chave] ?? 0) }),
+      ])),
+    );
+    caixa.classList.add('area--lendo');
+    // A dica é posicionada em PORCENTAGEM da largura do contêiner, não em px do
+    // viewBox: o SVG escala e o `div` da dica não, então px daqui não seriam px
+    // de lá. Presa às bordas para não sair da caixa nas pontas.
+    const pct = Math.max(12, Math.min(88, (px / L) * 100));
+    dica.style.left = `${pct}%`;
+  }
+
+  // Superfície de captura: uma faixa por ponto, cobrindo a altura inteira.
+  const larguraCol = (L - padE - padD) / Math.max(n, 1);
+  pontos.forEach((_, i) => {
+    desenho.appendChild(svg('rect', {
+      class: 'area__col',
+      x: n <= 1 ? padE : x(i) - larguraCol / 2, y: padT,
+      width: larguraCol, height: A - padT - padB,
+      onpointerenter: () => mostrar(i),
+    }));
+  });
+
+  caixa.addEventListener('pointerleave', () => mostrar(-1));
+  caixa.addEventListener('blur', () => mostrar(-1));
+  caixa.addEventListener('keydown', (ev) => {
+    const passoTecla = { ArrowRight: 1, ArrowLeft: -1 };
+    if (ev.key in passoTecla) mostrar(Math.min(n - 1, Math.max(0, (ativo < 0 ? (passoTecla[ev.key] > 0 ? -1 : n) : ativo) + passoTecla[ev.key])));
+    else if (ev.key === 'Home') mostrar(0);
+    else if (ev.key === 'End') mostrar(n - 1);
+    else if (ev.key === 'Escape') mostrar(-1);
+    else return;
+    ev.preventDefault();
+  });
+
+  return caixa;
+}
+
+/** Legenda de séries, para pôr ao lado do título da seção. */
+export function legenda(series) {
+  return el('div', { class: 'legenda' }, series.map((s) => el('span', { class: 'legenda__item' }, [
+    el('span', { class: 'legenda__ponto', estilo: { background: s.cor } }),
+    s.rotulo,
+  ])));
 }
 
 export function vazio(titulo, descricao, acao = null) {

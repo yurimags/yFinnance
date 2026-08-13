@@ -18,6 +18,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -71,15 +73,26 @@ function semComentarios(conteudo) {
 
 test('DoD — nenhuma URL externa no código, fora do módulo da Pluggy', () => {
   // Exceções, cada uma com o motivo:
-  //  * `pluggy-api.mjs` é o único módulo que fala com a rede, por decisão;
+  //  * `telegram.mjs` e `ia.mjs` são o assistente (Fase 7). Os dois nascem
+  //    DESLIGADOS e exigem credencial no .env; sem isso não há chamada. A
+  //    lista aqui é o que torna essa saída uma decisão registrada em vez de
+  //    uma exceção que apareceu sozinha — se um terceiro host aparecer em
+  //    qualquer arquivo, este teste reprova, e é para reprovar mesmo;
   //  * `servidor.mjs` cita nodejs.org numa MENSAGEM de erro, para o usuário
   //    saber onde baixar o Node — é texto, não requisição;
-  //  * `favicon.svg` traz o namespace XML do SVG, que é identificador e nunca
-  //    é buscado.
+  //  * `favicon.svg` e `componentes.js` trazem o namespace XML do SVG, que é
+  //    identificador de vocabulário e nunca é buscado — `createElementNS`
+  //    exige a string literal.
+  // A Pluggy saiu do app (o usuário pediu para desfazer a conexão com o banco):
+  // com ela, saiu o único módulo que falava com `api.pluggy.ai`. As tabelas de
+  // staging da migration 009 continuam no banco — migration aplicada é
+  // imutável —, e `importacao.mjs` as trata como opcionais.
   const permitidos = new Map([
-    ['src/integracoes/pluggy-api.mjs', /api\.pluggy\.ai/],
+    ['src/integracoes/telegram.mjs', /api\.telegram\.org/],
+    ['src/integracoes/ia.mjs', /api\.anthropic\.com/],
     ['servidor.mjs', /nodejs\.org/],
     ['src/web/favicon.svg', /www\.w3\.org/],
+    ['src/web/componentes.js', /www\.w3\.org\/2000\/svg/],
   ]);
 
   const infracoes = [];
@@ -97,15 +110,23 @@ test('DoD — nenhuma URL externa no código, fora do módulo da Pluggy', () => 
   assert.deepEqual(infracoes, [], `URL externa fora do permitido:\n${infracoes.join('\n')}`);
 });
 
-test('DoD — só o módulo da Pluggy chama a rede', () => {
+test('DoD — só os módulos de integração chamam a rede', () => {
   // `src/app.mjs` usa `node:http` para CRIAR o servidor e para o healthcheck
   // contra o próprio loopback. É o oposto de sair para a rede.
   const servidorLocal = new Set(['src/app.mjs', 'servidor.mjs']);
+
+  // Os TRÊS módulos que podem sair para a rede, e nenhum outro. A lista mora
+  // aqui, e não numa pasta inteira liberada, porque `src/integracoes/` poderia
+  // ganhar um quarto arquivo amanhã sem ninguém decidir nada.
+  const podemSair = new Set([
+    'src/integracoes/telegram.mjs',
+    'src/integracoes/ia.mjs',
+  ]);
   const infracoes = [];
 
   for (const arquivo of arquivosDoApp()) {
     const nome = relativo(arquivo);
-    if (nome === 'src/integracoes/pluggy-api.mjs') continue;
+    if (podemSair.has(nome)) continue;
     const conteudo = semComentarios(fs.readFileSync(arquivo, 'utf8'));
 
     // `fetch(` no frontend é a chamada à PRÓPRIA API, em caminho relativo —
@@ -118,7 +139,7 @@ test('DoD — só o módulo da Pluggy chama a rede', () => {
       infracoes.push(`${nome}: importa ${/from '(node:https?)'/.exec(conteudo)[1]}`);
     }
   }
-  assert.deepEqual(infracoes, [], `chamada de rede fora do módulo da Pluggy:\n${infracoes.join('\n')}`);
+  assert.deepEqual(infracoes, [], `chamada de rede fora dos módulos de integração:\n${infracoes.join('\n')}`);
 });
 
 test('DoD — o app.js só fala com a própria origem, por caminho relativo', () => {
@@ -276,6 +297,33 @@ test('DoD — todo arquivo servido está no mapa explícito de estáticos', () =
 // ===========================================================================
 // Documentação bate com o código
 // ===========================================================================
+
+// ===========================================================================
+// O frontend é analisado COMO MÓDULO
+// ===========================================================================
+
+test('DoD — todo arquivo de src/web analisa como ES module', () => {
+  // ⚠️ Este portão existe por um erro real, e o detalhe importa:
+  //
+  //   `node --check arquivo.js` analisa o arquivo como script CommonJS,
+  //   onde declarar duas funções com o MESMO NOME é legal. Em módulo, é
+  //   SyntaxError. O resultado é que `--check` passava num telas.js que o
+  //   navegador recusava a carregar inteiro — a tela ficava presa em
+  //   "Lendo o estado do servidor…", sem erro no terminal e sem pista.
+  //
+  // `--input-type=module` pela ENTRADA PADRÃO é o que força a análise certa.
+  const dirWeb = path.join(RAIZ, 'src', 'web');
+  const modulos = fs.readdirSync(dirWeb).filter((n) => n.endsWith('.js'));
+  assert.ok(modulos.length >= 5, 'a lista de módulos do frontend não pode vir vazia');
+
+  for (const nome of modulos) {
+    const conteudo = fs.readFileSync(path.join(dirWeb, nome));
+    const r = spawnSync(process.execPath, ['--input-type=module', '--check'], {
+      input: conteudo, encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, `src/web/${nome} não analisa como módulo:\n${r.stderr}`);
+  }
+});
 
 test('DoD — cada migration no disco está documentada em docs/schema.md', () => {
   const migrations = fs.readdirSync(path.join(RAIZ, 'src', 'migrations')).filter((n) => n.endsWith('.sql')).sort();

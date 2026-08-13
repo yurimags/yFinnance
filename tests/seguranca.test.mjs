@@ -108,7 +108,10 @@ test('token correto -> 200 e estado completo', async () => {
   assert.equal(e.rede.somenteLoopback, true);
   assert.equal(e.banco.versao_schema, listarArquivos(DIR_MIGRATIONS).length, 'a versao do schema segue a quantidade de migrations');
   assert.equal(e.integridade.ok, true);
-  assert.equal(e.pluggy.ativo, false, 'Pluggy desligada por padrão');
+  // A Pluggy saiu do app (Fase 7): o estado não expõe mais nada dela. As
+  // tabelas de staging seguem no banco, porque migration aplicada é imutável.
+  assert.equal(e.pluggy, undefined, 'nada da Pluggy no estado — a integração foi removida');
+  assert.equal(e.assistente, undefined, 'e o estado geral não fala do assistente; ele tem rota própria');
 });
 
 test('o estado NUNCA serializa o token para o navegador (restrição 2.3)', async () => {

@@ -26,8 +26,20 @@ import {
 import { ehCentavosValidos } from '../core/money.mjs';
 import { registrar, diferenca } from './auditoria.mjs';
 import { ErroDeDominio } from './contas.mjs';
+// `criar` de transações entra com nome próprio: o provisionamento passa pela
+// MESMA porta de um lançamento digitado à mão, com as mesmas validações e o
+// mesmo log de auditoria.
+import { criar as criarTransacao } from './transacoes.mjs';
 
 export const PERIODICIDADES = ['semanal', 'mensal', 'bimestral', 'trimestral', 'semestral', 'anual'];
+
+/**
+ * Recorrência de saída (assinatura) ou de entrada (salário, aluguel recebido,
+ * mesada, pró-labore). A mecânica das duas é idêntica — valor esperado,
+ * periodicidade, dia do mês, conta. O que muda é o sinal, e por isso o tipo é
+ * uma coluna e não uma tabela nova.
+ */
+export const TIPOS = ['despesa', 'renda'];
 
 /** Quantos meses entre duas cobranças. `semanal` não é mensal e é tratada à parte. */
 const PASSO_EM_MESES = { mensal: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12 };
@@ -109,6 +121,77 @@ export function proximaCobranca(assinatura, desde = hojeISO()) {
 }
 
 // ---------------------------------------------------------------------------
+// Provisionamento — o salário que cai sozinho
+// ---------------------------------------------------------------------------
+
+/**
+ * Cria os lançamentos das recorrências marcadas com `lancar_automatico`.
+ *
+ * ⚠️ Esta função INVERTE a regra que vale para todo o resto do módulo — "uma
+ * assinatura projeta, nunca cria lançamento" (ADR-0021). A inversão é
+ * deliberada e limitada às recorrências que o usuário marcou uma a uma, e
+ * existe porque para salário a regra antiga não serve: quem não importa extrato
+ * nunca veria o dinheiro entrar.
+ *
+ * Três guardas, e cada uma cobre um jeito diferente de duplicar:
+ *
+ *   1. **nunca no futuro.** Só provisiona data <= hoje. Sem isso, um saldo
+ *      projetado viraria saldo real e eu gastaria dinheiro que ainda não caiu;
+ *   2. **uma por data.** Se já existe lançamento daquela assinatura naquela
+ *      data, pula. É o que torna a função segura de chamar quantas vezes for —
+ *      e ela é chamada em toda inicialização do app;
+ *   3. **janela limitada.** Não volta mais que `mesesRetroativos` (padrão 3).
+ *      Uma renda cadastrada com `data_inicio` de dois anos atrás geraria 24
+ *      lançamentos de uma vez, e a pessoa levaria um susto no saldo.
+ */
+export function provisionar(db, { hoje = hojeISO(), mesesRetroativos = 3 } = {}) {
+  const ativas = db.prepare(
+    'SELECT * FROM assinaturas WHERE ativa = 1 AND lancar_automatico = 1',
+  ).all();
+
+  const criadas = [];
+  const mesInicial = somarMesesNoMes(mesDe(hoje), -Math.max(0, mesesRetroativos));
+
+  for (const a of ativas) {
+    let mesRef = mesInicial;
+    for (let i = 0; i <= mesesRetroativos; i++) {
+      if (cobraNoMes(a, mesRef)) {
+        const data = dataDaCobranca(a, mesRef);
+
+        // Guarda 1: o futuro não se provisiona.
+        if (comparar(data, hoje) <= 0
+          && comparar(data, a.data_inicio) >= 0
+          && (!a.data_fim || comparar(data, a.data_fim) <= 0)) {
+          // Guarda 2: já existe lançamento desta assinatura nesta data?
+          const jaTem = db.prepare(
+            'SELECT 1 FROM transacoes WHERE assinatura_id = ? AND data = ?',
+          ).get(a.assinatura_id, data);
+
+          if (!jaTem) {
+            const t = criarTransacao(db, {
+              conta_id: a.conta_id,
+              data,
+              descricao: a.nome,
+              valor_centavos: a.valor_centavos,
+              categoria_id: a.categoria_id,
+              origem: 'recorrencia',
+              observacao: `Provisionado automaticamente pela recorrência "${a.nome}".`,
+            }, { contexto: `provisionamento automático da recorrência ${a.assinatura_id}` });
+
+            db.prepare('UPDATE transacoes SET assinatura_id = ? WHERE transacao_id = ?')
+              .run(a.assinatura_id, t.transacao_id);
+            criadas.push({ ...t, assinatura_id: a.assinatura_id, assinatura: a.nome });
+          }
+        }
+      }
+      mesRef = somarMesesNoMes(mesRef, 1);
+    }
+  }
+
+  return { criadas: criadas.length, lancamentos: criadas };
+}
+
+// ---------------------------------------------------------------------------
 // CRUD
 // ---------------------------------------------------------------------------
 
@@ -138,8 +221,20 @@ function validar(db, entrada, { atual = null } = {}) {
   if (!ehCentavosValidos(bruto) || bruto === 0) {
     throw new ErroDeDominio('valor precisa ser centavos inteiros diferentes de zero', { campo: 'valor_centavos' });
   }
-  // Assinatura é despesa. Aceito positivo por conveniência e normalizo.
-  a.valor_centavos = -Math.abs(bruto);
+  // O TIPO manda no sinal, e o usuário digita sempre em positivo.
+  //
+  // Esta linha era `-Math.abs(bruto)` com o comentário "assinatura é despesa",
+  // e era ela — não o banco — que impedia cadastrar salário: a tabela sempre
+  // aceitou valor positivo. Inferir o sinal da categoria não serve, porque
+  // `categoria_id` é opcional e uma renda sem categoria entraria negativa na
+  // projeção, isto é, o salário DIMINUINDO o saldo previsto.
+  a.tipo = entrada.tipo ?? atual?.tipo ?? 'despesa';
+  if (!TIPOS.includes(a.tipo)) {
+    throw new ErroDeDominio(`tipo inválido; use um de: ${TIPOS.join(', ')}`, { campo: 'tipo' });
+  }
+  a.valor_centavos = a.tipo === 'renda' ? Math.abs(bruto) : -Math.abs(bruto);
+
+  a.lancar_automatico = (entrada.lancar_automatico ?? atual?.lancar_automatico ?? 0) ? 1 : 0;
 
   const periodicidade = entrada.periodicidade ?? atual?.periodicidade;
   if (!PERIODICIDADES.includes(periodicidade)) {
@@ -194,10 +289,11 @@ export function criar(db, entrada) {
       const r = db.prepare(
         `INSERT INTO assinaturas (nome, conta_id, categoria_id, valor_centavos, periodicidade,
                                   dia_cobranca, data_inicio, data_fim, ativa, tolerancia_centavos,
-                                  tolerancia_pct, observacao, criado_em, atualizado_em)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                  tolerancia_pct, observacao, tipo, lancar_automatico, criado_em, atualizado_em)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(a.nome, a.conta_id, a.categoria_id, a.valor_centavos, a.periodicidade, a.dia_cobranca,
-        a.data_inicio, a.data_fim, a.ativa, a.tolerancia_centavos, a.tolerancia_pct, a.observacao, agora, agora);
+        a.data_inicio, a.data_fim, a.ativa, a.tolerancia_centavos, a.tolerancia_pct, a.observacao,
+        a.tipo, a.lancar_automatico, agora, agora);
       id = Number(r.lastInsertRowid);
     } catch (e) {
       if (/UNIQUE/i.test(e.message)) {
@@ -228,11 +324,11 @@ export function atualizar(db, id, entrada) {
         `UPDATE assinaturas SET nome = ?, conta_id = ?, categoria_id = ?, valor_centavos = ?,
                                 periodicidade = ?, dia_cobranca = ?, data_inicio = ?, data_fim = ?,
                                 ativa = ?, tolerancia_centavos = ?, tolerancia_pct = ?,
-                                observacao = ?, atualizado_em = ?
+                                observacao = ?, tipo = ?, lancar_automatico = ?, atualizado_em = ?
           WHERE assinatura_id = ?`,
       ).run(a.nome, a.conta_id, a.categoria_id, a.valor_centavos, a.periodicidade, a.dia_cobranca,
         a.data_inicio, a.data_fim, a.ativa, a.tolerancia_centavos, a.tolerancia_pct, a.observacao,
-        new Date().toISOString(), antes.assinatura_id);
+        a.tipo, a.lancar_automatico, new Date().toISOString(), antes.assinatura_id);
     } catch (e) {
       if (/UNIQUE/i.test(e.message)) {
         throw new ErroDeDominio(`já existe a assinatura "${a.nome}" nesta conta`, { status: 409, campo: 'nome' });

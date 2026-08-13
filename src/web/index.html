@@ -5,41 +5,87 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
-  <title>Finanças</title>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#1d4ed8">
+  <title>yFinnance</title>
+  <!-- `?v=` porque o navegador guarda favicon com unhas e dentes: sem trocar a
+       URL, o ícone antigo fica na aba mesmo depois de o arquivo mudar. -->
+  <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="stylesheet" href="/estilo.css">
 </head>
 <body>
   <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
   <div class="app">
 
-    <aside class="lateral">
-      <a class="marca" href="#/painel">
-        <span>
-          <span class="marca__texto">Finan<span>ç</span>as</span>
-          <span class="marca__sub">Seus dados, nesta máquina</span>
-        </span>
-      </a>
+    <!--
+      A lateral é uma SUPERFÍCIE PRÓPRIA, colorida e sólida. Antes era branca
+      com borda, isto é, indistinguível do conteúdo — e o olho não tinha onde
+      ancorar ao voltar de uma tela para outra. A cor vem de `--marca`, que o
+      usuário escolhe em Ajustes; o texto é sempre branco, e o par foi conferido
+      em contraste nas seis cores.
+    -->
+    <aside class="lateral" id="lateral">
+      <div class="lateral__topo">
+        <a class="marca" href="#/painel" aria-label="yFinnance — ir para o painel">
+          <!-- Preenchido por `marcaY()` em app.js. Vazio aqui de propósito: a
+               marca tem UMA fonte, e ela é o JavaScript. Um SVG copiado para cá
+               é a cópia que fica para trás quando o desenho muda. -->
+          <span class="marca__simbolo" id="marca-simbolo" aria-hidden="true"></span>
+          <span class="marca__texto">
+            <span class="marca__nome"><b>y</b>Finnance</span>
+            <span class="marca__sub">Seus dados, nesta máquina</span>
+          </span>
+        </a>
+        <button type="button" class="lateral__fechar" id="fechar-menu" aria-label="Fechar menu">✕</button>
+      </div>
+
       <nav class="menu" id="menu" aria-label="Navegação principal"></nav>
+
       <div class="lateral__rodape">
-        <!-- Chamada da Pluggy: preenchida por `montarConexao()` em app.js. -->
-        <div id="conexao"></div>
         <div class="barra-estado" id="barra-estado"></div>
-        <button type="button" class="botao botao--tema" id="botao-tema">Tema: automático</button>
       </div>
     </aside>
 
-    <!--
-      `aria-live` NÃO fica aqui, de propósito. O <main> inteiro como região
-      viva faria o leitor de tela reler a página toda a cada navegação. Quem
-      anuncia é a pilha de avisos (`.avisos`, aria-live="polite") e o
-      `aria-busy` que o roteador liga durante o carregamento.
-    -->
-    <main class="folha" id="conteudo" tabindex="-1" aria-label="Conteúdo da tela">
-      <p class="carregando">Lendo o estado do servidor…</p>
-    </main>
+    <div class="veu" id="veu" hidden></div>
+
+    <div class="principal">
+
+      <!--
+        Barra superior fixa. Ela existe para que as três coisas que eu faço em
+        qualquer tela — buscar, ver o que precisa de atenção e trocar o tema —
+        estejam sempre no mesmo lugar, em vez de espalhadas por tela.
+      -->
+      <header class="topo">
+        <button type="button" class="topo__menu" id="abrir-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="lateral">
+          <span></span><span></span><span></span>
+        </button>
+
+        <div class="topo__busca">
+          <svg class="topo__lupa" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+            <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M16.5 16.5 L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <input type="search" id="busca-global" class="topo__campo" placeholder="Buscar lançamento…  ( / )" aria-label="Buscar lançamento">
+        </div>
+
+        <div class="topo__acoes" id="topo-acoes"></div>
+      </header>
+
+      <!--
+        `aria-live` NÃO fica aqui, de propósito. O <main> inteiro como região
+        viva faria o leitor de tela reler a página toda a cada navegação. Quem
+        anuncia é a pilha de avisos (`.avisos`, aria-live="polite") e o
+        `aria-busy` que o roteador liga durante o carregamento.
+      -->
+      <main class="folha" id="conteudo" tabindex="-1" aria-label="Conteúdo da tela">
+        <p class="carregando">Lendo o estado do servidor…</p>
+      </main>
+    </div>
 
   </div>
+
+  <!-- Novo lançamento a um toque, no polegar. Só aparece no mobile. -->
+  <button type="button" class="fab" id="fab" aria-label="Novo lançamento" title="Novo lançamento (N)">+</button>
 
   <!--
     Bibliotecas de animação, servidas do próprio app (ADR-0030). São builds UMD

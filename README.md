@@ -1,10 +1,17 @@
-# Finanças
+# yFinnance
 
-Controle financeiro pessoal, uso individual, **100% local**. Windows, sem
+Controle financeiro pessoal, uso individual, **local por padrão**. Windows, sem
 hospedagem, sem cloud, sem Docker, sem conta em serviço nenhum.
 
-**Estado: Fases 0 a 6 concluídas.** **328 testes verdes**, banco limpo e pronto
+**Estado: Fases 0 a 7 concluídas.** **394 testes verdes**, banco limpo e pronto
 para uso real.
+
+> **"Local por padrão" e não mais "100% local"**, e a diferença é honesta: a
+> Fase 7 trouxe o **assistente do Telegram**, que é a primeira coisa deste app
+> capaz de falar com a internet. Ele nasce **desligado**, exige credencial no
+> `.env` e é o único caminho de saída — os portões de `local.test.mjs` medem
+> isso, e a lista de módulos que podem sair para a rede é **fechada** (três).
+> Sem ligar o assistente, o app é exatamente o que sempre foi.
 
 ---
 
@@ -50,7 +57,7 @@ São elas que separam um app correto de um errado. Cada uma tem suíte própria.
 | 2 | Transferência interna não é receita nem despesa | `v_transacoes.conta_no_resultado` |
 | 3 | **Pagamento de fatura NÃO é despesa** | `faturas.registrarPagamento` · ADR-0013 |
 | 4 | Competência vs. caixa, com o regime sempre visível | `data` / `data_caixa` · seletor no cabeçalho |
-| 5 | Parcelamento: cada parcela é despesa do seu mês | `parcelamentos.mjs` |
+| 5 | Parcelamento: cada parcela é despesa do seu mês | `parcelamentos.mjs` · ADR-0033 |
 | 6 | Compra internacional guarda cotação e IOF separados | colunas em `transacoes` |
 | 7 | Estorno reduz a despesa, não é receita | `estorno_de_id` |
 | 8 | Fuso `America/Sao_Paulo`, datas puras como string | `datas.mjs` · ADR-0014 |
@@ -80,7 +87,9 @@ um clique**.
 projetadas), drill-down mostrando **qual parcela de qual parcelamento** compõe
 cada fatura, registro e desfazimento do pagamento. Parcelamentos cuja soma
 fecha exata, e cuja edição propaga **somente** para parcelas futuras não
-conciliadas.
+conciliadas. O número de parcelas se informa **no próprio lançamento**, com
+prévia do rateio antes de salvar; e um lançamento à vista que já existe pode
+ser dividido depois, sem contar a compra duas vezes (ADR-0033).
 
 **Recorrência.** Assinaturas que **projetam** cobranças sem criar lançamento,
 com histórico de preço, alerta de aumento e alerta de assinatura zumbi.
@@ -107,7 +116,7 @@ mostra o delta e lista os candidatos. Nada é corrigido sozinho.
 npm test
 ```
 
-**328 testes, 328 verdes** (medido em 07/08/2026, Node 22.19.0, ~5 s).
+**394 testes, 394 verdes** (medido em 12/08/2026, Node 22.19.0, ~6 s).
 
 | Suíte | Cobre |
 |---|---|
@@ -127,6 +136,8 @@ npm test
 | `desempenho.test.mjs` | **50.000 lançamentos** |
 | `anim.test.mjs` | animação nunca deixa número errado na tela |
 | `local.test.mjs` | o Definition of Done, como portão |
+| `interpretar.test.mjs` | o parser do assistente: valor, data, parcelas, sentido |
+| `assistente.test.mjs` | caixa de entrada, dedupe, categorização aprendida |
 
 Para subir o servidor sem abrir o navegador:
 
@@ -268,6 +279,65 @@ entender um formato, descreva a estrutura ou gere um arquivo anonimizado.
 
 ---
 
+## Assistente do Telegram — opt-in, DESLIGADO por padrão
+
+Mande **"Uber 23"** no chat e o lançamento aparece no app, categorizado. Vale
+texto, foto de comprovante e áudio (o áudio chega como anexo).
+
+> ⚠️ **É a única parte do app que fala com a internet.** Ligado, ele mantém
+> uma conexão de **saída** com a API do Telegram. Nenhuma porta é aberta: o
+> servidor continua escutando só em `127.0.0.1`. É por isso que é Telegram e
+> não WhatsApp — o WhatsApp Cloud API exigiria um **webhook com URL pública**,
+> ou seja, expor este app.
+
+**Como ligar** (a tela *Caixa de entrada* tem o mesmo passo a passo, marcando o
+que já está feito):
+
+1. no Telegram, fale com **@BotFather** e mande `/newbot` → ele devolve o token;
+2. fale com **@userinfobot** → ele devolve o seu id numérico;
+3. ponha os dois no `.env`, na raiz do projeto:
+
+```
+TELEGRAM_BOT_TOKEN=123456:AAH...
+TELEGRAM_CHAT_ID=987654321
+```
+
+4. em **Ajustes**, ligue `assistente_ativo`, e reinicie o app.
+
+O `TELEGRAM_CHAT_ID` não é opcional: sem ele, **qualquer pessoa** que descubra
+o bot lançaria despesa no seu banco. Mensagem de outro remetente é ignorada em
+silêncio — responder "não autorizado" confirmaria a um estranho que o bot é de
+alguém e está ativo.
+
+**O que ele faz com a mensagem:**
+
+| Você manda | Ele entende |
+|---|---|
+| `Uber 23` | saída de R$ 23,00, hoje, categoria *Aplicativo de transporte* |
+| `mercado 145,90 no crédito` | forma de pagamento, e a conta se o nome dela estiver na frase |
+| `ontem 30 padaria` · `05/08 aluguel 1.250,00` | data relativa e absoluta |
+| `tv 3000 em 12x` | vira **parcelamento**, cada parcela no seu mês |
+| `recebi 3000 de salário` | entrada, não saída |
+
+**Nada vira lançamento sozinho.** Tudo para na *Caixa de entrada*, onde você
+confere e confirma — e é aí que ele **aprende**: a categoria que você corrigir
+passa a valer para as próximas mensagens parecidas, sem modelo e sem rede.
+Quem quiser o contrário liga `assistente_lancar_direto`, e mesmo assim só vai
+direto o que tiver valor, conta, categoria **e** confiança ≥ 80.
+
+### Leitura de foto de nota por IA — opt-in dentro do opt-in
+
+Desligada em dois níveis: `assistente_ia` nas configurações **e**
+`ANTHROPIC_API_KEY` no `.env`. Faltando qualquer um, a foto vira pendência com
+o arquivo guardado em `dados/anexos/` para você preencher à mão.
+
+Ligada, o que sai desta máquina é **a imagem da nota e o texto da mensagem** —
+e nada mais: saldo, extrato, nomes de conta e histórico não são enviados. A
+categoria continua saindo do **seu** histórico, aqui dentro; o modelo só lê o
+que está na foto.
+
+---
+
 ## Pluggy (Open Finance) — opt-in, DESLIGADA por padrão
 
 > ⚠️ **Ao usar a Pluggy, seus dados financeiros transitam e ficam armazenados
@@ -313,22 +383,25 @@ financas/
 ├─ servidor.mjs           bootstrap: valida, prepara, escuta, abre o navegador
 ├─ src/
 │  ├─ app.mjs             montagem (usado pelo bootstrap e pelos testes)
-│  ├─ core/               money · datas · db · migracoes · backup · log
-│  ├─ migrations/         001…009  (uma transação cada, checksum imutável)
+│  ├─ core/               money · datas · db · migracoes · backup · log · env
+│  ├─ migrations/         001…011  (uma transação cada, checksum imutável)
 │  ├─ dominio/            contas · categorias · transacoes · importacao
 │  │                      faturas · parcelamentos · reconciliacao
 │  │                      assinaturas · orcamentos · fluxo · relatorios
 │  │                      pluggy · invariantes · auditoria
+│  │                      entrada · interpretar · categorizar · assistente
 │  ├─ importadores/       ofx · csv · pdf-fatura · dedupe
-│  ├─ integracoes/        pluggy-api.mjs   ← ÚNICO módulo que fala com a rede
+│  ├─ integracoes/        pluggy-api · telegram · ia
+│  │                      ← os TRÊS únicos módulos que podem falar com a rede,
+│  │                        e a lista é fechada por teste
 │  ├─ http/               seguranca.mjs · rotas.mjs · api.mjs
 │  ├─ ferramentas/        backup-agora.mjs · limpar.mjs
 │  └─ web/                index.html · app.js · telas.js · componentes.js
 │     │                   formato.js · anim.js · estilo.css  (sem bundler)
 │     └─ vendor/          motion · gsap · anime  + LICENCAS.md
-├─ dados/                 financas.db + backups/     [gitignored]
+├─ dados/                 financas.db + backups/ + anexos/   [gitignored]
 ├─ importar/              onde você joga OFX/CSV/PDF  [gitignored]
-├─ tests/                 328 testes, node --test
+├─ tests/                 394 testes, node --test
 ├─ fixtures/              100% sintéticas
 └─ docs/                  schema.md · decisoes.md (32 ADRs)
 ```

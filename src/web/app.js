@@ -4,7 +4,7 @@
  * ES modules nativos servidos pelo próprio servidor. Sem bundler, sem
  * framework, sem dependência (secao 8).
  */
-import { el, aviso, fecharModal, resetarIndice } from './componentes.js';
+import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal } from './componentes.js';
 import { TELAS, ORDEM_TELAS, GRUPOS_MENU } from './telas.js';
 import * as anim from './anim.js';
 
@@ -26,7 +26,43 @@ function capturarToken() {
 
 export const token = capturarToken();
 
-export async function api(caminho, { metodo = 'GET', corpo = null, query = null } = {}) {
+/**
+ * Access token da sessão.
+ *
+ * Vive em MEMÓRIA — nem `localStorage`, nem `sessionStorage`. Os dois são
+ * legíveis por qualquer script da página, então um XSS levaria o token embora.
+ * Em memória, ele morre com a aba, e quem sobrevive ao recarregamento é o
+ * refresh: cookie `HttpOnly`, que script nenhum lê.
+ *
+ * O custo é uma chamada a `/api/auth/refresh` a cada abertura, e ela é barata.
+ */
+let acesso = null;
+let expiraEm = 0;
+
+export function definirAcesso(r) {
+  acesso = r?.access ?? null;
+  expiraEm = r?.expira_em ? Date.parse(r.expira_em) : 0;
+}
+
+export function estaLogado() {
+  return Boolean(acesso);
+}
+
+/** Renova quando falta menos de um minuto. Devolve `true` se há acesso válido. */
+async function garantirAcesso() {
+  if (acesso && Date.now() < expiraEm - 60_000) return true;
+  try {
+    const r = await requisitar('/api/auth/refresh', { metodo: 'POST' });
+    definirAcesso(r);
+    return true;
+  } catch {
+    definirAcesso(null);
+    return false;
+  }
+}
+
+/** A chamada crua, sem a renovação automática — usada pelo próprio refresh. */
+async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null } = {}) {
   let url = caminho;
   if (query) {
     const sp = new URLSearchParams();
@@ -41,9 +77,18 @@ export async function api(caminho, { metodo = 'GET', corpo = null, query = null 
 
   const opcoes = {
     method: metodo,
-    headers: { 'X-Token': token ?? '', Accept: 'application/json' },
+    headers: { Accept: 'application/json' },
     cache: 'no-store',
+    // O cookie do refresh é `SameSite=Strict` e `Path=/api/auth`; sem
+    // `credentials`, o `fetch` não o envia nem para a própria origem.
+    credentials: 'same-origin',
   };
+  // O token de inicialização continua indo enquanto não houver conta criada;
+  // o servidor o ignora a partir da primeira. Mandar os dois não é redundância
+  // inútil: é o que faz a transição de "app local" para "app com login"
+  // acontecer sem uma versão intermediária quebrada.
+  if (token) opcoes.headers['X-Token'] = token;
+  if (acesso) opcoes.headers.Authorization = `Bearer ${acesso}`;
   if (corpo !== null) {
     opcoes.headers['Content-Type'] = 'application/json';
     opcoes.body = JSON.stringify(corpo);
@@ -65,6 +110,23 @@ export async function api(caminho, { metodo = 'GET', corpo = null, query = null 
   }
   return dados;
 }
+
+/**
+ * A chamada que as telas usam.
+ *
+ * Renova o access token ANTES de precisar dele, e não depois de tomar 401 —
+ * reagir ao 401 significaria refazer a requisição, e a que falhou pode ter
+ * sido um POST: repetir uma mutação por conta própria é como se lança a mesma
+ * despesa duas vezes.
+ */
+export async function api(caminho, opcoes = {}) {
+  if (exigeLogin) await garantirAcesso();
+  return requisitar(caminho, opcoes);
+}
+
+/** Ligado quando o servidor diz que existe conta cadastrada. */
+let exigeLogin = false;
+export function definirExigeLogin(v) { exigeLogin = Boolean(v); }
 
 // ---------------------------------------------------------------------------
 // Estado compartilhado — carregado uma vez e reaproveitado pelas telas
@@ -159,7 +221,11 @@ export async function navegar(rota, { forcar = false } = {}) {
     resetarIndice();
     const no = await tela.render(alvo.args);
     area.replaceChildren(no);
-    document.title = `${tela.titulo} · Finanças`;
+    document.title = `${tela.titulo} · yFinnance`;
+    // Voltar ao topo é parte de navegar: sem isto, ir de uma tela longa para
+    // uma curta deixa a nova tela começando no meio.
+    document.querySelector('.folha')?.scrollTo?.({ top: 0 });
+    window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
     // Entrada escalonada dos blocos. Puramente visual: o conteúdo já está no
     // DOM e legível antes de a animação começar.
     anim.surgir(area.querySelectorAll('.secao'));
@@ -180,7 +246,7 @@ export function irPara(caminho) {
 export async function atualizar() {
   await recarregarBase();
   document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
-  montarConexao();
+  atualizarPendencias();
   await navegar(rotaAtual(), { forcar: true });
 }
 
@@ -215,20 +281,227 @@ function telaDeErro(e) {
 const CICLO = ['auto', 'claro', 'escuro'];
 const NOMES = { auto: 'automático', claro: 'claro', escuro: 'escuro' };
 
+/**
+ * As seis cores de marca.
+ *
+ * O `hex` aqui existe só para pintar a bolinha do seletor — quem manda na
+ * interface é o `data-cor` na raiz e o CSS. Duplicar o valor nos dois lugares é
+ * feio, mas a alternativa (ler a variável computada) depende de o tema já ter
+ * sido aplicado, e o seletor é desenhado antes disso.
+ */
+const CORES = [
+  { id: 'azul', nome: 'Azul', hex: '#2563eb' },
+  { id: 'verde', nome: 'Verde', hex: '#059669' },
+  { id: 'violeta', nome: 'Violeta', hex: '#7c3aed' },
+  { id: 'grafite', nome: 'Grafite', hex: '#475467' },
+  { id: 'carmim', nome: 'Carmim', hex: '#e11d48' },
+  { id: 'ambar', nome: 'Âmbar', hex: '#d97706' },
+];
+
+let temaAtual = 'auto';
+let corAtual = 'azul';
+
+function aplicarTema() {
+  if (temaAtual === 'auto') document.documentElement.removeAttribute('data-tema');
+  else document.documentElement.setAttribute('data-tema', temaAtual);
+  if (corAtual === 'azul') document.documentElement.removeAttribute('data-cor');
+  else document.documentElement.setAttribute('data-cor', corAtual);
+}
+
 function iniciarTema() {
-  let atual = localStorage.getItem('financas.tema') ?? 'auto';
-  if (!CICLO.includes(atual)) atual = 'auto';
-  const aplicar = () => {
-    if (atual === 'auto') document.documentElement.removeAttribute('data-tema');
-    else document.documentElement.setAttribute('data-tema', atual);
-    const b = document.getElementById('botao-tema');
-    if (b) b.textContent = `Tema: ${NOMES[atual]}`;
+  temaAtual = localStorage.getItem('financas.tema') ?? 'auto';
+  if (!CICLO.includes(temaAtual)) temaAtual = 'auto';
+  corAtual = localStorage.getItem('financas.cor') ?? 'azul';
+  if (!CORES.some((c) => c.id === corAtual)) corAtual = 'azul';
+  aplicarTema();
+}
+
+function trocarTema() {
+  temaAtual = CICLO[(CICLO.indexOf(temaAtual) + 1) % CICLO.length];
+  localStorage.setItem('financas.tema', temaAtual);
+  aplicarTema();
+  montarTopo();
+}
+
+function escolherCor() {
+  const bolinhas = CORES.map((c) => el('button', {
+    type: 'button',
+    class: `cor ${c.id === corAtual ? 'ativa' : ''}`.trim(),
+    estilo: { background: c.hex },
+    title: c.nome,
+    'aria-label': c.nome,
+    'aria-pressed': c.id === corAtual ? 'true' : 'false',
+    onclick: (ev) => {
+      corAtual = c.id;
+      localStorage.setItem('financas.cor', c.id);
+      aplicarTema();
+      for (const b of ev.currentTarget.parentElement.children) {
+        const ativa = b.title === c.nome;
+        b.classList.toggle('ativa', ativa);
+        b.setAttribute('aria-pressed', ativa ? 'true' : 'false');
+      }
+    },
+  }));
+
+  modal('Cor do yFinnance', el('div', {}, [
+    el('p', { class: 'secao__nota', texto: 'A cor pinta a lateral, os botões e o destaque. Entrada e saída continuam verde e vermelho em qualquer uma delas — cor de marca nunca diz se o número é bom ou ruim.' }),
+    el('div', { class: 'cores' }, bolinhas),
+  ]), { largura: '26rem' });
+}
+
+// ---------------------------------------------------------------------------
+// Barra superior
+// ---------------------------------------------------------------------------
+
+let pendencias = 0;
+
+function botaoDeIcone(nome, rotulo, aoClicar, selo = 0) {
+  return el('button', {
+    type: 'button', class: 'icone-botao', title: rotulo, 'aria-label': rotulo, onclick: aoClicar,
+  }, [
+    icone(nome, { tamanho: 19 }),
+    selo > 0 ? el('span', { class: 'icone-botao__selo', texto: selo > 99 ? '99+' : String(selo) }) : null,
+  ]);
+}
+
+function montarTopo() {
+  const alvo = document.getElementById('topo-acoes');
+  if (!alvo) return;
+  alvo.replaceChildren(
+    botaoDeIcone('sino',
+      pendencias > 0 ? `${pendencias} lançamento(s) sem categoria neste mês` : 'Nada sem categoria neste mês',
+      () => irPara('transacoes/sem-categoria'), pendencias),
+    botaoDeIcone('lua', `Tema: ${NOMES[temaAtual]} — clique para trocar`, trocarTema),
+    botaoDeIcone('paleta', 'Cor do app', escolherCor),
+    estaLogado() ? botaoDeIcone('ajustes', 'Sua conta', menuDaConta) : null,
+  );
+}
+
+/** Conta: quem sou, sessões abertas, trocar senha, sair. */
+async function menuDaConta() {
+  const eu = await api('/api/auth/eu').catch(() => null);
+  const sessoes = await api('/api/auth/sessoes').catch(() => ({ sessoes: [] }));
+  const abertas = sessoes.sessoes.filter((s) => !s.revogada_em);
+
+  const atual = el('input', { type: 'password', class: 'entrada', autocomplete: 'current-password' });
+  const nova = el('input', { type: 'password', class: 'entrada', autocomplete: 'new-password' });
+  const erro = el('p', { class: 'campo__erro' });
+
+  modal('Sua conta', el('div', { class: 'formulario' }, [
+    el('div', { class: 'pauta' }, [
+      el('div', { class: 'linha' }, [
+        el('span', { class: 'linha__rotulo', texto: 'E-mail' }),
+        el('span', { class: 'linha__valor linha__valor--esq', texto: eu?.usuario?.email ?? '—' }),
+      ]),
+      el('div', { class: 'linha' }, [
+        el('span', { class: 'linha__rotulo', texto: 'Sessões abertas' }),
+        el('span', { class: 'linha__valor', texto: String(abertas.length) }),
+      ]),
+    ]),
+    el('h4', { class: 'secao__titulo', texto: 'Trocar a senha' }),
+    el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: 'Senha atual' }), atual]),
+    el('label', { class: 'campo' }, [
+      el('span', { class: 'campo__rotulo', texto: 'Nova senha' }), nova,
+      el('span', { class: 'campo__dica', texto: 'Trocar a senha encerra TODAS as sessões, inclusive esta — você entra de novo em seguida.' }),
+    ]),
+    erro,
+  ]), {
+    largura: '28rem',
+    acoes: [
+      el('button', {
+        type: 'button', class: 'botao botao--perigo', texto: 'Sair',
+        onclick: async () => {
+          await api('/api/auth/logout', { metodo: 'POST' }).catch(() => {});
+          definirAcesso(null);
+          location.reload();
+        },
+      }),
+      el('button', { type: 'button', class: 'botao botao--fantasma', texto: 'Fechar', onclick: fecharModal }),
+      el('button', {
+        type: 'button', class: 'botao botao--forte', texto: 'Trocar senha',
+        onclick: async () => {
+          erro.textContent = '';
+          try {
+            await api('/api/auth/senha', { metodo: 'POST', corpo: { atual: atual.value, nova: nova.value } });
+            definirAcesso(null);
+            location.reload();
+          } catch (e) {
+            erro.textContent = e.message;
+          }
+        },
+      }),
+    ],
+  });
+}
+
+/**
+ * Conta o que espera decisão minha.
+ *
+ * Era a caixa de entrada do assistente, que deixou de existir como tela — a
+ * confirmação passou para o próprio chat. O que sobrou como pendência de
+ * verdade é o lançamento SEM CATEGORIA: enquanto ele existe, todo relatório
+ * por categoria está incompleto, e nada na tela diz isso.
+ *
+ * Falhar aqui zera o contador em vez de derrubar a barra: sino quebrado é pior
+ * que sino zerado.
+ */
+async function atualizarPendencias() {
+  try {
+    const mes = new Date().toISOString().slice(0, 7);
+    const t = await api('/api/transacoes/totais', { query: { mes, regime: estado.regime } });
+    pendencias = t.sem_categoria ?? 0;
+  } catch {
+    pendencias = 0;
+  }
+  montarTopo();
+  marcarSeloDoMenu();
+}
+
+function marcarSeloDoMenu() {
+  const item = document.querySelector('.menu__item[data-tela="transacoes"]');
+  if (!item) return;
+  item.querySelector('.menu__selo')?.remove();
+  if (pendencias > 0) {
+    item.insertBefore(el('span', { class: 'menu__selo', texto: pendencias > 99 ? '99+' : String(pendencias) }),
+      item.querySelector('.menu__tecla'));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Gaveta (mobile), busca global e botão flutuante
+// ---------------------------------------------------------------------------
+
+function gaveta() {
+  const lateral = document.getElementById('lateral');
+  const veu = document.getElementById('veu');
+  const abrir = document.getElementById('abrir-menu');
+
+  const alternar = (aberta) => {
+    lateral.classList.toggle('aberta', aberta);
+    veu.hidden = !aberta;
+    document.body.classList.toggle('travado', aberta);
+    abrir?.setAttribute('aria-expanded', aberta ? 'true' : 'false');
+    if (aberta) lateral.querySelector('.menu__item')?.focus();
   };
-  aplicar();
-  document.getElementById('botao-tema')?.addEventListener('click', () => {
-    atual = CICLO[(CICLO.indexOf(atual) + 1) % CICLO.length];
-    localStorage.setItem('financas.tema', atual);
-    aplicar();
+
+  abrir?.addEventListener('click', () => alternar(true));
+  document.getElementById('fechar-menu')?.addEventListener('click', () => alternar(false));
+  veu?.addEventListener('click', () => alternar(false));
+  // Navegar fecha a gaveta: sem isto, tocar num item do menu troca a tela
+  // atrás de um painel que continua cobrindo a tela inteira.
+  window.addEventListener('hashchange', () => alternar(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && lateral.classList.contains('aberta')) alternar(false);
+  });
+}
+
+function buscaGlobal() {
+  const campo = document.getElementById('busca-global');
+  campo?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const termo = campo.value.trim();
+    campo.blur();
+    irPara(termo ? `transacoes/busca/${encodeURIComponent(termo)}` : 'transacoes');
   });
 }
 
@@ -248,62 +521,12 @@ function montarMenu() {
         dados: { tela: nome },
         title: `${t.dica ?? t.titulo}${t.tecla ? `  (G ${t.tecla})` : ''}`,
       }, [
+        el('span', { class: 'menu__icone' }, [icone(t.icone ?? nome, { tamanho: 18 })]),
         el('span', { class: 'menu__nome', texto: t.titulo }),
         el('span', { class: 'menu__tecla', texto: t.tecla ?? '' }),
       ]);
     }),
   ])));
-}
-
-/**
- * Chamada da Pluggy na lateral, acima do rodapé.
- *
- * Ela ficava só dentro de Ajustes, no meio de banco, backups e auditoria —
- * ou seja, invisível para quem não fosse procurar. Aqui ela é encontrável e
- * diz, em uma linha, em que estado está.
- */
-async function montarConexao() {
-  const alvo = document.getElementById('conexao');
-  if (!alvo) return;
-
-  let p;
-  try {
-    p = await api('/api/pluggy');
-  } catch {
-    return; // sem estado, melhor não mostrar nada do que mostrar errado
-  }
-
-  const pronta = p.ativa && p.credenciais.completo;
-  const classe = pronta ? 'conectar--ligada' : p.ativa ? 'conectar--pendente' : '';
-  const sub = pronta
-    ? (p.ultima_sincronizacao ? `Sincronizado ${formatarQuando(p.ultima_sincronizacao)}` : 'Pronta para sincronizar')
-    : p.ativa ? 'Falta preencher as credenciais' : 'Importe do banco automaticamente';
-
-  const botaoConexao = el('button', {
-    type: 'button',
-    class: `conectar ${classe}`.trim(),
-    title: pronta ? 'Sincronizar ou ajustar a conexão' : 'Conectar sua conta pelo Open Finance',
-    onclick: () => TELAS.ajustes.conectar?.(),
-  }, [
-    el('span', { class: 'conectar__ponto' }),
-    el('span', { class: 'conectar__texto' }, [
-      el('span', { texto: pronta ? 'Banco conectado' : 'Conectar banco' }),
-      el('span', { class: 'conectar__sub', texto: sub }),
-    ]),
-  ]);
-
-  alvo.replaceChildren(botaoConexao);
-}
-
-function formatarQuando(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'agora';
-  const minutos = Math.round((Date.now() - d.getTime()) / 60000);
-  if (minutos < 1) return 'agora';
-  if (minutos < 60) return `há ${minutos} min`;
-  const horas = Math.round(minutos / 60);
-  if (horas < 24) return `há ${horas} h`;
-  return `há ${Math.round(horas / 24)} d`;
 }
 
 function atalhos() {
@@ -325,9 +548,9 @@ function atalhos() {
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); TELAS.transacoes.novo?.(); return; }
     if (e.key === '/') {
       e.preventDefault();
-      const busca = document.querySelector('[name="busca"]');
-      if (busca) busca.focus();
-      else irPara('transacoes');
+      // A busca da tela de lançamentos ganha do campo global quando existe: ela
+      // já está no contexto do filtro que está à vista.
+      (document.querySelector('[name="busca"]') ?? document.getElementById('busca-global'))?.focus();
       return;
     }
     if (e.key === '?') { e.preventDefault(); mostrarAtalhos(); }
@@ -355,16 +578,103 @@ function mostrarAtalhos() {
 // Início
 // ---------------------------------------------------------------------------
 
+/**
+ * Tela de entrada: criar a conta do dono, ou entrar.
+ *
+ * Ela é desenhada aqui e não em `telas.js` de propósito: `telas.js` só roda
+ * depois de `recarregarBase()`, que precisa de sessão. A tela que dá a sessão
+ * não pode depender dela.
+ */
+function telaDeEntrada({ criar }) {
+  const erro = el('p', { class: 'campo__erro' });
+  const email = el('input', { type: 'email', name: 'email', class: 'entrada', autocomplete: 'username', required: 'required' });
+  const senha = el('input', { type: 'password', name: 'senha', class: 'entrada', autocomplete: criar ? 'new-password' : 'current-password', required: 'required' });
+  const nome = el('input', { type: 'text', name: 'nome', class: 'entrada', autocomplete: 'name' });
+
+  const enviar = async () => {
+    erro.textContent = '';
+    try {
+      const r = await requisitar(criar ? '/api/auth/registrar' : '/api/auth/login', {
+        metodo: 'POST',
+        corpo: { email: email.value.trim(), senha: senha.value, nome: nome.value.trim() },
+      });
+      definirAcesso(r);
+      definirExigeLogin(true);
+      await iniciarApp();
+    } catch (e) {
+      erro.textContent = e.message;
+      senha.value = '';
+      senha.focus();
+    }
+  };
+
+  const formulario = el('form', {
+    class: 'entrar__caixa',
+    onsubmit: (ev) => { ev.preventDefault(); enviar(); },
+  }, [
+    el('div', { class: 'entrar__marca' }, [
+      el('span', { class: 'marca__simbolo' }, [marcaY({ tamanho: 26 })]),
+      el('span', { class: 'entrar__nome' }, [el('b', { texto: 'y' }), 'Finnance']),
+    ]),
+    el('h1', { class: 'entrar__titulo', texto: criar ? 'Crie a sua conta' : 'Entrar' }),
+    el('p', { class: 'entrar__sub', texto: criar
+      ? 'Esta é a conta dona do app. A senha protege os seus dados nesta máquina.'
+      : 'Use o e-mail e a senha que você cadastrou.' }),
+    el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: 'E-mail' }), email]),
+    criar ? el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: 'Nome' }), nome]) : null,
+    el('label', { class: 'campo' }, [
+      el('span', { class: 'campo__rotulo', texto: 'Senha' }), senha,
+      criar ? el('span', { class: 'campo__dica', texto: 'Pelo menos 10 caracteres. Comprimento vale mais que símbolo — prefira uma frase.' }) : null,
+    ]),
+    erro,
+    el('button', { type: 'submit', class: 'botao botao--forte entrar__acao', texto: criar ? 'Criar conta e entrar' : 'Entrar' }),
+  ]);
+
+  return el('div', { class: 'entrar' }, [formulario]);
+}
+
 async function iniciar() {
   iniciarTema();
+  document.getElementById('marca-simbolo')?.replaceChildren(marcaY({ tamanho: 30 }));
 
-  if (!token) {
+  // Antes de qualquer coisa: este app já tem dono?
+  let estadoAuth = { precisa_criar_conta: false, exige_login: false };
+  try {
+    estadoAuth = await requisitar('/api/auth/estado');
+  } catch {
+    // Servidor antigo ou fora do ar: segue o caminho local de sempre.
+  }
+  definirExigeLogin(estadoAuth.exige_login);
+
+  if (estadoAuth.precisa_criar_conta || estadoAuth.exige_login) {
+    document.body.classList.add('sem-casca');
+    if (estadoAuth.exige_login && await garantirAcesso()) {
+      // Já havia refresh válido no cookie: entra direto.
+      document.body.classList.remove('sem-casca');
+      return iniciarApp();
+    }
+    conteudo().replaceChildren(telaDeEntrada({ criar: estadoAuth.precisa_criar_conta }));
+    document.querySelector('[name="email"]')?.focus();
+    return;
+  }
+
+  return iniciarApp();
+}
+
+async function iniciarApp() {
+  document.body.classList.remove('sem-casca');
+
+  if (!token && !estaLogado()) {
     conteudo().replaceChildren(telaDeErro(Object.assign(new Error('token de sessão ausente nesta aba'), { status: 401 })));
     return;
   }
 
   montarMenu();
+  montarTopo();
   atalhos();
+  gaveta();
+  buscaGlobal();
+  document.getElementById('fab')?.addEventListener('click', () => TELAS.transacoes.novo?.());
   window.addEventListener('hashchange', () => navegar(rotaAtual(), { forcar: true }));
 
   try {
@@ -375,7 +685,7 @@ async function iniciar() {
   }
 
   document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
-  montarConexao();
+  atualizarPendencias();
   if (!location.hash) location.hash = '#/painel';
   await navegar(rotaAtual(), { forcar: true });
 }

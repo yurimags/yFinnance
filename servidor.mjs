@@ -19,6 +19,9 @@ import {
   ENDERECO,
 } from './src/app.mjs';
 import { ErroDeMigracao } from './src/core/migracoes.mjs';
+import { carregarEnv } from './src/core/env.mjs';
+import { iniciarLaco } from './src/dominio/assistente.mjs';
+import { provisionar } from './src/dominio/assinaturas.mjs';
 import * as log from './src/core/log.mjs';
 
 const PORTA_INICIAL = 8734;
@@ -65,7 +68,13 @@ function abrirNavegador(url) {
 async function principal() {
   exigirNode();
 
-  log.info('app', `Finanças v${lerVersaoDoPacote()} — Fase 0`);
+  // O `.env` é lido UMA VEZ, aqui, antes de qualquer coisa consultar
+  // `process.env`. Antes ele era carregado sob demanda de dentro do módulo da
+  // Pluggy, e qualquer outro leitor (o assistente é o primeiro) encontrava as
+  // variáveis vazias na subida — com o arquivo preenchido do lado.
+  carregarEnv();
+
+  log.info('app', `yFinnance v${lerVersaoDoPacote()}`);
   log.info('app', `Node ${process.version} · ${process.platform} ${process.arch}`);
 
   let preparado;
@@ -143,6 +152,24 @@ async function principal() {
     log.info('app', `abra manualmente: ${url}`);
   }
 
+  // Salário e outras rendas marcadas para lançar sozinhas. Roda a cada
+  // inicialização e é idempotente — só cria o que ainda não existe. Um erro
+  // aqui não pode impedir o app de abrir: sem isto, uma recorrência mal
+  // cadastrada deixaria o programa inutilizável.
+  try {
+    const p = provisionar(preparado.db);
+    if (p.criadas > 0) log.info('recorrencia', `${p.criadas} lançamento(s) provisionado(s)`);
+  } catch (e) {
+    log.aviso('recorrencia', `provisionamento não rodou: ${e.message}`);
+  }
+
+  // O assistente sobe DEPOIS do healthcheck e nunca bloqueia a subida: se o
+  // Telegram estiver fora do ar, o app tem de abrir do mesmo jeito. Ele é um
+  // acessório opcional, não um pré-requisito.
+  ctx.laco = iniciarLaco(preparado.db, { dirAnexos: preparado.dirAnexos });
+  if (ctx.laco.rodando) log.info('assistente', 'Telegram ligado');
+  else log.info('assistente', `desligado (${ctx.laco.motivo})`);
+
   log.info('app', 'pronto. Feche esta janela para encerrar o app.');
 
   let encerrando = false;
@@ -150,6 +177,9 @@ async function principal() {
     if (encerrando) return;
     encerrando = true;
     log.info('app', `encerrando (${motivo})`);
+    // Parar o laço ANTES de fechar o banco: um `getUpdates` que retorna depois
+    // do `fechar(db)` tentaria gravar num handle fechado.
+    ctx.laco?.parar?.();
     await fecharTudo(servidor, preparado.db);
     process.exit(0);
   };

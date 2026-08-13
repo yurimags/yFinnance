@@ -13,6 +13,27 @@ export function brl(centavos, { sinal = 'auto', vazio = '—' } = {}) {
   return `${prefixo}R$ ${milhar(Math.abs(n))}`;
 }
 
+/**
+ * Valor abreviado, para eixo de gráfico: "R$ 8,2 mil", "R$ 1,4 mi".
+ *
+ * Existe só para o eixo Y. Num rótulo de eixo o que importa é a ORDEM DE
+ * GRANDEZA — o valor exato está na dica do cursor, e escrever "R$ 8.240,00"
+ * cinco vezes empilhadas rouba a largura do desenho sem dizer mais nada.
+ *
+ * Nunca use isto numa linha de dinheiro: arredondar valor que alguém vai
+ * conferir contra o extrato é exatamente o que a regra 1 proíbe.
+ */
+export function brlCurto(centavos) {
+  if (centavos === null || centavos === undefined || Number.isNaN(centavos)) return '—';
+  const n = Number(centavos);
+  const reais = Math.abs(n) / 100;
+  const sinal = n < 0 ? '−' : '';
+  const uma = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+  if (reais >= 1e6) return `${sinal}R$ ${uma(reais / 1e6)} mi`;
+  if (reais >= 1000) return `${sinal}R$ ${uma(reais / 1000)} mil`;
+  return `${sinal}R$ ${Math.round(reais)}`;
+}
+
 export function numero(centavos, { vazio = '—' } = {}) {
   if (centavos === null || centavos === undefined) return vazio;
   const n = Number(centavos);
@@ -152,4 +173,30 @@ export function somarMesesNoMes(mesRef, n) {
   const mes = Number(mesRef.slice(5, 7));
   const total = ano * 12 + (mes - 1) + n;
   return `${String(Math.floor(total / 12)).padStart(4, '0')}-${String((total % 12) + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Divide `total` em `n` partes inteiras cuja soma é EXATAMENTE `total`.
+ *
+ * Espelha `ratear` de `src/core/money.mjs`, incluindo o residual na ÚLTIMA
+ * parcela (ADR-0004). Existe para a prévia do formulário mostrar os MESMOS
+ * centavos que o servidor vai gravar — uma prévia que arredonda por conta
+ * própria é justamente o número errado exibido em silêncio que o app recusa.
+ *
+ * `tests/cartao.test.mjs` compara as duas implementações. Se divergirem, o
+ * teste quebra; a autoridade continua sendo o servidor.
+ */
+export function ratear(total, n) {
+  if (!Number.isSafeInteger(total)) throw new Error('total precisa ser centavos inteiros');
+  if (!Number.isInteger(n) || n < 1) throw new Error('número de partes precisa ser inteiro >= 1');
+
+  const base = Math.trunc(total / n);
+  const partes = new Array(n).fill(base);
+  const sobra = total - base * n;
+  const passo = Math.sign(sobra);
+  for (let i = 0; i < Math.abs(sobra); i++) partes[n - 1 - i] += passo;
+
+  const soma = partes.reduce((a, b) => a + b, 0);
+  if (soma !== total) throw new Error(`rateio não fechou: ${soma} != ${total}`);
+  return partes;
 }

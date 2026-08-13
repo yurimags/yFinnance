@@ -22,6 +22,10 @@ export const DIR_MIGRATIONS = path.join(RAIZ, 'src', 'migrations');
 export const CAMINHO_BANCO_PADRAO = path.join(RAIZ, 'dados', 'financas.db');
 export const DIR_BACKUPS_PADRAO = path.join(RAIZ, 'dados', 'backups');
 export const DIR_IMPORTAR_PADRAO = path.join(RAIZ, 'importar');
+// Fotos de comprovante que chegam pelo assistente. Ficam no disco, fora do
+// .db: o backup automático copia o banco inteiro a cada 24 h, e imagem dentro
+// dele multiplicaria o tamanho de cada cópia.
+export const DIR_ANEXOS_PADRAO = path.join(RAIZ, 'dados', 'anexos');
 
 export class ErroDeIntegridade extends Error {
   constructor(problemas) {
@@ -40,6 +44,7 @@ export function prepararBanco({
   dirBackups = DIR_BACKUPS_PADRAO,
   dirMigrations = DIR_MIGRATIONS,
   dirImportar = DIR_IMPORTAR_PADRAO,
+  dirAnexos = DIR_ANEXOS_PADRAO,
   comBackupAutomatico = true,
   silencioso = false,
 } = {}) {
@@ -47,6 +52,7 @@ export function prepararBanco({
   if (!emMemoria) garantirDiretorio(path.dirname(caminhoBanco));
   garantirDiretorio(dirBackups);
   garantirDiretorio(dirImportar);
+  garantirDiretorio(dirAnexos);
 
   const db = abrir(caminhoBanco);
 
@@ -84,6 +90,7 @@ export function prepararBanco({
     caminhoBanco,
     dirBackups,
     dirImportar,
+    dirAnexos,
     versaoSchema: versaoDoSchema(db),
     migracoesAplicadas: resultadoMigracao.aplicadas,
     backupPreMigracao: resultadoMigracao.backup,
@@ -97,6 +104,7 @@ export function criarServidor(preparado, { token = gerarToken(), porta = 0 } = {
     caminhoBanco: preparado.caminhoBanco,
     dirBackups: preparado.dirBackups,
     dirImportar: preparado.dirImportar,
+    dirAnexos: preparado.dirAnexos,
     // As invariantes de REGRA (soma de parcelas, pagamento fora do resultado,
     // fatura no mês certo). O `integrity_check` do SQLite cuida do arquivo;
     // estas cuidam do significado. Ver `dominio/invariantes.mjs`.

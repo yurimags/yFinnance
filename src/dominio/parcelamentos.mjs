@@ -7,6 +7,10 @@
  *
  * Editar um parcelamento propaga SOMENTE para parcelas futuras não
  * conciliadas. O passado nunca é reescrito.
+ *
+ * `parcelar` faz o caminho de trás para a frente: pega um lançamento à vista
+ * que já existe e o troca pelas N parcelas. É o caso comum — a compra é lançada
+ * antes de a pessoa lembrar em quantas vezes dividiu.
  */
 import { transacao } from '../core/db.mjs';
 import { exigirDataISO, somarMeses, hojeISO, comparar } from '../core/datas.mjs';
@@ -14,6 +18,7 @@ import { ratear, ehCentavosValidos } from '../core/money.mjs';
 import { registrar } from './auditoria.mjs';
 import { ErroDeDominio } from './contas.mjs';
 import { faturaDaCompra, garantirFatura } from './faturas.mjs';
+import { aplicarTags, porId as transacaoPorId, excluir as excluirTransacao } from './transacoes.mjs';
 import { hashDedupe } from '../importadores/dedupe.mjs';
 import crypto from 'node:crypto';
 
@@ -66,7 +71,10 @@ export function porId(db, id) {
  * O sinal segue a convenção do app: compra parcelada é DESPESA, portanto o
  * total é negativo. Aceito positivo por conveniência e normalizo.
  */
-export function criar(db, entrada, { hoje = hojeISO() } = {}) {
+export function criar(db, entrada, {
+  hoje = hojeISO(),
+  contexto = 'cada parcela é despesa do seu mês de competência (regra 6.5)',
+} = {}) {
   const descricao = String(entrada.descricao ?? '').trim();
   if (!descricao) throw new ErroDeDominio('descrição é obrigatória', { campo: 'descricao' });
 
@@ -96,6 +104,11 @@ export function criar(db, entrada, { hoje = hojeISO() } = {}) {
   const valores = ratear(total, n);
   const agora = new Date().toISOString();
 
+  // Tags valem para o parcelamento inteiro, e portanto para cada parcela: o
+  // formulário de lançamento é o MESMO, e uma tag que some ao marcar "parcelar"
+  // seria perda silenciosa de dado do usuário.
+  const tags = Array.isArray(entrada.tags) ? entrada.tags.map(String).filter((s) => s.trim()) : [];
+
   return transacao(db, () => {
     const r = db.prepare(
       `INSERT INTO parcelamentos (descricao, valor_total_centavos, numero_parcelas, data_primeira_parcela,
@@ -117,12 +130,13 @@ export function criar(db, entrada, { hoje = hojeISO() } = {}) {
       // no fim do mês: 31/01 + 1 é 28/02, não 03/03.
       const data = somarMeses(primeira, i);
       const texto = `${descricao} — ${i + 1}/${n}`;
-      inserir.run(
+      const inserida = inserir.run(
         conta.conta_id, data, texto, texto, valores[i], categoriaId, categoriaId ? 1 : 0,
         String(entrada.contraparte ?? ''), conta.tipo === 'cartao_credito' ? 'credito' : (entrada.metodo ?? null),
         hashDedupe({ contaId: conta.conta_id, data, valorCentavos: valores[i], descricaoOriginal: texto, nonce: crypto.randomUUID() }),
         parcelamentoId, i + 1, n, agora, agora,
       );
+      if (tags.length) aplicarTags(db, Number(inserida.lastInsertRowid), tags);
     }
 
     // Cartão: cada parcela precisa cair na fatura do seu mês.
@@ -139,8 +153,62 @@ export function criar(db, entrada, { hoje = hojeISO() } = {}) {
       entidadeId: parcelamentoId,
       acao: 'criar',
       depois: { descricao, valor_total_centavos: total, numero_parcelas: n, primeira_parcela: primeira },
-      contexto: 'cada parcela é despesa do seu mês de competência (regra 6.5)',
+      contexto,
     });
+    return criado;
+  });
+}
+
+/**
+ * Converte um lançamento JÁ REGISTRADO à vista em parcelamento de N vezes.
+ *
+ * Existe porque o caso real é esse: a compra é lançada primeiro, e só depois se
+ * lembra de que foi dividida no crédito. O valor do lançamento vira o TOTAL, a
+ * data dele vira a competência da primeira parcela, e o original é REMOVIDO —
+ * não somado às parcelas, o que contaria a compra duas vezes.
+ *
+ * Recusa em três situações, e nenhuma delas é conservadorismo:
+ *  - já é parcela: reparcelar reescreveria um total que não é o dele;
+ *  - conciliado: o extrato já bateu com aquela linha (regra 6.10);
+ *  - transferência ou pagamento de fatura: não são compra (regras 6.2 e 6.3).
+ */
+export function parcelar(db, transacaoId, { numero_parcelas: n, hoje = hojeISO() } = {}) {
+  const t = transacaoPorId(db, Number(transacaoId));
+  if (!t) throw new ErroDeDominio('lançamento não encontrado', { status: 404 });
+  if (t.parcelamento_id) {
+    throw new ErroDeDominio('este lançamento já é parcela de um parcelamento', { status: 409 });
+  }
+  if (t.conciliado === 1) {
+    throw new ErroDeDominio(
+      'lançamento conciliado com o extrato não pode ser reescrito; desconcilie antes',
+      { status: 409 },
+    );
+  }
+  if (t.transferencia_par_id !== null || t.pagamento_de_fatura_id !== null) {
+    throw new ErroDeDominio('transferência e pagamento de fatura não são compra parcelada', { status: 409 });
+  }
+
+  return transacao(db, () => {
+    const criado = criar(db, {
+      // A descrição base é a do lançamento; `criar` acrescenta o " — i/N".
+      descricao: t.descricao,
+      // O sinal do lançamento manda: uma venda a prazo continua receita.
+      tipo: t.valor_centavos > 0 ? 'receita' : 'despesa',
+      valor_total_centavos: t.valor_centavos,
+      numero_parcelas: n,
+      data_primeira_parcela: t.data,
+      conta_id: t.conta_id,
+      categoria_id: t.categoria_id,
+      contraparte: t.contraparte,
+      metodo: t.metodo,
+      observacao: t.observacao,
+      tags: (t.tags ?? []).map((x) => x.nome),
+    }, { hoje, contexto: `parcelamento criado a partir do lançamento ${t.transacao_id} (regra 6.5)` });
+
+    excluirTransacao(db, t.transacao_id, {
+      contexto: `substituído pelas ${n} parcelas do parcelamento ${criado.parcelamento_id}`,
+    });
+
     return criado;
   });
 }

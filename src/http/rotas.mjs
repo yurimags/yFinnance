@@ -9,8 +9,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { avaliar, cabecalhosDeDados, cabecalhosDeDocumento, METODOS_DE_MUTACAO } from './seguranca.mjs';
+import { avaliar, identificar, cabecalhosDeDados, cabecalhosDeDocumento, METODOS_DE_MUTACAO } from './seguranca.mjs';
 import { ROTAS, compilarRotas } from './api.mjs';
+import { quantosUsuarios, verificarAccess } from '../dominio/auth.mjs';
 import * as log from '../core/log.mjs';
 
 compilarRotas();
@@ -46,8 +47,23 @@ for (const nome of ['motion.js', 'gsap.js', 'anime.js']) {
   ESTATICOS.set(`/vendor/${nome}`, { arquivo: `vendor/${nome}`, tipo: 'text/javascript; charset=utf-8' });
 }
 
-/** Rotas que dispensam token: só o healthcheck, e ele não revela nada. */
-const SEM_TOKEN = new Set(['/api/saude']);
+/**
+ * Rotas que dispensam token de inicialização.
+ *
+ * O healthcheck, que não revela nada, e as de autenticação — que não podem
+ * exigir estar autenticado para autenticar. Elas têm proteção própria: senha,
+ * refresh token e o freio de tentativas em `auth.mjs`.
+ */
+const SEM_TOKEN = new Set([
+  '/api/saude',
+  '/api/auth/estado',
+  '/api/auth/registrar',
+  '/api/auth/login',
+  '/api/auth/refresh',
+  '/api/auth/logout',
+]);
+
+const ehRotaDeAuth = (caminho) => caminho.startsWith('/api/auth/');
 
 const LIMITE_CORPO = 32 * 1024 * 1024; // 32 MB: um OFX de anos inteiros cabe
 
@@ -85,10 +101,23 @@ export function criarManipulador(ctx) {
       && !METODOS_DE_MUTACAO.has(metodo)
       && candidatas.every((c) => METODOS_DE_MUTACAO.has(c.rota.metodo));
 
+    // Existe conta cadastrada? A resposta troca QUAL credencial vale.
+    //
+    // ⚠️ Esta pergunta precisa vir ANTES de `avaliar`, e foi um defeito real
+    // não vir: com conta criada, `avaliar` ainda exigia o token de
+    // inicialização e respondia 401 antes de o access token sequer ser olhado.
+    // O sintoma era perverso — a pessoa fazia login com sucesso e levava
+    // "token de sessão ausente" em toda tela seguinte. Não aparecia em quem
+    // abriu o app pelo atalho (o token vem na URL e fica no sessionStorage),
+    // só em quem abriu pelo favorito ou noutro navegador.
+    const temUsuarios = ehApi ? quantosUsuarios(ctx.db) > 0 : false;
+
     const recusa = avaliar(req, {
       porta: ctx.porta,
       token: ctx.token,
-      exigeToken: ehApi && !SEM_TOKEN.has(caminho),
+      // Sem conta, o token de inicialização é a única barreira e continua
+      // valendo. Com conta, quem manda é o access token, conferido logo abaixo.
+      exigeToken: ehApi && !SEM_TOKEN.has(caminho) && !temUsuarios,
       mutacaoConhecida,
     });
 
@@ -98,6 +127,21 @@ export function criarManipulador(ctx) {
     }
 
     if (!ehApi) return servirEstatico(res, caminho, metodo);
+
+    // Identidade. Enquanto não houver conta cadastrada, o app é o local de
+    // sempre; a partir da primeira, só o access token abre as rotas de dados.
+    let identidade = { ok: true, usuario: null, modo: 'local' };
+    if (!SEM_TOKEN.has(caminho)) {
+      identidade = identificar(req, {
+        temUsuarios,
+        ehRotaDeAuth: ehRotaDeAuth(caminho),
+        verificarAccess,
+      });
+      if (!identidade.ok) {
+        log.aviso('http', `${metodo} ${caminho} -> ${identidade.status} (${identidade.motivo})`);
+        return responder(res, identidade.status, cabecalhosDeDados(), JSON.stringify({ erro: identidade.motivo }));
+      }
+    }
 
     const escolhida = candidatas.find((c) => c.rota.metodo === metodo);
     if (!escolhida) {
@@ -121,9 +165,17 @@ export function criarManipulador(ctx) {
           query: Object.fromEntries(paramsMultivalorados(url.searchParams)),
           corpo,
           req,
+          usuario: identidade.usuario,
         });
         const status = escolhida.rota.status ?? (metodo === 'POST' ? 201 : 200);
-        responder(res, resultado?.__status ?? status, cabecalhosDeDados(), JSON.stringify(resultado ?? {}, null, 2));
+        // `__cookie` e `__status` saem do corpo antes de serializar: são
+        // instruções para o transporte, não dados da resposta. Sem removê-los,
+        // o refresh token voltaria TAMBÉM no JSON — e aí o `HttpOnly` do
+        // cookie não protegeria nada, porque a cópia legível estaria no corpo.
+        const { __cookie, __status, ...dados } = resultado ?? {};
+        const cabecalhos = cabecalhosDeDados();
+        if (__cookie) cabecalhos['Set-Cookie'] = __cookie;
+        responder(res, __status ?? status, cabecalhos, JSON.stringify(dados, null, 2));
       })
       .catch((e) => {
         const status = e.status ?? 500;

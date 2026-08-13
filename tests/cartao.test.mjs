@@ -22,6 +22,7 @@ import * as invariantes from '../src/dominio/invariantes.mjs';
 import * as contas from '../src/dominio/contas.mjs';
 import { ErroDeDominio } from '../src/dominio/contas.mjs';
 import { paraCentavos, ratear } from '../src/core/money.mjs';
+import { ratear as rateiaNoNavegador } from '../src/web/formato.js';
 
 // O "hoje" de referência de toda esta suíte. Fica depois das compras de
 // janeiro e antes das parcelas de março em diante, de propósito.
@@ -435,6 +436,154 @@ test('parcelamento: entrada inválida é recusada com mensagem de campo', () => 
   assert.throws(() => parcelamentos.criar(db, { ...base, descricao: '  ' }), /descrição é obrigatória/);
   assert.throws(() => parcelamentos.criar(db, { ...base, data_primeira_parcela: '15/01/2026' }), /YYYY-MM-DD/);
   fecharBanco(db);
+});
+
+test('parcelamento: as tags do lançamento valem para TODAS as parcelas', () => {
+  const { db, cartao: c } = cenario();
+  const p = parcelamentos.criar(db, {
+    descricao: 'Bicicleta',
+    valor_total_centavos: paraCentavos('900,00'),
+    numero_parcelas: 3,
+    data_primeira_parcela: '2026-01-10',
+    conta_id: c.conta_id,
+    tags: ['lazer', 'presente'],
+  }, { hoje: HOJE });
+
+  for (const parcela of p.parcelas) {
+    const nomes = db
+      .prepare('SELECT t.nome FROM transacao_tags tt JOIN tags t ON t.tag_id = tt.tag_id WHERE tt.transacao_id = ? ORDER BY t.nome')
+      .all(parcela.transacao_id)
+      .map((x) => x.nome);
+    assert.deepEqual(nomes, ['lazer', 'presente'], 'tag marcada no formulário não some ao parcelar');
+  }
+  assert.equal(db.prepare('SELECT count(*) AS n FROM tags').get().n, 2, 'a tag é criada uma vez, não uma por parcela');
+  fecharBanco(db);
+});
+
+// ===========================================================================
+// REGRA 6.5 — PARCELAR UM LANÇAMENTO QUE JÁ EXISTE
+// ===========================================================================
+
+test('parcelar: o lançamento à vista é SUBSTITUÍDO pelas parcelas, não somado a elas', () => {
+  const { db, cartao: c } = cenario();
+  const restaurante = categoriaPorNome(db, 'Restaurante');
+  const t = lancar(db, c.conta_id, '2026-01-15', 'Geladeira', '-1.200,00', {
+    categoria_id: restaurante.categoria_id,
+    contraparte: 'Loja Sintética',
+    observacao: 'chegou com risco',
+    tags: ['casa'],
+  });
+
+  const antes = transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'competencia' });
+  assert.equal(antes.saidas, paraCentavos('-1.200,00'));
+
+  const p = parcelamentos.parcelar(db, t.transacao_id, { numero_parcelas: 12, hoje: HOJE });
+
+  assert.equal(p.parcelas.length, 12);
+  assert.equal(p.soma_parcelas, paraCentavos('-1.200,00'), 'a soma continua fechando com a compra');
+  assert.equal(transacoes.porId(db, t.transacao_id), null, 'o lançamento original deixou de existir');
+
+  const depois = transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'competencia' });
+  assert.equal(depois.saidas, paraCentavos('-1.200,00'), 'o ano vê a compra UMA vez, não duas');
+
+  const jan = transacoes.totais(db, { mes: '2026-01', regime: 'competencia' });
+  assert.equal(jan.saidas, paraCentavos('-100,00'), 'janeiro passou a ver só a primeira parcela');
+
+  // O que o usuário tinha preenchido no lançamento acompanha as parcelas.
+  assert.equal(p.categoria_id, restaurante.categoria_id);
+  assert.ok(p.parcelas.every((x) => x.categoria_id === restaurante.categoria_id));
+  assert.ok(p.parcelas.every((x) => x.contraparte === 'Loja Sintética'));
+  assert.equal(p.observacao, 'chegou com risco');
+  const tagsDaPrimeira = db
+    .prepare('SELECT t.nome FROM transacao_tags tt JOIN tags t ON t.tag_id = tt.tag_id WHERE tt.transacao_id = ?')
+    .all(p.parcelas[0].transacao_id)
+    .map((x) => x.nome);
+  assert.deepEqual(tagsDaPrimeira, ['casa']);
+
+  // Cartão: cada parcela entrou na fatura do seu mês, como se tivesse nascido
+  // parcelada. A compra é do dia 15, antes do fechamento (20).
+  assert.deepEqual(p.parcelas.slice(0, 3).map((x) => x.fatura_mes), ['2026-01', '2026-02', '2026-03']);
+
+  assert.equal(invariantes.verificar(db).ok, true);
+  fecharBanco(db);
+});
+
+test('parcelar: a data do lançamento vira a competência da PRIMEIRA parcela', () => {
+  const { db, cartao: c } = cenario();
+  const t = lancar(db, c.conta_id, '2026-01-31', 'Curso', '-300,00');
+  const p = parcelamentos.parcelar(db, t.transacao_id, { numero_parcelas: 3, hoje: HOJE });
+  assert.deepEqual(p.parcelas.map((x) => x.data), ['2026-01-31', '2026-02-28', '2026-03-31'],
+    'e a mensal continua saturando no fim do mês');
+  assert.equal(p.data_primeira_parcela, '2026-01-31');
+  fecharBanco(db);
+});
+
+test('parcelar: receita à vista vira receita parcelada, com o sinal preservado', () => {
+  const { db, cc } = cenario();
+  const t = lancar(db, cc.conta_id, '2026-01-10', 'Venda a prazo', '300,00');
+  const p = parcelamentos.parcelar(db, t.transacao_id, { numero_parcelas: 3, hoje: HOJE });
+  assert.equal(p.soma_parcelas, paraCentavos('300,00'));
+  assert.ok(p.parcelas.every((x) => x.valor_centavos > 0));
+  fecharBanco(db);
+});
+
+test('parcelar: recusa o que não pode ser reescrito', () => {
+  const { db, cc, cartao: c } = cenario();
+
+  const conciliado = lancar(db, c.conta_id, '2026-01-10', 'Compra conferida', '-100,00', { conciliado: 1 });
+  assert.throws(
+    () => parcelamentos.parcelar(db, conciliado.transacao_id, { numero_parcelas: 2, hoje: HOJE }),
+    (e) => e instanceof ErroDeDominio && e.status === 409 && /desconcilie/i.test(e.message),
+  );
+
+  const p = parcelamentos.criar(db, {
+    descricao: 'Já parcelado',
+    valor_total_centavos: paraCentavos('200,00'),
+    numero_parcelas: 2,
+    data_primeira_parcela: '2026-01-10',
+    conta_id: c.conta_id,
+  }, { hoje: HOJE });
+  assert.throws(
+    () => parcelamentos.parcelar(db, p.parcelas[0].transacao_id, { numero_parcelas: 3, hoje: HOJE }),
+    (e) => e instanceof ErroDeDominio && e.status === 409 && /já é parcela/i.test(e.message),
+  );
+
+  assert.throws(
+    () => parcelamentos.parcelar(db, 999999, { numero_parcelas: 2, hoje: HOJE }),
+    (e) => e instanceof ErroDeDominio && e.status === 404,
+  );
+
+  const t = lancar(db, cc.conta_id, '2026-01-10', 'Compra', '-100,00');
+  assert.throws(
+    () => parcelamentos.parcelar(db, t.transacao_id, { numero_parcelas: 1, hoje: HOJE }),
+    /entre 2 e 99/,
+  );
+  fecharBanco(db);
+});
+
+test('parcelar: a recusa não deixa rastro — nem parcelamento, nem parcela', () => {
+  const { db, cc } = cenario();
+  const t = lancar(db, cc.conta_id, '2026-01-10', 'Compra', '-100,00');
+  assert.throws(() => parcelamentos.parcelar(db, t.transacao_id, { numero_parcelas: 0, hoje: HOJE }));
+
+  assert.equal(db.prepare('SELECT count(*) AS n FROM parcelamentos').get().n, 0);
+  assert.ok(transacoes.porId(db, t.transacao_id), 'o lançamento original continua lá');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM transacoes').get().n, 1);
+  fecharBanco(db);
+});
+
+test('parcelar: a prévia do navegador reparte os centavos como o servidor', () => {
+  // `formato.js` espelha `money.mjs` de propósito (é a única fonte de
+  // formatação do frontend). Este teste é o que impede as duas de divergirem:
+  // uma prévia que arredondasse por conta própria mostraria na tela um valor de
+  // parcela que o banco não vai gravar.
+  const casos = [
+    [-10000, 3], [-10000, 7], [10000, 3], [-120000, 12], [-1, 2], [-99999, 99],
+    [-3, 2], [7, 4], [-100000, 6], [-250050, 5],
+  ];
+  for (const [total, n] of casos) {
+    assert.deepEqual(rateiaNoNavegador(total, n), ratear(total, n), `total ${total} em ${n}`);
+  }
 });
 
 test('parcelamento: receita parcelada mantém o sinal positivo', () => {
@@ -890,6 +1039,51 @@ test('API: erro de domínio vira status e campo, não 500', async () => {
     });
     assert.equal(parcRuim.status, 400);
     assert.equal(parcRuim.corpo.campo, 'numero_parcelas');
+  } finally {
+    await s.fechar();
+  }
+});
+
+test('API: POST /api/transacoes/:id/parcelar divide um lançamento já registrado', async () => {
+  const s = await servidorDeTeste();
+  try {
+    const conta = await s.pedir('/api/contas', {
+      metodo: 'POST',
+      corpo: {
+        nome: 'Cartão', tipo: 'cartao_credito', data_saldo_inicial: '2026-01-01',
+        dia_fechamento: 20, dia_vencimento: 27, limite_total_centavos: 500000,
+      },
+    });
+    const contaId = conta.corpo.conta_id;
+
+    const lancamento = await s.pedir('/api/transacoes', {
+      metodo: 'POST',
+      corpo: { conta_id: contaId, data: '2026-01-10', descricao: 'Notebook', valor_centavos: -300000 },
+    });
+    assert.equal(lancamento.status, 201);
+    const id = lancamento.corpo.transacao_id;
+
+    // A paramétrica `/api/transacoes/:id` não pode engolir `/:id/parcelar`.
+    const r = await s.pedir(`/api/transacoes/${id}/parcelar`, {
+      metodo: 'POST',
+      corpo: { numero_parcelas: 3 },
+    });
+    assert.equal(r.status, 201);
+    assert.equal(r.corpo.parcelas.length, 3);
+    assert.equal(r.corpo.soma_parcelas, -300000);
+
+    const sumiu = await s.pedir(`/api/transacoes/${id}`);
+    assert.equal(sumiu.status, 404, 'o lançamento à vista foi substituído pelas parcelas');
+
+    const repetido = await s.pedir(`/api/transacoes/${r.corpo.parcelas[0].transacao_id}/parcelar`, {
+      metodo: 'POST',
+      corpo: { numero_parcelas: 2 },
+    });
+    assert.equal(repetido.status, 409, 'parcela não se reparcela');
+
+    const integridade = await s.pedir('/api/integridade');
+    assert.equal(integridade.status, 200);
+    assert.equal(integridade.corpo.ok, true, JSON.stringify(integridade.corpo.invariantes?.problemas));
   } finally {
     await s.fechar();
   }

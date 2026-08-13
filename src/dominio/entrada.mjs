@@ -1,0 +1,300 @@
+/**
+ * entrada.mjs — a caixa de entrada do assistente.
+ *
+ * O caminho de uma mensagem é: CHEGA → é interpretada → espera → vira
+ * lançamento. As quatro etapas são separadas por decisão, não por acaso:
+ *
+ *   · `receber` grava a mensagem CRUA e só depois interpreta. Se o parser
+ *     mudar amanhã (ou eu ligar a IA), a mensagem original continua lá para
+ *     ser reinterpretada. Interpretar antes de gravar perderia o que não foi
+ *     entendido — justamente o material que serve para melhorar a leitura;
+ *
+ *   · `confirmar` é a ÚNICA porta para `transacoes`, e ela não escreve SQL
+ *     nenhum: chama `transacoes.criar`, com as mesmas validações, o mesmo
+ *     dedupe e o mesmo log de auditoria de um lançamento digitado à mão. Um
+ *     INSERT próprio aqui seria uma segunda porta com regras próprias, que é
+ *     como um app financeiro passa a ter dois totais diferentes;
+ *
+ *   · a mensagem NÃO é apagada ao virar lançamento. Ela fica com
+ *     `transacao_id` — é o extrato de onde aquele número veio.
+ *
+ * A `origem` da transação criada é `'manual'`, e não uma origem nova. O motivo
+ * está na migration 010: mudar o CHECK de `transacoes.origem` exigiria
+ * recriar a tabela central do app. A procedência fica nesta tabela e no
+ * `contexto` do log de auditoria.
+ */
+import { transacao } from '../core/db.mjs';
+import { agoraISO, hojeISO } from '../core/datas.mjs';
+import { ErroDeDominio } from './contas.mjs';
+import { interpretar, normalizar } from './interpretar.mjs';
+import { categorizar, aprender } from './categorizar.mjs';
+import * as transacoes from './transacoes.mjs';
+import * as parcelamentos from './parcelamentos.mjs';
+
+export const SITUACOES = ['pendente', 'lancada', 'descartada', 'erro'];
+export const CANAIS = ['telegram', 'whatsapp', 'manual'];
+
+const CONTEXTO = 'assistente';
+
+// ---------------------------------------------------------------------------
+// Configuração
+// ---------------------------------------------------------------------------
+
+export function configuracao(db) {
+  const linhas = db.prepare("SELECT chave, valor FROM configuracoes WHERE chave LIKE 'assistente_%'").all();
+  const c = Object.fromEntries(linhas.map((l) => [l.chave, l.valor]));
+  return {
+    ativo: c.assistente_ativo === '1',
+    ia: c.assistente_ia === '1',
+    lancarDireto: c.assistente_lancar_direto === '1',
+    contaPadraoId: c.assistente_conta_padrao ? Number(c.assistente_conta_padrao) : null,
+  };
+}
+
+/**
+ * Conta de destino da mensagem.
+ *
+ * Ordem: o que a mensagem disser ("no nubank") → a conta padrão dos ajustes →
+ * a única conta corrente, se houver só uma. Fora disso devolve `null`, e a
+ * mensagem espera na caixa de entrada em vez de escolher sozinha: lançar na
+ * conta errada é pior do que não lançar, porque o saldo das DUAS fica errado.
+ */
+export function escolherConta(db, texto, { contaPadraoId = null } = {}) {
+  const t = normalizar(texto);
+  const contas = db.prepare('SELECT conta_id, nome, tipo FROM contas WHERE arquivada = 0').all();
+
+  let achada = null;
+  for (const c of contas) {
+    const nome = normalizar(c.nome);
+    if (nome.length < 3 || !t.includes(nome)) continue;
+    if (!achada || nome.length > normalizar(achada.nome).length) achada = c;
+  }
+  if (achada) return { contaId: achada.conta_id, motivo: 'mensagem' };
+
+  if (contaPadraoId && contas.some((c) => c.conta_id === contaPadraoId)) {
+    return { contaId: contaPadraoId, motivo: 'padrao' };
+  }
+
+  const correntes = contas.filter((c) => c.tipo === 'conta_corrente');
+  if (correntes.length === 1) return { contaId: correntes[0].conta_id, motivo: 'unica' };
+
+  return { contaId: null, motivo: 'indefinida' };
+}
+
+// ---------------------------------------------------------------------------
+// Recebimento
+// ---------------------------------------------------------------------------
+
+/**
+ * Grava uma mensagem e a interpreta.
+ *
+ * `origemMsgId` é a chave de deduplicação e é OBRIGATÓRIA: o Telegram
+ * reentrega o mesmo update quando o `getUpdates` cai antes do ack, e sem esta
+ * chave cada queda de conexão viraria um lançamento duplicado.
+ *
+ * Reentrega devolve a linha que já existia, com `duplicada: true`. Não é erro:
+ * é o comportamento correto, e quem chama precisa saber para não responder
+ * "lançado!" duas vezes no chat.
+ */
+export function receber(db, {
+  canal = 'telegram', origemMsgId, remetente = '', tipo = 'texto',
+  texto = '', leitura = '', leitor = 'regras', anexo = '',
+  hoje = hojeISO(),
+} = {}) {
+  if (!CANAIS.includes(canal)) throw new ErroDeDominio('canal desconhecido', { campo: 'canal' });
+  if (!origemMsgId) throw new ErroDeDominio('mensagem sem identificador de origem', { campo: 'origem_msg_id' });
+
+  const jaExiste = db
+    .prepare('SELECT entrada_id FROM entrada_mensagens WHERE canal = ? AND origem_msg_id = ?')
+    .get(canal, String(origemMsgId));
+  if (jaExiste) return { ...porId(db, jaExiste.entrada_id), duplicada: true };
+
+  const cfg = configuracao(db);
+  // A leitura da IA (quando houve) ENTRA na interpretação junto do texto: numa
+  // foto de nota o texto é a legenda, quase sempre vazia, e é a leitura que
+  // carrega valor e estabelecimento.
+  const paraLer = [texto, leitura].filter(Boolean).join(' ').trim();
+  const lido = interpretar(paraLer, { hoje });
+
+  const conta = escolherConta(db, paraLer, { contaPadraoId: cfg.contaPadraoId });
+  const cat = lido.valorCentavos === null
+    ? null
+    : categorizar(db, { termo: lido.termo, sentido: lido.sentido });
+
+  // A confiança do parser é reduzida pelo que ainda falta para poder lançar.
+  // Um valor lido com clareza mas sem conta continua sendo uma pendência.
+  let confianca = lido.confianca;
+  if (!conta.contaId) confianca = Math.min(confianca, 40);
+  if (!cat) confianca = Math.min(confianca, 65);
+
+  const agora = agoraISO();
+  const r = db.prepare(
+    `INSERT INTO entrada_mensagens
+       (canal, origem_msg_id, remetente, tipo, texto, leitura, leitor,
+        valor_centavos, data_sugerida, descricao, categoria_id, conta_id, metodo, parcelas,
+        confianca, situacao, recebida_em, anexo)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendente', ?, ?)`,
+  ).run(
+    canal, String(origemMsgId), String(remetente), tipo, String(texto), String(leitura), leitor,
+    lido.valorCentavos, lido.data, lido.descricao, cat?.categoriaId ?? null, conta.contaId,
+    lido.metodo, lido.parcelas, confianca, agora, String(anexo),
+  );
+
+  const entrada = porId(db, Number(r.lastInsertRowid));
+
+  // Lançamento automático é OPT-IN e exige que não reste nada por adivinhar:
+  // valor, conta e categoria presentes, e confiança alta. Qualquer um faltando
+  // e a mensagem espera — o custo de esperar é um clique, o de errar é um
+  // número errado no relatório do mês.
+  const podeLancarSozinho = cfg.lancarDireto
+    && entrada.valor_centavos !== null
+    && entrada.conta_id !== null
+    && entrada.categoria_id !== null
+    && confianca >= 80;
+
+  if (!podeLancarSozinho) return { ...entrada, duplicada: false, lancadaAutomaticamente: false };
+
+  try {
+    const confirmada = confirmar(db, entrada.entrada_id, {}, { automatico: true });
+    return { ...confirmada, duplicada: false, lancadaAutomaticamente: true };
+  } catch (e) {
+    marcarErro(db, entrada.entrada_id, e.message);
+    return { ...porId(db, entrada.entrada_id), duplicada: false, lancadaAutomaticamente: false };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Confirmação
+// ---------------------------------------------------------------------------
+
+/**
+ * Vira lançamento.
+ *
+ * `ajustes` são as correções feitas na tela antes de confirmar. Elas mandam
+ * sobre o que o parser entendeu — a tela é a última palavra, sempre.
+ *
+ * Tudo dentro de UMA transação de banco: criar o lançamento, parcelar,
+ * atualizar a mensagem e aprender a categoria. Se o parcelamento falhar, o
+ * lançamento à vista não pode sobrar solto, e a mensagem não pode ficar
+ * marcada como lançada apontando para uma transação que não existe mais.
+ */
+export function confirmar(db, entradaId, ajustes = {}, { automatico = false } = {}) {
+  const m = porId(db, Number(entradaId));
+  if (!m) throw new ErroDeDominio('mensagem não encontrada', { status: 404 });
+  if (m.situacao === 'lancada') throw new ErroDeDominio('esta mensagem já virou lançamento', { status: 409 });
+
+  const valor = ajustes.valor_centavos ?? m.valor_centavos;
+  const contaId = ajustes.conta_id ?? m.conta_id;
+  const categoriaId = ajustes.categoria_id !== undefined ? ajustes.categoria_id : m.categoria_id;
+  const data = ajustes.data ?? m.data_sugerida;
+  const descricao = (ajustes.descricao ?? m.descricao ?? '').trim();
+  const metodo = ajustes.metodo !== undefined ? ajustes.metodo : m.metodo;
+  const parcelas = Number(ajustes.parcelas ?? m.parcelas ?? 1);
+
+  if (valor === null || valor === undefined || Number(valor) === 0) {
+    throw new ErroDeDominio('não dá para lançar sem valor; informe quanto foi', { campo: 'valor_centavos' });
+  }
+  if (!contaId) {
+    throw new ErroDeDominio('escolha a conta de onde o dinheiro saiu', { campo: 'conta_id' });
+  }
+
+  return transacao(db, () => {
+    const criada = transacoes.criar(db, {
+      conta_id: Number(contaId),
+      data,
+      descricao: descricao || 'Lançamento pelo assistente',
+      descricao_original: m.texto || descricao,
+      valor_centavos: Number(valor),
+      categoria_id: categoriaId ?? null,
+      // `categoria_manual` NÃO é passado: `transacoes.validar` o DERIVA de ter
+      // vindo `categoria_id` (secao 5), e mandá-lo aqui seria um campo
+      // silenciosamente ignorado. A marca de "manual" fica certa mesmo assim,
+      // porque toda mensagem passa pela minha revisão na caixa de entrada — e
+      // o lançamento automático, quando ligado, é opt-in explícito meu.
+      metodo,
+      origem: 'manual',
+      observacao: `Recebido pelo assistente (${m.canal}) em ${m.recebida_em}.`,
+    }, { contexto: automatico ? `${CONTEXTO} (automático)` : CONTEXTO });
+
+    let transacaoId = criada.transacao_id;
+    if (parcelas > 1) {
+      // `hoje` fica no padrão (a data real). Passar a data da COMPRA como
+      // "hoje" faria `garantirFatura` decidir se a fatura está aberta ou
+      // fechada olhando para o passado — uma compra de três meses atrás
+      // reabriria fatura já paga.
+      const p = parcelamentos.parcelar(db, transacaoId, { numero_parcelas: parcelas });
+      // `parcelar` substitui o lançamento à vista pelas parcelas. A mensagem
+      // passa a apontar para a PRIMEIRA parcela — é ela que herda a data e o
+      // lugar do lançamento original na linha do tempo.
+      transacaoId = p.parcelas?.[0]?.transacao_id ?? null;
+    }
+
+    db.prepare(
+      `UPDATE entrada_mensagens
+          SET situacao = 'lancada', transacao_id = ?, processada_em = ?, erro = '',
+              valor_centavos = ?, data_sugerida = ?, descricao = ?, categoria_id = ?,
+              conta_id = ?, metodo = ?, parcelas = ?
+        WHERE entrada_id = ?`,
+    ).run(transacaoId, agoraISO(), Number(valor), data, descricao, categoriaId ?? null,
+      Number(contaId), metodo, parcelas, m.entrada_id);
+
+    // Aprender é o que faz a segunda mensagem igual chegar já categorizada.
+    // Aprende também quando eu apenas concordei com o palpite: concordar é
+    // informação, e sem isso a memória só cresceria com os meus erros.
+    if (categoriaId) aprender(db, { termo: normalizar(descricao), categoriaId });
+
+    return porId(db, m.entrada_id);
+  });
+}
+
+export function descartar(db, entradaId) {
+  const m = porId(db, Number(entradaId));
+  if (!m) throw new ErroDeDominio('mensagem não encontrada', { status: 404 });
+  if (m.situacao === 'lancada') {
+    throw new ErroDeDominio('esta mensagem já virou lançamento; exclua o lançamento se foi engano', { status: 409 });
+  }
+  db.prepare("UPDATE entrada_mensagens SET situacao = 'descartada', processada_em = ? WHERE entrada_id = ?")
+    .run(agoraISO(), m.entrada_id);
+  return porId(db, m.entrada_id);
+}
+
+export function marcarErro(db, entradaId, mensagem) {
+  db.prepare("UPDATE entrada_mensagens SET situacao = 'erro', erro = ?, processada_em = ? WHERE entrada_id = ?")
+    .run(String(mensagem).slice(0, 500), agoraISO(), Number(entradaId));
+  return porId(db, Number(entradaId));
+}
+
+// ---------------------------------------------------------------------------
+// Consulta
+// ---------------------------------------------------------------------------
+
+const SELECT_BASE = `
+  SELECT e.*,
+         c.nome AS categoria_nome,
+         co.nome AS conta_nome
+    FROM entrada_mensagens e
+    LEFT JOIN categorias c ON c.categoria_id = e.categoria_id
+    LEFT JOIN contas co ON co.conta_id = e.conta_id`;
+
+export function porId(db, entradaId) {
+  return db.prepare(`${SELECT_BASE} WHERE e.entrada_id = ?`).get(Number(entradaId)) ?? null;
+}
+
+export function listar(db, { situacao = null, limite = 100 } = {}) {
+  const n = Math.min(500, Math.max(1, Number(limite) || 100));
+  const mensagens = situacao && SITUACOES.includes(situacao)
+    ? db.prepare(`${SELECT_BASE} WHERE e.situacao = ? ORDER BY e.recebida_em DESC, e.entrada_id DESC LIMIT ?`).all(situacao, n)
+    : db.prepare(`${SELECT_BASE} ORDER BY e.recebida_em DESC, e.entrada_id DESC LIMIT ?`).all(n);
+  return { mensagens, ...resumo(db) };
+}
+
+export function resumo(db) {
+  const linhas = db.prepare('SELECT situacao, count(*) AS n FROM entrada_mensagens GROUP BY situacao').all();
+  const por = Object.fromEntries(linhas.map((l) => [l.situacao, l.n]));
+  return {
+    pendentes: por.pendente ?? 0,
+    lancadas: por.lancada ?? 0,
+    descartadas: por.descartada ?? 0,
+    erros: por.erro ?? 0,
+  };
+}

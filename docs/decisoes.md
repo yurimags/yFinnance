@@ -859,3 +859,322 @@ Credencial errada aparece na hora, não numa sincronização três dias depois.
 **O que não mudou.** A integração continua opt-in, nasce desligada, e desligada
 **nenhuma requisição sai** — teste com `fetch` falso conta as chamadas e exige
 zero.
+
+---
+
+## ADR-0033 — O parcelamento vive no formulário de lançamento, e um lançamento à vista pode virar parcelado depois
+
+**Contexto.** A regra 6.5 estava implementada desde a Fase 3, com a soma das
+parcelas fechando exata e cada parcela caindo na fatura do seu mês. Mas o único
+caminho para chegar nela era o botão **Novo parcelamento**, na tela de Faturas.
+
+Quem lançava uma compra pelo caminho normal — **Novo lançamento**, que é o
+caminho que todo mundo usa — não tinha onde dizer que tinha dividido no crédito.
+O resultado não era um erro visível: era R$ 3.000,00 caindo inteiro no mês da
+compra, com os onze meses seguintes zerados. Um número errado exibido em
+silêncio, que é exatamente o que a secao 1 do briefing recusa.
+
+**Decisão.** Duas entradas para a mesma regra, e nenhuma delas nova:
+
+1. **No próprio formulário de lançamento**, o campo *"Dividido em quantas
+   vezes?"*, que nasce em `1` (à vista). A partir de `2`, o valor digitado passa
+   a ser o **total** e o formulário posta em `/api/parcelamentos` em vez de
+   `/api/transacoes`. Nenhuma regra nova: é o mesmo `parcelamentos.criar`.
+2. **`POST /api/transacoes/:id/parcelar`**, para o lançamento que já existe.
+   Cria o parcelamento a partir dele e **remove o original na mesma transação**.
+
+**Por que o original é removido, e não reaproveitado como parcela 1.** Manter o
+lançamento e pendurar as parcelas 2..N nele contaria a compra duas vezes: os
+R$ 3.000,00 do mês da compra continuariam lá, somados às N parcelas. Reescrever
+o original para virar a parcela 1 seria possível, mas obrigaria a duplicar em
+`parcelar` toda a lógica de vínculo com fatura, `hash_dedupe` e descrição
+`i/N` que `criar` já faz. Deletar e recriar dentro do mesmo `SAVEPOINT` custa
+uma linha e não abre uma segunda fonte de verdade — se `criar` mudar, `parcelar`
+acompanha de graça.
+
+**Consequência: a operação é atômica ou não acontece.** Não existe instante em
+que a compra esteja contada duas vezes, nem em que ela tenha sumido. Um teste
+prova a metade feia: `numero_parcelas` inválido não deixa nem parcelamento nem
+parcela para trás, e o lançamento original continua lá.
+
+**O que `parcelar` recusa, e por quê.** Parcela de um parcelamento existente
+(reparcelar reescreveria um total que não é dela), lançamento **conciliado**
+(o extrato já bateu com aquela linha — regra 6.10), e transferência ou pagamento
+de fatura (não são compra — regras 6.2 e 6.3). As três respondem 409.
+
+**Tags passaram a valer para o parcelamento.** O formulário é o mesmo, e uma tag
+marcada nele não podia sumir só porque o usuário digitou `10` num campo ao lado.
+`parcelamentos.criar` aceita `tags` e as aplica a **cada** parcela.
+
+**O rateio ficou em dois lugares, e isso é vigiado por teste.** A prévia do
+formulário mostra *"9× de R$ 300,00 e 1× de R$ 300,05"* **antes** de salvar, e
+para isso `src/web/formato.js` ganhou uma cópia de `ratear` — ele já espelha
+`money.mjs` e `datas.mjs` de propósito, por ser a única fonte de formatação do
+frontend (ADR-0011 e o cabeçalho do arquivo). Uma prévia que arredondasse por
+conta própria mostraria na tela um valor de parcela que o banco não vai gravar.
+`tests/cartao.test.mjs` compara as duas implementações em dez casos, incluindo
+residual negativo e `n` grande. A autoridade continua sendo o servidor: a tela
+só desenha, e o que ela desenha é conferido.
+
+**Alternativa descartada.** Deixar como estava e documentar que "parcelamento se
+faz em Faturas". É a resposta que transfere para o usuário o custo de saber onde
+o app guardou uma regra — e o sintoma de que ela estava escondida foi
+justamente alguém lançar uma compra parcelada sem encontrar o campo.
+
+---
+
+## ADR-0034 — A direção visual passa a ser de PAINEL, e o app se chama yFinnance
+
+**Contexto.** A direção anterior ("documento financeiro sóbrio", ADR-0031)
+acertou o essencial e continua valendo: hierarquia por tamanho e espaço, duas
+vozes tipográficas, mono exclusiva de número, cor com função. O que ela não
+resolvia:
+
+- a lateral era branca com uma borda, isto é, **visualmente idêntica ao
+  conteúdo**. O olho não tinha âncora e o app parecia um documento longo, não
+  um lugar com cômodos;
+- o número mais importante da tela chegava como texto solto numa fileira. Não
+  havia onde pôr a variação contra o período anterior — a leitura "quanto" e
+  "para onde" não cabiam no mesmo gesto;
+- não existia barra superior: buscar, ver pendências e trocar tema estavam
+  espalhados por tela.
+
+**Decisão.** Lateral como **superfície sólida colorida**, barra superior fixa,
+e o número em destaque vira **cartão** (`kpi`): ícone pastel que identifica,
+valor grande em mono, pílula de variação, nota de apoio. O painel ganhou fluxo
+de caixa em área/linha/barra e rosca de participação por categoria.
+
+**A cor da marca é escolhida pelo usuário** (`data-cor` na raiz, seis opções).
+Ela pinta lateral, botões e destaque — e **nunca** diz se um número é bom ou
+ruim: entrada é verde e saída é vermelha em todas as seis. A paleta categórica
+da rosca também exclui verde e vermelho, pelo mesmo motivo: reaproveitá-los
+para "categoria 3" faria o gráfico mentir para quem lê rápido.
+
+**O nome passa a ser yFinnance**, com marca própria: um "y" cujo braço direito
+é uma reta ascendente terminada em ponto — em 16px ainda é um "y", grande é uma
+linha de tendência. Duas retas e um círculo, porque favicon não tem espaço para
+detalhe.
+
+**Compatibilidade.** Nenhuma tela foi reescrita. Todas as classes que
+`telas.js` emite continuam existindo — o que mudou foi como elas se parecem.
+A única renomeação foi `.marca` → `.etiqueta` no componente de estado, porque
+`.marca` disputava o nome com a marca do app e obrigava o CSS a uma lista de
+seletores de escopo (`.tabela .marca`, `.alerta .marca`…) só para desempatar.
+
+**Um portão novo, escrito por causa de um defeito real.** `node --check
+arquivo.js` analisa o arquivo como **script CommonJS**, onde declarar duas
+funções com o mesmo nome é legal; em módulo é `SyntaxError`. Uma função `passo`
+duplicada passou pelo `--check` e o navegador recusou o `telas.js` inteiro — a
+tela ficava presa em "Lendo o estado do servidor…", sem erro no terminal.
+`local.test.mjs` agora analisa **todo** arquivo de `src/web` com
+`--input-type=module --check`. Visto reprovando antes de valer.
+
+---
+
+## ADR-0035 — O assistente do Telegram, e por que não é WhatsApp
+
+**Contexto.** Lançar despesa exige abrir o app, e o gasto acontece na rua. O
+pedido era o do PlannerFin: mandar mensagem, áudio ou **foto do comprovante**
+num chat e o lançamento aparecer categorizado.
+
+**Isto contraria a restrição 2.1** ("zero rede"), e a contradição é assumida,
+não escondida: o assistente é a primeira coisa deste app capaz de falar com a
+internet.
+
+**Decisão: Telegram, por long polling.** O WhatsApp Cloud API exige conta Meta
+Business verificada, número dedicado e um **webhook com URL pública** — ou
+seja, exigiria expor este app, que escuta só em `127.0.0.1` por decisão de
+segurança (restrição 2.2). O Telegram abre uma conexão de **saída** e espera:
+nenhuma porta aberta, nenhum túnel, nenhum endereço público. É a única forma de
+ter bot sem desmontar a restrição.
+
+**O que protege a invariante:**
+
+- nasce desligado (`assistente_ativo = '0'`, migration 010) e exige
+  `TELEGRAM_BOT_TOKEN` **e** `TELEGRAM_CHAT_ID` no `.env`;
+- `local.test.mjs` mantém a lista de módulos que podem sair para a rede
+  **fechada em três** (`pluggy-api`, `telegram`, `ia`) e a de hosts permitidos
+  fechada em três. Um quarto de qualquer um dos dois reprova;
+- o `chatId` não é opcional: sem ele, qualquer pessoa que descubra o bot lança
+  despesa no banco alheio. Mensagem de outro remetente é ignorada **em
+  silêncio** — responder "não autorizado" confirmaria a um estranho que o bot é
+  de alguém e está ativo.
+
+**Mensagem não é lançamento.** O que chega para em `entrada_mensagens` e só
+vira transação por `entrada.confirmar`, que chama `transacoes.criar` — mesma
+porta, mesmas validações, mesmo dedupe, mesmo log de auditoria de um lançamento
+digitado à mão. É a escolha da `pluggy_staging` (ADR-0028), pelo mesmo motivo.
+A mensagem crua **nunca** é reescrita nem apagada: é a prova de onde o número
+veio, e é o que permite reinterpretar quando o parser melhorar.
+
+**A categorização é minha, não do modelo.** Quatro fontes, da mais específica
+para a mais genérica: o que eu já corrigi (exato), o que eu já corrigi
+(contido), o meu histórico de lançamentos, e só então uma lista de palavras.
+Confirmar na tela **ensina** — inclusive quando eu apenas concordo com o
+palpite, porque concordar também é informação. Nada disso usa rede.
+
+**A IA é opcional dentro do opcional**, e ligá-la exige `assistente_ia = '1'`
+**e** `ANTHROPIC_API_KEY`. O que sai é a **imagem da nota** e o texto da
+mensagem; saldo, extrato, nomes de conta e histórico não são enviados. O modelo
+**extrai** (valor, data, estabelecimento) e a saída dele volta para o **mesmo**
+`interpretar` das mensagens de texto — em vez de escrever direto nos campos —
+para que exista um caminho só de "frase → lançamento". O prompt manda devolver
+`null` quando não conseguir ler: um valor plausível e errado é pior que um
+campo vazio, porque não pede conferência.
+
+**Nada vira lançamento sozinho por padrão.** `assistente_lancar_direto` existe,
+e mesmo ligado só passa o que tiver valor, conta, categoria **e** confiança
+≥ 80. O custo de esperar é um clique; o de errar é um número errado no
+relatório do mês.
+
+**Três defeitos que só a execução revelou**, e que valem como aviso:
+
+1. **o `CHECK` da migration 010 impedia EXCLUIR** qualquer lançamento vindo do
+   assistente. `transacao_id` é `ON DELETE SET NULL`, e
+   `CHECK (situacao <> 'lancada' OR transacao_id IS NOT NULL)` é reavaliado
+   nesse UPDATE implícito e reprova. Nenhum teste do caminho feliz pegaria:
+   eles confirmam e conferem o total, e **nunca voltam atrás**. Migration 011
+   remove o CHECK; `lancada` com `transacao_id` nulo passou a ser o registro
+   legítimo de "o lançamento foi excluído depois";
+2. **o `.env` não era lido na subida.** `carregarEnv` vivia dentro de
+   `pluggy-api.mjs` e só era chamado de dentro das funções da Pluggy — o
+   assistente lia `process.env` no boot e encontrava vazio, **com o arquivo
+   preenchido do lado**. Virou `core/env.mjs`, chamado uma vez em
+   `servidor.mjs`;
+3. **casar estabelecimento por substring é generoso demais.** Com
+   `alvo.includes('mercado')`, a mensagem "mercado 45,90" herdava a categoria
+   de `MERCADOLIVRE*4PRODUTO` — *Compras online*, plausível e errada. Achado em
+   dado real, na primeira mensagem de verdade. Agora casa **palavra**, com
+   folga de dois caracteres para plural.
+
+---
+
+## ADR-0036 — Sete abas em vez de treze, e o que mudou de casa
+
+**Contexto.** O app tinha treze abas. Treze itens no mesmo nível não são
+navegação: são um índice, e um índice obriga a decorar onde mora cada coisa.
+Três pares eram, na prática, o mesmo assunto em telas separadas.
+
+**Decisão.** Sete abas. O que saiu não perdeu função — mudou de casa, para
+junto da atividade a que pertence:
+
+| Saiu | Foi para | Por quê |
+|---|---|---|
+| Faturas, Importar | dentro de **Lançamentos** | fatura é o lançamento visto pelo cartão; importar é como o lançamento entra |
+| Fluxo de caixa | dentro de **Relatórios** | é a oitava análise, e Relatórios já é a tela de análise |
+| Contas | dentro de **Ajustes** | é cadastro, não análise — mexe-se nele três vezes por ano |
+| Conferência | saiu da interface | a API e os testes ficam, então volta sem reescrever nada (regra 10 preservada) |
+| Caixa de entrada | saiu | a confirmação passou para o chat, que é onde a mensagem nasce |
+| Pluggy | removida do app | pedido do usuário. As tabelas da migration 009 ficam: migration aplicada é imutável |
+
+**`comoVista` é a peça que tornou isso barato.** As telas embutidas foram
+escritas como página inteira e começam pelo próprio `cabecalhoDeTela`. Em vez
+de recortar ~500 linhas por tela, a hospedeira renderiza a tela inteira, retira
+o cabeçalho e reaproveita as ações dele no seu próprio. Duas faixas de título
+empilhadas seriam o sintoma de que a consolidação foi só cosmética.
+
+**Categorias foi reescrita, não reestilizada.** Ela mostrava as 62 categorias em
+quatro blocos de cartõezinhos iguais, com contagem de lançamentos como único
+número. Três defeitos, todos atacados: **tudo tinha o mesmo peso** (Moradia, com
+40% do salário, ocupava o mesmo espaço que uma categoria com um lançamento em
+março); **não havia dinheiro na tela**, e contar lançamentos não distingue 12
+cafés de 12 aluguéis; e os quatro tipos apareciam juntos, incluindo
+"Transferências (sistema)", que não é escolha de ninguém. Agora é uma lista
+ordenada por valor, com barra de participação, e vistas separadas por tipo.
+
+**Assinaturas perdeu seis colunas.** Eram dez, e o que se quer saber de uma
+assinatura é nome, quanto custa, de quanto em quanto tempo e se o preço mudou. O
+resto continua a um clique, no detalhe — que já existia e ninguém abria, porque
+a tabela dava a impressão de já mostrar tudo.
+
+---
+
+## ADR-0037 — A confirmação do assistente acontece no chat
+
+**Contexto.** A `Caixa de entrada` (ADR-0035) existia porque as mensagens
+precisavam de um lugar para esperar confirmação. Só que o gasto acontece na rua,
+a mensagem é mandada na rua, e a confirmação ficava numa tela do computador —
+isto é, o assistente economizava o lançamento e devolvia uma pendência.
+
+**Decisão.** O bot responde com a proposta montada e **botões na própria
+mensagem**: `✅ Lançar`, `🏷️ Categoria`, `❌ Descartar`. Confirmar é um toque, no
+mesmo lugar onde a mensagem nasceu. A tela sumiu; a configuração do assistente
+virou uma seção de Ajustes.
+
+**O que a decisão obrigou a resolver:**
+
+- **`allowed_updates` passou a incluir `callback_query`.** Sem isso o toque no
+  botão não chega ao app, e o botão parece morto;
+- **`answerCallbackQuery` é obrigatório**, mesmo sem texto: enquanto ele não
+  chega, o Telegram gira um relógio no botão por até 30 s. É a diferença entre
+  "travou" e "funcionou" na percepção de quem tocou. Ele é enviado ANTES do
+  tratamento, para valer mesmo se o tratamento falhar;
+- **a mensagem é reescrita, não respondida.** O "confere?" VIRA "lançado", no
+  lugar onde estava — e os botões somem. Sem apagar os botões, tocar de novo
+  numa mensagem antiga tentaria lançar duas vezes. Além disso, `processarToque`
+  recusa agir sobre mensagem já resolvida: o botão pode ficar numa conversa
+  antiga e o dedo escorregar meses depois;
+- **escolher a categoria pelo botão LANÇA; escolher a conta NÃO.** A conta é
+  pré-requisito (sem ela não há lançamento), então escolhê-la devolve a proposta
+  completa para uma última olhada no valor. A categoria é a última incógnita, e
+  aí confirmar e classificar são o mesmo gesto.
+
+**A lista de categorias é ordenada pelo meu uso**, filtrada pelo tipo certo
+(receita ou despesa), e limitada a oito. Uma lista alfabética das 62 exigiria
+rolar o teclado inteiro para achar "Mercado".
+
+---
+
+## ADR-0038 — Autenticação com access e refresh token
+
+**Contexto.** A identidade era um UUID gerado por inicialização, passado no
+fragmento da URL. Adequado para um app local; insuficiente para um produto: não
+há quem, não há senha, não há como revogar, não há como ter dois.
+
+**Decisão.** Access token curto e sem estado, refresh token longo com estado,
+rotativo e revogável. Zero dependência — `scrypt`, `randomBytes`, `createHmac`
+e `timingSafeEqual` são de `node:crypto`, e o JWT é escrito à mão porque o
+formato é simples e uma dependência a mais num caminho de autenticação é
+superfície que eu não controlo.
+
+**As escolhas que mais importam, e o porquê de cada uma:**
+
+- **o segredo que assina o access token vive em MEMÓRIA**, sorteado a cada boot.
+  Gravá-lo no banco o colocaria em todo backup e na exportação JSON. O custo é
+  que reiniciar invalida os access vivos — e o cliente renova com o refresh, que
+  está no banco. O usuário não vê nada;
+- **o `alg` do cabeçalho é ignorado.** Aceitar o algoritmo que o próprio token
+  declara é a falha clássica de JWT (`alg: none`; trocar HS256 por RS256 e
+  assinar com a chave pública). Aqui só existe um algoritmo, e é o do servidor;
+- **o access token fica em memória no cliente**, nunca em `localStorage`: os dois
+  storages são legíveis por qualquer script, e um XSS levaria o token. Quem
+  sobrevive ao reload é o refresh, em cookie `HttpOnly` + `SameSite=Strict` +
+  `Path=/api/auth`;
+- **a renovação é preventiva**, um minuto antes de expirar — e não uma reação ao
+  401. Reagir ao 401 exigiria refazer a requisição, e a que falhou pode ter sido
+  um POST: repetir uma mutação por conta própria é como se lança a mesma despesa
+  duas vezes;
+- **e-mail inexistente gasta o mesmo tempo de senha errada**, com um `scrypt`
+  contra sal descartável. Sem isso, uma resposta em 1 ms e outra em 100 ms viram
+  um oráculo de quais e-mails têm conta aqui.
+
+**Criar a senha FECHA a porta que existia antes dela.** Enquanto não há conta,
+o token de inicialização vale — é o app local de sempre. A partir da primeira
+conta, ele deixa de valer para tudo que não seja `/api/auth/*`. Uma senha que
+convive com um bypass é decoração.
+
+⚠️ **Um defeito real, achado pelo teste de reuso.** A revogação da família
+estava DENTRO da transação de rotação, junto do `throw` que a acompanha — e
+`throw` dentro de `transacao` faz `ROLLBACK`. A família era marcada como
+revogada e desmarcada no mesmo instante: o ataque era detectado, a resposta era
+401, e **nada acontecia**; o token roubado seguia válido para a próxima
+tentativa. Hoje a revogação é escrita fora da transação, antes do `throw`. O
+teste que pegou isso (`REUSO de refresh derruba a família inteira`) verifica que
+o token do DONO também cai — não há como saber qual das duas cópias é a boa.
+
+⚠️ **Os dados ainda são de um dono.** Nenhuma tabela de domínio tem
+`usuario_id`, e nenhuma consulta filtra por dono. Enquanto isso for verdade,
+`auth.registrar_` **recusa** a segunda conta, com o motivo na mensagem. A
+barreira está no código, não numa anotação que alguém leria depois do estrago —
+e o isolamento por linha é a fase seguinte, a que falta para o app ser
+multiusuário de verdade.

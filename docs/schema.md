@@ -1,6 +1,6 @@
 # Schema do banco
 
-Arquivo: `dados/financas.db` · SQLite via `node:sqlite` · versão atual: **v9**
+Arquivo: `dados/financas.db` · SQLite via `node:sqlite` · versão atual: **v13**
 
 Este documento acompanha as migrations. Ao criar uma migration nova, atualize
 aqui na mesma leva — schema e documentação divergentes é como um número errado
@@ -60,6 +60,83 @@ recusa 30/02 e 29/02 em ano não bissexto.
 | 007 | `saldos-completos.sql` | `v_saldos` passa a carregar a conta inteira (ADR-0018) |
 | 008 | `recorrencia.sql` | `assinaturas`, `orcamentos`, `transacoes.assinatura_id`, `v_assinaturas` |
 | 009 | `pluggy.sql` | `pluggy_contas`, `pluggy_sincronizacoes`, `pluggy_staging` |
+| 010 | `assistente.sql` | `entrada_mensagens`, `categorizacao_aprendida`, 5 configurações do assistente |
+| 011 | `entrada-lancamento-excluivel.sql` | remove o CHECK da 010 que impedia **excluir** lançamento vindo do assistente |
+| 012 | `autenticacao.sql` | `usuarios` e `sessoes`: senha com scrypt, refresh token rotativo com detecção de reuso |
+| 013 | `renda-recorrente.sql` | `assinaturas.tipo` (despesa/renda) e `lancar_automatico`: salário recorrente |
+
+---
+
+## Tabelas — v13
+
+### `entrada_mensagens` — a caixa de entrada do assistente
+
+O que chega pelo Telegram para em `entrada_mensagens`, **não** em `transacoes`.
+É a mesma decisão da `pluggy_staging` (migration 009), pelo mesmo motivo: o que
+vem de fora não escreve direto na tabela que eu confiro. A mensagem só vira
+lançamento por `entrada.confirmar`, que chama `transacoes.criar` — a mesma porta,
+as mesmas validações, o mesmo log de auditoria de um lançamento digitado à mão.
+
+`UNIQUE (canal, origem_msg_id)` é o que impede duplicata: o Telegram reentrega o
+mesmo `update` quando o `getUpdates` cai antes do ack, e sem esse índice cada
+queda de conexão viraria um lançamento repetido.
+
+`situacao = 'lancada'` com `transacao_id IS NULL` é estado **válido**: quer dizer
+que a mensagem virou lançamento e o lançamento foi **excluído depois**. A 010
+tinha um `CHECK` proibindo isso, e o efeito era impedir a exclusão de qualquer
+lançamento vindo do assistente — corrigido pela 011.
+
+A transação criada guarda `origem = 'manual'`, e não uma origem nova: mudar o
+`CHECK` de `transacoes.origem` exigiria **recriar** a tabela central do app em
+SQLite, o que é risco desproporcional a registrar por qual tela eu digitei. A
+procedência fica em `entrada_mensagens.transacao_id` e no `contexto` do
+`audit_log`.
+
+### `categorizacao_aprendida` — a memória de categorização
+
+Chave é o termo **normalizado** (minúsculo, sem acento, sem número), porque o
+extrato escreve `UBER *TRIP 4471`, `Uber* Trip` e `uber trip help.uber` para a
+mesma coisa. Trocar a categoria de um termo **zera** `acertos`: o histórico da
+categoria antiga não é mérito da nova.
+
+### `usuarios` e `sessoes` — migration 012
+
+Senha guardada como `scrypt` com **sal por linha** e os parâmetros gravados
+junto (`senha_params`), para que subir o custo no futuro não invalide as senhas
+já cadastradas.
+
+O refresh token é guardado como **hash sha256**, nunca em claro: vazar o `.db`
+não pode virar sessão ativa. Cada renovação emite um token novo e marca o
+anterior como usado; um token usado que reaparece significa **duas cópias no
+mundo**, e a resposta é revogar a `familia` inteira (RFC 6819 §5.2.2.3).
+
+⚠️ A revogação por reuso é escrita **fora** da transação de rotação. Ela estava
+dentro, junto do `throw` — e `throw` dentro de `transacao` faz `ROLLBACK`: a
+família era revogada e desmarcada no mesmo instante, então o ataque era
+detectado e nada acontecia.
+
+O access token **não tem tabela**: é HS256 curto (15 min), assinado com um
+segredo que vive só em memória e é sorteado a cada boot. Gravá-lo no banco o
+colocaria em todo backup e na exportação JSON.
+
+⚠️ **Os dados ainda são de um dono.** Nenhuma tabela de domínio tem
+`usuario_id`. Enquanto isso valer, `auth.registrar_` **recusa** a segunda conta
+— a barreira é código, não anotação.
+
+### `assinaturas.tipo` e `lancar_automatico` — migration 013
+
+Renda mensal é mecanicamente igual a assinatura: valor esperado, periodicidade,
+dia do mês, conta. Só o **sinal** muda — por isso `tipo` é uma coluna e não uma
+tabela `rendas` paralela, que exigiria duplicar projeção, alertas, detecção de
+não cadastradas e vinculação com a transação real.
+
+O sinal vem do `tipo`, e **não** da categoria: `categoria_id` é opcional, e uma
+renda sem categoria entraria negativa na projeção — o salário chegando e
+diminuindo o saldo previsto.
+
+`lancar_automatico` inverte a regra da recorrência (ADR-0021: "projeta, nunca
+lança"). Nasce **desligado** e é escolha por linha: ligado, o app cria o
+lançamento no dia; para quem importa extrato, isso conta o salário duas vezes.
 
 ---
 
