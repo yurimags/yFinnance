@@ -1095,3 +1095,209 @@ export function vazio(titulo, descricao, acao = null) {
     acao,
   ]);
 }
+
+// ===========================================================================
+// PRIMITIVAS DA IDENTIDADE
+//
+// Este bloco existe por causa de uma armadilha concreta: `telas.js` tem ~3.700
+// linhas e ~60 funções que montam DOM por nó, sem componente reutilizável de
+// verdade. Aplicar a identidade tela a tela significaria escrever o mesmo
+// cabeçalho HUD sessenta vezes — e sessenta cópias divergem em silêncio, uma
+// por vez, sem nada reprovar.
+//
+// Por isso as primitivas vêm PRIMEIRO e a conversão vem depois. Quem monta uma
+// tela nova chama `rotuloHud`, `cartaoDie`, `trilha`, `vazioNaoMontado`; não
+// reescreve o `clip-path` nem o `letter-spacing`.
+// ===========================================================================
+
+/**
+ * Rótulo técnico — o tom de voz do app em texto pequeno.
+ *
+ * ⚠️ Ele NUNCA veste valor monetário. Num app de dinheiro o número é o
+ * conteúdo, e conteúdo em `--tinta-fraca` de 11px é conteúdo escondido.
+ */
+export function rotuloHud(texto, { classe = '' } = {}) {
+  return el('span', { class: `hud-rotulo ${classe}`.trim(), texto });
+}
+
+/** LED de estado. Quadrado, como o nó — nunca círculo. */
+export function led(estado = '', rotulo = '') {
+  const no = el('span', {
+    class: `pip pip--${estado}`.trim(),
+    dados: { estado },
+    'aria-hidden': 'true',
+  });
+  return rotulo
+    ? el('span', { class: 'led', title: rotulo }, [no, el('span', { class: 'sr-so-leitor', texto: rotulo })])
+    : no;
+}
+
+const GLIFOS = '01234567890ABCDEF<>/\\|+·—ΞΔΣΩ#%';
+
+/**
+ * O texto que RESOLVE a partir de ruído — a leitura de um sensor achando sinal.
+ *
+ * ⛔ **NUNCA aplique isto a valor monetário, data, saldo ou qualquer número.**
+ *
+ * Não é questão de gosto. Um número que se embaralha antes de assentar mostra,
+ * por alguns quadros, **um valor que não existe** — que é exatamente o defeito
+ * que a rede de segurança do `anim.contar` foi escrita para impedir. E um
+ * número em que não se confia por um instante é um número em que não se confia.
+ *
+ * Para número existe `anim.contar`, que interpola em CENTAVOS INTEIROS e
+ * escreve o valor final antes de animar. Este aqui é para TEXTO: título de
+ * tela, nome de relatório, nome de conta ou categoria, rótulo de período.
+ *
+ * ⚠️ ACESSIBILIDADE, e é obrigatório: o texto embaralhado é `aria-hidden` e o
+ * texto real vai junto num span só para leitor de tela. Sem isso o leitor
+ * anuncia a sopa de glifos, que é pior do que não ter efeito nenhum.
+ */
+export function decodificar(texto, { tag = 'span', classe = '', ms = 26, atraso = 0 } = {}) {
+  const real = String(texto);
+  const ruido = el('span', { 'aria-hidden': 'true', texto: real });
+  const no = el(tag, { class: classe }, [
+    ruido,
+    el('span', { class: 'sr-so-leitor', texto: real }),
+  ]);
+
+  if (anim.reduzido()) return no;
+
+  const chars = [...real];
+  // O `+260` é o rabo de ruído depois de o último caractere travar.
+  const total = chars.length * ms + 260;
+  let raf = 0;
+  const comecar = () => {
+    const t0 = performance.now();
+    const tique = () => {
+      const p = Math.min((performance.now() - t0) / total, 1);
+      // A frente de resolução avança 1,18× mais rápido que o tempo, para o fim
+      // não ter uma cauda longa de um único caractere tremendo.
+      const assentado = p * chars.length * 1.18;
+      let saida = '';
+      for (let i = 0; i < chars.length; i += 1) {
+        const c = chars[i];
+        if (c === ' ') saida += ' ';
+        else if (i < assentado) saida += c;
+        else saida += GLIFOS[(Math.random() * GLIFOS.length) | 0];
+      }
+      ruido.textContent = saida;
+      if (p < 1) raf = requestAnimationFrame(tique);
+      else ruido.textContent = real;
+    };
+    raf = requestAnimationFrame(tique);
+  };
+
+  /**
+   * ⚠️ Rede de segurança, pelo mesmo motivo do `anim.contar`: se a aba for
+   * escondida no meio, o `rAF` é estrangulado e o que sobra na tela é texto
+   * PARCIAL. Aqui não é dinheiro, mas um título pela metade parece defeito.
+   */
+  const rede = setTimeout(() => { cancelAnimationFrame(raf); ruido.textContent = real; }, total + 500);
+  document.addEventListener('visibilitychange', () => {
+    cancelAnimationFrame(raf);
+    clearTimeout(rede);
+    ruido.textContent = real;
+  }, { once: true });
+
+  if (atraso > 0) setTimeout(comecar, atraso);
+  else comecar();
+  return no;
+}
+
+/**
+ * Cartão como *die* de silício: pinos, LED de estado e marcação a laser.
+ *
+ * ⚠️ A marcação carrega o ID REAL do registro, não um código bonito. É a
+ * mesma regra do HUD: número técnico exibido tem de ser verdadeiro, senão ele
+ * contamina o número de verdade que está ao lado.
+ */
+export function cartaoDie(conteudo, { marcacao = null, estado = null, classe = '' } = {}) {
+  return el('div', { class: `die ${classe}`.trim() }, [
+    el('span', { class: 'die__pinos', 'aria-hidden': 'true' }),
+    estado ? led(estado) : null,
+    conteudo,
+    marcacao ? el('span', { class: 'die__marcacao', texto: marcacao }) : null,
+  ]);
+}
+
+/**
+ * Trilha ortogonal ligando etapas — o roteamento é em ÂNGULO RETO com vias
+ * quadradas, nunca em curva, porque é exatamente assim que as trilhas do logo
+ * aparecem. Manter essa gramática é o que faz o app parecer a mesma coisa que
+ * a marca.
+ *
+ * `pathLength="1"` deixa o dash independente do comprimento real do caminho,
+ * então a mesma animação serve a qualquer geometria.
+ *
+ * @param etapas `[{ rotulo, estado }]` — estado: 'vencida' · 'atual' · 'espera'
+ */
+export function trilha(etapas, { aria = 'Progresso' } = {}) {
+  const n = etapas.length;
+  const largura = 100;
+  const passo = n > 1 ? largura / (n - 1) : 0;
+
+  const desenhos = etapas.map((etapa, i) => {
+    const x = i * passo;
+    const grupo = svg('g', {
+      class: 'trilha__etapa',
+      dados: { vencida: etapa.estado === 'vencida', atual: etapa.estado === 'atual' },
+    });
+    if (i > 0) {
+      // Cotovelo: sai reto, desvia no meio, entra reto. Nunca bézier.
+      const meio = x - passo / 2;
+      grupo.appendChild(svg('path', {
+        class: 'trilha__linha',
+        d: `M${x - passo} 10 H${meio} V10 H${x}`,
+        pathLength: 1,
+      }));
+    }
+    grupo.appendChild(svg('rect', { class: 'trilha__via', x: x - 3, y: 7, width: 6, height: 6 }));
+    return grupo;
+  });
+
+  return el('div', { class: 'trilha-caixa', role: 'group', 'aria-label': aria }, [
+    svg('svg', {
+      class: 'trilha',
+      viewBox: '-4 0 108 20',
+      preserveAspectRatio: 'none',
+      'aria-hidden': 'true',
+      height: 20,
+    }, desenhos),
+    el('ol', { class: 'trilha__rotulos' }, etapas.map((e) => el('li', {
+      class: 'trilha__rotulo',
+      dados: { estado: e.estado },
+      texto: e.rotulo,
+    }))),
+  ]);
+}
+
+/**
+ * Estado vazio como MALHA NÃO MONTADA.
+ *
+ * Não é um desenho fofo: é a mesma retícula do substrato, pela metade, com a
+ * linha técnica dizendo o que falta e o caminho para resolver. A metáfora é
+ * literal — não há o que mostrar porque a rede ainda não fechou.
+ */
+export function vazioNaoMontado(titulo, descricao, { linha = null, acao = null } = {}) {
+  return el('div', { class: 'estado-vazio' }, [
+    el('p', { class: 'estado-vazio__titulo', texto: titulo }),
+    el('p', { class: 'estado-vazio__texto', texto: descricao }),
+    linha ? el('p', { class: 'estado-vazio__linha', texto: linha }) : null,
+    acao,
+  ]);
+}
+
+/**
+ * Marca um nó como alvo do retículo.
+ *
+ * ⚠️ Ele SUBSTITUI o tooltip, não convive com ele: os dois juntos seriam a
+ * mesma informação em dois lugares, e a que ninguém atualizar diverge. Se você
+ * chamar isto num nó, tire o `title`.
+ */
+export function alvoDoReticulo(no, rotulo, valor = null) {
+  if (!no) return no;
+  if (rotulo) no.dataset.cursor = rotulo;
+  if (valor) no.dataset.cursorValor = valor;
+  no.removeAttribute('title');
+  return no;
+}
