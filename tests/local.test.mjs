@@ -24,8 +24,37 @@ import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Bibliotecas de terceiro versionadas (ADR-0030). Lista fechada. */
-const VENDOR = ['motion.js', 'gsap.js', 'anime.js'];
+/**
+ * Bibliotecas de terceiro versionadas (ADR-0030). Lista fechada.
+ *
+ * ⚠️ Elas estão em DOIS grupos, e a divisão não é organizacional: é o que cada
+ * grupo pode PROMETER.
+ *
+ * As três de animação prometem o máximo — nenhuma primitiva de rede em lugar
+ * nenhum do arquivo. O three NÃO pode prometer isso, e fingir que pode seria
+ * pior do que dizer a verdade: `three.core.min.js` contém **uma** ocorrência de
+ * `fetch(`, dentro do `FileLoader`, que é a classe usada para carregar textura,
+ * modelo e HDRI. Medido, não presumido.
+ *
+ * O que substitui a promessa são duas barreiras REAIS, e cada uma tem portão
+ * próprio abaixo:
+ *
+ *   1. o nosso código nunca instancia um Loader — a malha é gerada em
+ *      memória, sem um único ativo a buscar. Isso é verificável por varredura
+ *      no `substrato.js`, e reprova no dia em que alguém acrescentar uma
+ *      textura;
+ *   2. a CSP declara `connect-src 'self'`. Mesmo que o `fetch` fosse chamado,
+ *      o navegador recusa o destino externo. Essa é barreira de plataforma, e
+ *      não promessa nossa.
+ *
+ * ⚠️ Registrar uma isenção com a justificativa pronta é a forma mais
+ * confortável de um defeito sobreviver — ela faz o portão PASSAR e chega
+ * convincente. É por isso que aqui a isenção não fica sozinha: ela custa dois
+ * portões novos, e os dois reprovam se a premissa mudar.
+ */
+const VENDOR_ANIMACAO = ['motion.js', 'gsap.js', 'anime.js'];
+const VENDOR_TRES = ['three.module.min.js', 'three.core.min.js'];
+const VENDOR = [...VENDOR_ANIMACAO, ...VENDOR_TRES];
 const DIR_VENDOR = path.join(RAIZ, 'src', 'web', 'vendor');
 
 /**
@@ -93,6 +122,11 @@ test('DoD — nenhuma URL externa no código, fora do módulo da Pluggy', () => 
     ['servidor.mjs', /nodejs\.org/],
     ['src/web/favicon.svg', /www\.w3\.org/],
     ['src/web/componentes.js', /www\.w3\.org\/2000\/svg/],
+    // O grão do substrato é um `data:image/svg+xml` embutido, e SVG inline
+    // exige o namespace literal. É a mesma classe das duas linhas acima:
+    // identificador de vocabulário, nunca buscado — e neste caso a imagem já
+    // está DENTRO da URL, então não há requisição possível nem em teoria.
+    ['src/web/estilo.css', /www\.w3\.org\/2000\/svg/],
   ]);
 
   const infracoes = [];
@@ -184,7 +218,7 @@ test('DoD — zero dependência de NPM: nada a instalar, nada a resolver', () =>
  * As bibliotecas de animação são de TERCEIRO e ficam versionadas (ADR-0030).
  * A lista é fechada: uma quarta não pode aparecer sem passar por aqui.
  */
-test('VENDOR — exatamente três bibliotecas, nomeadas e documentadas', () => {
+test('VENDOR — a lista é fechada, nomeada e documentada', () => {
   const noDisco = fs.readdirSync(DIR_VENDOR).filter((n) => n.endsWith('.js')).sort();
   assert.deepEqual(noDisco, [...VENDOR].sort(), 'a lista de bibliotecas versionadas mudou sem passar pelo portão');
 
@@ -196,34 +230,160 @@ test('VENDOR — exatamente três bibliotecas, nomeadas e documentadas', () => {
 });
 
 /**
- * O portão que de fato importa: **nenhuma das três faz rede.**
+ * O portão que de fato importa: **nenhuma das três de animação faz rede.**
  *
- * É o que permite manter a restrição 2.1 com 328 KB de código de terceiro
- * rodando no navegador. Se uma versão nova introduzir telemetria, um
+ * É o que permite manter a restrição 2.1 com centenas de KB de código de
+ * terceiro rodando no navegador. Se uma versão nova introduzir telemetria, um
  * "check for updates" ou qualquer chamada, este teste reprova.
  */
-test('VENDOR — nenhuma biblioteca versionada contém primitiva de rede', () => {
-  const proibidos = ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'importScripts', 'EventSource'];
-  const infracoes = [];
+const PRIMITIVAS_DE_REDE = ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'importScripts', 'EventSource'];
 
-  for (const arquivo of VENDOR) {
+test('VENDOR — nenhuma biblioteca de animação contém primitiva de rede', () => {
+  const infracoes = [];
+  for (const arquivo of VENDOR_ANIMACAO) {
     const conteudo = fs.readFileSync(path.join(DIR_VENDOR, arquivo), 'utf8');
-    for (const p of proibidos) {
+    for (const p of PRIMITIVAS_DE_REDE) {
       if (conteudo.includes(p)) infracoes.push(`${arquivo}: ${p}`);
     }
   }
-  assert.deepEqual(infracoes, [], `biblioteca versionada com primitiva de rede:\n${infracoes.join('\n')}`);
+  assert.deepEqual(infracoes, [], `biblioteca de animação com primitiva de rede:\n${infracoes.join('\n')}`);
+});
+
+/**
+ * O three CONTÉM `fetch(`, e este portão crava exatamente quanto.
+ *
+ * ⚠️ Ele NÃO afirma que o three é inofensivo — afirma que a superfície é a que
+ * medimos. Se uma versão nova trouxer `WebSocket`, `sendBeacon` ou mais um
+ * ponto de `fetch`, isto reprova e alguém tem de olhar de novo, em vez de a
+ * isenção continuar valendo por inércia.
+ */
+test('VENDOR — a superfície de rede do three é a MEDIDA, e nada além', () => {
+  /**
+   * ⚠️ São TRÊS ocorrências, e a primeira contagem disse UMA.
+   *
+   * O erro foi do instrumento, não do three: `grep -c` conta LINHAS que casam,
+   * e o build é minificado — as três moram na mesma linha. A varredura que se
+   * escreve para medir o estrago erra nas duas direções, e neste caso ela
+   * errou para o lado otimista, que é o que ninguém investiga.
+   *
+   * O número aqui vem do mesmo método que o portão usa (`split().length - 1`),
+   * e é por isso que ele confere: a medição e a asserção passaram a ser a
+   * mesma conta.
+   */
+  const medido = { 'fetch(': 3 };
+  const encontrado = {};
+  for (const arquivo of VENDOR_TRES) {
+    const conteudo = fs.readFileSync(path.join(DIR_VENDOR, arquivo), 'utf8');
+    for (const p of PRIMITIVAS_DE_REDE) {
+      const n = conteudo.split(p).length - 1;
+      if (n > 0) encontrado[p] = (encontrado[p] ?? 0) + n;
+    }
+  }
+  assert.deepEqual(encontrado, medido,
+    'a superfície de rede do three mudou — reavalie a isenção antes de atualizar o número');
+});
+
+/**
+ * PRIMEIRA barreira real por trás da isenção: **o nosso código nunca instancia
+ * um carregador.**
+ *
+ * O `fetch` do three vive no `FileLoader`, alcançável só por quem pede um
+ * ativo — textura, modelo, HDRI. A malha é gerada em memória e não tem um
+ * único arquivo a buscar. Este portão reprova no dia em que alguém acrescentar
+ * uma textura ao substrato, que é exatamente o dia em que a isenção deixaria
+ * de valer.
+ */
+test('SUBSTRATO — a malha não carrega ativo nenhum', () => {
+  const fonte = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'substrato.js'), 'utf8');
+  const codigo = semComentarios(fonte);
+  for (const proibido of ['Loader', 'TextureLoader', 'loadAsync', ...PRIMITIVAS_DE_REDE]) {
+    assert.ok(!codigo.includes(proibido),
+      `substrato.js referencia "${proibido}" — a isenção de rede do three deixou de valer`);
+  }
+  // O `import()` do próprio three é a ÚNICA coisa que o substrato busca, e ela
+  // é servida por este processo, do mapa explícito de `rotas.mjs`.
+  const importes = codigo.match(/import\((.*?)\)/g) ?? [];
+  assert.deepEqual(importes, ['import(CAMINHO_THREE)'],
+    'o substrato passou a importar outra coisa além do three');
+});
+
+/**
+ * SEGUNDA barreira: a CSP recusa o destino, mesmo que o `fetch` fosse chamado.
+ *
+ * Esta é a única das duas que não depende de nós lembrarmos de nada — é o
+ * navegador que aplica.
+ */
+test('SUBSTRATO — a CSP bloqueia qualquer destino externo do three', async () => {
+  const { CSP } = await import(new URL('../src/http/seguranca.mjs', import.meta.url));
+  assert.match(CSP, /connect-src 'self'/, 'sem `connect-src self` a isenção do three não tem barreira');
+  assert.match(CSP, /default-src 'self'/);
+  assert.match(CSP, /font-src 'self'/, 'as fontes são hospedadas aqui — nada de origem externa');
 });
 
 test('VENDOR — as bibliotecas são carregadas do próprio app, nunca de CDN', () => {
   const html = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'index.html'), 'utf8');
-  for (const arquivo of VENDOR) {
+
+  // As três de animação são UMD e entram por `<script defer>`.
+  for (const arquivo of VENDOR_ANIMACAO) {
     assert.match(html, new RegExp(`src="/vendor/${arquivo.replace('.', '\\.')}"`), `${arquivo} não é carregado no HTML`);
   }
-  // Nenhum `src` do HTML aponta para fora.
-  for (const src of html.match(/src="([^"]+)"/g) ?? []) {
-    assert.match(src, /src="\//, `carregamento externo no HTML: ${src}`);
+
+  /**
+   * ⚠️ O three NÃO aparece no HTML, e é para não aparecer: ele é ESM (o UMD
+   * saiu na r160) e entra por `import()` dinâmico dentro do `substrato.js`,
+   * o que também o mantém fora do caminho crítico da primeira pintura.
+   *
+   * A garantia de "nunca de CDN" continua valendo, e por um caminho mais forte
+   * que a inspeção do HTML: o caminho é um literal do nosso código, começando
+   * com `/`, e o servidor só o serve porque ele está no mapa explícito de
+   * `rotas.mjs`. Um CDN não teria como entrar nem por engano.
+   */
+  const substrato = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'substrato.js'), 'utf8');
+  assert.match(substrato, /const CAMINHO_THREE = '\/vendor\/three\.module\.min\.js'/,
+    'o caminho do three deixou de ser um literal local');
+
+  const rotas = fs.readFileSync(path.join(RAIZ, 'src', 'http', 'rotas.mjs'), 'utf8');
+  for (const arquivo of VENDOR_TRES) {
+    assert.ok(rotas.includes(`'${arquivo}'`), `${arquivo} não está no mapa explícito de rotas`);
   }
+
+  // Nenhum `src` nem `href` do HTML aponta para fora.
+  for (const attr of html.match(/(?:src|href)="([^"]+)"/g) ?? []) {
+    assert.match(attr, /="[/#]/, `carregamento externo no HTML: ${attr}`);
+  }
+});
+
+/**
+ * As fontes da identidade são OFL e estão HOSPEDADAS AQUI.
+ *
+ * ⚠️ Este portão existe porque a alternativa é invisível: um `<link>` para o
+ * Google Fonts funcionaria perfeitamente na máquina de quem tem internet, e o
+ * app só quebraria — em silêncio, caindo para a pilha do sistema — na máquina
+ * de quem não tem. Que é exatamente o usuário que a restrição 2.1 protege.
+ */
+test('FONTES — as três vozes são servidas por este processo', () => {
+  const dir = path.join(RAIZ, 'src', 'web', 'fontes');
+  const arquivos = fs.readdirSync(dir).filter((n) => n.endsWith('.woff2'));
+  assert.ok(arquivos.length >= 12, `esperava os 14 .woff2, achei ${arquivos.length}`);
+
+  // As três famílias, e os dois subsets. O `latin-ext` não é opcional: sem ele
+  // os glifos de português caem para a pilha do sistema NO MEIO de uma palavra
+  // acentuada, o que é pior que não ter a fonte.
+  for (const familia of ['chakra-petch', 'space-grotesk', 'jetbrains-mono']) {
+    for (const subset of ['latin', 'latin-ext']) {
+      assert.ok(arquivos.some((a) => a.startsWith(familia) && a.includes(subset)),
+        `falta ${familia} / ${subset}`);
+    }
+  }
+
+  const css = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'fontes.css'), 'utf8');
+  assert.ok(!/https?:/.test(css), 'fontes.css aponta para fora');
+  for (const url of css.match(/url\('([^']+)'\)/g) ?? []) {
+    assert.match(url, /^url\('\/fontes\//, `fonte servida de caminho inesperado: ${url}`);
+  }
+
+  const licencas = fs.readFileSync(path.join(DIR_VENDOR, 'LICENCAS.md'), 'utf8');
+  assert.match(licencas, /Open Font License/, 'a OFL das três fontes precisa continuar declarada');
 });
 
 test('DoD — nenhum segredo versionado, e o .env está ignorado', () => {

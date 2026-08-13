@@ -4,9 +4,12 @@
  * ES modules nativos servidos pelo próprio servidor. Sem bundler, sem
  * framework, sem dependência (secao 8).
  */
-import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal } from './componentes.js';
+import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal, decodificar } from './componentes.js';
 import { TELAS, ORDEM_TELAS, GRUPOS_MENU } from './telas.js';
 import * as anim from './anim.js';
+import * as substrato from './substrato.js';
+import * as hud from './hud.js';
+import * as som from './som.js';
 
 // ---------------------------------------------------------------------------
 // Token de sessão (ADR-0003: vem no fragmento, não na query)
@@ -205,6 +208,30 @@ export function rotaAtual() {
 
 let renderizando = false;
 
+/**
+ * Quanto a malha tem de sair da frente, por tela.
+ *
+ * ⚠️ Esta é a regra mais dura da porta do substrato, e ela é mais dura aqui do
+ * que na página institucional: lá a malha atenua depois do herói; aqui ela cai
+ * para intensidade MÍNIMA em toda tela com coluna de dinheiro. **O número
+ * nunca disputa.**
+ *
+ * O default é 1 — atenuada. Uma tela nova entra protegida, e só sai disso se
+ * alguém escrever a exceção aqui de propósito. O contrário (default 0) faria
+ * cada tela nova nascer com a malha competindo com o texto, e ninguém notaria
+ * até reclamarem de leitura.
+ */
+const ATENUACAO = {
+  painel: 0.3,
+  vista: 0.3,
+  ajustes: 0.35,
+  guia: 0.4,
+};
+
+function atenuacaoDa(nome) {
+  return ATENUACAO[nome] ?? 1;
+}
+
 export async function navegar(rota, { forcar = false } = {}) {
   const alvo = typeof rota === 'string' ? { nome: rota, args: [] } : rota;
   const tela = TELAS[alvo.nome] ?? TELAS.painel;
@@ -214,6 +241,11 @@ export async function navegar(rota, { forcar = false } = {}) {
   fecharModal();
 
   marcarMenu(alvo.nome);
+  substrato.atenuar(atenuacaoDa(alvo.nome));
+  // O acento volta ao token da marca a cada navegação: se a tela anterior o
+  // tingiu com a cor de uma conta e o ponteiro saiu durante a troca, o
+  // `pointerout` que devolveria a cor nunca dispara — o nó já não existe.
+  substrato.destingir();
   const area = conteudo();
   area.setAttribute('aria-busy', 'true');
 
@@ -248,6 +280,7 @@ export async function atualizar() {
   document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
   atualizarPendencias();
   await navegar(rotaAtual(), { forcar: true });
+  atualizarLeituraDoHud();
 }
 
 function marcarMenu(nome) {
@@ -278,39 +311,85 @@ function telaDeErro(e) {
 // Tema
 // ---------------------------------------------------------------------------
 
-const CICLO = ['auto', 'claro', 'escuro'];
+/**
+ * ⚠️ O PADRÃO INVERTEU: o escuro é a identidade da casa.
+ *
+ * O ciclo começa nele, e `iniciarTema` cai nele quando não há preferência
+ * gravada. `auto` continua existindo e continua sendo o último do ciclo — quem
+ * o escolhe está pedindo explicitamente para seguir o sistema, e é o único
+ * caso em que o app devolve o claro sozinho.
+ *
+ * ⚠️ Quem já tinha 'auto' gravado CONTINUA em 'auto'. A inversão vale para
+ * quem chega sem preferência; reescrever a escolha de quem já escolheu seria
+ * decidir por ele.
+ */
+const CICLO = ['escuro', 'claro', 'auto'];
 const NOMES = { auto: 'automático', claro: 'claro', escuro: 'escuro' };
 
 /**
  * As seis cores de marca.
  *
- * O `hex` aqui existe só para pintar a bolinha do seletor — quem manda na
- * interface é o `data-cor` na raiz e o CSS. Duplicar o valor nos dois lugares é
- * feio, mas a alternativa (ler a variável computada) depende de o tema já ter
- * sido aplicado, e o seletor é desenhado antes disso.
+ * ⚠️ O `hex` SAIU, e isso agora é possível.
+ *
+ * Ele existia porque a bolinha do seletor precisava de uma cor para pintar e o
+ * comentário anterior admitia a duplicação, alegando que ler a variável
+ * computada dependia de o tema já ter sido aplicado. Duas coisas mudaram: cada
+ * cor passou a ter um hex POR TEMA (a re-medição contra o navy reprovou quatro
+ * das seis), então manter o valor aqui significaria manter DOZE; e o seletor é
+ * aberto a partir da barra superior, muito depois de `iniciarTema()`.
+ *
+ * `lerHexDaMarca` resolve a cor no contexto do tema corrente, do mesmo jeito
+ * que o `substrato.js` faz para o WebGL. Uma fonte por cor, e ela é o CSS.
  */
 const CORES = [
-  { id: 'azul', nome: 'Azul', hex: '#2563eb' },
-  { id: 'verde', nome: 'Verde', hex: '#059669' },
-  { id: 'violeta', nome: 'Violeta', hex: '#7c3aed' },
-  { id: 'grafite', nome: 'Grafite', hex: '#475467' },
-  { id: 'carmim', nome: 'Carmim', hex: '#e11d48' },
-  { id: 'ambar', nome: 'Âmbar', hex: '#d97706' },
+  { id: 'azul', nome: 'Azul' },
+  { id: 'verde', nome: 'Verde' },
+  { id: 'violeta', nome: 'Violeta' },
+  { id: 'grafite', nome: 'Grafite' },
+  { id: 'carmim', nome: 'Carmim' },
+  { id: 'ambar', nome: 'Âmbar' },
 ];
+
+/**
+ * Resolve `--marca` como o CSS a resolveria para uma dada `data-cor`, sem
+ * mexer no documento visível.
+ *
+ * ⚠️ Ele troca `data-cor` na raiz, lê e restaura — tudo SÍNCRONO, dentro do
+ * mesmo quadro. Não há piscada: o navegador só pinta no fim da tarefa, e
+ * quando ela termina o atributo já voltou ao que era. Uma sonda filha não
+ * funcionaria, porque as variáveis são declaradas em `:root[data-cor=…]` e
+ * esse seletor não casa com um descendente.
+ */
+function lerHexDaMarca(corId) {
+  const raiz = document.documentElement;
+  const anterior = raiz.getAttribute('data-cor');
+  if (corId === 'azul') raiz.removeAttribute('data-cor');
+  else raiz.setAttribute('data-cor', corId);
+  const hex = getComputedStyle(raiz).getPropertyValue('--marca').trim();
+  if (anterior === null) raiz.removeAttribute('data-cor');
+  else raiz.setAttribute('data-cor', anterior);
+  return hex;
+}
 
 let temaAtual = 'auto';
 let corAtual = 'azul';
 
 function aplicarTema() {
-  if (temaAtual === 'auto') document.documentElement.removeAttribute('data-tema');
-  else document.documentElement.setAttribute('data-tema', temaAtual);
+  /**
+   * ⚠️ `escuro` agora é escrito EXPLICITAMENTE, e não pela ausência do
+   * atributo. O CSS trata a ausência como escuro também, mas o `substrato.js`
+   * lê `data-tema` para decidir a cor de repouso da malha — e deixá-lo
+   * adivinhar a partir de "não tem atributo" é a mesma coisa que um default
+   * neutro escondendo a ausência de uma decisão.
+   */
+  document.documentElement.setAttribute('data-tema', temaAtual);
   if (corAtual === 'azul') document.documentElement.removeAttribute('data-cor');
   else document.documentElement.setAttribute('data-cor', corAtual);
 }
 
 function iniciarTema() {
-  temaAtual = localStorage.getItem('financas.tema') ?? 'auto';
-  if (!CICLO.includes(temaAtual)) temaAtual = 'auto';
+  temaAtual = localStorage.getItem('financas.tema') ?? 'escuro';
+  if (!CICLO.includes(temaAtual)) temaAtual = 'escuro';
   corAtual = localStorage.getItem('financas.cor') ?? 'azul';
   if (!CORES.some((c) => c.id === corAtual)) corAtual = 'azul';
   aplicarTema();
@@ -321,13 +400,21 @@ function trocarTema() {
   localStorage.setItem('financas.tema', temaAtual);
   aplicarTema();
   montarTopo();
+  som.tocar('clicar');
 }
 
-function escolherCor() {
+/**
+ * Aparência: tema, cor, som e movimento.
+ *
+ * Os quatro moram juntos porque são a mesma decisão — "como este app se
+ * comporta comigo" — e porque o som só é descobrível se estiver ao lado do que
+ * o usuário já sabe que existe.
+ */
+function painelDeAparencia() {
   const bolinhas = CORES.map((c) => el('button', {
     type: 'button',
     class: `cor ${c.id === corAtual ? 'ativa' : ''}`.trim(),
-    estilo: { background: c.hex },
+    estilo: { background: lerHexDaMarca(c.id) },
     title: c.nome,
     'aria-label': c.nome,
     'aria-pressed': c.id === corAtual ? 'true' : 'false',
@@ -335,18 +422,60 @@ function escolherCor() {
       corAtual = c.id;
       localStorage.setItem('financas.cor', c.id);
       aplicarTema();
+      som.tocar('clicar');
       for (const b of ev.currentTarget.parentElement.children) {
         const ativa = b.title === c.nome;
         b.classList.toggle('ativa', ativa);
         b.setAttribute('aria-pressed', ativa ? 'true' : 'false');
+        // A bolinha é repintada: a mesma `data-cor` tem hex diferente por
+        // tema, e o seletor pode ficar aberto enquanto o tema muda.
+        b.style.background = lerHexDaMarca(CORES.find((x) => x.nome === b.title).id);
       }
     },
   }));
 
-  modal('Cor do yFinnance', el('div', {}, [
-    el('p', { class: 'secao__nota', texto: 'A cor pinta a lateral, os botões e o destaque. Entrada e saída continuam verde e vermelho em qualquer uma delas — cor de marca nunca diz se o número é bom ou ruim.' }),
+  const interruptorSom = el('input', {
+    type: 'checkbox', class: 'caixa', checked: som.estaLigado() ? 'checked' : null,
+    onchange: (ev) => som.definirLigado(ev.currentTarget.checked),
+  });
+
+  const bibliotecas = [
+    ['motion', anim.disponiveis.motion, 'entrada de conteúdo, modal e aviso'],
+    ['gsap', anim.disponiveis.gsap, 'barras crescendo do eixo e preenchimento'],
+    ['anime', anim.disponiveis.anime, 'contagem de valores'],
+    ['three', substrato.disponivel(), 'a malha de grafeno do fundo'],
+  ];
+
+  modal('Aparência', el('div', { class: 'formulario' }, [
+    el('p', { class: 'secao__nota', texto:
+      'A cor pinta o acento, a borda e o realce. Entrada e saída continuam verde e vermelho em qualquer uma delas — cor de marca nunca diz se o número é bom ou ruim.' }),
     el('div', { class: 'cores' }, bolinhas),
-  ]), { largura: '26rem' });
+
+    el('h4', { class: 'secao__titulo', texto: 'Tema' }),
+    el('p', { class: 'campo__dica', texto:
+      `Agora: ${NOMES[temaAtual]}. O escuro é o padrão do yFinnance; o claro existe inteiro, e “automático” segue o sistema.` }),
+
+    el('h4', { class: 'secao__titulo', texto: 'Som' }),
+    el('label', { class: 'caixa-rotulo' }, [interruptorSom, 'Sons da interface']),
+    el('p', { class: 'campo__dica', texto:
+      'Desligado por padrão. São sintetizados na hora — nenhum arquivo de áudio, nenhuma origem externa. Cada voz carrega informação: lançar, conciliar, quitar, e o único dissonante, que é o orçamento passando do teto.' }),
+
+    el('h4', { class: 'secao__titulo', texto: 'Movimento' }),
+    el('p', { class: 'campo__dica', texto: anim.reduzido()
+      ? 'O sistema está pedindo menos movimento, e o app obedece: tudo aparece montado, sem transição. Nada fica faltando.'
+      : 'Movimento normal. Nenhuma animação atrasa a leitura de um número — o valor final é escrito antes de a animação começar.' }),
+
+    el('h4', { class: 'secao__titulo', texto: 'Bibliotecas' }),
+    el('div', { class: 'pauta' }, bibliotecas.map(([nome, ok, para]) => el('div', { class: 'linha' }, [
+      el('span', { class: 'linha__rotulo', texto: `${nome} — ${para}` }),
+      el('span', { class: 'linha__valor' }, [
+        el('span', { class: `pip ${ok ? 'pip--ok' : 'pip--atencao'}` }),
+        ok ? 'de pé' : 'ausente',
+      ]),
+    ]))),
+    el('p', { class: 'campo__dica', texto:
+      'Se alguma faltar, o app continua inteiro — só sem aquele efeito. Nenhum número do yFinnance depende de biblioteca para aparecer.' }),
+  ]), { largura: '30rem' });
 }
 
 // ---------------------------------------------------------------------------
@@ -372,7 +501,7 @@ function montarTopo() {
       pendencias > 0 ? `${pendencias} lançamento(s) sem categoria neste mês` : 'Nada sem categoria neste mês',
       () => irPara('transacoes/sem-categoria'), pendencias),
     botaoDeIcone('lua', `Tema: ${NOMES[temaAtual]} — clique para trocar`, trocarTema),
-    botaoDeIcone('paleta', 'Cor do app', escolherCor),
+    botaoDeIcone('paleta', 'Aparência: cor, tema, som e movimento', painelDeAparencia),
     estaLogado() ? botaoDeIcone('ajustes', 'Sua conta', menuDaConta) : null,
   );
 }
@@ -633,30 +762,69 @@ function telaDeEntrada({ criar }) {
   return el('div', { class: 'entrar' }, [formulario]);
 }
 
+/**
+ * As etapas da automontagem.
+ *
+ * ⚠️ Elas são as etapas REAIS da subida, e não linhas técnicas decorativas.
+ * A automontagem É a tela de carregamento deste app, e ela diz a verdade: se
+ * a integridade do banco reprovar, a linha correspondente fica vermelha, e o
+ * usuário soube disso antes de ver qualquer saldo.
+ */
+const ETAPAS_MONTAGEM = [
+  { id: 'servidor', texto: 'falando com o servidor local' },
+  { id: 'sessao', texto: 'conferindo a sessão' },
+  { id: 'base', texto: 'lendo contas e categorias' },
+  { id: 'integridade', texto: 'verificando a integridade do banco' },
+  { id: 'periodo', texto: 'montando o período' },
+];
+
 async function iniciar() {
   iniciarTema();
+  som.iniciar();
   document.getElementById('marca-simbolo')?.replaceChildren(marcaY({ tamanho: 30 }));
 
-  // Antes de qualquer coisa: este app já tem dono?
+  /**
+   * A malha entra sem `await`: ela é o maior artefato do app e o `import()`
+   * dela não pode segurar a subida. Se chegar depois da montagem, o
+   * `substrato.montagem(1)` que fecha o boot já terá acontecido — e é por isso
+   * que `iniciar()` do substrato aplica o estado corrente ao nascer, em vez de
+   * assumir que começa espalhada.
+   */
+  void substrato.iniciar();
+  hud.iniciarHud();
+  hud.iniciarReticulo();
+  hud.iniciarMontagem(ETAPAS_MONTAGEM);
+
+  hud.marcarEtapa('servidor', 'fazendo');
   let estadoAuth = { precisa_criar_conta: false, exige_login: false };
   try {
     estadoAuth = await requisitar('/api/auth/estado');
+    hud.marcarEtapa('servidor', 'feita');
   } catch {
     // Servidor antigo ou fora do ar: segue o caminho local de sempre.
+    hud.marcarEtapa('servidor', 'falhou', 'sem resposta');
   }
   definirExigeLogin(estadoAuth.exige_login);
 
+  hud.marcarEtapa('sessao', 'fazendo');
   if (estadoAuth.precisa_criar_conta || estadoAuth.exige_login) {
     document.body.classList.add('sem-casca');
     if (estadoAuth.exige_login && await garantirAcesso()) {
       // Já havia refresh válido no cookie: entra direto.
+      hud.marcarEtapa('sessao', 'feita');
       document.body.classList.remove('sem-casca');
       return iniciarApp();
     }
+    // Não há sessão: a montagem não tem mais o que montar, e segurar a tela de
+    // login atrás de uma animação de 2,5 s seria o oposto do que ela existe
+    // para fazer.
+    hud.marcarEtapa('sessao', 'falhou', 'entrar');
+    hud.terminarMontagem();
     conteudo().replaceChildren(telaDeEntrada({ criar: estadoAuth.precisa_criar_conta }));
     document.querySelector('[name="email"]')?.focus();
     return;
   }
+  hud.marcarEtapa('sessao', 'feita');
 
   return iniciarApp();
 }
@@ -677,17 +845,54 @@ async function iniciarApp() {
   document.getElementById('fab')?.addEventListener('click', () => TELAS.transacoes.novo?.());
   window.addEventListener('hashchange', () => navegar(rotaAtual(), { forcar: true }));
 
+  hud.marcarEtapa('base', 'fazendo');
   try {
     await recarregarBase();
+    hud.marcarEtapa('base', 'feita',
+      `${estado.contas.length} conta(s) · ${estado.categorias.length} cat.`);
   } catch (e) {
+    hud.marcarEtapa('base', 'falhou', e.message.slice(0, 24));
+    hud.terminarMontagem();
     conteudo().replaceChildren(telaDeErro(e));
     return;
   }
 
+  // A integridade já veio dentro de `/api/estado`; a etapa existe para que o
+  // usuário VEJA que ela foi conferida — e para que a reprovação apareça aqui,
+  // e não enterrada no rodapé da lateral.
+  const integro = estado.info?.integridade?.ok;
+  hud.marcarEtapa('integridade', integro ? 'feita' : 'falhou', integro ? 'ok' : 'problema');
+
   document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
   atualizarPendencias();
   if (!location.hash) location.hash = '#/painel';
+
+  hud.marcarEtapa('periodo', 'fazendo');
   await navegar(rotaAtual(), { forcar: true });
+  hud.marcarEtapa('periodo', 'feita');
+
+  // ⚠️ A montagem só termina AQUI: o saldo já está no DOM do outro lado do
+  // véu. Terminar antes mostraria um painel montando-se, que é a espera
+  // aparecendo duas vezes.
+  hud.terminarMontagem();
+  atualizarLeituraDoHud();
+}
+
+/**
+ * A leitura inferior do HUD.
+ *
+ * ⚠️ Todo número aqui vem do estado real do app — nada é estimado e nada é
+ * decorativo. Um "0.428 nm" inventado ao lado de um saldo verdadeiro
+ * contaminaria os dois: quem desconfia de um passa a desconfiar do outro.
+ */
+function atualizarLeituraDoHud() {
+  const i = estado.info;
+  if (!i) return;
+  hud.definirLeitura([
+    ['REG', estado.regime === 'caixa' ? 'CAIXA' : 'COMPET.'],
+    ['LANC', String(i.banco.linhas.transacoes)],
+    ['INTEG', i.integridade.ok ? 'OK' : 'FALHA'],
+  ]);
 }
 
 /**
