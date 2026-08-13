@@ -6,6 +6,7 @@
  * estragar a marcação por acidente.
  */
 import * as anim from './anim.js';
+import * as som from './som.js';
 import { indiceDaColuna } from './agregar.js';
 
 export function el(tag, attrs = {}, filhos = []) {
@@ -412,6 +413,7 @@ const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]), select
 
 export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) {
   fecharModal();
+  som.tocar('abrir');
   const corpo = el('div', { class: 'modal__corpo' }, [].concat(conteudo));
   const caixaModal = el('div', { class: 'modal__caixa', role: 'dialog', 'aria-modal': 'true', 'aria-label': titulo, tabindex: '-1', estilo: { maxWidth: largura } }, [
     el('div', { class: 'modal__cabecalho' }, [
@@ -442,6 +444,7 @@ export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) 
 
 export function fecharModal() {
   if (!modalAberto) return;
+  som.tocar('fechar');
   modalAberto.fundo.remove();
   modalAberto = null;
   document.body.classList.remove('travado');
@@ -509,6 +512,9 @@ export function aviso(mensagem, tipo = 'ok', ms = 4200) {
   const a = el('div', { class: `aviso-flutuante aviso-flutuante--${tipo}`, texto: mensagem });
   pilha.appendChild(a);
   anim.entrarAviso(a);
+  // O aviso é o único lugar do app em que um som é INFORMAÇÃO e não
+  // confirmação: ele toca quando algo terminou sem eu estar olhando.
+  som.tocar(tipo === 'erro' ? 'estourar' : 'lancar');
   setTimeout(async () => {
     a.classList.add('saindo');
     await anim.sairAviso(a);
@@ -754,16 +760,29 @@ export function pill(texto, tom = '', { num = false } = {}) {
  * escreve o valor final ANTES de animar). Quem não tem dinheiro para mostrar
  * passa `texto` direto.
  */
+/**
+ * O cartão de indicador, agora como *die* de silício.
+ *
+ * ⚠️ O valor continua entrando por `anim.contar` — nunca por `decodificar`.
+ * `contar` interpola em CENTAVOS INTEIROS e escreve o final antes de animar;
+ * `decodificar` mostraria, por alguns quadros, um número que não existe.
+ *
+ * ⚠️ E o cartão é ALVO DO RETÍCULO, com o valor exato no rótulo. Ele
+ * SUBSTITUI o `title`: os dois juntos seriam a mesma informação em dois
+ * lugares, e a que ninguém atualizasse divergiria.
+ */
 export function kpi({
   rotulo, centavos = null, texto = null, formatar = String,
   icone: nomeIcone = 'cifrao', tom = 'info',
-  delta = null, nota = null, aoClicar = null,
+  delta = null, nota = null, aoClicar = null, marcacao = null,
 }) {
   const valor = el('div', { class: 'kpi__valor' });
-  if (centavos === null) valor.textContent = String(texto ?? '—');
+  const final = centavos === null ? String(texto ?? '—') : formatar(centavos);
+  if (centavos === null) valor.textContent = final;
   else anim.contar(valor, centavos, formatar);
 
   const filhos = [
+    el('span', { class: 'die__pinos', 'aria-hidden': 'true' }),
     el('div', { class: 'kpi__topo' }, [
       el('span', { class: 'kpi__icone' }, [icone(nomeIcone, { tamanho: 19 })]),
       delta ? pill(delta.texto, delta.tom ?? '') : null,
@@ -773,11 +792,17 @@ export function kpi({
     nota ? el('div', { class: 'kpi__rodape' }, [
       typeof nota === 'string' ? el('span', { class: 'kpi__nota', texto: nota }) : nota,
     ]) : null,
+    // A marcação a laser carrega o identificador REAL do que o cartão mostra,
+    // nunca um código bonito: número técnico decorativo ao lado de um saldo
+    // verdadeiro contamina os dois.
+    marcacao ? el('span', { class: 'die__marcacao', texto: marcacao }) : null,
   ];
 
-  const classe = `kpi kpi--${tom}`;
-  if (!aoClicar) return el('div', { class: classe }, filhos);
-  return el('button', { type: 'button', class: classe, onclick: aoClicar }, filhos);
+  const classe = `kpi die kpi--${tom}`;
+  const no = aoClicar
+    ? el('button', { type: 'button', class: classe, onclick: aoClicar }, filhos)
+    : el('div', { class: classe }, filhos);
+  return alvoDoReticulo(no, rotulo, final);
 }
 
 export function kpis(cartoes) {
@@ -818,6 +843,15 @@ export function segmentado(opcoes, valorInicial, aoMudar, { aria = 'Formato' } =
 }
 
 /** Linha de movimento: ícone redondo, descrição, meta e valor. */
+/**
+ * Uma linha da lista de movimentos.
+ *
+ * ⚠️ Ela é alvo do retículo, e o rótulo carrega a CONTRAPARTE e a categoria —
+ * que é o `meta` que já está na linha. Repetir na etiqueta o que a linha
+ * mostra parece redundante e não é: o retículo é o que segue o olho, e ler
+ * "Mercado · Alimentação · −R$ 214,90" sem desviar da posição é a diferença
+ * entre varrer a lista e conferir linha por linha.
+ */
 export function movimento({ titulo, meta, valor, positivo, aoClicar = null }) {
   const filhos = [
     el('span', { class: 'movimento__icone' }, [icone(positivo ? 'seta_baixo' : 'seta_cima', { tamanho: 15 })]),
@@ -828,8 +862,10 @@ export function movimento({ titulo, meta, valor, positivo, aoClicar = null }) {
     el('span', { class: `movimento__valor ${positivo ? 'v-pos' : 'v-neg'}`, texto: valor }),
   ];
   const classe = `movimento movimento--${positivo ? 'pos' : 'neg'}`;
-  if (!aoClicar) return el('div', { class: classe }, filhos);
-  return el('button', { type: 'button', class: classe, onclick: aoClicar }, filhos);
+  const no = aoClicar
+    ? el('button', { type: 'button', class: classe, onclick: aoClicar }, filhos)
+    : el('div', { class: classe }, filhos);
+  return alvoDoReticulo(no, meta || titulo, valor);
 }
 
 export function movimentos(linhas) {
@@ -1238,9 +1274,23 @@ export function trilha(etapas, { aria = 'Progresso' } = {}) {
 
   const desenhos = etapas.map((etapa, i) => {
     const x = i * passo;
+    /**
+     * ⚠️ `data-*` vai CRU aqui, e não pelo atalho `dados` do `el`.
+     *
+     * `svg()` é irmão de `el` mas de propósito não traduz nada: em SVG o nome
+     * do atributo é `stroke-width`, e qualquer tradução de camelCase criaria
+     * uma segunda grafia para a mesma coisa. O preço é este — `dados` não
+     * existe lá, e usá-lo produz um atributo literalmente chamado "dados" com
+     * o valor "[object Object]".
+     *
+     * O sintoma era mudo: nenhum erro, nenhum aviso, e a trilha simplesmente
+     * nunca acendia uma etapa. Achado medindo `[data-vencida="true"]` no
+     * navegador, e não lendo o código.
+     */
     const grupo = svg('g', {
       class: 'trilha__etapa',
-      dados: { vencida: etapa.estado === 'vencida', atual: etapa.estado === 'atual' },
+      'data-vencida': etapa.estado === 'vencida' ? 'true' : 'false',
+      'data-atual': etapa.estado === 'atual' ? 'true' : 'false',
     });
     if (i > 0) {
       // Cotovelo: sai reto, desvia no meio, entra reto. Nunca bézier.

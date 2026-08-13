@@ -1178,3 +1178,212 @@ o token do DONO também cai — não há como saber qual das duas cópias é a b
 barreira está no código, não numa anotação que alguém leria depois do estrago —
 e o isolamento por linha é a fase seguinte, a que falta para o app ser
 multiusuário de verdade.
+
+## ADR-0039 — A identidade yTech, e as quatro premissas que a medição derrubou
+
+O yFinnance passa a ser, sem ambiguidade, o mesmo organismo que a página
+institucional da yTech: o corte de canto a 45°, o ângulo reto, o nó quadrado, a
+voz técnica em texto pequeno, o substrato de grafeno em WebGL, o retículo que se
+prende, o texto que resolve a partir de ruído, as trilhas ortogonais, a
+automontagem, e o som sintetizado.
+
+Nada disso foi copiado por cima. O yTech é React + TypeScript + Vite; aqui são
+ES modules puros, sem build e sem framework. O que atravessou foi a **regra**,
+reimplantada no idioma daqui — e em quatro pontos a regra de lá não sobreviveu
+ao contato com um app de dinheiro.
+
+### 1. Um hex não serve aos dois fundos
+
+O `estilo.css` afirmava, na primeira tela, que *"as seis foram conferidas contra
+branco em contraste AA"*. Verdade — e por isso mesmo inútil contra o navy
+`#06101d`. Medido:
+
+| cor | contra navy | contra branco |
+|---|---:|---:|
+| azul `#2563eb` | **3.70** | 5.17 |
+| verde `#059669` | 5.07 | **3.77** |
+| violeta `#7c3aed` | **3.35** | 5.70 |
+| grafite `#475467` | **2.48** | 7.69 |
+| carmim `#e11d48` | **4.07** | 4.70 |
+| âmbar `#d97706` | 5.99 | **3.19** |
+
+Quatro reprovam AA no navy, e o grafite não alcança nem os 3:1 de componente. O
+inverso também é verdade: as variantes que passam no navy reprovam no branco
+(verde 2.54, âmbar 2.03).
+
+A conclusão não é "escolher melhor". É que **um hex não serve aos dois fundos**,
+e cada cor virou um par por tema — que é o que `--marca-lateral` já fazia
+sozinha, sem ninguém ter generalizado. Os doze valores e os doze contrastes
+estão comentados no arquivo.
+
+⚠️ **O azul ficou em 4.09, e é o padrão.** Não foi clareado porque ele é o
+`--acc-yfinnance` extraído da logo, e clareá-lo para ganhar 0,4 seria inventar a
+cor do produto. A regra que resolve vale para as seis, e está escrita: **texto
+corrido e valor monetário nunca usam `--marca`.** Eles usam `--tinta` (16.89) ou
+as cores de função; `--marca` veste componente, onde o piso é 3:1. Onde ela
+precisa virar texto, o app usa `--marca-hi` — 7.82.
+
+**Cor de marca continua nunca dizendo positivo ou negativo.** Verde e vermelho,
+sempre, em qualquer marca e em qualquer tema, inclusive na impressão.
+
+### 2. O tema padrão inverteu, e o claro foi re-derivado
+
+O escuro navy é a identidade da casa e passa a ser o default. O claro **não foi
+abandonado**: mesma geometria, mesma tipografia, mesma linguagem HUD, mesmo
+movimento, com a tinta invertida e o substrato desenhado em traço claro sobre
+papel. Um app de dinheiro lido em sala clara precisa dele, e matá-lo seria
+perder usabilidade em nome de estética.
+
+Quem já tinha `auto` gravado continua em `auto`. A inversão vale para quem chega
+sem preferência — reescrever a escolha de quem já escolheu seria decidir por ele.
+
+### 3. `clip-path` recorta o anel de foco
+
+O corte a 45° substitui `--raio`, que virou `0`. O efeito colateral não é
+cosmético: o anel de `:focus-visible` é desenhado **fora** da caixa, e o clip o
+corta — o elemento fica focado e sem indicação visível, que é defeito de
+acessibilidade e não de estilo. Todo elemento cortado troca o `outline` por uma
+sombra **interna**, que é pintada dentro da caixa e sobrevive ao recorte.
+
+### 4. As primitivas vêm antes da conversão
+
+`telas.js` tem 3.699 linhas e ~60 funções que montam DOM à mão, sem componente
+reutilizável de verdade. Aplicar a identidade tela a tela produziria sessenta
+cópias do mesmo cabeçalho, divergindo em silêncio, uma por vez, sem nada
+reprovar.
+
+Por isso as primitivas nasceram primeiro — `decodificar`, `trilha`, `rotuloHud`,
+`vazioNaoMontado`, `alvoDoReticulo`, `led` — e a conversão passou por **pontos
+únicos**: `cabecalhoDeTela` alcança todas as telas, `kpi()` alcança todo cartão,
+`movimento()` toda linha da lista, `modal()` e `aviso()` todo som.
+
+⛔ **`decodificar` NUNCA toca valor monetário, data ou saldo.** Um número que se
+embaralha mostra, por alguns quadros, um valor que não existe — o mesmo defeito
+que a rede de segurança do `anim.contar` foi escrita para impedir. Para número
+existe `contar`, que interpola em centavos inteiros e escreve o final antes de
+animar. E o subtítulo das telas não é decodificado pelo mesmo motivo: ele
+carrega competência.
+
+---
+
+### O three não é UMD, e isso saiu melhor
+
+O three abandonou o build UMD na r160. Ele entra por `import()` dinâmico dentro
+de `substrato.js`, e não por `<script defer>` como as outras três — o que também
+o tira do caminho crítico: ele é o maior artefato do app (733 KB contra 325 das
+outras três somadas) e como script no `<head>` atrasaria a primeira pintura de
+**toda** tela, inclusive as que não têm substrato nenhum.
+
+São dois arquivos, com os nomes de origem, porque `three.module.min.js` abre com
+`import … from "./three.core.min.js"`. Renomeá-los obrigaria a editar o build, e
+um vendor editado deixa de ser o artefato publicado: a próxima atualização perde
+o remendo em silêncio.
+
+### As fontes são hospedadas aqui
+
+Chakra Petch, Space Grotesk e JetBrains Mono são OFL 1.1 — 14 `.woff2`, 272 KB,
+`latin` + `latin-ext`. O download aconteceu **uma vez**, em desenvolvimento, por
+`infra/baixar-fontes.mjs`; em runtime a CSP declara `font-src 'self'` e nada sai
+desta máquina.
+
+⚠️ Um `<link>` para o Google Fonts funcionaria perfeitamente na máquina de quem
+tem internet, e falharia **em silêncio** — caindo para a pilha do sistema — na
+máquina de quem não tem. Que é exatamente o usuário que a restrição 2.1 protege.
+O `latin-ext` não é opcional pelo mesmo motivo: sem ele os glifos de português
+caem para a fonte do sistema **no meio** de uma palavra acentuada.
+
+---
+
+## Os quatro defeitos que a verificação achou
+
+Nenhum deles apareceu lendo código.
+
+### ⛔ 1. O app ficava em branco para sempre numa aba em segundo plano
+
+A automontagem esconde o conteúdo (`body[data-montando] .app { visibility:
+hidden }`) e o progresso era movido por `requestAnimationFrame` — que o navegador
+**não dispara** enquanto a página não compõe quadros. Medido numa aba oculta:
+`pct: 000%`, `visibility: hidden`, **224 segundos depois**.
+
+O gatilho é banal: `iniciar.bat` abre o navegador, e basta a janela nascer atrás
+de outra, ou o usuário trocar de aba nos dois segundos da subida. O que ele
+encontra ao voltar é um app que "não abriu".
+
+É a **mesma armadilha** que o `anim.contar` documenta — animação interrompida
+deixando na tela um estado que não é o correto — numa forma pior: lá sobra um
+número parcial, aqui não sobra nada. A correção são duas redes (`setTimeout`,
+que corre com o relógio de parede, e `visibilitychange`) mais progresso derivado
+do relógio em vez de acumulado quadro a quadro.
+
+> **A lição, e ela é geral:** toda vez que a apresentação **esconde** conteúdo,
+> o caminho que o revela precisa de uma rede que não dependa de quadro nenhum.
+
+### ⛔ 2. A trilha nunca acendia uma etapa, e não havia erro nenhum
+
+`svg()` é irmão de `el()` mas **de propósito não traduz nada**: em SVG o nome do
+atributo é `stroke-width`, e traduzir camelCase criaria uma segunda grafia. O
+preço é que o atalho `dados` não existe lá — e usá-lo produz um atributo
+literalmente chamado `dados` com o valor `[object Object]`.
+
+Nenhum erro, nenhum aviso, e a trilha simplesmente nunca acendia. Achado medindo
+`[data-vencida="true"]` no navegador, e não lendo o código.
+
+### ⚠️ 3. O portão do vendor estava certo, e o meu instrumento estava errado
+
+`three.core.min.js` **contém `fetch(`**, no `FileLoader`. Fingir que não seria
+pior do que dizer a verdade, então a isenção foi registrada — mas ela **não fica
+sozinha**. Uma isenção documentada é a forma mais confortável de um defeito
+sobreviver: ela faz o portão passar e chega com a justificativa pronta. Ela
+custou dois portões novos:
+
+- **`SUBSTRATO — a malha não carrega ativo nenhum`** varre o nosso código e
+  reprova no dia em que alguém acrescentar uma textura, que é o dia em que a
+  isenção deixaria de valer;
+- **`SUBSTRATO — a CSP bloqueia qualquer destino externo`** prova que a barreira
+  é do navegador (`connect-src 'self'`), e não promessa nossa.
+
+⚠️ **E o número da isenção estava errado na primeira medição.** Contei com
+`grep -c`, que conta **linhas** — e o build é minificado, então as três
+ocorrências moram na mesma linha. Medi 1 onde havia 3. A varredura que se escreve
+para medir o estrago erra nas duas direções, e essa errou para o lado
+**otimista**, que é o que ninguém investiga. O portão passou a usar a mesma conta
+da asserção.
+
+### ⚠️ 4. Uma reprovação que não é minha
+
+`DoD — zero dependência de NPM` reprova porque existe um `node_modules/` na raiz.
+**Medido na baseline, antes de qualquer mudança: 411 passam, 1 reprova, e é esta.**
+Ela não foi tocada — apagar `node_modules` é destrutivo e está fora do escopo
+deste trabalho —, mas fica registrada aqui em vez de continuar sendo um vermelho
+que todo mundo aprende a ignorar.
+
+---
+
+## Degradação, verificada no navegador
+
+Não afirmada — executada, com os arquivos movidos do disco e a página recarregada:
+
+| cenário | resultado medido |
+|---|---|
+| sem `three.module.min.js` | app **inteiro**, gradiente CSS no lugar, montagem fecha, login funciona, bevel intacto, `indisponivel: true` reportado |
+| sem o `vendor/` todo | as quatro ausentes, app **inteiro**, identidade intacta — bevel, fontes, HUD e retículo não dependem de biblioteca |
+| malha de pé | 38.347 de 38.400 pixels acesos no centro do framebuffer, cor média `rgb(34,64,103)` |
+
+`prefers-reduced-motion` não foi executado neste ambiente (a Browser pane não
+compõe quadros). O caminho existe e é o mesmo do yTech — malha em um quadro
+estático montado, retículo não montado, `decodificar` devolvendo o texto final,
+`anim` inteiro em repouso —, mas **está afirmado, não medido**, e é a primeira
+coisa a verificar na próxima sessão.
+
+---
+
+## O que este ADR não fez
+
+**Três telas foram convertidas** — painel, lançamentos e importação —, e com
+elas todas as que passam por `cabecalhoDeTela`, `kpi`, `movimento`, `modal` e
+`aviso`. As demais ~57 funções de montagem de `telas.js` **não** foram
+revisitadas uma a uma: elas herdaram a paleta, a geometria e a tipografia por
+variável, mas não ganharam retículo, trilha nem estado vazio não-montado.
+
+Isso é trabalho mecânico e sem decisão nova pendente — as primitivas existem, e
+é por isso que elas vieram primeiro.

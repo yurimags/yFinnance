@@ -6,7 +6,10 @@ import {
   selecao, caixa, modal, fecharModal, confirmar, aviso, listaVirtual, ALTURA_LINHA,
   barra, marca, vazio, frag, baixarCsv, csvValor, graficoDeBarras,
   kpi, kpis, pill, segmentado, rosca, graficoDeArea, legenda, movimento, movimentos, icone,
+  decodificar, trilha, vazioNaoMontado, alvoDoReticulo, rotuloHud,
 } from './componentes.js';
+import * as som from './som.js';
+import * as substrato from './substrato.js';
 import * as F from './formato.js';
 import * as A from './agregar.js';
 import {
@@ -135,6 +138,24 @@ TELAS.painel = {
     ]);
     const porCategoria = await topCategorias(mes);
 
+    /**
+     * O SUBSTRATO LÊ O MÊS.
+     *
+     * Densidade das motas pelo volume de lançamentos, agitação pelo aperto —
+     * quanto do que entrou já saiu. É reforço, nunca informação: quem diz que
+     * o mês fechou no vermelho é o cartão "Resultado do mês", em vermelho, e
+     * ele continua dizendo isso com a malha desligada ou ausente.
+     *
+     * ⚠️ `aperto` é razão, não diferença: R$ 200 de folga em R$ 500 de renda é
+     * apertado, e os mesmos R$ 200 em R$ 20.000 não são. Sem renda no mês a
+     * razão não existe, e o valor neutro é 0 — nunca 1, que faria todo mês sem
+     * entrada parecer uma emergência.
+     */
+    substrato.saude({
+      lancamentos: doMes.quantidade ?? 0,
+      aperto: doMes.entradas > 0 ? Math.min(Math.abs(doMes.saidas) / doMes.entradas, 1.4) / 1.4 : 0,
+    });
+
     const contasAtivas = estado.contas.filter((c) => !c.arquivada);
     const consolidado = estado.consolidado ?? {};
     const saldoBRL = consolidado.BRL?.total_centavos ?? null;
@@ -151,10 +172,13 @@ TELAS.painel = {
     ));
 
     if (semContas) {
-      raiz.appendChild(secao('Comece por aqui', vazio(
+      raiz.appendChild(secao('Comece por aqui', vazioNaoMontado(
         'Nenhuma conta ainda',
         'Cadastre a conta onde seu dinheiro fica. Depois dá para importar o extrato, conectar o banco ou lançar pelo assistente do Telegram.',
-        botao('Criar conta', () => irPara('contas'), { classe: 'botao--forte' }),
+        {
+          linha: 'rede não montada · 0 contas · 0 lançamentos',
+          acao: botao('Criar conta', () => irPara('contas'), { classe: 'botao--forte' }),
+        },
       )));
       return raiz;
     }
@@ -698,10 +722,21 @@ TELAS.transacoes = {
 
       const dataMostrada = estado.regime === 'caixa' ? (t.data_caixa ?? t.data) : t.data;
 
-      return el('div', {
+      /**
+       * ⚠️ A linha é ALVO DO RETÍCULO, e o rótulo carrega a contraparte, a
+       * categoria e o valor exato. É o uso que mais rende neste app: numa
+       * lista de milhares, ler os três sem desviar o olho da posição é a
+       * diferença entre varrer e conferir.
+       *
+       * ⚠️ Ele SUBSTITUI o `title` de "No extrato: …" — não convive. Dois
+       * balões sobre a mesma linha, um do navegador e um nosso, é a mesma
+       * informação em dois lugares, e o `title` nativo aparece com um segundo
+       * de atraso justamente quando o retículo já respondeu.
+       */
+      const naOrigem = t.descricao_original !== t.descricao ? ` · extrato: ${t.descricao_original}` : '';
+      const linhaNo = el('div', {
         class: `lv__linha ${t.conta_no_resultado === 0 ? 'lv__linha--transferencia' : ''}`.trim(),
         onclick: () => formularioTransacao(t),
-        title: t.descricao_original !== t.descricao ? `No extrato: ${t.descricao_original}` : '',
       }, [
         el('span', { class: 'lv__c-sel' }, [sel]),
         el('span', { class: 'lv__c-data', texto: F.data(dataMostrada) }),
@@ -717,6 +752,12 @@ TELAS.transacoes = {
         el('span', { class: 'lv__c-metodo', texto: t.metodo ?? '—' }),
         el('span', { class: `lv__c-valor num ${F.classeValor(t.valor_centavos)}`, texto: F.brl(t.valor_centavos) }),
       ]);
+
+      return alvoDoReticulo(
+        linhaNo,
+        `${t.conta_nome} · ${t.categoria_nome ?? 'sem categoria'}${naOrigem}`,
+        F.brl(t.valor_centavos),
+      );
     }
 
     function atualizarLote() {
@@ -1586,7 +1627,21 @@ async function assistenteDeImportacao(arquivo) {
     }),
   );
 
+  /**
+   * A TRILHA da importação — a tela-assinatura do app.
+   *
+   * As quatro etapas ligadas por roteamento em ângulo reto, com a via de cada
+   * uma acendendo ao ser vencida. Não é enfeite: a importação é o único fluxo
+   * do yFinnance que atravessa mais de um modal, e antes disso nada dizia onde
+   * você estava nem quanto faltava — o segundo modal aparecia sem contexto.
+   */
   corpo.append(
+    trilha([
+      { rotulo: 'arquivo', estado: 'vencida' },
+      { rotulo: 'mapear', estado: 'atual' },
+      { rotulo: 'conferir', estado: 'espera' },
+      { rotulo: 'importar', estado: 'espera' },
+    ], { aria: 'Etapas da importação' }),
     campo('Arquivo', texto('arquivo', arquivo.nome, { readonly: 'readonly' })),
     campo('Conta de destino', selecao('conta_id', contas, contas[0].valor)),
     campo('Formato', selFormato),
@@ -1631,7 +1686,14 @@ async function assistenteDeImportacao(arquivo) {
 
 function telaDePrevia(previa) {
   const aceitos = new Set(previa.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe));
-  const corpo = el('div', {});
+  const corpo = el('div', {}, [
+    trilha([
+      { rotulo: 'arquivo', estado: 'vencida' },
+      { rotulo: 'mapear', estado: 'vencida' },
+      { rotulo: 'conferir', estado: 'atual' },
+      { rotulo: 'importar', estado: 'espera' },
+    ], { aria: 'Etapas da importação' }),
+  ]);
   const areaResumo = el('div', {});
   const areaTabela = el('div', { class: 'rolagem previa__lista' });
 
@@ -1716,7 +1778,13 @@ function telaDePrevia(previa) {
           },
         });
         fecharModal();
+        // Lote concluído: a voz do `importar`, não a do `lancar` que o `aviso`
+        // toca por padrão. É a única ação do app que grava dezenas de linhas
+        // de uma vez, e ela merece o próprio timbre.
+        som.tocar('importar');
         aviso(`${r.gravadas} lançamento(s) importado(s) em "${r.conta}".`);
+        // A malha recebe o volume novo: mais lançamentos no mês, mais motas.
+        substrato.saude({ lancamentos: r.gravadas });
         await atualizar();
       }, { classe: 'botao--forte' }),
     ],
@@ -3672,10 +3740,23 @@ function formularioAssinatura(a, preenchido = {}, { tipo = null } = {}) {
 // Comuns
 // ===========================================================================
 
+/**
+ * O cabeçalho de toda tela.
+ *
+ * ⚠️ É aqui que o `decodificar` entra, e num lugar só — este é o ponto por onde
+ * as ~60 telas passam. Aplicá-lo tela a tela produziria sessenta chamadas
+ * divergindo em silêncio, e é exatamente o que a extração das primitivas
+ * existe para evitar.
+ *
+ * ⚠️ O SUBTÍTULO NÃO é decodificado, e a razão não é estética: ele carrega
+ * competência e regime — "Agosto de 2026 · regime de caixa" —, e data
+ * embaralhando é a mesma classe de defeito que valor embaralhando. A regra é
+ * a do `decodificar`: texto sim, cifra e data nunca.
+ */
 export function cabecalhoDeTela(titulo, subtitulo, acoes = null) {
   return el('div', { class: 'tela__cabecalho' }, [
     el('div', {}, [
-      el('h1', { class: 'tela__titulo', texto: titulo }),
+      decodificar(titulo, { tag: 'h1', classe: 'tela__titulo' }),
       subtitulo ? el('p', { class: 'tela__subtitulo', texto: subtitulo }) : null,
     ]),
     acoes,
