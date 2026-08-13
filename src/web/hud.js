@@ -49,7 +49,61 @@ function integrar(s, dt) {
   return s.v;
 }
 
+const CHAVE_RETICULO = 'financas.reticulo';
+
 let reticulo = null;
+let reticuloLigado = true;
+/** Falso em toque ou com movimento reduzido: ali ele nunca chega a existir. */
+let reticuloPossivel = false;
+
+export function reticuloEstaLigado() {
+  return reticuloLigado;
+}
+
+export function reticuloDisponivel() {
+  return reticuloPossivel;
+}
+
+/**
+ * Liga e desliga o retículo em runtime, e devolve o cursor do sistema.
+ *
+ * ⚠️ Ele é OPCIONAL por decisão, e não por timidez. O retículo esconde o
+ * cursor nativo da página inteira, e isso é uma troca real: ele ganha em
+ * leitura de linha (o rótulo carrega contraparte, categoria e valor sem o olho
+ * sair da posição) e perde em tudo que o cursor do sistema já resolvia —
+ * arrastar seleção de texto, mirar num alvo de 12px, e principalmente a
+ * memória muscular de quem usa o app todo dia.
+ *
+ * Num app de dinheiro, "eu não consigo usar o mouse do meu jeito" é motivo
+ * suficiente. A preferência persiste.
+ */
+export function definirReticulo(v) {
+  reticuloLigado = Boolean(v) && reticuloPossivel;
+  try {
+    localStorage.setItem(CHAVE_RETICULO, Boolean(v) ? '1' : '0');
+  } catch {
+    /* sem localStorage a escolha vale só para esta aba — não é defeito */
+  }
+  document.body.dataset.reticulo = reticuloLigado ? 'on' : 'off';
+  if (reticulo) reticulo.hidden = !reticuloLigado;
+  som.tocar('clicar');
+}
+
+/**
+ * ⚠️ Com o retículo DESLIGADO, o rótulo dele vira `title` nativo.
+ *
+ * Sem isto, desligar o cursor customizado levaria junto a informação que ele
+ * carregava: `alvoDoReticulo` REMOVE o `title` de propósito, para não haver
+ * dois balões sobre a mesma linha. A promoção acontece no `pointerover`, e não
+ * na criação do nó, porque as telas são reconstruídas a cada navegação e a
+ * preferência pode mudar no meio — decidir no momento do hover é o único ponto
+ * em que os dois estados já são conhecidos.
+ */
+function promoverRotuloParaTitle(el) {
+  if (el.hasAttribute('title')) return;
+  const partes = [el.dataset.cursor, el.dataset.cursorValor].filter(Boolean);
+  if (partes.length) el.title = partes.join(' · ');
+}
 
 /**
  * O cursor-retículo: um quadrado que se PRENDE ao elemento sob ele, assumindo
@@ -68,7 +122,37 @@ let reticulo = null;
  */
 export function iniciarReticulo() {
   const fino = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  if (!fino || reduzido()) {
+  reticuloPossivel = fino && !reduzido();
+
+  /**
+   * ⚠️ O DEFAULT É DESLIGADO, e essa é a correção de uma decisão minha.
+   *
+   * Eu o entreguei ligado porque ele é um dos comportamentos-assinatura da
+   * identidade. Na primeira sessão de uso real a falta do mouse normal foi a
+   * primeira coisa notada — e num app que se usa todo dia, a memória muscular
+   * do cursor do sistema vale mais que um efeito, por melhor que ele seja.
+   *
+   * Ele continua a um clique de distância, em Aparência, e quem o liga uma vez
+   * não precisa ligar de novo.
+   */
+  let escolhido = false;
+  try {
+    escolhido = localStorage.getItem(CHAVE_RETICULO) === '1';
+  } catch {
+    escolhido = false;
+  }
+  reticuloLigado = escolhido && reticuloPossivel;
+
+  // A promoção do rótulo para `title` vale mesmo quando o retículo NUNCA vai
+  // existir (toque, movimento reduzido) — ali ela é a única forma de o rótulo
+  // chegar a alguém.
+  window.addEventListener('pointerover', (e) => {
+    if (reticuloLigado) return;
+    const el = e.target?.closest?.('[data-cursor], [data-cursor-valor]');
+    if (el) promoverRotuloParaTitle(el);
+  }, true);
+
+  if (!reticuloPossivel) {
     document.body.dataset.reticulo = 'off';
     return;
   }
@@ -88,8 +172,9 @@ export function iniciarReticulo() {
   rotulo.className = 'reticulo__rotulo';
   rotulo.hidden = true;
   no.append(ponto, rotulo);
+  no.hidden = !reticuloLigado;
   document.body.append(no);
-  document.body.dataset.reticulo = 'on';
+  document.body.dataset.reticulo = reticuloLigado ? 'on' : 'off';
   reticulo = no;
 
   const x = mola(-200, MOLA_POS);
@@ -126,7 +211,7 @@ export function iniciarReticulo() {
   };
 
   window.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse') return;
+    if (!reticuloLigado || e.pointerType !== 'mouse') return;
     if (!visivel) {
       visivel = true;
       no.style.opacity = '1';
@@ -139,6 +224,7 @@ export function iniciarReticulo() {
   }, { passive: true });
 
   window.addEventListener('pointerover', (e) => {
+    if (!reticuloLigado) return;
     const el = e.target?.closest?.('[data-cursor], [data-cursor-valor]');
     if (!el || el === preso) return;
     preso = el;
@@ -174,6 +260,17 @@ export function iniciarReticulo() {
     const agora = performance.now();
     const dt = (agora - anterior) / 1000;
     anterior = agora;
+
+    /**
+     * ⚠️ Desligado, o laço não faz trabalho nenhum — mas continua VIVO.
+     *
+     * Matá-lo economizaria um `if` por quadro e custaria a religação: quem
+     * liga o retículo em Aparência espera vê-lo na hora, e recriar o laço
+     * exigiria um segundo caminho de inicialização, com a chance de os dois
+     * divergirem. `anterior` é reancorado aqui para a mola não receber um
+     * `dt` gigante e explodir no primeiro quadro depois de religar.
+     */
+    if (!reticuloLigado) return;
 
     // ⚠️ Reamarrar por quadro: o elemento preso PODE SE MOVER — o hover levanta
     // o cartão, a rolagem desloca a linha. Sem isto o retículo descola do que

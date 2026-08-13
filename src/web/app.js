@@ -439,6 +439,13 @@ function painelDeAparencia() {
     onchange: (ev) => som.definirLigado(ev.currentTarget.checked),
   });
 
+  const interruptorCursor = el('input', {
+    type: 'checkbox', class: 'caixa',
+    checked: hud.reticuloEstaLigado() ? 'checked' : null,
+    disabled: hud.reticuloDisponivel() ? null : 'disabled',
+    onchange: (ev) => hud.definirReticulo(ev.currentTarget.checked),
+  });
+
   const bibliotecas = [
     ['motion', anim.disponiveis.motion, 'entrada de conteúdo, modal e aviso'],
     ['gsap', anim.disponiveis.gsap, 'barras crescendo do eixo e preenchimento'],
@@ -454,6 +461,12 @@ function painelDeAparencia() {
     el('h4', { class: 'secao__titulo', texto: 'Tema' }),
     el('p', { class: 'campo__dica', texto:
       `Agora: ${NOMES[temaAtual]}. O escuro é o padrão do yFinnance; o claro existe inteiro, e “automático” segue o sistema.` }),
+
+    el('h4', { class: 'secao__titulo', texto: 'Cursor' }),
+    el('label', { class: 'caixa-rotulo' }, [interruptorCursor, 'Retículo no lugar do cursor']),
+    el('p', { class: 'campo__dica', texto: hud.reticuloDisponivel()
+      ? 'Desligado por padrão — o mouse é o do sistema. Ligado, o cursor vira um retículo que se prende ao que está sob ele e mostra a contraparte, a categoria e o valor exato sem o olho sair da linha. Campo de texto mantém o cursor normal nos dois casos.'
+      : 'Indisponível neste aparelho: ele exige mouse e movimento normal. Num toque o retículo seria invisível e sem função.' }),
 
     el('h4', { class: 'secao__titulo', texto: 'Som' }),
     el('label', { class: 'caixa-rotulo' }, [interruptorSom, 'Sons da interface']),

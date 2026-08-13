@@ -1377,6 +1377,40 @@ coisa a verificar na próxima sessão.
 
 ---
 
+## Correção: o retículo nasce DESLIGADO
+
+Entregue ligado, porque é um dos comportamentos-assinatura. **Na primeira
+sessão de uso real, a falta do mouse normal foi a primeira coisa notada** — e a
+objeção é correta: o retículo esconde o cursor nativo da página inteira, e isso
+é uma troca real. Ele ganha em leitura de linha (o rótulo carrega contraparte,
+categoria e valor sem o olho sair da posição) e perde em tudo que o cursor do
+sistema já resolvia — arrastar seleção, mirar num alvo de 12px, e sobretudo a
+memória muscular de quem abre o app todo dia.
+
+Num app de dinheiro, *"eu não consigo usar o mouse do meu jeito"* é motivo
+suficiente. Ele passa a ser **opcional e desligado por padrão**, em Aparência,
+com a escolha persistida.
+
+⚠️ **E desligá-lo levaria a informação junto, se não fosse resolvido.**
+`alvoDoReticulo` **remove** o `title` de propósito — dois balões sobre a mesma
+linha, um do navegador com um segundo de atraso e um nosso imediato, seriam a
+mesma informação em dois lugares. Com o retículo desligado, isso deixaria o
+cartão e a linha mudos.
+
+A correção promove `data-cursor` + `data-cursor-valor` para `title` **no
+`pointerover`**, e não na criação do nó: as telas são reconstruídas a cada
+navegação e a preferência pode mudar no meio, então o momento do hover é o
+único em que os dois estados já são conhecidos. Medido: com o retículo
+desligado, o cartão de saldo ganha
+`title="Saldo consolidado · R$ 19.629,86"`.
+
+A promoção vale também onde o retículo **nunca** vai existir — toque e
+movimento reduzido —, e ali ela é a única forma de o rótulo chegar a alguém.
+
+O laço de animação continua vivo quando desligado, sem fazer trabalho: matá-lo
+economizaria um `if` por quadro e custaria um segundo caminho de
+inicialização para religar, com a chance de os dois divergirem.
+
 ## O que este ADR não fez
 
 **Três telas foram convertidas** — painel, lançamentos e importação —, e com
