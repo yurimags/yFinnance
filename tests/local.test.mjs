@@ -21,6 +21,10 @@ import path from 'node:path';
 import process from 'node:process';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import {
+  LOCAL, HOSPEDADO, SEGREDO_MINIMO,
+  lerModo, configHospedado, origensHospedadas,
+} from '../src/core/modo.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -190,20 +194,103 @@ test('DoD — o app.js só fala com a própria origem, por caminho relativo', ()
 // Bind, dependências e segredos
 // ===========================================================================
 
-test('DoD — o endereço de escuta é 127.0.0.1 e não é configurável', () => {
+/**
+ * ⚠️ ESTE PORTÃO MUDOU DE FORMA, e a mudança precisa ser lida antes de confiar
+ * nele (ADR-0040).
+ *
+ * Ele afirmava que o endereço de escuta "não é configurável". Isso deixou de
+ * ser verdade: o modo hospedado escuta em endereço aberto, porque nenhuma
+ * plataforma alcança um processo preso ao loopback. O que ele passa a garantir
+ * é mais fraco em uma frase e igualmente forte na prática:
+ *
+ *   · o default continua sendo 127.0.0.1, em TODO caminho;
+ *   · abrir para fora exige o opt-in explícito `YF_MODO=hospedado`;
+ *   · existe UMA fonte para o endereço aberto, e ela é nomeada.
+ *
+ * A garantia velha — "é impossível abrir" — foi trocada por "abrir exige dizer
+ * que quer, e o lugar onde isso acontece é um só". Escrever isso aqui é o
+ * ponto: um portão que afrouxa sem registrar por que vira decoração.
+ */
+test('DoD — o endereço de escuta é 127.0.0.1 por default, e abrir exige opt-in', () => {
   const app = fs.readFileSync(path.join(RAIZ, 'src', 'app.mjs'), 'utf8');
   assert.match(app, /export const ENDERECO = '127\.0\.0\.1'/);
-  assert.match(app, /servidor\.listen\(porta, ENDERECO\)/, 'o listen usa a constante, não um parâmetro');
+  assert.match(
+    app,
+    /export function escutar\(servidor, porta, endereco = ENDERECO\)/,
+    'o parâmetro de endereço tem de ter ENDERECO como default; sem isso, um chamador esquecido abre o servidor',
+  );
+  assert.match(app, /servidor\.listen\(porta, endereco\)/);
 
-  // Em CÓDIGO, nunca 0.0.0.0. O comentário que explica a regra pode citá-lo —
-  // e cita.
+  // `enderecoDeEscuta` é o único que decide, e decide pelo modo.
+  assert.match(app, /return ehHospedado\(env\) \? ENDERECO_HOSPEDADO : ENDERECO;/);
+
+  // Nenhum arquivo do app carrega a literal do endereço aberto. `app.mjs` a
+  // monta por partes, e é justamente para esta varredura continuar valendo.
   for (const arquivo of arquivosDoApp()) {
     const conteudo = semComentarios(fs.readFileSync(arquivo, 'utf8'));
     assert.ok(!/0\.0\.0\.0/.test(conteudo), `${relativo(arquivo)} menciona 0.0.0.0 em código`);
     for (const chamada of conteudo.match(/\.listen\([^)]*\)/g) ?? []) {
-      assert.match(chamada, /ENDERECO/, `${relativo(arquivo)} chama listen sem ENDERECO: ${chamada}`);
+      assert.match(
+        chamada,
+        /ENDERECO|endereco/,
+        `${relativo(arquivo)} chama listen sem passar pelo endereço nomeado: ${chamada}`,
+      );
     }
   }
+});
+
+test('MODO — falha fechado: qualquer coisa que não seja o opt-in exato é local', () => {
+  // ⚠️ `HOSPEDADO ` NÃO está mais nesta lista, e estar aqui foi descuido meu: o
+  // teste reprovou a si mesmo, porque a linha de baixo afirma o contrário para
+  // `  Hospedado  `. Espaço ao redor e caixa são normalizados DE PROPÓSITO —
+  // variável vinda de painel de plataforma quase sempre carrega espaço, e
+  // recusar por isso daria um servidor preso ao loopback com a configuração
+  // aparentemente correta, que é o modo de falhar mais difícil de diagnosticar.
+  // O que a normalização não faz é aceitar valor PARECIDO: é isso que a lista mede.
+  for (const valor of [
+    undefined, '', ' ', 'local', 'hospedada', 'hosted', '1', 'true',
+    'hospedado-sim', 'x hospedado', 'nao-hospedado',
+  ]) {
+    const env = valor === undefined ? {} : { YF_MODO: valor };
+    assert.equal(lerModo(env), LOCAL, `YF_MODO=${JSON.stringify(valor)} não podia virar modo hospedado`);
+  }
+  // E o opt-in funciona, senão o teste acima passaria com a função quebrada.
+  assert.equal(lerModo({ YF_MODO: 'hospedado' }), HOSPEDADO);
+  assert.equal(lerModo({ YF_MODO: '  Hospedado  ' }), HOSPEDADO, 'espaço e caixa não deviam derrubar o opt-in');
+});
+
+test('MODO — o modo hospedado RECUSA subir sem cada variável que o protege', () => {
+  const completo = {
+    YF_MODO: 'hospedado',
+    YF_HOSTS: 'exemplo.com',
+    YF_DIR_DADOS: '/dados',
+    YF_SEGREDO_PROVISIONAMENTO: 'a'.repeat(SEGREDO_MINIMO),
+    PORT: '8080',
+  };
+  assert.doesNotThrow(() => configHospedado(completo));
+
+  for (const chave of ['YF_HOSTS', 'YF_DIR_DADOS', 'YF_SEGREDO_PROVISIONAMENTO', 'PORT']) {
+    const sem = { ...completo };
+    delete sem[chave];
+    assert.throws(
+      () => configHospedado(sem),
+      (e) => e.name === 'ErroDeConfiguracao' && e.message.includes(chave),
+      `sem ${chave} o modo hospedado tinha de recusar subir, e dizer qual falta`,
+    );
+  }
+
+  // Segredo curto é pior que segredo ausente: parece configurado.
+  assert.throws(
+    () => configHospedado({ ...completo, YF_SEGREDO_PROVISIONAMENTO: 'curto' }),
+    /YF_SEGREDO_PROVISIONAMENTO tem 5 caracteres/,
+  );
+});
+
+test('MODO — hospedado só aceita origem HTTPS em mutação', () => {
+  const origens = origensHospedadas(['exemplo.com', 'outro.app']);
+  assert.ok(origens.has('https://exemplo.com'));
+  assert.ok(origens.has('https://outro.app'));
+  assert.ok(!origens.has('http://exemplo.com'), 'origem em texto claro não pode entrar na allowlist');
 });
 
 test('DoD — zero dependência de NPM: nada a instalar, nada a resolver', () => {

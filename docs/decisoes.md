@@ -1501,3 +1501,150 @@ variável, mas não ganharam retículo, trilha nem estado vazio não-montado.
 
 Isso é trabalho mecânico e sem decisão nova pendente — as primitivas existem, e
 é por isso que elas vieram primeiro.
+
+---
+
+## ADR-0040 — O app passa a poder ser HOSPEDADO, e o que isso custou
+
+O yFinnance nasceu local por decisão, e o README dizia "sem hospedagem, sem
+cloud, sem Docker, sem conta em serviço nenhum". Isso mudou por pedido do dono
+do produto: a interface passa a ser servida pelo Vercel, com deploy automático a
+cada push em `master`, e a API passa a rodar num host com disco persistente.
+
+O modo local **não mudou** — continua sendo o default de todo caminho, e o que
+este ADR registra é o que foi preciso acrescentar ao lado dele.
+
+### 1. Por que a API NÃO roda no Vercel
+
+Medido antes de decidir:
+
+| | |
+|---|---:|
+| funções de domínio exportadas | 142 |
+| delas, `async` | **2** |
+| handlers `async` em `api.mjs` | **0** |
+| chamadas síncronas ao banco | **413**, em 17 arquivos |
+| blocos `transacao(db, fn)`, com SAVEPOINT aninhado | 33 |
+
+O servidor é síncrono de ponta a ponta, porque `node:sqlite` expõe
+`DatabaseSync`. **Todo** banco alcançável pela rede — Turso, Neon, Vercel
+Postgres, Supabase — tem cliente assíncrono, e não existe driver síncrono para
+banco remoto. Rodar a API em serverless exigiria converter as 142 funções, as
+413 chamadas, os 33 blocos de transação e os 434 testes para `async`, num
+ledger financeiro.
+
+Um host com volume persistente roda o `node:sqlite` praticamente intacto. É o
+caminho escolhido. A divisão fica: **Vercel serve `src/web/`; o `/api/*` de lá é
+encaminhado para o host da API** por `api/[...caminho].mjs`.
+
+O encaminhamento é proxy, e não URL absoluta no front, para preservar três
+coisas de uma vez: o portão `DoD — o app.js só fala com a própria origem`,
+a ausência de CORS, e o `SameSite=Strict` do cookie de refresh.
+
+### 2. ⛔ A janela de exposição, que era o defeito de verdade
+
+`identificar()` tem esta linha, e ela está certa para o app local:
+
+```js
+if (!temUsuarios) return { ok: true, usuario: null, modo: 'local' };
+```
+
+Sem conta cadastrada, o token de inicialização libera a API inteira. Em
+`127.0.0.1` isso é o que permite abrir o programa e usar antes de criar login.
+**Público, entrega o financeiro a quem descobrir a URL** — e, como `registrar_`
+aceita **uma** conta e recusa a segunda, um estranho que chegasse primeiro
+viraria o dono, para sempre.
+
+Hospedado, portanto, banco sem dono atende exatamente três caminhos —
+`/api/saude`, `/api/auth/estado` e `/api/auth/registrar` — e o cadastro exige o
+header `X-Provisionamento` batendo com `YF_SEGREDO_PROVISIONAMENTO`, comparado
+em tempo constante, com mínimo de 32 caracteres.
+
+Isso é medido por `tests/hospedado.test.mjs`, e o caso que guarda a janela
+percorre cinco rotas de dados exigindo 401 em todas.
+
+### 3. As cinco camadas de `seguranca.mjs`, uma a uma
+
+| | Local | Hospedado |
+|---|---|---|
+| 1. bind | `127.0.0.1`, faixa 8734–8743 | endereço aberto, `PORT` da plataforma |
+| 2. guarda de loopback | ativa | **desligada** — recusaria 100% do tráfego real |
+| 3. allowlist de `Host` | `127.0.0.1:porta` | `YF_HOSTS`, mais loopback |
+| 4. token de inicialização | ativo | **desligado** — é entregue abrindo o navegador em `#token=`, e não há navegador do outro lado |
+| 5. `Origin` + método | `http://127.0.0.1:porta` | **só** `https://<host>` |
+
+As camadas 2 e 4 não foram enfraquecidas: elas foram **substituídas** pela
+autenticação de `auth.mjs`, que hospedado passa a ser obrigatória — é o
+parágrafo 2 acima.
+
+O loopback continua na allowlist da camada 3 de propósito: o healthcheck da
+subida e o do orquestrador batem no container por `127.0.0.1`. Isso não
+reabre DNS rebinding, que é o que a camada 3 impede — `127.0.0.1` não serve de
+alvo — e forjar esse `Host` de fora não rende nada, porque as rotas de dados
+seguem exigindo access token e mutação segue exigindo `Origin` HTTPS.
+
+### 4. O cookie ganhou `Secure`, e o apagamento também
+
+`seguranca.mjs` previa isto por escrito: *"Em servidor de verdade, com TLS, esta
+é a primeira linha a mudar — e é por isso que ela está isolada aqui"*. A
+previsão estava certa e o isolamento pagou: foram seis chamadas, num arquivo.
+
+⚠️ `cookieApagado()` precisou do mesmo tratamento, e por um motivo que não é
+simétrico por acaso: o navegador trata `Secure` como parte da **identidade** do
+cookie. Apagar sem o atributo deixaria o cookie seguro **vivo** depois do
+logout.
+
+### 5. O que o portão do endereço passou a garantir
+
+`DoD — o endereço de escuta é 127.0.0.1 e não é configurável` deixou de ser
+verdade e foi reescrito. A garantia antiga era "é impossível abrir"; a nova é:
+
+- o default é `127.0.0.1` em todo caminho, inclusive no parâmetro de `escutar`;
+- abrir exige o opt-in exato `YF_MODO=hospedado`, e `modo.mjs` **falha fechado**
+  em qualquer outro valor — medido contra 10 variações;
+- existe **uma** fonte para o endereço aberto, e a varredura que proíbe a
+  literal solta continua valendo (por isso `ENDERECO_HOSPEDADO` é montado por
+  partes).
+
+Trocar a garantia sem registrar por que transformaria o portão em decoração.
+
+### 6. Dois defeitos meus, achados relendo e não executando
+
+**O `.dockerignore` excluía `src/web/`.** `rotas.mjs` monta o mapa de estáticos
+na carga do módulo e deriva a lista de fontes de `fs.readdirSync(DIR_WEB/fontes)`.
+Sem a pasta, o import lança antes do primeiro log e o container morre com um
+erro que não menciona nem web nem fonte.
+
+**O teste do modo reprovou a si mesmo.** Listei `HOSPEDADO ` entre os valores
+que não podem ligar o modo e, três linhas abaixo, afirmei que `  Hospedado  `
+liga. `lerModo` normaliza com `trim().toLowerCase()`, e normalizar é o certo:
+variável vinda de painel de plataforma quase sempre carrega espaço, e recusar
+por isso daria um servidor preso ao loopback com a configuração aparentemente
+correta — o modo de falhar mais difícil de diagnosticar.
+
+### 7. Dívidas conhecidas deste desenho
+
+- **Corpo acima de ~4,5 MB não passa pelo proxy.** `rotas.mjs` aceita 32 MB
+  (`LIMITE_CORPO`, dimensionado para "um OFX de anos inteiros") e a função do
+  Vercel corta antes. A plataforma responde 413 na borda, então não há como
+  traduzir a mensagem de dentro. Importação grande precisa de outro caminho.
+- **`docker build` não foi executado.** O daemon está parado nesta máquina. O
+  Dockerfile é revisão, não medição.
+- **`YF_DIR_DADOS` tem de ser variável de ambiente de verdade**, não linha do
+  `.env`: `app.mjs` a lê na carga do módulo, antes de `carregarEnv()`.
+- **Um único dono, e nenhum isolamento por usuário.** `registrar_` já recusava a
+  segunda conta porque nenhuma tabela de domínio tem `usuario_id`. Hospedar não
+  muda isso, mas aumenta a consequência: não convide ninguém.
+
+### 8. As variáveis do modo hospedado
+
+| variável | obrigatória | o que é |
+|---|---|---|
+| `YF_MODO` | sim | exatamente `hospedado`; qualquer outra coisa é local |
+| `YF_HOSTS` | sim | domínios aceitos no `Host`, separados por vírgula |
+| `YF_DIR_DADOS` | sim | caminho do volume persistente |
+| `YF_SEGREDO_PROVISIONAMENTO` | sim | ≥ 32 caracteres; libera o cadastro do dono |
+| `PORT` | sim | injetada pela plataforma |
+
+No Vercel, uma só: `API_ORIGIN`, a URL do host da API. Sem ela, o proxy responde
+503 com o motivo escrito, em vez de um 502 que pareceria API fora do ar.

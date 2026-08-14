@@ -13,8 +13,19 @@
  *   5. Origin + método em toda mutação    (anti CSRF)
  */
 import crypto from 'node:crypto';
+import { LOCAL, HOSPEDADO, origensHospedadas } from '../core/modo.mjs';
 
 export const METODOS_DE_MUTACAO = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/**
+ * Compara o segredo de provisionamento em tempo constante.
+ *
+ * Existe separado de `tokensIguais` só para o nome dizer o que guarda: a
+ * criação da PRIMEIRA conta no modo hospedado. Ver `rotas.mjs` e o ADR-0040.
+ */
+export function segredoConfere(enviado, esperado) {
+  return tokensIguais(String(enviado ?? ''), String(esperado ?? ''));
+}
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
@@ -41,6 +52,32 @@ export function hostsPermitidos(porta) {
 
 export function origensPermitidas(porta) {
   return new Set([`http://127.0.0.1:${porta}`, `http://localhost:${porta}`, `http://[::1]:${porta}`]);
+}
+
+/**
+ * Hospedado, o `Host` pode ou não trazer porta — o proxy da plataforma às vezes
+ * a inclui. Aceitar as duas formas do MESMO domínio não afrouxa nada: o que a
+ * camada 3 impede é DNS rebinding, ou seja, um domínio ESTRANHO resolvendo para
+ * este servidor. `exemplo.com` e `exemplo.com:443` são o mesmo domínio.
+ */
+export function hostsPermitidosHospedado(hosts, porta) {
+  const set = new Set();
+  for (const h of hosts) {
+    set.add(h);
+    set.add(`${h}:443`);
+  }
+  // O loopback entra TAMBÉM no modo hospedado, e é necessidade, não descuido:
+  // o healthcheck da subida e o do orquestrador (Fly, Railway, Render) batem
+  // no container por 127.0.0.1, com esse Host. Sem isto o app sobe e é
+  // declarado insalubre para sempre.
+  //
+  // Não afrouxa a camada 3. O que ela impede é DNS rebinding — um domínio
+  // ESTRANHO resolvendo para cá — e `127.0.0.1` não serve de alvo para isso.
+  // Forjar `Host: 127.0.0.1` de fora não rende nada: as rotas de dados seguem
+  // exigindo access token, e mutação segue exigindo Origin HTTPS da allowlist.
+  set.add(`127.0.0.1:${porta}`);
+  set.add(`localhost:${porta}`);
+  return set;
 }
 
 /**
@@ -73,7 +110,7 @@ export function lerCookie(req, nome) {
  * enviado por HTTP. Em servidor de verdade, com TLS, esta é a primeira linha a
  * mudar — e é por isso que ela está isolada aqui, e não espalhada.
  */
-export function cookieDeRefresh(token, { segundos }) {
+export function cookieDeRefresh(token, { segundos, seguro = false }) {
   const partes = [
     `yf_refresh=${encodeURIComponent(token)}`,
     'HttpOnly',
@@ -81,20 +118,37 @@ export function cookieDeRefresh(token, { segundos }) {
     'Path=/api/auth',
     `Max-Age=${segundos}`,
   ];
+  // A "primeira linha a mudar" que o comentário acima previa. `Secure` só entra
+  // sob TLS: posto no modo local, o cookie simplesmente não seria enviado por
+  // `http://127.0.0.1`, e o refresh pararia de funcionar sem erro visível.
+  if (seguro) partes.push('Secure');
   return partes.join('; ');
 }
 
-export function cookieApagado() {
-  return 'yf_refresh=; HttpOnly; SameSite=Strict; Path=/api/auth; Max-Age=0';
+export function cookieApagado({ seguro = false } = {}) {
+  const partes = ['yf_refresh=', 'HttpOnly', 'SameSite=Strict', 'Path=/api/auth', 'Max-Age=0'];
+  // O apagamento tem de casar com os atributos do cookie que apaga: o navegador
+  // trata `Secure` como parte da identidade do cookie. Apagar sem ele deixaria
+  // o cookie seguro VIVO no logout — a falha mais silenciosa possível aqui.
+  if (seguro) partes.push('Secure');
+  return partes.join('; ');
 }
 
-export function avaliar(req, { porta, token, exigeToken, mutacaoConhecida = false }) {
-  if (!ehLoopback(req)) {
+export function avaliar(req, { porta, token, exigeToken, mutacaoConhecida = false, modo = LOCAL, hosts = null }) {
+  const hospedado = modo === HOSPEDADO;
+
+  // Camada 2 — só local. Hospedado, o socket vem sempre do proxy da plataforma,
+  // nunca do loopback, e manter a guarda recusaria 100% do tráfego legítimo.
+  // O que a substitui não é uma checagem mais fraca aqui: é a autenticação de
+  // `auth.mjs`, que hospedado passa a ser OBRIGATÓRIA (ver `rotas.mjs`).
+  if (!hospedado && !ehLoopback(req)) {
     return { status: 403, motivo: 'origem fora do loopback' };
   }
 
-  const host = req.headers.host ?? '';
-  if (!hostsPermitidos(porta).has(host.toLowerCase())) {
+  // Camada 3 — vale nos dois modos; muda a lista.
+  const host = (req.headers.host ?? '').toLowerCase();
+  const permitidos = hospedado ? hostsPermitidosHospedado(hosts ?? [], porta) : hostsPermitidos(porta);
+  if (!permitidos.has(host)) {
     return { status: 403, motivo: `header Host não permitido: ${host || '(ausente)'}` };
   }
 
@@ -112,10 +166,12 @@ export function avaliar(req, { porta, token, exigeToken, mutacaoConhecida = fals
     return { status: 403, motivo: `Sec-Fetch-Site inesperado: ${fetchSite}` };
   }
 
+  // Camada 5 — vale nos dois modos; hospedado, só HTTPS entra na lista.
   if (METODOS_DE_MUTACAO.has(metodo)) {
     const origem = req.headers.origin;
     if (!origem) return { status: 403, motivo: 'mutação sem header Origin' };
-    if (!origensPermitidas(porta).has(origem.toLowerCase())) {
+    const origens = hospedado ? origensHospedadas(hosts ?? []) : origensPermitidas(porta);
+    if (!origens.has(origem.toLowerCase())) {
       return { status: 403, motivo: `Origin não permitido: ${origem}` };
     }
   }

@@ -433,29 +433,29 @@ rota('GET', '/api/auth/estado', ({ db }) => ({
   exige_login: auth.quantosUsuarios(db) > 0,
 }), { status: 200 });
 
-rota('POST', '/api/auth/registrar', ({ db, corpo, req }) => {
+rota('POST', '/api/auth/registrar', ({ ctx, db, corpo, req }) => {
   const u = auth.registrar_(db, { email: corpo?.email, senha: corpo?.senha, nome: corpo?.nome ?? '' });
   const completo = auth.porEmail(db, u.email);
   const s = auth.abrirSessao(db, completo, deOnde(req));
   log.info('auth', `conta criada: ${u.email}`);
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
-    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh }),
+    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro }),
   };
 });
 
-rota('POST', '/api/auth/login', ({ db, corpo, req }) => {
+rota('POST', '/api/auth/login', ({ ctx, db, corpo, req }) => {
   const u = auth.autenticar(db, { email: corpo?.email, senha: corpo?.senha });
   const s = auth.abrirSessao(db, u, deOnde(req));
   log.info('auth', `login: ${u.email}`);
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
-    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh }),
+    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro }),
     __status: 200,
   };
 }, { status: 200 });
 
-rota('POST', '/api/auth/refresh', ({ db, req }) => {
+rota('POST', '/api/auth/refresh', ({ ctx, db, req }) => {
   const token = lerCookie(req, 'yf_refresh');
   if (!token) {
     const e = new Error('sem sessão para renovar');
@@ -465,16 +465,16 @@ rota('POST', '/api/auth/refresh', ({ db, req }) => {
   const s = auth.renovar(db, token, deOnde(req));
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
-    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh }),
+    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro }),
     __status: 200,
   };
 }, { status: 200 });
 
-rota('POST', '/api/auth/logout', ({ db, req }) => {
+rota('POST', '/api/auth/logout', ({ ctx, db, req }) => {
   const token = lerCookie(req, 'yf_refresh');
   const r = token ? auth.encerrarSessao(db, token) : { encerradas: 0 };
   // Apaga o cookie mesmo quando não havia sessão: sair tem de sair.
-  return { ...r, __cookie: cookieApagado(), __status: 200 };
+  return { ...r, __cookie: cookieApagado({ seguro: ctx.cookieSeguro }), __status: 200 };
 }, { status: 200 });
 
 rota('GET', '/api/auth/eu', ({ db, usuario }) => {
@@ -487,7 +487,7 @@ rota('GET', '/api/auth/sessoes', ({ db, usuario }) => {
   return { sessoes: auth.listarSessoes(db, usuario.sub) };
 }, { status: 200 });
 
-rota('POST', '/api/auth/senha', ({ db, corpo, usuario }) => {
+rota('POST', '/api/auth/senha', ({ ctx, db, corpo, usuario }) => {
   if (!usuario) {
     const e = new Error('faça login para trocar a senha');
     e.status = 401;
@@ -497,16 +497,16 @@ rota('POST', '/api/auth/senha', ({ db, corpo, usuario }) => {
   // A troca derrubou todas as sessões, inclusive a atual — o cookie tem de ir
   // junto, senão o cliente tentaria renovar com um refresh já revogado e
   // levaria um 401 sem entender por quê.
-  return { ...r, __cookie: cookieApagado(), __status: 200 };
+  return { ...r, __cookie: cookieApagado({ seguro: ctx.cookieSeguro }), __status: 200 };
 }, { status: 200 });
 
-rota('POST', '/api/auth/revogar', ({ db, usuario }) => {
+rota('POST', '/api/auth/revogar', ({ ctx, db, usuario }) => {
   if (!usuario) {
     const e = new Error('faça login primeiro');
     e.status = 401;
     throw e;
   }
-  return { revogadas: auth.revogarTudo(db, usuario.sub, 'revogadas pelo usuário'), __cookie: cookieApagado(), __status: 200 };
+  return { revogadas: auth.revogarTudo(db, usuario.sub, 'revogadas pelo usuário'), __cookie: cookieApagado({ seguro: ctx.cookieSeguro }), __status: 200 };
 }, { status: 200 });
 
 // ---------------------------------------------------------------------------
