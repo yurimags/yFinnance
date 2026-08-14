@@ -1648,3 +1648,31 @@ correta — o modo de falhar mais difícil de diagnosticar.
 
 No Vercel, uma só: `API_ORIGIN`, a URL do host da API. Sem ela, o proxy responde
 503 com o motivo escrito, em vez de um 502 que pareceria API fora do ar.
+
+### 9. O `vercel.json` não aceita comentário, nem pela convenção `"//"`
+
+A primeira versão deste arquivo trazia a explicação do desenho dentro do
+próprio JSON, na convenção `"//"` que boa parte do ecossistema aceita. O Vercel
+valida o schema **estritamente** e recusou o deploy inteiro:
+
+```
+The `vercel.json` schema validation failed with the following message:
+should NOT have additional property `//`
+```
+
+⚠️ **E ele falha ANTES de construir**, então não há log de build para consultar
+— `get_deployment_build_logs` responde *"No build log events found"*, que soa
+como problema de permissão. O motivo real só aparece no campo `errorMessage` do
+próprio deployment.
+
+A prosa foi para cá. E como `vercel.json` passou a ser uma **segunda fonte** dos
+cabeçalhos de segurança — inevitável, porque o Vercel serve `src/web/` como
+arquivo estático sem passar pelo Node, então `cabecalhosDeDocumento()` não roda
+lá —, nasceu o portão `VERCEL — os cabeçalhos servidos pelo Vercel são os mesmos
+que o Node serve`. Ele importa `CSP` e `cabecalhosBase()` de `seguranca.mjs` e
+compara valor a valor, proíbe a chave `"//"` que derrubou o deploy, e crava
+`outputDirectory: src/web` — servir a raiz do repositório publicaria código,
+testes e documentação.
+
+Visto reprovando nas duas sabotagens antes de valer: chave `"//"` acrescentada,
+e `'unsafe-inline'` injetado na CSP do Vercel.

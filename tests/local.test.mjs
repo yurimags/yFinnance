@@ -25,6 +25,7 @@ import {
   LOCAL, HOSPEDADO, SEGREDO_MINIMO,
   lerModo, configHospedado, origensHospedadas,
 } from '../src/core/modo.mjs';
+import { CSP, cabecalhosBase } from '../src/http/seguranca.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -284,6 +285,48 @@ test('MODO — o modo hospedado RECUSA subir sem cada variável que o protege', 
     () => configHospedado({ ...completo, YF_SEGREDO_PROVISIONAMENTO: 'curto' }),
     /YF_SEGREDO_PROVISIONAMENTO tem 5 caracteres/,
   );
+});
+
+/**
+ * `vercel.json` é uma SEGUNDA FONTE dos cabeçalhos de segurança, e ela é
+ * inevitável: o Vercel serve `src/web/` como arquivo estático, sem passar pelo
+ * Node, então `cabecalhosDeDocumento()` não roda ali. O que dá para fazer é
+ * impedir que as duas divirjam em silêncio — que é o modo como uma segunda
+ * fonte sempre estraga.
+ *
+ * ⚠️ E o teste do `//` não é decoração: a primeira versão deste arquivo trazia
+ * a explicação acima DENTRO do JSON, na convenção `"//"`. O Vercel valida o
+ * schema estritamente e recusou o deploy inteiro com
+ * `should NOT have additional property "//"` — sem log de build, porque falha
+ * antes de construir. JSON não tem comentário, e aqui nem a convenção vale.
+ */
+test('VERCEL — os cabeçalhos servidos pelo Vercel são os mesmos que o Node serve', () => {
+  const bruto = fs.readFileSync(path.join(RAIZ, 'vercel.json'), 'utf8');
+  const conf = JSON.parse(bruto);
+
+  const contemChaveDeComentario = (v) => {
+    if (Array.isArray(v)) return v.some(contemChaveDeComentario);
+    if (v && typeof v === 'object') {
+      return Object.keys(v).includes('//') || Object.values(v).some(contemChaveDeComentario);
+    }
+    return false;
+  };
+  assert.ok(!contemChaveDeComentario(conf), 'o schema do Vercel recusa a chave "//" e derruba o deploy inteiro');
+
+  assert.equal(conf.outputDirectory, 'src/web', 'servir a raiz do repo publicaria código, testes e docs');
+
+  const regra = conf.headers?.find((h) => h.source === '/(.*)');
+  assert.ok(regra, 'tem de haver uma regra de cabeçalho valendo para todo caminho');
+  const servidos = Object.fromEntries(regra.headers.map((h) => [h.key, h.value]));
+
+  assert.equal(servidos['Content-Security-Policy'], CSP, 'a CSP do Vercel divergiu da de seguranca.mjs');
+
+  for (const [chave, valor] of Object.entries(cabecalhosBase())) {
+    assert.equal(servidos[chave], valor, `${chave} divergiu entre o Vercel e cabecalhosBase()`);
+  }
+
+  // HSTS só existe do lado hospedado — local é http://127.0.0.1.
+  assert.match(servidos['Strict-Transport-Security'] ?? '', /max-age=\d{7,}/);
 });
 
 test('MODO — hospedado só aceita origem HTTPS em mutação', () => {
