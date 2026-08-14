@@ -9,9 +9,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { avaliar, identificar, cabecalhosDeDados, cabecalhosDeDocumento, METODOS_DE_MUTACAO } from './seguranca.mjs';
+import {
+  avaliar, identificar, segredoConfere,
+  cabecalhosDeDados, cabecalhosDeDocumento, METODOS_DE_MUTACAO,
+} from './seguranca.mjs';
 import { ROTAS, compilarRotas } from './api.mjs';
 import { quantosUsuarios, verificarAccess } from '../dominio/auth.mjs';
+import { HOSPEDADO } from '../core/modo.mjs';
 import * as log from '../core/log.mjs';
 
 compilarRotas();
@@ -96,6 +100,15 @@ const SEM_TOKEN = new Set([
 
 const ehRotaDeAuth = (caminho) => caminho.startsWith('/api/auth/');
 
+/**
+ * Os únicos caminhos que um servidor HOSPEDADO e sem dono cadastrado atende.
+ *
+ * Subconjunto estrito de `SEM_TOKEN`: `login`, `refresh` e `logout` ficam de
+ * fora porque, sem conta, não há o que autenticar, renovar ou encerrar — e
+ * mantê-los abertos daria superfície de graça.
+ */
+const PROVISIONAMENTO = new Set(['/api/saude', '/api/auth/estado', '/api/auth/registrar']);
+
 const LIMITE_CORPO = 32 * 1024 * 1024; // 32 MB: um OFX de anos inteiros cabe
 
 function casar(caminho) {
@@ -142,14 +155,22 @@ export function criarManipulador(ctx) {
     // abriu o app pelo atalho (o token vem na URL e fica no sessionStorage),
     // só em quem abriu pelo favorito ou noutro navegador.
     const temUsuarios = ehApi ? quantosUsuarios(ctx.db) > 0 : false;
+    const hospedado = ctx.modo === HOSPEDADO;
 
     const recusa = avaliar(req, {
       porta: ctx.porta,
       token: ctx.token,
       // Sem conta, o token de inicialização é a única barreira e continua
       // valendo. Com conta, quem manda é o access token, conferido logo abaixo.
-      exigeToken: ehApi && !SEM_TOKEN.has(caminho) && !temUsuarios,
+      //
+      // ⚠️ Hospedado ele NUNCA vale, e não por relaxamento: ele é entregue
+      // abrindo o navegador em `#token=…`, e não existe navegador para abrir do
+      // outro lado. Exigi-lo tornaria a API inalcançável; aceitá-lo como
+      // opcional seria pior. Quem ocupa o lugar dele é o bloco logo abaixo.
+      exigeToken: ehApi && !SEM_TOKEN.has(caminho) && !temUsuarios && !hospedado,
       mutacaoConhecida,
+      modo: ctx.modo,
+      hosts: ctx.hosts,
     });
 
     if (recusa) {
@@ -158,6 +179,41 @@ export function criarManipulador(ctx) {
     }
 
     if (!ehApi) return servirEstatico(res, caminho, metodo);
+
+    /**
+     * ⛔ A JANELA DE EXPOSIÇÃO DO MODO HOSPEDADO, fechada aqui.
+     *
+     * `identificar()` libera tudo enquanto `temUsuarios` é falso — é o que
+     * permite abrir o app local e usar antes de criar login, e em 127.0.0.1
+     * isso é seguro. Público, é o contrário: entre o primeiro deploy e o
+     * cadastro do dono, a API inteira ficaria aberta a quem descobrisse a URL,
+     * e `registrar_` só aceita UMA conta — ou seja, um estranho que chegasse
+     * primeiro viraria o dono, para sempre.
+     *
+     * Hospedado, portanto, banco sem conta atende exatamente três caminhos:
+     * o healthcheck, o estado (que só diz "precisa criar conta") e o cadastro.
+     */
+    if (hospedado && !temUsuarios && !PROVISIONAMENTO.has(caminho)) {
+      const motivo = 'este servidor ainda não tem dono cadastrado';
+      log.aviso('http', `${metodo} ${caminho} -> 401 (${motivo})`);
+      return responder(res, 401, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
+    }
+
+    /**
+     * E o cadastro do dono exige o segredo de provisionamento.
+     *
+     * Sem isto, o parágrafo acima só troca "roubam seus dados" por "roubam sua
+     * vaga": qualquer um poderia registrar a única conta que o app aceita. O
+     * segredo é comparado em tempo constante e vive só no ambiente do host —
+     * nunca no repositório, nunca em log.
+     */
+    if (hospedado && caminho === '/api/auth/registrar') {
+      if (!segredoConfere(req.headers['x-provisionamento'], ctx.segredoProvisionamento)) {
+        const motivo = 'segredo de provisionamento ausente ou inválido';
+        log.aviso('http', `${metodo} ${caminho} -> 403 (${motivo})`);
+        return responder(res, 403, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
+      }
+    }
 
     // Identidade. Enquanto não houver conta cadastrada, o app é o local de
     // sempre; a partir da primeira, só o access token abre as rotas de dados.

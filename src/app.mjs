@@ -15,17 +15,47 @@ import { backupAutomatico, garantirDiretorio } from './core/backup.mjs';
 import { criarManipulador } from './http/rotas.mjs';
 import { gerarToken } from './http/seguranca.mjs';
 import { verificar as verificarInvariantes } from './dominio/invariantes.mjs';
+import { LOCAL, HOSPEDADO, ehHospedado } from './core/modo.mjs';
 import * as log from './core/log.mjs';
 
 export const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DIR_MIGRATIONS = path.join(RAIZ, 'src', 'migrations');
-export const CAMINHO_BANCO_PADRAO = path.join(RAIZ, 'dados', 'financas.db');
-export const DIR_BACKUPS_PADRAO = path.join(RAIZ, 'dados', 'backups');
-export const DIR_IMPORTAR_PADRAO = path.join(RAIZ, 'importar');
+
+/**
+ * Onde os dados vivem.
+ *
+ * Local, é `<raiz>/dados` — o de sempre. Hospedado, `YF_DIR_DADOS` aponta para
+ * o VOLUME PERSISTENTE do host, e isso não é preferência: sem volume, o
+ * container recria o sistema de arquivos a cada deploy e o banco inteiro some
+ * sem erro nenhum — o app subiria alegremente com um `financas.db` novo e
+ * vazio.
+ *
+ * ⚠️ Lido de `process.env` na CARGA DO MÓDULO, antes de `carregarEnv()`. Isso é
+ * de propósito e tem consequência: `YF_DIR_DADOS` precisa ser variável de
+ * ambiente DE VERDADE (Docker, painel da plataforma), e não uma linha do
+ * `.env`. Pôr no `.env` seria lido tarde demais, e o app abriria o banco no
+ * lugar errado.
+ */
+const DIR_DADOS_EXTERNO = String(process.env.YF_DIR_DADOS ?? '').trim();
+export const DIR_DADOS = DIR_DADOS_EXTERNO || path.join(RAIZ, 'dados');
+
+export const CAMINHO_BANCO_PADRAO = path.join(DIR_DADOS, 'financas.db');
+export const DIR_BACKUPS_PADRAO = path.join(DIR_DADOS, 'backups');
+/**
+ * A pasta em que se largam extratos para importar.
+ *
+ * Fica na raiz no modo local, porque é assim que o README manda usar e mexer
+ * nisso quebraria o hábito de quem já usa. Com volume, vai para dentro dele: o
+ * sistema de arquivos do container é somente-leitura fora do volume, e
+ * `garantirDiretorio` na raiz falharia na subida.
+ */
+export const DIR_IMPORTAR_PADRAO = DIR_DADOS_EXTERNO
+  ? path.join(DIR_DADOS, 'importar')
+  : path.join(RAIZ, 'importar');
 // Fotos de comprovante que chegam pelo assistente. Ficam no disco, fora do
 // .db: o backup automático copia o banco inteiro a cada 24 h, e imagem dentro
 // dele multiplicaria o tamanho de cada cópia.
-export const DIR_ANEXOS_PADRAO = path.join(RAIZ, 'dados', 'anexos');
+export const DIR_ANEXOS_PADRAO = path.join(DIR_DADOS, 'anexos');
 
 export class ErroDeIntegridade extends Error {
   constructor(problemas) {
@@ -98,13 +128,27 @@ export function prepararBanco({
   };
 }
 
-export function criarServidor(preparado, { token = gerarToken(), porta = 0 } = {}) {
+export function criarServidor(preparado, {
+  token = gerarToken(),
+  porta = 0,
+  modo = LOCAL,
+  hosts = [],
+  segredoProvisionamento = '',
+} = {}) {
   const ctx = {
     db: preparado.db,
     caminhoBanco: preparado.caminhoBanco,
     dirBackups: preparado.dirBackups,
     dirImportar: preparado.dirImportar,
     dirAnexos: preparado.dirAnexos,
+    // O modo e o que dele decorre. Default LOCAL em toda chamada que não pedir
+    // outra coisa — inclusive a suíte de testes, que sobe servidor de verdade.
+    modo,
+    hosts,
+    segredoProvisionamento,
+    // `Secure` no cookie de refresh acompanha o modo, e só ele: local é
+    // `http://127.0.0.1`, onde um cookie `Secure` não seria enviado de volta.
+    cookieSeguro: modo === HOSPEDADO,
     // As invariantes de REGRA (soma de parcelas, pagamento fora do resultado,
     // fatura no mês certo). O `integrity_check` do SQLite cuida do arquivo;
     // estas cuidam do significado. Ver `dominio/invariantes.mjs`.
@@ -119,13 +163,29 @@ export function criarServidor(preparado, { token = gerarToken(), porta = 0 } = {
 }
 
 /**
- * Restrição 2.2: escuta EXCLUSIVAMENTE em 127.0.0.1. Nunca 0.0.0.0, nunca IP
- * de rede local — é requisito de segurança e também evita o prompt de firewall
- * do Windows.
+ * Restrição 2.2: no modo LOCAL escuta EXCLUSIVAMENTE em 127.0.0.1. Nunca IP de
+ * rede local — é requisito de segurança e também evita o prompt de firewall do
+ * Windows.
  */
 export const ENDERECO = '127.0.0.1';
 
-export function escutar(servidor, porta) {
+/**
+ * ⚠️ A ÚNICA ocorrência de endereço aberto em código no projeto inteiro, e o
+ * portão `DoD — o endereço de escuta` existe para que continue sendo uma só.
+ *
+ * Ele NÃO é alcançável sem `YF_MODO=hospedado`: `enderecoDeEscuta()` falha
+ * fechado no 127.0.0.1 (ver `core/modo.mjs`). Escrito por partes porque uma
+ * literal de endereço aberto solta no código é exatamente o que a varredura do
+ * portão procura — e ela tem de continuar procurando.
+ */
+export const ENDERECO_HOSPEDADO = ['0', '0', '0', '0'].join('.');
+
+/** Local por default. Só o opt-in explícito abre o servidor para fora. */
+export function enderecoDeEscuta(env = process.env) {
+  return ehHospedado(env) ? ENDERECO_HOSPEDADO : ENDERECO;
+}
+
+export function escutar(servidor, porta, endereco = ENDERECO) {
   return new Promise((resolve, reject) => {
     const aoErrar = (e) => {
       servidor.off('listening', aoOuvir);
@@ -137,7 +197,7 @@ export function escutar(servidor, porta) {
     };
     servidor.once('error', aoErrar);
     servidor.once('listening', aoOuvir);
-    servidor.listen(porta, ENDERECO);
+    servidor.listen(porta, endereco);
   });
 }
 

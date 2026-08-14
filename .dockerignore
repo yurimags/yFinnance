@@ -1,0 +1,48 @@
+# Restrição 2.8, aplicada também ao artefato de build: nenhum dado financeiro
+# real entra na imagem. `dados/` na máquina de quem constrói contém o banco de
+# verdade — copiá-lo para dentro de uma imagem o tornaria distribuível.
+dados/
+importar/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Segredos
+.env
+.env.*
+!.env.example
+
+# Nada disso serve à API em produção
+node_modules/
+tests/
+fixtures/
+docs/
+infra/
+.git/
+.github/
+.vercel/
+api/
+*.xlsx
+*.bat
+README.md
+PROMPT-*.md
+vercel.json
+
+# ⚠️ `src/web/` FICA NA IMAGEM, e não é desperdício.
+#
+# `rotas.mjs` monta o mapa de estáticos na CARGA DO MÓDULO, e a lista de fontes
+# é derivada do diretório com `fs.readdirSync(DIR_WEB/fontes)`. Sem a pasta, o
+# import lança antes de o primeiro log sair, e o container morre num erro que
+# não menciona nem web nem fonte. Excluí-la aqui foi um defeito meu, achado
+# relendo — não medido em execução, porque o daemon do Docker está parado nesta
+# máquina (ver ADR-0040).
+#
+# O efeito colateral é bom: o próprio host da API consegue servir o app inteiro
+# sozinho, o que dá um caminho de contorno se o Vercel estiver fora.
+
+# O bootstrap local. O container usa `servidor-hospedado.mjs`; deixar o outro
+# dentro da imagem convidaria a rodá-lo por engano, e ele escuta em 127.0.0.1 —
+# o container subiria inalcançável.
+servidor.mjs
