@@ -1676,3 +1676,26 @@ testes e documentação.
 
 Visto reprovando nas duas sabotagens antes de valer: chave `"//"` acrescentada,
 e `'unsafe-inline'` injetado na CSP do Vercel.
+
+### 10. O Vercel injeta um `<script>` de CDN no HTML, e a CSP o barra
+
+Medido no primeiro preview verde: o Vercel acrescenta ao fim do documento
+
+```html
+<script async data-explicit-opt-in="true" src="https://vercel.live/_next-live/feedback/feedback.js"></script>
+```
+
+Num app cuja identidade é `script-src 'self'` e "nenhuma vem de CDN", isso é o
+oposto do combinado. **A CSP segurou** — a tag entra no HTML e o navegador
+recusa carregá-la —, e é a primeira vez que a política é exercitada contra algo
+que não fomos nós que escrevemos.
+
+Ainda assim é injeção de terceiro no documento, e vale desligar em
+*Project Settings → Deployment Protection → Vercel Toolbar*. Fica registrado
+para que ninguém "conserte" a CSP ao ver o erro no console: **o erro é o portão
+funcionando.**
+
+Também medido: o Vercel serve os estáticos com `access-control-allow-origin: *`.
+Não afeta este app — não há credencial em resposta estática e o `/api/*` passa
+pela função, que não devolve esse cabeçalho —, mas é diferente do que o Node
+serve, e por isso está escrito aqui.
