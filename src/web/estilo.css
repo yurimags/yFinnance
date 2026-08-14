@@ -86,6 +86,29 @@
   --acc-yfinnance: #2e6bf2;
   --acc-yfinnance-hi: #7ba4ff;
 
+  /**
+   * O gradiente da LOGO, medido do PNG original: `#3677f0` no topo-esquerdo,
+   * `#1f54df` no baixo-direito, com `#2463e9` no centro.
+   *
+   * ⚠️ Ele NÃO segue `data-cor`, e é o único elemento do app que não segue.
+   * A cor que o usuário escolhe recolore o ACENTO — borda, ícone, realce,
+   * foco. A logo é a logo: recolori-la em seis variantes é o que faz uma marca
+   * parecer caseira, e a yTech resolve do mesmo jeito — `--acc-yfinnance` é
+   * fixo por produto.
+   *
+   * ⚠️ E é o que torna o glifo BRANCO possível. Derivado de `--marca`, o
+   * branco reprovaria em quatro das seis no tema escuro (âmbar 2.54, grafite
+   * 3.08, verde 3.11, carmim 3.32) — porque essas seis foram deliberadamente
+   * clareadas para funcionar como acento sobre navy. Sobre o azul da logo ele
+   * mede 4.16 no ponto mais claro e 6.19 no mais escuro.
+   *
+   * `--acc-yfinnance` (#2e6bf2) cai dentro dessa faixa: a logo CONFIRMA o
+   * token, ele não foi escolhido ao lado dela.
+   */
+  --logo-topo: #3677f0;
+  --logo-base: #1f54df;
+  --logo-glifo: #ffffff;
+
   --accent: var(--marca);
   --accent-hi: var(--marca-hi);
   --accent-glow: color-mix(in srgb, var(--marca) 50%, transparent);
@@ -1531,10 +1554,25 @@ body.sem-casca .folha { padding: 0; max-width: none; }
   background: linear-gradient(180deg, #ffffff, var(--papel-2));
 }
 
-.marca__simbolo {
-  background: var(--marca);
-  color: var(--acento-texto);
-  /* O símbolo herda o corte, em escala menor: ele é o próprio Y. */
+/**
+ * O quadrado que carrega a marca.
+ *
+ * ⚠️ O GRADIENTE É O DA LOGO, medido, e NÃO derivado de `--marca`. A primeira
+ * versão o derivava, para respeitar a cor escolhida pelo usuário — e a medição
+ * mostrou que isso não fecha: com o glifo branco, quatro das seis reprovam no
+ * tema escuro. A razão está em `--logo-topo`, e o resumo é que a cor da marca
+ * recolore o ACENTO do app, não a identidade do produto.
+ *
+ * ⚠️ E o corte é o da IDENTIDADE, não o da logo. A logo tem canto arredondado
+ * (raio 6 em 32, medido) e o `favicon.svg` o mantém, porque ali ela aparece
+ * sozinha, como artefato. Aqui a moldura é casca do app: ela vive ao lado de
+ * cartões, botões e modais que levam o corte a 45°, e um canto redondo no meio
+ * deles se leria como descuido. O que não muda em lugar nenhum é o GLIFO.
+ */
+.marca__simbolo,
+.entrar__marca .marca__simbolo {
+  background: linear-gradient(135deg, var(--logo-topo), var(--logo-base));
+  color: var(--logo-glifo);
   clip-path: polygon(0 0, 100% 0, 100% 70%, 70% 100%, 0 100%);
 }
 .marca__nome { color: var(--tinta); }
@@ -1602,7 +1640,6 @@ body.sem-casca .folha { padding: 0; max-width: none; }
 .modal__acoes { background: var(--realce); border-radius: 0; }
 .entrar__caixa { background: var(--papel-solido); }
 .entrar { background: none; }
-.entrar__marca .marca__simbolo { background: var(--marca); color: var(--acento-texto); }
 
 .aviso-flutuante {
   background: var(--papel-solido);

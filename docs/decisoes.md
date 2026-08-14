@@ -1411,6 +1411,86 @@ O laço de animação continua vivo quando desligado, sem fazer trabalho: matá-
 economizaria um `if` por quadro e custaria um segundo caminho de
 inicialização para religar, com a chance de os dois divergirem.
 
+## A marca: o desenho anterior não era a logo
+
+`marcaY()` desenhava um **"y" minúsculo** com braço ascendente terminado em
+ponto. Bonito, coerente com a linguagem da yTech — e não era a logo do produto.
+
+A logo real (`Logos/yFinnance.png`) é um **Y maiúsculo que também é símbolo de
+moeda**: duas barras horizontais atravessando a haste, como no ¥, com o braço
+direito terminando num nó circular. As duas leituras no mesmo traço são o ponto
+— é a inicial da casa **e** é dinheiro. Sem as barras, metade do significado
+some.
+
+**A geometria foi medida, não estimada.** O PNG foi decodificado (IHDR → IDAT →
+inflate → unfilter) e varrido linha a linha; os números abaixo são posições
+reais, convertidas para o `viewBox` de 32:
+
+| elemento | medida |
+|---|---|
+| haste | x 15.36–16.92 (centro 16.14, espessura 1.56) |
+| nó do braço direito | centro 22.3 / 8.7, raio 2.15 |
+| barras | y 20.47 e 22.28, x 12.6–19.75, espessura 0.92 |
+| extensão total | y 6.23 → 27.56 |
+| raio do canto | 6.0 em 32 |
+| gradiente | `#3677f0` (topo-esq) → `#1f54df` (baixo-dir), centro `#2463e9` |
+
+A conferência foi feita com **o mesmo instrumento nos dois lados**: o SVG novo
+foi rasterizado a 1254px no navegador e submetido ao mesmo perfil por linha que
+mediu o PNG. Desvio máximo: **0,18 em 32 unidades — 0,56%.**
+
+⚠️ **A primeira versão errou o braço direito em 0,5 unidade**, e a rasterização
+mostrou. Eu havia desenhado os dois braços como um `V` de traço único, com
+vértice comum. Na logo eles **não** convergem no mesmo ponto: o esquerdo entra
+na haste em y≈17.95 e o direito em y≈18.39, e é essa assimetria que dá o
+desequilíbrio do desenho. Os dois pontos passaram a ser **resolvidos** — cada
+reta é a que passa pelo centro medido do braço e pelo topo dele —, não
+escolhidos.
+
+⚠️ **`--acc-yfinnance` (#2e6bf2) cai dentro do gradiente medido.** A logo
+**confirma** o token que o `ADR-0039` já usava; ele não foi escolhido ao lado
+dela. É a premissa da yTech se verificando: a paleta foi extraída, não inventada.
+
+### A logo é o único elemento que não segue `data-cor`
+
+A primeira versão derivava o quadrado de `--marca`, para respeitar a cor
+escolhida pelo usuário. **A medição derrubou:** com o glifo branco — que é o da
+logo —, quatro das seis reprovam no tema escuro (âmbar 2.54, grafite 3.08,
+verde 3.11, carmim 3.32), porque essas seis foram deliberadamente clareadas
+para funcionar como acento sobre navy. Sobre o azul da logo o branco mede 4.16
+no ponto mais claro e 6.19 no mais escuro.
+
+A decisão que resolve não é ajustar a mistura: é que **a cor escolhida recolore
+o acento do app, não a identidade do produto.** Recolorir a logo em seis
+variantes é o que faz uma marca parecer caseira, e a própria yTech resolve
+assim — `--acc-yfinnance` é fixo por produto.
+
+Há um portão para isso, porque a regressão é convincente: *"o símbolo não segue
+a cor que eu escolhi"* parece esquecimento, e a correção óbvia reintroduz o
+defeito sem nada reclamar.
+
+### ⛔ O favicon deixou de ser SVG, e o sintoma era mudo
+
+Um comentário do `favicon.svg` citava o token de acento **pelo nome do CSS**,
+com os dois hifens. `- -` é **ilegal dentro de comentário XML**: o arquivo
+inteiro deixa de ser SVG válido, o navegador não desenha o ícone, e **não
+reclama em lugar nenhum**.
+
+É a mesma família da armadilha que este projeto já registrou duas vezes — *o
+comentário que explica a regra é o que quebra a regra*. Achado com `DOMParser`
+no navegador; nenhuma leitura do arquivo o pegaria.
+
+Portão novo, e ele verifica também comentário aberto sem fechar e elemento sem
+fechamento. Mais a conferência que de fato importa: o favicon rasterizado a
+16px ocupa **26 de 256 pixels** com o glifo — ele sobrevive ao tamanho em que
+vai ser visto.
+
+⚠️ **O favicon é MAIS GROSSO que a logo, de propósito.** A logo mede 1,56 de
+haste e 0,92 de barra em 32; a 16px isso dá 0,78 e 0,46 pixel, e meio pixel
+vira um cinza chapado. Aqui a haste vai a 2,7 e as barras a 1,9. As proporções
+e as posições continuam sendo as da logo: **o que engorda é o traço, não a
+forma.** Um portão exige que os dois desenhos partilhem os mesmos pontos.
+
 ## O que este ADR não fez
 
 **Três telas foram convertidas** — painel, lançamentos e importação —, e com
