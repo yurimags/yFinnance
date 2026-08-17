@@ -9,7 +9,9 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { verificarIntegridade, tabelasDeUsuario, tamanhoDoBancoBytes } from '../core/db.mjs';
 import { versaoDoSchema, listarAplicadas } from '../core/migracoes.mjs';
-import { criarBackup, exportarJson, listarBackups, listarBackupsPreMigracao, rotacionar } from '../core/backup.mjs';
+import {
+  criarBackup, exportarJson, listarBackups, listarBackupsPreMigracao, montarExportacao, rotacionar,
+} from '../core/backup.mjs';
 import { hojeISO, carimbo, FUSO } from '../core/datas.mjs';
 import * as contas from '../dominio/contas.mjs';
 import * as categorias from '../dominio/categorias.mjs';
@@ -107,6 +109,26 @@ rota('POST', '/api/backup', ({ ctx, db }) => {
   log.info('backup', `manual: ${path.basename(caminho)}`);
   return { criado: path.basename(caminho), bytes: fs.statSync(caminho).size, removidos: rot.removidos };
 });
+
+/**
+ * ⛔ A exportação de RETENÇÃO — a única rota deste app feita para quem NÃO tem
+ * mais direito de uso.
+ *
+ * O ADR-0041 §5 promete 90 dias de retenção *"com exportação"*, e até a Fase D
+ * a promessa estava cumprida no DISCO e não na PORTA: o dado existia e o titular
+ * não o alcançava sozinho. `/api/exportar` está fora de `SEM_ASSINATURA` — e tem
+ * de continuar —, então o cancelado levava 402 nela.
+ *
+ * Ela devolve os dados NO CORPO, e não um arquivo no diretório de backups, por
+ * dois motivos: o titular não tem acesso ao disco do servidor, e escrever ali
+ * deixaria mais uma cópia dos dados de um cliente cancelado no volume que a
+ * exclusão de retenção existe para esvaziar.
+ *
+ * Quem pode chegar aqui é decidido em `rotas.mjs`, pelo conjunto `RETENCAO`, e
+ * NÃO por afrouxamento de `SEM_ASSINATURA`: a regra é mais estreita que a de
+ * qualquer outra rota — `estado === 'cancelada'` E dentro do prazo.
+ */
+rota('GET', '/api/retencao/exportar', ({ db }) => montarExportacao(db), { status: 200 });
 
 rota('POST', '/api/exportar', ({ ctx, db }) => {
   const destino = path.join(ctx.dirBackups, `export-${carimbo()}.json`);

@@ -15,7 +15,7 @@ import {
 } from './seguranca.mjs';
 import { ROTAS, compilarRotas } from './api.mjs';
 import { quantosUsuarios, verificarAccess } from '../dominio/auth.mjs';
-import { temAcesso } from '../core/assinantes.mjs';
+import { temAcesso, retencaoVencida, RETENCAO_DIAS } from '../core/assinantes.mjs';
 import { HOSPEDADO } from '../core/modo.mjs';
 import * as log from '../core/log.mjs';
 
@@ -180,12 +180,11 @@ export const SEM_ORIGEM = new Set(['/api/stripe/webhook']);
  * ⚠️ **`/api/auth/registrar` fica de FORA de propósito.** Criar o dono de um
  * banco é o começo do uso, e assinatura vencida não começa uso novo.
  *
- * ⚠️ **A EXPORTAÇÃO TAMBÉM FICA DE FORA, e isso é uma dívida NOMEADA.** O
- * ADR-0041 §5 promete 90 dias de retenção *"com exportação"*, e hoje
- * `/api/exportar` e `/api/backup` são bloqueados junto com o resto. Ligar a
- * exportação a esse caminho é a §6.3 do prompt (Fase D). Enquanto não for
- * ligada, a promessa de retenção está cumprida **no disco** e não **na porta**:
- * o dado existe e o titular não o alcança sozinho.
+ * ⚠️ **`/api/exportar` e `/api/backup` continuam de FORA, e continuam certos
+ * assim.** A promessa de exportação durante a retenção (ADR-0041 §5) foi
+ * cumprida em `RETENCAO`, logo abaixo, com regra PRÓPRIA — e não afrouxando
+ * esta lista. A diferença importa: afrouxar aqui entregaria as duas rotas a
+ * `pendente` e a `inadimplente` fora da graça também.
  */
 export const SEM_ASSINATURA = new Set([
   '/api/saude',
@@ -195,6 +194,24 @@ export const SEM_ASSINATURA = new Set([
   '/api/auth/logout',
   '/api/auth/eu',
 ]);
+
+/**
+ * ⛔ As rotas que SÓ um assinante CANCELADO, e dentro dos 90 dias, alcança.
+ *
+ * É a única regra deste app que é mais estreita que `temAcesso` em vez de mais
+ * larga, e a inversão é o ponto: quem paga NÃO entra aqui — usa `/api/exportar`,
+ * que grava no diretório de backups dele. Uma rota que servisse aos dois seria
+ * uma segunda porta para o mesmo dado, com uma regra a mais para divergir.
+ *
+ * O ADR-0041 §5 promete 90 dias de retenção *"com exportação"*, e até a Fase D
+ * a promessa estava cumprida **no disco** e não **na porta**: o dado existia e o
+ * titular não o alcançava sozinho.
+ *
+ * ⚠️ Mudar este conjunto é decisão de segurança e exige ADR, como os outros
+ * quatro. O portão de pertinência está em `tests/retencao.test.mjs`, e ele mede
+ * as DUAS bordas — o ativo que não entra e o prazo vencido que fecha.
+ */
+export const RETENCAO = new Set(['/api/retencao/exportar']);
 
 const LIMITE_CORPO = 32 * 1024 * 1024; // 32 MB: um OFX de anos inteiros cabe
 
@@ -376,7 +393,37 @@ export function criarManipulador(ctx) {
        * da tela de login. E `motivo` sai do ESTADO, para que a pessoa saiba se
        * é cartão recusado (recuperável) ou cancelamento (não é).
        */
-      if (!SEM_ASSINATURA.has(caminho) && !temAcesso(resolvido.assinante)) {
+      /**
+       * ⛔ A EXPORTAÇÃO DE RETENÇÃO, decidida ANTES do entitlement e por regra
+       * própria — nunca por `temAcesso`, que responderia `false` para todo
+       * cancelado e fecharia a porta que este bloco existe para abrir.
+       *
+       * As três respostas, e cada uma diz uma coisa diferente de propósito:
+       *
+       *   · cancelada e dentro do prazo → passa;
+       *   · qualquer outro estado       → 403, e o texto manda usar
+       *                                   `/api/exportar`. Não é 402: quem paga
+       *                                   não está sem acesso, está na porta
+       *                                   errada;
+       *   · retenção vencida            → 410. O recurso existiu e o prazo
+       *                                   acabou, que é exatamente o que 410
+       *                                   significa — e é a única resposta que
+       *                                   distingue "acabou o prazo" de "você
+       *                                   não devia estar aqui".
+       */
+      if (RETENCAO.has(caminho)) {
+        const a = resolvido.assinante;
+        if (a.estado !== 'cancelada') {
+          const motivo = 'esta exportação é só para conta cancelada, durante a retenção; use /api/exportar';
+          log.aviso('http', `${metodo} ${caminho} -> 403 (assinatura ${a.estado})`);
+          return responder(res, 403, cabecalhosDeDados(), JSON.stringify({ erro: motivo, assinatura: a.estado }));
+        }
+        if (retencaoVencida(a)) {
+          const motivo = `a retenção de ${RETENCAO_DIAS} dias venceu; os dados não estão mais disponíveis para exportação`;
+          log.aviso('http', `${metodo} ${caminho} -> 410 (retenção vencida)`);
+          return responder(res, 410, cabecalhosDeDados(), JSON.stringify({ erro: motivo, assinatura: a.estado }));
+        }
+      } else if (!SEM_ASSINATURA.has(caminho) && !temAcesso(resolvido.assinante)) {
         const motivo = MOTIVO_SEM_ACESSO[resolvido.assinante.estado] ?? MOTIVO_SEM_ACESSO.default;
         log.aviso('http', `${metodo} ${caminho} -> 402 (assinatura ${resolvido.assinante.estado})`);
         return responder(res, 402, cabecalhosDeDados(), JSON.stringify({

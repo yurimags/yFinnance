@@ -145,23 +145,36 @@ export function backupAutomatico(db, dirBackups, { horas = 24, agora = new Date(
 }
 
 /**
- * Exportação JSON legível de todo o banco (secao 4.4: garantia contra lock-in).
- * Não usa streaming de propósito — um banco pessoal cabe em memória com folga,
- * e o arquivo precisa ser um JSON válido único.
+ * A exportação inteira, EM MEMÓRIA (secao 4.4: garantia contra lock-in).
+ *
+ * Separada de `exportarJson` porque tem dois consumidores com necessidades
+ * opostas: a ferramenta quer um arquivo no disco, e a rota de retenção precisa
+ * entregar os bytes ao titular pela resposta HTTP — ele não tem acesso ao disco
+ * do servidor. Escrever num arquivo e depois lê-lo de volta seria a mesma
+ * exportação por um caminho a mais, com o efeito colateral de deixar uma cópia
+ * dos dados de um cliente CANCELADO no volume.
+ *
+ * Não usa streaming de propósito — um banco pessoal cabe em memória com folga, e
+ * a saída precisa ser um JSON válido único.
  */
-export function exportarJson(db, caminhoDestino, { agora = new Date() } = {}) {
+export function montarExportacao(db, { agora = new Date() } = {}) {
   const tabelas = tabelasDeUsuario(db);
   const dados = {};
   for (const t of tabelas) {
     // Nome de tabela vem do sqlite_master, não de entrada do usuário.
     dados[t] = db.prepare(`SELECT * FROM "${t}"`).all().map((linha) => ({ ...linha }));
   }
-  const saida = {
+  return {
     formato: 'financas-export-v1',
     exportado_em: agora.toISOString(),
     tabelas: Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, v.length])),
     dados,
   };
+}
+
+/** A exportação, escrita num arquivo. */
+export function exportarJson(db, caminhoDestino, { agora = new Date() } = {}) {
+  const saida = montarExportacao(db, { agora });
   garantirDiretorio(path.dirname(caminhoDestino));
   fs.writeFileSync(caminhoDestino, JSON.stringify(saida, null, 2), 'utf8');
   return { caminho: caminhoDestino, tabelas: saida.tabelas };

@@ -26,7 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
-import { SEM_ASSINATURA, SEM_TOKEN } from '../src/http/rotas.mjs';
+import { RETENCAO, SEM_ASSINATURA, SEM_TOKEN } from '../src/http/rotas.mjs';
 import { ROTAS } from '../src/http/api.mjs';
 import { criarResolvedor, subdominioDe, hostSemPorta, aceitaHost } from '../src/http/tenants.mjs';
 import { fechar } from '../src/core/db.mjs';
@@ -351,11 +351,24 @@ test('ENTITLEMENT: toda rota de dados exige assinatura — recíproco derivado d
   const token = await virarDono(fabio);
   assinantes.definirEstado(registro, fabio.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
 
+  /**
+   * ⚠️ `RETENCAO` entrou nesta exclusão na Fase D, e a exclusão é uma DECISÃO —
+   * este portão reprovou quando `/api/retencao/exportar` nasceu, e a reprovação
+   * estava certa: é uma rota que um assinante CANCELADO alcança de propósito
+   * (ADR-0041 §5, os 90 dias "com exportação"). Ela não é buraco no
+   * entitlement: tem regra própria, mais ESTREITA que `temAcesso` — nem o
+   * assinante ativo entra —, e portão próprio em `tests/retencao.test.mjs`,
+   * que mede as duas bordas.
+   *
+   * Excluí-la aqui sem o portão de lá seria a armadilha 13 ao contrário: um
+   * conjunto deixando de ser auditado por conveniência.
+   */
   const alvo = ROTAS
     .map((r) => ({ metodo: r.metodo, caminho: r.padraoOriginal ?? r.caminho }))
     .filter((r) => typeof r.caminho === 'string'
       && r.caminho.startsWith('/api/')
       && !SEM_ASSINATURA.has(r.caminho)
+      && !RETENCAO.has(r.caminho)
       && r.caminho !== '/api/stripe/webhook');
 
   assert.ok(alvo.length >= 60, `esperava dezenas de rotas a cobrar, achei ${alvo.length}`);
