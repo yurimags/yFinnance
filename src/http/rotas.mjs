@@ -299,6 +299,45 @@ export function corpoDoErro(e) {
   return { erro: 'erro interno do servidor', campo: null, tipo: 'ErroInterno' };
 }
 
+/**
+ * O STATUS de um erro — o mesmo discriminante do corpo, aplicado à outra metade
+ * da resposta (ADR-0049 §2).
+ *
+ * ## O defeito que ele conserta
+ *
+ * A resolução de tenant respondia `e.status ?? 404`. Um erro de DISCO ali —
+ * `prepararBanco` falhando ao abrir o banco do assinante, o volume não montado,
+ * permissão negada — chega sem `status`, e virava **404**. Quer dizer: o
+ * orquestrador, o painel e quem lê log agregado veem "assinante inexistente"
+ * onde houve falha de infraestrutura. É o tipo de erro que some do painel,
+ * porque 404 é ruído normal num serviço com subdomínio por cliente.
+ *
+ * ## Por que reusar o discriminante do ADR-0048 §1
+ *
+ * A `PROMPT-SAAS-FASE-G.md §5.2` avisa que a resposta não é "troque tudo para
+ * 500": `ErroDeTenant` e `ErroDeAssinante` chegam ali legitimamente, e os dois
+ * são do CLIENTE. A pergunta "de quem é a culpa deste erro" já foi respondida
+ * uma vez, e a resposta virou dois conjuntos com portão de pertinência exata.
+ * Inventar um segundo critério seria a armadilha 24 — a segunda lista que
+ * envelhece calada — sobre a decisão mais cara do arquivo.
+ *
+ * Erro do cliente honra o `status` que ele traz, ou cai no `padrao` de quem
+ * chamou. Qualquer outro é do operador ou é desconhecido, e vale **500** — a
+ * menos que já declare um 5xx próprio, que é a única forma de um erro de
+ * servidor dizer algo mais específico que "quebrou".
+ *
+ * ⚠️ Isto NÃO decide o CORPO. Corpo é de `corpoDoErro`, logo acima, e continua
+ * genérico para tudo que não seja do cliente. Um 500 com corpo genérico é o
+ * comportamento certo: o operador lê o log, o titular lê "erro interno".
+ */
+export function statusDoErro(e, padrao = 500) {
+  const nome = e?.name;
+  const doCliente = ERROS_DO_CLIENTE.has(nome);
+  const adHocDeliberado = nome === 'Error' && Number.isInteger(e?.status);
+  if (doCliente || adHocDeliberado) return Number.isInteger(e?.status) ? e.status : padrao;
+  return Number.isInteger(e?.status) && e.status >= 500 ? e.status : 500;
+}
+
 const LIMITE_CORPO = 32 * 1024 * 1024; // 32 MB: um OFX de anos inteiros cabe
 
 /**
@@ -434,13 +473,26 @@ export function criarManipulador(ctx) {
       try {
         resolvido = ctx.resolvedor.resolver(req.headers.host ?? '');
       } catch (e) {
-        const status = e.status ?? 404;
+        /**
+         * ⛔ 404 é o PADRÃO do erro do cliente, e não o padrão de tudo.
+         *
+         * Um `Host` de assinante que não existe é 404, e continua sendo. Um erro
+         * de disco ao abrir o banco daquele assinante é 500, e até a Fase G era
+         * 404 também — falha de infraestrutura disfarçada de assinante
+         * inexistente, na resposta que TODA requisição do modo hospedado
+         * atravessa. Ver `statusDoErro` e o ADR-0049 §2.
+         */
+        const status = statusDoErro(e, 404);
         // O log leva a mensagem INTEIRA; o corpo leva o que `corpoDoErro`
         // deixar passar. Este sítio é atravessado por TODA requisição do modo
         // hospedado — mais largo que as 15 rotas que alcançam `fs` —, e ele
         // vazava por não estar no `catch` do fim do arquivo. Quem o achou foi o
         // portão estático de `tests/vazamento-erro.test.mjs`, não a leitura.
-        log.aviso('http', `${metodo} ${caminho} -> ${status} (${e.message})`);
+        // ⚠️ E o NÍVEL acompanha o status, como no `catch` do fim do arquivo.
+        // Um 500 saindo como `aviso` some do painel pelo outro lado: o status
+        // ficaria certo e o log continuaria dizendo que não é nada.
+        if (status >= 500) log.erro('http', `${metodo} ${caminho} -> ${status}: ${e.message}`);
+        else log.aviso('http', `${metodo} ${caminho} -> ${status} (${e.message})`);
         return responder(res, status, cabecalhosDeDados(), JSON.stringify(corpoDoErro(e)));
       }
 
