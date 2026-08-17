@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+/**
+ * varrer-retencao.mjs — apaga os assinantes cuja retenção de 90 dias VENCEU.
+ *
+ * ⛔ ESTE É O COMANDO MAIS DESTRUTIVO DESTE APP depois de `restaurar:tenant`, e
+ * o único que destrói dado de VÁRIOS clientes numa chamada. Leia o cabeçalho de
+ * `varrerRetencao` em `src/manutencao.mjs` antes de rodá-lo com `--aplicar`.
+ *
+ * Uso:
+ *   YF_DIR_DADOS=/dados node src/ferramentas/varrer-retencao.mjs            # SECO
+ *   YF_DIR_DADOS=/dados node src/ferramentas/varrer-retencao.mjs --aplicar  # APAGA
+ *   … --json
+ *
+ * ⛔ O DEFAULT É SECO, e não é conveniência: é a decisão do ADR-0046 §2. Um
+ * comando cujo primeiro efeito é apagar o banco de um cliente não pode fazê-lo
+ * para quem digitou o nome dele sem argumento nenhum — e "sem argumento nenhum" é
+ * exatamente o que se digita ao explorar um comando desconhecido em produção.
+ *
+ * Saída (exit code), e cada um significa uma coisa diferente de propósito:
+ *   0  nada a fazer, ou tudo o que venceu foi apagado
+ *   1  pelo menos um falhou — o relatório nomeia quais
+ *   2  modo SECO com assinante vencido na lista. Não é erro e não é sucesso: é
+ *      "há trabalho pendente e eu não o fiz". Um 0 aqui faria um `&&` de deploy
+ *      seguir como se a retenção estivesse cumprida, quando ela só foi ensaiada
+ *   3  NENHUM assinante no registro. Como em `migrar:frota`, em produção isso é
+ *      quase sempre `YF_DIR_DADOS` apontando para o volume errado
+ *
+ * ⚠️ NÃO agenda nada. Não há agendador neste app (ADR-0047 §1): quem chama este
+ * comando é o cron do host, e a decisão de ser assim está escrita lá.
+ */
+import process from 'node:process';
+import { DIR_DADOS } from '../app.mjs';
+import { varrerRetencao } from '../manutencao.mjs';
+import { carregarEnv } from '../core/env.mjs';
+import * as log from '../core/log.mjs';
+
+carregarEnv();
+
+const comJson = process.argv.includes('--json');
+const aplicar = process.argv.includes('--aplicar');
+
+const relatorio = varrerRetencao(DIR_DADOS, { aplicar, silencioso: comJson });
+
+if (comJson) {
+  process.stdout.write(`${JSON.stringify(relatorio, null, 2)}\n`);
+} else {
+  log.info('retencao', `dados: ${relatorio.dirDados}`);
+  log.info('retencao', relatorio.seco ? 'modo SECO — nada será apagado (use --aplicar)' : 'modo APLICAR — os vencidos SERÃO apagados');
+  log.info('retencao', `assinantes: ${relatorio.total} · vencidos: ${relatorio.vencidos} · apagados: ${relatorio.apagados} · falharam: ${relatorio.falharam}`);
+  for (const a of relatorio.assinantes.filter((x) => x.erro)) log.erro('retencao', `${a.tenant}: ${a.erro}`);
+  if (relatorio.motivo) log.aviso('retencao', relatorio.motivo);
+}
+
+if (relatorio.vazio) process.exit(3);
+if (!relatorio.ok) process.exit(1);
+if (relatorio.seco && relatorio.vencidos > 0) process.exit(2);
+process.exit(0);

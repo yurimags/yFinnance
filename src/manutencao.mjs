@@ -1,5 +1,6 @@
 /**
- * manutencao.mjs — operar a FROTA de assinantes: migrar todos, restaurar um.
+ * manutencao.mjs — operar a FROTA: migrar todos, restaurar um, apagar os
+ * vencidos, contar quantos são.
  *
  * Fica ao lado de `provisionar.mjs` e `cobranca.mjs`, e não em `core/`, pela
  * mesma razão dos dois: orquestra camadas (registro, tenant, banco, backup) e
@@ -40,6 +41,7 @@ import { prepararBanco, DIR_MIGRATIONS } from './app.mjs';
 import { abrir, fechar, verificarIntegridade } from './core/db.mjs';
 import { criarBackup, ErroDeBackup, garantirDiretorio } from './core/backup.mjs';
 import { caminhosDoTenant, listarTenants, raizDosTenants, validarTenant } from './core/tenant.mjs';
+import { excluirAssinante } from './core/exclusao.mjs';
 import * as assinantes from './core/assinantes.mjs';
 import * as log from './core/log.mjs';
 
@@ -326,4 +328,194 @@ function conferirBackup(origem) {
   } finally {
     try { fechar(db); } catch { /* já fechado */ }
   }
+}
+
+// ---------------------------------------------------------------------------
+// A retenção que EXECUTA (Fase E §5.1 — ADR-0046)
+// ---------------------------------------------------------------------------
+
+/**
+ * Apaga os assinantes cuja retenção de 90 dias VENCEU. Modo seco por default.
+ *
+ * ## ⛔ O que estava errado antes desta função
+ *
+ * O ADR-0041 §5 promete apagar depois de 90 dias, e nada neste app era capaz de
+ * fazê-lo: `excluirAssinante` existia desde a Fase B com **zero chamadores em
+ * produção** (medido — `grep -rn "excluirAssinante" src/ servidor*.mjs` devolvia
+ * a própria definição e nada mais). Os 90 dias acabavam e o diretório ficava no
+ * volume para sempre. Não é lentidão: é o **oposto** da promessa, com a
+ * documentação afirmando o contrário.
+ *
+ * ## ⛔ SECO POR DEFAULT, e isso é a decisão mais importante daqui
+ *
+ * `aplicar` começa em `false`. Uma função cujo primeiro efeito é apagar o banco
+ * de um cliente não pode ter o apagar como comportamento de quem esqueceu o
+ * argumento — e o chamador de linha de comando é justamente onde se esquece. O
+ * modo seco percorre a MESMA lista, com a MESMA regra, e só não chama a exclusão:
+ * se o seco e o aplicado divergissem na escolha de quem entra, o seco deixaria de
+ * ser ensaio e passaria a ser outra coisa.
+ *
+ * ## ⛔ `forcar` NUNCA é passado daqui
+ *
+ * `excluirAssinante` recusa sozinho quem não venceu, e é essa recusa que faz a
+ * regra ter DOIS guardas independentes: o filtro desta função e a guarda de lá.
+ * Passar `forcar` aqui — "eu já filtrei, ela não precisa conferir de novo" — é a
+ * armadilha 10 do prompt em forma pura: a redundância só é redundância enquanto
+ * a guarda anterior estiver certa, e a anterior aqui é um `filter` a uma
+ * refatoração de distância de mudar de sentido.
+ *
+ * ## Por que `vazio` significa outra coisa aqui, e não o que significa na frota
+ *
+ * Em `migrarTenants`, lista vazia é `ok: false` porque quase sempre é o volume
+ * errado. Aqui a distinção tem de ser feita em DOIS níveis, senão a ferramenta
+ * grita todo dia:
+ *
+ *   · **nenhum assinante no registro** → `vazio: true`, e isso continua sendo
+ *     suspeito de `YF_DIR_DADOS` errado (o comando devolve 3);
+ *   · **nenhum assinante VENCIDO** → `vencidos: 0` e `ok: true`. É o caso normal,
+ *     é o que se espera ver quase sempre, e tratá-lo como erro treinaria quem
+ *     opera a ignorar a saída — que é o jeito mais rápido de perder um portão.
+ *
+ * ⚠️ Nem `email` nem qualquer PII entram no relatório. Ele é impresso em stdout
+ * de deploy e vai para agregador de log; o `tenant` é sorteado justamente para
+ * poder aparecer ali (ver o cabeçalho de `core/tenant.mjs` e a regra 15).
+ */
+export function varrerRetencao(dirDados, { agora = new Date(), aplicar = false, silencioso = false } = {}) {
+  const registro = assinantes.abrirRegistro(dirDados);
+
+  const relatorio = {
+    dirDados: path.resolve(String(dirDados)),
+    seco: !aplicar,
+    iniciadoEm: new Date(agora).toISOString(),
+    total: 0,
+    vazio: false,
+    vencidos: 0,
+    apagados: 0,
+    falharam: 0,
+    motivo: null,
+    assinantes: [],
+    ok: false,
+  };
+
+  let todos;
+  try {
+    todos = assinantes.listar(registro);
+  } finally {
+    // O registro é FECHADO antes de excluir. `excluirAssinante` abre o dele, e
+    // duas conexões de escrita sobre o mesmo arquivo durante um DELETE é disputa
+    // de lock desnecessária num comando que roda com o serviço no ar.
+    try { fechar(registro); } catch { /* já fechado */ }
+  }
+
+  relatorio.total = todos.length;
+  relatorio.vazio = todos.length === 0;
+
+  const vencidos = todos.filter((a) => assinantes.retencaoVencida(a, { agora }));
+  relatorio.vencidos = vencidos.length;
+
+  for (const a of vencidos) {
+    const linha = { tenant: a.tenant, retencaoAte: a.retencao_ate, apagado: false, diretorio: null, erro: null };
+    if (aplicar) {
+      try {
+        // ⛔ Só o tenant e o instante. A exclusão confere o prazo POR SI, e é
+        // essa segunda conferência que faz a regra ter dois guardas
+        // independentes — ver o cabeçalho, e o portão estático que a crava.
+        const r = excluirAssinante(dirDados, a.tenant, { agora });
+        linha.apagado = true;
+        linha.diretorio = r.diretorio;
+      } catch (e) {
+        // Como em `migrarUm`: a exceção de um vira campo do relatório e não
+        // leva embora a informação sobre os outros.
+        linha.erro = String(e?.message ?? e);
+        relatorio.falharam += 1;
+      }
+    }
+    if (linha.apagado) relatorio.apagados += 1;
+    relatorio.assinantes.push(linha);
+    if (!silencioso) {
+      const o = linha.erro ? `FALHOU: ${linha.erro}` : (linha.apagado ? 'apagado' : 'venceu (modo seco: NADA foi apagado)');
+      log[linha.erro ? 'erro' : 'info']('retencao', `${a.tenant}: ${o}`);
+    }
+  }
+
+  relatorio.terminadoEm = new Date().toISOString();
+
+  if (relatorio.vazio) {
+    relatorio.motivo = 'nenhum assinante no registro — confira YF_DIR_DADOS';
+    relatorio.ok = false;
+  } else {
+    relatorio.ok = relatorio.falharam === 0;
+    if (!relatorio.ok) relatorio.motivo = `${relatorio.falharam} assinante(s) falharam ao ser apagados`;
+    else if (relatorio.seco && relatorio.vencidos > 0) {
+      relatorio.motivo = `${relatorio.vencidos} assinante(s) com retenção vencida; rode com --aplicar para apagar`;
+    }
+  }
+
+  return relatorio;
+}
+
+// ---------------------------------------------------------------------------
+// Saber quantos são, sem abrir o banco (Fase E §5.3 — ADR-0047)
+// ---------------------------------------------------------------------------
+
+/**
+ * Conta a frota por estado, e mais o que só a comparação com o disco revela.
+ *
+ * ⛔ NÃO consulta o Stripe. Tudo o que ela devolve sai do registro local, que é
+ * o que o webhook escreve — o mesmo lugar de onde o entitlement decide. Uma
+ * contagem que fosse buscar a verdade no fornecedor daria um número que não é o
+ * que o app usa para deixar alguém entrar, o que é pior que não ter contagem.
+ *
+ * ⛔ E NÃO é rota HTTP, por decisão registrada no ADR-0047 §2. Uma segunda rota
+ * em `PLATAFORMA` obrigaria a decidir, uma por uma, quais das quatro exceções
+ * daquele conjunto valeriam para ela — e a saída barata (herdar as quatro)
+ * deixaria a contagem da frota atrás das mesmas quatro dispensas do webhook,
+ * cuja credencial é um HMAC que esta rota não teria.
+ *
+ * Os dois números do fim existem porque nenhum dos outros os revelaria:
+ *
+ *   · `diretoriosOrfaos` — diretório no volume sem linha no registro. É o
+ *     resíduo possível de uma exclusão interrompida entre o `rmSync` e o
+ *     `DELETE`, e é o único estado em que há dado de cliente que **nenhuma**
+ *     listagem por assinante encontra;
+ *   · `semDiretorio` — linha no registro sem diretório. É o caso NORMAL de quem
+ *     pagou e ainda não apareceu: o banco nasce na primeira requisição
+ *     (`http/tenants.mjs`), não no webhook. Vem nomeado para que ninguém o
+ *     confunda com o de cima, que é defeito.
+ */
+export function contarAssinantes(dirDados, { agora = new Date() } = {}) {
+  const registro = assinantes.abrirRegistro(dirDados);
+  let todos;
+  try {
+    todos = assinantes.listar(registro);
+  } finally {
+    try { fechar(registro); } catch { /* já fechado */ }
+  }
+
+  // A amostra sai de `ESTADOS`, e não das linhas: derivar do que existe faria um
+  // estado com zero assinantes DESAPARECER da saída em vez de aparecer como 0 —
+  // e "não vi `inadimplente`" e "não há nenhum inadimplente" são leituras
+  // diferentes para quem opera.
+  const porEstado = Object.fromEntries(assinantes.ESTADOS.map((e) => [e, 0]));
+  for (const a of todos) {
+    if (a.estado in porEstado) porEstado[a.estado] += 1;
+    else porEstado[a.estado] = (porEstado[a.estado] ?? 0) + 1;
+  }
+
+  const raiz = raizDosTenants(dirDados);
+  const noDisco = new Set(fs.existsSync(raiz) ? listarTenants(raiz) : []);
+  const noRegistro = new Set(todos.map((a) => a.tenant));
+
+  return {
+    dirDados: path.resolve(String(dirDados)),
+    medidoEm: new Date(agora).toISOString(),
+    total: todos.length,
+    porEstado,
+    comAcesso: todos.filter((a) => assinantes.temAcesso(a, { agora })).length,
+    emGraca: todos.filter((a) => a.estado === 'inadimplente' && assinantes.temAcesso(a, { agora })).length,
+    emRetencao: todos.filter((a) => a.estado === 'cancelada' && !assinantes.retencaoVencida(a, { agora })).length,
+    retencaoVencida: todos.filter((a) => assinantes.retencaoVencida(a, { agora })).length,
+    diretoriosOrfaos: [...noDisco].filter((t) => !noRegistro.has(t)),
+    semDiretorio: [...noRegistro].filter((t) => !noDisco.has(t)),
+  };
 }
