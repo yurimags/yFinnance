@@ -107,6 +107,16 @@ export const SEM_TOKEN = new Set([
   '/api/auth/login',
   '/api/auth/refresh',
   '/api/auth/logout',
+  /**
+   * O webhook do Stripe (ADR-0042). Entra aqui porque nenhuma credencial deste
+   * app pode chegar ao Stripe — o que ele apresenta é uma assinatura HMAC do
+   * corpo, conferida na própria rota, com janela de replay de 300 s.
+   *
+   * ⚠️ Acrescentar esta linha FEZ `tests/allowlist.test.mjs` REPROVAR, e a
+   * reprovação era o portão funcionando. A lista de lá foi atualizada JUNTO com
+   * o ADR, nunca antes dele — é o §5.3 do prompt da Fase C.
+   */
+  '/api/stripe/webhook',
 ]);
 
 const ehRotaDeAuth = (caminho) => caminho.startsWith('/api/auth/');
@@ -124,7 +134,41 @@ const ehRotaDeAuth = (caminho) => caminho.startsWith('/api/auth/');
  */
 export const PROVISIONAMENTO = new Set(['/api/saude', '/api/auth/estado', '/api/auth/registrar']);
 
+/**
+ * Rotas da PLATAFORMA — servidas pelo servidor, não por um assinante.
+ *
+ * Hoje é uma só: o webhook do Stripe. Ela é diferente de toda outra rota deste
+ * app em quatro coisas ao mesmo tempo, e cada uma tem de ser uma decisão:
+ *
+ *   1. não pede `Origin`      — é POST de servidor, não existe navegador;
+ *   2. não tem tenant         — escreve no REGISTRO, não no banco de ninguém;
+ *   3. não pede assinatura    — é ela que decide quem tem assinatura;
+ *   4. não pede credencial    — o que autentica é o HMAC do corpo.
+ *
+ * ⚠️ Quatro exceções na mesma rota é muita exceção, e é por isso que ela é
+ * nomeada num conjunto EXPORTADO em vez de espalhada em `if (caminho === …)`.
+ * `tests/webhook.test.mjs` crava a pertinência exata dos quatro conjuntos e
+ * prova o recíproco: nenhuma outra rota herdou nenhuma das quatro.
+ */
+export const PLATAFORMA = new Set(['/api/stripe/webhook']);
+
+/** As rotas dispensadas da EXIGÊNCIA de `Origin`. Ver `avaliar` em seguranca.mjs. */
+export const SEM_ORIGEM = new Set(['/api/stripe/webhook']);
+
 const LIMITE_CORPO = 32 * 1024 * 1024; // 32 MB: um OFX de anos inteiros cabe
+
+/**
+ * O webhook tem limite PRÓPRIO, e muito menor.
+ *
+ * Os 32 MB acima foram dimensionados para um OFX de anos inteiros, chegando por
+ * uma rota que exige credencial. O webhook é público — o que o protege é o HMAC,
+ * e o HMAC só é conferido DEPOIS de o corpo inteiro estar na memória. Aceitar
+ * 32 MB ali daria a quem descobrisse a URL um jeito barato de ocupar memória do
+ * processo sem ter segredo nenhum.
+ *
+ * Um evento do Stripe tem dezenas de KB; 256 KB é folgado para o maior deles.
+ */
+export const LIMITE_CORPO_WEBHOOK = 256 * 1024;
 
 function casar(caminho) {
   const encontradas = [];
@@ -169,7 +213,11 @@ export function criarManipulador(ctx) {
     // "token de sessão ausente" em toda tela seguinte. Não aparecia em quem
     // abriu o app pelo atalho (o token vem na URL e fica no sessionStorage),
     // só em quem abriu pelo favorito ou noutro navegador.
-    const temUsuarios = ehApi ? quantosUsuarios(ctx.db) > 0 : false;
+    // Rota da plataforma: não pertence a assinante nenhum, e por isso não
+    // pergunta pelo banco de ninguém. Ver `PLATAFORMA`.
+    const dePlataforma = ehApi && PLATAFORMA.has(caminho);
+
+    const temUsuarios = ehApi && !dePlataforma ? quantosUsuarios(ctx.db) > 0 : false;
     const hospedado = ctx.modo === HOSPEDADO;
 
     const recusa = avaliar(req, {
@@ -186,6 +234,7 @@ export function criarManipulador(ctx) {
       mutacaoConhecida,
       modo: ctx.modo,
       hosts: ctx.hosts,
+      exigeOrigem: !SEM_ORIGEM.has(caminho),
     });
 
     if (recusa) {
@@ -208,7 +257,7 @@ export function criarManipulador(ctx) {
      * Hospedado, portanto, banco sem conta atende exatamente três caminhos:
      * o healthcheck, o estado (que só diz "precisa criar conta") e o cadastro.
      */
-    if (hospedado && !temUsuarios && !PROVISIONAMENTO.has(caminho)) {
+    if (hospedado && !dePlataforma && !temUsuarios && !PROVISIONAMENTO.has(caminho)) {
       const motivo = 'este servidor ainda não tem dono cadastrado';
       log.aviso('http', `${metodo} ${caminho} -> 401 (${motivo})`);
       return responder(res, 401, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
@@ -266,7 +315,20 @@ export function criarManipulador(ctx) {
       return responder(res, status, cabecalhosDeDados(), JSON.stringify({ erro }));
     }
 
-    lerCorpo(req)
+    /**
+     * ⛔ Corpo CRU para quem verifica assinatura, e limite próprio para quem é
+     * público. Ver `LIMITE_CORPO_WEBHOOK` e o cabeçalho de `integracoes/stripe.mjs`.
+     *
+     * `lerCorpo` faz `JSON.parse` e DESCARTA o buffer. Reserializar depois muda
+     * espaço em branco e ordem de chave, e a assinatura deixa de casar — com um
+     * sintoma que aponta para o lugar errado ("o Stripe mandou assinatura
+     * errada"). Por isso a rota declara `corpoCru: true` e recebe o Buffer.
+     */
+    const lido = escolhida.rota.corpoCru
+      ? lerCorpoCru(req, LIMITE_CORPO_WEBHOOK)
+      : lerCorpo(req);
+
+    lido
       // `await` no resultado: um manipulador `async` (a sincronização com a
       // Pluggy é o primeiro) devolve uma Promise, e serializá-la direto
       // responderia `{}` com HTTP 200 — sucesso falso — enquanto a rejeição
@@ -334,16 +396,23 @@ function servirEstatico(res, caminho, metodo) {
   return responder(res, 200, cabecalhosDeDocumento(estatico.tipo), conteudo);
 }
 
-function lerCorpo(req) {
+/**
+ * Junta os bytes do corpo, com um teto. Não interpreta nada.
+ *
+ * Extraído de `lerCorpo` em vez de duplicado: o teto e o `req.destroy()` são a
+ * proteção contra corpo infinito, e uma segunda cópia deles divergiria na
+ * primeira vez que um dos dois fosse ajustado.
+ */
+function lerCorpoCru(req, limite) {
   const metodo = (req.method ?? 'GET').toUpperCase();
-  if (!METODOS_DE_MUTACAO.has(metodo)) return Promise.resolve(null);
+  if (!METODOS_DE_MUTACAO.has(metodo)) return Promise.resolve(Buffer.alloc(0));
 
   return new Promise((resolve, reject) => {
     const pedacos = [];
     let tamanho = 0;
     req.on('data', (c) => {
       tamanho += c.length;
-      if (tamanho > LIMITE_CORPO) {
+      if (tamanho > limite) {
         const e = new Error('corpo da requisição excede o limite');
         e.status = 413;
         req.destroy();
@@ -351,18 +420,25 @@ function lerCorpo(req) {
       }
       pedacos.push(c);
     });
-    req.on('end', () => {
-      const texto = Buffer.concat(pedacos).toString('utf8');
-      if (!texto.trim()) return resolve({});
-      try {
-        resolve(JSON.parse(texto));
-      } catch {
-        const e = new Error('corpo não é JSON válido');
-        e.status = 400;
-        reject(e);
-      }
-    });
+    req.on('end', () => resolve(Buffer.concat(pedacos)));
     req.on('error', reject);
+  });
+}
+
+function lerCorpo(req) {
+  const metodo = (req.method ?? 'GET').toUpperCase();
+  if (!METODOS_DE_MUTACAO.has(metodo)) return Promise.resolve(null);
+
+  return lerCorpoCru(req, LIMITE_CORPO).then((bytes) => {
+    const texto = bytes.toString('utf8');
+    if (!texto.trim()) return {};
+    try {
+      return JSON.parse(texto);
+    } catch {
+      const e = new Error('corpo não é JSON válido');
+      e.status = 400;
+      throw e;
+    }
   });
 }
 

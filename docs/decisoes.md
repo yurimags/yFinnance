@@ -1871,3 +1871,145 @@ continua sendo o segredo do ADR-0040, e a troca para "quem autoriza é a
 assinatura paga" é da Fase C. Os dois caminhos **não** estão abertos ao mesmo
 tempo, e é de propósito que a decisão não esteja enterrada em
 `provisionar.mjs`.
+
+---
+
+## ADR-0042 — Stripe: webhook, entitlement, subdomínio e a terceira saída de rede
+
+**Contexto.** O ADR-0041 decidiu *isolar* assinantes e a Fase B executou o
+isolamento, sem escrever uma linha de Stripe. Falta o que transforma o registro
+de assinantes num produto pago: saber quem pagou, saber por quanto tempo, e
+saber de qual assinante é uma requisição.
+
+Este ADR registra as quatro decisões da Fase C. Cada uma tem portão, e cada
+portão foi **visto reprovando** antes de valer.
+
+### 1. A verificação do webhook é escrita à mão, sem SDK
+
+`node:crypto` faz HMAC-SHA256 sobre `<t>.<corpo cru>`, compara com
+`timingSafeEqual` e recusa fora de uma janela de 300 s. Cabe em trinta linhas;
+o SDK oficial traria uma árvore de dependências no caminho do dinheiro, contra
+o ADR-0002.
+
+Três detalhes que não são estilo:
+
+- **o corpo entra como `Buffer` e a função RECUSA texto ou objeto.** Reserializar
+  um JSON muda espaço em branco e ordem de chave, e a assinatura deixa de casar
+  — com um sintoma que aponta para o lugar errado (*"o Stripe mandou assinatura
+  errada"*). Recusar faz o defeito aparecer em quem já tinha feito `JSON.parse`;
+- **a janela vale dos DOIS lados.** Carimbo no futuro também é recusado, senão
+  relógio adiantado (ou forjado sobre um HMAC roubado) vira brecha permanente;
+- **vários `v1` são aceitos.** É o caso normal durante rotação do segredo do
+  endpoint: o Stripe assina com o antigo e o novo ao mesmo tempo.
+
+⚠️ **O portão de comportamento não alcança o canal lateral de tempo.** Das sete
+sabotagens aplicadas a `integracoes/stripe.mjs`, seis reprovaram algum dos 29
+casos; a sétima — trocar `timingSafeEqual` por `candidata === esperado` — deixou
+tudo verde, porque as duas implementações devolvem o **mesmo resultado para toda
+entrada**. Entrou um portão **estático**, declaradamente parcial: ele não prova
+que a comparação é constante, prova que a primitiva certa está lá e a errada
+não.
+
+### 2. A exceção de `Origin` é de UMA rota, e é da exigência
+
+O prompt da Fase B afirmava que **duas** camadas recusariam o webhook
+(`Sec-Fetch-Site` **e** `Origin`). Medido em 17/08/2026, com um POST exatamente
+na forma do Stripe:
+
+```
+POST estilo-webhook (sem Origin, sem Sec-Fetch): 403 {"erro":"mutação sem header Origin"}
+```
+
+É **uma**. `seguranca.mjs:164` só rejeita `Sec-Fetch-Site` quando ele está
+*presente* e é inesperado; ausente, passa. Isso não tornou a tarefa menor —
+tornou a exceção mais estreita, que é melhor.
+
+`avaliar` ganhou `exigeOrigem`, e o nome é preciso: **dispensa a exigência, não a
+conferência.** Um `Origin` presente continua tendo de estar na allowlist, e é
+isso que mantém a barreira anti-CSRF de pé — uma aba que tente este caminho manda
+`Origin` e leva 403 antes de o HMAC ser olhado.
+
+O webhook é a única rota do app com **quatro** exceções ao mesmo tempo: sem
+`Origin`, sem tenant, sem assinatura, sem credencial. Quatro exceções é muita
+exceção, e por isso elas são conjuntos **exportados** (`PLATAFORMA`,
+`SEM_ORIGEM`, mais a entrada em `SEM_TOKEN`) em vez de `if (caminho === …)`
+espalhados. `tests/webhook.test.mjs` crava a pertinência exata e prova o
+recíproco contra `ROTAS`: **nenhuma outra mutação dispensou `Origin`**.
+
+⚠️ Acrescentar o webhook a `SEM_TOKEN` **fez `tests/allowlist.test.mjs`
+reprovar**, e a reprovação é o portão funcionando. A `PUBLICAS_PRETENDIDAS` foi
+atualizada **junto com este ADR**, nunca antes dele — é a disciplina que o
+próprio arquivo exige.
+
+E o webhook tem **limite de corpo próprio**: 256 KB, contra os 32 MB gerais. Os
+32 MB foram dimensionados para um OFX de anos chegando por rota com credencial;
+aqui a rota é pública e o HMAC só é conferido **depois** de o corpo inteiro estar
+na memória.
+
+### 3. Idempotência é a CHAVE PRIMÁRIA, e o efeito é atômico com o registro
+
+`stripe_eventos` no banco do registro, com `event_id` como PK. Evento e efeito
+na **mesma transação** — gravar o evento fora dela abriria a janela em que ele
+consta processado e o efeito não aconteceu, e essa janela **não se recupera**,
+porque o Stripe não reenvia o que respondeu 200.
+
+Fora de ordem **não é reimplementado**: `definirEstado` já descarta evento mais
+velho que o último aplicado, e duas políticas de ordenação divergiriam na
+primeira edição de uma delas.
+
+⚠️ **Uma sabotagem que não era defeito, e o que se aprendeu com ela.** Pôr um
+`SELECT` antes do `INSERT` — a forma que `002-stripe-eventos.sql` diz ser errada
+— deixou os 17 casos verdes. A leitura fácil seria *"o portão é cego"*. Medindo:
+com a PK de pé, aquilo é um **atalho redundante**, não um defeito; quem perde a
+corrida ainda leva 1555. O defeito real é a PK sumir, e é isso que o portão novo
+crava — **no schema**. Escrever um caso para reprovar a sabotagem teria criado um
+portão que pune mudança inofensiva, que é pior que não ter portão.
+
+⚠️ **E duas guardas eram inertes.** A que impede *"conta criada por calote"*
+(`estado === 'ativa' && email`) não podia ser sabotada, porque
+`interpretarEvento` só carregava e-mail no checkout — a outra metade da condição
+já era falsa. A fatura do Stripe **tem** `customer_email`; ela passou a
+carregá-lo, e só então a guarda virou load-bearing e testável. A ordem de
+`acharAssinante` (assinatura → cliente → e-mail) tinha o mesmo problema: nenhuma
+fixture punha dois ramos apontando para assinantes diferentes.
+
+⚠️ **Redundância individualmente intestável, mantida e documentada.** O
+reconhecimento do 1555 tem duas metades (código numérico e mensagem). Cada uma
+sozinha faz a suíte passar; só remover as **duas** reprova. É a armadilha 10 da
+Fase B, e o que um portão não distingue o comentário no código tem de dizer.
+
+### 4. Os códigos de resposta do webhook são o contrato do Stripe, invertido
+
+**2xx significa "não preciso de reentrega"**, e qualquer outra coisa agenda
+reenvio por até três dias. Isso decide cada caminho:
+
+| Situação | Código | Por quê |
+|---|---|---|
+| assinatura inválida | **400** | nunca vai conferir; reenviar é martelar a rota |
+| evento já processado | **200** | reenvio é o caso normal |
+| tipo não tratado | **200**, registrado | erro faria reenviar para sempre o que decidimos ignorar |
+| segredo não configurado | **500** | o defeito é nosso e tem conserto — queremos a reentrega |
+
+A resposta é deliberadamente magra (`{ recebido: true }`): ela volta para a
+internet por rota pública, e `tenant`, e-mail e estado não entram.
+
+### 5. Consequências
+
+- `api.stripe.com` é a **terceira** saída de rede do app, e a primeira que não é
+  opt-in atrás de `.env` — no modo hospedado ela é o produto;
+- o app passa a ter uma rota pública que **escreve no banco**, o que nunca teve;
+- o segredo do webhook é configuração obrigatória do modo hospedado: ausente, o
+  app **não sobe**.
+
+### 6. ⛔ Furo medido no portão de rede, corrigido no mesmo commit
+
+`DoD — só os módulos de integração chamam a rede` procura `fetch` **com
+parêntese**, ou seja, a *chamada*. Uma **referência** — `{ buscar =
+globalThis.fetch }`, que é a forma de injeção que este projeto usa justamente
+para poder testar sem tocar a rede — não tem parêntese e **passava**. Medido:
+`stripe.mjs` entrou no repositório e esse portão ficou **verde** enquanto o de
+URL externa reprovava.
+
+O padrão que existe para pegar saída de rede não pode ser cego para a forma que
+um módulo bem escrito usa. Corrigido, e verificado que a regra nova pega o que a
+antiga não pegava.

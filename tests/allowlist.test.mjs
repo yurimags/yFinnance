@@ -100,9 +100,30 @@ const PUBLICAS_PRETENDIDAS = [
   '/api/auth/refresh',
   '/api/auth/registrar',
   '/api/saude',
+  /**
+   * ⛔ A SÉTIMA, e a única que não é de autenticação: o webhook do Stripe
+   * (ADR-0042, Fase C §5.3).
+   *
+   * Ela chegou aqui DEPOIS de este arquivo reprovar, e a ordem é o ponto. A
+   * lista não foi atualizada para fazer o teste passar: o teste reprovou, a
+   * reprovação foi lida como decisão de segurança, o ADR-0042 foi escrito, e só
+   * então esta linha entrou — no mesmo commit.
+   *
+   * O que a torna aceitável é o que a protege no lugar da credencial: um
+   * HMAC-SHA256 do corpo cru com o segredo do endpoint, janela de replay de
+   * 300 s dos dois lados, e comparação em tempo constante. Não é "aberta": é
+   * autenticada por outro meio, que é o único que o Stripe sabe usar.
+   *
+   * ⚠️ Ela é a única rota do app com QUATRO exceções ao mesmo tempo (sem
+   * `Origin`, sem tenant, sem assinatura, sem credencial). Quem audita a
+   * pertinência desta lista tem de olhar também `PLATAFORMA` e `SEM_ORIGEM` em
+   * `rotas.mjs` — e `tests/webhook.test.mjs` prova que nenhuma outra rota
+   * herdou nenhuma das quatro.
+   */
+  '/api/stripe/webhook',
 ];
 
-test('ALLOWLIST: `SEM_TOKEN` tem exatamente estes 6 caminhos', () => {
+test('ALLOWLIST: `SEM_TOKEN` tem exatamente estes 7 caminhos', () => {
   // ⚠️ Mudar esta lista TORNA UMA ROTA PÚBLICA. Não a atualize para fazer o
   // teste passar: se a mudança é intencional, ela é decisão de segurança e
   // exige ADR — e é aqui que o ADR fica registrado.

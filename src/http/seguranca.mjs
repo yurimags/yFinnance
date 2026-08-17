@@ -134,7 +134,31 @@ export function cookieApagado({ seguro = false } = {}) {
   return partes.join('; ');
 }
 
-export function avaliar(req, { porta, token, exigeToken, mutacaoConhecida = false, modo = LOCAL, hosts = null }) {
+export function avaliar(req, {
+  porta, token, exigeToken, mutacaoConhecida = false, modo = LOCAL, hosts = null,
+  /**
+   * ⛔ A ÚNICA exceção à camada 5, e ela é ESTREITA de propósito.
+   *
+   * O webhook do Stripe é um POST de servidor para servidor: não há navegador,
+   * não há aba, não há `Origin`. Medido em 17/08/2026, com um POST exatamente
+   * na forma que o Stripe usa:
+   *
+   *     POST estilo-webhook (sem Origin, sem Sec-Fetch): 403 {"erro":"mutação
+   *     sem header Origin"}
+   *
+   * ⚠️ E o prompt da Fase B afirmava que DUAS camadas o recusariam. É UMA. A
+   * checagem de `Sec-Fetch-Site` logo acima só rejeita o header quando ele está
+   * PRESENTE; ausente, passa. Quem recusa é a linha do `Origin`, e só ela —
+   * o que torna a exceção mais estreita, que é melhor.
+   *
+   * `exigeOrigem: false` dispensa a EXIGÊNCIA, e não a conferência: um `Origin`
+   * presente continua tendo de estar na allowlist. A diferença é o que mantém a
+   * barreira anti-CSRF de pé — uma aba que tente este caminho manda `Origin`, e
+   * continua levando 403. O que autentica o webhook é o HMAC, verificado na
+   * rota; esta camada não sabe nem tem de saber disso.
+   */
+  exigeOrigem = true,
+}) {
   const hospedado = modo === HOSPEDADO;
 
   // Camada 2 — só local. Hospedado, o socket vem sempre do proxy da plataforma,
@@ -169,10 +193,15 @@ export function avaliar(req, { porta, token, exigeToken, mutacaoConhecida = fals
   // Camada 5 — vale nos dois modos; hospedado, só HTTPS entra na lista.
   if (METODOS_DE_MUTACAO.has(metodo)) {
     const origem = req.headers.origin;
-    if (!origem) return { status: 403, motivo: 'mutação sem header Origin' };
-    const origens = hospedado ? origensHospedadas(hosts ?? []) : origensPermitidas(porta);
-    if (!origens.has(origem.toLowerCase())) {
-      return { status: 403, motivo: `Origin não permitido: ${origem}` };
+    if (!origem) {
+      if (exigeOrigem) return { status: 403, motivo: 'mutação sem header Origin' };
+    } else {
+      // Presente, é conferido SEMPRE — inclusive nas rotas dispensadas da
+      // exigência. Ver o comentário de `exigeOrigem`.
+      const origens = hospedado ? origensHospedadas(hosts ?? []) : origensPermitidas(porta);
+      if (!origens.has(origem.toLowerCase())) {
+        return { status: 403, motivo: `Origin não permitido: ${origem}` };
+      }
     }
   }
 

@@ -135,9 +135,31 @@ export function criarServidor(preparado, {
   hosts = [],
   segredoProvisionamento = '',
   tenant = null,
+  registro = null,
+  stripe = null,
 } = {}) {
   const ctx = {
     db: preparado.db,
+    /**
+     * O banco do REGISTRO de assinantes — `assinantes.db`, fora da raiz dos
+     * tenants. `null` no modo local, onde não há quem assine.
+     *
+     * Fica separado de `db` de propósito, e a separação é a regra 11 do README:
+     * é ele que o webhook do Stripe escreve, e nada de cobrança pode encostar
+     * no banco financeiro do cliente. Uma rota que confundir os dois grava a
+     * mensalidade do produto dentro do extrato de quem paga.
+     */
+    registro,
+    /**
+     * A configuração do Stripe: `{ webhookSecret, chaveSecreta, priceId }`.
+     * `null` fora do modo hospedado.
+     *
+     * Guardada no contexto e não lida de `process.env` dentro da rota, pelo
+     * mesmo motivo de `segredoProvisionamento`: `configHospedado` valida tudo
+     * na SUBIDA e o app recusa iniciar sem. Ler tarde faria a falta de uma
+     * variável virar um 500 na primeira cobrança, e não um erro de boot.
+     */
+    stripe,
     /**
      * De QUEM é este banco. `null` no modo local, onde não há assinante.
      *

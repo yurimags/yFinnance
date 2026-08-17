@@ -1,0 +1,350 @@
+/**
+ * Portão do webhook do Stripe — a pilha HTTP de verdade (Fase C, §5.3).
+ *
+ * ⛔ ESTE ARQUIVO EXISTE POR CAUSA DE UMA MEDIÇÃO, e ela contradisse o prompt
+ * da Fase B. Aquele documento afirmava que DUAS camadas recusariam o webhook:
+ * `Sec-Fetch-Site` e `Origin`. Medido em 17/08/2026, com um POST exatamente na
+ * forma do Stripe (sem `Origin`, sem `Sec-Fetch-*`):
+ *
+ *     POST estilo-webhook: 403 {"erro":"mutação sem header Origin"}
+ *
+ * É UMA. `seguranca.mjs` só rejeita `Sec-Fetch-Site` quando ele está PRESENTE;
+ * ausente, passa. Isso não tornou a tarefa menor — tornou a exceção mais
+ * estreita, e é a exceção estreita que este arquivo guarda.
+ *
+ * ## Os dois ângulos, e o segundo é o que importa
+ *
+ *   1. o webhook FUNCIONA na forma em que o Stripe o manda;
+ *   2. **nenhuma outra rota herdou nenhuma das quatro exceções.** Uma exceção
+ *      que vaza é pior que exceção nenhuma, porque ela chega com a justificativa
+ *      pronta e a próxima pessoa confia.
+ */
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
+import { PLATAFORMA, SEM_ORIGEM, SEM_TOKEN, LIMITE_CORPO_WEBHOOK } from '../src/http/rotas.mjs';
+import { ROTAS } from '../src/http/api.mjs';
+import { METODOS_DE_MUTACAO } from '../src/http/seguranca.mjs';
+import { fechar } from '../src/core/db.mjs';
+import * as assinantes from '../src/core/assinantes.mjs';
+import { assinar } from '../src/integracoes/stripe.mjs';
+
+const DOMINIO = 'yfinnance.exemplo.com';
+const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
+const WEBHOOK_SECRET = 'whsec_teste_que_nunca_e_uma_chave_real';
+const CAMINHO = '/api/stripe/webhook';
+
+let servidor;
+let ctx;
+let porta;
+let preparado;
+let registro;
+let dirTemp;
+
+before(async () => {
+  dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-wh-'));
+  preparado = prepararBanco({
+    caminhoBanco: ':memory:',
+    dirBackups: path.join(dirTemp, 'backups'),
+    dirImportar: path.join(dirTemp, 'importar'),
+    dirAnexos: path.join(dirTemp, 'anexos'),
+    comBackupAutomatico: false,
+    silencioso: true,
+  });
+  registro = assinantes.abrirRegistro(dirTemp);
+
+  const criado = criarServidor(preparado, {
+    modo: HOSPEDADO,
+    hosts: [DOMINIO],
+    segredoProvisionamento: SEGREDO_PROV,
+    registro,
+    stripe: { webhookSecret: WEBHOOK_SECRET, chaveSecreta: 'sk_test_nunca_real', priceId: 'price_teste' },
+  });
+  servidor = criado.servidor;
+  ctx = criado.ctx;
+  porta = await escutar(servidor, 0);
+  ctx.porta = porta;
+});
+
+after(async () => {
+  try { fechar(registro); } catch { /* já fechado */ }
+  await fecharTudo(servidor, preparado.db);
+  fs.rmSync(dirTemp, { recursive: true, force: true });
+});
+
+/**
+ * Uma requisição EXATAMENTE na forma do Stripe: POST, sem `Origin`, sem
+ * `Sec-Fetch-*`, `Content-Type: application/json`, e a assinatura no header.
+ *
+ * Os headers que ele NÃO manda são a parte importante desta função. Acrescentar
+ * um `Origin` "para o teste passar" mediria a camada errada e faria este
+ * arquivo inteiro ratificar um webhook que não funcionaria em produção.
+ */
+function pedirWebhook({ corpo, assinatura, metodo = 'POST', host = DOMINIO, origin, extras = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const bytes = Buffer.isBuffer(corpo) ? corpo : Buffer.from(String(corpo ?? ''), 'utf8');
+    const headers = {
+      Host: host,
+      'Content-Type': 'application/json',
+      'Content-Length': bytes.length,
+      ...extras,
+    };
+    if (assinatura !== undefined) headers['Stripe-Signature'] = assinatura;
+    if (origin !== undefined) headers.Origin = origin;
+
+    const req = http.request({ host: ENDERECO, port: porta, path: CAMINHO, method: metodo, headers }, (res) => {
+      let texto = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { texto += c; });
+      res.on('end', () => resolve({ status: res.statusCode, corpo: texto }));
+    });
+    req.on('error', reject);
+    if (metodo !== 'GET' && metodo !== 'HEAD') req.write(bytes);
+    req.end();
+  });
+}
+
+let seq = 0;
+function eventoAssinado({ email = 'quem@pagou.com', id, quando = new Date(), tipo = 'checkout.session.completed' } = {}) {
+  const evento = {
+    id: id ?? `evt_${String(++seq).padStart(10, '0')}webhook`,
+    type: tipo,
+    created: Math.floor(quando.getTime() / 1000),
+    data: {
+      object: {
+        mode: 'subscription',
+        payment_status: 'paid',
+        customer: `cus_${seq}`,
+        subscription: `sub_${seq}`,
+        customer_details: { email },
+      },
+    },
+  };
+  const corpo = Buffer.from(JSON.stringify(evento), 'utf8');
+  return { evento, corpo, assinatura: assinar(corpo, WEBHOOK_SECRET) };
+}
+
+// ---------------------------------------------------------------------------
+// 1. A forma real do Stripe atravessa
+// ---------------------------------------------------------------------------
+
+test('WEBHOOK: um POST na forma do Stripe — SEM Origin — é aceito e tem efeito', async () => {
+  const { corpo, assinatura } = eventoAssinado({ email: 'primeiro@pagou.com' });
+  const r = await pedirWebhook({ corpo, assinatura });
+
+  assert.equal(r.status, 200, `o webhook foi recusado: ${r.corpo}`);
+  const a = assinantes.porEmail(registro, 'primeiro@pagou.com');
+  assert.ok(a, 'o assinante não nasceu');
+  assert.equal(a.estado, 'ativa');
+});
+
+test('WEBHOOK: a resposta NÃO vaza tenant, e-mail nem estado', async () => {
+  // Rota pública: o que sai daqui sai para a internet. Quem forjou já sabe o
+  // que mandou; quem não forjou não pode aprender nada.
+  const { corpo, assinatura } = eventoAssinado({ email: 'discreto@pagou.com' });
+  const r = await pedirWebhook({ corpo, assinatura });
+
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(r.corpo), { recebido: true });
+  for (const vazamento of ['discreto@pagou.com', 'tenant', 'ativa', 'cus_', 'sub_']) {
+    assert.ok(!r.corpo.includes(vazamento), `a resposta do webhook vazou "${vazamento}"`);
+  }
+});
+
+test('WEBHOOK: reentrega do MESMO evento responde 200 e não dobra nada', async () => {
+  const { corpo, assinatura } = eventoAssinado({ email: 'repetido@pagou.com' });
+
+  assert.equal((await pedirWebhook({ corpo, assinatura })).status, 200);
+  assert.equal((await pedirWebhook({ corpo, assinatura })).status, 200, 'reenvio tem de ser 200, senão o Stripe martela');
+
+  const quantos = registro.prepare('SELECT count(*) n FROM assinantes WHERE email = ?').get('repetido@pagou.com').n;
+  assert.equal(quantos, 1);
+});
+
+// ---------------------------------------------------------------------------
+// 2. O que a assinatura barra
+// ---------------------------------------------------------------------------
+
+test('WEBHOOK: um byte alterado no corpo dá 400 — e o Stripe DESISTE', async () => {
+  // 400 é deliberado: um corpo que não confere nunca vai conferir, e reenviar
+  // seria martelar a rota por três dias.
+  const { corpo, assinatura } = eventoAssinado({ email: 'adulterado@x.com' });
+  const outro = Buffer.from(corpo);
+  outro[outro.length - 2] ^= 0x01;
+
+  const r = await pedirWebhook({ corpo: outro, assinatura });
+  assert.equal(r.status, 400);
+  assert.equal(assinantes.porEmail(registro, 'adulterado@x.com'), null, 'corpo adulterado teve efeito');
+});
+
+test('WEBHOOK: sem `Stripe-Signature` é 400, não 500', async () => {
+  const { corpo } = eventoAssinado({ email: 'sem-assinatura@x.com' });
+  const r = await pedirWebhook({ corpo, assinatura: undefined });
+  assert.equal(r.status, 400);
+  assert.equal(assinantes.porEmail(registro, 'sem-assinatura@x.com'), null);
+});
+
+test('WEBHOOK: carimbo de dez minutos atrás é recusado (replay)', async () => {
+  const { corpo } = eventoAssinado({ email: 'replay@x.com' });
+  const velha = assinar(corpo, WEBHOOK_SECRET, { agora: new Date(Date.now() - 600_000) });
+
+  const r = await pedirWebhook({ corpo, assinatura: velha });
+  assert.equal(r.status, 400);
+  assert.match(JSON.parse(r.corpo).erro, /tolerância/);
+  assert.equal(assinantes.porEmail(registro, 'replay@x.com'), null);
+});
+
+test('WEBHOOK: assinatura de OUTRO segredo não passa', async () => {
+  const { corpo } = eventoAssinado({ email: 'segredo-errado@x.com' });
+  const r = await pedirWebhook({ corpo, assinatura: assinar(corpo, 'whsec_outro_qualquer') });
+  assert.equal(r.status, 400);
+  assert.equal(assinantes.porEmail(registro, 'segredo-errado@x.com'), null);
+});
+
+// ---------------------------------------------------------------------------
+// 3. ⛔ O RECÍPROCO — a exceção não vazou
+// ---------------------------------------------------------------------------
+
+test('EXCEÇÃO: `PLATAFORMA` e `SEM_ORIGEM` têm exatamente UM caminho', () => {
+  // ⚠️ Mudar qualquer um destes dois conjuntos é decisão de segurança e exige
+  // ADR. Não atualize a lista para o teste passar — ver `allowlist.test.mjs`.
+  assert.deepEqual([...PLATAFORMA], [CAMINHO]);
+  assert.deepEqual([...SEM_ORIGEM], [CAMINHO]);
+  assert.ok(SEM_TOKEN.has(CAMINHO), 'o webhook não apresenta credencial deste app');
+});
+
+test('EXCEÇÃO: toda OUTRA mutação continua exigindo `Origin`', async () => {
+  /**
+   * O recíproco, derivado de `ROTAS` e nunca escrito à mão — pelo mesmo motivo
+   * de `allowlist.test.mjs`: lista à mão envelhece na primeira rota nova e
+   * passa a ratificar o furo em vez de pegá-lo.
+   *
+   * Este é o caso que a §5.3 do prompt pede: *"acrescentar OUTRA rota à isenção
+   * de `Origin` → o teste da exceção reprova"*.
+   */
+  const mutacoes = ROTAS.filter((r) => METODOS_DE_MUTACAO.has(r.metodo))
+    .map((r) => r.padraoOriginal ?? r.caminho)
+    .filter((c) => typeof c === 'string' && !SEM_ORIGEM.has(c));
+
+  assert.ok(mutacoes.length >= 20, `esperava dezenas de mutações, achei ${mutacoes.length}`);
+
+  const vazaram = [];
+  for (const declarado of mutacoes) {
+    const caminho = declarado.replace(/:[a-z_]+/g, '1');
+    const r = await new Promise((resolve, reject) => {
+      const req = http.request(
+        { host: ENDERECO, port: porta, path: caminho, method: 'POST', headers: { Host: DOMINIO, 'Content-Length': 0 } },
+        (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); },
+      );
+      req.on('error', reject);
+      req.end();
+    });
+    // 403 é o que a camada 5 devolve. Qualquer outra coisa significa que a
+    // requisição passou da camada 5 sem `Origin`.
+    if (r !== 403) vazaram.push(`POST ${caminho} -> ${r}`);
+  }
+  assert.deepEqual(vazaram, [], `mutação que dispensou Origin sem estar em SEM_ORIGEM:\n${vazaram.join('\n')}`);
+});
+
+test('EXCEÇÃO: no webhook, `Origin` PRESENTE e estranho continua sendo 403', async () => {
+  /**
+   * ⛔ A exceção é da EXIGÊNCIA, não da conferência, e a distinção é o que
+   * mantém a barreira anti-CSRF de pé.
+   *
+   * Um navegador não escolhe o `Origin` que manda. Se uma aba de um site
+   * qualquer tentar este caminho, o header vem — e tem de levar 403 antes de o
+   * HMAC sequer ser olhado. Dispensar a checagem inteira daria a essa aba uma
+   * porta que o resto do app não tem.
+   */
+  const { corpo, assinatura } = eventoAssinado({ email: 'csrf@x.com' });
+  const r = await pedirWebhook({ corpo, assinatura, origin: 'https://site-malicioso.exemplo' });
+
+  assert.equal(r.status, 403);
+  assert.match(JSON.parse(r.corpo).erro, /Origin não permitido/);
+  assert.equal(assinantes.porEmail(registro, 'csrf@x.com'), null);
+});
+
+test('EXCEÇÃO: `Sec-Fetch-Site` inesperado continua barrando o webhook', async () => {
+  // A camada que o prompt da Fase B achava que barraria sozinha. Ela não barra
+  // a AUSÊNCIA — e é por isso que a exceção foi necessária —, mas barra a
+  // presença errada, e isso não foi afrouxado.
+  const { corpo, assinatura } = eventoAssinado({ email: 'fetchsite@x.com' });
+  const r = await pedirWebhook({ corpo, assinatura, extras: { 'Sec-Fetch-Site': 'cross-site' } });
+
+  assert.equal(r.status, 403);
+  assert.match(JSON.parse(r.corpo).erro, /Sec-Fetch-Site/);
+});
+
+// ---------------------------------------------------------------------------
+// 4. Superfície: método, tamanho e o modo local
+// ---------------------------------------------------------------------------
+
+test('SUPERFÍCIE: GET no webhook é 405, não 404', async () => {
+  const r = await pedirWebhook({ metodo: 'GET' });
+  assert.equal(r.status, 405);
+});
+
+test('SUPERFÍCIE: o webhook tem limite PRÓPRIO, muito menor que os 32 MB', async () => {
+  /**
+   * Os 32 MB gerais foram dimensionados para um OFX de anos, atrás de
+   * credencial. Aqui a rota é pública e o HMAC só é conferido DEPOIS de o corpo
+   * inteiro estar na memória — 32 MB dariam a quem achasse a URL um jeito
+   * barato de ocupar memória sem ter segredo nenhum.
+   */
+  assert.ok(LIMITE_CORPO_WEBHOOK <= 1024 * 1024, 'o limite do webhook não pode ser da ordem do limite geral');
+
+  const gordo = Buffer.alloc(LIMITE_CORPO_WEBHOOK + 4096, 0x20);
+  const r = await pedirWebhook({ corpo: gordo, assinatura: assinar(gordo, WEBHOOK_SECRET) })
+    .catch((e) => ({ status: 'conexão derrubada', erro: e.code }));
+
+  // 413 quando a resposta chega; conexão derrubada quando o `req.destroy()`
+  // vence a escrita. As duas são "recusado antes de processar" — o que não
+  // pode acontecer é 200.
+  assert.notEqual(r.status, 200, 'um corpo acima do limite foi processado');
+});
+
+test('LOCAL: sem registro de assinantes, o webhook simplesmente NÃO EXISTE', async () => {
+  // 404 é a resposta honesta: um app local não tem cobrança, e uma rota de
+  // cobrança que responde algo diferente de "não existe" convida a procurar.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-wh-local-'));
+  const p = prepararBanco({
+    caminhoBanco: ':memory:',
+    dirBackups: path.join(dir, 'backups'),
+    dirImportar: path.join(dir, 'importar'),
+    dirAnexos: path.join(dir, 'anexos'),
+    comBackupAutomatico: false,
+    silencioso: true,
+  });
+  const { servidor: s, ctx: c } = criarServidor(p);
+  const portaLocal = await escutar(s, 0);
+  c.porta = portaLocal;
+
+  const { corpo, assinatura } = eventoAssinado({ email: 'local@x.com' });
+  const status = await new Promise((resolve, reject) => {
+    const req = http.request({
+      host: ENDERECO,
+      port: portaLocal,
+      path: CAMINHO,
+      method: 'POST',
+      headers: {
+        Host: `127.0.0.1:${portaLocal}`,
+        'Content-Length': corpo.length,
+        'Stripe-Signature': assinatura,
+        Origin: `http://127.0.0.1:${portaLocal}`,
+      },
+    }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+    req.on('error', reject);
+    req.write(corpo);
+    req.end();
+  });
+
+  assert.equal(status, 404);
+
+  await fecharTudo(s, p.db);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

@@ -29,6 +29,8 @@ import * as assistente from '../dominio/assistente.mjs';
 import * as auth from '../dominio/auth.mjs';
 import { listarAprendido, esquecer } from '../dominio/categorizar.mjs';
 import { cookieDeRefresh, cookieApagado, lerCookie } from './seguranca.mjs';
+import * as stripe from '../integracoes/stripe.mjs';
+import * as cobranca from '../cobranca.mjs';
 import * as log from '../core/log.mjs';
 
 export const ROTAS = [];
@@ -414,6 +416,77 @@ rota('GET', '/api/relatorios/:nome', ({ db, params, query }) => relatorios.gerar
 // Provisiona as recorrências marcadas para lançar sozinhas. Idempotente: só
 // cria o que ainda não existe, então pode ser chamada à vontade.
 rota('POST', '/api/assinaturas/provisionar', ({ db }) => assinaturas.provisionar(db), { status: 200 });
+
+// ---------------------------------------------------------------------------
+// Cobrança — a única rota da PLATAFORMA (Fase C, ADR-0042)
+// ---------------------------------------------------------------------------
+
+/**
+ * O webhook do Stripe. É a ÚNICA fonte de verdade sobre quem pagou.
+ *
+ * ## ⛔ Por que ela responde 200 em quase tudo
+ *
+ * O contrato do Stripe é o oposto do intuitivo: **2xx significa "recebi e não
+ * preciso de reentrega"**, e qualquer outra coisa agenda um reenvio com recuo
+ * exponencial por até três dias. Isso decide o código de cada caminho:
+ *
+ *   · assinatura inválida    → **400**, e é para o Stripe DESISTIR. Um corpo
+ *                              que não confere nunca vai conferir, e reenviar
+ *                              seria martelar a rota para sempre;
+ *   · evento já processado   → **200**. Reenvio é o caso normal;
+ *   · tipo que não tratamos  → **200**, registrado. Devolver erro faria o
+ *                              Stripe reenviar exatamente o que decidimos
+ *                              ignorar, para sempre;
+ *   · segredo não configurado→ **500**, e queremos a reentrega: o defeito é
+ *                              nosso e tem conserto;
+ *   · falha ao gravar        → **500**, mesmo motivo. É o único caminho em que
+ *                              perder o evento perderia dinheiro.
+ *
+ * ## O que ela NÃO faz
+ *
+ * Não provisiona diretório nem banco, e não manda e-mail. Os dois seriam I/O
+ * lento dentro do handler, e o §5.4 do prompt é explícito: responda rápido. O
+ * disco do assinante nasce quando ele aparecer pelo subdomínio dele.
+ */
+rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
+  // Fora do modo hospedado não existe registro de assinantes, e portanto esta
+  // rota não existe. 404 é a resposta honesta: um app local não tem cobrança.
+  if (!ctx.registro) {
+    const e = new Error('rota não encontrada');
+    e.status = 404;
+    throw e;
+  }
+
+  const segredo = ctx.stripe?.webhookSecret ?? '';
+
+  // `verificarAssinatura` lança 400 para corpo que não confere e 500 para
+  // configuração faltando — a distinção é o que decide se o Stripe reenvia.
+  stripe.verificarAssinatura(corpo, req.headers['stripe-signature'], segredo);
+
+  let evento;
+  try {
+    evento = JSON.parse(corpo.toString('utf8'));
+  } catch {
+    // Corpo assinado por NÓS e ilegível é contradição; ainda assim, 400, para
+    // o Stripe não reenviar para sempre algo que nunca vai ser lido.
+    const e = new Error('corpo do webhook não é JSON válido');
+    e.status = 400;
+    throw e;
+  }
+
+  const r = cobranca.aplicarEvento(ctx.registro, evento);
+
+  /**
+   * ⚠️ A resposta é DELIBERADAMENTE magra, e não é economia.
+   *
+   * Ela volta para a internet por uma rota pública. `tenant`, e-mail e estado
+   * de assinatura não entram: quem consegue forjar assinatura já sabe o que
+   * mandou, e quem não consegue não pode aprender nada aqui. O que sai é o que
+   * o Stripe usa — nada — mais o mínimo para um log de entrega ser legível.
+   */
+  log.info('cobranca', `${r.tipo} ${r.id} -> ${r.novo ? (r.aplicado ? 'aplicado' : 'sem efeito') : 'repetido'}`);
+  return { recebido: true, __status: 200 };
+}, { status: 200, corpoCru: true });
 
 // ---------------------------------------------------------------------------
 // Autenticação (Fase 8)
