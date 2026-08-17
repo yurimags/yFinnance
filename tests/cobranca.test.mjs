@@ -1,0 +1,438 @@
+/**
+ * Portão da idempotência e do entitlement derivado (Fase C, §5.4 e §5.5).
+ *
+ * ⛔ O tema deste arquivo é a armadilha 11 do prompt: **o fornecedor REENVIA, e
+ * reenviar é o caso normal.** Todo caso aqui pergunta a mesma coisa de um jeito
+ * diferente: e se este exato evento chegar de novo, duas vezes, fora de ordem?
+ *
+ * O que ele NÃO prova, e é preciso dizer: que o Stripe de verdade manda estes
+ * corpos. As fixtures são sintéticas, escritas a partir da documentação. O que
+ * elas provam é o comportamento DESTE lado — e é esse o lado que podemos
+ * quebrar sozinhos.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fechar } from '../src/core/db.mjs';
+import * as assinantes from '../src/core/assinantes.mjs';
+import { aplicarEvento, eventoProcessado } from '../src/cobranca.mjs';
+
+const T0 = new Date('2026-08-17T12:00:00.000Z');
+const maisDias = (d) => new Date(T0.getTime() + d * 86_400_000);
+const emSegundos = (d) => Math.floor(d.getTime() / 1000);
+
+function abrir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-cob-'));
+  const db = assinantes.abrirRegistro(dir);
+  return { dir, db, fim: () => { fechar(db); fs.rmSync(dir, { recursive: true, force: true }); } };
+}
+
+let seq = 0;
+const evt = () => `evt_${String(++seq).padStart(10, '0')}teste`;
+
+const checkoutPago = (email, { id = evt(), quando = T0, customer = 'cus_1', subscription = 'sub_1' } = {}) => ({
+  id,
+  type: 'checkout.session.completed',
+  created: emSegundos(quando),
+  data: {
+    object: {
+      mode: 'subscription',
+      payment_status: 'paid',
+      customer,
+      subscription,
+      customer_details: { email },
+    },
+  },
+});
+
+const eventoDeAssinatura = (type, { id = evt(), quando = T0, status = 'active', customer = 'cus_1', subscription = 'sub_1' } = {}) => ({
+  id,
+  type,
+  created: emSegundos(quando),
+  data: { object: { id: subscription, customer, subscription, status } },
+});
+
+// ---------------------------------------------------------------------------
+// 1. Do checkout ao acesso
+// ---------------------------------------------------------------------------
+
+test('CHECKOUT: um pagamento confirmado FAZ NASCER o assinante, ativo', () => {
+  const { db, fim } = abrir();
+
+  const r = aplicarEvento(db, checkoutPago('quem@pagou.com'), { agora: T0 });
+  assert.equal(r.novo, true);
+  assert.equal(r.aplicado, true);
+  assert.ok(r.tenant, 'o tenant é sorteado no nascimento');
+
+  const a = assinantes.porTenant(db, r.tenant);
+  assert.equal(a.estado, 'ativa');
+  assert.equal(a.email, 'quem@pagou.com');
+  assert.equal(a.stripe_customer_id, 'cus_1');
+  assert.equal(a.stripe_subscription_id, 'sub_1');
+  assert.equal(assinantes.temAcesso(a, { agora: T0 }), true);
+
+  fim();
+});
+
+test('CHECKOUT: o assinante nasce SÓ pelo webhook — nada aqui lê redirect', () => {
+  // ⛔ §5.5: "nunca de o checkout redirecionou com sucesso". A prova possível
+  // aqui é negativa e vale o que vale: o módulo não tem parâmetro por onde uma
+  // afirmação do cliente pudesse entrar. A entrada é o corpo assinado, e só.
+  const fonte = fs.readFileSync(new URL('../src/cobranca.mjs', import.meta.url), 'utf8');
+  const corpo = fonte.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, ' ');
+  for (const proibido of ['req.query', 'session_id', 'redirect', 'success_url', 'corpo.estado']) {
+    assert.ok(!corpo.includes(proibido), `cobranca.mjs referencia "${proibido}" — acesso derivado do cliente`);
+  }
+});
+
+test('CHECKOUT não pago não cria ninguém, e ainda assim fica REGISTRADO', () => {
+  const { db, fim } = abrir();
+  const id = evt();
+
+  const r = aplicarEvento(db, {
+    id, type: 'checkout.session.completed', created: emSegundos(T0),
+    data: { object: { mode: 'subscription', payment_status: 'unpaid', customer_details: { email: 'x@x.com' } } },
+  }, { agora: T0 });
+
+  assert.equal(r.aplicado, false);
+  assert.equal(assinantes.quantos(db), 0, 'sessão não paga não pode fazer nascer assinante');
+
+  // Registrado mesmo sem efeito: senão o Stripe reenvia para sempre.
+  const linha = eventoProcessado(db, id);
+  assert.equal(linha.aplicado, 0);
+  assert.ok(linha.motivo, 'o motivo de não ter aplicado precisa estar escrito');
+
+  fim();
+});
+
+// ---------------------------------------------------------------------------
+// 2. ⛔ Idempotência — o fornecedor reenvia
+// ---------------------------------------------------------------------------
+
+test('REENVIO: o MESMO event_id não produz efeito duas vezes', () => {
+  const { db, fim } = abrir();
+  const evento = checkoutPago('quem@pagou.com');
+
+  const primeira = aplicarEvento(db, evento, { agora: T0 });
+  const segunda = aplicarEvento(db, evento, { agora: T0 });
+
+  assert.equal(primeira.novo, true);
+  assert.equal(segunda.novo, false, 'a segunda entrega tem de ser reconhecida como repetida');
+  assert.equal(segunda.aplicado, false);
+
+  assert.equal(assinantes.quantos(db), 1, 'reenvio criou um SEGUNDO assinante');
+  assert.equal(db.prepare('SELECT count(*) n FROM stripe_eventos').get().n, 1);
+
+  fim();
+});
+
+test('REENVIO: dez entregas do mesmo evento deixam UMA linha', () => {
+  const { db, fim } = abrir();
+  const evento = checkoutPago('quem@pagou.com');
+  for (let i = 0; i < 10; i += 1) aplicarEvento(db, evento, { agora: T0 });
+  assert.equal(db.prepare('SELECT count(*) n FROM stripe_eventos').get().n, 1);
+  assert.equal(assinantes.quantos(db), 1);
+  fim();
+});
+
+test('REENVIO: a garantia é a CHAVE PRIMÁRIA, não uma consulta prévia', () => {
+  // Simula quem PERDEU a corrida: a linha já existe quando a transação começa,
+  // exatamente como se outra entrega tivesse gravado um instante antes.
+  const { db, fim } = abrir();
+  const evento = checkoutPago('quem@pagou.com');
+
+  db.prepare(
+    `INSERT INTO stripe_eventos (event_id, tipo, evento_em, tenant, aplicado, motivo, processado_em)
+     VALUES (?, ?, ?, NULL, 0, 'gravado por outra entrega', ?)`,
+  ).run(evento.id, evento.type, T0.toISOString(), T0.toISOString());
+
+  const r = aplicarEvento(db, evento, { agora: T0 });
+  assert.equal(r.novo, false);
+  assert.equal(assinantes.quantos(db), 0, 'quem perde a corrida não pode aplicar nada');
+
+  fim();
+});
+
+test('CORRIDA: a garantia está no SCHEMA — `event_id` é CHAVE PRIMÁRIA', () => {
+  /**
+   * ⚠️ ESTE CASO NASCEU DE UMA SABOTAGEM QUE NÃO ERA DEFEITO, e o registro
+   * vale mais que o caso.
+   *
+   * Em 17/08/2026 sabotei `cobranca.mjs` pondo um `SELECT` antes do `INSERT` —
+   * a forma que o cabeçalho de `002-stripe-eventos.sql` diz ser errada — e os
+   * 17 casos ficaram VERDES. A leitura fácil seria "o portão é cego, escreva um
+   * caso de corrida". Medindo, a conclusão foi outra: **aquilo não era um
+   * defeito.** Com a PK de pé, o `SELECT` é um atalho redundante; quem garante
+   * continua sendo o banco, e quem perde a corrida ainda leva 1555.
+   *
+   * O defeito de verdade é a PK SUMIR — aí o `SELECT` vira a única guarda, e
+   * duas entregas simultâneas passam as duas. É isso que este caso crava, e é
+   * por isso que ele olha o schema em vez de encenar uma corrida: encenar
+   * corrida em SQLite síncrono produziria um teste que depende de ganhar uma
+   * disputa, que é sorte com nome de portão.
+   *
+   * Escrever um caso para reprovar a sabotagem #1 teria criado um portão que
+   * pune uma mudança inofensiva — pior que não ter portão nenhum.
+   */
+  const { db, fim } = abrir();
+
+  const colunas = db.prepare('SELECT name, pk, "notnull" FROM pragma_table_info(?)').all('stripe_eventos');
+  const chave = colunas.filter((c) => c.pk > 0).map((c) => c.name);
+  assert.deepEqual(chave, ['event_id'], 'a idempotência é a PK; sem ela, duas entregas simultâneas passam as duas');
+
+  // E ela recusa o duplicado no nível do banco, sem código nenhum no meio.
+  const inserir = () => db.prepare(
+    `INSERT INTO stripe_eventos (event_id, tipo, evento_em, tenant, aplicado, motivo, processado_em)
+     VALUES ('evt_0000duplicado', 'x', ?, NULL, 0, NULL, ?)`,
+  ).run(T0.toISOString(), T0.toISOString());
+
+  inserir();
+  const e = (() => { try { inserir(); return null; } catch (x) { return x; } })();
+  assert.ok(e, 'o banco aceitou o mesmo evento duas vezes');
+  assert.equal(e.errcode, 1555, 'o código numérico 1555 é o que `cobranca.mjs` reconhece');
+
+  fim();
+});
+
+test('ATOMICIDADE: efeito que falha não deixa o evento marcado como processado', () => {
+  // ⛔ A janela que não se recupera: evento gravado + efeito não aplicado. O
+  // Stripe não reenvia o que respondeu 200, então essa janela é permanente.
+  const { db, fim } = abrir();
+  const evento = checkoutPago('quem@pagou.com');
+
+  // Um CHECK do banco derruba a escrita do estado no meio da transação.
+  const original = db.prepare;
+  let sabotar = true;
+  db.prepare = function interceptar(sql) {
+    if (sabotar && /UPDATE assinantes/.test(sql)) {
+      sabotar = false;
+      return { run: () => { throw new Error('falha simulada no meio da transação'); } };
+    }
+    return original.call(this, sql);
+  };
+
+  assert.throws(() => aplicarEvento(db, evento, { agora: T0 }), /falha simulada/);
+  db.prepare = original;
+
+  assert.equal(db.prepare('SELECT count(*) n FROM stripe_eventos').get().n, 0,
+    'o evento ficou registrado sem o efeito — a janela permanente');
+  assert.equal(assinantes.quantos(db), 0);
+
+  // E a reentrega, que agora é a única chance, funciona.
+  const r = aplicarEvento(db, evento, { agora: T0 });
+  assert.equal(r.aplicado, true);
+
+  fim();
+});
+
+// ---------------------------------------------------------------------------
+// 3. ⛔ Fora de ordem — e a graça que não pode acumular
+// ---------------------------------------------------------------------------
+
+test('GRAÇA: `payment_failed` dá 3 dias, e o acesso cai no quarto', () => {
+  const { db, fim } = abrir();
+  const { tenant } = aplicarEvento(db, checkoutPago('quem@pagou.com'), { agora: T0 });
+
+  aplicarEvento(db, eventoDeAssinatura('invoice.payment_failed', { quando: maisDias(1) }), { agora: maisDias(1) });
+
+  const a = assinantes.porTenant(db, tenant);
+  assert.equal(a.estado, 'inadimplente');
+  assert.ok(a.graca_ate, 'inadimplente sem prazo é estado incoerente');
+
+  assert.equal(assinantes.temAcesso(a, { agora: maisDias(2) }), true, 'dentro da graça o acesso continua');
+  assert.equal(assinantes.temAcesso(a, { agora: maisDias(3.9) }), true);
+  assert.equal(assinantes.temAcesso(a, { agora: maisDias(4.1) }), false, 'passada a graça, cai');
+
+  fim();
+});
+
+test('GRAÇA: TRÊS `payment_failed` não dão nove dias', () => {
+  // ⛔ Armadilha 11, na forma que custa dinheiro: recalcular a graça a cada
+  // reenvio daria 3 dias novos toda vez, e o Stripe reenvia.
+  const { db, fim } = abrir();
+  const { tenant } = aplicarEvento(db, checkoutPago('quem@pagou.com'), { agora: T0 });
+
+  aplicarEvento(db, eventoDeAssinatura('invoice.payment_failed', { quando: maisDias(1) }), { agora: maisDias(1) });
+  const primeiraGraca = assinantes.porTenant(db, tenant).graca_ate;
+
+  // Eventos DIFERENTES (ids distintos), mesma situação — é o caso real.
+  aplicarEvento(db, eventoDeAssinatura('invoice.payment_failed', { quando: maisDias(2) }), { agora: maisDias(2) });
+  aplicarEvento(db, eventoDeAssinatura('invoice.payment_failed', { quando: maisDias(3) }), { agora: maisDias(3) });
+
+  assert.equal(assinantes.porTenant(db, tenant).graca_ate, primeiraGraca, 'a graça foi estendida por reenvio');
+  assert.equal(assinantes.temAcesso(assinantes.porTenant(db, tenant), { agora: maisDias(5) }), false);
+
+  fim();
+});
+
+test('FORA DE ORDEM: um `updated` antigo NÃO ressuscita assinatura cancelada', () => {
+  const { db, fim } = abrir();
+  const { tenant } = aplicarEvento(db, checkoutPago('quem@pagou.com'), { agora: T0 });
+
+  // O cancelamento acontece no dia 5…
+  aplicarEvento(db, eventoDeAssinatura('customer.subscription.deleted', { quando: maisDias(5) }), { agora: maisDias(5) });
+  assert.equal(assinantes.porTenant(db, tenant).estado, 'cancelada');
+
+  // …e um `updated` do dia 3, atrasado na fila do Stripe, chega depois.
+  const r = aplicarEvento(db, eventoDeAssinatura('customer.subscription.updated', {
+    quando: maisDias(3), status: 'active',
+  }), { agora: maisDias(6) });
+
+  const a = assinantes.porTenant(db, tenant);
+  assert.equal(a.estado, 'cancelada', 'evento atrasado ressuscitou a assinatura');
+  assert.equal(assinantes.temAcesso(a, { agora: maisDias(6) }), false);
+
+  // E a auditoria diz POR QUE não aplicou, em vez de parecer que mudou algo.
+  assert.equal(r.aplicado, false);
+  assert.equal(r.ignoradoPorOrdem, true);
+  assert.match(eventoProcessado(db, r.id).motivo, /anterior ao último aplicado/);
+
+  fim();
+});
+
+test('CANCELAMENTO: retenção de 90 dias, e acesso NENHUM no meio dela', () => {
+  const { db, fim } = abrir();
+  const { tenant } = aplicarEvento(db, checkoutPago('quem@pagou.com'), { agora: T0 });
+  aplicarEvento(db, eventoDeAssinatura('customer.subscription.deleted', { quando: maisDias(1) }), { agora: maisDias(1) });
+
+  const a = assinantes.porTenant(db, tenant);
+  assert.ok(a.retencao_ate, 'cancelada sem retenção apagaria dado antes dos 90 dias');
+  assert.equal(assinantes.temAcesso(a, { agora: maisDias(2) }), false, 'reter para exportar não é permissão de uso');
+  assert.equal(assinantes.retencaoVencida(a, { agora: maisDias(89) }), false);
+  assert.equal(assinantes.retencaoVencida(a, { agora: maisDias(92) }), true);
+
+  fim();
+});
+
+test('RECUPERAÇÃO: pagamento que volta a dar certo LIMPA a graça', () => {
+  const { db, fim } = abrir();
+  const { tenant } = aplicarEvento(db, checkoutPago('quem@pagou.com'), { agora: T0 });
+  aplicarEvento(db, eventoDeAssinatura('invoice.payment_failed', { quando: maisDias(1) }), { agora: maisDias(1) });
+  aplicarEvento(db, eventoDeAssinatura('invoice.payment_succeeded', { quando: maisDias(2) }), { agora: maisDias(2) });
+
+  const a = assinantes.porTenant(db, tenant);
+  assert.equal(a.estado, 'ativa');
+  assert.equal(a.graca_ate, null, 'graça velha de pé daria 3 dias já gastos na próxima falha');
+  assert.equal(assinantes.temAcesso(a, { agora: maisDias(30) }), true);
+
+  fim();
+});
+
+// ---------------------------------------------------------------------------
+// 4. O que não casa com ninguém, e o que não interessa
+// ---------------------------------------------------------------------------
+
+test('ANOMALIA: evento de um cliente desconhecido é registrado, não aplicado', () => {
+  const { db, fim } = abrir();
+  const r = aplicarEvento(db, eventoDeAssinatura('invoice.payment_failed', { customer: 'cus_fantasma' }), { agora: T0 });
+
+  assert.equal(r.aplicado, false);
+  assert.equal(r.tenant, null);
+  assert.equal(assinantes.quantos(db), 0, 'um payment_failed não pode fazer nascer conta');
+  assert.match(eventoProcessado(db, r.id).motivo, /nenhum assinante casou/);
+
+  fim();
+});
+
+test('IGNORADO: tipo não tratado fica registrado com `aplicado = 0`', () => {
+  const { db, fim } = abrir();
+  const r = aplicarEvento(db, eventoDeAssinatura('radar.early_fraud_warning.created'), { agora: T0 });
+  assert.equal(r.aplicado, false);
+  assert.equal(eventoProcessado(db, r.id).aplicado, 0);
+  fim();
+});
+
+test('VÍNCULO: o assinante é achado pela ASSINATURA antes do e-mail', () => {
+  // O cliente pode trocar de e-mail no Stripe. O `customer_id` não muda, e é
+  // por isso que ele vem antes — casar por e-mail apontaria para o errado.
+  const { db, fim } = abrir();
+  const { tenant } = aplicarEvento(db, checkoutPago('antigo@x.com'), { agora: T0 });
+
+  // Outro assinante, com o e-mail que o primeiro tinha… e o `customer_id` do
+  // primeiro no evento. Quem tem de receber o efeito é o primeiro.
+  assinantes.criar(db, { email: 'outro@x.com' });
+
+  // ⚠️ `quando` é explícito, e a primeira versão deste caso não o passava: o
+  // evento nascia com o MESMO instante do checkout, e `definirEstado` descarta
+  // `eventoEm <= ultimo_evento_em`. O caso reprovava com o estado em `ativa`, e
+  // parecia defeito de `acharAssinante` — era a regra de ordem funcionando.
+  const r = aplicarEvento(db, eventoDeAssinatura('invoice.payment_failed', {
+    customer: 'cus_1', quando: maisDias(1),
+  }), { agora: maisDias(1) });
+  assert.equal(r.tenant, tenant);
+  assert.equal(assinantes.porTenant(db, tenant).estado, 'inadimplente');
+
+  fim();
+});
+
+test('VÍNCULO: com e-mail de UM e cliente de OUTRO, quem manda é o cliente', () => {
+  /**
+   * ⚠️ O caso anterior não distinguia a ordem: `invoice.*` não trazia e-mail, e
+   * o ramo do e-mail nunca era alcançado. Sabotar a ordem deixava tudo verde.
+   *
+   * Aqui os dois ramos apontam para assinantes DIFERENTES de propósito. Se o
+   * e-mail vier primeiro, o efeito cai na pessoa errada — que é exatamente o
+   * que acontece quando um cliente troca o e-mail no Stripe e o antigo é
+   * reaproveitado por outra conta.
+   */
+  const { db, fim } = abrir();
+  const { tenant: pagante } = aplicarEvento(db, checkoutPago('paga@x.com', { customer: 'cus_A', subscription: 'sub_A' }), { agora: T0 });
+  const outro = assinantes.criar(db, { email: 'outro@x.com' });
+
+  const r = aplicarEvento(db, {
+    id: evt(), type: 'invoice.payment_failed', created: emSegundos(maisDias(1)),
+    data: { object: { customer: 'cus_A', subscription: 'sub_A', customer_email: 'outro@x.com' } },
+  }, { agora: maisDias(1) });
+
+  assert.equal(r.tenant, pagante, 'o efeito caiu no assinante do e-mail, não no do cliente');
+  assert.equal(assinantes.porTenant(db, pagante).estado, 'inadimplente');
+  assert.equal(assinantes.porTenant(db, outro.tenant).estado, 'pendente', 'um terceiro foi afetado');
+
+  fim();
+});
+
+test('NASCIMENTO: só um pagamento CONFIRMADO faz nascer — fatura vencida não', () => {
+  /**
+   * ⛔ A guarda `estado === 'ativa'` de `cobranca.mjs`, agora load-bearing.
+   *
+   * Enquanto `interpretarEvento` só carregava e-mail no checkout, esta guarda
+   * era inerte: sabotá-la não mudava nada, porque o outro lado da condição já
+   * era falso. Com a fatura trazendo `customer_email`, ela passa a ser a única
+   * coisa entre "conta criada por pagamento" e "conta criada por CALOTE".
+   */
+  const { db, fim } = abrir();
+  const r = aplicarEvento(db, {
+    id: evt(), type: 'invoice.payment_failed', created: emSegundos(T0),
+    data: { object: { customer: 'cus_novo', customer_email: 'nunca@pagou.com' } },
+  }, { agora: T0 });
+
+  assert.equal(assinantes.quantos(db), 0, 'uma fatura VENCIDA fez nascer um assinante');
+  assert.equal(r.aplicado, false);
+  assert.match(eventoProcessado(db, r.id).motivo, /nenhum assinante casou/);
+
+  fim();
+});
+
+test('AUDITORIA: a tabela de eventos NÃO guarda o corpo cru', () => {
+  // O corpo traz e-mail, id de cliente e, conforme o tipo, os quatro últimos
+  // dígitos do cartão. Guardá-lo faria disto um depósito de PII sem pedido.
+  const { db, fim } = abrir();
+  const colunas = db.prepare('SELECT name FROM pragma_table_info(?)').all('stripe_eventos').map((c) => c.name).sort();
+  assert.deepEqual(colunas, ['aplicado', 'evento_em', 'event_id', 'motivo', 'processado_em', 'tenant', 'tipo'].sort());
+  for (const proibida of ['payload', 'corpo', 'body', 'json', 'email', 'raw']) {
+    assert.ok(!colunas.includes(proibida), `stripe_eventos ganhou a coluna "${proibida}"`);
+  }
+  fim();
+});
+
+test('SEPARAÇÃO: `stripe_eventos` vive no registro, e NUNCA no banco do cliente', () => {
+  // Mesma disciplina do caso equivalente de `assinantes.test.mjs`: o
+  // vocabulário de cobrança não entra em backup nem em exportação do cliente.
+  const migrationsDoCliente = fs.readdirSync(new URL('../src/migrations/', import.meta.url));
+  for (const nome of migrationsDoCliente) {
+    const sql = fs.readFileSync(new URL(`../src/migrations/${nome}`, import.meta.url), 'utf8');
+    assert.ok(!/stripe/i.test(sql), `${nome} menciona Stripe — o banco do cliente não pode conhecê-lo`);
+  }
+});

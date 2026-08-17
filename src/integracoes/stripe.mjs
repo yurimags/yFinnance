@@ -276,11 +276,22 @@ export function interpretarEvento(evento) {
       return { ...base, aplicar: true, estado, customerId, subscriptionId: idDe(objeto.id), email: null };
     }
 
+    /**
+     * A fatura TAMBÉM traz e-mail (`customer_email`), e ele é carregado aqui de
+     * propósito — não para criar ninguém, mas para que `cobranca.mjs` possa
+     * associar o evento a um assinante que ainda não tem `customer_id` gravado.
+     *
+     * ⚠️ É por causa desta linha que a guarda `estado === 'ativa'` do lado de lá
+     * é load-bearing: sem ela, uma fatura VENCIDA de um e-mail desconhecido
+     * faria nascer um assinante — conta criada por não-pagamento. Enquanto o
+     * e-mail vinha só do checkout, a guarda era inerte e nenhuma sabotagem a
+     * alcançava; medido em 17/08/2026.
+     */
     case 'invoice.payment_failed':
-      return { ...base, aplicar: true, estado: 'inadimplente', customerId, subscriptionId: idDe(objeto.subscription), email: null };
+      return { ...base, aplicar: true, estado: 'inadimplente', customerId, subscriptionId: idDe(objeto.subscription), email: objeto.customer_email ?? null };
 
     case 'invoice.payment_succeeded':
-      return { ...base, aplicar: true, estado: 'ativa', customerId, subscriptionId: idDe(objeto.subscription), email: null };
+      return { ...base, aplicar: true, estado: 'ativa', customerId, subscriptionId: idDe(objeto.subscription), email: objeto.customer_email ?? null };
 
     default:
       // Inalcançável: `TIPOS_TRATADOS` já filtrou. Fica porque um `case` novo
