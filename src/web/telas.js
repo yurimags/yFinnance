@@ -1497,9 +1497,17 @@ TELAS.importar = {
     raiz.appendChild(cabecalhoDeTela('Importar', 'Nada entra no banco sem você confirmar',
       botao('Atualizar lista', () => atualizar())));
 
+    /**
+     * `diretorio` é `null` no modo hospedado (ADR-0049 §1): não há pasta que o
+     * titular alcance, e imprimir o caminho do volume não ajudaria ninguém a
+     * pôr arquivo nenhum lá. A frase muda junto — dizer "coloque na pasta" sem
+     * dizer qual seria pior que não dizer.
+     */
     raiz.appendChild(secao('Como funciona', el('div', { class: 'aviso' }, [
-      'Coloque os arquivos exportados do banco na pasta ',
-      el('code', { class: 'embutido', texto: arquivos.diretorio }),
+      arquivos.diretorio
+        ? 'Coloque os arquivos exportados do banco na pasta '
+        : 'Envie os arquivos exportados do banco para a pasta de importação desta conta',
+      ...(arquivos.diretorio ? [el('code', { class: 'embutido', texto: arquivos.diretorio })] : []),
       ' e recarregue esta tela. Extensões aceitas: .ofx, .qfx, .csv, .txt, .pdf. ',
       el('strong', { texto: 'Toda importação passa por uma pré-visualização, e você escolhe linha a linha o que entra.' }),
     ]), { nota: 'O app só lê arquivos que estão direto nesta pasta — não há endpoint que aceite caminho arbitrário.' }));
@@ -1820,7 +1828,10 @@ TELAS.ajustes = {
         linha('Contas', String(info.banco.linhas.contas)),
         linha('Lançamentos', String(info.banco.linhas.transacoes)),
         linha('Categorias', String(info.banco.linhas.categorias)),
-        linha('Arquivo', info.banco.caminho, 'linha__valor--esq v-fraco'),
+        // `null` = modo hospedado, onde o caminho do volume não é para o titular
+        // ver (ADR-0049 §1). O rótulo continua, dizendo por quê — sumir com a
+        // linha faria a tela parecer quebrada.
+        linha('Arquivo', info.banco.caminho ?? 'no servidor', 'linha__valor--esq v-fraco'),
       ]),
       tabela([
         { chave: 'nome', titulo: 'Migration' },
@@ -1863,7 +1874,7 @@ TELAS.ajustes = {
         linha('Nesta abertura', info.backups.ultimo_automatico ?? 'não foi preciso', info.backups.ultimo_automatico ? 'v-pos' : 'v-fraco'),
         linha('Backups de rotina', String(info.backups.total_rotina)),
         linha('Pré-migração', String(info.backups.pre_migracao.length)),
-        linha('Pasta', info.backups.diretorio, 'linha__valor--esq v-fraco'),
+        linha('Pasta', info.backups.diretorio ?? 'no servidor', 'linha__valor--esq v-fraco'),
       ]),
       tabela([{ chave: 'nome', titulo: 'Arquivo' }, { titulo: 'Tamanho', num: true, render: (b) => F.bytes(b.bytes) }], info.backups.rotina),
       el('div', { class: 'acoes' }, [

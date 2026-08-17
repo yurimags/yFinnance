@@ -40,6 +40,32 @@ export function ehHospedado(env = process.env) {
 }
 
 /**
+ * O caminho absoluto do volume: informação para o dono LOCAL, mapa do volume
+ * para quem lê num serviço hospedado (ADR-0049 §1).
+ *
+ * A decisão é de DESTINATÁRIO, exatamente como a de `corpoDoErro` (ADR-0048 §1).
+ * Em modo local quem lê é a pessoa que tem o disco na mão: a tela de importação
+ * manda ela pôr arquivos naquela pasta, e a de diagnóstico existe para dizer
+ * onde o banco está — esconder ali não protege ninguém e quebra o produto. Em
+ * modo hospedado quem lê não tem acesso ao disco, e o caminho só serve para
+ * mapear a estrutura do volume de um serviço multi-assinante.
+ *
+ * ⚠️ FALHA FECHADO PARA O LADO OPOSTO ao de `lerModo`, e é de propósito. Ali o
+ * risco de errar é abrir a API para a internet, então tudo que não é o opt-in
+ * exato vira LOCAL. Aqui o risco de errar é mostrar o volume, então tudo que não
+ * é `LOCAL` exato esconde. Escrever `modo !== HOSPEDADO` revelaria o caminho
+ * para um `ctx` montado à mão sem `modo`, e o `ctx` de `criarServidor` tem
+ * default — mas quem monta um à mão num teste ou numa ferramenta não tem.
+ *
+ * Devolve sempre `null` no lugar de sumir com o campo: uma tela que lê
+ * `info.banco.caminho` distingue `null` (não é para você ver) de `undefined`
+ * (servidor antigo, ou eu li o campo errado).
+ */
+export function caminhoVisivel(modo, caminho) {
+  return modo === LOCAL ? (caminho ?? null) : null;
+}
+
+/**
  * Tamanho mínimo do segredo de provisionamento.
  *
  * Ele é comparado em tempo constante e não tem freio de tentativas próprio (o

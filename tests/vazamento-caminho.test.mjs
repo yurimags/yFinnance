@@ -1,0 +1,207 @@
+/**
+ * Portão do CAMINHO ABSOLUTO EM RESPOSTA DE SUCESSO (Fase G, §5.1 — ADR-0049).
+ *
+ * ## O que a Fase F fechou, e o que ela declarou não alcançar
+ *
+ * `tests/vazamento-erro.test.mjs` fechou o corpo de ERRO, e escreve no próprio
+ * texto que não alcança resposta de sucesso. O `PROMPT-SAAS-FASE-G.md §4.2`
+ * item 1 conhecia UM caso vivo — `GET /api/importar/arquivos` devolvendo
+ * `ctx.dirImportar` num 200 — e o item 3 é explícito sobre o resto:
+ * *"não houve varredura sistemática. Ausência de achado aqui é ausência de
+ * busca."*
+ *
+ * ## A busca, e o que ela achou
+ *
+ * `node infra/medir-caminhos-resposta.mjs`, em 17/08/2026, sobe um servidor de
+ * verdade e faz `GET` nas 34 rotas sem parâmetro:
+ *
+ *     rotas declaradas em api.mjs: 91
+ *       GET sem parâmetro (VARRIDAS): 34
+ *     rotas que devolvem o CAMINHO ABSOLUTO do volume: 3
+ *       - /api/estado
+ *       - /api/importar/arquivos
+ *       - /api/assistente
+ *
+ * **TRÊS, não uma.** As duas que ninguém tinha visto:
+ *
+ *   · `GET /api/estado` vaza DUAS vezes — `banco.caminho` e
+ *     `backups.diretorio`. É a rota de diagnóstico, aberta a qualquer titular
+ *     autenticado, e é a que entrega a estrutura inteira do volume de uma vez;
+ *   · `GET /api/assistente` vaza `dirAnexos`, e este é o caso que nenhum `grep`
+ *     no manipulador acharia: o valor não é montado ali, é ECOADO por
+ *     `assistente.estado`, que recebe `{ dirAnexos }` e o devolve no objeto.
+ *
+ * É a armadilha 31 outra vez, num terreno diferente: contar a FORMA (o que sai
+ * na resposta) achou o triplo do que contar o MECANISMO (quem escreve o campo)
+ * teria achado.
+ *
+ * ## A correção MOVE a informação; não a apaga
+ *
+ * Em modo LOCAL o caminho é informação legítima: o dono tem o disco na mão, a
+ * tela de importação manda ele pôr arquivos naquela pasta, e a tela de
+ * diagnóstico existe para dizer onde o banco está. Em modo HOSPEDADO nada disso
+ * é verdade — quem lê não tem o disco, e o caminho só serve a quem quer mapear o
+ * volume. `caminhoVisivel` é o discriminante, e é o mesmo tipo de decisão do
+ * ADR-0048 §1: quem LÊ, não quem escreveu.
+ *
+ * Por isso este arquivo afirma os DOIS lados. Um portão que só exigisse ausência
+ * em hospedado ficaria verde se alguém apagasse os campos de todo mundo — e aí a
+ * tela local perderia a informação sem ninguém perceber, que é exatamente o
+ * modo de falha que o último item da §8.3 do prompt descreve para o log.
+ *
+ * ## ⚠️ O que este arquivo NÃO pega (armadilha 25)
+ *
+ *   - **rota com `:parâmetro` (7) e rota de mutação (50).** A varredura visita
+ *     34 das 91. Fabricar um id válido por rota mediria a fixture, e três das
+ *     rotas de mutação são destrutivas;
+ *   - **vazamento sob CONDIÇÃO** — disco cheio, arquivo ausente, assinante em
+ *     outro estado. O que roda é o caminho feliz;
+ *   - **caminho absoluto que não seja o do volume** — `process.execPath`, o
+ *     diretório do código, `os.tmpdir()` fora da raiz. A raiz do volume é o que
+ *     o ADR-0041 isola;
+ *   - **corpo de ERRO.** Esse é de `tests/vazamento-erro.test.mjs`, que tem
+ *     dono. Aqui só a resposta 2xx — afirmar a mesma propriedade duas vezes é a
+ *     armadilha 33.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HOSPEDADO, LOCAL, caminhoVisivel } from '../src/core/modo.mjs';
+import { varrer, contemCaminho, rotasVarridas } from '../infra/medir-caminhos-resposta.mjs';
+
+const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * As rotas que hoje carregam o caminho no modo LOCAL.
+ *
+ * Escrita à mão de propósito, e é a ÚNICA lista à mão deste arquivo: ela é a
+ * política PRETENDIDA — "estas três, e só estas, mostram o disco ao dono" —, e
+ * não pode ser derivada do código sem virar o portão cego da armadilha 1. Rota
+ * nova que passe a mostrar caminho reprova aqui, e essa reprovação é o portão
+ * pedindo uma decisão de destinatário.
+ */
+const MOSTRAM_O_DISCO_EM_LOCAL = ['/api/estado', '/api/importar/arquivos', '/api/assistente'];
+
+// ---------------------------------------------------------------------------
+// 1. O discriminante, isolado
+// ---------------------------------------------------------------------------
+
+test('MODO: `caminhoVisivel` só revela em LOCAL, e falha FECHADO no desconhecido', () => {
+  const c = '/vol/dados/tenants/abc/financas.db';
+  assert.equal(caminhoVisivel(LOCAL, c), c, 'o dono local tem o disco na mão');
+  assert.equal(caminhoVisivel(HOSPEDADO, c), null);
+
+  /**
+   * ⚠️ Qualquer coisa que não seja LOCAL esconde. É o oposto da leitura de
+   * `lerModo`, que falha fechado para LOCAL — e é de propósito: lá o risco é
+   * abrir a API para a internet, aqui o risco é mostrar o volume. Um `modo`
+   * ausente ou com erro de digitação num `ctx` montado à mão revelaria o
+   * caminho se a comparação fosse `!== HOSPEDADO`.
+   */
+  for (const m of [undefined, null, '', 'Local', 'hospedado ', 'qualquer']) {
+    assert.equal(caminhoVisivel(m, c), null, `modo ${JSON.stringify(m)} revelou o caminho`);
+  }
+
+  assert.equal(caminhoVisivel(LOCAL, null), null, 'nada a mostrar continua sendo `null`, não `undefined`');
+  assert.equal(caminhoVisivel(LOCAL, undefined), null);
+});
+
+// ---------------------------------------------------------------------------
+// 2. A varredura, nos dois modos
+// ---------------------------------------------------------------------------
+
+test('VARREDURA: no modo HOSPEDADO, NENHUMA resposta 2xx carrega a raiz do volume', async () => {
+  const r = await varrer({ modo: HOSPEDADO });
+  assert.deepEqual(r.vazam, [], `rotas vazando no modo hospedado: ${r.vazam.join(', ')}`);
+
+  // O denominador, afirmado: uma varredura que visitasse zero rotas passaria
+  // neste caso sem medir nada (armadilha 1). 34 é o número de 17/08/2026, e ele
+  // é DERIVADO de `ROTAS` — se subir, é rota nova, e ela foi varrida.
+  assert.ok(r.visitadas.length >= 34, `varreu só ${r.visitadas.length} rotas`);
+  const ok2xx = r.respostas.filter((x) => x.status >= 200 && x.status < 300).length;
+  assert.ok(ok2xx >= 30, `só ${ok2xx} respostas 2xx — a fixture não está autenticada`);
+});
+
+test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, não apaga', async () => {
+  const r = await varrer({ modo: LOCAL });
+  assert.deepEqual(
+    [...r.vazam].sort(), [...MOSTRAM_O_DISCO_EM_LOCAL].sort(),
+    'o dono local perdeu (ou ganhou) informação de disco',
+  );
+});
+
+// ---------------------------------------------------------------------------
+// 3. O recíproco estático: nenhum campo de resposta recebe o caminho CRU
+// ---------------------------------------------------------------------------
+
+/**
+ * Este caso NÃO reafirma o que a varredura já mede — seria a armadilha 33. Ele
+ * afirma o RECÍPROCO, e cobre o ponto cego dela: a varredura só visita 34 das 91
+ * rotas, então uma rota de mutação ou paramétrica que devolvesse `ctx.dirAnexos`
+ * num 201 passaria por ela inteira. Este `grep` pega a FORMA do defeito em todas
+ * as 91, e em troca não vê o eco indireto — que é o que a varredura pega.
+ */
+test('ESTÁTICO: nenhum campo de objeto em api.mjs recebe `ctx.dir*` ou `ctx.caminhoBanco` cru', () => {
+  const texto = fs.readFileSync(path.join(RAIZ, 'src', 'http', 'api.mjs'), 'utf8');
+  const crus = texto
+    .split('\n')
+    .map((linha, i) => ({ n: i + 1, linha }))
+    .filter(({ linha }) => /:\s*ctx\.(dir[A-Za-z]*|caminhoBanco)\b/.test(linha))
+    // `dirImportar: ctx.dirImportar` dentro de um objeto de OPÇÕES não é
+    // resposta — é argumento para quem vai ler o disco. O discriminante é o
+    // nome do campo: um campo que se chama igual ao caminho é passagem; um
+    // campo com nome de resposta (`diretorio`, `caminho`, `dirAnexos`) sai.
+    .filter(({ linha }) => !/(\w+):\s*ctx\.\1\b/.test(linha.trim()));
+  assert.deepEqual(
+    crus.map(({ n, linha }) => `api.mjs:${n}: ${linha.trim()}`), [],
+    'campo de resposta recebendo caminho cru — passe por `caminhoVisivel(ctx.modo, …)`',
+  );
+});
+
+test('ESTÁTICO: `caminhoVisivel` é importado e usado em api.mjs', () => {
+  const texto = fs.readFileSync(path.join(RAIZ, 'src', 'http', 'api.mjs'), 'utf8');
+  assert.match(texto, /caminhoVisivel/, 'api.mjs não usa o discriminante');
+  const usos = texto.match(/caminhoVisivel\(ctx\.modo,/g) ?? [];
+  // Quatro CAMPOS em três rotas: `/api/estado` vaza duas vezes.
+  assert.ok(usos.length >= 4, `só ${usos.length} usos de caminhoVisivel — eram 4 em 17/08/2026`);
+});
+
+// ---------------------------------------------------------------------------
+// 4. A própria medição, conferida
+// ---------------------------------------------------------------------------
+
+test('MEDIÇÃO: `contemCaminho` acha as duas formas da barra', () => {
+  const barra = String.fromCharCode(92);
+  const raiz = `C:${barra}Temp${barra}financas-x`;
+  assert.equal(contemCaminho(JSON.stringify({ d: raiz }), raiz), true, 'não achou a forma escapada do JSON');
+  assert.equal(contemCaminho(JSON.stringify({ d: raiz.split(barra).join('/') }), raiz), true, 'não achou a forma com `/`');
+  assert.equal(contemCaminho('{"d":"/outro/lugar"}', raiz), false);
+  assert.equal(contemCaminho('', raiz), false);
+  assert.equal(contemCaminho('{"d":"x"}', ''), false, 'raiz vazia casaria com tudo');
+});
+
+test('MEDIÇÃO: `rotasVarridas` lida com a forma COMPILADA de ROTAS', () => {
+  /**
+   * ⚠️ `ROTAS` tem duas formas. `compilarRotas()` — chamada no topo de
+   * `rotas.mjs` — troca `caminho` de string por `RegExp` nas paramétricas e
+   * guarda o texto em `padraoOriginal`. A primeira versão da medição fazia
+   * `caminho.includes(':')` e morreu com `is not a function` assim que passou a
+   * importar `app.mjs`. É a armadilha 34.
+   */
+  const compiladas = [
+    { metodo: 'GET', caminho: '/api/saude' },
+    { metodo: 'GET', caminho: /^\/api\/contas\/(?<id>[^/]+)$/, parametrica: true, padraoOriginal: '/api/contas/:id' },
+    { metodo: 'POST', caminho: '/api/backup' },
+  ];
+  const r = rotasVarridas(compiladas);
+  assert.deepEqual(r.visitadas, ['/api/saude']);
+  assert.deepEqual(r.comParametro, ['/api/contas/:id']);
+  assert.equal(r.naoGet, 1);
+
+  const cruas = [{ metodo: 'GET', caminho: '/api/contas/:id' }, { metodo: 'GET', caminho: '/api/saude' }];
+  const c = rotasVarridas(cruas);
+  assert.deepEqual(c.visitadas, ['/api/saude'], 'a forma NÃO compilada parou de funcionar');
+  assert.deepEqual(c.comParametro, ['/api/contas/:id']);
+});

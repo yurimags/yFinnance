@@ -13,6 +13,12 @@ import {
   criarBackup, exportarJson, listarBackups, listarBackupsPreMigracao, montarExportacao, rotacionar,
 } from '../core/backup.mjs';
 import { hojeISO, carimbo, FUSO } from '../core/datas.mjs';
+/**
+ * ⛔ TODO caminho de disco que sai numa resposta passa por aqui (ADR-0049 §1).
+ * O motivo inteiro está no cabeçalho de `caminhoVisivel`, em `core/modo.mjs`, e
+ * o portão é `tests/vazamento-caminho.test.mjs`.
+ */
+import { caminhoVisivel } from '../core/modo.mjs';
 import * as contas from '../dominio/contas.mjs';
 import * as categorias from '../dominio/categorias.mjs';
 import * as transacoes from '../dominio/transacoes.mjs';
@@ -79,7 +85,7 @@ rota('GET', '/api/estado', ({ ctx, db }) => {
     },
     rede: { endereco: '127.0.0.1', porta: ctx.porta, somenteLoopback: true },
     banco: {
-      caminho: ctx.caminhoBanco,
+      caminho: caminhoVisivel(ctx.modo, ctx.caminhoBanco),
       bytes: tamanhoDoBancoBytes(db),
       versao_schema: versaoDoSchema(db),
       tabelas: tabelasDeUsuario(db),
@@ -92,7 +98,7 @@ rota('GET', '/api/estado', ({ ctx, db }) => {
     },
     integridade: verificarIntegridade(db),
     backups: {
-      diretorio: ctx.dirBackups,
+      diretorio: caminhoVisivel(ctx.modo, ctx.dirBackups),
       rotina: backups.slice(0, 10).map((b) => ({ nome: b.nome, bytes: b.bytes })),
       total_rotina: backups.length,
       pre_migracao: listarBackupsPreMigracao(ctx.dirBackups).map((b) => b.nome),
@@ -231,7 +237,9 @@ rota('POST', '/api/transacoes/:id/parcelar', ({ db, params, corpo }) => parcelam
 // ---------------------------------------------------------------------------
 
 rota('GET', '/api/importar/arquivos', ({ ctx }) => ({
-  diretorio: ctx.dirImportar,
+  // `null` no modo hospedado: a LISTA de arquivos continua saindo — ela é o que
+  // a tela precisa —, e só o caminho do servidor some.
+  diretorio: caminhoVisivel(ctx.modo, ctx.dirImportar),
   arquivos: importacao.listarArquivos(ctx.dirImportar),
 }), { status: 200 });
 
@@ -858,8 +866,17 @@ rota('POST', '/api/auth/revogar', ({ ctx, db, usuario }) => {
 // Assistente do Telegram (Fase 7)
 // ---------------------------------------------------------------------------
 
+/**
+ * ⚠️ `assistente.estado` ECOA o `dirAnexos` que recebe — ele não lê disco nenhum
+ * aqui. Por isso o caminho é sanitizado NA ENTRADA, e não depois: quem processa
+ * mensagem de verdade (`assistente.processar`) continua recebendo o caminho
+ * real, e este manipulador só monta uma resposta.
+ *
+ * Este é o sítio que nenhum `grep` no manipulador acharia, e foi a varredura de
+ * runtime de `infra/medir-caminhos-resposta.mjs` que o achou.
+ */
 rota('GET', '/api/assistente', ({ db, ctx }) => ({
-  ...assistente.estado(db, { dirAnexos: ctx.dirAnexos }),
+  ...assistente.estado(db, { dirAnexos: caminhoVisivel(ctx.modo, ctx.dirAnexos) }),
   // O laço vive no processo, não no banco: o estado real é o do `ctx`.
   laco: { rodando: Boolean(ctx.laco?.rodando), motivo: ctx.laco?.motivo ?? null },
 }), { status: 200 });
