@@ -275,6 +275,39 @@ enviado ao servidor, não entra em log e não vaza por `Referer` (ADR-0003).
 Arquivos estáticos vêm de um mapa explícito de rota → arquivo. Não existe
 caminho arbitrário a percorrer, então não existe path traversal (ADR-0009).
 
+### E quando ele é hospedado e pago
+
+O app tem **três** modelos de ameaça, não um, e a tabela acima é do primeiro.
+`ADR-0043` traz os três lado a lado; o resumo:
+
+| | Adversário | O que ele quer |
+|---|---|---|
+| local | qualquer **aba** aberta no seu navegador | ler o financeiro pela porta do `localhost` |
+| hospedado | qualquer pessoa na internet | achar a URL antes de você criar a senha |
+| **pago** | **um cliente pagante** | ver o financeiro de **outro** cliente; usar sem pagar |
+
+O terceiro adversário **tem conta**, e as cinco camadas não dizem nada sobre
+ele: elas decidem se a requisição chega, e a pergunta passa a ser *de quem é o
+dado que ela alcança*. Quem responde isso:
+
+- **um banco por assinante**, num diretório próprio (`ADR-0041`). Nada é
+  compartilhado — nem importação, nem anexos, nem backup;
+- o **subdomínio** (`<assinante>.<domínio>`) diz *qual banco abrir*; o **access
+  token**, vinculado a um assinante só, diz *se pode*. Apontar o endereço para
+  a conta de outro cliente dá `401`;
+- o **entitlement** (`402`) deriva do estado de assinatura, que **só o webhook
+  do Stripe escreve** — nunca o redirect do checkout, nunca um parâmetro.
+
+⚠️ **Nenhum dado de cartão entra neste app.** A cobrança é Stripe Checkout
+hospedado: não existe tela de cobrança própria, e não existe parâmetro por onde
+um número de cartão pudesse passar. Uma tela que não existe é uma superfície que
+não existe.
+
+⚠️ **O identificador do seu endereço NÃO é uma senha.** Ele tem 128 bits e é
+inadivinhável, mas viaja — vai por e-mail, fica no histórico, aparece num print.
+É por isso que criar a conta exige o **e-mail da assinatura**, e não só conhecer
+o endereço (`ADR-0042 §7.1`).
+
 ---
 
 ## Seus dados

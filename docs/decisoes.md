@@ -2100,3 +2100,80 @@ medir de que lado a colisão poderia existir.
   assinante por processo do ADR-0040, e o segredo de provisionamento continua
   sendo a barreira. Os dois modos são mutuamente exclusivos por construção, e a
   escolha é logada na subida.
+
+---
+
+## ADR-0043 — O modelo de ameaça ao virar SaaS pago
+
+**Contexto.** Este é o **terceiro** modelo de ameaça deste app, e cada troca
+invalidou pressupostos do anterior. Registrá-los juntos é o ponto: quem lê o
+código de `seguranca.mjs` encontra cinco camadas desenhadas contra o **primeiro**
+modelo, e sem esta página conclui que elas cobrem os outros dois.
+
+| | Modelo | Adversário | O que ele quer |
+|---|---|---|---|
+| 1 | local (ADR-0003/0009) | **qualquer aba** aberta no navegador do dono | ler o financeiro pela porta do `localhost` |
+| 2 | hospedado (ADR-0040) | qualquer pessoa na internet | achar a URL antes de o dono criar a senha |
+| 3 | **SaaS pago** (este) | **um cliente pagante**, e quem descobre um endereço | ver o financeiro de OUTRO cliente; usar sem pagar |
+
+### 1. O adversário novo tem conta, e isso muda tudo
+
+Nos dois primeiros modelos o adversário era **de fora**: não tinha credencial, e
+toda camada podia negar por default. No terceiro ele **entra pela porta da
+frente** — pagou, tem senha, tem token válido. As cinco camadas de
+`seguranca.mjs` não dizem nada sobre ele: elas decidem *se a requisição pode
+chegar*, e a pergunta agora é *de quem é o dado que ela alcança*.
+
+Foi por isso que a Fase B teve de existir antes de qualquer linha de Stripe, e é
+por isso que o defeito mais grave dela — o access token valendo em **todos** os
+assinantes (`ADR-0041 §7.1`) — era invisível: com um assinante, ele não tem
+sintoma nenhum.
+
+### 2. As três superfícies novas, e o que protege cada uma
+
+| Superfície | Quem a protege | O que ela NÃO protege |
+|---|---|---|
+| rota pública que **escreve no banco** (o webhook) | HMAC do corpo + janela de 300 s + limite de 256 KB | não impede um corpo assinado ser **reenviado** — a idempotência é a PK, não a assinatura |
+| **subdomínio** por assinante | forma declarada (camada 3) + registro (existe?) + token vinculado (é seu?) | não impede o endereço **vazar** — ele viaja por e-mail, histórico e print |
+| **entitlement** | `temAcesso` sobre o estado que só o webhook escreve | não impede o Stripe estar errado sobre quem pagou |
+
+### 3. ⛔ O identificador de tenant NÃO é credencial, e essa é a mudança mais fácil de errar
+
+O ADR-0041 §3 escolheu sorteá-lo com 128 bits, e isso é excelente contra
+adivinhação. A conclusão tentadora — *"então o endereço já autoriza"* — é falsa,
+e a Fase C teve de tratá-la em dois pontos:
+
+- **acessar dados**: o token é vinculado ao assinante (`B.1b`), então o endereço
+  sozinho dá 401;
+- **virar o dono**: aqui o endereço quase bastou. Com `X-Provisionamento`
+  dispensado no autoatendimento, quem obtivesse a URL antes do dono criar a senha
+  viraria o dono **para sempre** — `registrar_` aceita uma conta só. O segundo
+  fator é o **e-mail da assinatura** (ADR-0042 §7.1).
+
+A regra que fica: **um identificador que viaja em e-mail, histórico de navegador
+e print não é segredo.** Ele é endereço.
+
+### 4. O que este modelo aceita como risco, declarado
+
+- **quem tem o token de um assinante vê tudo daquele assinante.** Não há papéis
+  nem escopos, e `registrar_` aceita um usuário por banco. É o desenho, não uma
+  lacuna;
+- **o Stripe é autoridade sobre pagamento.** Se ele disser errado, o app fica
+  errado junto. Não há segunda fonte, e criar uma seria duas verdades sobre
+  dinheiro;
+- **o cache de bancos abertos não tem teto.** N assinantes ativos, N descritores.
+  Um cliente que gere muitas requisições não afeta o dado de outro, mas afeta o
+  **processo** de todos. Não medido — Fase D §6.7;
+- **um `500` prolongado no webhook perde eventos.** O Stripe reenvia por três
+  dias e desiste. Depois disso, o estado de assinatura fica congelado e nada
+  parece quebrado. É a razão de `STRIPE_WEBHOOK_SECRET` ser obrigatória na
+  subida, e a razão de a §8.3 do prompt exigir uma assinatura real de ponta a
+  ponta antes de ir para LIVE.
+
+### 5. O que NÃO mudou, e continua valendo
+
+Nenhum dado de cartão entra neste domínio, em nenhum momento: a cobrança é
+Stripe Checkout **hospedado**, e o app não tem sequer um parâmetro por onde um
+número de cartão pudesse passar (`tests/stripe.test.mjs` afirma isso sobre a
+sessão de checkout). A ausência de tela de cobrança própria é uma ausência de
+superfície PCI — e é uma decisão, não uma pendência.
