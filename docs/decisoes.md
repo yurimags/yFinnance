@@ -1792,3 +1792,82 @@ O webhook, o entitlement e a nova saída de rede (`api.stripe.com`) ficam para o
 Os dois só serão escritos quando o código existir — um ADR descrevendo mecanismo
 que ainda não roda é a "barreira afirmada" que este repositório já pagou caro
 para aprender a não escrever.
+
+### 7. Adendo, escrito depois de executar a Fase B (16/08/2026)
+
+A decisão do §3 se manteve, e **nenhuma linha de domínio precisou mudar** — a
+aposta do §2 estava certa. O que a execução corrigiu foram duas coisas que este
+ADR e o prompt da Fase B davam por certas.
+
+#### 7.1 ⛔ O access token valia em TODOS os assinantes
+
+Não previsto por este ADR, achado ao ligar `core/tenant.mjs`. Medido antes da
+correção:
+
+```
+token emitido no tenant A verifica no processo todo? true
+payload: {"sub":1,"email":"a@a.com","papel":"dono","iat":…,"exp":…}
+carrega tenant? false
+```
+
+Duas propriedades se somam, e **nenhuma é defeito sozinha**: `SEGREDO` é
+sorteado uma vez por processo, então todo assinante servido por ele compartilha
+a chave de assinatura; e na arquitetura A o primeiro usuário de cada banco
+recebe `usuario_id = 1`. Juntas, o `sub` não distingue ninguém — `sub: 1` é o
+dono de todos os assinantes ao mesmo tempo.
+
+O §3 diz que em **A** *"o isolamento é propriedade do sistema de arquivos, não
+da disciplina de quem escreve `SELECT`"*. Continua verdade **para os dados**, e
+era falso para a **identidade**: o arquivo isola o banco e não isola o token que
+escolhe qual banco abrir. O token ganhou `ten`, conferido nos dois sentidos.
+
+⚠️ O defeito estava **dormente** — com um assinante só não há segundo banco a
+alcançar — e acordaria exatamente no passo seguinte deste ADR. É a forma mais
+cara de defeito deste repositório: nasce pronto, espera outra tarefa, e é
+invisível à revisão da tarefa que o introduziu.
+
+#### 7.2 O item 4 do §4 estava certo pela metade
+
+O §4.4 diz que `registrar_` recusar a segunda conta é a barreira que segura o
+item 1, e que ela *"só pode ser afrouxada depois de (2) estar verde"*. Medido:
+
+```
+DOIS ASSINANTES, cada um com seu dono: OK — SEM TOCAR em registrar_
+barreira por tenant INTACTA: 409 - já existe uma conta neste app; …
+```
+
+Ela **não precisa ser afrouxada nunca**. Em **A**, `registrar_` conta os
+usuários *daquele* banco, e dois assinantes são dois primeiros donos em dois
+arquivos. Afrouxá-la não destravaria nada: abriria o cadastro de um segundo
+usuário **dentro** do banco de um cliente pagante — o vazamento do §1 numa forma
+pior, um estranho entrando pela porta da frente em vez de um cliente vendo o
+dado do outro por engano.
+
+A barreira **fica**, e agora tem portão (`tests/provisionar.test.mjs`). O que
+faltava não era afrouxar a negação do segundo usuário, e sim ter um caminho que
+cria o **próximo assinante** — `src/provisionar.mjs`.
+
+#### 7.3 Decidido pelo dono do produto: **subdomínio por assinante**
+
+A pergunta que este ADR não fazia: como uma requisição HTTP diz de qual
+assinante ela é. Decidido `alice.yfinnance.app` → tenant.
+
+O que a torna segura já existe: o header `Host` é validado contra `YF_HOSTS`
+(camada 3 de `modo.mjs`), e a sessão continua sendo validada **dentro do banco
+daquele tenant**, com o token vinculado pelo §7.1. Apontar o `Host` para o
+domínio de outro cliente dá **401**, não vazamento — a autorização não vem do
+nome, vem do token, e o token é de um assinante só.
+
+Custo aceito: DNS curinga e certificado curinga. Fica para o **ADR-0042**, com
+o código.
+
+#### 7.4 O que a Fase B NÃO fez, e não deve ser presumido
+
+`ctx.tenant` existe e é conferido, mas **quem o preenche é o chamador de
+`criarServidor`** — não há resolução por `Host` ainda, e o bootstrap
+(`servidor-hospedado.mjs`) continua servindo um tenant só. O provisionamento
+tem função (`provisionarAssinante`) e **não tem rota HTTP**: quem autoriza
+continua sendo o segredo do ADR-0040, e a troca para "quem autoriza é a
+assinatura paga" é da Fase C. Os dois caminhos **não** estão abertos ao mesmo
+tempo, e é de propósito que a decisão não esteja enterrada em
+`provisionar.mjs`.
