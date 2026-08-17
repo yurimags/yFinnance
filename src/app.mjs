@@ -134,9 +134,19 @@ export function criarServidor(preparado, {
   modo = LOCAL,
   hosts = [],
   segredoProvisionamento = '',
+  tenant = null,
 } = {}) {
   const ctx = {
     db: preparado.db,
+    /**
+     * De QUEM é este banco. `null` no modo local, onde não há assinante.
+     *
+     * Não é rótulo: é o que vincula o access token ao assinante. Sem ele, um
+     * token emitido para um cliente vale para todos os outros servidos pelo
+     * mesmo processo — ver `emitirAccess` em `dominio/auth.mjs`, que traz a
+     * medição.
+     */
+    tenant,
     caminhoBanco: preparado.caminhoBanco,
     dirBackups: preparado.dirBackups,
     dirImportar: preparado.dirImportar,

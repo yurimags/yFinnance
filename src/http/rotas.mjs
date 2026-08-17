@@ -237,7 +237,19 @@ export function criarManipulador(ctx) {
       identidade = identificar(req, {
         temUsuarios,
         ehRotaDeAuth: ehRotaDeAuth(caminho),
-        verificarAccess,
+        /**
+         * ⛔ O verificador vai AMARRADO ao assinante deste contexto.
+         *
+         * Passar `verificarAccess` cru — como estava — aceita qualquer token
+         * assinado por este processo, e o processo assina com UM segredo só
+         * para todos os assinantes. Como cada banco de assinante tem o próprio
+         * `usuario_id = 1`, o `sub` não distingue ninguém: o token do cliente A
+         * seria reconhecido como o dono do cliente B.
+         *
+         * O vínculo é conferido aqui, e não dentro do manipulador, porque um
+         * manipulador que esquecesse a conferência não teria sintoma nenhum.
+         */
+        verificarAccess: (t) => verificarAccess(t, { tenant: ctx.tenant ?? null }),
       });
       if (!identidade.ok) {
         log.aviso('http', `${metodo} ${caminho} -> ${identidade.status} (${identidade.motivo})`);

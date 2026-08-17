@@ -22,6 +22,7 @@
 import crypto from 'node:crypto';
 import { transacao } from '../core/db.mjs';
 import { agoraISO } from '../core/datas.mjs';
+import { validarTenant } from '../core/tenant.mjs';
 import { ErroDeDominio } from './contas.mjs';
 import { registrar } from './auditoria.mjs';
 
@@ -81,13 +82,43 @@ function assinar(dados) {
   return crypto.createHmac('sha256', SEGREDO).update(dados).digest('base64url');
 }
 
-export function emitirAccess(usuario, { agora = Date.now() } = {}) {
+/**
+ * Emite o access token, opcionalmente VINCULADO a um assinante.
+ *
+ * ⛔ O `ten` não é enfeite, e a ausência dele era um vazamento entre clientes
+ * pagantes esperando o segundo tenant existir. Medido em 16/08/2026, antes da
+ * correção, com `emitirAccess({ usuario_id: 1, … })` e `verificarAccess`:
+ *
+ *     token emitido no tenant A verifica no processo todo? true
+ *     payload: {"sub":1,"email":"a@a.com","papel":"dono","iat":…,"exp":…}
+ *     carrega tenant? false
+ *
+ * Duas coisas se somam para isso ser grave. Primeiro, `SEGREDO` é sorteado UMA
+ * VEZ por processo e compartilhado por todos os assinantes servidos por ele —
+ * a assinatura de A é válida para B por construção. Segundo, na arquitetura A
+ * do ADR-0041 cada assinante tem o próprio banco, e o primeiro usuário de cada
+ * banco recebe `usuario_id = 1`. O `sub` do token, portanto, não distingue
+ * ninguém: `sub: 1` é o dono de TODOS os assinantes ao mesmo tempo.
+ *
+ * O efeito seria roubo de sessão cruzado sem nenhum ataque — bastava o cliente
+ * A apontar o navegador para o endereço do cliente B com o próprio token no
+ * bolso, e a API o reconheceria como dono de lá.
+ *
+ * ⚠️ Hoje o defeito está DORMENTE, porque existe um assinante só. Ele acorda
+ * exatamente no commit que provisiona o segundo — que é o próximo passo do
+ * ADR-0041 §4. Corrigir antes é o que torna a ordem daquele parágrafo real.
+ */
+export function emitirAccess(usuario, { agora = Date.now(), tenant = null } = {}) {
   const cabecalho = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const expira = Math.floor(agora / 1000) + ACCESS_SEGUNDOS;
   const corpo = b64url(JSON.stringify({
     sub: usuario.usuario_id,
     email: usuario.email,
     papel: usuario.papel,
+    // Ausente no modo LOCAL, onde não há assinante e um campo nulo só criaria
+    // um valor a mais para alguém comparar errado. `verificarAccess` exige que
+    // a ausência case com a ausência.
+    ...(tenant === null ? {} : { ten: validarTenant(tenant) }),
     iat: Math.floor(agora / 1000),
     exp: expira,
   }));
@@ -103,7 +134,7 @@ export function emitirAccess(usuario, { agora = Date.now() } = {}) {
  * clássica de JWT (`alg: none`, ou trocar HS256 por RS256 e assinar com a
  * chave pública). Aqui só existe um algoritmo, e é o do servidor.
  */
-export function verificarAccess(token) {
+export function verificarAccess(token, { tenant = null } = {}) {
   if (typeof token !== 'string') return null;
   const partes = token.split('.');
   if (partes.length !== 3) return null;
@@ -116,6 +147,23 @@ export function verificarAccess(token) {
   try {
     const corpo = JSON.parse(Buffer.from(partes[1], 'base64url').toString('utf8'));
     if (typeof corpo.exp !== 'number' || corpo.exp * 1000 < Date.now()) return null;
+
+    /**
+     * ⛔ O vínculo com o assinante, conferido nos DOIS sentidos.
+     *
+     * Token sem `ten` onde se espera um assinante é recusado, e token com `ten`
+     * onde não se espera nenhum também. A simetria é o que faz isto falhar
+     * fechado: se só o primeiro sentido fosse conferido, bastaria emitir um
+     * token sem `ten` para valer em todo lugar — e é justamente essa a forma
+     * dos tokens que existiam antes desta correção.
+     *
+     * Comparação estrita, sem coerção e sem normalizar: `validarTenant` já
+     * garantiu a forma na emissão, e afrouxar aqui reabriria a colisão de caixa
+     * que `core/tenant.mjs` fecha por construção.
+     */
+    const doToken = Object.prototype.hasOwnProperty.call(corpo, 'ten') ? corpo.ten : null;
+    if (doToken !== tenant) return null;
+
     return corpo;
   } catch {
     return null;
@@ -254,10 +302,13 @@ function novoRefresh(db, { usuarioId, familia, userAgent = '', ip = '' }) {
   return { token, expira_em: expira };
 }
 
-export function abrirSessao(db, usuario, { userAgent = '', ip = '' } = {}) {
+export function abrirSessao(db, usuario, { userAgent = '', ip = '', tenant = null } = {}) {
   const familia = crypto.randomUUID();
   const refresh = novoRefresh(db, { usuarioId: usuario.usuario_id, familia, userAgent, ip });
-  return { usuario: publico(usuario), refresh, access: emitirAccess(usuario) };
+  // O refresh NÃO precisa carregar o assinante: ele é uma linha na tabela
+  // `sessoes` do banco DAQUELE assinante, então já é fisicamente isolado. Quem
+  // precisa do vínculo é o access, que é sem estado e não toca banco nenhum.
+  return { usuario: publico(usuario), refresh, access: emitirAccess(usuario, { tenant }) };
 }
 
 /**
@@ -269,7 +320,7 @@ export function abrirSessao(db, usuario, { userAgent = '', ip = '' } = {}) {
  * o acesso, e o dono é obrigado a fazer login de novo, o que é o pior caso
  * aceitável.
  */
-export function renovar(db, tokenBruto, { userAgent = '', ip = '' } = {}) {
+export function renovar(db, tokenBruto, { userAgent = '', ip = '', tenant = null } = {}) {
   const hash = hashDoToken(tokenBruto);
   const s = db.prepare('SELECT * FROM sessoes WHERE token_hash = ?').get(hash);
   if (!s) throw new ErroDeDominio('sessão inválida', { status: 401 });
@@ -302,7 +353,7 @@ export function renovar(db, tokenBruto, { userAgent = '', ip = '' } = {}) {
 
     db.prepare('UPDATE sessoes SET usado_em = ? WHERE sessao_id = ?').run(agoraISO(), s.sessao_id);
     const refresh = novoRefresh(db, { usuarioId: u.usuario_id, familia: s.familia, userAgent, ip });
-    return { usuario: publico(u), refresh, access: emitirAccess(u) };
+    return { usuario: publico(u), refresh, access: emitirAccess(u, { tenant }) };
   });
 }
 

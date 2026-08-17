@@ -420,7 +420,16 @@ rota('POST', '/api/assinaturas/provisionar', ({ db }) => assinaturas.provisionar
 // ---------------------------------------------------------------------------
 
 const segundosDoRefresh = auth.REFRESH_DIAS * 86400;
-const deOnde = (req) => ({
+/**
+ * O contexto de uma sessão nova: de onde veio, e DE QUEM é.
+ *
+ * O `tenant` entra aqui, e não no manipulador, para que os três lugares que
+ * abrem sessão (registrar, login, refresh) não possam divergir — um deles
+ * esquecer o vínculo emitiria um token válido em todos os assinantes, que é
+ * exatamente o defeito que `emitirAccess` documenta.
+ */
+const deOnde = (req, ctx) => ({
+  tenant: ctx?.tenant ?? null,
   userAgent: req.headers['user-agent'] ?? '',
   ip: req.socket?.remoteAddress ?? '',
 });
@@ -436,7 +445,7 @@ rota('GET', '/api/auth/estado', ({ db }) => ({
 rota('POST', '/api/auth/registrar', ({ ctx, db, corpo, req }) => {
   const u = auth.registrar_(db, { email: corpo?.email, senha: corpo?.senha, nome: corpo?.nome ?? '' });
   const completo = auth.porEmail(db, u.email);
-  const s = auth.abrirSessao(db, completo, deOnde(req));
+  const s = auth.abrirSessao(db, completo, deOnde(req, ctx));
   log.info('auth', `conta criada: ${u.email}`);
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
@@ -446,7 +455,7 @@ rota('POST', '/api/auth/registrar', ({ ctx, db, corpo, req }) => {
 
 rota('POST', '/api/auth/login', ({ ctx, db, corpo, req }) => {
   const u = auth.autenticar(db, { email: corpo?.email, senha: corpo?.senha });
-  const s = auth.abrirSessao(db, u, deOnde(req));
+  const s = auth.abrirSessao(db, u, deOnde(req, ctx));
   log.info('auth', `login: ${u.email}`);
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
@@ -462,7 +471,7 @@ rota('POST', '/api/auth/refresh', ({ ctx, db, req }) => {
     e.status = 401;
     throw e;
   }
-  const s = auth.renovar(db, token, deOnde(req));
+  const s = auth.renovar(db, token, deOnde(req, ctx));
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
     __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro }),
