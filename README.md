@@ -61,7 +61,7 @@ primeiro Tab da página oferece "pular para o conteúdo".
 
 ---
 
-## As 10 regras financeiras
+## As 11 regras financeiras
 
 São elas que separam um app correto de um errado. Cada uma tem suíte própria.
 
@@ -77,10 +77,22 @@ São elas que separam um app correto de um errado. Cada uma tem suíte própria.
 | 8 | Fuso `America/Sao_Paulo`, datas puras como string | `datas.mjs` · ADR-0014 |
 | 9 | Nenhum total derivado de outro total | `transacoes.totais` |
 | 10 | Reconciliação contra o saldo do extrato | `reconciliacao.mjs` · ADR-0016 |
+| 11 | **A assinatura do app NÃO é transação do usuário** | `core/assinantes.mjs` · ADR-0041 |
 
 A regra 3 é a fonte nº 1 de contagem dupla em app financeiro, e tem o teste que
 o Definition of Done nomeia: **o total de despesas do mês não muda ao registrar
 o pagamento da fatura.**
+
+A regra 11 é a mesma classe de erro da 3, um nível acima: o que o cliente paga
+*a você* não é despesa *dele*. Ela nasce com o modo pago, e é garantida por
+separação física — a cobrança vive em `<YF_DIR_DADOS>/assinantes.db`, e o banco
+financeiro do cliente **não tem nenhuma tabela nem nenhuma coluna** com
+vocabulário de cobrança (`tests/assinantes.test.mjs` deriva a lista do próprio
+banco e falha se aparecer uma).
+
+Violá-la não daria erro: daria backup do cliente com o `stripe_customer_id`
+dentro, exportação JSON com ele, e a mensalidade a um `JOIN` de virar linha no
+extrato — somada ao mercado e à conta de luz no fluxo de caixa doméstico.
 
 ---
 
