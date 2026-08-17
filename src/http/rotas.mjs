@@ -193,6 +193,18 @@ export const SEM_ASSINATURA = new Set([
   '/api/auth/refresh',
   '/api/auth/logout',
   '/api/auth/eu',
+  /**
+   * ⛔ O PORTAL DE COBRANÇA (Fase D, ADR-0045).
+   *
+   * Quem mais precisa dele é exatamente quem NÃO tem acesso: o cartão recusado
+   * e a assinatura cancelada. Exigir `temAcesso` aqui fecharia a única porta de
+   * volta — é o mesmo raciocínio que pôs `login` e `refresh` nesta lista.
+   *
+   * Ela NÃO é superfície de graça: continua exigindo access token (não está em
+   * `SEM_TOKEN`), e o `customer` do Stripe sai da linha do registro, não do
+   * cliente. O que ela devolve é uma URL do domínio do Stripe, e nada do banco.
+   */
+  '/api/cobranca/portal',
 ]);
 
 /**

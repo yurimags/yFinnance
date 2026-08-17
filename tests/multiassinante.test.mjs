@@ -324,7 +324,7 @@ test('ENTITLEMENT: sem assinatura, o LOGIN continua funcionando', async () => {
   assert.equal((await pedir({ caminho: '/api/contas', host: hostDe(elisa.tenant), access: entrada.json.access })).status, 402);
 });
 
-test('ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 6 caminhos', () => {
+test('ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 7 caminhos', () => {
   /**
    * ⚠️ Acrescentar uma linha aqui entrega o produto a quem não paga. Como em
    * `allowlist.test.mjs`, a lista pretendida é declarada NO TESTE — derivar de
@@ -337,6 +337,14 @@ test('ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 6 caminhos', () => {
     '/api/auth/login',
     '/api/auth/logout',
     '/api/auth/refresh',
+    /**
+     * ⛔ Entrou na Fase D (ADR-0045), e este portão REPROVOU quando entrou — foi
+     * ele funcionando. Quem mais precisa do portal de cobrança é justamente
+     * quem não tem acesso: exigir `temAcesso` fecharia a única porta de volta
+     * de quem teve o cartão recusado. Ele continua exigindo access token, e o
+     * `customer` do Stripe sai do registro, nunca do cliente.
+     */
+    '/api/cobranca/portal',
     '/api/saude',
   ]);
 

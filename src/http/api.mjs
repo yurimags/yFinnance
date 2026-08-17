@@ -470,6 +470,63 @@ rota('POST', '/api/assinaturas/provisionar', ({ db }) => assinaturas.provisionar
  * lento dentro do handler, e o §5.4 do prompt é explícito: responda rápido. O
  * disco do assinante nasce quando ele aparecer pelo subdomínio dele.
  */
+/**
+ * ⛔ O PORTAL DE COBRANÇA — trocar cartão, ver faturas, cancelar.
+ *
+ * Ela existe para que este app NUNCA tenha tela de cobrança própria: toda tela
+ * de cobrança que não existe é uma superfície de PCI que não existe. O que sai
+ * daqui é uma URL do domínio do Stripe.
+ *
+ * ⚠️ Está em `SEM_ASSINATURA`, e essa é a decisão inteira: quem mais precisa
+ * dela é justamente quem **não** tem acesso — o cartão recusado, a assinatura
+ * cancelada. Exigir `temAcesso` aqui transformaria fatura vencida em conta
+ * inacessível sem caminho de volta, que é o mesmo motivo pelo qual `login` e
+ * `refresh` estão lá desde a Fase C.
+ *
+ * ⚠️ Ela continua exigindo ACCESS TOKEN (não está em `SEM_TOKEN`): só o dono
+ * daquele assinante abre o portal dele. O `customer` NUNCA vem do cliente — sai
+ * da linha do registro, que só o webhook escreve.
+ *
+ * A URL de retorno é derivada do próprio subdomínio, e não configurada: uma
+ * variável a mais seria mais uma coisa a divergir do `Host` real.
+ */
+rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
+  if (!ctx.registro || !ctx.assinante) {
+    // App local, ou hospedado de um dono só: não há assinatura a administrar.
+    const e = new Error('este servidor não tem cobrança por assinatura');
+    e.status = 404;
+    throw e;
+  }
+
+  const customerId = ctx.assinante.stripe_customer_id;
+  if (!customerId) {
+    /**
+     * Assinante criado no registro e ainda sem `customer` do Stripe. Acontece
+     * na janela entre `checkout.session.completed` e o primeiro evento de
+     * assinatura, e é 409 e não 500: não é defeito, é cedo demais.
+     */
+    const e = new Error('ainda não há cliente do Stripe associado a esta conta; tente em alguns instantes');
+    e.status = 409;
+    throw e;
+  }
+
+  const sessao = await stripe.criarSessaoDePortal({
+    chave: ctx.stripe?.chaveSecreta ?? '',
+    customerId,
+    retornoUrl: `https://${ctx.tenant}.${ctx.resolvedor.dominio}/`,
+    // `undefined` cai no default do módulo, que é o `fetch` de verdade. É por
+    // aqui que o teste injeta um duplo e nenhuma conta real é tocada.
+    buscar: ctx.buscarStripe ?? undefined,
+  });
+
+  if (!sessao?.url) {
+    const e = new Error('o Stripe não devolveu URL de portal');
+    e.status = 502;
+    throw e;
+  }
+  return { url: sessao.url };
+});
+
 rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   // Fora do modo hospedado não existe registro de assinantes, e portanto esta
   // rota não existe. 404 é a resposta honesta: um app local não tem cobrança.

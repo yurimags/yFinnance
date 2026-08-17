@@ -32,7 +32,6 @@ import {
   ESTADO_POR_STATUS,
   TIPOS_TRATADOS,
   chamar,
-  criarSessaoDeCheckout,
   criarSessaoDePortal,
   ErroDeStripe,
   TOLERANCIA_S,
@@ -357,26 +356,25 @@ test('REDE: recusa do Stripe vira 502 e NÃO ecoa a chave secreta', async () => 
   assert.ok(!e.message.includes('SEGREDO_QUE_NAO_PODE_VAZAR'), 'a chave nunca entra em mensagem de erro');
 });
 
-test('CHECKOUT: a sessão é de assinatura e NÃO tem parâmetro de cartão', async () => {
-  const { buscar, chamadas } = duplo();
-  await criarSessaoDeCheckout({
-    chave: 'sk_test_x',
-    priceId: 'price_1',
-    sucessoUrl: 'https://exemplo.com/ok',
-    cancelamentoUrl: 'https://exemplo.com/nao',
-    email: 'a@a.com',
-    buscar,
-  });
-
-  const corpo = chamadas[0].opcoes.body;
-  assert.match(corpo, /mode=subscription/);
-  assert.match(corpo, /line_items%5B0%5D%5Bprice%5D=price_1/);
-  assert.match(corpo, /customer_email=a%40a\.com/);
-
-  // ⛔ §5.1: nenhum dado de cartão entra neste domínio. A garantia é que não
-  // existe PARÂMETRO para ele — não é disciplina de quem escreve a chamada.
-  for (const proibido of ['card', 'cvc', 'cvv', 'number=', 'exp_month', 'exp_year']) {
-    assert.ok(!corpo.includes(proibido), `a sessão de checkout carregou "${proibido}"`);
+test('CHECKOUT: nenhuma chamada deste módulo carrega dado de cartão', async () => {
+  /**
+   * ⛔ §5.1 da Fase C: nenhum dado de cartão entra neste domínio, e a garantia
+   * não é disciplina de quem escreve a chamada — é que não existe PARÂMETRO
+   * para ele em lugar nenhum do módulo.
+   *
+   * ⚠️ Este caso media a sessão de CHECKOUT até a Fase D. `criarSessaoDeCheckout`
+   * foi REMOVIDA (ADR-0045): ela tinha teste verde e zero chamadores, e a
+   * resposta certa era declarar que a primeira venda é um Payment Link do
+   * painel do Stripe — uma URL, não uma chamada de API. Medir o corpo de uma
+   * chamada que ninguém faz era medir a fixture.
+   *
+   * O que sobrou é a propriedade que importa, e agora sobre o ARQUIVO INTEIRO:
+   * nenhum caminho deste módulo tem por onde receber um cartão.
+   */
+  const fs = await import('node:fs');
+  const fonte = fs.readFileSync(new URL('../src/integracoes/stripe.mjs', import.meta.url), 'utf8');
+  for (const proibido of ['cvc', 'cvv', 'exp_month', 'exp_year', 'card[number]', 'card_number']) {
+    assert.ok(!fonte.includes(proibido), `stripe.mjs menciona "${proibido}"`);
   }
 });
 

@@ -348,23 +348,26 @@ export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', bu
 }
 
 /**
- * Sessão de Checkout HOSPEDADA — a única forma de cobrar neste app.
+ * ⛔ NÃO EXISTE `criarSessaoDeCheckout` NESTE ARQUIVO, e a ausência é a decisão
+ * do ADR-0045 (§5.5 da Fase D).
  *
- * ⛔ Nenhum dado de cartão passa por aqui, e não é por disciplina de quem
- * escreve: não existe parâmetro para isso. O cliente digita o cartão no domínio
- * do Stripe, e o que volta é uma URL. É o §5.1 do prompt da Fase C.
+ * Ela existiu na Fase C, com teste verde e **zero chamadores em produção** — a
+ * armadilha 4 do prompt em estado declarado. A Fase D exigia uma de duas
+ * respostas: ligá-la, ou dizer que a venda acontece fora do app. A segunda é a
+ * verdadeira, e é a que custa menos código:
+ *
+ *   · a primeira venda é um **Payment Link** do Stripe, configurado no painel.
+ *     É uma URL, não uma chamada de API — não há sessão a criar, não há
+ *     `success_url` a configurar, e não há mais uma chave secreta em uso;
+ *   · quem ainda não assinou não tem subdomínio, não tem banco e não tem token.
+ *     Não existe requisição autenticada de onde um checkout pudesse partir;
+ *   · o que traz esse cliente para dentro já existe e é o único caminho
+ *     confiável: `checkout.session.completed`, assinado, pelo webhook.
+ *
+ * A renovação, a troca de cartão e o cancelamento são outra história: quem já
+ * paga TEM subdomínio, banco e token, e para esses existe `criarSessaoDePortal`,
+ * logo abaixo — com chamador desde a Fase D.
  */
-export function criarSessaoDeCheckout({ chave, priceId, sucessoUrl, cancelamentoUrl, email = null, ...resto } = {}) {
-  const corpo = {
-    mode: 'subscription',
-    'line_items[0][price]': String(priceId ?? ''),
-    'line_items[0][quantity]': '1',
-    success_url: String(sucessoUrl ?? ''),
-    cancel_url: String(cancelamentoUrl ?? ''),
-  };
-  if (email) corpo.customer_email = String(email);
-  return chamar('/v1/checkout/sessions', { chave, corpo, ...resto });
-}
 
 /**
  * Portal de cobrança HOSPEDADO — trocar cartão, ver faturas, cancelar.

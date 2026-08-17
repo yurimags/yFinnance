@@ -138,6 +138,7 @@ export function criarServidor(preparado, {
   registro = null,
   stripe = null,
   resolvedor = null,
+  buscarStripe = null,
 } = {}) {
   const ctx = {
     db: preparado.db,
@@ -171,6 +172,19 @@ export function criarServidor(preparado, {
      * variável virar um 500 na primeira cobrança, e não um erro de boot.
      */
     stripe,
+    /**
+     * O `fetch` que a borda do Stripe usa, ou `null`.
+     *
+     * `null` significa "o de verdade" — `integracoes/stripe.mjs` tem
+     * `globalThis.fetch` como default de parâmetro. Ele existe para que o teste
+     * do portal exercite a ROTA inteira sem tocar a conta do Stripe, que é
+     * proibido (§2.6 do prompt: o conector deste ambiente está em LIVE).
+     *
+     * ⚠️ Injetado aqui, e não lido dentro da rota, pelo mesmo motivo de
+     * `stripe` e `segredoProvisionamento`: quem monta o servidor decide, e a
+     * rota não tem como escolher outra coisa.
+     */
+    buscarStripe,
     /**
      * De QUEM é este banco. `null` no modo local, onde não há assinante.
      *

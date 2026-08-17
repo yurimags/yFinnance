@@ -1,0 +1,277 @@
+/**
+ * Portão do PORTAL DE COBRANÇA (Fase D, §5.5).
+ *
+ * ⛔ O que este arquivo resolve é a armadilha 4 em estado declarado:
+ * `criarSessaoDePortal` viveu a Fase C inteira com teste verde e **zero
+ * chamadores em produção**. O §4.2 item 5 do prompt da Fase D nomeia as duas
+ * saídas legítimas — ligar, ou declarar que a venda acontece fora do app — e diz
+ * que "existe e ninguém chama" não é nenhuma delas.
+ *
+ * A resposta foi as DUAS, uma para cada função:
+ *
+ *   · `criarSessaoDeCheckout` foi REMOVIDA. A primeira venda é um Payment Link
+ *     do painel do Stripe: quem ainda não assinou não tem subdomínio, banco nem
+ *     token, e portanto não existe requisição autenticada de onde um checkout
+ *     pudesse partir. O que traz esse cliente para dentro já existe e é o
+ *     webhook assinado;
+ *   · `criarSessaoDePortal` ganhou rota. Quem já paga TEM os três.
+ *
+ * ⚠️ NENHUM caso aqui toca `api.stripe.com`. O `fetch` entra por
+ * `criarServidor({ buscarStripe })` — é para isso que ele foi acrescentado — e o
+ * §2.6 do prompt é explícito: o conector deste ambiente está em LIVE, e uma
+ * cobrança de teste em live é dinheiro real de alguém.
+ */
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
+import { SEM_ASSINATURA, SEM_TOKEN } from '../src/http/rotas.mjs';
+import { criarResolvedor } from '../src/http/tenants.mjs';
+import { fechar } from '../src/core/db.mjs';
+import * as assinantes from '../src/core/assinantes.mjs';
+import * as stripe from '../src/integracoes/stripe.mjs';
+
+const DOMINIO = 'yfinnance.exemplo.com';
+const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
+const SENHA = 'uma senha bem longa 123';
+const CAMINHO = '/api/cobranca/portal';
+
+let servidor;
+let porta;
+let base;
+let registro;
+let resolvedor;
+let dirTemp;
+let chamadas;
+
+before(async () => {
+  dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-portal-'));
+  registro = assinantes.abrirRegistro(dirTemp);
+  chamadas = [];
+
+  resolvedor = criarResolvedor({
+    dirDados: dirTemp,
+    dominio: DOMINIO,
+    registro,
+    preparar: (opcoes) => prepararBanco({ ...opcoes, comBackupAutomatico: false }),
+  });
+
+  base = prepararBanco({
+    caminhoBanco: ':memory:',
+    dirBackups: path.join(dirTemp, 'base-backups'),
+    dirImportar: path.join(dirTemp, 'base-importar'),
+    dirAnexos: path.join(dirTemp, 'base-anexos'),
+    comBackupAutomatico: false,
+    silencioso: true,
+  });
+
+  const criado = criarServidor(base, {
+    modo: HOSPEDADO,
+    hosts: [DOMINIO],
+    segredoProvisionamento: SEGREDO_PROV,
+    registro,
+    resolvedor,
+    stripe: { webhookSecret: 'whsec_x', chaveSecreta: 'sk_test_x', priceId: 'price_x' },
+    // O duplo da fronteira. Se um dia alguém trocar isto por `globalThis.fetch`,
+    // a suíte passa a depender da rede — e o portão do §2.4 em `local.test.mjs`
+    // não vê teste, só produção.
+    buscarStripe: async (url, opcoes) => {
+      chamadas.push({ url, opcoes });
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ id: 'bps_1', url: 'https://billing.stripe.com/p/session/teste' }),
+      };
+    },
+  });
+  servidor = criado.servidor;
+  porta = await escutar(servidor, 0);
+  criado.ctx.porta = porta;
+});
+
+after(async () => {
+  resolvedor.fecharTudo();
+  try { fechar(registro); } catch { /* já fechado */ }
+  await fecharTudo(servidor, base.db);
+  fs.rmSync(dirTemp, { recursive: true, force: true });
+});
+
+const hostDe = (tenant) => `${tenant}.${DOMINIO}`;
+
+function pedir({ caminho = CAMINHO, metodo = 'POST', host, access, corpo } = {}) {
+  return new Promise((resolve, reject) => {
+    const headers = { Host: host };
+    if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `https://${host}`;
+    if (access) headers.Authorization = `Bearer ${access}`;
+    let dados;
+    if (corpo !== undefined) {
+      dados = JSON.stringify(corpo);
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(dados);
+    }
+    const req = http.request({ host: ENDERECO, port: porta, path: caminho, method: metodo, headers }, (res) => {
+      let texto = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { texto += c; });
+      res.on('end', () => resolve({
+        status: res.statusCode,
+        corpo: texto,
+        json: (() => { try { return JSON.parse(texto); } catch { return null; } })(),
+      }));
+    });
+    req.on('error', reject);
+    if (dados !== undefined) req.write(dados);
+    req.end();
+  });
+}
+
+/** Um assinante ATIVO com dono, `customer` do Stripe, e o token dele. */
+async function comCustomer(email, customerId) {
+  const a = assinantes.criar(registro, { email });
+  assinantes.definirEstado(registro, a.tenant, 'ativa', {
+    stripe: customerId ? { customerId } : {},
+  });
+  const r = await pedir({
+    caminho: '/api/auth/registrar', host: hostDe(a.tenant),
+    corpo: { email: a.email, senha: SENHA, nome: 'Dono' },
+  });
+  assert.equal(r.status, 201, r.corpo);
+  return { assinante: assinantes.porTenant(registro, a.tenant), access: r.json.access };
+}
+
+// ---------------------------------------------------------------------------
+// 1. O chamador que faltava
+// ---------------------------------------------------------------------------
+
+test('PORTAL: o dono abre o portal, e o que volta é uma URL do Stripe', async () => {
+  const { assinante: a, access } = await comCustomer('ativa@exemplo.com', 'cus_ativa');
+  const antes = chamadas.length;
+
+  const r = await pedir({ host: hostDe(a.tenant), access });
+
+  assert.equal(r.status, 201, r.corpo);
+  assert.equal(r.json.url, 'https://billing.stripe.com/p/session/teste');
+  assert.equal(chamadas.length, antes + 1, 'a rota não chegou a chamar a borda do Stripe');
+
+  const chamada = chamadas.at(-1);
+  assert.equal(chamada.url, `${stripe.BASE}/v1/billing_portal/sessions`);
+  // O `customer` sai do REGISTRO, nunca do cliente — e a URL de retorno é
+  // derivada do subdomínio, não configurada.
+  assert.match(chamada.opcoes.body, /customer=cus_ativa/);
+  assert.match(chamada.opcoes.body, new RegExp(`return_url=https%3A%2F%2F${a.tenant}`));
+});
+
+test('PORTAL: o INADIMPLENTE e o CANCELADO abrem — é a porta de volta deles', async () => {
+  /**
+   * ⛔ O caso que justifica a entrada em `SEM_ASSINATURA`. Exigir `temAcesso`
+   * aqui transformaria uma fatura vencida em conta inacessível **sem caminho de
+   * volta**: a pessoa não conseguiria nem trocar o cartão para voltar a pagar.
+   */
+  const { assinante: a, access } = await comCustomer('parada@exemplo.com', 'cus_parada');
+
+  assinantes.definirEstado(registro, a.tenant, 'inadimplente', { eventoEm: '2030-01-01T00:00:00.000Z' });
+  registro.prepare('UPDATE assinantes SET graca_ate = ? WHERE tenant = ?')
+    .run('2020-01-01T00:00:00.000Z', a.tenant); // fora da graça: sem acesso nenhum
+  assert.equal((await pedir({ caminho: '/api/contas', metodo: 'GET', host: hostDe(a.tenant), access })).status, 402);
+  assert.equal((await pedir({ host: hostDe(a.tenant), access })).status, 201, 'o inadimplente ficou sem portal');
+
+  assinantes.definirEstado(registro, a.tenant, 'cancelada', { eventoEm: '2030-01-02T00:00:00.000Z' });
+  assert.equal((await pedir({ host: hostDe(a.tenant), access })).status, 201, 'o cancelado ficou sem portal');
+});
+
+// ---------------------------------------------------------------------------
+// 2. O que ele NÃO abriu
+// ---------------------------------------------------------------------------
+
+test('PORTAL: sem access token não passa — ele não entrou em `SEM_TOKEN`', async () => {
+  const { assinante: a } = await comCustomer('sem-token@exemplo.com', 'cus_semtoken');
+  const antes = chamadas.length;
+
+  const r = await pedir({ host: hostDe(a.tenant) });
+
+  assert.equal(r.status, 401, r.corpo);
+  assert.equal(chamadas.length, antes, 'chamou o Stripe para quem nem se identificou');
+});
+
+test('PORTAL: o token de um assinante não abre o portal de OUTRO', async () => {
+  // ⛔ O `customer` sai do registro do tenant do HOST. Sem o vínculo do token,
+  // apontar o Host para o domínio alheio abriria a cobrança de outra pessoa —
+  // faturas, cartão e endereço incluídos.
+  const um = await comCustomer('vizinho-um@exemplo.com', 'cus_um');
+  const dois = await comCustomer('vizinho-dois@exemplo.com', 'cus_dois');
+  const antes = chamadas.length;
+
+  const r = await pedir({ host: hostDe(dois.assinante.tenant), access: um.access });
+
+  assert.equal(r.status, 401, r.corpo);
+  assert.equal(chamadas.length, antes, 'chamou o Stripe com o customer de outra pessoa');
+});
+
+test('PORTAL: o `customer` do CORPO é ignorado — ele sai do registro e de mais nada', async () => {
+  /**
+   * ⛔ ESTE CASO NASCEU DE UMA SABOTAGEM QUE PASSOU.
+   *
+   * Medido em 17/08/2026: trocar a linha do `customer` por
+   * `corpo?.customer ?? ctx.assinante.stripe_customer_id` deixou os 7 casos
+   * deste arquivo VERDES — porque nenhum deles mandava corpo. O portal do
+   * Stripe mostra faturas, endereço de cobrança e os últimos dígitos do cartão;
+   * um `customer` escolhido pelo cliente entregaria isso de qualquer assinante
+   * a quem soubesse um `cus_…`, com 201 e cara de resposta legítima.
+   *
+   * Os outros casos não podiam ver: "token de outro assinante" mede o VÍNCULO
+   * do token, e este mede a PROCEDÊNCIA do identificador. São duas coisas, e
+   * fechar uma não fecha a outra — é a armadilha 7 (duas propriedades corretas
+   * somando um defeito).
+   */
+  const { assinante: a, access } = await comCustomer('procedencia@exemplo.com', 'cus_meu');
+  const antes = chamadas.length;
+
+  const r = await pedir({ host: hostDe(a.tenant), access, corpo: { customer: 'cus_DE_OUTRA_PESSOA' } });
+
+  assert.equal(r.status, 201, r.corpo);
+  assert.equal(chamadas.length, antes + 1);
+  const enviado = chamadas.at(-1).opcoes.body;
+  assert.match(enviado, /customer=cus_meu/);
+  assert.ok(!enviado.includes('cus_DE_OUTRA_PESSOA'), 'o cliente escolheu de quem é a cobrança que ele vai ver');
+});
+
+test('PORTAL: sem `customer` no registro é 409 — cedo demais, não defeito', async () => {
+  const { assinante: a, access } = await comCustomer('sem-customer@exemplo.com', null);
+  const antes = chamadas.length;
+
+  const r = await pedir({ host: hostDe(a.tenant), access });
+
+  assert.equal(r.status, 409, r.corpo);
+  assert.equal(chamadas.length, antes, 'tentou abrir portal sem cliente do Stripe');
+});
+
+test('PORTAL: dispensa ASSINATURA e não dispensa CREDENCIAL', () => {
+  /**
+   * ⚠️ A lista pretendida de `SEM_ASSINATURA` NÃO é reescrita aqui de propósito.
+   * Ela vive em `multiassinante.test.mjs`, e esse portão REPROVOU quando o
+   * portal entrou — a reprovação era ele funcionando, e a lista foi atualizada
+   * junto com o ADR-0045, nunca antes dele.
+   *
+   * Copiá-la para cá daria duas listas escritas à mão para o mesmo conjunto, e
+   * a segunda envelheceria calada: alguém que acrescentasse um caminho
+   * atualizaria a que reprovasse primeiro e nem veria a outra. O que este
+   * arquivo afirma é a propriedade DESTA rota, que é o que ele mede.
+   */
+  assert.ok(SEM_ASSINATURA.has(CAMINHO), 'o portal exige assinatura válida — quem precisa dele não tem');
+  assert.ok(!SEM_TOKEN.has(CAMINHO), 'o portal dispensou credencial');
+});
+
+test('CHECKOUT: `criarSessaoDeCheckout` NÃO existe mais, e não pode voltar sem chamador', () => {
+  /**
+   * ⛔ Portão escrito para MORRER quando alguém decidir vender de dentro do app.
+   * Se a função voltar, este caso reprova — e a resposta certa não é apagá-lo, é
+   * mostrar o chamador em produção, como o portal tem acima. Um símbolo
+   * exportado sem chamador é a armadilha 4, e ela custou uma fase inteira.
+   */
+  assert.equal(stripe.criarSessaoDeCheckout, undefined,
+    'voltou a existir uma sessão de checkout; ela precisa de rota e de teste de rota, não só de teste de módulo');
+});
