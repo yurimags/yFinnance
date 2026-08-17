@@ -32,9 +32,12 @@ import {
   DIR_DADOS,
 } from './src/app.mjs';
 import { ErroDeMigracao } from './src/core/migracoes.mjs';
+import { fechar } from './src/core/db.mjs';
 import { carregarEnv } from './src/core/env.mjs';
 import { configHospedado, ErroDeConfiguracao, HOSPEDADO, lerModo } from './src/core/modo.mjs';
 import { provisionar } from './src/dominio/assinaturas.mjs';
+import { abrirRegistro } from './src/core/assinantes.mjs';
+import { criarResolvedor } from './src/http/tenants.mjs';
 import * as log from './src/core/log.mjs';
 
 const NODE_MINIMO = 22;
@@ -114,11 +117,43 @@ async function principal() {
   log.info('banco', `schema v${preparado.versaoSchema}`
     + (preparado.migracoesAplicadas.length ? ` (${preparado.migracoesAplicadas.length} migration(s) nesta abertura)` : ''));
 
+  /**
+   * O registro de assinantes e, se declarado, o resolvedor por subdomínio.
+   *
+   * ⚠️ O registro é aberto SEMPRE, mesmo sem multi-assinante: é ele que o
+   * webhook do Stripe escreve, e a cobrança existe nos dois modos. O que
+   * `YF_DOMINIO_ASSINANTES` liga é a resolução por `Host`, não a cobrança.
+   */
+  const registro = abrirRegistro(config.dirDados);
+
+  let resolvedor = null;
+  if (config.dominioAssinantes) {
+    resolvedor = criarResolvedor({
+      dirDados: config.dirDados,
+      dominio: config.dominioAssinantes,
+      registro,
+      // O banco de cada assinante nasce por ESTA função, e não por uma cópia:
+      // duas versões de "como nasce um banco de assinante" divergiriam na
+      // primeira migration nova.
+      preparar: (opcoes) => prepararBanco(opcoes),
+    });
+    log.info('app', `MULTI-ASSINANTE ligado: <assinante>.${config.dominioAssinantes}`);
+  } else {
+    // Um modo que se escolhe em silêncio é um modo que ninguém sabe em qual
+    // está. Sem `YF_DOMINIO_ASSINANTES`, este é o servidor de UM dono só do
+    // ADR-0040, e o segredo de provisionamento continua sendo a barreira.
+    log.info('app', 'multi-assinante DESLIGADO (YF_DOMINIO_ASSINANTES não declarada) —');
+    log.info('app', 'este processo serve UM assinante, e o cadastro exige X-Provisionamento.');
+  }
+
   const { servidor, ctx } = criarServidor(preparado, {
     porta: config.porta,
     modo: HOSPEDADO,
     hosts: config.hosts,
     segredoProvisionamento: config.segredo,
+    registro,
+    resolvedor,
+    stripe: config.stripe,
   });
 
   try {
@@ -146,7 +181,10 @@ async function principal() {
     log.aviso('recorrencia', `provisionamento falhou: ${e.message}`);
   }
 
-  if (!ctx.db.prepare('SELECT count(*) AS n FROM usuarios').get().n) {
+  // ⚠️ Só faz sentido sem multi-assinante. Com resolvedor, o banco base NÃO é
+  // de ninguém e nunca terá conta — o aviso apareceria em toda subida, para
+  // sempre, e um aviso que sempre aparece deixa de ser lido.
+  if (!resolvedor && !ctx.db.prepare('SELECT count(*) AS n FROM usuarios').get().n) {
     log.aviso('auth', 'NENHUMA CONTA CADASTRADA — só /api/saude, /api/auth/estado e');
     log.aviso('auth', '/api/auth/registrar respondem, e o cadastro exige o header');
     log.aviso('auth', 'X-Provisionamento com o valor de YF_SEGREDO_PROVISIONAMENTO.');
@@ -166,6 +204,11 @@ async function principal() {
       if (encerrando) return;
       encerrando = true;
       log.info('app', `${sinal} recebido; encerrando`);
+      // Os bancos dos assinantes saem ANTES: `fecharTudo` faz
+      // `wal_checkpoint(TRUNCATE)` no banco base, e deixar N `-wal` de
+      // assinante para trás é onde mora a corrupção num volume compartilhado.
+      try { resolvedor?.fecharTudo(); } catch { /* já fechados */ }
+      try { fechar(registro); } catch { /* já fechado */ }
       fecharTudo(servidor, preparado.db).then(() => process.exit(0));
     });
   }

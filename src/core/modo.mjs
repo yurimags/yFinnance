@@ -76,13 +76,70 @@ export function configHospedado(env = process.env) {
     faltando.push(`PORT (a plataforma normalmente a injeta; veio "${env.PORT ?? '(ausente)'}")`);
   }
 
+  /**
+   * ⛔ As três do Stripe são OBRIGATÓRIAS no modo hospedado (ADR-0042).
+   *
+   * Elas não são opt-in como o Telegram e a IA, e a diferença é de natureza: ali
+   * a ausência desliga um recurso; aqui ela desliga a **cobrança**. Um app
+   * hospedado que sobe sem `STRIPE_WEBHOOK_SECRET` responde 500 em todo webhook
+   * — e o Stripe reenvia por três dias e desiste. Depois disso, **quem pagou
+   * nunca é marcado como pagante e quem cancelou nunca perde o acesso**, e nada
+   * no app parece quebrado.
+   *
+   * ⚠️ E o valor não é conferido além de "existe": um segredo ERRADO produz
+   * exatamente o mesmo silêncio. O que separa os dois é o passo humano da §8.3
+   * do prompt — uma assinatura real de ponta a ponta em test mode. Este portão
+   * pega a ausência, e é honesto dizer que só isso.
+   */
+  const stripe = {
+    webhookSecret: String(env.STRIPE_WEBHOOK_SECRET ?? '').trim(),
+    chaveSecreta: String(env.STRIPE_SECRET_KEY ?? '').trim(),
+    priceId: String(env.STRIPE_PRICE_ID ?? '').trim(),
+  };
+  if (!stripe.webhookSecret) {
+    faltando.push('STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)');
+  }
+  if (!stripe.chaveSecreta) {
+    faltando.push('STRIPE_SECRET_KEY (a chave secreta — sem ela não há como abrir checkout nem portal)');
+  } else if (!/^sk_(test|live)_/.test(stripe.chaveSecreta)) {
+    // A forma é conferida porque o erro mais provável é colar a PUBLICÁVEL
+    // (`pk_…`) no lugar da secreta — e isso daria 401 do Stripe só na primeira
+    // cobrança de verdade, que é o pior momento possível para descobrir.
+    faltando.push('STRIPE_SECRET_KEY não tem a forma de chave secreta (`sk_test_…` ou `sk_live_…`)');
+  }
+  if (!stripe.priceId) {
+    faltando.push('STRIPE_PRICE_ID (o preço da assinatura, criado no Dashboard — nunca no código)');
+  }
+
+  /**
+   * O domínio dos assinantes é OPT-IN, e a ausência dele é um MODO, não um erro.
+   *
+   * Declarado → multi-assinante: `<tenant>.<domínio>` resolve contra o registro,
+   * e quem autoriza criar conta é ter pagado.
+   * Ausente → o modo de um assinante por processo do ADR-0040, em que o segredo
+   * de provisionamento continua sendo a barreira.
+   *
+   * ⚠️ Os dois são mutuamente exclusivos por construção (ver `rotas.mjs`), e a
+   * escolha é logada na subida — um modo que se escolhe em silêncio é um modo
+   * que ninguém sabe em qual está.
+   */
+  const dominioAssinantes = String(env.YF_DOMINIO_ASSINANTES ?? '').trim().toLowerCase();
+  if (dominioAssinantes && !hosts.includes(dominioAssinantes)) {
+    // Sem isto, o domínio raiz não estaria na camada 3 e o WEBHOOK — que chega
+    // nele, não num subdomínio — levaria 403 antes de qualquer coisa.
+    faltando.push(
+      `YF_DOMINIO_ASSINANTES ("${dominioAssinantes}") tem de estar também em YF_HOSTS: `
+      + 'o webhook do Stripe chega no domínio raiz, não num subdomínio',
+    );
+  }
+
   if (faltando.length > 0) {
     throw new ErroDeConfiguracao(
       ['YF_MODO=hospedado exige variáveis que não estão definidas:', '', ...faltando.map((f) => `  · ${f}`)].join('\n'),
     );
   }
 
-  return { hosts, dirDados, segredo, porta };
+  return { hosts, dirDados, segredo, porta, stripe, dominioAssinantes: dominioAssinantes || null };
 }
 
 /**

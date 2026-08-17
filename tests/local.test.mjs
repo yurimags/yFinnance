@@ -288,10 +288,26 @@ test('MODO — o modo hospedado RECUSA subir sem cada variável que o protege', 
     YF_DIR_DADOS: '/dados',
     YF_SEGREDO_PROVISIONAMENTO: 'a'.repeat(SEGREDO_MINIMO),
     PORT: '8080',
+    /**
+     * ⛔ As três do Stripe entraram DEPOIS de este teste reprovar (ADR-0042 §5).
+     *
+     * Elas não são opt-in como o Telegram e a IA, e a diferença é de natureza:
+     * ali a ausência desliga um recurso; aqui ela desliga a COBRANÇA — e o
+     * silêncio é total. Sem `STRIPE_WEBHOOK_SECRET` o app responde 500 em todo
+     * webhook, o Stripe reenvia por três dias e desiste, e a partir daí quem
+     * pagou nunca vira pagante e quem cancelou nunca perde o acesso. Nada no
+     * app parece quebrado.
+     */
+    STRIPE_WEBHOOK_SECRET: 'whsec_placeholder',
+    STRIPE_SECRET_KEY: 'sk_test_placeholder',
+    STRIPE_PRICE_ID: 'price_placeholder',
   };
   assert.doesNotThrow(() => configHospedado(completo));
 
-  for (const chave of ['YF_HOSTS', 'YF_DIR_DADOS', 'YF_SEGREDO_PROVISIONAMENTO', 'PORT']) {
+  for (const chave of [
+    'YF_HOSTS', 'YF_DIR_DADOS', 'YF_SEGREDO_PROVISIONAMENTO', 'PORT',
+    'STRIPE_WEBHOOK_SECRET', 'STRIPE_SECRET_KEY', 'STRIPE_PRICE_ID',
+  ]) {
     const sem = { ...completo };
     delete sem[chave];
     assert.throws(
@@ -305,6 +321,30 @@ test('MODO — o modo hospedado RECUSA subir sem cada variável que o protege', 
   assert.throws(
     () => configHospedado({ ...completo, YF_SEGREDO_PROVISIONAMENTO: 'curto' }),
     /YF_SEGREDO_PROVISIONAMENTO tem 5 caracteres/,
+  );
+
+  // ⚠️ O erro mais provável com a chave do Stripe é colar a PUBLICÁVEL no lugar
+  // da secreta. Sem esta conferência, isso daria 401 do Stripe só na primeira
+  // cobrança de verdade — o pior momento possível para descobrir.
+  assert.throws(
+    () => configHospedado({ ...completo, STRIPE_SECRET_KEY: 'pk_test_publicavel' }),
+    /forma de chave secreta/,
+  );
+
+  // O domínio dos assinantes é opt-in, e a AUSÊNCIA dele é um modo, não um erro.
+  assert.doesNotThrow(() => configHospedado(completo));
+  assert.equal(configHospedado(completo).dominioAssinantes, null);
+  assert.equal(
+    configHospedado({ ...completo, YF_DOMINIO_ASSINANTES: 'exemplo.com' }).dominioAssinantes,
+    'exemplo.com',
+  );
+
+  // ⛔ Mas declarado FORA de `YF_HOSTS` é erro, e é um erro que só apareceria em
+  // produção: o webhook do Stripe chega no domínio RAIZ, não num subdomínio, e
+  // sem ele na camada 3 todo evento levaria 403 antes de qualquer coisa.
+  assert.throws(
+    () => configHospedado({ ...completo, YF_DOMINIO_ASSINANTES: 'outro.app' }),
+    /tem de estar também em YF_HOSTS/,
   );
 });
 
@@ -363,6 +403,45 @@ test('DoD — zero dependência de NPM: nada a instalar, nada a resolver', () =>
   assert.deepEqual(pkg.devDependencies ?? {}, {});
   assert.match(pkg.engines.node, />=22/, 'o piso de Node 22 é requisito de node:sqlite (ADR-0001)');
   assert.ok(!fs.existsSync(path.join(RAIZ, 'node_modules')), 'não deve existir node_modules');
+});
+
+test('SEGREDOS — o `.env.example` documenta as chaves do Stripe e NÃO traz valor real', () => {
+  /**
+   * Duas coisas ao mesmo tempo, e as duas importam:
+   *
+   *   1. as três chaves estão DOCUMENTADAS. Uma variável obrigatória que só
+   *      existe dentro de `configHospedado` é descoberta na primeira subida que
+   *      falha, em produção;
+   *   2. nenhuma delas tem valor. `.env.example` é VERSIONADO, e é o arquivo
+   *      mais fácil de preencher por engano com a chave de verdade enquanto se
+   *      testa — o `.env` de verdade está no `.gitignore`, este não.
+   */
+  const exemplo = fs.readFileSync(path.join(RAIZ, '.env.example'), 'utf8');
+
+  for (const chave of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRICE_ID', 'YF_DOMINIO_ASSINANTES']) {
+    assert.match(exemplo, new RegExp(`^#?\\s*${chave}=`, 'm'), `${chave} não está documentada no .env.example`);
+  }
+
+  /**
+   * ⛔ As formas reais das credenciais do Stripe, e nenhuma pode aparecer.
+   *
+   * `sk_test_` e `sk_live_` NÃO entram nesta lista, e a ausência é deliberada:
+   * o texto acima precisa citar a forma da chave para explicar o erro de colar
+   * a publicável no lugar. O que denuncia uma chave DE VERDADE é o comprimento
+   * do corpo depois do prefixo — as do Stripe têm dezenas de caracteres.
+   */
+  const suspeitas = [
+    /\bsk_(?:test|live)_[A-Za-z0-9]{12,}/,
+    /\bwhsec_[A-Za-z0-9]{16,}/,
+    /\bpk_(?:test|live)_[A-Za-z0-9]{12,}/,
+    /\bprice_[A-Za-z0-9]{12,}/,
+    /\brk_(?:test|live)_[A-Za-z0-9]{12,}/,
+  ];
+  for (const re of suspeitas) {
+    // Sem imprimir o que casou: reportar o caminho basta, e ecoar o segredo no
+    // relatório de teste seria vazá-lo num lugar novo.
+    assert.ok(!re.test(exemplo), `.env.example parece carregar uma credencial real do Stripe (${re.source})`);
+  }
 });
 
 /**
