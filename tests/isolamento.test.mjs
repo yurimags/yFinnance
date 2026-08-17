@@ -1,0 +1,262 @@
+/**
+ * ⛔ PORTÃO B.2 — o anti-vazamento entre assinantes. É O PORTÃO QUE VALE.
+ *
+ * O ADR-0041 §4 diz a ordem, e ela não é negociável: este arquivo tem de estar
+ * verde ANTES de qualquer coisa afrouxar o cadastro de um segundo dono. A razão
+ * é que o defeito que ele mede não tem sintoma — dois clientes pagantes vendo o
+ * extrato um do outro devolvem 200, com dado bem formatado e cara de resposta
+ * legítima.
+ *
+ * ## Por que a fixture é ASSIMÉTRICA, de propósito
+ *
+ * Alice tem 3 transações somando −R$ 1.234,56; Bruno tem 5 somando +R$ 9.876,54.
+ * Contagem diferente, sinal diferente, magnitude diferente.
+ *
+ * Uma fixture simétrica (−500 aqui, +500 ali) faria "vazou tudo" e "não vazou
+ * nada" produzirem o MESMO total, e o teste passaria nos dois mundos. Foi
+ * exatamente assim que a regra 2 ficou um ano com teste e sem portão (§A.4
+ * da Fase A) — o par simétrico dava zero de qualquer jeito.
+ *
+ * ## Por que há uma checagem em BYTES
+ *
+ * As consultas provam que o domínio não mistura. O `assert` sobre o conteúdo
+ * cru do arquivo `.db` prova algo mais forte e mais burro: que são dois
+ * arquivos. Se um refactor futuro fizer os dois assinantes apontarem para o
+ * mesmo caminho, toda consulta continua "correta" e só a leitura do arquivo
+ * denuncia.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { prepararBanco } from '../src/app.mjs';
+import { abrir, fechar, verificarIntegridade } from '../src/core/db.mjs';
+import { criarBackup, listarBackups } from '../src/core/backup.mjs';
+import { caminhosDoTenant, raizDosTenants, novoIdDeTenant, ErroDeTenant } from '../src/core/tenant.mjs';
+import * as contas from '../src/dominio/contas.mjs';
+import * as transacoes from '../src/dominio/transacoes.mjs';
+
+/**
+ * Marcadores únicos por assinante.
+ *
+ * Aparecem na descrição de toda transação, o que os torna procuráveis tanto por
+ * consulta quanto por varredura de bytes no arquivo.
+ */
+const MARCA_A = 'ALICE-SEGREDO-7f3a';
+const MARCA_B = 'BRUNO-SEGREDO-91cd';
+
+/** A fixture assimétrica, escrita uma vez e conferida nos dois sentidos. */
+const FIXTURE = {
+  alice: { marca: MARCA_A, valores: [-100000, -20000, -3456], conta: 'Corrente da Alice' },
+  bruno: { marca: MARCA_B, valores: [500000, 300000, 100000, 80000, 7654], conta: 'Corrente do Bruno' },
+};
+
+function raizTemp() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'financas-iso-'));
+}
+
+/** Provisiona um assinante de verdade: diretório, banco migrado e dados. */
+function provisionar(raiz, id, perfil) {
+  const c = caminhosDoTenant(id, raiz);
+  const preparado = prepararBanco({
+    caminhoBanco: c.caminhoBanco,
+    dirBackups: c.dirBackups,
+    dirImportar: c.dirImportar,
+    dirAnexos: c.dirAnexos,
+    comBackupAutomatico: false,
+    silencioso: true,
+  });
+
+  const conta = contas.criar(preparado.db, {
+    nome: perfil.conta, tipo: 'conta_corrente', data_saldo_inicial: '2026-01-01',
+  });
+  perfil.valores.forEach((v, i) => {
+    transacoes.criar(preparado.db, {
+      conta_id: conta.conta_id,
+      data: `2026-02-${String(i + 1).padStart(2, '0')}`,
+      descricao: `${perfil.marca} item ${i + 1}`,
+      valor_centavos: v,
+      origem: 'manual',
+    });
+  });
+
+  return { ...c, db: preparado.db, soma: perfil.valores.reduce((s, v) => s + v, 0) };
+}
+
+/** Lê TODA coluna de texto de TODA tabela de usuário e procura a marca alheia. */
+function procuraEmTodoLugar(db, marca) {
+  const tabelas = db.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+  ).all().map((r) => r.name);
+
+  const achados = [];
+  for (const t of tabelas) {
+    let colunas;
+    try {
+      colunas = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+    } catch {
+      continue; // tabela virtual do FTS que não aceita table_info
+    }
+    for (const col of colunas) {
+      try {
+        const n = db.prepare(`SELECT count(*) AS n FROM "${t}" WHERE CAST("${col}" AS TEXT) LIKE ?`)
+          .get(`%${marca}%`).n;
+        if (n > 0) achados.push(`${t}.${col} (${n})`);
+      } catch {
+        // coluna que não aceita CAST/LIKE — irrelevante para texto de descrição
+      }
+    }
+  }
+  return achados;
+}
+
+// ---------------------------------------------------------------------------
+
+test('DOIS assinantes reais: nenhum dado de um aparece em NENHUMA consulta do outro', () => {
+  const dirDados = raizTemp();
+  const raiz = raizDosTenants(dirDados);
+  const a = provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
+  const b = provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+
+  // A fixture é assimétrica: se vazasse, os números seriam outros.
+  assert.notEqual(a.soma, b.soma);
+  assert.notEqual(FIXTURE.alice.valores.length, FIXTURE.bruno.valores.length);
+
+  const listaA = transacoes.listar(a.db, {}).linhas;
+  const listaB = transacoes.listar(b.db, {}).linhas;
+  assert.equal(listaA.length, 3, 'Alice tem 3 transações, e só as dela');
+  assert.equal(listaB.length, 5, 'Bruno tem 5 transações, e só as dele');
+
+  assert.ok(listaA.every((t) => t.descricao.includes(MARCA_A)));
+  assert.ok(listaB.every((t) => t.descricao.includes(MARCA_B)));
+
+  // Os totais batem com a fixture, e não com a soma dos dois.
+  const somaA = listaA.reduce((s, t) => s + t.valor_centavos, 0);
+  const somaB = listaB.reduce((s, t) => s + t.valor_centavos, 0);
+  assert.equal(somaA, a.soma);
+  assert.equal(somaB, b.soma);
+  assert.notEqual(somaA, a.soma + b.soma);
+
+  // A conta do outro também não existe.
+  assert.deepEqual(contas.listar(a.db).map((c) => c.nome), [FIXTURE.alice.conta]);
+  assert.deepEqual(contas.listar(b.db).map((c) => c.nome), [FIXTURE.bruno.conta]);
+
+  // E a varredura completa: nenhuma coluna de nenhuma tabela tem a marca alheia.
+  assert.deepEqual(procuraEmTodoLugar(a.db, MARCA_B), [], 'marca do Bruno apareceu no banco da Alice');
+  assert.deepEqual(procuraEmTodoLugar(b.db, MARCA_A), [], 'marca da Alice apareceu no banco do Bruno');
+
+  fechar(a.db);
+  fechar(b.db);
+  fs.rmSync(dirDados, { recursive: true, force: true });
+});
+
+test('são DOIS ARQUIVOS: o byte da marca de um não existe no arquivo do outro', () => {
+  const dirDados = raizTemp();
+  const raiz = raizDosTenants(dirDados);
+  const a = provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
+  const b = provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+  fechar(a.db);
+  fechar(b.db);
+
+  assert.notEqual(a.caminhoBanco, b.caminhoBanco);
+  const bytesA = fs.readFileSync(a.caminhoBanco);
+  const bytesB = fs.readFileSync(b.caminhoBanco);
+
+  assert.ok(bytesA.includes(MARCA_A), 'o arquivo da Alice tem de conter os dados dela');
+  assert.ok(bytesB.includes(MARCA_B), 'o arquivo do Bruno tem de conter os dados dele');
+  assert.ok(!bytesA.includes(MARCA_B), 'o arquivo da Alice contém dado do Bruno');
+  assert.ok(!bytesB.includes(MARCA_A), 'o arquivo do Bruno contém dado da Alice');
+
+  fs.rmSync(dirDados, { recursive: true, force: true });
+});
+
+test('BACKUP de um assinante não contém linha do outro, e não cai no diretório do outro', () => {
+  const dirDados = raizTemp();
+  const raiz = raizDosTenants(dirDados);
+  const a = provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
+  const b = provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+
+  const destino = criarBackup(a.db, a.dirBackups);
+  assert.ok(destino.startsWith(a.dir + path.sep), 'o backup saiu do diretório da Alice');
+
+  // O diretório de backup do Bruno continua vazio: nada é compartilhado.
+  assert.deepEqual(listarBackups(b.dirBackups), []);
+  assert.equal(listarBackups(a.dirBackups).length, 1);
+
+  const copia = abrir(destino, { somenteLeitura: true });
+  assert.equal(verificarIntegridade(copia).ok, true);
+  assert.equal(transacoes.listar(copia, {}).linhas.length, 3);
+  assert.deepEqual(procuraEmTodoLugar(copia, MARCA_B), [], 'o backup da Alice contém dado do Bruno');
+  fechar(copia);
+
+  fechar(a.db);
+  fechar(b.db);
+  fs.rmSync(dirDados, { recursive: true, force: true });
+});
+
+test('EXCLUIR um assinante não toca o outro — e o outro continua íntegro', () => {
+  const dirDados = raizTemp();
+  const raiz = raizDosTenants(dirDados);
+  const a = provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
+  const b = provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+  fechar(a.db);
+  fechar(b.db);
+
+  // Exclusão a pedido do titular: apagar o diretório é a operação inteira.
+  // É esta linha que o ADR-0041 compra ao escolher a arquitetura A.
+  assert.ok(a.dir.startsWith(path.resolve(raiz) + path.sep), 'guarda: só apago dentro da raiz de tenants');
+  fs.rmSync(a.dir, { recursive: true, force: true });
+
+  assert.equal(fs.existsSync(a.dir), false);
+  assert.equal(fs.existsSync(b.dir), true);
+  assert.equal(fs.existsSync(b.caminhoBanco), true);
+
+  const dbB = abrir(b.caminhoBanco);
+  assert.equal(verificarIntegridade(dbB).ok, true, 'o banco do Bruno tem de continuar íntegro');
+  assert.equal(transacoes.listar(dbB, {}).linhas.length, 5);
+  assert.equal(transacoes.listar(dbB, {}).linhas.reduce((s, t) => s + t.valor_centavos, 0), b.soma);
+  fechar(dbB);
+
+  fs.rmSync(dirDados, { recursive: true, force: true });
+});
+
+test('IMPORTAR e ANEXOS também são por assinante — nada compartilhado', () => {
+  const dirDados = raizTemp();
+  const raiz = raizDosTenants(dirDados);
+  const a = provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
+  const b = provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+
+  fs.writeFileSync(path.join(a.dirImportar, 'extrato.ofx'), MARCA_A);
+  fs.writeFileSync(path.join(a.dirAnexos, 'nota.jpg'), MARCA_A);
+
+  assert.deepEqual(fs.readdirSync(b.dirImportar), [], 'o extrato da Alice apareceu na pasta do Bruno');
+  assert.deepEqual(fs.readdirSync(b.dirAnexos), [], 'o anexo da Alice apareceu na pasta do Bruno');
+  assert.deepEqual(fs.readdirSync(a.dirImportar), ['extrato.ofx']);
+
+  fechar(a.db);
+  fechar(b.db);
+  fs.rmSync(dirDados, { recursive: true, force: true });
+});
+
+/**
+ * O caminho do assinante recusa traversal — e recusa ANTES de criar coisa
+ * alguma. Um provisionamento que valida depois de `mkdir` já deixou o
+ * diretório no lugar errado.
+ */
+test('identificador com traversal é recusado, e NADA é criado fora da raiz', () => {
+  const dirDados = raizTemp();
+  const raiz = raizDosTenants(dirDados);
+  fs.mkdirSync(raiz, { recursive: true });
+
+  const hostis = ['../fora', '..\\fora', '/etc/passwd', 'C:\\Windows', '', '.', '..', 'a/b'];
+  for (const id of hostis) {
+    assert.throws(() => caminhosDoTenant(id, raiz), ErroDeTenant, `deveria recusar ${JSON.stringify(id)}`);
+  }
+
+  // Nem a raiz nem o diretório acima dela ganharam nada.
+  assert.deepEqual(fs.readdirSync(raiz), []);
+  assert.deepEqual(fs.readdirSync(dirDados), ['tenants']);
+
+  fs.rmSync(dirDados, { recursive: true, force: true });
+});
