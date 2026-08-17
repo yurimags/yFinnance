@@ -629,7 +629,18 @@ rota('POST', '/api/auth/registrar', ({ ctx, db, corpo, req }) => {
   const u = auth.registrar_(db, { email: corpo?.email, senha: corpo?.senha, nome: corpo?.nome ?? '' });
   const completo = auth.porEmail(db, u.email);
   const s = auth.abrirSessao(db, completo, deOnde(req, ctx));
-  log.info('auth', `conta criada: ${u.email}`);
+  /**
+   * ⛔ O E-MAIL NÃO ENTRA NO LOG, e a decisão já estava tomada em `core/tenant.mjs`:
+   * o identificador de assinante é SORTEADO justamente para que o e-mail (ou o
+   * nome da empresa) não vire caminho de arquivo, nome de backup nem linha de
+   * log. Estas duas linhas de `auth` faziam exatamente o que aquele arquivo diz
+   * que não se faz — num servidor multi-assinante, o log acumularia o e-mail do
+   * dono de cada cliente pagante.
+   *
+   * O que fica é o que identifica a conta DENTRO deste servidor e não identifica
+   * ninguém fora dele: o id do usuário e, quando existe, o tenant.
+   */
+  log.info('auth', `conta criada: usuario #${s.usuario.usuario_id}${ctx.tenant ? ` (assinante ${ctx.tenant})` : ''}`);
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
     __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro }),
@@ -639,7 +650,7 @@ rota('POST', '/api/auth/registrar', ({ ctx, db, corpo, req }) => {
 rota('POST', '/api/auth/login', ({ ctx, db, corpo, req }) => {
   const u = auth.autenticar(db, { email: corpo?.email, senha: corpo?.senha });
   const s = auth.abrirSessao(db, u, deOnde(req, ctx));
-  log.info('auth', `login: ${u.email}`);
+  log.info('auth', `login: usuario #${s.usuario.usuario_id}${ctx.tenant ? ` (assinante ${ctx.tenant})` : ''}`);
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
     __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro }),
