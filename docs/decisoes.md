@@ -2013,3 +2013,90 @@ URL externa reprovava.
 O padrão que existe para pegar saída de rede não pode ser cego para a forma que
 um módulo bem escrito usa. Corrigido, e verificado que a regra nova pega o que a
 antiga não pegava.
+
+### 7. Subdomínio por assinante, e o entitlement que finalmente tem chamador
+
+`http/tenants.mjs` resolve `Host` → tenant. Três coisas o mantêm honesto:
+
+- **a forma é declarada, não curinga.** `<forma-de-tenant>.<domínio>`, com
+  exatamente **um** rótulo antes do domínio. Um curinga frouxo (`*.dominio`)
+  reabriria o DNS rebinding para qualquer nome terminado no domínio — que é
+  justamente o que a camada 3 existe para impedir;
+- **`Host` sem assinante é ERRO**, nunca fallback. Servir o banco base ali seria
+  o vazamento que o ADR-0041 existe para impedir, com 200 e cara de resposta
+  legítima;
+- **a autorização não vem do nome.** O subdomínio diz *qual banco abrir*; o
+  access token diz *se pode*, pelo vínculo `ten` da `B.1b`. Apontar o `Host`
+  para o domínio de outro cliente dá **401**.
+
+O banco do assinante nasce **preguiçosamente**, na primeira requisição, e só
+para tenant que já está no registro. O webhook cria só a linha: provisionar
+disco a partir dele faria o volume crescer com quem pagou e nunca usou, e faria
+a entrega do evento depender de I/O de disco.
+
+O entitlement é `SEM_ASSINATURA` — allowlist de seis caminhos, tudo o mais
+exige `temAcesso`. `login`, `refresh`, `logout` e `/api/auth/eu` estão dentro
+porque **bloquear o login transformaria fatura vencida em conta inacessível, e a
+pessoa não teria como pagar**. `registrar` fica de fora: assinatura vencida não
+começa uso novo. Resposta **402**, não 403 — o significado é *"pague"*, e a
+interface precisa distinguir para mostrar o portal em vez da tela de login.
+
+⚠️ **`temAcesso` viveu a Fase B inteira com teste verde e ZERO consumidores.**
+Era a armadilha 4 em estado conhecido e declarado (§4.3 item 4 do prompt).
+Escrever a função pura nunca é o trabalho; ligá-la a uma guarda é.
+
+#### 7.1 ⛔ Dois caminhos de provisionamento, e eles não ficam abertos juntos
+
+Com resolvedor, `X-Provisionamento` **deixa de ser exigido** — nenhum cliente
+pode conhecer um segredo compartilhado. Quem autoriza passa a ser ter pagado.
+
+Isso sozinho seria uma troca ruim. O identificador tem 128 bits e é
+inadivinhável, mas ele **viaja**: vai por e-mail, fica no histórico, aparece num
+print. Quem o obtivesse antes de o dono cadastrar a senha viraria o dono, para
+sempre, porque `registrar_` aceita uma conta só.
+
+O segundo fator é o **e-mail**: o cadastro tem de usar o e-mail do assinante, que
+é o que a pessoa deu ao Stripe. A recusa é 403 e **não diz qual é o e-mail
+certo** — isso responderia *"quem é o dono deste tenant?"* a quem só tem o
+endereço.
+
+#### 7.2 ⛔ Um defeito que só a primeira execução do teste revelou
+
+`origensHospedadas` monta a origem HTTPS de cada host da **lista fixa**, e nada
+mais. Com subdomínio por assinante, o navegador de quem está em
+`alice.yfinnance.app` manda o `Origin` daquele subdomínio — que não está na
+lista. **Toda mutação de todo assinante daria 403.**
+
+O app teria subido, servido as telas, e falhado ao criar a primeira conta
+bancária, com uma mensagem sobre `Origin` que não aponta para a causa. Nenhuma
+inspeção pegaria: as duas funções (`hostsPermitidosHospedado` e
+`origensHospedadas`) estão certas para o que foram escritas, e o que faltava era
+**a segunda ser alargada junto com a primeira**.
+
+#### 7.3 ⚠️ Uma reprovação que era da CLASSIFICAÇÃO, não do código
+
+O primeiro caso do teste afirmava que `ABC123.dominio` seria **recusado**, por
+analogia com `validarTenant`, que recusa em vez de normalizar (armadilha 9).
+
+Medindo, a analogia não se sustenta. Baixar a caixa do `Host` é normalização de
+**protocolo**: DNS e o header `Host` são insensíveis a caixa por especificação.
+E a colisão que a armadilha 9 teme é **impossível por construção** aqui: nenhum
+tenant com maiúscula pode existir, porque `FORMA_TENANT` e o `CHECK` da migration
+001 só aceitam minúsculas. `ABC123` não é outro assinante — não é assinante
+nenhum.
+
+É a **armadilha 8** de novo. A diferença entre corrigir o teste e amansá-lo foi
+medir de que lado a colisão poderia existir.
+
+### 8. Limitações declaradas
+
+- **o cache de bancos abertos não tem despejo nem teto.** Com N assinantes
+  ativos, N descritores de arquivo. É a §6.7 da Fase D, e o N em que isso dói
+  **não foi medido**;
+- **a exportação durante a retenção não está ligada.** O ADR-0041 §5 promete 90
+  dias *"com exportação"*, e `/api/exportar` é bloqueado junto com o resto. A
+  promessa está cumprida **no disco** e não **na porta**. É a §6.3 da Fase D;
+- **`YF_DOMINIO_ASSINANTES` é opt-in.** Ausente, o app roda no modo de um
+  assinante por processo do ADR-0040, e o segredo de provisionamento continua
+  sendo a barreira. Os dois modos são mutuamente exclusivos por construção, e a
+  escolha é logada na subida.

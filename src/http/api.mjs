@@ -516,6 +516,37 @@ rota('GET', '/api/auth/estado', ({ db }) => ({
 }), { status: 200 });
 
 rota('POST', '/api/auth/registrar', ({ ctx, db, corpo, req }) => {
+  /**
+   * ⛔ O SEGUNDO FATOR DO AUTOATENDIMENTO, e sem ele a Fase C teria trocado uma
+   * barreira por nada.
+   *
+   * No modo multi-assinante, `X-Provisionamento` deixa de ser exigido — nenhum
+   * cliente pode conhecer um segredo compartilhado. O que passa a autorizar é
+   * ter pagado, e isso já foi conferido: o subdomínio resolveu contra o
+   * registro e o entitlement aprovou.
+   *
+   * Faltava uma coisa. O identificador do tenant tem 128 bits e é
+   * inadivinhável, mas ele viaja — vai por e-mail, fica no histórico do
+   * navegador, aparece num print. Quem o obtivesse ANTES de o dono cadastrar a
+   * senha viraria o dono, para sempre, porque `registrar_` aceita uma conta só.
+   *
+   * O e-mail do cadastro tem de ser o e-mail do ASSINANTE, que é o que a pessoa
+   * deu ao Stripe. Comparado já normalizado dos dois lados (`assinantes.email`
+   * tem `CHECK (email = lower(email))`, e `registrar_` normaliza igual), então
+   * a comparação não introduz uma terceira regra de normalização.
+   */
+  if (ctx.assinante) {
+    const pedido = String(corpo?.email ?? '').trim().toLowerCase();
+    if (pedido !== ctx.assinante.email) {
+      // Sem dizer QUAL é o e-mail certo: a rota é pública e responderia
+      // "quem é o dono deste tenant?" a quem só tem o endereço.
+      const e = new Error('esta conta pertence a outro e-mail; use o e-mail da assinatura');
+      e.status = 403;
+      e.campo = 'email';
+      throw e;
+    }
+  }
+
   const u = auth.registrar_(db, { email: corpo?.email, senha: corpo?.senha, nome: corpo?.nome ?? '' });
   const completo = auth.porEmail(db, u.email);
   const s = auth.abrirSessao(db, completo, deOnde(req, ctx));

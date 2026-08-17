@@ -15,6 +15,7 @@ import {
 } from './seguranca.mjs';
 import { ROTAS, compilarRotas } from './api.mjs';
 import { quantosUsuarios, verificarAccess } from '../dominio/auth.mjs';
+import { temAcesso } from '../core/assinantes.mjs';
 import { HOSPEDADO } from '../core/modo.mjs';
 import * as log from '../core/log.mjs';
 
@@ -155,6 +156,46 @@ export const PLATAFORMA = new Set(['/api/stripe/webhook']);
 /** As rotas dispensadas da EXIGÊNCIA de `Origin`. Ver `avaliar` em seguranca.mjs. */
 export const SEM_ORIGEM = new Set(['/api/stripe/webhook']);
 
+/**
+ * As rotas que um assinante SEM assinatura válida ainda alcança.
+ *
+ * ⛔ O default é NEGAR: tudo o que não está aqui exige `temAcesso`. É o §5.5 do
+ * prompt da Fase C — *"falhe fechado: estado desconhecido ou ausente = sem
+ * acesso"* —, e a lista existe para que a exceção seja uma decisão nomeada em
+ * vez de um `if` que alguém acrescentou.
+ *
+ * Por que cada uma está aqui:
+ *
+ *   · `/api/saude`         — não revela nada, e o orquestrador precisa dela;
+ *   · `/api/auth/estado`   — diz só "precisa criar conta" ou "precisa entrar";
+ *   · `login`/`refresh`    — quem teve o cartão recusado precisa CONSEGUIR
+ *                            entrar para ver o aviso e ir ao portal de
+ *                            cobrança. Bloquear o login transformaria uma
+ *                            fatura vencida em conta inacessível, e a pessoa
+ *                            não teria como pagar;
+ *   · `logout`             — nunca se recusa alguém a sair;
+ *   · `/api/auth/eu`       — é ela que a interface usa para saber quem está
+ *                            logado e desenhar o aviso.
+ *
+ * ⚠️ **`/api/auth/registrar` fica de FORA de propósito.** Criar o dono de um
+ * banco é o começo do uso, e assinatura vencida não começa uso novo.
+ *
+ * ⚠️ **A EXPORTAÇÃO TAMBÉM FICA DE FORA, e isso é uma dívida NOMEADA.** O
+ * ADR-0041 §5 promete 90 dias de retenção *"com exportação"*, e hoje
+ * `/api/exportar` e `/api/backup` são bloqueados junto com o resto. Ligar a
+ * exportação a esse caminho é a §6.3 do prompt (Fase D). Enquanto não for
+ * ligada, a promessa de retenção está cumprida **no disco** e não **na porta**:
+ * o dado existe e o titular não o alcança sozinho.
+ */
+export const SEM_ASSINATURA = new Set([
+  '/api/saude',
+  '/api/auth/estado',
+  '/api/auth/login',
+  '/api/auth/refresh',
+  '/api/auth/logout',
+  '/api/auth/eu',
+]);
+
 const LIMITE_CORPO = 32 * 1024 * 1024; // 32 MB: um OFX de anos inteiros cabe
 
 /**
@@ -169,6 +210,21 @@ const LIMITE_CORPO = 32 * 1024 * 1024; // 32 MB: um OFX de anos inteiros cabe
  * Um evento do Stripe tem dezenas de KB; 256 KB é folgado para o maior deles.
  */
 export const LIMITE_CORPO_WEBHOOK = 256 * 1024;
+
+/**
+ * O motivo, por estado. Sai do ESTADO e nunca de um texto genérico: "assinatura
+ * inativa" não diz à pessoa se ela precisa trocar o cartão ou reassinar.
+ *
+ * ⚠️ O `default` cobre estado que o código não conhece — que o `CHECK` do banco
+ * já torna ingravável, e que ainda assim tem de ter resposta. Guarda sem
+ * gatilho é guarda; guarda sem resposta é `undefined` no corpo do erro.
+ */
+const MOTIVO_SEM_ACESSO = Object.freeze({
+  pendente: 'sua assinatura ainda não foi confirmada',
+  inadimplente: 'não conseguimos cobrar sua assinatura; atualize o pagamento',
+  cancelada: 'sua assinatura foi cancelada',
+  default: 'sua assinatura não está ativa',
+});
 
 function casar(caminho) {
   const encontradas = [];
@@ -216,9 +272,20 @@ export function criarManipulador(ctx) {
     // Rota da plataforma: não pertence a assinante nenhum, e por isso não
     // pergunta pelo banco de ninguém. Ver `PLATAFORMA`.
     const dePlataforma = ehApi && PLATAFORMA.has(caminho);
-
-    const temUsuarios = ehApi && !dePlataforma ? quantosUsuarios(ctx.db) > 0 : false;
     const hospedado = ctx.modo === HOSPEDADO;
+
+    /**
+     * ⚠️ Com resolvedor, `temUsuarios` NÃO pode ser lido antes de saber de quem
+     * é o banco — `ctx.db` é o banco base, e a resposta viria do lugar errado.
+     *
+     * Isso é seguro porque `exigeToken` já é sempre falso no modo hospedado (o
+     * token de inicialização é entregue abrindo o navegador em `#token=`, e não
+     * há navegador do outro lado), e multi-assinante só existe hospedado. A
+     * pergunta de verdade é feita mais abaixo, contra o banco JÁ RESOLVIDO.
+     */
+    const temUsuarios = ehApi && !dePlataforma && !ctx.resolvedor
+      ? quantosUsuarios(ctx.db) > 0
+      : false;
 
     const recusa = avaliar(req, {
       porta: ctx.porta,
@@ -235,6 +302,7 @@ export function criarManipulador(ctx) {
       modo: ctx.modo,
       hosts: ctx.hosts,
       exigeOrigem: !SEM_ORIGEM.has(caminho),
+      dominioAssinantes: ctx.resolvedor?.dominio ?? null,
     });
 
     if (recusa) {
@@ -243,6 +311,85 @@ export function criarManipulador(ctx) {
     }
 
     if (!ehApi) return servirEstatico(res, caminho, metodo);
+
+    /**
+     * ⛔ DE QUEM É ESTA REQUISIÇÃO — resolvido aqui, em UM lugar só.
+     *
+     * A partir daqui, `ativo` substitui `ctx` para tudo o que vier depois. Cada
+     * assinante tem o próprio banco, os próprios backups e o próprio diretório
+     * de importação, e nenhum manipulador precisa saber disso — é o que torna
+     * o ADR-0041 barato: `prepararBanco` já recebia os quatro por parâmetro.
+     *
+     * ⚠️ Um manipulador que use `ctx` importado em vez do recebido leria o
+     * banco base, e o sintoma seria dado de outro assinante com 200. É por isso
+     * que os manipuladores recebem `ctx` por argumento e este módulo não expõe
+     * o contexto de outro jeito.
+     */
+    let ativo = ctx;
+    if (ctx.resolvedor && !dePlataforma) {
+      let resolvido;
+      try {
+        resolvido = ctx.resolvedor.resolver(req.headers.host ?? '');
+      } catch (e) {
+        const status = e.status ?? 404;
+        log.aviso('http', `${metodo} ${caminho} -> ${status} (${e.message})`);
+        return responder(res, status, cabecalhosDeDados(), JSON.stringify({ erro: e.message }));
+      }
+
+      if (!resolvido) {
+        /**
+         * O domínio raiz. Ele existe (o webhook chega nele), mas não é o banco
+         * de ninguém — e responder o banco base aqui seria exatamente o
+         * vazamento que o ADR-0041 existe para impedir.
+         */
+        const motivo = 'este endereço não pertence a nenhum assinante; use o subdomínio da sua conta';
+        log.aviso('http', `${metodo} ${caminho} -> 400 (${motivo})`);
+        return responder(res, 400, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
+      }
+
+      ativo = {
+        ...ctx,
+        tenant: resolvido.tenant,
+        assinante: resolvido.assinante,
+        db: resolvido.preparado.db,
+        caminhoBanco: resolvido.preparado.caminhoBanco,
+        dirBackups: resolvido.preparado.dirBackups,
+        dirImportar: resolvido.preparado.dirImportar,
+        dirAnexos: resolvido.preparado.dirAnexos,
+      };
+
+      /**
+       * ⛔ O ENTITLEMENT. É aqui — e em nenhum outro lugar — que o direito de
+       * acesso vira permissão.
+       *
+       * `temAcesso` é função PURA e já falhava fechado desde a Fase B; o que
+       * faltava era **chamá-la**. Ela viveu uma fase inteira com teste verde e
+       * zero consumidores em produção, que é a armadilha 4 do prompt em estado
+       * conhecido e declarado (§4.3 item 4).
+       *
+       * O que ele deriva do cliente: NADA. Nem parâmetro, nem cabeçalho, nem
+       * "o checkout redirecionou com sucesso". Só a linha do registro, que só o
+       * webhook escreve.
+       *
+       * **402** e não 403: o significado é "pague", não "você não é você". A
+       * interface precisa distinguir para mostrar o portal de cobrança em vez
+       * da tela de login. E `motivo` sai do ESTADO, para que a pessoa saiba se
+       * é cartão recusado (recuperável) ou cancelamento (não é).
+       */
+      if (!SEM_ASSINATURA.has(caminho) && !temAcesso(resolvido.assinante)) {
+        const motivo = MOTIVO_SEM_ACESSO[resolvido.assinante.estado] ?? MOTIVO_SEM_ACESSO.default;
+        log.aviso('http', `${metodo} ${caminho} -> 402 (assinatura ${resolvido.assinante.estado})`);
+        return responder(res, 402, cabecalhosDeDados(), JSON.stringify({
+          erro: motivo,
+          assinatura: resolvido.assinante.estado,
+        }));
+      }
+    }
+
+    // Agora sim, contra o banco de QUEM É. Ver o comentário lá em cima.
+    const temUsuariosDoTenant = ctx.resolvedor && !dePlataforma
+      ? quantosUsuarios(ativo.db) > 0
+      : temUsuarios;
 
     /**
      * ⛔ A JANELA DE EXPOSIÇÃO DO MODO HOSPEDADO, fechada aqui.
@@ -257,7 +404,7 @@ export function criarManipulador(ctx) {
      * Hospedado, portanto, banco sem conta atende exatamente três caminhos:
      * o healthcheck, o estado (que só diz "precisa criar conta") e o cadastro.
      */
-    if (hospedado && !dePlataforma && !temUsuarios && !PROVISIONAMENTO.has(caminho)) {
+    if (hospedado && !dePlataforma && !temUsuariosDoTenant && !PROVISIONAMENTO.has(caminho)) {
       const motivo = 'este servidor ainda não tem dono cadastrado';
       log.aviso('http', `${metodo} ${caminho} -> 401 (${motivo})`);
       return responder(res, 401, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
@@ -271,7 +418,22 @@ export function criarManipulador(ctx) {
      * segredo é comparado em tempo constante e vive só no ambiente do host —
      * nunca no repositório, nunca em log.
      */
-    if (hospedado && caminho === '/api/auth/registrar') {
+    /**
+     * ⛔ OS DOIS CAMINHOS DE PROVISIONAMENTO NAO FICAM ABERTOS AO MESMO TEMPO.
+     *
+     * `!ctx.resolvedor` e a condicao inteira, e e o §4.3 do prompt da Fase C:
+     * *"quem autoriza criar conta ainda e o X-Provisionamento do ADR-0040 (...)
+     * e e isso que a Fase C troca"*.
+     *
+     *   · sem resolvedor (instancia unica, ADR-0040) → o segredo compartilhado
+     *     e a unica barreira, e continua valendo;
+     *   · com resolvedor (multi-assinante) → quem autoriza e ter PAGADO. O
+     *     subdominio ja foi resolvido contra o registro, a assinatura ja foi
+     *     conferida pelo entitlement, e `auth.mjs` ainda exige que o e-mail do
+     *     cadastro seja o do assinante. Exigir o segredo AQUI tambem tornaria o
+     *     autoatendimento impossivel: nenhum cliente pode conhece-lo.
+     */
+    if (hospedado && !ctx.resolvedor && caminho === '/api/auth/registrar') {
       if (!segredoConfere(req.headers['x-provisionamento'], ctx.segredoProvisionamento)) {
         const motivo = 'segredo de provisionamento ausente ou inválido';
         log.aviso('http', `${metodo} ${caminho} -> 403 (${motivo})`);
@@ -284,7 +446,7 @@ export function criarManipulador(ctx) {
     let identidade = { ok: true, usuario: null, modo: 'local' };
     if (!SEM_TOKEN.has(caminho)) {
       identidade = identificar(req, {
-        temUsuarios,
+        temUsuarios: temUsuariosDoTenant,
         ehRotaDeAuth: ehRotaDeAuth(caminho),
         /**
          * ⛔ O verificador vai AMARRADO ao assinante deste contexto.
@@ -298,7 +460,7 @@ export function criarManipulador(ctx) {
          * O vínculo é conferido aqui, e não dentro do manipulador, porque um
          * manipulador que esquecesse a conferência não teria sintoma nenhum.
          */
-        verificarAccess: (t) => verificarAccess(t, { tenant: ctx.tenant ?? null }),
+        verificarAccess: (t) => verificarAccess(t, { tenant: ativo.tenant ?? null }),
       });
       if (!identidade.ok) {
         log.aviso('http', `${metodo} ${caminho} -> ${identidade.status} (${identidade.motivo})`);
@@ -335,8 +497,8 @@ export function criarManipulador(ctx) {
       // virava unhandledRejection. Ver ADR-0026.
       .then(async (corpo) => {
         const resultado = await escolhida.rota.manipular({
-          ctx,
-          db: ctx.db,
+          ctx: ativo,
+          db: ativo.db,
           params: escolhida.params,
           query: Object.fromEntries(paramsMultivalorados(url.searchParams)),
           corpo,

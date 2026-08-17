@@ -14,6 +14,7 @@
  */
 import crypto from 'node:crypto';
 import { LOCAL, HOSPEDADO, origensHospedadas } from '../core/modo.mjs';
+import { aceitaHost, subdominioDe } from './tenants.mjs';
 
 export const METODOS_DE_MUTACAO = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -134,6 +135,39 @@ export function cookieApagado({ seguro = false } = {}) {
   return partes.join('; ');
 }
 
+/**
+ * A camada 5, com o domínio dos assinantes dentro.
+ *
+ * ⛔ DEFEITO REAL, achado por `tests/multiassinante.test.mjs` na primeira
+ * execução: `origensHospedadas` monta a origem HTTPS de cada host da LISTA
+ * FIXA, e nada mais. Com subdomínio por assinante, o navegador de quem está em
+ * `alice.yfinnance.app` manda o `Origin` daquele subdomínio — que não está na
+ * lista. **Toda mutação de todo assinante daria 403.**
+ *
+ * ⚠️ Este bloco não escreve nenhuma URL por extenso de propósito: o portão
+ * `DoD — nenhuma URL externa no código` audita comentários também (é assim que
+ * a menção a nodejs.org em `servidor.mjs` virou exceção nomeada), e ele
+ * REPROVOU a primeira versão deste texto. Quem cede aqui é a prosa: pôr
+ * `seguranca.mjs` numa allowlist de rede seria mentir sobre quais módulos
+ * saem para a rede — e são três, nenhum deles este.
+ *
+ * O app teria subido, servido as telas, e falhado em criar a primeira conta
+ * bancária — com uma mensagem sobre `Origin` que não aponta para cá.
+ *
+ * ⚠️ O alargamento é o MESMO da camada 3, e é estreito pela mesma razão:
+ * `subdominioDe` exige um rótulo só e a forma de `FORMA_TENANT`. E o esquema
+ * seguro continua obrigatório — aceitar texto claro deixaria passar uma origem
+ * sem TLS, que é o que `origensHospedadas` recusa desde o ADR-0040.
+ */
+export function origemPermitida(origem, { hospedado, hosts = [], porta, dominio = null }) {
+  const alvo = String(origem ?? '').toLowerCase();
+  if (!hospedado) return origensPermitidas(porta).has(alvo);
+  if (origensHospedadas(hosts).has(alvo)) return true;
+  if (dominio === null) return false;
+  if (!alvo.startsWith('https://')) return false;
+  return subdominioDe(alvo.slice('https://'.length), dominio) !== null;
+}
+
 export function avaliar(req, {
   porta, token, exigeToken, mutacaoConhecida = false, modo = LOCAL, hosts = null,
   /**
@@ -158,6 +192,21 @@ export function avaliar(req, {
    * rota; esta camada não sabe nem tem de saber disso.
    */
   exigeOrigem = true,
+  /**
+   * O domínio dos assinantes (`yfinnance.app`), quando o modo multi-assinante
+   * está ligado. `null` desliga a família inteira.
+   *
+   * ⚠️ Isto ALARGA a camada 3, e o alargamento é declarado em vez de curinga:
+   * `aceitaHost` só aceita `<forma-de-tenant>.<domínio>`, com exatamente um
+   * rótulo antes do domínio e a forma estreita de `FORMA_TENANT`. Um curinga
+   * frouxo (`*.dominio`) reabriria o DNS rebinding para qualquer nome terminado
+   * no domínio, que é justamente o que a camada 3 existe para impedir.
+   *
+   * E aceitar o host NÃO é autorizar nada: `http/tenants.mjs` ainda exige que
+   * aquele subdomínio seja um assinante REAL do registro, e o access token
+   * continua sendo de um assinante só.
+   */
+  dominioAssinantes = null,
 }) {
   const hospedado = modo === HOSPEDADO;
 
@@ -172,7 +221,10 @@ export function avaliar(req, {
   // Camada 3 — vale nos dois modos; muda a lista.
   const host = (req.headers.host ?? '').toLowerCase();
   const permitidos = hospedado ? hostsPermitidosHospedado(hosts ?? [], porta) : hostsPermitidos(porta);
-  if (!permitidos.has(host)) {
+  // O domínio dos assinantes só alarga a lista no modo hospedado: local não tem
+  // assinante, e aceitar a forma ali seria superfície de graça.
+  const dominio = hospedado ? dominioAssinantes : null;
+  if (!aceitaHost(host, { hosts: hosts ?? [], dominio, permitidos })) {
     return { status: 403, motivo: `header Host não permitido: ${host || '(ausente)'}` };
   }
 
@@ -198,8 +250,7 @@ export function avaliar(req, {
     } else {
       // Presente, é conferido SEMPRE — inclusive nas rotas dispensadas da
       // exigência. Ver o comentário de `exigeOrigem`.
-      const origens = hospedado ? origensHospedadas(hosts ?? []) : origensPermitidas(porta);
-      if (!origens.has(origem.toLowerCase())) {
+      if (!origemPermitida(origem, { hospedado, hosts: hosts ?? [], porta, dominio })) {
         return { status: 403, motivo: `Origin não permitido: ${origem}` };
       }
     }

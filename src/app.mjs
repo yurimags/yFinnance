@@ -137,9 +137,20 @@ export function criarServidor(preparado, {
   tenant = null,
   registro = null,
   stripe = null,
+  resolvedor = null,
 } = {}) {
   const ctx = {
     db: preparado.db,
+    /**
+     * O resolvedor de assinante por subdomínio (`http/tenants.mjs`), ou `null`.
+     *
+     * ⚠️ `null` é o modo de UM assinante por processo — o do ADR-0040, e o que
+     * `servidor-hospedado.mjs` faz quando `YF_DOMINIO_ASSINANTES` não é
+     * declarada. A presença dele troca DUAS coisas ao mesmo tempo: de qual banco
+     * a requisição sai, e quem autoriza criar a primeira conta. As duas ficam em
+     * `rotas.mjs`, e nenhuma outra parte do app olha para este campo.
+     */
+    resolvedor,
     /**
      * O banco do REGISTRO de assinantes — `assinantes.db`, fora da raiz dos
      * tenants. `null` no modo local, onde não há quem assine.
