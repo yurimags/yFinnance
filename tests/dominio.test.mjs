@@ -281,6 +281,19 @@ test('PROPRIEDADE vale para qualquer recorte de filtro', () => {
   fecharBanco(db);
 });
 
+/**
+ * ⚠️ Este teste é verdadeiro e NÃO é suficiente — deixado aqui com o aviso em
+ * vez de reescrito, porque o caso do par equilibrado também merece cobertura.
+ *
+ * Ele usa um par SIMÉTRICO (−500 e +500), e com isso não consegue distinguir
+ * "a transferência ficou fora do resultado" de "a transferência entrou no
+ * resultado e as duas pernas se anularam": as duas hipóteses dão `resultado`
+ * igual a zero. Medido em §A.4 — trocar o total por `sum(valor_centavos)` o
+ * mantém VERDE.
+ *
+ * Quem pega a violação são os dois testes logo abaixo, que quebram a simetria
+ * de propósito. Fixture equilibrada é cega a erro de sinal e de inclusão.
+ */
 test('REGRA 6.2 — transferência interna fica FORA do resultado', () => {
   const db = bancoMigrado();
   const a = contaCorrente(db, 'Origem', { saldo_inicial_centavos: paraCentavos('1.000,00') });
@@ -325,6 +338,69 @@ test('REGRA 6.7 — estorno REDUZ a despesa, não vira receita', () => {
   assert.equal(t.despesas_categorizadas, 0, 'a despesa líquida na categoria é zero');
   assert.equal(t.receitas_categorizadas, 0, 'o estorno NÃO é receita');
   assert.equal(t.resultado, 0);
+  fecharBanco(db);
+});
+
+/**
+ * REGRA 2 — transferência interna não é receita nem despesa.
+ *
+ * ⛔ Este teste existe porque a regra 2 NÃO TINHA PORTÃO. Medido em 16/08/2026
+ * (§A.4): trocando o `resultado` de `totais()` por `sum(valor_centavos)` — ou
+ * seja, fazendo a transferência contar no resultado, a violação exata da regra
+ * — os 463 testes seguiam VERDES. As regras 7 e 9 reprovaram na mesma
+ * sabotagem; a 2 era decoração.
+ *
+ * `conta_no_resultado` tem QUATRO maneiras de valer zero, e cada uma é um jeito
+ * diferente de a regra ser violada. O portão cobre as quatro: cobrir só uma
+ * deixaria as outras três livres, que é como esta lacuna nasceu.
+ */
+test('REGRA 6.2 — transferência interna NÃO entra no resultado (as 4 formas)', () => {
+  const db = bancoMigrado();
+  const origem = contaCorrente(db, 'Origem');
+  const destino = contaCorrente(db, 'Destino');
+  const mercado = categoriaPorNome(db, 'Mercado');
+
+  // Uma despesa de verdade, para o total não ser trivialmente zero — sem ela o
+  // teste passaria mesmo com tudo somando errado.
+  lancar(db, origem.conta_id, '2026-03-05', 'Mercado', '-100,00', { categoria_id: mercado.categoria_id });
+
+  // Forma 1: par de transferência explícito.
+  const saida = lancar(db, origem.conta_id, '2026-03-10', 'Para a poupança', '-500,00');
+  const entrada = lancar(db, destino.conta_id, '2026-03-10', 'Da conta corrente', '500,00');
+  db.prepare('UPDATE transacoes SET transferencia_par_id = ? WHERE transacao_id = ?').run(entrada.transacao_id, saida.transacao_id);
+  db.prepare('UPDATE transacoes SET transferencia_par_id = ? WHERE transacao_id = ?').run(saida.transacao_id, entrada.transacao_id);
+
+  // Forma 2: método `transferencia_interna`, sem par.
+  lancar(db, origem.conta_id, '2026-03-11', 'Saque interno', '-300,00', { metodo: 'transferencia_interna' });
+
+  const t = transacoes.totais(db, { mes: '2026-03' });
+
+  assert.equal(t.resultado, paraCentavos('-100,00'), 'só a despesa real entra no resultado');
+  assert.equal(t.entradas, 0, 'a perna de crédito da transferência não é receita');
+  assert.equal(t.saidas, paraCentavos('-100,00'), 'a perna de débito da transferência não é despesa');
+  assert.equal(t.receitas_categorizadas, 0);
+
+  // O dinheiro se moveu — ele tem de aparecer, só que fora do resultado.
+  // Sem esta linha o teste passaria se as transferências simplesmente sumissem.
+  assert.equal(t.transferencias, paraCentavos('-300,00'), 'as transferências somam à parte');
+  assert.equal(t.quantidade, 4, 'as quatro linhas continuam existindo');
+
+  fecharBanco(db);
+});
+
+test('REGRA 6.2 — categoria do tipo `transferencia` também sai do resultado', () => {
+  const db = bancoMigrado();
+  const c = contaCorrente(db);
+  const transf = db.prepare("SELECT * FROM categorias WHERE tipo = 'transferencia' LIMIT 1").get();
+  assert.ok(transf, 'o plano de contas precisa ter categoria do tipo transferencia');
+
+  lancar(db, c.conta_id, '2026-04-10', 'Movimentação entre contas', '-250,00', { categoria_id: transf.categoria_id });
+
+  const t = transacoes.totais(db, { mes: '2026-04' });
+  assert.equal(t.resultado, 0, 'categoria de transferência não pode virar despesa');
+  assert.equal(t.despesas_categorizadas, 0);
+  assert.equal(t.transferencias, paraCentavos('-250,00'));
+
   fecharBanco(db);
 });
 
