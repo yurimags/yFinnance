@@ -88,8 +88,19 @@ for (const nome of [
  * O healthcheck, que não revela nada, e as de autenticação — que não podem
  * exigir estar autenticado para autenticar. Elas têm proteção própria: senha,
  * refresh token e o freio de tentativas em `auth.mjs`.
+ *
+ * ⚠️ ACRESCENTAR UMA LINHA AQUI TORNA UMA ROTA PÚBLICA. O desenho nega por
+ * default, então esta lista é a única superfície pública do app — e até a
+ * `T-A.1` ela era privada, não exportada, e NENHUM teste afirmava quem estava
+ * dentro. Era barreira sem portão: a suíte inteira ficava verde com uma rota de
+ * dados acrescentada aqui.
+ *
+ * Por isso ela é exportada: `tests/allowlist.test.mjs` crava a pertinência
+ * exata e prova o recíproco (toda rota de fora exige credencial). Mudar este
+ * conjunto é decisão de segurança e exige ADR — o teste vai reprovar, e a
+ * reprovação é o portão funcionando, não um teste a amansar.
  */
-const SEM_TOKEN = new Set([
+export const SEM_TOKEN = new Set([
   '/api/saude',
   '/api/auth/estado',
   '/api/auth/registrar',
@@ -106,8 +117,12 @@ const ehRotaDeAuth = (caminho) => caminho.startsWith('/api/auth/');
  * Subconjunto estrito de `SEM_TOKEN`: `login`, `refresh` e `logout` ficam de
  * fora porque, sem conta, não há o que autenticar, renovar ou encerrar — e
  * mantê-los abertos daria superfície de graça.
+ *
+ * ⚠️ Exportado pelo mesmo motivo de `SEM_TOKEN`, e com o mesmo aviso: mudar
+ * este conjunto é decisão de segurança e exige ADR. Ele governa a janela entre
+ * o primeiro deploy e o cadastro do dono — a mais perigosa que este app tem.
  */
-const PROVISIONAMENTO = new Set(['/api/saude', '/api/auth/estado', '/api/auth/registrar']);
+export const PROVISIONAMENTO = new Set(['/api/saude', '/api/auth/estado', '/api/auth/registrar']);
 
 const LIMITE_CORPO = 32 * 1024 * 1024; // 32 MB: um OFX de anos inteiros cabe
 
