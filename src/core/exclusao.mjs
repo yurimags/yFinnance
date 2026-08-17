@@ -43,6 +43,60 @@ import * as assinantes from './assinantes.mjs';
 export const CONFIRMACAO_EXCLUSAO = 'APAGAR MINHA CONTA';
 
 /**
+ * A frase que a exclusão pela LINHA DE COMANDO exige do operador (ADR-0048).
+ *
+ * ⛔ É outra frase, e a diferença é o ponto. `APAGAR MINHA CONTA` é dita pelo
+ * titular sobre a própria conta; um operador que a digita está afirmando algo
+ * falso, e uma frase que se lê falsa é uma frase que se cola sem ler. Pior: ela
+ * está na documentação da rota e em qualquer registro de suporte — ou seja, é
+ * uma frase que CIRCULA, e reaproveitá-la faria a barreira do comando destrutivo
+ * depender de um texto público.
+ *
+ * `tests/exclusao-manual.test.mjs` crava que as duas são DIFERENTES: colapsá-las
+ * numa só reprova a suíte.
+ */
+export const CONFIRMACAO_EXCLUSAO_OPERADOR = 'APAGAR A CONTA DESTE ASSINANTE';
+
+/**
+ * O que uma exclusão APAGARIA, sem apagar nada (ADR-0048).
+ *
+ * Existe para que a ferramenta de linha de comando possa ter modo SECO de
+ * verdade — um "seco" que chamasse `excluirAssinante` e desfizesse depois não
+ * seria seco, seria uma exclusão com sorte.
+ *
+ * ⛔ NÃO devolve o e-mail, e a ausência é decisão: o relatório desta função é
+ * feito para ir ao stdout de um operador e daí para um sistema de chamados. A
+ * `D.7` tirou o e-mail do dono do log e `tests/observabilidade.test.mjs` reprova
+ * se ele voltar; devolvê-lo aqui seria a mesma regressão por outra porta. Quem
+ * identifica o alvo é o `tenant`, que é o que o comando recebe.
+ *
+ * ⚠️ `existeNoDisco: false` com `noRegistro: true` é o estado que
+ * `contarAssinantes` chama de `semDiretorio` — vale apagar a linha mesmo assim,
+ * e o relatório o diz em vez de fingir que está tudo normal.
+ */
+export function descreverExclusao(dirDados, tenant, { agora = new Date() } = {}) {
+  const raiz = raizDosTenants(dirDados);
+  const registro = assinantes.abrirRegistro(dirDados);
+
+  try {
+    const a = assinantes.porTenant(registro, tenant);
+    if (!a) return { tenant, noRegistro: false, existeNoDisco: false };
+
+    const { dir } = caminhosDoTenant(a.tenant, raiz);
+    return {
+      tenant: a.tenant,
+      noRegistro: true,
+      estado: a.estado,
+      retencaoVencida: assinantes.retencaoVencida(a, { agora }),
+      diretorio: dir,
+      existeNoDisco: fs.existsSync(dir),
+    };
+  } finally {
+    try { fechar(registro); } catch { /* já fechado */ }
+  }
+}
+
+/**
  * Apaga um assinante — dados e registro.
  *
  * ⛔ Recusa enquanto a retenção do ADR-0041 §5 não venceu. Os 90 dias existem
