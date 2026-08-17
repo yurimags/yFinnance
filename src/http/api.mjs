@@ -31,6 +31,12 @@ import * as assistente from '../dominio/assistente.mjs';
 import * as auth from '../dominio/auth.mjs';
 import { listarAprendido, esquecer } from '../dominio/categorizar.mjs';
 import { cookieDeRefresh, cookieApagado, lerCookie } from './seguranca.mjs';
+/**
+ * ⚠️ De `core/exclusao.mjs`, e NÃO de `provisionar.mjs` — que a reexporta.
+ * Importar `provisionar.mjs` aqui fecharia o ciclo `api → provisionar → app →
+ * rotas → api`. O motivo inteiro está no cabeçalho de `core/exclusao.mjs`.
+ */
+import { excluirAssinante, CONFIRMACAO_EXCLUSAO } from '../core/exclusao.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
 import * as cobranca from '../cobranca.mjs';
 import * as log from '../core/log.mjs';
@@ -527,6 +533,134 @@ rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
   return { url: sessao.url };
 });
 
+/**
+ * ⛔ A EXCLUSÃO A PEDIDO DO TITULAR — a única rota deste app que destrói dado de
+ * cliente por DESENHO.
+ *
+ * `excluirAssinante` existia desde a Fase B, com teste, e com **zero chamadores
+ * em produção** — medido na abertura da Fase E:
+ *
+ *     grep -rn "excluirAssinante" src/ servidor*.mjs
+ *     src/provisionar.mjs:133:export function excluirAssinante(...)
+ *
+ * Uma ocorrência, e era a própria definição. "Existe e ninguém chama" não é nem
+ * atendimento automático nem atendimento manual: é uma lacuna de governança que
+ * parece resolvida. O ADR-0047 §3 fecha os dois lados — esta rota atende quem tem
+ * assinatura de pé, e o caminho humano atende o resto.
+ *
+ * ## As quatro barreiras, e por que nenhuma delas é o método `DELETE`
+ *
+ *   1. **access token**, vinculado a ESTE assinante (não está em `SEM_TOKEN`);
+ *   2. **`temAcesso`** (não está em `SEM_ASSINATURA` nem em `RETENCAO`). Ver
+ *      logo abaixo por que isso é decisão e não descuido;
+ *   3. **`Origin`** — `DELETE` é método de mutação, então `avaliar` já o exige;
+ *   4. **a frase de confirmação no CORPO**, mais o `tenant` ecoado.
+ *
+ * ⚠️ A quarta existe porque as três primeiras juntas ainda deixam esta rota
+ * alcançável por acidente: um `DELETE` disparado por cliente de API a explorar
+ * rotas, um `fetch` copiado com o método errado, um botão sem confirmação na
+ * interface. `DELETE` é o método CERTO e é uma barreira FRACA — ele diz o que a
+ * requisição faz, não que alguém quis fazê-la.
+ *
+ * ⚠️ E o `tenant` ecoado não é redundância do subdomínio: ele faz um `curl`
+ * copiado de outra sessão falhar em vez de apagar a conta errada. O subdomínio
+ * diz qual banco; o corpo prova que quem escreveu sabia qual.
+ *
+ * ## ⛔ Por que ela EXIGE assinatura, quando o que ela faz é ir embora
+ *
+ * Parece invertido, e a decisão está no ADR-0047 §3. Pôr esta rota em
+ * `SEM_ASSINATURA` a entregaria a `pendente` e a `inadimplente` fora da graça
+ * também, e afrouxar aquele conjunto para resolver um problema novo é
+ * exatamente o que o §9 do prompt proíbe. Quem já cancelou tem os outros dois
+ * caminhos, e eles cobrem o caso: `/api/retencao/exportar` para levar os dados, e
+ * a varredura de retenção para apagá-los no prazo. A exclusão IMEDIATA de quem já
+ * cancelou é atendida à mão, e o ADR diz isso em vez de deixar parecer automático.
+ *
+ * ## A ordem: apagar e ENTÃO responder — e não há terceira opção
+ *
+ * Responder antes de apagar exigiria apagar fora do ciclo da requisição, e uma
+ * falha ali seria uma exclusão que respondeu 200 e não aconteceu — pior que um
+ * erro honesto. Então apaga-se primeiro, e o corpo da resposta é a única prova
+ * que o titular recebe. Se o `rmSync` falhar, o erro sobe e nada foi respondido
+ * como sucesso.
+ *
+ * ⚠️ O REENVIO não é idempotente, e a resposta ao segundo `DELETE` vem de mais
+ * acima: o subdomínio deixou de pertencer a alguém, então `rotas.mjs` responde
+ * **400** ("este endereço não pertence a nenhum assinante") antes de esta função
+ * existir. É honesto e é medido em `tests/exclusao.test.mjs` — o que não podia
+ * acontecer era 500.
+ */
+rota('DELETE', '/api/assinante', ({ ctx, corpo }) => {
+  if (!ctx.registro || !ctx.assinante || !ctx.resolvedor) {
+    // App local, ou hospedado de um dono só: não há assinante a excluir, e o
+    // dono apaga o diretório dele à mão. Mesma resposta do portal de cobrança.
+    const e = new Error('este servidor não tem assinantes a excluir');
+    e.status = 404;
+    throw e;
+  }
+
+  /**
+   * ⛔ As duas provas de intenção, conferidas ANTES de qualquer efeito.
+   *
+   * 400 e não 403: não é falta de permissão — quem chegou aqui tem token válido
+   * e assinatura de pé. É pedido malformado, e a mensagem diz exatamente o que
+   * falta, porque um erro que não ensina transforma esta rota em folclore.
+   */
+  if (corpo?.confirmacao !== CONFIRMACAO_EXCLUSAO) {
+    const e = new Error(`para excluir a conta, envie {"confirmacao": "${CONFIRMACAO_EXCLUSAO}"} e o seu tenant no corpo`);
+    e.status = 400;
+    e.campo = 'confirmacao';
+    throw e;
+  }
+  if (String(corpo?.tenant ?? '') !== ctx.tenant) {
+    const e = new Error('o `tenant` do corpo não é o desta conta');
+    e.status = 400;
+    e.campo = 'tenant';
+    throw e;
+  }
+
+  /**
+   * ⛔ O DESPEJO VEM ANTES DO `rmSync`, e a ordem é a garantia.
+   *
+   * O banco deste assinante está aberto no cache do resolvedor — aberto por ESTA
+   * requisição. MEDIDO em 17/08/2026, removendo esta linha e rodando
+   * `tests/exclusao.test.mjs`: 4 casos reprovam, e a falha é
+   *
+   *     DELETE /api/assinante -> 500: EPERM, Permission denied: …\tenants\t<id>
+   *
+   * — ou seja, o `rmSync` nem começa, e o titular recebe erro de servidor num
+   * pedido que estava correto. Em Linux o `rmSync` PASSA e o defeito fica pior:
+   * sobra uma conexão escrevendo num inode sem nome, sem erro e sem persistir
+   * nada. A linha é a garantia, não uma limpeza de cortesia.
+   *
+   * ⚠️ Aquele 500 devolve o caminho ABSOLUTO do volume no corpo da resposta. É
+   * comportamento geral de erro de `fs` subindo pelo roteador, não desta rota, e
+   * está no backlog da Fase F — mas é bom saber que era assim que se descobria.
+   */
+  ctx.resolvedor.fecharTenant(ctx.tenant);
+
+  const r = excluirAssinante(ctx.resolvedor.dirDados, ctx.tenant, { forcar: true });
+
+  // ⚠️ O `tenant` sim, o e-mail NUNCA. O identificador é sorteado justamente
+  // para poder aparecer em log (ver `core/tenant.mjs` e a regra 15); `r.email`
+  // está no retorno da exclusão e para aqui.
+  log.aviso('assinante', `EXCLUÍDO a pedido do titular: ${r.tenant}`);
+
+  /**
+   * O corpo é a única prova que o titular recebe, e por isso ele diz as três
+   * coisas que a pessoa vai querer conferir depois: que era a conta dela, que os
+   * dados saíram, e que não há mais nada a resgatar. Um `{ ok: true }` seco aqui
+   * seria a resposta menos útil possível para a operação menos reversível do app.
+   */
+  return {
+    excluido: true,
+    tenant: r.tenant,
+    dados_apagados: true,
+    registro_apagado: true,
+    reversivel: false,
+  };
+}, { status: 200 });
+
 rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   // Fora do modo hospedado não existe registro de assinantes, e portanto esta
   // rota não existe. 404 é a resposta honesta: um app local não tem cobrança.
@@ -536,7 +670,15 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
     throw e;
   }
 
-  const segredo = ctx.stripe?.webhookSecret ?? '';
+  /**
+   * ⛔ A LISTA, e o singular só como último recurso.
+   *
+   * `configHospedado` sempre produz `webhookSecrets` (derivando `webhookSecret`
+   * dela, e não o contrário). O `??` não é uma segunda fonte de verdade: é o que
+   * mantém válida a fixture de teste que monta `{ webhookSecret: 'whsec_x' }` à
+   * mão, e é por isso que a ordem é lista-primeiro. Ver ADR-0047 §4.
+   */
+  const segredo = ctx.stripe?.webhookSecrets ?? ctx.stripe?.webhookSecret ?? '';
 
   // `verificarAssinatura` lança 400 para corpo que não confere e 500 para
   // configuração faltando — a distinção é o que decide se o Stripe reenvia.

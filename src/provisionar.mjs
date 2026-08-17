@@ -118,39 +118,17 @@ export function provisionarAssinante(dirDados, { email, senha, nome = '' } = {})
 }
 
 /**
- * Apaga um assinante — dados e registro.
+ * ⛔ `excluirAssinante` MUDOU DE ARQUIVO na Fase E, e o nome antigo continua
+ * valendo por esta reexportação.
  *
- * ⛔ Recusa enquanto a retenção do ADR-0041 §5 não venceu. Os 90 dias existem
- * para que o titular possa exportar, e apagar antes disso é perda de dado de
- * cliente sem volta. `forcar` é a exclusão A PEDIDO do titular, que é direito
- * dele e não passa pelo prazo.
+ * Ela mora em `core/exclusao.mjs` desde que ganhou um chamador em `http/api.mjs`:
+ * importar `provisionar.mjs` de dentro de `api.mjs` fecharia o ciclo
+ * `api → provisionar → app → rotas → api`. O motivo inteiro, e a alternativa
+ * recusada, estão no cabeçalho de lá.
  *
- * ⚠️ O diretório sai ANTES da linha do registro. Na ordem inversa, uma falha no
- * meio deixaria um diretório sem dono — dado de cliente que ninguém consegue
- * associar a ninguém, e que nenhuma listagem por assinante encontra. É a mesma
- * disciplina de apagar dependentes antes do dono.
+ * A reexportação não é preguiça de atualizar chamadores: o par
+ * `provisionarAssinante`/`excluirAssinante` é como o ciclo de vida de um
+ * assinante se lê, e quebrar esse par nos `import` de quem já usava o segundo
+ * seria custo sem ganho.
  */
-export function excluirAssinante(dirDados, tenant, { agora = new Date(), forcar = false } = {}) {
-  const raiz = raizDosTenants(dirDados);
-  const registro = assinantes.abrirRegistro(dirDados);
-
-  try {
-    const a = assinantes.porTenant(registro, tenant);
-    if (!a) throw new ErroDeAssinatura('assinante não encontrado', { status: 404 });
-
-    if (!forcar && !assinantes.retencaoVencida(a, { agora })) {
-      throw new ErroDeAssinatura(
-        `a retenção de ${assinantes.RETENCAO_DIAS} dias ainda não venceu; use a exclusão a pedido do titular`,
-        { status: 409 },
-      );
-    }
-
-    const { dir } = caminhosDoTenant(a.tenant, raiz);
-    fs.rmSync(dir, { recursive: true, force: true });
-    registro.prepare('DELETE FROM assinantes WHERE tenant = ?').run(a.tenant);
-
-    return { tenant: a.tenant, email: a.email, diretorio: dir };
-  } finally {
-    try { fechar(registro); } catch { /* já fechado */ }
-  }
-}
+export { excluirAssinante, CONFIRMACAO_EXCLUSAO } from './core/exclusao.mjs';

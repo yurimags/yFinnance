@@ -1,0 +1,356 @@
+/**
+ * Portão da EXCLUSÃO A PEDIDO DO TITULAR (Fase E, §5.2 — ADR-0047 §3).
+ *
+ * ⛔ `excluirAssinante` viveu três fases com teste verde e **zero chamadores em
+ * produção** — medido na abertura da Fase E:
+ *
+ *     grep -rn "excluirAssinante" src/ servidor*.mjs
+ *     src/provisionar.mjs:133:export function excluirAssinante(...)
+ *
+ * Uma ocorrência, e era a própria definição. É a armadilha 4 ("handler correto
+ * não é handler alcançado") sobre a operação mais destrutiva do app.
+ *
+ * ## ⚠️ O que este arquivo mede que um teste de caminho felizeu não mediria
+ *
+ * Esta é a única rota do app que destrói dado de cliente por desenho, então o
+ * caso que importa **não** é o 200: é cada uma das formas de chegar perto dela e
+ * não apagar nada. Todo caso de recusa aqui confere o DISCO depois, porque um 400
+ * devolvido depois de o `rmSync` ter rodado é exatamente o defeito que a rota
+ * existe para não ter.
+ *
+ * ⚠️ `DELETE` NÃO é a barreira. Ele diz o que a requisição faz, não que alguém
+ * quis fazê-la — a barreira é a frase de confirmação no corpo, mais o `tenant`
+ * ecoado. Os dois casos que sabotam isso estão na seção 2.
+ */
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
+import { PLATAFORMA, RETENCAO, SEM_ASSINATURA, SEM_ORIGEM, SEM_TOKEN } from '../src/http/rotas.mjs';
+import { ROTAS } from '../src/http/api.mjs';
+import { criarResolvedor } from '../src/http/tenants.mjs';
+import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
+import { caminhosDoTenant, raizDosTenants } from '../src/core/tenant.mjs';
+import { fechar } from '../src/core/db.mjs';
+import * as assinantes from '../src/core/assinantes.mjs';
+
+const DOMINIO = 'yfinnance.exemplo.com';
+const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
+const SENHA = 'uma senha bem longa 123';
+const CAMINHO = '/api/assinante';
+
+let servidor;
+let porta;
+let base;
+let registro;
+let resolvedor;
+let dirTemp;
+
+before(async () => {
+  dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-exclusao-'));
+  registro = assinantes.abrirRegistro(dirTemp);
+
+  resolvedor = criarResolvedor({
+    dirDados: dirTemp,
+    dominio: DOMINIO,
+    registro,
+    preparar: (opcoes) => prepararBanco({ ...opcoes, comBackupAutomatico: false }),
+  });
+
+  base = prepararBanco({
+    caminhoBanco: ':memory:',
+    dirBackups: path.join(dirTemp, 'base-backups'),
+    dirImportar: path.join(dirTemp, 'base-importar'),
+    dirAnexos: path.join(dirTemp, 'base-anexos'),
+    comBackupAutomatico: false,
+    silencioso: true,
+  });
+
+  const criado = criarServidor(base, {
+    modo: HOSPEDADO,
+    hosts: [DOMINIO],
+    segredoProvisionamento: SEGREDO_PROV,
+    registro,
+    resolvedor,
+    stripe: { webhookSecret: 'whsec_x', chaveSecreta: 'sk_test_x', priceId: 'price_x' },
+  });
+  servidor = criado.servidor;
+  porta = await escutar(servidor, 0);
+  criado.ctx.porta = porta;
+});
+
+after(async () => {
+  resolvedor.fecharTudo();
+  try { fechar(registro); } catch { /* já fechado */ }
+  await fecharTudo(servidor, base.db);
+  fs.rmSync(dirTemp, { recursive: true, force: true });
+});
+
+const hostDe = (tenant) => `${tenant}.${DOMINIO}`;
+const existeNoDisco = (tenant) => fs.existsSync(caminhosDoTenant(tenant, raizDosTenants(dirTemp)).dir);
+
+function pedir({ caminho = CAMINHO, metodo = 'DELETE', host, corpo, access } = {}) {
+  return new Promise((resolve, reject) => {
+    const headers = { Host: host };
+    if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `https://${host}`;
+    if (access) headers.Authorization = `Bearer ${access}`;
+    let dados;
+    if (corpo !== undefined) {
+      dados = JSON.stringify(corpo);
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(dados);
+    }
+    const req = http.request({ host: ENDERECO, port: porta, path: caminho, method: metodo, headers }, (res) => {
+      let texto = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { texto += c; });
+      res.on('end', () => resolve({
+        status: res.statusCode,
+        corpo: texto,
+        json: (() => { try { return JSON.parse(texto); } catch { return null; } })(),
+      }));
+    });
+    req.on('error', reject);
+    if (dados !== undefined) req.write(dados);
+    req.end();
+  });
+}
+
+/** Um assinante ATIVO, com dono e uma conta bancária dentro — e o token dele. */
+async function assinanteAtivo(email, nomeDaConta) {
+  const a = assinantes.criar(registro, { email });
+  assinantes.definirEstado(registro, a.tenant, 'ativa');
+
+  const r = await pedir({
+    caminho: '/api/auth/registrar', metodo: 'POST', host: hostDe(a.tenant),
+    corpo: { email: a.email, senha: SENHA, nome: 'Dono' },
+  });
+  assert.equal(r.status, 201, r.corpo);
+  const access = r.json.access;
+
+  const conta = await pedir({
+    caminho: '/api/contas', metodo: 'POST', host: hostDe(a.tenant), access,
+    corpo: { nome: nomeDaConta, tipo: 'conta_corrente' },
+  });
+  assert.equal(conta.status, 201, conta.corpo);
+  assert.ok(existeNoDisco(a.tenant), 'a fixture não criou o diretório do assinante');
+
+  return { assinante: a, access };
+}
+
+const confirmacaoDe = (tenant) => ({ confirmacao: CONFIRMACAO_EXCLUSAO, tenant });
+
+// ---------------------------------------------------------------------------
+// 1. O que o titular pediu, acontecendo
+// ---------------------------------------------------------------------------
+
+test('EXCLUSÃO: o titular apaga a própria conta — o diretório sai, e a linha do registro também', async () => {
+  const { assinante: a, access } = await assinanteAtivo('vai-embora@exemplo.com', 'Conta Que Some');
+
+  const r = await pedir({ host: hostDe(a.tenant), access, corpo: confirmacaoDe(a.tenant) });
+  assert.equal(r.status, 200, r.corpo);
+  assert.equal(r.json.excluido, true);
+  assert.equal(r.json.tenant, a.tenant);
+  assert.equal(r.json.reversivel, false, 'a resposta não avisa que não há volta');
+
+  // ⛔ O DISCO, não o corpo da resposta.
+  assert.equal(existeNoDisco(a.tenant), false, 'a rota respondeu 200 e o diretório continua no volume');
+  assert.equal(assinantes.porTenant(registro, a.tenant), null, 'a linha do registro sobreviveu — o diretório ficaria órfão');
+});
+
+test('EXCLUSÃO: o REENVIO não dá 500 — o subdomínio deixou de pertencer a alguém', async () => {
+  /**
+   * ⚠️ Não é idempotente, e a resposta ao segundo `DELETE` vem de mais acima que o
+   * manipulador: `rotas.mjs` resolve o subdomínio contra o registro e não acha
+   * ninguém. O que não podia acontecer era 500 — um cliente que reenvia por
+   * timeout leria "erro do servidor" depois de a exclusão ter dado certo.
+   */
+  const { assinante: a, access } = await assinanteAtivo('reenvia@exemplo.com', 'Conta U');
+
+  assert.equal((await pedir({ host: hostDe(a.tenant), access, corpo: confirmacaoDe(a.tenant) })).status, 200);
+
+  const dupla = await pedir({ host: hostDe(a.tenant), access, corpo: confirmacaoDe(a.tenant) });
+  assert.equal(dupla.status, 404, dupla.corpo);
+  assert.ok(dupla.status < 500, 'o reenvio virou erro de servidor');
+  // E o erro NÃO ecoa o identificador que veio do cliente (regra do `ErroDeTenant`).
+  assert.ok(!dupla.corpo.includes(a.tenant), 'a recusa ecoou de volta o identificador enviado pelo cliente');
+});
+
+// ---------------------------------------------------------------------------
+// 2. As duas provas de intenção — e o disco INTACTO depois de cada recusa
+// ---------------------------------------------------------------------------
+
+test('EXCLUSÃO: `DELETE` SEM corpo não apaga nada — 400, e o diretório fica', async () => {
+  /**
+   * ⛔ A sabotagem que este caso vê: remover a exigência de confirmação e deixar
+   * o método `DELETE` como única barreira. A suíte inteira ficaria verde — nenhum
+   * outro caso manda um `DELETE` sem corpo nesta rota — e a rota passaria a apagar
+   * a conta de quem explorasse a API com um cliente que dispara `DELETE`.
+   */
+  const { assinante: a, access } = await assinanteAtivo('sem-corpo@exemplo.com', 'Conta Intacta');
+
+  const r = await pedir({ host: hostDe(a.tenant), access });
+  assert.equal(r.status, 400, r.corpo);
+  assert.equal(r.json.campo, 'confirmacao');
+  assert.match(r.json.erro, new RegExp(CONFIRMACAO_EXCLUSAO), 'o erro não ensina o que enviar');
+
+  assert.ok(existeNoDisco(a.tenant), 'um DELETE sem confirmação apagou o diretório');
+  assert.ok(assinantes.porTenant(registro, a.tenant), 'um DELETE sem confirmação apagou a linha do registro');
+});
+
+test('EXCLUSÃO: a frase de confirmação é LITERAL — caixa diferente não vale', async () => {
+  // Uma barreira anti-acidente que perdoa a forma não é barreira: ela passa a
+  // depender de quem digitou, e o acidente que ela existe para pegar é
+  // exatamente o de quem digitou por acaso.
+  const { assinante: a, access } = await assinanteAtivo('caixa@exemplo.com', 'Conta T');
+
+  for (const frase of ['apagar minha conta', 'Apagar Minha Conta', ' APAGAR MINHA CONTA ', 'sim', '']) {
+    const r = await pedir({ host: hostDe(a.tenant), access, corpo: { confirmacao: frase, tenant: a.tenant } });
+    assert.equal(r.status, 400, `"${frase}" foi aceita como confirmação`);
+  }
+  assert.ok(existeNoDisco(a.tenant));
+});
+
+test('EXCLUSÃO: o `tenant` do corpo tem de ser o DESTA conta', async () => {
+  /**
+   * ⚠️ Não é redundância do subdomínio: faz um `curl` copiado de outra sessão
+   * falhar em vez de apagar a conta errada. O subdomínio diz QUAL banco; o corpo
+   * prova que quem escreveu sabia qual.
+   */
+  const um = await assinanteAtivo('tenant-um@exemplo.com', 'Conta do Um');
+  const dois = await assinanteAtivo('tenant-dois@exemplo.com', 'Conta do Dois');
+
+  const r = await pedir({
+    host: hostDe(um.assinante.tenant), access: um.access,
+    corpo: confirmacaoDe(dois.assinante.tenant),
+  });
+  assert.equal(r.status, 400, r.corpo);
+  assert.equal(r.json.campo, 'tenant');
+
+  // ⛔ NENHUM dos dois foi apagado. Um `tenant` de corpo que virasse o ALVO da
+  // exclusão seria a sabotagem do portal da Fase D outra vez (armadilha 22), e
+  // pior: apagaria o banco de outra pessoa em vez de só o mostrar.
+  assert.ok(existeNoDisco(um.assinante.tenant), 'a conta que pediu foi apagada apesar do 400');
+  assert.ok(existeNoDisco(dois.assinante.tenant), 'o `tenant` do CORPO decidiu quem morre');
+});
+
+// ---------------------------------------------------------------------------
+// 3. As barreiras que ela herdou, e que não podem ter sido afrouxadas
+// ---------------------------------------------------------------------------
+
+test('EXCLUSÃO: sem credencial não passa — ela não entrou em `SEM_TOKEN`', async () => {
+  const { assinante: a } = await assinanteAtivo('sem-token@exemplo.com', 'Conta S');
+
+  const r = await pedir({ host: hostDe(a.tenant), corpo: confirmacaoDe(a.tenant) });
+  assert.equal(r.status, 401, r.corpo);
+  assert.ok(existeNoDisco(a.tenant), 'uma requisição sem credencial apagou o diretório');
+});
+
+test('EXCLUSÃO: o token de um NÃO apaga a conta de OUTRO', async () => {
+  // O isolamento da Fase B: o subdomínio diz qual banco, o token diz se pode.
+  // Numa rota destrutiva, esquecer o segundo é apagar a conta do vizinho.
+  const um = await assinanteAtivo('vizinho-um@exemplo.com', 'Conta A');
+  const dois = await assinanteAtivo('vizinho-dois@exemplo.com', 'Conta B');
+
+  const r = await pedir({
+    host: hostDe(dois.assinante.tenant), access: um.access,
+    corpo: confirmacaoDe(dois.assinante.tenant),
+  });
+  assert.equal(r.status, 401, r.corpo);
+  assert.ok(existeNoDisco(dois.assinante.tenant), 'o token de um assinante apagou o banco de outro');
+});
+
+test('EXCLUSÃO: sem `Origin` não passa — ela NÃO entrou em `SEM_ORIGEM`', async () => {
+  const { assinante: a, access } = await assinanteAtivo('sem-origem@exemplo.com', 'Conta R');
+
+  const r = await new Promise((resolve, reject) => {
+    const dados = JSON.stringify(confirmacaoDe(a.tenant));
+    const req = http.request({
+      host: ENDERECO, port: porta, path: CAMINHO, method: 'DELETE',
+      headers: {
+        Host: hostDe(a.tenant),
+        Authorization: `Bearer ${access}`,
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(dados),
+      },
+    }, (res) => {
+      res.resume();
+      res.on('end', () => resolve({ status: res.statusCode }));
+    });
+    req.on('error', reject);
+    req.write(dados);
+    req.end();
+  });
+
+  assert.equal(r.status, 403, 'um DELETE sem Origin passou');
+  assert.ok(existeNoDisco(a.tenant));
+});
+
+test('EXCLUSÃO: o CANCELADO leva 402 — ela não está em `SEM_ASSINATURA` nem em `RETENCAO`', async () => {
+  /**
+   * ⛔ Parece invertido — o que a rota faz é ir embora — e a decisão está no
+   * ADR-0047 §3. Pôr esta rota em `SEM_ASSINATURA` a entregaria também a
+   * `pendente` e a `inadimplente` fora da graça, e afrouxar aquele conjunto para
+   * resolver um problema novo é o que o §9 do prompt proíbe.
+   *
+   * Quem já cancelou tem os outros dois caminhos: `/api/retencao/exportar` leva os
+   * dados, e a varredura de retenção os apaga no prazo. A exclusão IMEDIATA de
+   * quem já cancelou é atendida à mão, e o ADR diz isso em vez de deixar parecer
+   * automático.
+   */
+  const { assinante: a, access } = await assinanteAtivo('cancelou@exemplo.com', 'Conta Q');
+  assinantes.definirEstado(registro, a.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
+
+  const r = await pedir({ host: hostDe(a.tenant), access, corpo: confirmacaoDe(a.tenant) });
+  assert.equal(r.status, 402, r.corpo);
+  assert.equal(r.json.assinatura, 'cancelada');
+  assert.ok(existeNoDisco(a.tenant), 'o 402 apagou o diretório do cancelado — a retenção de 90 dias foi ignorada');
+});
+
+test('EXCLUSÃO: GET no caminho dá 405, não 404 — ela é mutação conhecida', async () => {
+  const { assinante: a, access } = await assinanteAtivo('metodo@exemplo.com', 'Conta P');
+  const r = await pedir({ host: hostDe(a.tenant), metodo: 'GET', access });
+  assert.equal(r.status, 405, r.corpo);
+  /**
+   * ⚠️ O 405 sai de `avaliar` (`mutacaoConhecida`), e não do roteador — MEDIDO:
+   * a mensagem é "esta rota altera estado e não aceita GET", e não a lista de
+   * métodos que o roteador montaria. A primeira versão deste caso exigia
+   * `/DELETE/` no texto, por raciocínio, e reprovou. O portão estava certo e a
+   * minha expectativa estava errada (armadilha 8): o que o app promete aqui é o
+   * STATUS, e a rota nunca chega a ser escolhida.
+   */
+  assert.match(r.json.erro, /GET/);
+  assert.ok(existeNoDisco(a.tenant));
+});
+
+// ---------------------------------------------------------------------------
+// 4. A pertinência: ela não entrou em nenhum dos cinco conjuntos
+// ---------------------------------------------------------------------------
+
+test('EXCLUSÃO: `/api/assinante` existe em ROTAS e está FORA dos cinco conjuntos', () => {
+  /**
+   * ⚠️ A propriedade é afirmada aqui; a LISTA pretendida de cada conjunto tem UM
+   * dono, e não é este arquivo (armadilha 24). `SEM_TOKEN` e `SEM_ASSINATURA` são
+   * cravados em `allowlist.test.mjs`, `PLATAFORMA` e `SEM_ORIGEM` em
+   * `webhook.test.mjs`, `RETENCAO` em `retencao.test.mjs`. O que este caso diz é
+   * só: a rota nova não entrou em nenhum deles.
+   */
+  const declaradas = new Set(ROTAS.map((r) => r.padraoOriginal ?? r.caminho).filter((c) => typeof c === 'string'));
+  assert.ok(declaradas.has(CAMINHO), `${CAMINHO} não está declarada em ROTAS`);
+
+  for (const [nome, conjunto] of [
+    ['SEM_TOKEN', SEM_TOKEN], ['SEM_ASSINATURA', SEM_ASSINATURA],
+    ['RETENCAO', RETENCAO], ['PLATAFORMA', PLATAFORMA], ['SEM_ORIGEM', SEM_ORIGEM],
+  ]) {
+    assert.ok(!conjunto.has(CAMINHO), `${CAMINHO} entrou em ${nome} — a rota mais destrutiva do app foi afrouxada`);
+  }
+
+  // E o método é só um: um `POST /api/assinante` que também apagasse seria uma
+  // segunda porta para a mesma destruição, com uma regra a mais para divergir.
+  const metodos = ROTAS.filter((r) => r.caminho === CAMINHO).map((r) => r.metodo);
+  assert.deepEqual(metodos, ['DELETE']);
+});

@@ -1,0 +1,83 @@
+/**
+ * exclusao.mjs — apagar um assinante: o diretório e a linha do registro.
+ *
+ * ## Por que ela saiu de `provisionar.mjs` na Fase E
+ *
+ * Ela nasceu lá, ao lado de `provisionarAssinante`, e a vizinhança fazia sentido:
+ * são as duas pontas do ciclo de vida de um assinante. O que mudou não foi a
+ * altitude dela — foi ganhar um chamador em `http/api.mjs` (a exclusão a pedido
+ * do titular, §5.2 da Fase E).
+ *
+ * `provisionar.mjs` importa `prepararBanco` de `app.mjs`, e `app.mjs` importa
+ * `http/rotas.mjs`, que importa `http/api.mjs`. Importar `provisionar.mjs` de
+ * dentro de `api.mjs` fecharia o ciclo `api → provisionar → app → rotas → api`.
+ * ESM tolera ciclo; este projeto não, e a razão é concreta: um ciclo com efeito
+ * de topo (`rotas.mjs` chama `compilarRotas()` na carga) quebra pela ORDEM de
+ * avaliação, com um erro que aponta para o módulo errado.
+ *
+ * ⚠️ A alternativa considerada e recusada foi injetar a função pelo `ctx`, como
+ * `buscarStripe`. Ela é boa para FRONTEIRA (o `fetch` do Stripe, que o teste
+ * precisa dublar) e ruim aqui: um servidor montado sem a injeção responderia
+ * **404** na rota de exclusão, silenciosamente, e 404 é indistinguível de "este
+ * app não tem assinantes". Seria a armadilha 4 na rota mais destrutiva do app.
+ *
+ * ⛔ `excluirAssinante` nunca usou `prepararBanco`, `dominio/` nem `http/` — só
+ * `fs`, `core/tenant.mjs` e `core/assinantes.mjs`. Ela sempre pertenceu a `core/`;
+ * o que a mantinha fora era só a vizinhança. `provisionar.mjs` a REEXPORTA, e é
+ * de propósito: o nome antigo continua valendo para quem já o importava.
+ */
+import fs from 'node:fs';
+import { caminhosDoTenant, raizDosTenants } from './tenant.mjs';
+import { fechar } from './db.mjs';
+import { ErroDeAssinatura } from './assinantes.mjs';
+import * as assinantes from './assinantes.mjs';
+
+/**
+ * A frase que a exclusão A PEDIDO exige no corpo da requisição.
+ *
+ * ⛔ Vive aqui, e não no manipulador, porque ela é parte do CONTRATO da operação
+ * destrutiva — não da forma de expor. É comparada literal e sem normalização de
+ * caixa: aceitar `apagar minha conta` faria a barreira anti-acidente depender de
+ * quem digitou, e uma barreira que perdoa não é barreira.
+ */
+export const CONFIRMACAO_EXCLUSAO = 'APAGAR MINHA CONTA';
+
+/**
+ * Apaga um assinante — dados e registro.
+ *
+ * ⛔ Recusa enquanto a retenção do ADR-0041 §5 não venceu. Os 90 dias existem
+ * para que o titular possa exportar, e apagar antes disso é perda de dado de
+ * cliente sem volta. `forcar` é a exclusão A PEDIDO do titular, que é direito
+ * dele e não passa pelo prazo.
+ *
+ * ⚠️ O diretório sai ANTES da linha do registro. Na ordem inversa, uma falha no
+ * meio deixaria um diretório sem dono — dado de cliente que ninguém consegue
+ * associar a ninguém, e que nenhuma listagem por assinante encontra. É a mesma
+ * disciplina de apagar dependentes antes do dono. `contarAssinantes` chama esse
+ * resíduo de `diretoriosOrfaos` e o acusa, justamente porque ele é o único estado
+ * em que existe dado que nenhuma listagem alcança.
+ */
+export function excluirAssinante(dirDados, tenant, { agora = new Date(), forcar = false } = {}) {
+  const raiz = raizDosTenants(dirDados);
+  const registro = assinantes.abrirRegistro(dirDados);
+
+  try {
+    const a = assinantes.porTenant(registro, tenant);
+    if (!a) throw new ErroDeAssinatura('assinante não encontrado', { status: 404 });
+
+    if (!forcar && !assinantes.retencaoVencida(a, { agora })) {
+      throw new ErroDeAssinatura(
+        `a retenção de ${assinantes.RETENCAO_DIAS} dias ainda não venceu; use a exclusão a pedido do titular`,
+        { status: 409 },
+      );
+    }
+
+    const { dir } = caminhosDoTenant(a.tenant, raiz);
+    fs.rmSync(dir, { recursive: true, force: true });
+    registro.prepare('DELETE FROM assinantes WHERE tenant = ?').run(a.tenant);
+
+    return { tenant: a.tenant, email: a.email, diretorio: dir };
+  } finally {
+    try { fechar(registro); } catch { /* já fechado */ }
+  }
+}

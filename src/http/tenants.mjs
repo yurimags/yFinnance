@@ -120,6 +120,16 @@ export function criarResolvedor({ dirDados, dominio, registro, preparar }) {
   return {
     dominio,
     raiz,
+    /**
+     * O diretório de dados de onde `raiz` foi derivada.
+     *
+     * Exposto na Fase E porque a exclusão a pedido do titular precisa dele:
+     * `excluirAssinante` recebe `dirDados` e deriva a raiz por si, e reconstruí-lo
+     * a partir de `raiz` (um `path.dirname`, ou pior, um `replace`) seria a
+     * segunda implementação de `raizDosTenants` — invertida, e errada na primeira
+     * vez que aquela função mudasse.
+     */
+    dirDados,
 
     /** Quantos bancos de assinante estão abertos agora. Para teste e diagnóstico. */
     get abertos() {
@@ -169,6 +179,37 @@ export function criarResolvedor({ dirDados, dominio, registro, preparar }) {
       }
 
       return { tenant, assinante, preparado };
+    },
+
+    /**
+     * Fecha e DESPEJA do cache o banco de UM assinante. Devolve se havia algo.
+     *
+     * ⛔ Existe porque a exclusão a pedido do titular (Fase E §5.2) apaga o
+     * diretório de quem está fazendo a requisição — e o banco dele está aberto
+     * neste cache, aberto por esta mesma requisição. Sem o despejo:
+     *
+     *   1. no Windows o `rmSync` falha com `EBUSY`/`EPERM`, porque o arquivo tem
+     *      handle aberto. O sintoma seria uma exclusão que responde erro depois
+     *      de já ter apagado parte do diretório;
+     *   2. em Linux o `rmSync` passa, e sobra uma conexão viva apontando para um
+     *      inode sem nome. A próxima escrita dela não dá erro nenhum e não
+     *      persiste em lugar nenhum — pior que falhar.
+     *
+     * ⚠️ NÃO é o despejo por pressão de memória do ADR-0045 §4, que continua não
+     * existindo. Este é dirigido por evento — "este assinante deixou de existir"
+     * —, e não por tamanho: nunca fecha um banco que alguém esteja usando, porque
+     * quem o chama acabou de destruir o dono dele.
+     */
+    fecharTenant(tenant) {
+      const preparado = abertos.get(tenant);
+      if (!preparado) return false;
+      abertos.delete(tenant);
+      try {
+        fechar(preparado.db);
+      } catch {
+        // já fechado — o despejo do cache é o que importa, e ele já aconteceu
+      }
+      return true;
     },
 
     /** Fecha todos os bancos abertos. Chamado no encerramento por sinal. */
