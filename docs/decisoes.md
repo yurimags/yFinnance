@@ -2873,3 +2873,196 @@ de um comando. Há caso próprio para isso.
 - **o status do sítio de resolução de tenant** continua `e.status ?? 404`, então
   um erro de `fs` ali responde **404** com corpo genérico. O corpo parou de
   vazar; a incoerência do status não foi tocada.
+---
+
+## ADR-0049 — O caminho do volume numa resposta que deu certo, o status de um erro de disco, a tabela que se deriva e o relato que antecede o ato
+
+**Contexto.** A Fase G pegou o que a Fase F fechou pela metade e o que três
+documentos seguidos adiaram. Duas das quatro decisões abaixo existem porque uma
+premissa escrita no prompt anterior estava errada, e a medição a derrubou antes
+de virar código.
+
+### 1. Caminho de disco numa resposta de SUCESSO sai por DESTINATÁRIO, não é removido
+
+**O defeito, dimensionado antes de existir correção.** O `PROMPT-SAAS-FASE-G.md`
+conhecia **uma** rota vazando caminho absoluto num corpo `200` —
+`GET /api/importar/arquivos` — e declarava, no item 3 da §4.2, que o resto não
+tinha sido buscado: *"ausência de achado aqui é ausência de busca"*.
+
+A busca virou `infra/medir-caminhos-resposta.mjs`, que sobe um servidor de
+verdade e faz `GET` em toda rota sem parâmetro. Em 17/08/2026:
+
+```
+rotas declaradas em api.mjs: 91
+  GET sem parâmetro (VARRIDAS): 34
+  GET com :parâmetro (NÃO varridas): 7
+  não-GET (NÃO varridas): 50
+rotas que devolvem o CAMINHO ABSOLUTO do volume: 3
+  - /api/estado
+  - /api/importar/arquivos
+  - /api/assistente
+```
+
+**TRÊS, e a que ninguém conhecia é a pior.** `GET /api/estado` vaza **duas**
+vezes — `banco.caminho` e `backups.diretorio` — e é a rota de diagnóstico,
+aberta a qualquer titular autenticado: ela entrega a estrutura do volume inteira
+de uma vez. `GET /api/assistente` vaza `dirAnexos`, e esse é o sítio que nenhuma
+leitura do manipulador acharia: o campo não é montado ali, é **ecoado** por
+`assistente.estado`, que recebe `{ dirAnexos }` e o devolve.
+
+É a armadilha 31 num terreno novo. Contar a **forma** — o que sai na resposta —
+achou o triplo do que contar o **mecanismo** — quem escreve o campo — teria
+achado. Medir em runtime não foi preferência de estilo: foi a única coisa capaz
+de ver o eco indireto.
+
+**Decisão.** `caminhoVisivel(modo, caminho)`, em `core/modo.mjs`, é o único
+caminho pelo qual um caminho de disco chega a uma resposta. Em `LOCAL` devolve o
+caminho; em qualquer outra coisa devolve `null`.
+
+Três consequências, e as três são deliberadas:
+
+1. **A divisão é a mesma do ADR-0048 §1: destinatário.** Em modo local quem lê é
+   a pessoa que tem o disco na mão — a tela de importação manda ela pôr arquivos
+   naquela pasta, e a de diagnóstico existe para dizer onde o banco está.
+   Esconder ali não protege ninguém e quebra o produto. Em modo hospedado quem lê
+   não tem o disco;
+2. **Falha fechado para o lado OPOSTO ao de `lerModo`.** Ali tudo que não é o
+   opt-in exato vira `LOCAL`, porque o risco de errar é abrir a API para a
+   internet. Aqui tudo que não é `LOCAL` exato **esconde**, porque o risco de
+   errar é mostrar o volume. Escrever `modo !== HOSPEDADO` revelaria o caminho
+   para qualquer `ctx` montado à mão sem `modo`;
+3. **`null`, nunca campo ausente.** Uma tela que lê `info.banco.caminho`
+   distingue `null` ("não é para você ver") de `undefined` ("servidor antigo, ou
+   li o campo errado"). As três telas consumidoras em `src/web/telas.js` foram
+   ajustadas para dizer isso em vez de imprimir vazio.
+
+**O portão afirma os DOIS lados**, e isso não é zelo: um portão que só exigisse
+ausência em hospedado ficaria **verde** se alguém apagasse os campos de todo
+mundo, e a tela local perderia informação sem ninguém perceber. É o mesmo modo de
+falha que o último item da §8.3 do prompt descreve para o log — a correção
+**move** a informação, e se ela sumir dos dois lados a operação ficou cega.
+
+**O que ele não alcança**, declarado no próprio arquivo: as 7 rotas paramétricas,
+as 50 de mutação, vazamento sob condição, e caminho absoluto que não seja o do
+volume. O recíproco estático cobre as 91 rotas contra a **forma** do defeito, e
+em troca não vê o eco indireto — cada metade cobre o ponto cego da outra, que é a
+diferença entre recíproco e a armadilha 33.
+
+### 2. O status de um erro reusa o discriminante do corpo
+
+**O defeito.** A resolução de tenant respondia `e.status ?? 404`. Um erro de
+disco ali — `prepararBanco` falhando, volume não montado, permissão negada —
+chega sem `status`, e virava **404**. Num serviço com subdomínio por cliente, 404
+é ruído normal: a falha de infraestrutura não sumia do painel por acidente, sumia
+por **classificação**. E o log saía como `aviso`, então o outro lado também
+calava.
+
+**Decisão.** `statusDoErro(e, padrao)` reusa `ERROS_DO_CLIENTE` — a mesma divisão
+de destinatário do ADR-0048 §1, que já tem portão de pertinência exata. Erro do
+cliente honra o `status` que traz, ou cai no padrão de quem chamou (404 naquele
+sítio). Erro do operador ou desconhecido vale **500**, mesmo com 4xx colado; um
+5xx próprio sobrevive, porque é a única forma de um erro de servidor dizer algo
+mais específico que "quebrou". O nível do log acompanha o status.
+
+**Por que não um critério novo.** A §5.2 do prompt avisava que a resposta não é
+"troque tudo para 500": `ErroDeTenant` e `ErroDeAssinante` chegam ali
+legitimamente e os dois são do cliente. A pergunta "de quem é a culpa deste erro"
+já tinha sido respondida uma vez, e inventar a segunda resposta seria a armadilha
+24 sobre a decisão mais cara do arquivo. **Assinante inexistente continua 404**, e
+há caso afirmando isso — trocar tudo para 500 encheria o painel do ruído oposto.
+
+### 3. A tabela de suítes do README é DERIVADA, com portão de bijeção
+
+**O defeito.** Medida em 12/08/2026 e parada: 18 linhas para 44 arquivos,
+listando `pluggy.test.mjs` — que não existe mais — e nenhuma das suítes de SaaS.
+Armadilha 24 sobre documentação.
+
+**Decisão.** A tabela fica, com as 44 linhas, e ganha dono: o caso
+`README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs`, em
+`local.test.mjs`, reprova a suíte se sobrar ou faltar uma linha.
+
+Das duas saídas que a §5.4 oferecia — derivar ou parar de enumerar —, derivar
+ganhou porque a coluna "Cobre" tem valor real: o nome do arquivo sozinho não diz
+que `isolamento.test.mjs` é *o* portão. **Bijeção, nos dois sentidos**: só um
+sentido deixaria passar a linha de uma suíte apagada, que é exatamente o que a
+linha do `pluggy` era.
+
+O portão declara que **não** confere se a descrição diz a verdade. Ele afirma que
+a linha existe, e nada mais.
+
+Duas linhas do Definition of Done foram junto: elas ainda diziam *"nenhuma URL
+externa fora de `pluggy-api.mjs`"*, arquivo que não existe — e afirmação de REDE
+é a mais cara de deixar errada, porque contradiz a lista fechada de três saídas
+que vale hoje (armadilha 23). A linha agora traz o `grep` que as mede.
+
+### 4. O relato de uma exclusão ANTECEDE a exclusão, e não pode ser calado
+
+**A premissa errada, e a medição que a derrubou.** O `PROMPT-SAAS-FASE-G.md §4.2`
+item 4 afirmava que `varrerRetencao` e `migrarTenants` *"seguem relatando só no
+fim"*, e a §5.3 pedia decidir **onde** o relato incremental cai — uma decisão que
+três documentos seguidos adiaram. Medindo antes de escrever a primeira linha:
+
+```
+grep -n "log\[" src/manutencao.mjs
+ 91: log[r.erro ? 'erro' : 'info']('frota', `registro: …`)
+101: log[linha.erro ? 'erro' : 'info']('frota', `${tenant}: …`)
+437: log[linha.erro ? 'erro' : 'info']('retencao', `${a.tenant}: …`)
+```
+
+As duas **já** relatam linha a linha, dentro do laço, e no destino exato que a
+§5.3 chutava como provável ("stdout linha a linha, e o host que redirecione"). A
+decisão que ninguém tomava já estava tomada no código. Um `grep` por `log.info`
+não a via, porque a chamada é por **acesso computado** — armadilha 36.
+
+**O que faltava de verdade era a ORDEM.** A linha do assinante é escrita *depois*
+de `excluirAssinante` retornar. Uma interrupção entre as duas — `Ctrl-C`, OOM
+kill, timeout do host — apaga o assinante e não deixa registro nenhum. E o
+ADR-0048 §3 decidiu que o app **não** guarda auditoria da exclusão, justamente
+porque reter o identificador de quem pediu para ser esquecido não cumpre
+exclusão. A saída do comando é o único registro que existe, e ela não pode
+começar depois do ato.
+
+**Decisão.** Antes de apagar, `varrerRetencao` escreve `APAGANDO <tenant>`. Duas
+propriedades, e as duas têm portão:
+
+1. vai para o **stderr**. O stdout é do `--json`, e uma linha de progresso ali
+   quebraria o `JSON.parse` de quem consome o comando;
+2. **não obedece `silencioso`.** `--json` passa `silencioso: true`, e é
+   exatamente a invocação em que o relato importa mais, porque nada mais sai até
+   o fim. Uma operação destrutiva que pode ser calada por completo é o defeito,
+   não a configuração.
+
+`migrarTenants` **não** ganhou o par disto, e a assimetria é medida: migrar é
+transacional e tira backup pré-migração, então uma interrupção no meio não perde
+dado. Aqui perde.
+
+⚠️ O portão estático desta decisão reprovou contra o código **correto** na
+primeira versão: o bloco de comentário que explica por que o relato não obedece
+`silencioso` contém a palavra três vezes. Armadilha 27 pela terceira vez — e
+desta vez ela disparou dentro do mesmo commit que escreveu a prosa. O recorte
+agora tira comentário antes de varrer.
+
+### 5. O descritor por assinante aberto passa a ser medido, e a política continua não existindo
+
+`criarResolvedor` afirma desde a Fase C que *"com N assinantes ativos, são N
+descritores de arquivo abertos"*, e que o número em que isso dói não foi medido.
+Medido em 17/08/2026 (`node infra/medir-frota.mjs 50`, Windows):
+
+```
+bancos abertos no cache            50
+descritores antes → depois         233 → 483  (+250)
+por assinante aberto (descritor)   5.00
+por assinante aberto               826 KB de RSS
+```
+
+**Cinco handles por assinante, não um.** Com base de 233 e `ulimit -n` de 1024, a
+parede de descritor fica por volta de **158** assinantes — acima da parede de RSS
+herdada da Fase D (500–600 num container de 512 MB, aqui remedida em 826 KB por
+assinante). **A memória morde primeiro.**
+
+Por isso o ADR-0045 §4 continua valendo sem mudança: nenhuma política de despejo
+entra sem número, e o número que agora existe diz que a urgência está noutro
+lugar. `process.report` não serve para isto — os handles são abertos pelo SQLite
+em código nativo, e o libuv não os conhece; a contagem é do sistema operacional,
+por plataforma, e devolve `null` onde não sabe medir, porque um zero silencioso
+viraria "medido, e é zero".
