@@ -2705,3 +2705,171 @@ o segundo é o que se esquece.
   pressupõe um processo por volume;
 - **relato de execução interrompida** da migração da frota: o relatório só sai no
   fim. `varrerRetencao` herdou a mesma limitação.
+
+---
+
+## ADR-0048 — O que sai no corpo de um erro, quem pode importar quem, e a exclusão que um humano faz
+
+**Contexto.** A Fase F pegou as três coisas que sobraram quando tudo já rodava:
+um vazamento de caminho absoluto no corpo de qualquer erro de disco, uma
+barreira de arquitetura sem portão, e uma operação destrutiva sem ferramenta.
+As três já existiam antes de haver cliente; nenhuma delas aparece em teste de
+caminho feliz.
+
+### 1. O corpo de um erro é classificado por DESTINATÁRIO, não por autoria
+
+**O defeito, medido antes de existir correção.** `rotas.mjs` devolvia
+`e.message` cru, e `fs` carimba o caminho absoluto dentro da própria mensagem.
+Na rota real `POST /api/exportar`, com o diretório de backups virado arquivo:
+
+```
+{"erro":"EEXIST: file already exists, mkdir 'C:\\...\\financas-vazamento-oTdI6P\\backups'"}
+```
+
+Num app local isso é inofensivo. Hospedado, é a estrutura do volume do servidor
+respondida a quem provocar um erro de disco.
+
+**Medido:** `node infra/medir-alcance-fs.mjs` — **15 das 91 rotas** alcançam
+`fs`. A §4.2 item 4 do prompt da Fase E dizia que esse número não existia; agora
+existe, e o script que o produz é repetível.
+
+**A primeira hipótese estava errada, e a medição a derrubou.** Classificar por
+autoria — "erro que o app escreveu" versus "erro que veio de fora" — parecia
+óbvio e teria consertado metade:
+
+```
+src/core/backup.mjs:50     falha ao gerar backup em ${destino}: ${e.message}
+src/core/db.mjs:65         não foi possível abrir o banco em ${caminho}: ...
+src/core/migracoes.mjs:41  diretório de migrations não encontrado: ${dir}
+```
+
+Três classes do PRÓPRIO app, com mensagem escrita à mão, interpolando caminho
+absoluto. Uma allowlist por autoria as deixaria passar, e a correção pareceria
+pronta vazando por dentro dela — o pior desfecho, porque ninguém volta a olhar.
+
+**A decisão:** dois conjuntos exportados em `rotas.mjs`, e a divisão é de
+destinatário.
+
+| | quem lê | o que acontece |
+|---|---|---|
+| `ERROS_DO_CLIENTE` | o titular | a mensagem é a interface; vai inteira para o corpo |
+| `ERROS_DO_OPERADOR` | quem tem acesso ao servidor | vai inteira para o **log**, genérica para o corpo |
+
+Mais uma segunda porta: `Error` cru com `status` numérico explícito — a forma que
+~20 pontos de `api.mjs` usam para dizer "escrevi esta frase para o titular ler",
+inclusive um 502. Restringi-la a `name === 'Error'` impede que um erro do
+operador entre por ali caso alguém lhe dê um `status` um dia.
+
+⚠️ **O `tipo` também vira genérico.** O nome da classe real é reconhecimento
+barato sobre o que quebrou por dentro.
+
+**O portão de pertinência é o que impede a lista de envelhecer calada.**
+`tests/vazamento-erro.test.mjs` enumera toda `export class X extends Error` de
+`src/` e exige que cada uma esteja em exatamente um dos dois conjuntos. Classe
+de erro nova sem destinatário reprova a suíte — o default silencioso não decide
+por quem esqueceu (armadilha 24).
+
+**⛔ O vazamento tinha DOIS sítios, e a leitura achou um.** `grep -n catch` em
+`rotas.mjs` mostrou o `catch` genérico do fim do arquivo. Quem achou o segundo
+foi o portão **estático** — o que exige que só um lugar monte corpo de erro em
+todo `src/http/`. O segundo é a resolução de tenant, e ele é **mais largo** que o
+primeiro: atravessado por toda requisição do modo hospedado, não pelas 15 rotas
+que alcançam `fs`. Corrigir só o `catch` teria sido a correção pela metade que
+esta seção existe para evitar.
+
+### 2. Camada não importa ponto de entrada
+
+**Contexto.** `src/app.mjs:15` importa `http/rotas.mjs`. Logo, qualquer módulo de
+`src/http/` que importe `app.mjs` fecha o ciclo
+`api → provisionar → app → rotas → api`. A Fase E o evitou movendo
+`excluirAssinante` para `core/exclusao.mjs`, e `provisionar.mjs` reexporta o nome
+antigo — o caminho de volta continuou aberto, e **nada afirmava que era
+proibido**. Barreira sem portão, como `SEM_TOKEN` antes da `T-A.1`.
+
+ESM tolera ciclo. O sintoma não seria um `ReferenceError` previsível: `rotas.mjs`
+tem efeito de topo (`compilarRotas()` na linha 22), então o ciclo produziria uma
+tabela de rotas pela metade, dependendo de quem foi importado primeiro. Defeito
+ordem-dependente e mudo.
+
+**A decisão:** a regra **não** é uma blocklist de três nomes — seria a segunda
+lista que envelhece calada no dia em que um quinto módulo de raiz aparecer. É
+uma regra de camada, com duas listas classificatórias e portão de pertinência
+sobre as duas: diretório novo em `src/` e módulo novo na raiz reprovam a suíte
+até serem classificados.
+
+**Medido em 17/08/2026:** uma única travessia camada → raiz em todo o `src/`, e é
+`http/api.mjs -> cobranca.mjs`. Ela é isenta porque `cobranca.mjs` não alcança
+`http/` — e isso tem caso próprio, porque a isenção depende disso e nada mais o
+garantiria.
+
+⚠️ **O portão achou o próprio erro de classificação.** A primeira versão derivava
+as camadas de `readdirSync` e reprovou com 10 travessias, todas de
+`ferramentas/*` para `app.mjs` e `manutencao.mjs`. O portão estava certo sobre o
+fato e errado sobre o nome: `ferramentas/` é o diretório dos pontos de entrada de
+linha de comando, e importar o topo é o que eles existem para fazer. Armadilha 20
+— perguntar *o que este nome SIGNIFICA?* antes de *o que conserto no código?*.
+
+**Declara o que não pega:** especificador computado (`import('../' + nome)`),
+`createRequire`, e ciclo interno a uma camada.
+
+### 3. A exclusão manual é comando, e o registro dela NÃO fica no app
+
+**Contexto.** O ADR-0047 §3 decidiu que apagar imediatamente quem já cancelou é
+manual. "Manual" significava, na prática, `node -e` com
+`excluirAssinante(…, {forcar: true})` — sem alvo conferido, sem confirmação, sem
+saída. A operação mais destrutiva do app era a única sem ferramenta.
+
+**A decisão:** `npm run assinante:excluir <tenant>`, no molde de
+`restaurar:tenant`, com **três** barreiras — alvo posicional obrigatório, modo
+seco por default (saída 2), e `--confirmar` com a frase do operador.
+
+**Duas frases, e a diferença é o ponto.** `APAGAR MINHA CONTA` é dita pelo
+titular sobre a própria conta. Um operador que a digita afirma algo falso, e
+frase que se lê falsa é frase que se cola sem ler. Pior: ela circula em
+documentação e em chamados — uma barreira que aceita texto público não é
+barreira. Daí `CONFIRMACAO_EXCLUSAO_OPERADOR`, com portão cravando que as duas
+diferem.
+
+**`descreverExclusao` é nova** porque um "seco" que chamasse `excluirAssinante` e
+desfizesse depois não seria seco: seria uma exclusão com sorte.
+
+**⛔ `forcar` não encostou no caminho da varredura.** O ADR-0046 §3 o proíbe no
+corpo de `varrerRetencao`, e o portão que garante isso é estático porque nenhum
+portão de comportamento o alcança (armadilha 26). Uma flag `--forcar` na
+varredura teria posto exatamente essa palavra naquele caminho. O recíproco tem
+caso próprio: `forcar: true` só aparece nesta ferramenta, em toda `ferramentas/`.
+
+**O que NÃO foi construído, e não é esquecimento.** A exclusão apaga a linha do
+registro, então não há, depois dela, onde anotar que ela foi pedida. **Não** foi
+criada tabela de auditoria, e a razão é direta: guardar *"o tenant t-abc, de
+fulano@x, foi apagado em tal data"* é reter o identificador de quem pediu para
+ser esquecido, dentro do banco que a exclusão existe para esvaziar. Um registro
+de auditoria que preserva o identificador do excluído não cumpre exclusão
+nenhuma — cumpre metade dela e documenta a outra.
+
+O que existe no lugar é a **saída do comando**, completa de propósito, para ir ao
+chamado que originou o pedido, **fora do volume**. É o mesmo tratamento que o
+ADR-0044 dá à saída de `migrar:frota`.
+
+⚠️ E ela **não traz e-mail**. `excluirAssinante` devolve `email`, então bastava um
+`log.info` com o retorno inteiro para a regressão da `D.7` voltar por porta nova
+— e `tests/observabilidade.test.mjs` varre chamadas de log em `src/`, não a saída
+de um comando. Há caso próprio para isso.
+
+### 4. O que a Fase F NÃO fez
+
+- **relato de execução interrompida** (`migrarTenants`, `varrerRetencao`) segue
+  saindo só no fim. A decisão de **onde** o relato incremental cai não foi
+  tomada, e "num arquivo no volume" continua tendo o problema de escrever no
+  volume que a operação esvazia;
+- **descritores de arquivo** continuam **não medidos**, e o RSS por assinante
+  (~800 KB, parede em 500–600) **não foi remedido nesta sessão** — segue herdado
+  da Fase D. Não há política de despejo, e não deve haver antes de o número doer;
+- **dinheiro vindo do Stripe** continua sem leitor;
+- **`GET /api/importar/arquivos` devolve `ctx.dirImportar` — caminho absoluto —
+  num corpo 200, por desenho antigo.** Foi *encontrado* pela Fase F e **não
+  corrigido**: é resposta de sucesso, não de erro, e o portão da §1 declara
+  explicitamente que não o alcança. É a primeira linha do backlog da Fase G;
+- **o status do sítio de resolução de tenant** continua `e.status ?? 404`, então
+  um erro de `fs` ali responde **404** com corpo genérico. O corpo parou de
+  vazar; a incoerência do status não foi tocada.
