@@ -1699,3 +1699,96 @@ Também medido: o Vercel serve os estáticos com `access-control-allow-origin: *
 Não afeta este app — não há credencial em resposta estática e o `/api/*` passa
 pela função, que não devolve esse cabeçalho —, mas é diferente do que o Node
 serve, e por isso está escrito aqui.
+
+---
+
+## ADR-0041 — Isolamento entre assinantes: uma instância por cliente
+
+**Contexto.** O app vai ganhar assinatura paga via Stripe, para hospedar
+clientes que compraram acesso. Isso muda o modelo de ameaça pela segunda vez: de
+*"um dono, uma instância"* para *"vários clientes pagantes"*. O custo de errar
+deixa de ser o próprio bolso e passa a ser o dinheiro de outra pessoa.
+
+### 1. O fato que bloqueia tudo
+
+`src/migrations/012-autenticacao.sql:33`, escrito na época pelo próprio autor:
+
+> ⚠️ Os dados ainda são de UM dono: nenhuma tabela de domínio tem `usuario_id` e
+> nenhuma consulta filtra por dono. Enquanto isso for verdade, criar um segundo
+> usuário dá a ele acesso aos MESMOS dados.
+
+Reconfirmado em 16/08/2026, e não é afirmação de ausência escrita por raciocínio
+— é o comando:
+
+```
+grep -rn "usuario_id" src/migrations/*.sql | grep -v "012-autenticacao"
+→ vazio
+```
+
+Só a tabela de autenticação conhece usuário. **Vender assinatura no schema atual
+faz cada cliente pagante ver as finanças de todos os outros.** Não é um bug a
+corrigir depois da venda: é o produto entregando o oposto do que vende.
+
+### 2. As duas arquiteturas, medidas
+
+| | **A — instância por assinante** | **B — multi-tenant num banco** |
+|---|---|---|
+| Isolamento | físico: um arquivo SQLite por cliente | lógico: `usuario_id` em toda tabela e todo `WHERE` |
+| Mudança no domínio | **nenhuma** | 142 funções, **413 chamadas síncronas** em 17 arquivos |
+| Risco de vazamento | errar o roteamento de arquivo | **um `WHERE` esquecido em 413 pontos** |
+| Custo dos testes | seguem valendo | reescrever todos com dono |
+| Backup/restauração | por cliente, já funciona | recortar por dono |
+| Exclusão (LGPD) | apagar um arquivo | `DELETE` em cascata por toda tabela |
+| Custo operacional | volume e processo por cliente | um banco |
+
+### 3. Decisão: **A**, por aritmética de risco
+
+Não por elegância. Em **B**, cada um dos 413 pontos é uma chance de vazar
+extrato bancário entre clientes pagantes, e **nenhum teste atual pega isso**,
+porque todos rodam com um dono só — a suíte ficaria verde durante todo o período
+em que o vazamento existisse. É exatamente a forma de defeito que este projeto já
+encontrou duas vezes nesta semana: a regra 2 tinha teste e não tinha portão
+(§A.4), e quatro rotas de autenticação estavam mortas sob uma suíte verde (§A.2).
+
+Em **A** o isolamento é propriedade do sistema de arquivos, não da disciplina de
+quem escreve `SELECT`. E preserva o que torna este projeto correto: `node:sqlite`
+síncrono, `STRICT`, transação com SAVEPOINT, e os 466 testes.
+
+**Consequência aceita:** volume e processo por cliente, e um passo de
+provisionamento que hoje não existe. É custo operacional, pago em dinheiro e em
+automação — não em risco de vazar dado financeiro alheio.
+
+### 4. O que a decisão obriga, antes de qualquer linha de Stripe
+
+1. a resolução do diretório do tenant acontece **num lugar só**, como `modo.mjs`,
+   e **falha fechado**: tenant não resolvido, ou resolvido para vazio, é **erro**.
+   Um default aqui serve o banco de outra pessoa;
+2. portão anti-vazamento com **dois tenants reais**, provando que consulta,
+   backup e exclusão de um não alcançam o outro, e que o caminho não aceita
+   traversal — a mesma disciplina do mapa explícito do ADR-0009;
+3. o registro de assinante (quem é, qual tenant, estado da assinatura, ids do
+   Stripe) vive **fora** do banco financeiro do cliente. O banco do cliente
+   **não conhece o Stripe**;
+4. `registrar_` recusa a segunda conta **de propósito** — é a barreira que
+   segura o item 1 deste ADR. Ela só pode ser afrouxada **depois** de (2) estar
+   verde. Nesta ordem, sem exceção.
+
+### 5. Parâmetros de negócio, decididos pelo dono do produto
+
+Registrados aqui para não serem inventados depois — em app que cobra, chute é
+cobrança errada:
+
+| | |
+|---|---|
+| período de graça após `invoice.payment_failed` | **3 dias** |
+| retenção dos dados após cancelamento | **90 dias**, com exportação disponível |
+
+O preço e o `STRIPE_PRICE_ID` **não** entram no código: vêm do ambiente.
+
+### 6. O que este ADR NÃO decide
+
+O webhook, o entitlement e a nova saída de rede (`api.stripe.com`) ficam para o
+**ADR-0042**, e o modelo de ameaça consolidado do SaaS pago para o **ADR-0043**.
+Os dois só serão escritos quando o código existir — um ADR descrevendo mecanismo
+que ainda não roda é a "barreira afirmada" que este repositório já pagou caro
+para aprender a não escrever.
