@@ -202,10 +202,45 @@ export function avaliar(req, { porta, token, exigeToken, mutacaoConhecida = fals
  */
 export function identificar(req, { temUsuarios, ehRotaDeAuth, verificarAccess }) {
   if (!temUsuarios) return { ok: true, usuario: null, modo: 'local' };
-  if (ehRotaDeAuth) return { ok: true, usuario: null, modo: 'auth' };
 
   const cabecalho = req.headers.authorization ?? '';
   const m = /^Bearer\s+(.+)$/i.exec(cabecalho.trim());
+
+  /**
+   * Rotas de `/api/auth/*` NUNCA exigem access token — mas identificam quando
+   * ele vem, e é essa segunda metade que faltava.
+   *
+   * ⛔ Antes daqui a linha era `if (ehRotaDeAuth) return { usuario: null }`, e
+   * ela deixava QUATRO das nove rotas de autenticação mortas, porque os
+   * manipuladores derivam o dono exatamente desse campo:
+   *
+   *   · `/api/auth/eu`      respondia `{usuario: null, modo: 'local'}` COM
+   *                          Bearer válido — a tela de perfil via anônimo;
+   *   · `/api/auth/sessoes` respondia sempre `[]`;
+   *   · `/api/auth/senha`   respondia sempre 401 — ninguém nunca conseguiu
+   *                          trocar a própria senha;
+   *   · `/api/auth/revogar` respondia sempre 401 — ninguém nunca conseguiu
+   *                          derrubar uma sessão roubada.
+   *
+   * As duas últimas são o caminho de recuperação depois de um vazamento de
+   * credencial, e ele simplesmente não existia. `tests/auth.test.mjs` não podia
+   * ver: ele chama `trocarSenha(db, …)` direto, e a função sempre funcionou —
+   * o que faltava era alguém PASSAR o dono. Defeito de pipeline, invisível a
+   * teste de domínio.
+   *
+   * Por que opcional e não obrigatório: `login`, `refresh` e `logout` têm de
+   * funcionar sem access token — o caso normal do `refresh` é justamente o
+   * access ter expirado. Token ausente OU inválido segue como anônimo, e cada
+   * manipulador que precisa de dono recusa por conta própria (é o que `senha` e
+   * `revogar` já faziam, e agora conseguem alcançar).
+   */
+  if (ehRotaDeAuth) {
+    if (!m) return { ok: true, usuario: null, modo: 'auth' };
+    const conteudo = verificarAccess(m[1]);
+    if (!conteudo) return { ok: true, usuario: null, modo: 'auth' };
+    return { ok: true, usuario: conteudo, modo: 'sessao' };
+  }
+
   if (!m) return { status: 401, motivo: 'faça login para continuar' };
 
   const conteudo = verificarAccess(m[1]);
