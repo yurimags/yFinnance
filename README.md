@@ -298,10 +298,32 @@ dado que ela alcança*. Quem responde isso:
 - o **entitlement** (`402`) deriva do estado de assinatura, que **só o webhook
   do Stripe escreve** — nunca o redirect do checkout, nunca um parâmetro.
 
-⚠️ **Nenhum dado de cartão entra neste app.** A cobrança é Stripe Checkout
-hospedado: não existe tela de cobrança própria, e não existe parâmetro por onde
-um número de cartão pudesse passar. Uma tela que não existe é uma superfície que
-não existe.
+⚠️ **Nenhum dado de cartão entra neste app.** A cobrança é Stripe **hospedada**:
+não existe tela de cobrança própria, e não existe parâmetro por onde um número de
+cartão pudesse passar. Uma tela que não existe é uma superfície que não existe.
+A primeira venda é um **Payment Link** do painel do Stripe (o app nem cria a
+sessão — `ADR-0045 §2`); trocar cartão, ver faturas e cancelar acontecem no
+**portal do Stripe**, aberto por `POST /api/cobranca/portal`. Essa rota funciona
+mesmo com a assinatura vencida: quem teve o cartão recusado precisa conseguir
+chegar lá para voltar a pagar.
+
+**Cancelou? os dados ficam 90 dias, e você consegue levá-los embora.**
+`GET /api/retencao/exportar` devolve o banco inteiro em JSON, e ela é a única
+rota deste app feita para quem **não** tem mais direito de uso — quem ainda paga
+recebe `403` e usa `/api/exportar`. Passados os 90 dias, `410`.
+
+**Operação da frota** (`ADR-0044`), com o serviço parado e `YF_DIR_DADOS`
+apontando para o volume certo:
+
+```
+npm run migrar:frota            # aplica as migrations em TODOS os assinantes
+npm run migrar:frota -- --json  # o mesmo, em JSON, para guardar como evidência
+npm run restaurar:tenant <assinante> <backup.db>
+```
+
+A migração **não aborta** quando um assinante falha — ela nomeia quem falhou e
+segue. E se ela não encontrar assinante nenhum, sai com código **3** em vez de
+dizer "tudo certo": em produção, uma raiz vazia quase sempre é o volume errado.
 
 ⚠️ **O identificador do seu endereço NÃO é uma senha.** Ele tem 128 bits e é
 inadivinhável, mas viaja — vai por e-mail, fica no histórico, aparece num print.

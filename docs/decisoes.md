@@ -2177,3 +2177,228 @@ Stripe Checkout **hospedado**, e o app não tem sequer um parâmetro por onde um
 número de cartão pudesse passar (`tests/stripe.test.mjs` afirma isso sobre a
 sessão de checkout). A ausência de tela de cobrança própria é uma ausência de
 superfície PCI — e é uma decisão, não uma pendência.
+
+> ⚠️ **Adendo (ADR-0045, Fase D).** A frase acima continua verdadeira e a
+> ancoragem dela mudou: `criarSessaoDeCheckout` foi **removida** — a primeira
+> venda é um Payment Link do painel do Stripe —, então o portão deixou de medir
+> o corpo daquela chamada e passou a medir o **arquivo inteiro** de
+> `integracoes/stripe.mjs`. É uma garantia mais forte, não mais fraca: antes ela
+> valia para uma função, agora para todos os caminhos do módulo.
+
+> ⚠️ **Adendo (ADR-0045, Fase D) — o item 3 da §4 foi MEDIDO.** *"o cache de
+> bancos abertos não tem teto… Não medido"* deixou de ser verdade: são
+> **~800 KB de RSS por assinante aberto**, lineares até 200. Ver `ADR-0045 §4`.
+
+---
+
+## ADR-0044 — Migrar e restaurar com N clientes dentro
+
+**Contexto.** Os ADRs 0040–0043 fizeram o app ser hospedado, isolar assinantes e
+cobrar. Nenhum deles respondeu à pergunta que aparece no **primeiro deploy depois
+do segundo cliente**: quem aplica a migration nova, em quantos bancos, e o que
+acontece quando um deles falha.
+
+Até aqui a resposta era implícita e ninguém a tinha escrito: o banco de cada
+assinante era migrado **quando ele aparecia**, pelo resolvedor de
+`http/tenants.mjs`, na primeira requisição dele. Isso funciona e esconde
+exatamente o que importa numa frota — uma migration entra em produção em N
+momentos diferentes, e a primeira que falha só é descoberta quando aquela pessoa
+reclama.
+
+### 1. A decisão
+
+Existe um comando, `npm run migrar:frota`, e ele é o lugar onde a migração da
+frota acontece no deploy. `migrarTenants` (em `src/manutencao.mjs`) migra o
+**registro** e depois cada assinante, com quatro regras:
+
+1. **falha num tenant não aborta os outros.** Abortar deixaria metade da frota
+   numa versão de schema e metade noutra — a pior saída possível, pior até que
+   não ter migrado ninguém, porque não há um estado ao qual voltar;
+2. **o relatório nomeia quem falhou**, com o motivo e a duração. Um resumo que só
+   diz "3 de 4" obriga a ir procurar no log qual foi;
+3. **backup antes, por tenant.** `migrar` já o faz quando recebe `dirBackups`, e
+   o caminho vem de `caminhosDoTenant` — a única função do projeto que monta
+   caminho de assinante;
+4. **é idempotente.** Rodar de novo depois de uma falha no meio é o caminho
+   normal de recuperação, não uma operação de risco.
+
+### 2. ⛔ Lista vazia responde `ok: false`, e isso é decisão
+
+O comando sai com **3** — nem 0 nem 1 — quando não encontra assinante nenhum.
+
+Em produção, a causa esmagadoramente mais provável de a raiz dos tenants estar
+vazia é `YF_DIR_DADOS` apontando para o volume errado. Responder *"tudo certo,
+migrei todos os zero clientes"* é literalmente verdadeiro e é a mensagem
+exatamente ao contrário do que se precisa ouvir — e ela chegaria no momento em
+que ainda dá para corrigir sem ninguém ter perdido nada. Quem realmente não tem
+assinante lê `vazio: true` com o motivo, e segue.
+
+É a mesma disciplina de `temAcesso`: a assimetria do custo escolhe o default.
+
+### 3. A restauração, e por que a ordem é a garantia inteira
+
+`restaurarTenant` é a única operação deste app capaz de **destruir dado de
+cliente sem volta**. A ordem é: (1) o backup é deste assinante? (2) o backup
+presta? (3) só então guarda o estado atual e sobrescreve. Copiar primeiro e
+conferir depois troca um backup ruim pelo banco bom.
+
+⛔ **A guarda de pertencimento é de CAMINHO, e não de conteúdo.** Dois bancos de
+assinante são indistinguíveis por dentro — mesmo schema, e o `usuario_id = 1` de
+cada um. Nenhuma inspeção do arquivo separa os dois; o que os separa é
+`caminhosDoTenant`. Um backup fora do diretório daquele assinante é recusado
+**antes** de qualquer leitura.
+
+E "o backup presta" tem três condições, não duas: abre, passa no
+`integrity_check`, **e tem `_migrations`**. A terceira não é preciosismo — um
+SQLite qualquer passa nas duas primeiras, e restaurar o arquivo errado deixaria o
+assinante com um banco válido e vazio de significado, sobre o qual o app subiria
+aplicando as 13 migrations do zero. Sucesso aparente, dado nenhum.
+
+### 4. O que foi medido, e o que isso derrubou
+
+- **o backup automático por assinante JÁ FUNCIONAVA.** O prompt da Fase D
+  afirmava o contrário, e a afirmação tinha sido escrita por raciocínio.
+  `prepararBanco` chama `backupAutomatico` com o `dirBackups` que recebe, e o
+  resolvedor passa o de cada tenant. O que faltava era a **restauração** e o
+  portão de que o backup cai no diretório certo;
+- **cinco sabotagens** foram vistas reprovando, cada uma pelo caso certo —
+  inclusive a que põe o backup de migração num diretório compartilhado.
+
+### 5. O que este ADR NÃO resolve
+
+- **interrupção no meio da migração da frota.** Cada migration é atômica e cada
+  tenant é independente, então o estado parcial é sempre *"alguns migrados,
+  outros não"*, que é recuperável rodando de novo. O que não existe é o **relato**
+  de uma execução interrompida: o relatório só sai no fim;
+- **paralelismo.** São N aberturas com `synchronous = FULL` e um
+  `integrity_check` cada. Medido: **~8,3 ms por assinante** para abrir e migrar,
+  linear até 200. Paralelizar disputaria I/O do mesmo volume para economizar num
+  comando que roda uma vez por deploy;
+- **restauração com o serviço no ar.** O comando exige serviço parado, e nada o
+  força — ele não sabe se alguém tem aquele banco aberto.
+
+---
+
+## ADR-0045 — O que a operação de um SaaS exige e não existia
+
+**Contexto.** Três coisas que a Fase C deixou nomeadas, e uma que ninguém tinha
+olhado. Estão juntas porque têm a mesma forma: **algo que existe, é verdadeiro, e
+não tem chamador** — ou tem o chamador errado.
+
+### 1. A exportação durante a retenção
+
+O ADR-0041 §5 promete 90 dias de retenção *"com exportação"*. Até aqui a promessa
+estava cumprida **no disco** e não **na porta**: `/api/exportar` está fora de
+`SEM_ASSINATURA`, e o cancelado levava 402 nela como em qualquer outra rota. O
+dado existia e o titular não o alcançava sozinho.
+
+⛔ **A saída NÃO foi acrescentar `/api/exportar` a `SEM_ASSINATURA`.** Seria a
+mudança de uma linha, e entregaria as duas rotas de exportação a `pendente` e a
+`inadimplente` fora da graça — dois estados que não têm nada a ver com retenção.
+
+Nasceu `GET /api/retencao/exportar`, com conjunto próprio (`RETENCAO`) e a **única
+regra deste app mais estreita que `temAcesso` em vez de mais larga**:
+
+| quem | resposta | por quê |
+|---|---|---|
+| cancelada, dentro do prazo | **200**, dados no corpo | é a promessa dos 90 dias |
+| qualquer outro estado, inclusive **ativa** | **403** | não está sem acesso, está na porta errada — use `/api/exportar` |
+| cancelada, prazo vencido | **410** | existiu e o prazo acabou, que é o que 410 significa |
+
+Os dados vão **no corpo**, e não num arquivo no diretório de backups: o titular
+não tem acesso ao disco do servidor, e escrever ali deixaria mais uma cópia dos
+dados de um cliente cancelado no volume que a exclusão de retenção existe para
+esvaziar.
+
+⚠️ O recíproco de `multiassinante.test.mjs` — *"toda rota de dados exige
+assinatura"* — **reprovou** quando esta rota nasceu, e a reprovação era ele
+funcionando. A exclusão dele foi deliberada e veio com portão próprio, que mede
+as duas bordas.
+
+### 2. O portal de cobrança ganhou chamador; o checkout saiu
+
+`criarSessaoDeCheckout` e `criarSessaoDePortal` viveram a Fase C inteira com
+teste verde e **zero chamadores em produção**. A Fase D exigia uma de duas
+respostas — ligar, ou declarar que a venda acontece fora do app. As duas foram
+tomadas, uma para cada função, e o critério é **quem já tem identidade neste
+app**:
+
+- **`criarSessaoDePortal` ganhou rota.** `POST /api/cobranca/portal`. Quem já
+  paga tem subdomínio, banco e token. Ela entrou em `SEM_ASSINATURA`, e é o único
+  acréscimo àquela lista desde a Fase C: **quem mais precisa dela é justamente
+  quem não tem acesso** — o cartão recusado, a assinatura cancelada. Exigir
+  `temAcesso` fecharia a única porta de volta, que é o mesmo raciocínio que pôs
+  `login` e `refresh` lá. Ela **continua exigindo access token**, e o `customer`
+  sai da linha do registro;
+- **`criarSessaoDeCheckout` foi removida.** A primeira venda é um **Payment
+  Link** do painel do Stripe — uma URL, não uma chamada de API. Quem ainda não
+  assinou não tem subdomínio, banco nem token: não existe requisição autenticada
+  de onde um checkout pudesse partir. E o que traz esse cliente para dentro já
+  existe e é o único caminho confiável — `checkout.session.completed`, assinado,
+  pelo webhook. O portão que a substitui está escrito para **morrer** se ela
+  voltar: se voltar, precisa de rota, não de teste de módulo.
+
+⛔ **Uma sabotagem PASSOU, e virou caso.** Trocar a origem do `customer` por
+`corpo?.customer ?? ctx.assinante.stripe_customer_id` deixou os 7 casos do portal
+verdes, porque nenhum deles mandava corpo. O portal do Stripe mostra faturas,
+endereço de cobrança e os últimos dígitos do cartão: um `customer` escolhido pelo
+cliente entregaria isso de qualquer assinante a quem soubesse um `cus_…`, com 201
+e cara de resposta legítima. Os outros casos não podiam ver — *"token de outro
+assinante"* mede o **vínculo** do token, e este mede a **procedência** do
+identificador. São duas coisas, e fechar uma não fecha a outra.
+
+### 3. O e-mail saiu do log
+
+`core/tenant.mjs` diz, no cabeçalho, que o identificador de assinante é sorteado
+justamente para não pôr o e-mail *"em lugar de log, em nome de backup e em
+mensagem de erro"*. E `http/api.mjs` registrava `conta criada: ${u.email}` e
+`login: ${u.email}` — a decisão estava escrita num arquivo e contrariada noutro.
+
+Local, é inofensivo: um dono, uma máquina. Hospedado, o log do servidor passa a
+acumular o e-mail do dono de **cada cliente pagante**, num arquivo que é o mais
+copiado, encaminhado e enviado a fornecedor de observabilidade de todo o sistema.
+Fica o que identifica a conta dentro do servidor e ninguém fora dele: o id do
+usuário e, quando existe, o tenant.
+
+⚠️ O portão é **declaradamente parcial** e diz qual defeito não pega: ele varre
+**nomes** no texto da chamada de log, então um valor sensível atrás de uma
+variável de nome inocente é invisível. Há um caso assim, legítimo:
+`servidor.mjs` imprime `abra manualmente: ${url}`, e `url` contém o token de
+inicialização — de propósito, no modo local, em 127.0.0.1, no fragmento da URL.
+
+### 4. O cache de bancos abertos, finalmente medido
+
+O ADR-0043 §4 registrava *"o cache de bancos abertos não tem teto… Não medido"*.
+Medido em 17/08/2026, com `node infra/medir-frota.mjs N`:
+
+| N | 1ª resolução | cache quente | RSS acrescido | por assinante |
+|---:|---|---|---|---|
+| 50 | 403 ms (8,06 ms cada) | 3 ms | +39,7 MB | **814 KB** |
+| 200 | 1.665 ms (8,32 ms cada) | 4 ms | +152,1 MB | **779 KB** |
+
+É **linear**, a ~800 KB de RSS por assinante aberto, com bancos recém-criados.
+Extrapolando: 500 assinantes ≈ 390 MB; 1.000 ≈ 780 MB. Num container de 512 MB, a
+parede fica por volta de **500 a 600 assinantes simultaneamente ativos**.
+
+⛔ **O despejo NÃO foi implementado, e isso é decisão.** Escolher agora um teto
+seria inventar um número de operação; e fechar um banco sob uma requisição em
+curso é um risco real que a versão sem teto não tem. O que muda é que a próxima
+pessoa tem o número: revisitar antes de 500 assinantes ativos, não quando doer.
+
+⚠️ **Não medido:** descritores de arquivo. Cada banco em WAL abre o `.db`, o
+`-wal` e o `-shm`, o que sugere ~3N — mas isso é raciocínio, não medição, e o
+limite de descritores por processo varia por sistema. Fica nomeado como o que
+falta.
+
+### 5. O que continua sem dono
+
+- **exclusão a pedido do titular** tem função (`excluirAssinante(…, {forcar})`) e
+  **não tem rota**;
+- **nada roda periodicamente.** Não há agendador de espécie nenhuma neste app,
+  então ninguém apaga assinante com retenção vencida — a exclusão é um comando
+  que alguém digita;
+- **rotação do segredo do webhook**: a verificação já aceita vários `v1`, e o
+  procedimento operacional não está escrito;
+- **valor vindo do Stripe** continua sem leitor. Nenhum campo de dinheiro do
+  Stripe é lido pelo app, e por isso `paraCentavos` não foi tocado. Quando
+  houver leitor, é ali.
