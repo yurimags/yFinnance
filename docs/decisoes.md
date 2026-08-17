@@ -2402,3 +2402,306 @@ falta.
 - **valor vindo do Stripe** continua sem leitor. Nenhum campo de dinheiro do
   Stripe é lido pelo app, e por isso `paraCentavos` não foi tocado. Quando
   houver leitor, é ali.
+
+---
+
+## ADR-0046 — A retenção que executa, e por que ela é seca por default
+
+**Contexto.** O ADR-0041 §5 promete que os dados de um assinante cancelado são
+apagados depois de **90 dias**. Na abertura da Fase E, medido:
+
+```
+grep -rn "excluirAssinante" src/ servidor*.mjs
+src/provisionar.mjs:133:export function excluirAssinante(dirDados, tenant, ...)
+```
+
+Uma ocorrência, e era a **própria definição**. A função sabia apagar desde a Fase
+B, tinha teste, e **nenhum chamador em produção**. Some-se a segunda medição:
+
+```
+grep -rn "setInterval\|\bcron\b" src/ servidor*.mjs
+src/integracoes/telegram.mjs:66: * minuto. Um `getUpdates` sem timeout, num `setInterval`, seria uma requisição
+```
+
+Uma ocorrência, e é **comentário**. Não há agendador de espécie nenhuma neste app.
+
+Juntas, as duas dizem uma coisa só: os 90 dias venciam e o diretório ficava no
+volume **para sempre**. Isso não é lentidão — é o **oposto** da promessa, com a
+documentação afirmando o contrário. Dependendo de onde o titular mora, é obrigação
+legal descumprida por um app que declara cumpri-la.
+
+**Decisão.** `varrerRetencao(dirDados, { agora, aplicar, silencioso })` em
+`src/manutencao.mjs`, e o comando `npm run retencao:varrer`.
+
+### 1. Na forma de `migrarTenants`, e não numa forma nova
+
+Mesmo desenho da migração da frota, e por isso: **nunca aborta** (a exceção de um
+vira campo do relatório), **nomeia quem falhou**, e o relatório sai inteiro. Uma
+segunda forma de "operar N assinantes" divergiria da primeira na primeira mudança.
+
+### 2. SECO POR DEFAULT — a decisão mais importante daqui
+
+`aplicar` começa em `false`, e a ferramenta exige `--aplicar` para apagar. Um
+comando cujo primeiro efeito é destruir o banco de um cliente não pode fazê-lo
+para quem digitou o nome dele sem argumento nenhum — e "sem argumento nenhum" é
+exatamente o que se digita ao explorar um comando desconhecido em produção.
+
+O modo seco percorre a **mesma** lista com a **mesma** regra e só não chama a
+exclusão. Se o seco e o aplicado divergissem na escolha de quem entra, o seco
+deixaria de ser ensaio.
+
+**Saída 2** para "seco com vencido na lista": não é erro e não é sucesso, é *"há
+trabalho pendente e eu não o fiz"*. Um 0 ali faria um `&&` de deploy seguir como
+se a retenção estivesse cumprida.
+
+### 3. `forcar` NUNCA é passado por este caminho
+
+`excluirAssinante` recusa sozinha quem não venceu. Passar `forcar` — *"eu já
+filtrei, ela não precisa conferir de novo"* — removeria a segunda guarda, e a
+redundância só é redundância enquanto a primeira estiver certa: a primeira aqui é
+um `filter`, a uma refatoração de distância de mudar de sentido.
+
+**Medido**, trocando o filtro por `const vencidos = todos`:
+
+| | resultado |
+|---|---|
+| sem `forcar` | `pass 5 · fail 4` — a segunda guarda barrou, e o relatório acusou `falharam: 2` |
+| com `forcar` | apagaria os três; só um portão **estático** sobrevive a isso |
+
+Daí o portão estático em `tests/retencao-varredura.test.mjs`, e daí a **armadilha
+26**: uma sabotagem pode não permitir nada hoje e ainda assim **desarmar o
+detector** de outra que permite tudo.
+
+### 4. `vazio` significa outra coisa aqui, e não o que significa na frota
+
+Duas ausências, e confundi-las é o defeito:
+
+| | resposta | por quê |
+|---|---|---|
+| nenhum assinante **no registro** | `ok: false`, saída **3** | como em `migrar:frota`: quase sempre é `YF_DIR_DADOS` errado |
+| nenhum assinante **vencido** | `ok: true`, saída **0** | é o caso **normal**, e é o que se vê quase sempre |
+
+Tratar o segundo como erro treinaria quem opera a ignorar a saída, que é o jeito
+mais rápido de perder um portão.
+
+### 5. A fixture tem TRÊS assinantes, e é isso que faz o teste provar algo
+
+Com só o vencido, *"apagou o certo"* e *"apagou todos"* são a **mesma** medição:
+as duas dão `apagados: 1` e as duas deixam o disco parecendo certo. A fixture tem
+um vencido, um cancelado **dentro** do prazo e um **ativo**, e os casos afirmam o
+**disco** — não o relatório, que pode dizer `apagados: 1` enquanto o `rmSync`
+levou o diretório do vizinho.
+
+### 6. Nenhuma PII no relatório
+
+Nem `email`, nem nada. Ele é impresso em stdout de deploy e vai para agregador de
+log; o `tenant` é sorteado justamente para poder aparecer lá (ADR-0045 §3, regra
+15). Há portão.
+
+**Consequências.**
+- a promessa dos 90 dias passa a ter executor, e ele é auditável;
+- **quem chama continua sendo humano ou cron do host** — ver ADR-0047 §1;
+- `contarAssinantes` expõe `retencaoVencida`, e um portão amarra os dois números
+  ao mesmo predicado: um painel dizendo "3 para apagar" e um comando apagando 2
+  seriam duas contas escritas à mão para o mesmo conjunto (armadilha 24).
+
+---
+
+## ADR-0047 — O que ficou fora do agendamento, e por quê
+
+**Contexto.** A Fase E fechou a retenção (ADR-0046) e mais quatro lacunas de
+operação. Este ADR registra as **decisões de não fazer** e as de fazer fora do
+app, que são as que ninguém encontra lendo código.
+
+### 1. NÃO existe agendador neste app, e não vai existir
+
+**Medido:** `grep -rn "setInterval\|\bcron\b" src/ servidor*.mjs` devolve **uma**
+linha, e é um comentário em `telegram.mjs` explicando por que o polling do
+Telegram *não* usa `setInterval`.
+
+⚠️ Duas leituras erradas cabem nessa varredura, e as duas foram cometidas: sem
+`\b`, `cron` casa dentro de `sincronizacao` e devolve dez linhas que parecem
+agendador; com `\b`, sobra uma que **é prosa**. Uma varredura por palavra lê
+comentário.
+
+A decisão é **manter assim**. Um agendador dentro do processo, neste desenho,
+significaria: com N réplicas, N processos disparando a mesma varredura destrutiva
+no mesmo instante; nenhum relato de execução perdida quando o processo reinicia no
+meio; e um horário embutido no código que ninguém consegue mudar sem deploy. O
+cron do host tem os três resolvidos por já ser cron.
+
+O que o app entrega é **um comando idempotente, seco por default, com saída
+significativa por código**. O que o host entrega é *quando*.
+
+⚠️ **O que isso custa, dito claramente:** se ninguém configurar o cron, a retenção
+não roda, e **nada no app avisa**. `npm run assinantes:contar` acusa
+(`retencaoVencida > 0` emite aviso), mas alguém tem de rodá-lo. Essa é a lacuna
+que fica, e ela é de operação, não de código.
+
+### 2. As métricas da frota são COMANDO, não rota
+
+`npm run assinantes:contar` (`contarAssinantes`), e **não** um
+`GET /api/plataforma/…`.
+
+O conjunto `PLATAFORMA` tem hoje **um** membro com **quatro** exceções declaradas
+(sem `Origin`, sem tenant, sem assinatura, sem credencial). Uma segunda rota ali
+obrigaria a decidir as quatro uma por uma — e a saída barata, herdar as quatro,
+deixaria a contagem da frota atrás das mesmas dispensas do webhook, cuja
+credencial é um HMAC que essa rota não teria. Ou seja: a contagem de clientes
+ficaria pública.
+
+A alternativa (autenticar de outro jeito) significa inventar uma credencial de
+operador, que é uma superfície nova inteira para responder quatro números. O
+comando responde os quatro sem superfície nenhuma. Alinhado com austeridade: o
+menor mecanismo que resolve.
+
+⚠️ **Consequência aceita:** não há painel. Ver os números exige acesso ao host.
+
+`contarAssinantes` também acusa **`diretoriosOrfaos`** — diretório no volume sem
+linha no registro. É o resíduo possível de uma exclusão interrompida entre o
+`rmSync` e o `DELETE`, e o **único** estado do app em que existe dado de cliente
+que nenhuma listagem por assinante encontra. `semDiretorio` vem nomeado ao lado
+porque é o caso **normal** (pagou e não apareceu ainda), e confundir os dois é o
+erro que a saída existe para não permitir.
+
+### 3. A exclusão a pedido do titular é ROTA — com confirmação no corpo
+
+`DELETE /api/assinante`. Quatro barreiras, e **nenhuma delas é o método**:
+
+1. access token vinculado a este assinante (fora de `SEM_TOKEN`);
+2. `temAcesso` (fora de `SEM_ASSINATURA` e de `RETENCAO`);
+3. `Origin` — `DELETE` é mutação, `avaliar` já exige;
+4. a frase literal `APAGAR MINHA CONTA` no corpo, **mais** o `tenant` ecoado.
+
+⚠️ A quarta existe porque as três primeiras ainda deixam a rota alcançável por
+**acidente**: um cliente de API a explorar rotas, um `fetch` copiado com o método
+errado, um botão sem confirmação. `DELETE` é o método **certo** e uma barreira
+**fraca** — ele diz o que a requisição faz, não que alguém quis fazê-la.
+
+O `tenant` ecoado não é redundância do subdomínio: faz um `curl` copiado de outra
+sessão falhar em vez de apagar a conta errada. E ele **não** é o alvo da
+exclusão — o alvo é sempre `ctx.tenant`. Deixar o corpo escolher a vítima seria a
+sabotagem do portal da Fase D (armadilha 22) numa forma pior: lá se lia a cobrança
+de outra pessoa, aqui se apagaria o banco dela.
+
+**Por que ela EXIGE assinatura, quando o que ela faz é ir embora.** Parece
+invertido. Pôr esta rota em `SEM_ASSINATURA` a entregaria também a `pendente` e a
+`inadimplente` fora da graça, e afrouxar aquele conjunto para resolver um problema
+novo é o que o §9 do prompt proíbe. Quem já cancelou tem os outros dois caminhos:
+`/api/retencao/exportar` leva os dados, e a varredura os apaga no prazo.
+
+**A exclusão IMEDIATA de quem já cancelou é atendida À MÃO** — um humano roda
+`excluirAssinante(…, { forcar: true })` — e este ADR diz isso em vez de deixar
+parecer automático. É a lacuna que fica, e é uma escolha, não um esquecimento.
+
+**A ordem: apagar e ENTÃO responder.** Não há terceira opção. Responder antes
+exigiria apagar fora do ciclo da requisição, e uma falha ali seria uma exclusão
+que respondeu 200 e não aconteceu. O reenvio **não** é idempotente: o segundo
+`DELETE` leva **404** de `rotas.mjs`, porque o subdomínio deixou de pertencer a
+alguém. É honesto, é medido, e o que não podia acontecer era 500.
+
+**O despejo do cache vem ANTES do `rmSync`, e a ordem é a garantia.** MEDIDO
+em 17/08/2026, removendo `ctx.resolvedor.fecharTenant(ctx.tenant)`: 4 casos
+reprovam, com
+
+```
+DELETE /api/assinante -> 500: EPERM, Permission denied: …\tenants\t<id>
+```
+
+O `rmSync` nem começa, e o titular recebe erro de servidor num pedido correto. Em
+Linux ele **passa**, e o defeito fica pior: sobra uma conexão escrevendo num inode
+sem nome, sem erro e sem persistir nada. Daí `fecharTenant` em `http/tenants.mjs`
+— despejo **por evento** ("este assinante deixou de existir"), e não o despejo por
+pressão de memória do ADR-0045 §4, que continua não existindo.
+
+### 3b. `excluirAssinante` mudou de arquivo
+
+Ela mora em `src/core/exclusao.mjs`. Importá-la de `provisionar.mjs` dentro de
+`http/api.mjs` fecharia o ciclo `api → provisionar → app → rotas → api`, e
+`rotas.mjs` tem efeito de topo (`compilarRotas()`) — um ciclo ali quebra pela
+**ordem de avaliação**, com erro apontando para o módulo errado. Ela nunca usou
+`prepararBanco`: sempre pertenceu a `core/`, e o que a mantinha fora era só a
+vizinhança de `provisionarAssinante`, que a **reexporta**.
+
+⚠️ **Alternativa recusada:** injetar a função pelo `ctx`, como `buscarStripe`. É
+boa para *fronteira* (o `fetch` que o teste precisa dublar) e ruim aqui: um
+servidor montado sem a injeção responderia **404**, silenciosamente, e 404 é
+indistinguível de *"este app não tem assinantes"*. Seria a armadilha 4 na rota
+mais destrutiva do app.
+
+### 4. A rotação do webhook aceita DOIS segredos numa janela
+
+`STRIPE_WEBHOOK_SECRET` passa a aceitar uma **lista** separada por vírgula.
+
+O que existia era uma capacidade pela metade, e é a armadilha 7 em estado puro —
+duas propriedades corretas somando um defeito:
+
+- `lerCabecalhoDeAssinatura` aceita vários `v1` desde a Fase C, com teste. Vários
+  `v1` é o que o Stripe manda quando **o endpoint** tem dois segredos;
+- `configHospedado` aceitava **um** valor.
+
+Durante uma rotação de verdade quem tem dois segredos é **o app**, e não havia
+onde pôr o segundo. A tolerância a vários `v1` não servia para nada: trocar exigia
+reiniciar com o novo valor, e todo evento em voo assinado só com o antigo levava
+**400** — a resposta que faz o Stripe reenviar por três dias e desistir.
+
+`webhookSecret` (singular) continua existindo e é **derivado** (`webhookSecrets[0]`):
+duas listas escritas à mão para o mesmo conjunto fazem a segunda envelhecer calada
+(armadilha 24). O procedimento de quatro passos está em `.env.example`.
+
+⚠️ **Defeito encontrado ao escrever o portão, não antes dele:** a primeira versão
+usava `.filter(Boolean)` sem `trim`, e `'  '` é truthy — uma entrada só de espaço
+(resíduo típico de lista colada em painel de variáveis) virava chave **válida e
+errada**, respondendo **400** onde a verdade é **500**. A diferença decide se o
+Stripe reenvia. O `trim` está nos dois lados agora.
+
+⚠️ **Não gatilhado:** a ausência de `break` no laço de comparação. Sair no
+primeiro acerto vazaria, pelo tempo, **qual** segredo casou — cerca de um bit
+sobre qual dos dois é o atual. É canal lateral, e a armadilha 16 já diz que
+asserção não o vê: **medido**, a sabotagem que põe o `break` deixa 39 casos verdes.
+Sobra o comentário no código, e este parágrafo.
+
+### 5. A migração da frota NÃO entra no entrypoint do container
+
+`npm run migrar:frota` é **passo separado** do pipeline, com o volume montado e o
+serviço antigo derrubado. O `Dockerfile` documenta o comando e o motivo da
+ausência; `tests/deploy.test.mjs` crava que ele não está em `ENTRYPOINT`, `CMD`
+nem `RUN`, e que continua documentado.
+
+Com N réplicas, um `migrar:frota` no entrypoint faz N processos migrarem a mesma
+frota ao mesmo tempo. O SQLite **sobrevive** (WAL mais `busy_timeout`), e é por
+isso que é ruim: cada réplica vê `aplicadas: []` para o que a vizinha acabou de
+aplicar e conclui que não havia nada a fazer. A saída guardada no deploy deixa de
+significar o que diz.
+
+⚠️ Um `flock` resolveria a corrida e não o problema: as N-1 bloqueadas ainda
+teriam de escolher entre esperar (deploy serializado pelo tempo de migração) e
+seguir (servindo tráfego contra schema antigo). As duas são piores que rodar o
+comando uma vez, fora do container que serve.
+
+⚠️ **Consequência aceita:** o `CMD` **não** falha se a migração não tiver rodado.
+O app migra o banco de cada assinante quando ele aparece, então subir sem migrar a
+frota é seguro e **silencioso**. É o custo de não pôr a migração no entrypoint, e
+ele é pago com disciplina de pipeline, não com código.
+
+**E o volume passou a ter portão.** `ENV YF_DIR_DADOS` e `VOLUME [...]` tinham de
+ser o mesmo caminho e **nada os amarrava**. Divergindo, o container sobe, o
+healthcheck passa, o app grava no sistema de arquivos efêmero da camada, e a perda
+aparece no deploy seguinte com tudo verde. A igualdade é afirmada entre os dois
+valores **declarados no arquivo**, e não contra uma constante do teste: um portão
+cujo esperado é uma constante obriga a editar dois lugares para mudar o caminho, e
+o segundo é o que se esquece.
+
+### 6. O que a Fase E NÃO fez, nomeado
+
+- **despejo do cache por pressão de memória** — continua não existindo. O número
+  medido na Fase D não mudou: ~800 KB de RSS por assinante aberto, parede em
+  500–600 num container de 512 MB. `fecharTenant` existe agora e é o primitivo que
+  um despejo usaria, mas **não** há política de despejo, e não deve haver antes de
+  o número doer. **Descritores de arquivo continuam não medidos**;
+- **dinheiro vindo do Stripe** continua sem leitor, e `paraCentavos` continua
+  recusando `number`;
+- **múltiplas réplicas** continua sendo outra arquitetura. Todo o desenho
+  pressupõe um processo por volume;
+- **relato de execução interrompida** da migração da frota: o relatório só sai no
+  fim. `varrerRetencao` herdou a mesma limitação.
