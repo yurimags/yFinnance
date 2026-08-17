@@ -225,6 +225,80 @@ export const SEM_ASSINATURA = new Set([
  */
 export const RETENCAO = new Set(['/api/retencao/exportar']);
 
+/**
+ * ⛔ QUEM É O DESTINATÁRIO DA MENSAGEM DE ERRO (ADR-0048).
+ *
+ * O `catch` no fim deste arquivo é UM, e serve as 91 rotas. Até a Fase F ele
+ * devolvia `e.message` cru, e erro de `fs` carimba o caminho ABSOLUTO dentro da
+ * mensagem — então qualquer falha de disco respondia a estrutura do volume do
+ * servidor a quem a provocasse. Medido: **15 das 91 rotas** alcançam `fs`
+ * (`infra/medir-alcance-fs.mjs`, 17/08/2026).
+ *
+ * A divisão NÃO é "erro que o app escreveu × erro que veio de fora": essa foi a
+ * primeira hipótese, e a medição a derrubou. `ErroDeBackup`, `ErroDeBanco` e
+ * `ErroDeMigracao` são do app, têm mensagem escrita à mão, e interpolam caminho
+ * absoluto nela. Classificar por autoria deixaria os três vazando por dentro da
+ * allowlist — a correção que parece pronta e conserta metade.
+ *
+ * A divisão é de DESTINATÁRIO:
+ *
+ *   - CLIENTE  — a mensagem é a interface. Quem lê é o titular, e ela fala de
+ *                dado dele. Vai inteira para o corpo.
+ *   - OPERADOR — a mensagem fala de disco, banco, migration ou configuração.
+ *                Vai inteira para o LOG, e genérica para o corpo.
+ *
+ * ⚠️ Os dois conjuntos são exportados porque `tests/vazamento-erro.test.mjs`
+ * crava a pertinência EXATA contra as classes declaradas em `src/`: uma classe
+ * de erro nova sem destinatário reprova a suíte. Sem isso a segunda lista
+ * envelheceria calada, e o default silencioso decidiria por quem esqueceu.
+ */
+export const ERROS_DO_CLIENTE = new Set([
+  'ErroDeAssinante',
+  'ErroDeAssinatura',
+  'ErroDeCsv',
+  'ErroDeData',
+  'ErroDeDominio',
+  'ErroDeOfx',
+  'ErroDePdf',
+  'ErroDeStripe',
+  // Fala do IDENTIFICADOR que o cliente mandou, nunca do caminho: `tenant.mjs`
+  // guarda o `id` numa propriedade à parte justamente para não ecoá-lo.
+  'ErroDeTenant',
+  'ErroMonetario',
+]);
+
+export const ERROS_DO_OPERADOR = new Set([
+  'ErroDeBackup',
+  'ErroDeBanco',
+  'ErroDeConfiguracao',
+  'ErroDeIntegridade',
+  'ErroDeMigracao',
+]);
+
+/**
+ * O corpo de um erro: o que o cliente lê, e o que fica só no log.
+ *
+ * Duas portas para o corpo, e nenhuma terceira:
+ *
+ *   1. classe de erro do app classificada como do CLIENTE;
+ *   2. `Error` cru com `status` numérico explícito — a forma que ~20 pontos de
+ *      `api.mjs` usam para dizer "escrevi esta frase para o titular ler"
+ *      (inclusive um 502). Restringir a `name === 'Error'` impede que um erro
+ *      do operador entre por aqui caso alguém lhe dê um `status` um dia.
+ *
+ * O resto sai genérico. O `tipo` também: o nome da classe real é reconhecimento
+ * barato sobre o que quebrou por dentro.
+ */
+export function corpoDoErro(e) {
+  const nome = e?.name;
+  const doCliente = ERROS_DO_CLIENTE.has(nome);
+  const adHocDeliberado = nome === 'Error' && Number.isInteger(e?.status);
+  if (doCliente || adHocDeliberado) {
+    return { erro: e.message, campo: e.campo ?? null, tipo: nome };
+  }
+  return { erro: 'erro interno do servidor', campo: null, tipo: 'ErroInterno' };
+}
+
 const LIMITE_CORPO = 32 * 1024 * 1024; // 32 MB: um OFX de anos inteiros cabe
 
 /**
@@ -361,8 +435,13 @@ export function criarManipulador(ctx) {
         resolvido = ctx.resolvedor.resolver(req.headers.host ?? '');
       } catch (e) {
         const status = e.status ?? 404;
+        // O log leva a mensagem INTEIRA; o corpo leva o que `corpoDoErro`
+        // deixar passar. Este sítio é atravessado por TODA requisição do modo
+        // hospedado — mais largo que as 15 rotas que alcançam `fs` —, e ele
+        // vazava por não estar no `catch` do fim do arquivo. Quem o achou foi o
+        // portão estático de `tests/vazamento-erro.test.mjs`, não a leitura.
         log.aviso('http', `${metodo} ${caminho} -> ${status} (${e.message})`);
-        return responder(res, status, cabecalhosDeDados(), JSON.stringify({ erro: e.message }));
+        return responder(res, status, cabecalhosDeDados(), JSON.stringify(corpoDoErro(e)));
       }
 
       if (!resolvido) {
@@ -577,7 +656,7 @@ export function criarManipulador(ctx) {
       .catch((e) => {
         const status = e.status ?? 500;
         if (status >= 500) log.erro('http', `${metodo} ${caminho} -> ${status}: ${e.message}`);
-        responder(res, status, cabecalhosDeDados(), JSON.stringify({ erro: e.message, campo: e.campo ?? null, tipo: e.name }));
+        responder(res, status, cabecalhosDeDados(), JSON.stringify(corpoDoErro(e)));
       })
       .finally(() => {
         const ms = Number((process.hrtime.bigint() - inicio) / 1000000n);
