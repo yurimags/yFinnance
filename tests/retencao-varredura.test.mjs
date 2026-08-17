@@ -336,3 +336,82 @@ test('CONTAGEM: um diretório ÓRFÃO é acusado — é o único dado que nenhum
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/**
+ * ⛔ O RELATO ANTECIPADO (Fase G, §5.3 — ADR-0049 §4).
+ *
+ * ## A premissa da §5.3, e por que ela estava errada
+ *
+ * O `PROMPT-SAAS-FASE-G.md §4.2` item 4 afirmava que `varrerRetencao` e
+ * `migrarTenants` *"seguem relatando só no fim"*, e a §5.3 pedia decidir onde o
+ * relato incremental cai. Medindo antes de escrever:
+ *
+ *     grep -n "log\[" src/manutencao.mjs
+ *     91:  log[r.erro ? 'erro' : 'info']('frota', …)
+ *     101: log[linha.erro ? 'erro' : 'info']('frota', `${tenant}: …`)
+ *     437: log[linha.erro ? 'erro' : 'info']('retencao', `${a.tenant}: …`)
+ *
+ * As DUAS já relatam linha a linha, dentro do laço, desde que existem — e no
+ * destino que a §5.3 chutava ("stdout linha a linha, e o host que redirecione").
+ * A decisão que três fases não tomaram já estava tomada no código. Um `grep` por
+ * `log.info` não a via, porque a chamada é por acesso COMPUTADO — é a armadilha
+ * 36.
+ *
+ * ## O que faltava de verdade
+ *
+ * A linha do assinante é escrita DEPOIS de `excluirAssinante` retornar. Entre o
+ * apagar e o escrever há uma janela em que uma interrupção deixa o assinante
+ * apagado e nenhum registro disso. E o ADR-0048 §3 decidiu que o app não guarda
+ * registro de auditoria da exclusão — a saída do comando é tudo o que existe.
+ *
+ * ## ⚠️ O que estes casos NÃO pegam (armadilha 25)
+ *
+ *   - **a interrupção de verdade.** Matar o processo no meio e conferir o disco
+ *     exigiria subprocesso e sinal, e no Windows `SIGKILL` não tem equivalente
+ *     fiel. O que se afirma aqui é a ORDEM (o relato precede o ato) e o CANAL —
+ *     que são as duas propriedades das quais a garantia depende;
+ *   - **`migrarTenants`**, que não recebeu o par disto de propósito: ela é
+ *     transacional e tira backup pré-migração.
+ */
+test('RELATO: a linha "APAGANDO" precede a exclusão no CÓDIGO, e não obedece `silencioso`', () => {
+  const fonte = fs.readFileSync(new URL('../src/manutencao.mjs', import.meta.url), 'utf8');
+  const corpo = fonte.slice(fonte.indexOf('export function varrerRetencao'));
+
+  const iAviso = corpo.indexOf("log.aviso('retencao', `APAGANDO");
+  const iExcluir = corpo.indexOf('excluirAssinante(dirDados, a.tenant');
+  assert.ok(iAviso > 0, 'sumiu o relato antecipado da exclusão');
+  assert.ok(iExcluir > 0, 'sumiu a chamada de exclusão — este portão parou de medir o que diz medir');
+  assert.ok(iAviso < iExcluir, 'o relato passou a vir DEPOIS do ato: uma interrupção apaga sem registro');
+
+  /**
+   * E ele não pode estar dentro de um `if (!silencioso)`. `--json` passa
+   * `silencioso: true`, e é a invocação em que o relato importa mais.
+   *
+   * ⚠️ O recorte tem de ser SEM COMENTÁRIO, e a primeira versão deste caso não
+   * era: ela reprovou contra o código correto, porque o bloco de comentário que
+   * explica *por que* o relato não pode obedecer `silencioso` contém a palavra
+   * `silencioso` três vezes. É a armadilha 27 pela terceira vez — documentar uma
+   * ausência cria o termo que polui a varredura que a prova —, e desta vez ela
+   * disparou dentro do mesmo commit que escreveu a prosa. Releia ONDE o `grep`
+   * casou, nunca só quantas vezes.
+   */
+  const semComentario = corpo
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/[^\n]*/g, '');
+  const iAplicar = semComentario.indexOf('if (aplicar) {');
+  const iAvisoLimpo = semComentario.indexOf("log.aviso('retencao', `APAGANDO");
+  assert.ok(iAplicar > 0 && iAvisoLimpo > iAplicar, 'o recorte sem comentário não achou o trecho');
+  const trecho = semComentario.slice(iAplicar, iAvisoLimpo);
+  assert.ok(!/silencioso/.test(trecho), 'o relato antecipado ficou silenciável');
+});
+
+test('RELATO: a linha antecipada vai para o STDERR, para não quebrar o `--json`', () => {
+  const fonte = fs.readFileSync(new URL('../src/manutencao.mjs', import.meta.url), 'utf8');
+  assert.match(fonte, /log\.aviso\('retencao', `APAGANDO/, 'o relato antecipado saiu de `log.aviso`');
+
+  // `log.aviso` é stderr e `log.info` é stdout — afirmado aqui porque é disso
+  // que a propriedade depende, e `core/log.mjs` pode mudar sem esta suíte saber.
+  const logSrc = fs.readFileSync(new URL('../src/core/log.mjs', import.meta.url), 'utf8');
+  const aviso = logSrc.slice(logSrc.indexOf('export function aviso'), logSrc.indexOf('export function erro'));
+  assert.match(aviso, /process\.stderr/, '`log.aviso` deixou de escrever no stderr');
+});

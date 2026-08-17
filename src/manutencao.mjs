@@ -416,6 +416,32 @@ export function varrerRetencao(dirDados, { agora = new Date(), aplicar = false, 
   for (const a of vencidos) {
     const linha = { tenant: a.tenant, retencaoAte: a.retencao_ate, apagado: false, diretorio: null, erro: null };
     if (aplicar) {
+      /**
+       * ⛔ O RELATO ANTECIPADO — escrito ANTES de apagar, e nunca silenciável.
+       *
+       * A linha de resultado logo abaixo é escrita DEPOIS de `excluirAssinante`
+       * retornar. Um `Ctrl-C`, um OOM kill ou um timeout do host entre as duas
+       * apaga o assinante e não deixa registro nenhum de que ele foi apagado —
+       * e o ADR-0048 §3 decidiu que NÃO existe registro de auditoria da exclusão
+       * dentro do app, justamente porque reter o identificador de quem pediu
+       * para ser esquecido não cumpre exclusão. A saída do comando é o único
+       * registro que existe, e ela não pode começar depois do ato.
+       *
+       * ⚠️ Duas coisas o fazem valer, e as duas são deliberadas:
+       *
+       *   1. vai para o **stderr** (`log.aviso`), não para o stdout. `--json`
+       *      escreve o relatório em stdout, e uma linha de progresso ali
+       *      quebraria o `JSON.parse` de quem consome o comando;
+       *   2. **não obedece `silencioso`.** Uma operação destrutiva que pode ser
+       *      calada por completo é o defeito, não a configuração. `--json`
+       *      passa `silencioso: true` — e é exatamente a invocação em que o
+       *      relato importa mais, porque nada mais sai até o fim.
+       *
+       * `migrarTenants` NÃO ganhou o par disto, e a assimetria é medida: migrar
+       * é transacional e tira backup pré-migração, então uma interrupção no meio
+       * não perde dado. Aqui perde.
+       */
+      log.aviso('retencao', `APAGANDO ${a.tenant} (retenção venceu em ${a.retencao_ate})`);
       try {
         // ⛔ Só o tenant e o instante. A exclusão confere o prazo POR SI, e é
         // essa segunda conferência que faz a regra ter dois guardas
