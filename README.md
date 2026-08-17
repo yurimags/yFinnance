@@ -142,28 +142,70 @@ mostra o delta e lista os candidatos. Nada é corrigido sozinho.
 npm test
 ```
 
-**394 testes, 394 verdes** (medido em 12/08/2026, Node 22.19.0, ~6 s).
+**706 testes, 705 verdes** (medido em 17/08/2026, Node 24.19.0, ~7,5 s). A única
+falha é ambiental: `local.test.mjs` exige ausência de `node_modules`, e este
+checkout tem um.
+
+```bash
+ls tests/*.test.mjs | wc -l     # 44
+```
+
+> ⚠️ **Esta tabela não envelhece calada.** Ela já envelheceu uma vez — entre
+> 12/08/2026 e 17/08/2026 ficou com 18 linhas para 44 arquivos, listando uma
+> suíte que não existe mais (`pluggy.test.mjs`) e nenhuma das de SaaS. Reescrevê-la
+> à mão criaria a próxima tabela defasada, então ela virou **derivada**: o caso
+> `README — a tabela de suítes é uma bijeção com tests/` em `local.test.mjs`
+> reprova a suíte inteira se sobrar ou faltar uma linha. Suíte nova sem linha
+> aqui é `npm test` vermelho.
 
 | Suíte | Cobre |
 |---|---|
-| `money.test.mjs` | centavos, rateio, ambiguidade, ausência de float |
+| `agregar.test.mjs` | as contas que a tela faz sozinha, sem passar pelo servidor |
+| `allowlist-tenant.test.mjs` | o recíproco da allowlist, agora **com** assinante |
+| `allowlist.test.mjs` | negar por default, liberar por allowlist — e o recíproco |
+| `anim.test.mjs` | animação nunca deixa número errado na tela |
+| `assinantes.test.mjs` | o registro de assinantes, e a **regra 11** por separação física |
+| `assistente.test.mjs` | caixa de entrada, dedupe, categorização aprendida |
+| `auth-http.test.mjs` | as 7 rotas de autenticação, pelo HTTP de verdade |
+| `auth.test.mjs` | contas, senha, sessões, rotação e reuso de refresh |
+| `backup.test.mjs` | fidelidade da cópia, **restauração real**, rotação, JSON |
+| `camadas.test.mjs` | nenhum módulo de camada importa a raiz de `src/` (ADR-0048 §2) |
+| `cartao.test.mjs` | **regras 3, 4, 5 e 10**, projeção, invariantes |
+| `cobranca.test.mjs` | idempotência do evento e entitlement **derivado** |
 | `datas.test.mjs` | fuso, virada de mês/ano, bissexto, ida e volta pt-BR |
 | `db.test.mjs` | PRAGMAs, `STRICT`, `RESTRICT`, atomicidade, `SAVEPOINT` |
-| `migracoes.test.mjs` | ordem, checksum, lacuna, falha revertida, backup prévio |
-| `backup.test.mjs` | fidelidade da cópia, **restauração real**, rotação, JSON |
-| `seguranca.test.mjs` | HTTP real: 401/403/405, CSP, traversal, bind |
-| `dominio.test.mjs` | contas, categorias, lançamentos, totais, audit log |
+| `deploy.test.mjs` | `Dockerfile` e volume; `migrar:frota` **fora** do entrypoint |
+| `desempenho.test.mjs` | **50.000 lançamentos** |
+| `dominio.test.mjs` | contas, categorias, lançamentos, totais, audit log, FTS5 |
+| `exclusao-manual.test.mjs` | `assinante:excluir`: seco por default, 3 barreiras, sem PII |
+| `exclusao.test.mjs` | `DELETE /api/assinante`: frase, alvo e o disco conferido depois |
+| `hospedado.test.mjs` | a pilha HTTP do modo hospedado, com as regras públicas |
 | `importadores.test.mjs` | OFX, CSV, dedupe, lote atômico, desfazer |
+| `interpretar.test.mjs` | o parser do assistente: valor, data, parcelas, sentido |
+| `isolamento.test.mjs` | **o anti-vazamento entre assinantes** (ADR-0041 §4) |
+| `local.test.mjs` | o Definition of Done, como portão — e esta tabela |
+| `manutencao.test.mjs` | migração da frota, restauração de tenant, contagem |
+| `migracoes.test.mjs` | ordem, checksum, lacuna, falha revertida, backup prévio |
+| `money.test.mjs` | centavos, rateio, ambiguidade, ausência de float |
+| `multiassinante.test.mjs` | subdomínio decide o banco, token decide se pode |
+| `observabilidade.test.mjs` | nenhuma PII no log — varredura por nome em `src/` |
 | `pdf-fatura.test.mjs` | extração sem dependência, **virada de ano** |
-| `cartao.test.mjs` | **regras 3, 4, 5 e 10**, projeção, invariantes |
+| `portal.test.mjs` | o portal de cobrança, e o `customer` que **não** vem do corpo |
+| `provisionar.test.mjs` | nasce um assinante, e a barreira do segundo dono fica de pé |
 | `recorrencia.test.mjs` | assinaturas, orçamentos, fluxo de caixa |
 | `relatorios.test.mjs` | os sete relatórios, regime declarado |
-| `pluggy.test.mjs` | staging, dedupe compartilhado, zero rede desligada |
-| `desempenho.test.mjs` | **50.000 lançamentos** |
-| `anim.test.mjs` | animação nunca deixa número errado na tela |
-| `local.test.mjs` | o Definition of Done, como portão |
-| `interpretar.test.mjs` | o parser do assistente: valor, data, parcelas, sentido |
-| `assistente.test.mjs` | caixa de entrada, dedupe, categorização aprendida |
+| `renda.test.mjs` | salário e rendas recorrentes; provisionar é seguro de repetir |
+| `retencao-varredura.test.mjs` | a varredura dos 90 dias: **seca por default**, `forcar` barrado |
+| `retencao.test.mjs` | exportação durante a retenção, com regra mais estreita |
+| `rotacao.test.mjs` | **dois** segredos de webhook durante a janela de rotação |
+| `seguranca.test.mjs` | HTTP real: 401/403/405, CSP, traversal, bind |
+| `sessao-tenant.test.mjs` | o access token é **de um assinante**, e de mais nenhum |
+| `status-erro.test.mjs` | erro de disco na resolução de tenant é 500, não 404 |
+| `stripe.test.mjs` | HMAC em tempo constante, janela de replay, rotação |
+| `tenant.test.mjs` | a forma do identificador e a montagem do caminho, falhando fechado |
+| `vazamento-caminho.test.mjs` | nenhuma resposta 2xx carrega o caminho do volume |
+| `vazamento-erro.test.mjs` | o corpo de erro classificado por **destinatário** |
+| `webhook.test.mjs` | o webhook do Stripe pela pilha HTTP de verdade |
 
 Para subir o servidor sem abrir o navegador:
 
@@ -180,8 +222,16 @@ Automatizados em `tests/local.test.mjs` e nas demais suítes:
 - [x] `netstat` confirma bind apenas em `127.0.0.1` — e **toda** chamada de
       `listen` usa a constante
 - [x] `Host` forjado → 403; sem token → 401; mutação via GET → 405
-- [x] Nenhuma URL externa fora de `pluggy-api.mjs` e da documentação
-- [x] Nenhuma chamada de rede fora de `pluggy-api.mjs`
+- [x] Nenhuma URL externa fora de `src/integracoes/` e da documentação. São
+      **três** saídas, e a lista é fechada — uma quarta exige ADR:
+      ```bash
+      grep -rn "https://api\." src/ --include=*.mjs
+      # src/integracoes/ia.mjs:23        https://api.anthropic.com/v1/messages
+      # src/integracoes/stripe.mjs:36    https://api.stripe.com
+      # src/integracoes/telegram.mjs:22  https://api.telegram.org
+      ```
+- [x] Nenhuma chamada de rede fora de `src/integracoes/`, e a fronteira recebe o
+      `fetch` por parâmetro — nenhum teste chama a rede de verdade
 - [x] CSP sem `unsafe-inline`; nenhum script, style ou handler inline no HTML
 - [x] Zero dependência de terceiro
 - [x] Nenhum segredo versionado; `.env` ignorado; `.env.example` vazio

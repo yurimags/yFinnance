@@ -848,3 +848,55 @@ test('DoD — os ADRs são numerados sem lacuna e sem repetição', () => {
     assert.equal(numeros[i], i + 1, `lacuna na numeração: esperava ADR-${String(i + 1).padStart(4, '0')}`);
   }
 });
+
+/**
+ * ⛔ A TABELA DE SUÍTES DO README, DERIVADA (Fase G, §5.4 — ADR-0049 §3).
+ *
+ * ## Por que ela não podia continuar escrita à mão
+ *
+ * A tabela foi medida em 12/08/2026 e ficou parada. Em 17/08/2026 ela tinha 18
+ * linhas para 44 arquivos, listava `pluggy.test.mjs` — que não existe mais — e
+ * não trazia nenhuma das suítes de SaaS. É a armadilha 24 sobre documentação:
+ * duas listas para o mesmo conjunto, e a que não tem dono envelhece calada.
+ *
+ * A `PROMPT-SAAS-FASE-G.md §5.4` avisa que a correção óbvia é a errada:
+ * *"reescrever a tabela à mão cria a próxima tabela que envelhece calada"*. As
+ * duas saídas oferecidas eram derivar ou parar de enumerar. Derivar ganhou
+ * porque a coluna "Cobre" tem valor real para quem chega no repositório — o
+ * nome do arquivo sozinho não diz que `isolamento.test.mjs` é O portão.
+ *
+ * ## A regra
+ *
+ * BIJEÇÃO, nos dois sentidos, e não "toda suíte aparece". Só um sentido deixaria
+ * passar a linha de uma suíte apagada, que é exatamente o defeito que o
+ * `pluggy.test.mjs` da tabela antiga era.
+ *
+ * ## ⚠️ O que este caso NÃO pega (armadilha 25)
+ *
+ *   - **se a descrição está certa.** Ele confere que a linha EXISTE, não que
+ *     ela diz a verdade. Uma descrição que mente passa daqui, e nada a mede;
+ *   - **o número de testes** na frase acima da tabela. Ele muda a cada suíte
+ *     nova, e travá-lo faria toda tarefa reprovar aqui por último em vez de
+ *     falhar onde importa. A frase carrega a DATA da medição por isso;
+ *   - **`tests/ajuda.mjs`**, que não é suíte e não roda sozinho.
+ */
+test('README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs', () => {
+  const readme = fs.readFileSync(path.join(RAIZ, 'README.md'), 'utf8');
+
+  const naTabela = new Set(
+    [...readme.matchAll(/^\|\s*`([a-z0-9-]+\.test\.mjs)`\s*\|/gm)].map((m) => m[1]),
+  );
+  const noDisco = new Set(
+    fs.readdirSync(path.join(RAIZ, 'tests')).filter((n) => n.endsWith('.test.mjs')),
+  );
+
+  // O denominador, afirmado: um regex que deixasse de casar devolveria conjunto
+  // vazio, e um `deepEqual` de dois vazios passaria (armadilha 1).
+  assert.ok(naTabela.size > 20, `a tabela do README rendeu só ${naTabela.size} linhas — o regex parou de casar`);
+  assert.ok(noDisco.size > 20, `tests/ rendeu só ${noDisco.size} arquivos`);
+
+  const faltando = [...noDisco].filter((n) => !naTabela.has(n)).sort();
+  const sobrando = [...naTabela].filter((n) => !noDisco.has(n)).sort();
+  assert.deepEqual(faltando, [], 'suíte sem linha na tabela do README');
+  assert.deepEqual(sobrando, [], 'linha na tabela do README para suíte que não existe');
+});
