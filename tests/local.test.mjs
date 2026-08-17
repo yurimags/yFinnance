@@ -124,6 +124,11 @@ test('DoD — nenhuma URL externa no código, fora do módulo da Pluggy', () => 
   const permitidos = new Map([
     ['src/integracoes/telegram.mjs', /api\.telegram\.org/],
     ['src/integracoes/ia.mjs', /api\.anthropic\.com/],
+    // A TERCEIRA saída, e a primeira que não é opt-in: cobrança (ADR-0042).
+    // Ela não fica atrás de um `.env` opcional como as duas acima — no modo
+    // hospedado ela é o produto. Entra aqui como decisão registrada, e é por
+    // isso que o portão reprovou antes desta linha existir.
+    ['src/integracoes/stripe.mjs', /api\.stripe\.com/],
     ['servidor.mjs', /nodejs\.org/],
     ['src/web/favicon.svg', /www\.w3\.org/],
     ['src/web/componentes.js', /www\.w3\.org\/2000\/svg/],
@@ -160,6 +165,7 @@ test('DoD — só os módulos de integração chamam a rede', () => {
   const podemSair = new Set([
     'src/integracoes/telegram.mjs',
     'src/integracoes/ia.mjs',
+    'src/integracoes/stripe.mjs',
   ]);
   const infracoes = [];
 
@@ -171,6 +177,21 @@ test('DoD — só os módulos de integração chamam a rede', () => {
     // `fetch(` no frontend é a chamada à PRÓPRIA API, em caminho relativo —
     // `app.js` é o único lugar onde ela existe, e é o cliente do app.
     if (nome !== 'src/web/app.js' && /\bfetch\s*\(/.test(conteudo)) infracoes.push(`${nome}: fetch(`);
+
+    /**
+     * ⛔ FURO MEDIDO, e a medição está no ADR-0042 §7.
+     *
+     * A linha acima procura `fetch` COM PARÊNTESE, ou seja, a chamada. Uma
+     * REFERÊNCIA — `{ buscar = globalThis.fetch }`, injeção de dependência — não
+     * tem parêntese nenhum, e passava. Medido em 17/08/2026: `stripe.mjs`
+     * entrou no repositório com `globalThis.fetch` e este teste ficou VERDE
+     * enquanto o de URL externa reprovava.
+     *
+     * O padrão que existe para pegar saída de rede não pode ser cego justamente
+     * para a forma que um módulo bem escrito usa — e injeção de `fetch` é a
+     * forma que este projeto adotou para poder testar sem tocar a rede.
+     */
+    if (/\b(?:globalThis|window|self)\.fetch\b/.test(conteudo)) infracoes.push(`${nome}: referência a fetch`);
     if (/\bXMLHttpRequest\b|\bnew WebSocket\b|\bnavigator\.sendBeacon\b|\bimport\(['"]https?:/.test(conteudo)) {
       infracoes.push(`${nome}: cliente de rede`);
     }

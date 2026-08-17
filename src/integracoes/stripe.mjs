@@ -1,0 +1,370 @@
+/**
+ * stripe.mjs — a BORDA do Stripe: assinatura HMAC e tradução de vocabulário.
+ *
+ * Sem SDK, como todo o resto deste app (regra 7 do prompt da Fase C, ADR-0002).
+ * O que o SDK oficial faria aqui cabe em `node:crypto` e umas trinta linhas —
+ * e o que ele traria junto é uma árvore de dependências no caminho do dinheiro.
+ *
+ * ## O que este módulo faz, e o que ele NÃO faz
+ *
+ * Faz: verificar que um corpo veio mesmo do Stripe, e traduzir o vocabulário
+ * dele (`active`, `past_due`, `canceled`) para o de `core/assinantes.mjs`
+ * (`ativa`, `inadimplente`, `cancelada`).
+ *
+ * NÃO faz: decidir acesso (isso é `temAcesso`), escrever no banco (isso é a
+ * rota), nem conhecer tenant. A tradução mora aqui de propósito — o cabeçalho de
+ * `assinantes.mjs` diz por quê: *"o vocabulário de um fornecedor não deve vazar
+ * para o núcleo"*.
+ *
+ * ## ⛔ O corpo tem de ser o RAW, byte a byte
+ *
+ * `verificarAssinatura` recebe **Buffer**, nunca objeto. Reserializar um JSON
+ * muda espaço em branco e ordem de chave, e a assinatura deixa de casar — o
+ * sintoma seria "o Stripe está mandando assinatura errada", que é a hipótese
+ * errada e cara. Por isso a função **recusa** o que não for Buffer, em vez de
+ * aceitar string e parecer funcionar até o primeiro acento.
+ *
+ * ## A saída de rede
+ *
+ * `chamar()` é o ÚNICO ponto deste app que fala com `api.stripe.com`, e ela
+ * recebe o `fetch` por parâmetro (default `globalThis.fetch`). É isso que
+ * permite a suíte inteira rodar sem tocar a conta de verdade — ver a regra 10
+ * do prompt da Fase C e `tests/stripe.test.mjs`.
+ */
+import crypto from 'node:crypto';
+
+export const BASE = 'https://api.stripe.com';
+
+/**
+ * Janela de replay, em segundos. É a mesma que o SDK oficial usa por default.
+ *
+ * Sem ela, um corpo assinado capturado uma vez vale para sempre: quem
+ * interceptasse um `invoice.payment_failed` poderia reenviá-lo meses depois e
+ * derrubar o acesso de um cliente adimplente. A janela é dos DOIS lados —
+ * carimbo no futuro também é recusado, senão relógio adiantado vira brecha.
+ */
+export const TOLERANCIA_S = 300;
+
+export class ErroDeStripe extends Error {
+  constructor(mensagem, { status = 400 } = {}) {
+    super(mensagem);
+    this.name = 'ErroDeStripe';
+    this.status = status;
+  }
+}
+
+/**
+ * Quebra o header `Stripe-Signature`.
+ *
+ * Formato: `t=<unix>,v1=<hex>[,v1=<hex>…]`. Vários `v1` são o caso NORMAL
+ * durante rotação de segredo do endpoint — o Stripe assina com o antigo e com o
+ * novo ao mesmo tempo. Ficar só com o primeiro faria a rotação derrubar o
+ * webhook de um lado ou do outro.
+ */
+export function lerCabecalhoDeAssinatura(cabecalho) {
+  const bruto = String(cabecalho ?? '').trim();
+  if (!bruto) throw new ErroDeStripe('cabeçalho Stripe-Signature ausente');
+
+  let t = null;
+  const v1 = [];
+  for (const parte of bruto.split(',')) {
+    const i = parte.indexOf('=');
+    if (i < 0) continue;
+    const chave = parte.slice(0, i).trim();
+    const valor = parte.slice(i + 1).trim();
+    if (chave === 't' && t === null) t = valor;
+    else if (chave === 'v1') v1.push(valor);
+  }
+
+  const carimbo = Number(t);
+  if (!Number.isInteger(carimbo) || carimbo <= 0) {
+    throw new ErroDeStripe('cabeçalho Stripe-Signature sem carimbo de tempo válido');
+  }
+  if (v1.length === 0) throw new ErroDeStripe('cabeçalho Stripe-Signature sem assinatura v1');
+
+  return { carimbo, v1 };
+}
+
+/** O payload assinado é literalmente `<t>.<corpo cru>`, em bytes. */
+export function payloadAssinado(carimbo, corpoCru) {
+  return Buffer.concat([Buffer.from(`${carimbo}.`, 'utf8'), corpoCru]);
+}
+
+/**
+ * Verifica a assinatura do webhook. Lança em qualquer dúvida; devolve o carimbo
+ * quando passa.
+ *
+ * `agora` entra por parâmetro (ADR-0014) — sem isso o teste da janela de replay
+ * seria refém do relógio da máquina e pareceria flake.
+ *
+ * A comparação é em TEMPO CONSTANTE, e não por `===`: comparar hex com `===`
+ * sai no primeiro byte diferente, e a diferença de tempo é mensurável pela rede.
+ * `tokensIguais` de `http/seguranca.mjs` faz isso, mas importá-lo aqui inverteria
+ * a direção das dependências (integração não conhece transporte), então a
+ * comparação usa `crypto.timingSafeEqual` direto — mesma primitiva.
+ */
+export function verificarAssinatura(corpoCru, cabecalho, segredo, { agora = new Date(), toleranciaS = TOLERANCIA_S } = {}) {
+  if (!Buffer.isBuffer(corpoCru)) {
+    // Recusa em vez de coagir. Uma string aqui é o sintoma de que alguém
+    // reserializou o corpo, e aceitar faria a assinatura falhar por um motivo
+    // que não é o verdadeiro.
+    throw new ErroDeStripe('a verificação exige o corpo CRU em Buffer, não texto nem objeto', { status: 500 });
+  }
+  const chave = String(segredo ?? '');
+  if (!chave) throw new ErroDeStripe('segredo do webhook não configurado', { status: 500 });
+
+  const { carimbo, v1 } = lerCabecalhoDeAssinatura(cabecalho);
+
+  const agoraS = Math.floor(new Date(agora).getTime() / 1000);
+  if (!Number.isFinite(agoraS)) throw new ErroDeStripe('instante de referência inválido', { status: 500 });
+  if (Math.abs(agoraS - carimbo) > toleranciaS) {
+    // Sem o valor no texto: a mensagem volta pela rede, e ecoar o relógio do
+    // servidor é presente de graça para quem está testando a janela.
+    throw new ErroDeStripe('assinatura fora da janela de tolerância');
+  }
+
+  const esperado = crypto
+    .createHmac('sha256', chave)
+    .update(payloadAssinado(carimbo, corpoCru))
+    .digest();
+
+  let confere = false;
+  for (const candidata of v1) {
+    let recebida;
+    try {
+      recebida = Buffer.from(candidata, 'hex');
+    } catch {
+      continue;
+    }
+    // `timingSafeEqual` LANÇA com comprimentos diferentes — a guarda de tamanho
+    // não é otimização, é o que impede a exceção. Ela não vaza nada: o tamanho
+    // de um HMAC-SHA256 é público e fixo.
+    if (recebida.length !== esperado.length) continue;
+    // Sem `break`: sair no primeiro acerto devolveria o tempo da comparação
+    // como sinal de QUAL assinatura casou. São no máximo duas.
+    if (crypto.timingSafeEqual(recebida, esperado)) confere = true;
+  }
+
+  if (!confere) throw new ErroDeStripe('assinatura do webhook não confere');
+  return { carimbo };
+}
+
+/**
+ * Assina um corpo como o Stripe assinaria. Existe para o TESTE poder produzir
+ * uma requisição legítima sem tocar a conta de verdade.
+ *
+ * Fica no módulo de produção, e não no arquivo de teste, porque um assinador
+ * escrito à parte é uma SEGUNDA implementação da mesma convenção: ele erraria
+ * junto com o verificador, e o teste passaria com os dois errados.
+ */
+export function assinar(corpoCru, segredo, { agora = new Date() } = {}) {
+  const carimbo = Math.floor(new Date(agora).getTime() / 1000);
+  const mac = crypto
+    .createHmac('sha256', String(segredo ?? ''))
+    .update(payloadAssinado(carimbo, corpoCru))
+    .digest('hex');
+  return `t=${carimbo},v1=${mac}`;
+}
+
+// ---------------------------------------------------------------------------
+// Tradução do vocabulário
+// ---------------------------------------------------------------------------
+
+/**
+ * `subscription.status` do Stripe → estado daqui.
+ *
+ * ⛔ FALHA FECHADO: o que não estiver nesta tabela vira `pendente`, que NÃO dá
+ * acesso. O Stripe pode acrescentar um status amanhã, e a assimetria do custo
+ * decide o default — igual ao de `temAcesso`: o pior caso de `pendente` é um
+ * cliente pagante bloqueado, que reclama e se conserta; o pior caso de `ativa`
+ * é o produto de graça, que ninguém reclama.
+ */
+export const ESTADO_POR_STATUS = Object.freeze({
+  active: 'ativa',
+  trialing: 'ativa',
+  past_due: 'inadimplente',
+  unpaid: 'inadimplente',
+  canceled: 'cancelada',
+  incomplete: 'pendente',
+  incomplete_expired: 'cancelada',
+  paused: 'pendente',
+});
+
+export function estadoDeStatus(status) {
+  return ESTADO_POR_STATUS[String(status ?? '')] ?? 'pendente';
+}
+
+/** Os tipos de evento que este app age sobre. Qualquer outro é ignorado. */
+export const TIPOS_TRATADOS = Object.freeze([
+  'checkout.session.completed',
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+  'invoice.payment_failed',
+  'invoice.payment_succeeded',
+]);
+
+/**
+ * Traduz um evento já verificado para a intenção deste app.
+ *
+ * Devolve sempre `{ id, tipo, eventoEm, aplicar, … }`. `aplicar: false` significa
+ * "registre como processado e não faça nada" — e registrar o ignorado é
+ * deliberado: sem isso o Stripe reenviaria para sempre um tipo que não nos
+ * interessa, e o log encheria de reentrega.
+ *
+ * `eventoEm` sai do `created` do evento, em ISO. É ele que `definirEstado` usa
+ * para descartar evento fora de ordem — e fora de ordem é o caso NORMAL.
+ */
+export function interpretarEvento(evento) {
+  if (!evento || typeof evento !== 'object') throw new ErroDeStripe('evento do Stripe ilegível');
+
+  const id = String(evento.id ?? '');
+  if (!/^evt_[A-Za-z0-9_]+$/.test(id)) throw new ErroDeStripe('evento sem identificador na forma do Stripe');
+
+  const tipo = String(evento.type ?? '');
+  const criadoS = Number(evento.created);
+  if (!Number.isInteger(criadoS) || criadoS <= 0) throw new ErroDeStripe('evento sem `created`');
+  const eventoEm = new Date(criadoS * 1000).toISOString();
+
+  const objeto = evento.data?.object ?? {};
+  const base = { id, tipo, eventoEm };
+
+  if (!TIPOS_TRATADOS.includes(tipo)) return { ...base, aplicar: false, motivo: 'tipo não tratado' };
+
+  // O identificador do cliente aparece em dois formatos conforme o objeto: em
+  // `customer.subscription.*` ele é `customer`; na sessão de checkout também,
+  // mas pode vir expandido como objeto. Aceitar as duas formas aqui evita um
+  // `?.id` espalhado por cada ramo abaixo.
+  const idDe = (v) => (typeof v === 'string' ? v : (typeof v?.id === 'string' ? v.id : null));
+  const customerId = idDe(objeto.customer);
+
+  switch (tipo) {
+    case 'checkout.session.completed': {
+      /**
+       * ⛔ O redirect do checkout NÃO é prova de pagamento, e esta rama é a
+       * única que poderia ser confundida com ele. A prova é este evento, que
+       * chega assinado pelo Stripe pelo canal do servidor — e ainda assim só
+       * vale quando a sessão é de ASSINATURA e está paga. Uma sessão em
+       * `unpaid` completada existe (pagamento assíncrono, boleto) e liberar
+       * nela entregaria o produto antes do dinheiro.
+       */
+      const assinatura = objeto.mode === 'subscription';
+      const paga = objeto.payment_status === 'paid' || objeto.payment_status === 'no_payment_required';
+      if (!assinatura || !paga) {
+        return { ...base, aplicar: false, motivo: 'sessão de checkout não é assinatura paga' };
+      }
+      return {
+        ...base,
+        aplicar: true,
+        estado: 'ativa',
+        customerId,
+        subscriptionId: idDe(objeto.subscription),
+        // O e-mail é o que amarra o pagamento a uma pessoa quando o assinante
+        // ainda não existe. `customer_details.email` é o que o Stripe coleta na
+        // sessão hospedada; `customer_email` é o pré-preenchido.
+        email: objeto.customer_details?.email ?? objeto.customer_email ?? null,
+      };
+    }
+
+    case 'customer.subscription.created':
+    case 'customer.subscription.updated':
+    case 'customer.subscription.deleted': {
+      // `deleted` não olha `status`: o evento É o cancelamento. Confiar no
+      // campo aqui deixaria o cancelamento à mercê de um status que o Stripe
+      // preenche de forma diferente conforme o motivo.
+      const estado = tipo === 'customer.subscription.deleted' ? 'cancelada' : estadoDeStatus(objeto.status);
+      return { ...base, aplicar: true, estado, customerId, subscriptionId: idDe(objeto.id), email: null };
+    }
+
+    case 'invoice.payment_failed':
+      return { ...base, aplicar: true, estado: 'inadimplente', customerId, subscriptionId: idDe(objeto.subscription), email: null };
+
+    case 'invoice.payment_succeeded':
+      return { ...base, aplicar: true, estado: 'ativa', customerId, subscriptionId: idDe(objeto.subscription), email: null };
+
+    default:
+      // Inalcançável: `TIPOS_TRATADOS` já filtrou. Fica porque um `case` novo
+      // esquecido aqui cairia num `undefined` silencioso.
+      return { ...base, aplicar: false, motivo: 'tipo não tratado' };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// A única saída de rede
+// ---------------------------------------------------------------------------
+
+/**
+ * Chama a API do Stripe. `buscar` entra por parâmetro para que teste nenhum
+ * toque a conta de verdade.
+ *
+ * O corpo vai em `application/x-www-form-urlencoded` porque é o que a API do
+ * Stripe aceita — ela não recebe JSON. `URLSearchParams` faz o achatamento de
+ * chave simples; parâmetro aninhado (`line_items[0][price]`) é escrito assim
+ * pelo chamador, que é como a própria documentação do Stripe o escreve.
+ */
+export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', buscar = globalThis.fetch, base = BASE } = {}) {
+  const segredo = String(chave ?? '');
+  if (!segredo) throw new ErroDeStripe('chave secreta do Stripe não configurada', { status: 500 });
+  if (typeof buscar !== 'function') throw new ErroDeStripe('cliente HTTP indisponível', { status: 500 });
+
+  const cabecalhos = {
+    // `Bearer` com a chave secreta. Ela NUNCA entra em log — nem aqui, nem no
+    // `catch` de quem chama: `erroDeResposta` abaixo devolve só o que o Stripe
+    // disse, e o que o Stripe diz não contém a chave.
+    Authorization: `Bearer ${segredo}`,
+    'Content-Type': 'application/x-www-form-urlencoded',
+  };
+
+  const resposta = await buscar(`${base}${caminho}`, {
+    method: metodo,
+    headers: cabecalhos,
+    body: corpo === null ? undefined : new URLSearchParams(corpo).toString(),
+  });
+
+  const texto = await resposta.text();
+  let dados = null;
+  try {
+    dados = texto ? JSON.parse(texto) : null;
+  } catch {
+    dados = null;
+  }
+
+  if (!resposta.ok) {
+    const motivo = dados?.error?.message ?? `HTTP ${resposta.status}`;
+    throw new ErroDeStripe(`Stripe recusou: ${motivo}`, { status: 502 });
+  }
+  return dados;
+}
+
+/**
+ * Sessão de Checkout HOSPEDADA — a única forma de cobrar neste app.
+ *
+ * ⛔ Nenhum dado de cartão passa por aqui, e não é por disciplina de quem
+ * escreve: não existe parâmetro para isso. O cliente digita o cartão no domínio
+ * do Stripe, e o que volta é uma URL. É o §5.1 do prompt da Fase C.
+ */
+export function criarSessaoDeCheckout({ chave, priceId, sucessoUrl, cancelamentoUrl, email = null, ...resto } = {}) {
+  const corpo = {
+    mode: 'subscription',
+    'line_items[0][price]': String(priceId ?? ''),
+    'line_items[0][quantity]': '1',
+    success_url: String(sucessoUrl ?? ''),
+    cancel_url: String(cancelamentoUrl ?? ''),
+  };
+  if (email) corpo.customer_email = String(email);
+  return chamar('/v1/checkout/sessions', { chave, corpo, ...resto });
+}
+
+/**
+ * Portal de cobrança HOSPEDADO — trocar cartão, ver faturas, cancelar.
+ *
+ * Existe para que este app nunca precise de tela de cobrança própria. Toda tela
+ * de cobrança que não existe é uma superfície de PCI que não existe.
+ */
+export function criarSessaoDePortal({ chave, customerId, retornoUrl, ...resto } = {}) {
+  return chamar('/v1/billing_portal/sessions', {
+    chave,
+    corpo: { customer: String(customerId ?? ''), return_url: String(retornoUrl ?? '') },
+    ...resto,
+  });
+}
