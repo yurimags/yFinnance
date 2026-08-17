@@ -91,12 +91,44 @@ export function configHospedado(env = process.env) {
    * do prompt — uma assinatura real de ponta a ponta em test mode. Este portão
    * pega a ausência, e é honesto dizer que só isso.
    */
+  /**
+   * ⛔ `STRIPE_WEBHOOK_SECRET` aceita MAIS DE UM valor, separados por vírgula, e
+   * isso é a rotação do §5.4 da Fase E (ADR-0047 §4).
+   *
+   * O que existia antes: `verificarAssinatura` já aceitava vários `v1` no
+   * cabeçalho — o Stripe assina com o segredo antigo e com o novo durante uma
+   * rotação, e `tests/stripe.test.mjs` tem o caso `ROTAÇÃO` desde a Fase C. Só que
+   * o app aceitava **um** segredo, então nada daquilo servia: para trocar o
+   * segredo era preciso reiniciar o processo com o novo valor, e todo evento
+   * assinado só com o antigo que estivesse em voo naquele instante levava 400.
+   *
+   * O Stripe reenvia, então "perder eventos" era exagero — mas 400 é a resposta
+   * que faz o Stripe reenviar por três dias e desistir, e a janela em que os dois
+   * segredos valem não existia de jeito nenhum. Com a lista, existe: declare os
+   * dois, reinicie, troque no Dashboard, e só então remova o antigo. O
+   * procedimento inteiro está em `.env.example`.
+   *
+   * ⚠️ A vírgula é segura como separador porque `whsec_…` é `[A-Za-z0-9]` — não há
+   * segredo do Stripe com vírgula dentro. Um separador que pudesse aparecer no
+   * valor partiria o segredo em dois pedaços inválidos e daria 400 em TUDO, com
+   * uma mensagem que fala de assinatura e não de configuração.
+   *
+   * ⚠️ `webhookSecret` (singular) continua existindo e é DERIVADO — o primeiro da
+   * lista. Derivado, e não escrito à mão ao lado: duas listas para o mesmo
+   * conjunto fazem a segunda envelhecer calada (armadilha 24).
+   */
+  const webhookSecrets = String(env.STRIPE_WEBHOOK_SECRET ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   const stripe = {
-    webhookSecret: String(env.STRIPE_WEBHOOK_SECRET ?? '').trim(),
+    webhookSecrets,
+    webhookSecret: webhookSecrets[0] ?? '',
     chaveSecreta: String(env.STRIPE_SECRET_KEY ?? '').trim(),
     priceId: String(env.STRIPE_PRICE_ID ?? '').trim(),
   };
-  if (!stripe.webhookSecret) {
+  if (webhookSecrets.length === 0) {
     faltando.push('STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)');
   }
   if (!stripe.chaveSecreta) {

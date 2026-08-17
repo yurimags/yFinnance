@@ -110,8 +110,35 @@ export function verificarAssinatura(corpoCru, cabecalho, segredo, { agora = new 
     // que não é o verdadeiro.
     throw new ErroDeStripe('a verificação exige o corpo CRU em Buffer, não texto nem objeto', { status: 500 });
   }
-  const chave = String(segredo ?? '');
-  if (!chave) throw new ErroDeStripe('segredo do webhook não configurado', { status: 500 });
+  /**
+   * ⛔ O segredo pode ser UM ou VÁRIOS, e isso é a rotação do lado de cá.
+   *
+   * Vários `v1` no cabeçalho já eram aceitos desde a Fase C — é o que o Stripe
+   * manda quando o ENDPOINT tem dois segredos. Mas isso não bastava: durante uma
+   * rotação de verdade quem tem dois valores é **o app**, e ele aceitava um só.
+   * A janela em que o antigo e o novo valem ao mesmo tempo não existia (ADR-0047
+   * §4). Aceitar `string | string[]` aqui é o que a torna possível.
+   *
+   * ⚠️ String continua valendo, e não por compatibilidade preguiçosa: é a forma
+   * de todo chamador de teste, e coagir um array de um elemento em toda fixture
+   * seria ruído sem ganho. A coerção acontece num lugar só.
+   */
+  /**
+   * ⚠️ O `trim` NÃO é cosmético, e a primeira versão desta função não o tinha.
+   * MEDIDO: `['', '  ']` passava por `.filter(Boolean)` com o segundo elemento
+   * inteiro — `'  '` é truthy — e virava uma chave VÁLIDA e errada. O resultado
+   * era **400** ("assinatura não confere") onde a verdade é 500 ("não
+   * configurado"), e a diferença entre os dois decide se o Stripe reenvia: com
+   * 400 ele desiste, e a partir dali quem pagou nunca é marcado como pagante.
+   *
+   * Uma entrada só de espaço é o resíduo típico de uma lista colada num painel de
+   * variáveis de ambiente. `configHospedado` já apara cada item; aparar aqui
+   * também é a guarda no ponto de USO, para o caso de o chamador não ser ele.
+   */
+  const chaves = (Array.isArray(segredo) ? segredo : [segredo])
+    .map((s) => String(s ?? '').trim())
+    .filter(Boolean);
+  if (chaves.length === 0) throw new ErroDeStripe('segredo do webhook não configurado', { status: 500 });
 
   const { carimbo, v1 } = lerCabecalhoDeAssinatura(cabecalho);
 
@@ -123,10 +150,8 @@ export function verificarAssinatura(corpoCru, cabecalho, segredo, { agora = new 
     throw new ErroDeStripe('assinatura fora da janela de tolerância');
   }
 
-  const esperado = crypto
-    .createHmac('sha256', chave)
-    .update(payloadAssinado(carimbo, corpoCru))
-    .digest();
+  const assinado = payloadAssinado(carimbo, corpoCru);
+  const esperados = chaves.map((chave) => crypto.createHmac('sha256', chave).update(assinado).digest());
 
   let confere = false;
   for (const candidata of v1) {
@@ -136,13 +161,16 @@ export function verificarAssinatura(corpoCru, cabecalho, segredo, { agora = new 
     } catch {
       continue;
     }
-    // `timingSafeEqual` LANÇA com comprimentos diferentes — a guarda de tamanho
-    // não é otimização, é o que impede a exceção. Ela não vaza nada: o tamanho
-    // de um HMAC-SHA256 é público e fixo.
-    if (recebida.length !== esperado.length) continue;
-    // Sem `break`: sair no primeiro acerto devolveria o tempo da comparação
-    // como sinal de QUAL assinatura casou. São no máximo duas.
-    if (crypto.timingSafeEqual(recebida, esperado)) confere = true;
+    for (const esperado of esperados) {
+      // `timingSafeEqual` LANÇA com comprimentos diferentes — a guarda de tamanho
+      // não é otimização, é o que impede a exceção. Ela não vaza nada: o tamanho
+      // de um HMAC-SHA256 é público e fixo.
+      if (recebida.length !== esperado.length) continue;
+      // Sem `break`: sair no primeiro acerto devolveria o tempo da comparação
+      // como sinal de QUAL assinatura — e agora também de QUAL SEGREDO — casou.
+      // São no máximo duas de cada lado, ou seja quatro comparações de 32 bytes.
+      if (crypto.timingSafeEqual(recebida, esperado)) confere = true;
+    }
   }
 
   if (!confere) throw new ErroDeStripe('assinatura do webhook não confere');
