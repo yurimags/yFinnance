@@ -284,6 +284,129 @@ test('413: corpo acima do limite responde 413 ao CLIENTE, em vez de ECONNRESET',
   );
 });
 
+/**
+ * ⛔ O MESMO 413, mas com a corrida ESCANCARADA (M-BL-02).
+ *
+ * O caso acima era INTERMITENTE: 1 falha em 3 rodadas completas, 0 em 6
+ * isoladas. A leitura registrada no backlog era "o servidor às vezes perde a
+ * corrida sob carga", e ela estava certa — mas incompleta, porque não dizia
+ * QUAL corrida.
+ *
+ * A corrida é esta: quando o corpo estoura, o servidor responde 413 e fecha a
+ * conexão (`Connection: close`) **enquanto o cliente ainda está escrevendo**.
+ * O que sobra no buffer de envio do cliente chega numa socket que o servidor
+ * já fechou, o sistema operacional responde RST, e o `ECONNRESET` do lado do
+ * cliente chega ANTES de ele ter lido a resposta. O 413 foi escrito, saiu pelo
+ * fio, e morreu no caminho.
+ *
+ * Isolado, o cliente escreve os 33 MB num sopro e já está lendo quando o
+ * servidor responde — por isso 6 rodadas limpas. Sob carga, o cliente demora,
+ * e a janela abre.
+ *
+ * ⚠️ Este caso NÃO depende de carga: ele escreve o corpo em pedaços, com pausa
+ * entre eles, de forma que o estouro acontece com megabytes ainda por enviar.
+ * A janela que a carga abria por acidente, ele abre por desenho — e o defeito
+ * passa de "1 em 3" para "toda vez".
+ */
+test('413 — o cliente que ainda está ESCREVENDO recebe o 413, não um RST', async () => {
+  const PEDACO = 1024 * 1024;
+  // 40 MB no total, contra um limite de 32 MB: o estouro cai no 33º pedaço, e
+  // sobram 7 pedaços — dezenas de milissegundos — de cliente ainda escrevendo.
+  const PEDACOS = 40;
+  const enchimento = Buffer.alloc(PEDACO, 0x78); // 'x'
+
+  const resposta = await new Promise((resolve, reject) => {
+    const req = http.request({
+      host: ENDERECO, port: porta, path: '/api/transacoes', method: 'POST',
+      headers: {
+        Host: `127.0.0.1:${porta}`,
+        Origin: `http://127.0.0.1:${porta}`,
+        Authorization: `Bearer ${access}`,
+        'Content-Type': 'application/json',
+        'Content-Length': PEDACO * PEDACOS,
+      },
+    }, (res) => {
+      let texto = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { texto += c; });
+      res.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(texto); } catch { /* não-JSON */ }
+        resolve({ status: res.statusCode, json, texto });
+      });
+    });
+
+    req.on('error', (e) => reject(new Error(`o cliente recebeu ${e.code ?? e.message} em vez de uma resposta HTTP`)));
+
+    let enviados = 0;
+    const proximo = () => {
+      if (enviados >= PEDACOS) { req.end(); return; }
+      enviados += 1;
+      req.write(enchimento, () => setTimeout(proximo, 5));
+    };
+    proximo();
+  });
+
+  assert.equal(resposta.status, 413, `veio ${resposta.status}: ${resposta.texto}`);
+  assert.ok(resposta.json?.erro, `o corpo do 413 não diz nada ao titular: ${resposta.texto}`);
+});
+
+/**
+ * ⛔ E o RECÍPROCO da correção, que é o que impede o conserto errado.
+ *
+ * A forma preguiçosa de fazer o caso acima passar é drenar o corpo inteiro
+ * antes de responder, sem teto nenhum: aí o 413 sempre chega bonito — e o
+ * servidor passa a aceitar upload infinito de qualquer um, que é exatamente o
+ * que o limite existia para impedir. O limite viraria uma sugestão.
+ *
+ * Este caso afirma que a drenagem tem TETO: um corpo absurdamente maior que o
+ * limite não é drenado até o fim, e a conexão morre — o `ECONNRESET` que era o
+ * defeito no caso de cima é o comportamento CORRETO aqui. E, corrido ou não, o
+ * que nunca pode acontecer é a transação entrar.
+ */
+test('413 — RECÍPROCO: corpo absurdo NÃO é drenado até o fim, e nunca vira transação', async () => {
+  const antes = preparado.db.prepare('select count(*) as n from transacoes').get().n;
+
+  const PEDACO = 1024 * 1024;
+  const resultado = await new Promise((resolve) => {
+    const req = http.request({
+      host: ENDERECO, port: porta, path: '/api/transacoes', method: 'POST',
+      headers: {
+        Host: `127.0.0.1:${porta}`,
+        Origin: `http://127.0.0.1:${porta}`,
+        Authorization: `Bearer ${access}`,
+        'Content-Type': 'application/json',
+        'Content-Length': PEDACO * 400, // 400 MB prometidos, e nunca entregues
+      },
+    }, (res) => {
+      res.resume();
+      res.on('end', () => resolve({ tipo: 'resposta', status: res.statusCode }));
+    });
+    req.on('error', (e) => resolve({ tipo: 'socket', code: e.code }));
+
+    const enchimento = Buffer.alloc(PEDACO, 0x78);
+    let enviados = 0;
+    const proximo = () => {
+      if (enviados >= 400) { req.end(); return; }
+      enviados += 1;
+      req.write(enchimento, () => setTimeout(proximo, 5));
+    };
+    proximo();
+  });
+
+  // As DUAS saídas são aceitáveis: um 413 (o servidor ainda estava dentro do
+  // teto de drenagem) ou a socket derrubada (passou do teto). O que não é
+  // aceitável é 2xx — e nenhuma das duas pode ter gravado nada.
+  assert.ok(
+    (resultado.tipo === 'resposta' && resultado.status === 413) || resultado.tipo === 'socket',
+    `corpo de 400 MB terminou em ${JSON.stringify(resultado)}`,
+  );
+
+  const depois = preparado.db.prepare('select count(*) as n from transacoes').get().n;
+  assert.equal(depois, antes, 'um corpo acima do limite gravou transação');
+});
+
+
 test('413 — RECÍPROCO: a requisição do tamanho normal continua entrando na MESMA rota', async () => {
   // Sem isto, "destruir tudo" ou "413 para todo POST" ficaria verde acima.
   // Armadilha 19, na rota que o caso de cima estressa.

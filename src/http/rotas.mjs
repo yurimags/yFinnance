@@ -1047,7 +1047,42 @@ function servirEstatico(res, caminho, metodo) {
  * socket, descartando cada pedaço — sem custo de memória — para que o cliente
  * termine de escrever e possa então LER a resposta que já está no caminho. O
  * `Connection: close` do `catch` fecha a conexão depois disso, não antes.
+ *
+ * ⚠️ E era isso que o código NÃO fazia: o parágrafo acima descrevia a intenção,
+ * e o `reject` no instante do estouro a contradizia — a resposta saía junto com
+ * o fechamento, ainda com o cliente escrevendo. Ver abaixo (M-BL-02).
+ *
+ * ⛔ O PRAZO DE DRENAGEM, e por que ele não é generosidade (M-BL-02).
+ *
+ * Quando o corpo estoura, o servidor tem de responder 413 **e** fechar a
+ * conexão: o que sobrou de corpo não é começo de requisição nenhuma. A ordem
+ * entre as duas é que era o defeito, e ela é sutil.
+ *
+ * Rejeitar no instante do estouro faz a resposta sair e a socket fechar
+ * enquanto o cliente AINDA ESTÁ ESCREVENDO. O resto do corpo chega numa socket
+ * fechada, o sistema operacional devolve RST, e o `ECONNRESET` atropela o 413
+ * antes de o cliente tê-lo lido. O status foi calculado certo, escrito certo, e
+ * morreu no fio — que é exatamente o defeito que o ADR-0059 §4 fechou pela
+ * outra ponta (o `req.destroy()` explícito), e que voltou por esta.
+ *
+ * Então o estouro passa a ser anotado, não lançado: os pedaços seguintes
+ * continuam sendo descartados, e o 413 só é lançado quando o cliente termina de
+ * falar. Aí a resposta sai numa socket que os dois lados sabem que está viva.
+ *
+ * ⚠️ E a drenagem tem TETO, nas duas dimensões, porque sem teto ela seria um
+ * jeito de o limite deixar de existir — bastaria mandar 10 GB para o servidor
+ * aceitar 10 GB, educadamente, antes de dizer que o limite é 32 MB:
+ *
+ *   - em BYTES: aceita-se drenar mais um `limite` além do limite. O pior caso
+ *     é o dobro do que já se aceitava, e não uma ordem de grandeza nova;
+ *   - em TEMPO: um cliente que estoura e depois emudece prenderia a conexão
+ *     pelo timeout do servidor. Passado o prazo, a socket morre.
+ *
+ * Estourado o teto, a socket cai — e aí o `ECONNRESET` do cliente é a resposta
+ * CERTA, não o defeito. A diferença entre os dois casos é quem passou do ponto.
  */
+const PRAZO_DRENAGEM_MS = 5000;
+
 function lerCorpoCru(req, limite) {
   const metodo = (req.method ?? 'GET').toUpperCase();
   if (!METODOS_DE_MUTACAO.has(metodo)) return Promise.resolve(Buffer.alloc(0));
@@ -1056,25 +1091,62 @@ function lerCorpoCru(req, limite) {
     let pedacos = [];
     let tamanho = 0;
     let estourou = false;
+    let excedente = 0;
+    let relogio = null;
+
+    const erroDeLimite = () => {
+      const e = new Error('corpo da requisição excede o limite');
+      e.status = 413;
+      e.encerrarConexao = true;
+      return e;
+    };
+
+    const pararRelogio = () => { if (relogio) { clearTimeout(relogio); relogio = null; } };
+
+    // Passou do teto (bytes ou tempo): a conexão morre AGORA, e o 413 vai ser
+    // escrito numa socket que talvez já não exista. Isso é aceitável aqui e não
+    // era no caso de cima: este cliente já ignorou o limite duas vezes.
+    const cortar = () => {
+      pararRelogio();
+      req.destroy();
+      reject(erroDeLimite());
+    };
+
     req.on('data', (c) => {
-      // Depois do estouro cada pedaço é DESCARTADO, não guardado: a memória
-      // fica presa no teto, e a socket continua drenando.
-      if (estourou) return;
+      if (estourou) {
+        // Depois do estouro cada pedaço é DESCARTADO, não guardado: a memória
+        // fica presa no teto, e a socket continua drenando para que o cliente
+        // termine de escrever antes de a resposta sair.
+        excedente += c.length;
+        if (excedente > limite) cortar();
+        return;
+      }
       tamanho += c.length;
       if (tamanho > limite) {
         estourou = true;
         pedacos = []; // nada do que veio será usado; solta agora
-        const e = new Error('corpo da requisição excede o limite');
-        e.status = 413;
-        e.encerrarConexao = true;
-        return reject(e);
+        relogio = setTimeout(cortar, PRAZO_DRENAGEM_MS);
+        // Sem `unref`, um cliente que estourou e emudeceu segura o processo
+        // inteiro de pé pelos 5 segundos — inclusive o encerramento do teste.
+        relogio.unref?.();
+        return;
       }
       pedacos.push(c);
     });
+
     req.on('end', () => {
-      if (!estourou) resolve(Buffer.concat(pedacos));
+      pararRelogio();
+      if (estourou) reject(erroDeLimite());
+      else resolve(Buffer.concat(pedacos));
     });
-    req.on('error', reject);
+
+    req.on('error', (e) => {
+      pararRelogio();
+      // Se já havia estourado, o erro de socket é CONSEQUÊNCIA do estouro, e o
+      // 413 é o diagnóstico honesto — reportar a falha de rede aqui esconderia
+      // a causa atrás do sintoma.
+      reject(estourou ? erroDeLimite() : e);
+    });
   });
 }
 

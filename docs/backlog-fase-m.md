@@ -45,45 +45,51 @@ não, ele vira um commit ali.
 
 ---
 
-## M-BL-02 — o portão do 413 é intermitente sob carga
+## M-BL-02 — o portão do 413 é intermitente sob carga ✅ FECHADO (N.1, 19/08/2026)
 
-**Reproduz** (1 falha em 3 rodadas completas, 19/08/2026):
+**A causa, e ela não era "carga".** A carga só abria a janela; a corrida estava
+no `lerCorpoCru`, e era de ORDEM, não de velocidade.
+
+No estouro, a promessa era rejeitada **na hora**. A rejeição faz o `catch` do
+roteador escrever o 413 com `Connection: close` — ou seja, a resposta sai e a
+conexão fecha **enquanto o cliente ainda está escrevendo o corpo**. O resto do
+corpo chega numa socket fechada, o sistema operacional devolve RST, e o
+`ECONNRESET` atropela o 413 antes de o cliente tê-lo lido.
+
+⚠️ **O comentário acima da função já descrevia o comportamento certo** — *"o que
+continua é a leitura da socket … para que o cliente termine de escrever e possa
+então LER a resposta"* — e o código o contradizia. Ele descrevia a intenção do
+ADR-0059 §4, que consertou o `req.destroy()` explícito e não percebeu que o
+`reject` imediato reabria o mesmo buraco pela outra ponta.
+
+**A reprodução determinística**, que é o que faltava para tratá-la como defeito
+em vez de suspeita (método, regra 1):
 
 ```bash
-npm test 2>&1 | grep -E "^ℹ (tests|pass|fail)"
+# 10 processos queimando CPU + a suíte completa
+for j in $(seq 10); do node -e "const t=Date.now();while(Date.now()-t<300000){}" & done
+npm test 2>&1 | grep -E "^ℹ (pass|fail)"
 ```
 
+O caso novo `413 — o cliente que ainda está ESCREVENDO recebe o 413, não um RST`
+escreve o corpo em pedaços de 1 MB com pausa entre eles, e por isso o estouro
+cai com 7 MB ainda por enviar. Ele falhava em **5 de 6 rodadas sob carga**,
+contra 2 de 6 do caso original — a mesma corrida, medida por um instrumento que
+não depende de o agendador cooperar.
+
+**O conserto.** O estouro passa a ser ANOTADO, não lançado: os pedaços seguintes
+continuam descartados, e o 413 só é lançado no `end` — quando o cliente terminou
+de falar. A drenagem ganha teto nas duas dimensões (mais um `limite` em bytes,
+5 s em tempo), porque drenar sem teto seria o jeito educado de o limite deixar
+de existir. Estourado o teto, a socket cai, e aí o `ECONNRESET` é a resposta
+certa.
+
+**A prova:**
+
 ```
-✖ 413: corpo acima do limite responde 413 ao CLIENTE, em vez de ECONNRESET
-  tests/erro-do-cliente-http.test.mjs:277
-  AssertionError: o cliente recebeu ECONNRESET em vez de uma resposta HTTP —
-  a socket morreu antes do 413
+18 rodadas completas sob carga (10 processos de CPU), depois do conserto:
+  0 falhas do 413   (antes: 5 em 6)
 ```
-
-**Isolada, ela não falha:**
-
-```bash
-for i in 1 2 3 4 5 6; do
-  node --disable-warning=ExperimentalWarning --test tests/erro-do-cliente-http.test.mjs \
-    2>&1 | grep -E "^ℹ (pass|fail)"
-done
-# 6 rodadas: pass 11, fail 0 em todas
-```
-
-**A leitura.** O caso do ADR-0059 §4 depende de o servidor conseguir **escrever**
-o 413 antes de a socket ser resetada, e isso é uma corrida. Isolado, o processo
-tem CPU sobrando e o servidor sempre ganha. Sob as 54 suítes concorrendo, ele às
-vezes perde. Não é regressão: apareceu numa rodada de mudança **só de
-documentação** (`docs/decisoes.md`), que não alcança `http/`.
-
-**Por que não fica só como curiosidade.** A Fase M vai rodar esta suíte inteira
-dezenas de vezes — uma vez por módulo convertido na M.3, no mínimo. Um portão
-que falha 1 em 3 por carga é um portão que vai ser lido como "deve ser o flake
-de sempre" na rodada em que ele estiver certo. ⛔ **Um portão intermitente é pior
-que portão ausente**, porque ensina a ignorá-lo.
-
-**Prioridade: consertar ANTES da M.3**, não depois — é a fase que mais vezes vai
-reler esta saída.
 
 ---
 
