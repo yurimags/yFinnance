@@ -50,10 +50,41 @@ export class ErroDeTenant extends Error {
  * A forma do identificador.
  *
  * Começa por letra ou dígito (nada de `-` inicial, que vira flag em linha de
- * comando), 3 a 63 caracteres. O teto é o do rótulo de DNS: se um dia o tenant
- * virar subdomínio, a forma já cabe, e alargar depois é migração de diretório.
+ * comando), **3 a 56 caracteres**.
+ *
+ * ⛔ O TETO É 56, E ELE É DO POSTGRES — não do DNS (ADR-0060, §0.4 mina 1).
+ *
+ * Era 63, o do rótulo de DNS, e 63 estava certo enquanto o assinante era um
+ * DIRETÓRIO: nome de diretório não tem teto que importe. Com o isolamento por
+ * SCHEMA, o identificador passa a compor `tenant_<slug>`, e aí o teto que manda
+ * é o `max_identifier_length` do Postgres — 63 BYTES, medido, não 63
+ * caracteres:
+ *
+ *   select current_setting('max_identifier_length');           -- 63
+ *   select length(('tenant_'||repeat('a',56))::name);          -- 63, inteiro
+ *   select length(('tenant_'||repeat('a',57))::name);          -- 63, TRUNCADO
+ *
+ * ⚠️ E o Postgres trunca em SILÊNCIO, sem aviso e sem erro:
+ *
+ *   select ('tenant_'||repeat('a',56)||'b')::name
+ *        = ('tenant_'||repeat('a',56)||'c')::name;             -- t  (57: colidem)
+ *   select ('tenant_'||repeat('a',55)||'b')::name
+ *        = ('tenant_'||repeat('a',55)||'c')::name;             -- f  (56: não)
+ *
+ * Dois assinantes DISTINTOS acabariam no MESMO schema, lendo e escrevendo os
+ * dados um do outro — o colapso exato do que o ADR-0041 existe para impedir, e
+ * sem nenhum erro em lugar nenhum para denunciá-lo.
+ *
+ * 56 é o último comprimento que sobrevive inteiro: `length('tenant_')` é 7, e
+ * 7 + 56 = 63. Continua cabendo num rótulo de DNS, que aceita até 63 — o teto
+ * novo é mais apertado que o antigo, então o subdomínio segue possível.
+ *
+ * ⛔ Este teto vive em DOIS lugares e eles têm de concordar: aqui e em
+ * `util.slug_valido`, em `src/migrations-pg/bootstrap/001-extensoes-e-util.sql`.
+ * `tests/tenant.test.mjs` compara os dois — divergir é reabrir a mina por um
+ * lado só.
  */
-export const FORMA_TENANT = /^[a-z0-9][a-z0-9-]{2,62}$/;
+export const FORMA_TENANT = /^[a-z0-9][a-z0-9-]{2,55}$/;
 
 /** Prefixo dos identificadores sorteados. Facilita ler um caminho de log. */
 const PREFIXO = 't';

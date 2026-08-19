@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   ErroDeTenant,
   FORMA_TENANT,
@@ -23,6 +24,8 @@ import {
   tenantExiste,
   listarTenants,
 } from '../src/core/tenant.mjs';
+
+const RAIZ_TENANT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 import { ErroDeConfiguracao } from '../src/core/modo.mjs';
 
 function temp() {
@@ -193,4 +196,64 @@ test('tenantExiste não cria nada, e listarTenants ignora o que não tem a forma
   assert.equal(tenantExiste('carla', raiz), false);
 
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/**
+ * ⛔ O TETO DE 56, E OS DOIS LADOS QUE TÊM DE CONCORDAR (§0.4 mina 1).
+ *
+ * `max_identifier_length` é 63 BYTES, e o Postgres trunca em SILÊNCIO — sem
+ * aviso, sem erro, sem nada no log. Medido em Postgres 17.6:
+ *
+ *   select ('tenant_'||repeat('a',56)||'b')::name
+ *        = ('tenant_'||repeat('a',56)||'c')::name;   -- t  (dois slugs de 57)
+ *   select ('tenant_'||repeat('a',55)||'b')::name
+ *        = ('tenant_'||repeat('a',55)||'c')::name;   -- f  (dois slugs de 56)
+ *
+ * Um slug de 57 faz dois assinantes DISTINTOS caírem no MESMO schema, lendo e
+ * escrevendo os dados um do outro. É o colapso exato do ADR-0041, sem nenhum
+ * erro para denunciá-lo — o pior tipo de defeito que um isolamento pode ter.
+ *
+ * ⚠️ O teto vive em dois lugares, e um portão em cada um separadamente não
+ * bastaria: o que causa o dano é eles DIVERGIREM. Se o dia em que alguém
+ * alargar o regex daqui não for o dia em que `util.slug_valido` também alargar,
+ * a mina reabre por um lado só. Por isso este caso lê o SQL e compara.
+ */
+test('TETO: o slug para em 56 — o limite é o do Postgres, não o do DNS', () => {
+  const base = 'a'.repeat(60);
+
+  assert.ok(FORMA_TENANT.test(`t${base.slice(0, 55)}`), 'um slug de 56 tem de ser ACEITO: 7 + 56 = 63, e cabe inteiro');
+  assert.equal(`t${base.slice(0, 55)}`.length, 56);
+
+  assert.ok(!FORMA_TENANT.test(`t${base.slice(0, 56)}`), 'um slug de 57 tem de ser RECUSADO: `tenant_` + 57 = 64, e o Postgres trunca em silêncio');
+
+  // E o recíproco, que impede o conserto por excesso: apertar até 40 "também
+  // resolveria" a mina, e quebraria identificadores válidos por nada.
+  assert.ok(FORMA_TENANT.test('t' + 'b'.repeat(2)), 'o piso de 3 continua');
+  assert.ok(!FORMA_TENANT.test('ab'), 'menos de 3 continua recusado');
+});
+
+test('TETO: o lado JS e o lado SQL declaram o MESMO 56', () => {
+  const sql = fs.readFileSync(
+    path.join(RAIZ_TENANT, 'src', 'migrations-pg', 'bootstrap', '001-extensoes-e-util.sql'),
+    'utf8',
+  );
+
+  const m = sql.match(/length\(slug\)\s+between\s+(\d+)\s+and\s+(\d+)/i);
+  assert.ok(m, 'util.slug_valido não declara mais uma faixa de comprimento — o portão perdeu o que media');
+
+  const [, pisoSql, tetoSql] = m.map(Number);
+
+  // O lado JS, derivado do próprio regex e não de um número repetido aqui: se
+  // alguém mudar o regex, é o regex que este caso passa a medir.
+  const faixa = FORMA_TENANT.source.match(/\{(\d+),(\d+)\}/);
+  assert.ok(faixa, 'FORMA_TENANT deixou de declarar uma faixa {min,max}');
+  const pisoJs = Number(faixa[1]) + 1;   // +1: o primeiro caractere está fora das chaves
+  const tetoJs = Number(faixa[2]) + 1;
+
+  assert.equal(tetoJs, tetoSql, `o teto divergiu: JS aceita ${tetoJs}, SQL aceita ${tetoSql} — um dos dois lados reabriu a mina`);
+  assert.equal(pisoJs, pisoSql, `o piso divergiu: JS ${pisoJs}, SQL ${pisoSql}`);
+
+  // E o número, afirmado contra a FONTE (método, regra 4): 63 do Postgres menos
+  // os 7 de `tenant_`. Não é o valor que o código produz hoje — é a conta.
+  assert.equal(tetoJs, 63 - 'tenant_'.length, 'o teto tem de ser max_identifier_length (63) menos length(\'tenant_\')');
 });
