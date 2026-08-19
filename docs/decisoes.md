@@ -4777,3 +4777,46 @@ desenho.
   se o desenho ficar híbrido, é do dono;
 - ⛔ **produção não é promovida sem autorização humana explícita** (regra 13).
   Preview do Vercel é permitido; `--prod` não.
+
+### 9. ⛔ Onde a fase PARA, e por quê — medido em 19/08/2026
+
+A M.0 e a M.1 fecharam. A **M.2 em diante está bloqueada por ambiente**, e o
+bloqueio não é de conveniência: é a impossibilidade de *verificar*.
+
+```
+docker ps        → failed to connect ... o daemon não está rodando
+which psql       → não existe nesta máquina
+which pg_dump    → não existe nesta máquina
+ls .env          → não existe
+grep DATABASE .env.example → nenhuma linha
+```
+
+O único Postgres alcançável é o projeto **de produção**, e só pelo MCP — que
+executa SQL avulso, mas não é conexão que a aplicação possa usar. Some-se a
+isso a regra da M.6: ⛔ **a suíte não roda contra o projeto de produção.**
+
+**A consequência, dita sem rodeio:** a M.2 (reescrever `core/db.mjs` sobre `pg`)
+e a M.3 (as 284 chamadas, em 30 arquivos) podem ser ESCRITAS sem banco, e não
+podem ser VERIFICADAS sem banco. Escrever 284 conversões de síncrono para
+assíncrono num ledger financeiro sem executar um único teste contra um Postgres
+de verdade é exatamente o que o método deste repositório proíbe — "reproduza
+antes de corrigir", "teste de regressão no mesmo commit", "veja o teste
+reprovar". Entregar isso compilando e sem rodar seria entregar a aparência do
+trabalho.
+
+⚠️ E o `pg_dump` ausente bloqueia a M.7 por conta própria: `backup.mjs` passa a
+depender dele, e uma ferramenta de backup que nunca foi executada não é backup.
+
+**O que destrava, e é do dono:**
+
+| | o quê | onde |
+|---|---|---|
+| 1 | um Postgres 17 **de desenvolvimento** — Docker local, ou um segundo projeto Supabase gratuito | qualquer um dos dois serve |
+| 2 | a URL de conexão dele, em `.env` (nunca versionada) | `YF_PG_URL` |
+| 3 | autorização para `npm i pg` — o único pacote que a regra 8 permite | regra 8 do plano |
+
+O item 3 tem uma consequência a decidir junto: `tests/local.test.mjs:469` exige
+hoje `dependencies === {}` **e** ausência de `node_modules`. A regra 8 manda
+apertá-lo para lista exata em vez de apagá-lo, e é o que será feito — mas a
+segunda metade (`node_modules` não existe) deixa de ser sustentável e precisa
+virar outra coisa, porque o produto passa a ter uma dependência de verdade.
