@@ -60,11 +60,12 @@ after(async () => {
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
-function pedir({ caminho = '/api/estado', metodo = 'GET', host, origin, provisionamento, corpo } = {}) {
+function pedir({ caminho = '/api/estado', metodo = 'GET', host, origin, provisionamento, corpo, access } = {}) {
   return new Promise((resolve, reject) => {
     const headers = { Host: host ?? DOMINIO };
     if (origin !== undefined) headers.Origin = origin;
     if (provisionamento !== undefined) headers['X-Provisionamento'] = provisionamento;
+    if (access !== undefined) headers.Authorization = `Bearer ${access}`;
     let dados;
     if (corpo !== undefined) {
       dados = JSON.stringify(corpo);
@@ -181,6 +182,8 @@ test('camada 5 — mutação sem Origin continua recusada', async () => {
 // O caminho feliz, e o cookie
 // ===========================================================================
 
+let access;
+
 test('com o segredo certo, o dono é criado e o cookie de refresh vem Secure', async () => {
   const r = await pedir({
     caminho: '/api/auth/registrar', metodo: 'POST',
@@ -195,6 +198,24 @@ test('com o segredo certo, o dono é criado e o cookie de refresh vem Secure', a
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /SameSite=Strict/);
   assert.match(cookie, /Secure/, 'sob HTTPS o cookie tem de ser Secure — é a linha que seguranca.mjs previa mudar');
+
+  access = JSON.parse(r.corpo).access;
+  assert.ok(access, 'a resposta do registro traz o access token — sem ele o teste seguinte não autentica');
+});
+
+/**
+ * §5.1 da Fase H: `GET /api/estado` cravava `somenteLoopback: true` mesmo
+ * hospedado, onde `enderecoDeEscuta` liga em todas as interfaces (não em
+ * loopback). `seguranca.test.mjs` mede o lado LOCAL, onde `true` é verdade;
+ * este é o recíproco no lado HOSPEDADO, onde tinha de ser `false` e nunca foi
+ * medido — a suíte inteira estava cega para a mentira.
+ */
+test('rede.somenteLoopback diz a verdade no modo hospedado (§5.1)', async () => {
+  const r = await pedir({ caminho: '/api/estado', access });
+  assert.equal(r.status, 200, r.corpo);
+  const e = JSON.parse(r.corpo);
+  assert.equal(e.rede.somenteLoopback, false, 'hospedado liga em todas as interfaces, não só loopback');
+  assert.notEqual(e.rede.endereco, '127.0.0.1', 'o campo não pode continuar afirmando loopback fora do modo local');
 });
 
 test('criado o dono, a rota de dados passa a exigir login em vez do 401 de provisionamento', async () => {

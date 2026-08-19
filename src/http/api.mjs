@@ -18,7 +18,7 @@ import { hojeISO, carimbo, FUSO } from '../core/datas.mjs';
  * O motivo inteiro está no cabeçalho de `caminhoVisivel`, em `core/modo.mjs`, e
  * o portão é `tests/vazamento-caminho.test.mjs`.
  */
-import { caminhoVisivel } from '../core/modo.mjs';
+import { caminhoVisivel, HOSPEDADO } from '../core/modo.mjs';
 import * as contas from '../dominio/contas.mjs';
 import * as categorias from '../dominio/categorias.mjs';
 import * as transacoes from '../dominio/transacoes.mjs';
@@ -83,7 +83,20 @@ rota('GET', '/api/estado', ({ ctx, db }) => {
       fuso: FUSO,
       hoje: hojeISO(),
     },
-    rede: { endereco: '127.0.0.1', porta: ctx.porta, somenteLoopback: true },
+    /**
+     * ⚠️ NÃO é a decisão de `caminhoVisivel` (ADR-0049 §1) — ali um campo certo
+     * é escondido por DESTINATÁRIO; aqui o campo estava simplesmente ERRADO:
+     * `somenteLoopback: true` cravado mentia sempre que `ctx.modo === HOSPEDADO`,
+     * onde `enderecoDeEscuta` (app.mjs) liga em todas as interfaces. A correção
+     * é dizer a verdade a partir de `ctx.modo` — a mesma fonte que decide o bind
+     * em `escutar()` — e não embutir o literal aberto aqui: só `app.mjs` pode
+     * conter `0.0.0.0` (`tests/local.test.mjs`, DoD do endereço de escuta).
+     */
+    rede: {
+      endereco: ctx.modo === HOSPEDADO ? 'todas as interfaces' : '127.0.0.1',
+      porta: ctx.porta,
+      somenteLoopback: ctx.modo !== HOSPEDADO,
+    },
     banco: {
       caminho: caminhoVisivel(ctx.modo, ctx.caminhoBanco),
       bytes: tamanhoDoBancoBytes(db),
