@@ -60,8 +60,9 @@
  *
  * `restaurar-tenant.mjs` também tem argumento posicional (`tenant`, `arquivo`),
  * mas nenhuma FLAG — o risco 2 é especificamente de flag, não de posicional
- * (a medição da §5.3 mostrou que posicional atravessa sem `--`), então ele fica
- * fora por não ter o mecanismo que este arquivo testa. `migrar-frota.mjs`,
+ * (a medição da §5.3 mostrou que posicional atravessa sem `--`). A Fase H não
+ * mediu a variação de DOIS posicionais (só um, em `assinante:excluir`); a
+ * Fase I mede (`PROMPT-SAAS-FASE-I.md §5.3`, teste abaixo). `migrar-frota.mjs`,
  * `contar-assinantes.mjs` e `backup-agora.mjs` só leem `--json`, que ninguém
  * digita por engano sem querer, e não têm modo destrutivo — ficam cobertos só
  * pelo teste 1.
@@ -239,6 +240,48 @@ test('`npm run retencao:varrer --aplicar` SEM `--`: cai em modo SECO, silenciosa
     assert.match(
       saidaComSeparador, /modo APLICAR/,
       `com -- a flag deveria chegar e o log dizer "modo APLICAR": ${saidaComSeparador}`,
+    );
+  } finally {
+    fs.rmSync(dirTemp, { recursive: true, force: true });
+  }
+});
+
+/**
+ * §5.3 da Fase I: `restaurar-tenant.mjs` tem DOIS posicionais (`tenant`,
+ * `arquivo`), não um. `assinante:excluir` só provou que um único posicional
+ * atravessa sem `--` — nada tinha medido se o segundo sobrevive junto.
+ *
+ * Sem tenant nem arquivo reais no disco: o primeiro portão que os dois
+ * argumentos alcançam juntos é `restaurarTenant`, que verifica se o backup
+ * está no diretório DAQUELE assinante (`src/manutencao.mjs`) — e só produz
+ * essa mensagem se `tenant` tiver virado um caminho de diretório válido (não
+ * `undefined`, que cairia no "faltam argumentos" da própria ferramenta) E
+ * `arquivo` tiver chegado como string (idem). A mensagem é o RECÍPROCO dos
+ * outros dois testes: aqui não é "chegou a flag", é "chegaram os DOIS
+ * posicionais, na ordem certa".
+ */
+test('`npm run restaurar:tenant <tenant> <arquivo>` sem `--`: os DOIS posicionais atravessam (risco 2, variação não medida na Fase H)', () => {
+  const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-npmrun-restaurar-'));
+  try {
+    const linha = 'npm run restaurar:tenant tenant-teste-restaurar backup-inexistente.db';
+    const opcoes = {
+      cwd: RAIZ,
+      env: { ...process.env, YF_DIR_DADOS: dirTemp },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    };
+    let saida;
+    try {
+      saida = process.platform === 'win32'
+        ? execFileSync('cmd.exe', ['/d', '/s', '/c', linha], opcoes)
+        : execFileSync('npm', ['run', 'restaurar:tenant', 'tenant-teste-restaurar', 'backup-inexistente.db'], opcoes);
+    } catch (e) {
+      saida = `${e.stdout ?? ''}${e.stderr ?? ''}`;
+    }
+    assert.doesNotMatch(saida, /faltam argumentos/, `um dos dois posicionais foi engolido pelo npm: ${saida}`);
+    assert.match(
+      saida, /este backup não está no diretório deste assinante/,
+      `os dois posicionais deveriam ter chegado a restaurarTenant, e a mensagem não confirma isso: ${saida}`,
     );
   } finally {
     fs.rmSync(dirTemp, { recursive: true, force: true });
