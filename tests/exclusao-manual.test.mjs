@@ -24,9 +24,10 @@
  *     assinante fechado; o modo de falha com conexão aberta (EPERM no Windows,
  *     inode sem nome em Linux) é medido na ROTA, em `tests/exclusao.test.mjs`,
  *     e o cabeçalho da ferramenta o declara;
- *   - o `npm run assinante:excluir` em si. Os casos executam o arquivo `.mjs`
- *     direto, então um erro no `package.json` passaria. Há um caso estático para
- *     o script, mas ele lê texto, não executa o npm;
+ *   - o `npm run assinante:excluir` em si — os casos aqui executam o arquivo
+ *     `.mjs` direto. Passou a ter dono em `tests/npm-run.test.mjs` (Fase H,
+ *     §5.3), que roda o `npm run` de verdade e mede o achado real: sem `--`, a
+ *     flag `--aplicar` é engolida pelo PRÓPRIO npm, não pelo script;
  *   - concorrência entre esta ferramenta e `retencao:varrer` sobre o mesmo
  *     tenant. Nada no app impede as duas ao mesmo tempo.
  */

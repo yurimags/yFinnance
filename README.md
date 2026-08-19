@@ -188,6 +188,7 @@ ls tests/*.test.mjs | wc -l     # 44
 | `migracoes.test.mjs` | ordem, checksum, lacuna, falha revertida, backup prévio |
 | `money.test.mjs` | centavos, rateio, ambiguidade, ausência de float |
 | `multiassinante.test.mjs` | subdomínio decide o banco, token decide se pode |
+| `npm-run.test.mjs` | `npm run` de verdade: `--` obrigatório, código de saída não reescrito |
 | `observabilidade.test.mjs` | nenhuma PII no log — varredura por nome em `src/` |
 | `pdf-fatura.test.mjs` | extração sem dependência, **virada de ano** |
 | `portal.test.mjs` | o portal de cobrança, e o `customer` que **não** vem do corpo |
