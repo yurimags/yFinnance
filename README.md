@@ -206,6 +206,7 @@ ls tests/*.test.mjs | wc -l     # 47
 | `tenant.test.mjs` | a forma do identificador e a montagem do caminho, falhando fechado |
 | `vazamento-caminho.test.mjs` | nenhuma resposta 2xx carrega o caminho do volume |
 | `vazamento-erro.test.mjs` | o corpo de erro classificado por **destinatário** |
+| `vazamento-infra.test.mjs` | só a rota de diagnóstico expõe dado do host (versão, plataforma) |
 | `webhook.test.mjs` | o webhook do Stripe pela pilha HTTP de verdade |
 
 Para subir o servidor sem abrir o navegador:

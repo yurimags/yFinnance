@@ -246,7 +246,7 @@ async function fabricarFixturasParametricas({ porta, host, modo, credenciais }) 
  * paramétricas que a fabricação não sabe cobrir (nenhuma hoje; existe para
  * que uma rota paramétrica nova não vire cobertura silenciosa).
  */
-async function varrerParametricas({ porta, host, modo, credenciais, comParametro, raiz }) {
+async function varrerParametricas({ porta, host, modo, credenciais, comParametro, raiz, sonda }) {
   const mapa = await fabricarFixturasParametricas({ porta, host, modo, credenciais });
   const visitadas = [];
   const semFixture = [];
@@ -258,6 +258,7 @@ async function varrerParametricas({ porta, host, modo, credenciais, comParametro
     visitadas.push(padrao);
     const r = await pedir({ porta, host, caminho, ...credenciais });
     respostas.push({ caminho: padrao, status: r.status });
+    sonda?.({ rotulo: padrao, status: r.status, corpo: r.corpo });
     if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, raiz)) vazam.push(padrao);
   }
   return { visitadas, semFixture, vazam, respostas };
@@ -353,7 +354,7 @@ async function varrerParametricas({ porta, host, modo, credenciais, comParametro
  * a varredura já destrói ao final — do mesmo jeito que
  * `fabricarFixturasParametricas` já descarta o que cria.
  */
-async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
+async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda }) {
   const origin = modo === HOSPEDADO ? `https://${host}` : `http://${host}`;
   const visitadas = [];
   const vazam = [];
@@ -371,6 +372,7 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
     const r = await pedir({ porta, host, caminho, metodo, origin, corpo, ...credenciais });
     visitadas.push(padrao);
     respostas.push({ padrao, status: r.status });
+    sonda?.({ rotulo: padrao, status: r.status, corpo: r.corpo });
     if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, raiz)) vazam.push(padrao);
     if (r.status >= 300) throw new Error(`varredura de mutação: ${metodo} ${caminho} -> ${r.status} ${r.corpo}`);
     return r.corpo ? JSON.parse(r.corpo) : null;
@@ -541,8 +543,8 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
  * (ADR-0049 §1). Uma medição que só olhasse o modo hospedado não conseguiria
  * distinguir "foi corrigido" de "foi removido de todo mundo".
  */
-export async function varrer({ modo = HOSPEDADO } = {}) {
-  return modo === HOSPEDADO ? varrerHospedado() : varrerLocal();
+export async function varrer({ modo = HOSPEDADO, sonda } = {}) {
+  return modo === HOSPEDADO ? varrerHospedado(sonda) : varrerLocal(sonda);
 }
 
 /**
@@ -556,7 +558,7 @@ export async function varrer({ modo = HOSPEDADO } = {}) {
  * compartilham a mesma porta de entrada. Aqui: sem registro, sem resolvedor,
  * `Host` de loopback, e o token de inicialização no lugar do access token.
  */
-async function varrerLocal() {
+async function varrerLocal(sonda) {
   const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-caminhos-local-'));
   const preparado = prepararBanco({
     caminhoBanco: path.join(dirTemp, 'financas.db'),
@@ -577,13 +579,14 @@ async function varrerLocal() {
     for (const caminho of visitadas) {
       const r = await pedir({ porta, caminho, host, token: criado.ctx.token });
       respostas.push({ caminho, status: r.status });
+      sonda?.({ rotulo: `GET ${caminho}`, status: r.status, corpo: r.corpo });
       if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, dirTemp)) vazam.push(caminho);
     }
     const parametricas = await varrerParametricas({
-      porta, host, modo: LOCAL, credenciais: { token: criado.ctx.token }, comParametro, raiz: dirTemp,
+      porta, host, modo: LOCAL, credenciais: { token: criado.ctx.token }, comParametro, raiz: dirTemp, sonda,
     });
     const mutacoes = await varrerMutacoes({
-      porta, host, modo: LOCAL, credenciais: { token: criado.ctx.token }, raiz: dirTemp,
+      porta, host, modo: LOCAL, credenciais: { token: criado.ctx.token }, raiz: dirTemp, sonda,
     });
     return {
       modo: LOCAL, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas, mutacoes,
@@ -594,7 +597,7 @@ async function varrerLocal() {
   }
 }
 
-async function varrerHospedado() {
+async function varrerHospedado(sonda) {
   const modo = HOSPEDADO;
   const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-caminhos-'));
   const registro = assinantes.abrirRegistro(dirTemp);
@@ -643,13 +646,14 @@ async function varrerHospedado() {
     for (const caminho of visitadas) {
       const r = await pedir({ porta, caminho, host, access });
       respostas.push({ caminho, status: r.status });
+      sonda?.({ rotulo: `GET ${caminho}`, status: r.status, corpo: r.corpo });
       if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, dirTemp)) vazam.push(caminho);
     }
     const parametricas = await varrerParametricas({
-      porta, host, modo, credenciais: { access }, comParametro, raiz: dirTemp,
+      porta, host, modo, credenciais: { access }, comParametro, raiz: dirTemp, sonda,
     });
     const mutacoes = await varrerMutacoes({
-      porta, host, modo, credenciais: { access }, raiz: dirTemp,
+      porta, host, modo, credenciais: { access }, raiz: dirTemp, sonda,
     });
     return {
       modo, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas, mutacoes,
