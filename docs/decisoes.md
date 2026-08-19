@@ -3126,19 +3126,18 @@ que só se move com uma fixture de reversão — fora do escopo desta fase.
 cabeçalho de `tests/exclusao-manual.test.mjs` já nomeava o risco: *"um erro no
 `package.json` passaria"* pelo `npm run` em si.
 
-**Decisão de escopo, medida antes de escrita.** Testar os 6 comandos
-operacionais executando cada um de verdade multiplicaria fixture por seis sem
-que ninguém tivesse medido defeito nos outros cinco. `tests/npm-run.test.mjs`
-divide o trabalho: existência de arquivo (barata, os 6 de uma vez, derivada do
-`package.json`) e execução real (só `assinante:excluir`, porque é o único dos
-6 com argumento posicional e flag — o mecanismo que os outros cinco não
-exercitam).
+**Decisão de escopo, medida antes de escrita — e corrigida DEPOIS da primeira
+medição.** Testar os 6 comandos operacionais executando cada um de verdade
+multiplicaria fixture por seis sem que ninguém tivesse medido defeito nos
+outros cinco. `tests/npm-run.test.mjs` divide o trabalho: existência de
+arquivo (barata, os 6 de uma vez, derivada do `package.json`) e execução real
+só dos comandos que têm o mecanismo em risco.
 
 **O achado, e por que a primeira hipótese estava errada.** A hipótese inicial
-era que um argumento posicional sem `--` seria engolido pelo `npm run`.
+era que um argumento POSICIONAL sem `--` seria engolido pelo `npm run`.
 Medido antes de escrever o teste: **não é** — no npm 11 deste ambiente,
 `npm run assinante:excluir tenant-x` chega ao script igual a
-`npm run assinante:excluir -- tenant-x`. O que é engolido é uma **flag**:
+`npm run assinante:excluir -- tenant-x`. O que é engolido é uma **FLAG**:
 
 ```
 npm run assinante:excluir tenant-x --aplicar
@@ -3150,6 +3149,22 @@ O `npm` lê `--aplicar` como configuração DELE, não repassa ao script, e a
 exclusão roda em modo seco **em silêncio** — sem erro, sem aviso do lado da
 ferramenta. É o motivo medido para o `--` ser obrigatório no comando de
 exclusão (§2.2 do prompt), não estilo de runbook.
+
+**A segunda medição que a primeira versão deste ADR pulou.** A primeira
+redação afirmava *"nenhum dos outros cinco recebe flag nem argumento
+posicional"* — sem `grep`. Medido em seguida: falso.
+`varrer-retencao.mjs` também lê `process.argv.includes('--aplicar')`, e é o
+comando **mais** destrutivo dos seis (§2.2 regra 7: apaga vários assinantes
+numa chamada). O mesmo engolimento acontece lá — `npm run retencao:varrer
+--aplicar` sem `--` cai em modo SECO, com o log dizendo isso — e por isso
+`tests/npm-run.test.mjs` cobre os DOIS comandos de verdade, não só um.
+`restaurar-tenant.mjs` tem argumento posicional mas nenhuma flag, e fica de
+fora por não ter o mecanismo específico deste risco; `migrar-frota.mjs`,
+`contar-assinantes.mjs` e `backup-agora.mjs` só leem `--json` e não têm modo
+destrutivo — a redação anterior errou por não ter rodado o `grep` que teria
+achado isso em segundos (a mesma armadilha 5 do método: *"afirmação de
+ausência precisa do comando ao lado"*, e desta vez o comando não tinha sido
+rodado nem para a própria decisão que este ADR registrava).
 
 ### 4. Descritores por assinante em Linux: não medido nesta fase, e por quê
 

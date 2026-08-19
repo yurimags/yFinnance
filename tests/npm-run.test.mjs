@@ -47,12 +47,24 @@
  * escrevem o comando de exclusão SEMPRE com `--` antes de `--aplicar`, e este
  * teste é a razão medida para isso ser obrigatório, não estilo.
  *
- * ⚠️ **Isto NÃO prova que os outros cinco comandos funcionam sob `npm run`** —
- * só que o MECANISMO funciona para um deles, e o teste 1 (existência do
- * arquivo) cobre os seis. Nenhum dos outros cinco recebe flag nem argumento
- * posicional — todos leem só `YF_DIR_DADOS` do ambiente — então o risco 2 é
- * específico deste comando, e é o único dos seis que tem por que ser exercido
- * de verdade.
+ * ⚠️ **A alegação "nenhum dos outros cinco recebe flag" foi escrita sem medir,
+ * e era falsa** — a mesma armadilha 5 que o método pede para evitar. Medido em
+ * seguida: `varrer-retencao.mjs` também lê `--aplicar` (`process.argv.includes`),
+ * e é o comando MAIS destrutivo dos seis — apaga vários assinantes numa
+ * chamada (§2.2 regra 7). O mesmo engolimento acontece lá: `npm run
+ * retencao:varrer --aplicar` sem `--` cai em modo SECO, com o log dizendo "modo
+ * SECO" em vez de "modo APLICAR" — silenciosamente errado na direção seca, não
+ * na perigosa, mas ainda um comando que não fez o que o operador pediu. Por
+ * isso este arquivo cobre os DOIS: `assinante:excluir` (alvo nomeado) e
+ * `retencao:varrer` (conjunto inteiro).
+ *
+ * `restaurar-tenant.mjs` também tem argumento posicional (`tenant`, `arquivo`),
+ * mas nenhuma FLAG — o risco 2 é especificamente de flag, não de posicional
+ * (a medição da §5.3 mostrou que posicional atravessa sem `--`), então ele fica
+ * fora por não ter o mecanismo que este arquivo testa. `migrar-frota.mjs`,
+ * `contar-assinantes.mjs` e `backup-agora.mjs` só leem `--json`, que ninguém
+ * digita por engano sem querer, e não têm modo destrutivo — ficam cobertos só
+ * pelo teste 1.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -178,6 +190,55 @@ test('`npm run assinante:excluir tenant --aplicar` SEM `--`: a flag é engolida 
     assert.match(
       comSeparador.saida, /node src[/\\]ferramentas[/\\]excluir-assinante\.mjs tenant-inexistente-xyz --aplicar/,
       `com -- a flag deveria chegar ao script, e a linha executada não mostra isso: ${comSeparador.saida}`,
+    );
+  } finally {
+    fs.rmSync(dirTemp, { recursive: true, force: true });
+  }
+});
+
+/**
+ * `retencao:varrer` é o comando MAIS destrutivo dos seis (§2.2 regra 7 do
+ * prompt: apaga vários assinantes numa chamada), e tem o MESMO mecanismo de
+ * engolimento de `--aplicar` que `assinante:excluir` — corrigindo a alegação
+ * sem medição que a versão anterior deste arquivo fazia sobre ele.
+ */
+test('`npm run retencao:varrer --aplicar` SEM `--`: cai em modo SECO, silenciosamente', () => {
+  const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-npmrun-retencao-'));
+  const opcoes = {
+    cwd: RAIZ,
+    env: { ...process.env, YF_DIR_DADOS: dirTemp },
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  };
+  try {
+    const linhaSemSeparador = 'npm run retencao:varrer --aplicar';
+    let saida;
+    try {
+      saida = process.platform === 'win32'
+        ? execFileSync('cmd.exe', ['/d', '/s', '/c', linhaSemSeparador], opcoes)
+        : execFileSync('npm', ['run', 'retencao:varrer', '--aplicar'], opcoes);
+    } catch (e) {
+      saida = `${e.stdout ?? ''}${e.stderr ?? ''}`;
+    }
+    assert.match(
+      saida, /modo SECO/,
+      `sem -- o comando deveria cair em modo SECO (a flag some antes do script), e não caiu: ${saida}`,
+    );
+    assert.doesNotMatch(saida, /modo APLICAR/, `--aplicar chegou ao script sem o --, e não deveria: ${saida}`);
+
+    // O RECÍPROCO, com `--`: o mesmo comando em modo de verdade.
+    const linhaComSeparador = 'npm run retencao:varrer -- --aplicar';
+    let saidaComSeparador;
+    try {
+      saidaComSeparador = process.platform === 'win32'
+        ? execFileSync('cmd.exe', ['/d', '/s', '/c', linhaComSeparador], opcoes)
+        : execFileSync('npm', ['run', 'retencao:varrer', '--', '--aplicar'], opcoes);
+    } catch (e) {
+      saidaComSeparador = `${e.stdout ?? ''}${e.stderr ?? ''}`;
+    }
+    assert.match(
+      saidaComSeparador, /modo APLICAR/,
+      `com -- a flag deveria chegar e o log dizer "modo APLICAR": ${saidaComSeparador}`,
     );
   } finally {
     fs.rmSync(dirTemp, { recursive: true, force: true });
