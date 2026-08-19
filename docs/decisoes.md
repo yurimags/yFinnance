@@ -3066,3 +3066,123 @@ lugar. `process.report` não serve para isto — os handles são abertos pelo SQ
 em código nativo, e o libuv não os conhece; a contagem é do sistema operacional,
 por plataforma, e devolve `null` onde não sabe medir, porque um zero silencioso
 viraria "medido, e é zero".
+
+## ADR-0050 — A rede que dizia a verdade errada, as sete paramétricas, o `--` que o npm engole, e o que ficou sem número
+
+**Contexto.** A Fase H fechou os dois `[P1]` que a Fase G deixou nomeados e
+decidiu os três `[P2]`, um deles fechando com "documentado, não corrigido" — que
+é uma decisão tão legítima quanto as outras, quando escrita.
+
+### 1. `rede.somenteLoopback` mentia em hospedado — e não é a decisão do ADR-0049 §1
+
+**O defeito.** `GET /api/estado` cravava `somenteLoopback: true` e
+`endereco: '127.0.0.1'` incondicionalmente. Em `YF_MODO=hospedado`,
+`enderecoDeEscuta` liga em todas as interfaces — a afirmação era falsa sempre
+que importava mais.
+
+**Por que não é `caminhoVisivel` de novo.** O ADR-0049 §1 esconde um campo
+CERTO de um destinatário que não devia vê-lo. Aqui o campo estava **errado**
+para todo mundo que o lia em modo hospedado — esconder não conserta um valor
+falso, só o torna ausente-e-ainda-errado-por-omissão.
+
+**Decisão.** `rede` passa a ler `ctx.modo` — a mesma fonte que decide o bind em
+`escutar()` — e diz a verdade: `somenteLoopback: ctx.modo !== HOSPEDADO`. O
+campo `endereco` não pode citar o literal `0.0.0.0`: é o único endereço aberto
+do código inteiro, vive exclusivamente em `app.mjs`, e um portão estático
+(`tests/local.test.mjs`) varre `src/` inteiro por ele. Hospedado, o campo diz
+`'todas as interfaces'` — verdade sem violar a fonte única.
+
+**O que ficou sem medir.** Nenhum consumidor em `src/web/` lê `rede.*` hoje —
+é só diagnóstico. Se uma tela passar a depender do valor, o contrato deste
+campo (string descritiva vs. endereço literal) é decisão nova, não herdada
+deste ADR.
+
+### 2. A varredura de vazamento de caminho passa a cobrir as 7 rotas paramétricas
+
+**O que a Fase G declarou não buscado.** `infra/medir-caminhos-resposta.mjs`
+visitava as 34 rotas `GET` sem `:parâmetro` e dizia, no próprio texto, que as 7
+paramétricas e as 50 de mutação ficavam de fora.
+
+**Decisão.** `fabricarFixturasParametricas` cria, pela API pública (POST de
+verdade — uma conta cartão, uma conta corrente, um lançamento, uma fatura
+vinculada, um parcelamento, uma reconciliação e uma assinatura), um id válido
+por rota `GET .../:id`, e a varredura passa a visitar 41 das 91. **Nenhuma
+vaza**, nos dois modos.
+
+**A armadilha 19, aceita por escrito.** Um id fabricado mede a fixture, não
+necessariamente o app — por isso o portão (`tests/vazamento-caminho.test.mjs`)
+afirma o **denominador** (`semFixture` vazio, `>= 7` visitadas), não só a
+ausência de vazamento. Uma rota paramétrica nova sem fixture correspondente
+aparece nomeada em `semFixture`, em vez de desaparecer dentro da cobertura.
+
+**O que continua fora, e por quê.** As 50 rotas de mutação: três são
+destrutivas, e uma varredura que escreve mede o efeito dela mesma sobre o
+próprio estado que acabou de criar. Isto não é um "ainda não", é uma fronteira
+que só se move com uma fixture de reversão — fora do escopo desta fase.
+
+### 3. `npm run` de verdade, para um comando — e o achado real não era o suposto
+
+**O que existia.** Toda suíte de ferramenta chamava o `.mjs` direto. O
+cabeçalho de `tests/exclusao-manual.test.mjs` já nomeava o risco: *"um erro no
+`package.json` passaria"* pelo `npm run` em si.
+
+**Decisão de escopo, medida antes de escrita.** Testar os 6 comandos
+operacionais executando cada um de verdade multiplicaria fixture por seis sem
+que ninguém tivesse medido defeito nos outros cinco. `tests/npm-run.test.mjs`
+divide o trabalho: existência de arquivo (barata, os 6 de uma vez, derivada do
+`package.json`) e execução real (só `assinante:excluir`, porque é o único dos
+6 com argumento posicional e flag — o mecanismo que os outros cinco não
+exercitam).
+
+**O achado, e por que a primeira hipótese estava errada.** A hipótese inicial
+era que um argumento posicional sem `--` seria engolido pelo `npm run`.
+Medido antes de escrever o teste: **não é** — no npm 11 deste ambiente,
+`npm run assinante:excluir tenant-x` chega ao script igual a
+`npm run assinante:excluir -- tenant-x`. O que é engolido é uma **flag**:
+
+```
+npm run assinante:excluir tenant-x --aplicar
+npm warn Unknown cli config "--aplicar". [...]
+> node src/ferramentas/excluir-assinante.mjs tenant-x     ← sem --aplicar
+```
+
+O `npm` lê `--aplicar` como configuração DELE, não repassa ao script, e a
+exclusão roda em modo seco **em silêncio** — sem erro, sem aviso do lado da
+ferramenta. É o motivo medido para o `--` ser obrigatório no comando de
+exclusão (§2.2 do prompt), não estilo de runbook.
+
+### 4. Descritores por assinante em Linux: não medido nesta fase, e por quê
+
+**O que ficou sem número.** `contarDescritores` lê `/proc/self/fd` em Linux;
+o número que existe (5,00 por assinante) é de Windows, e o ADR-0049 §5 já
+registrava que ele não serve para dimensionar `ulimit -n` de container.
+
+**Decisão.** Não forçar a medição. O único caminho disponível nesta sessão era
+subir o Docker Desktop (parado) para um container Linux — ação com custo e
+raio de efeito desproporcionais a um item `[P2]` cujo pior desfecho é "o número
+continua sem existir", não "o número está errado". Fica para a próxima fase,
+com o comando já pronto (`node infra/medir-frota.mjs 50` dentro do container),
+e o `ADR-0049 §5` segue valendo sem mudança: nenhuma política de despejo entra
+sem esse número.
+
+### 5. Dados de infraestrutura em `GET /api/estado`: fica, e a razão é o destinatário
+
+**A pergunta.** `node`, `sqlite`, `plataforma` e `hoje` saem em toda resposta
+de `/api/estado` — reconhecimento barato para quem procura CVE por versão, e
+também o primeiro dado que um chamado de suporte pede.
+
+**Decisão: fica.** A mesma régua de destinatário do ADR-0048 §1 e do ADR-0049
+§1 se aplica, e aqui ela aponta para manter: a rota exige sessão válida **do
+próprio assinante** nos dois modos (`tests/hospedado.test.mjs`,
+`sem dono cadastrado, NENHUMA rota de dados responde`). Quem lê já autenticou
+como o titular daquele tenant — não é um visitante anônimo varrendo a
+internet por versão de SQLite. Se a conta de um titular for comprometida, o
+prêmio para quem a invadiu é o financeiro inteiro daquele assinante, não a
+versão do Node; a superfície adicional que este campo abre é marginal frente
+ao que a sessão já expõe.
+
+**O que faria a decisão mudar.** Uma rota de diagnóstico alcançável sem sessão
+(a `sem dono cadastrado` prova que hoje não existe), ou uma tela de terceiro
+com acesso mais estreito que o do titular (não existe: hoje é um usuário por
+banco, `ADR-0043 §4`). Se qualquer uma das duas nascer, este item volta a ser
+uma pergunta aberta, não uma resposta.
