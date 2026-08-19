@@ -769,17 +769,38 @@ test('DoD — nenhum segredo versionado, e o .env está ignorado', () => {
     assert.ok(linhas.some((l) => alvo.test(l)), `o .gitignore precisa cobrir ${alvo}`);
   }
 
-  // O .env.example é modelo: as chaves existem e os valores são vazios.
+  // O .env.example é modelo, e nenhum valor real entra nele.
+  //
+  // ⚠️ Este caso afirmava que `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` e
+  // `PLUGGY_ITEM_ID` existiam com valor vazio — elas eram as ÚNICAS chaves não
+  // comentadas do arquivo, e saíram com a Pluggy na Fase L (ADR-0054).
+  // Reescrever a asserção para outra chave qualquer seria trocar de refém: o
+  // que o portão quer garantir nunca foi "esta chave existe", e sim "nenhum
+  // valor deste arquivo é um segredo de verdade". Agora ele afirma isso
+  // diretamente, sobre TODAS as chaves, e passa a valer para chave nova sem
+  // ninguém precisar lembrar de acrescentá-la (armadilha 24).
   const exemplo = fs.readFileSync(path.join(RAIZ, '.env.example'), 'utf8');
-  for (const chave of ['PLUGGY_CLIENT_ID', 'PLUGGY_CLIENT_SECRET', 'PLUGGY_ITEM_ID']) {
-    assert.match(exemplo, new RegExp(`^${chave}=\\s*$`, 'm'), `${chave} não pode ter valor no .env.example`);
+  const chaves = [...exemplo.matchAll(/^#?\s*([A-Z][A-Z0-9_]+)=(.*)$/gm)]
+    .map((m) => ({ nome: m[1], valor: m[2].replace(/#.*$/, '').trim() }));
+  assert.ok(chaves.length >= 8, `esperava pelo menos 8 chaves no .env.example, achei ${chaves.length}`);
+
+  // Um segredo de verdade não termina em reticências e não é um exemplo de
+  // domínio. O que sobra são as formas que o Stripe e o app realmente emitem.
+  const pareceReal = /^(sk_(test|live)_|whsec_|price_|pk_)[A-Za-z0-9]{6,}$/;
+  for (const { nome, valor } of chaves) {
+    assert.ok(
+      !pareceReal.test(valor),
+      `${nome} parece ter credencial de verdade no .env.example, que é versionado: use um placeholder terminado em "..."`,
+    );
   }
 
-  // E nenhum arquivo versionado do app carrega credencial embutida.
+  // E nenhum arquivo versionado do app carrega credencial embutida. A forma
+  // varrida é a do Stripe, porque é a única credencial que o app ainda usa —
+  // a do Telegram e a da IA chegam por ambiente e não têm prefixo próprio.
   for (const arquivo of arquivosDoApp()) {
     const conteudo = fs.readFileSync(arquivo, 'utf8');
     assert.ok(
-      !/PLUGGY_CLIENT_SECRET\s*=\s*['"][^'"]+['"]/.test(conteudo),
+      !/(sk_live_|sk_test_|whsec_)[A-Za-z0-9]{12,}/.test(conteudo),
       `${relativo(arquivo)} parece ter credencial embutida`,
     );
   }

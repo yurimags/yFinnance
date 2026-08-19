@@ -147,7 +147,7 @@ falha é ambiental: `local.test.mjs` exige ausência de `node_modules`, e este
 checkout tem um.
 
 ```bash
-ls tests/*.test.mjs | wc -l     # 44
+ls tests/*.test.mjs | wc -l     # 47
 ```
 
 > ⚠️ **Esta tabela não envelhece calada.** Ela já envelheceu uma vez — entre
@@ -254,9 +254,8 @@ Dependem de você, e **não** dá para automatizar aqui:
 
 - [ ] **`iniciar.bat` numa máquina limpa**, sem Node instalado, para ver a
       mensagem de pré-requisito
-- [ ] **Desconectar a internet e usar o app inteiro** (com a Pluggy desligada,
-      que é o padrão). Os portões acima provam que não há para onde ligar; só o
-      cabo desligado prova que não liga.
+- [ ] **Desconectar a internet e usar o app inteiro.** Os portões acima provam
+      que não há para onde ligar; só o cabo desligado prova que não liga.
 
 ---
 
@@ -404,7 +403,6 @@ elas estão marcadas com `TODO(validar)` no código e listadas aqui.
 | 1 | O Nubank joga o centavo residual do parcelamento na primeira ou na última parcela? Assumi a última | `money.mjs`, ADR-0004 | 1 centavo numa parcela. A soma total permanece exata |
 | 2 | Layout exato do CSV de extrato e do CSV de fatura do Nubank | Fase 2 | mitigado: o mapeamento de colunas é assistido e salvo como perfil |
 | 3 | O PDF de fatura do Nubank omite o ano nos lançamentos? Em que casos? | `pdf-fatura.mjs` | **mitigado**: o ano é derivado do mês de referência, a virada de ano tem teste, e a tela avisa quando derivou |
-| 4 | A Pluggy retorna parcelas futuras para o Nubank? **Não confirmado** | `pluggy.mjs` | por isso a projeção de fatura **não usa** `/bills` |
 
 **Não me peça, e eu não vou pedir, dado financeiro real colado no chat.** Para
 entender um formato, descreva a estrutura ou gere um arquivo anonimizado.
@@ -470,39 +468,32 @@ que está na foto.
 
 ---
 
-## Pluggy (Open Finance) — opt-in, DESLIGADA por padrão
+## Pluggy (Open Finance) — NÃO existe, e não vai existir
 
-> ⚠️ **Ao usar a Pluggy, seus dados financeiros transitam e ficam armazenados
-> na infraestrutura da Pluggy.** Isso **contraria** o requisito de "tudo local"
-> deste projeto. É exatamente por isso que a integração é opt-in e vem
-> desligada.
+Houve um plano de integrar a Pluggy para trazer lançamentos do banco
+automaticamente. **Ele foi abandonado, e o app não tem essa integração.**
 
-Não existe API oficial do Nubank para pessoa física. A `pynubank` está morta
-desde ago/2023 (o banco passou a exigir verificação facial) — **não vou tentar
+O cliente que falaria com `api.pluggy.ai` saiu na Fase 7, quando o dono pediu
+para desfazer a conexão com o banco. O resíduo — três tabelas vazias, três
+chaves de configuração e as variáveis do `.env` — saiu na Fase L, pela
+migration 014. A decisão está no **ADR-0054**.
+
+Por que isso importa mais do que parece: ativar a Pluggy faria os dados
+financeiros **transitarem e ficarem armazenados** na infraestrutura dela, o que
+contraria o requisito de "tudo local" deste projeto. A integração nasceu
+opt-in e desligada por causa disso, e acabou não nascendo.
+
+**Como os lançamentos entram, então:** pelos importadores de arquivo (OFX, CSV
+de conta, CSV de fatura, PDF de fatura), pelo assistente de entrada, ou
+digitados. Todos passam pela mesma pré-visualização e pelo mesmo dedupe.
+
+Não existe API oficial do Nubank para pessoa física, e a `pynubank` está morta
+desde ago/2023 — o banco passou a exigir verificação facial. **Não vou tentar
 usá-la**: não funciona e cria risco de bloqueio da conta.
 
-**Para conectar:** clique em **"Conectar banco"**, no rodapé da barra lateral.
-O assistente mostra o aviso de privacidade, pede as três credenciais da Pluggy
-(Client ID, Client Secret e Item ID, que você copia do painel em
-`meu.pluggy.ai`), grava direto no `.env`, testa a conexão e já traz os
-lançamentos para revisão — tudo numa tela só.
-
-As credenciais **nunca voltam para o navegador**: depois de salvas, a tela só
-mostra "preenchido". Elas não entram no banco de dados nem em log (ADR-0032).
-
-O caminho é `Pluggy → área de espera → revisão + dedupe → você confirma →
-lançamentos`. **Nada escreve direto nos seus lançamentos** (ADR-0025).
-
-**Limitações conhecidas**, mostradas também na tela:
-
-- a Pluggy busca ~12 meses de transações de cartão na conexão inicial e depois
-  atualiza apenas os **últimos 7 dias**;
-- uma transação `PENDING` pode virar `POSTED` e mudar de valor, inclusive fora
-  dessa janela — a área de espera guarda o valor anterior e mostra o que mudou;
-- **não está confirmado** se `/bills` traz parcelas futuras do Nubank.
-
-Desligada, **nenhuma requisição sai** — há teste que conta as chamadas e exige
-zero.
+Há dois portões que impedem a volta: nenhum identificador da Pluggy em código
+(`local.test.mjs`), e a lista fechada de três saídas de rede, que reprova na
+quarta seja qual for o nome dela.
 
 ---
 
@@ -516,14 +507,14 @@ financas/
 ├─ src/
 │  ├─ app.mjs             montagem (usado pelo bootstrap e pelos testes)
 │  ├─ core/               money · datas · db · migracoes · backup · log · env
-│  ├─ migrations/         001…011  (uma transação cada, checksum imutável)
+│  ├─ migrations/         001…014  (uma transação cada, checksum imutável)
 │  ├─ dominio/            contas · categorias · transacoes · importacao
 │  │                      faturas · parcelamentos · reconciliacao
 │  │                      assinaturas · orcamentos · fluxo · relatorios
-│  │                      pluggy · invariantes · auditoria
+│  │                      invariantes · auditoria
 │  │                      entrada · interpretar · categorizar · assistente
 │  ├─ importadores/       ofx · csv · pdf-fatura · dedupe
-│  ├─ integracoes/        pluggy-api · telegram · ia
+│  ├─ integracoes/        stripe · telegram · ia
 │  │                      ← os TRÊS únicos módulos que podem falar com a rede,
 │  │                        e a lista é fechada por teste
 │  ├─ http/               seguranca.mjs · rotas.mjs · api.mjs
@@ -549,5 +540,5 @@ financas/
 | **2** | importadores OFX + CSV + PDF, mapeamento, dedupe, desfazer lote | **✅** |
 | **3** | faturas, parcelamentos, competência vs. caixa, reconciliação | **✅** |
 | **4** | assinaturas, orçamentos, projeção de fluxo, alertas | **✅** |
-| **5** | relatórios, exportação CSV, Pluggy opt-in | **✅** |
+| **5** | relatórios, exportação CSV | **✅** |
 | **6** | acessibilidade, 50.000 registros, DoD como teste | **✅** |
