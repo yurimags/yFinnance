@@ -58,8 +58,8 @@ b8dfb12 docs(adr): ADR-0055 e ADR-0056 — o que a Fase L mediu, e os três não
 | migrations de assinante | **2** | `ls src/migrations-assinantes \| wc -l` |
 | ferramentas | **7** | `ls src/ferramentas/*.mjs \| wc -l` |
 | módulos de medição | **6** | `ls infra/*.mjs \| wc -l` |
-| ADRs | **56** | `grep -c "^## ADR-" docs/decisoes.md` |
-| rotas | **91** | `ROTAS.length` |
+| ADRs | **60** | `grep -c "^## ADR-" docs/decisoes.md` |
+| rotas | **103** | `ROTAS.length` |
 | regras do README | **11** | — |
 | saídas de rede | **3** | `grep -rn "https://api\." src/ --include=*.mjs` |
 | `TODO(validar)` | **3** | `grep -rn "TODO(validar)" src/ --include=*.mjs` |
@@ -115,7 +115,7 @@ erro**; **zero** corpos carregando caminho, código de `fs` ou estrutura.
 node infra/medir-alcance-fs.mjs
 ```
 
-16 das 91 rotas alcançam `fs`.
+16 das 103 rotas alcançam `fs`.
 
 ---
 
@@ -137,8 +137,8 @@ sentidos. A rota que expõe plataforma é `GET /api/estado`, que não está em
 ### 2.2 O denominador do corpo de erro é 16, não 75
 
 A §4.A item A2 dizia: *"74 das 75 chamadas nunca tiveram o lado 'e se o disco
-falhar aqui' medido."* Medido com `infra/medir-alcance-fs.mjs`: **16 das 91**
-rotas alcançam `fs`. As outras 75 não têm "e se o disco falhar aqui" — elas não
+falhar aqui' medido."* Medido com `infra/medir-alcance-fs.mjs`: **16 das 103**
+rotas alcançam `fs`. As outras 87 não têm "e se o disco falhar aqui" — elas não
 tocam o disco.
 
 ⚠️ **A diferença não é cosmética.** Varrer 75 rotas com o disco quebrado
@@ -343,7 +343,7 @@ as cinco últimas foram medidas na Fase L.
 
 52. 🆕 **Um denominador inflado faz uma varredura parecer completa enquanto ela
     não mede nada.** O prompt pedia a varredura de erro sobre "as 75 chamadas".
-    Medido: **16 das 91** rotas alcançam `fs`. Varrer as 75 teria devolvido "75
+    Medido: **16 das 103** rotas alcançam `fs`. Varrer as 75 teria devolvido "75
     de 75, nenhuma vaza" — cobertura de aparência excelente, medindo o nada em
     59 delas, e **impossível de distinguir de uma varredura boa pelo número**.
     *Revelado por:* perguntar quantas rotas *podem* falhar do jeito que se está
