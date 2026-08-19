@@ -841,7 +841,7 @@ function montarFiltro(aoMudar) {
     ], filtro.conciliado, { onchange: aplicar })),
     campo('Origem', selecao('origem', [
       { valor: '', rotulo: '— todas —' },
-      ...['manual', 'ofx', 'csv_conta', 'csv_fatura', 'pdf_fatura', 'pluggy', 'recorrencia'].map((o) => ({ valor: o, rotulo: o })),
+      ...['manual', 'ofx', 'csv_conta', 'csv_fatura', 'pdf_fatura', 'recorrencia'].map((o) => ({ valor: o, rotulo: o })),
     ], filtro.origem, { onchange: aplicar })),
     el('div', { class: 'filtro__acoes' }, [
       caixa('sem_categoria', filtro.sem_categoria, 'Só sem categoria'),

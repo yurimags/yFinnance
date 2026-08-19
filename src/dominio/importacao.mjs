@@ -109,11 +109,16 @@ export function inspecionar(dirImportar, nome, { delimitador = null, temCabecalh
  * Classifica lançamentos LIDOS contra o que já existe na conta: `nova`,
  * `duplicada` ou `suspeita`.
  *
- * Vive separada porque tem DOIS consumidores reais: a importação por arquivo
- * (OFX, CSV, PDF) e a sincronização com a Pluggy. A restrição 2.9 do briefing
- * é explícita — o que vem da Pluggy passa pela MESMA pré-visualização e pelo
- * MESMO dedupe dos importadores de arquivo, e o jeito de garantir isso é ser
- * literalmente o mesmo código.
+ * Vive separada porque tinha DOIS consumidores: a importação por arquivo (OFX,
+ * CSV, PDF) e a sincronização com a Pluggy. **Hoje tem um** — a Pluggy saiu do
+ * produto na Fase L (ADR-0054), e `grep -rn "classificar" src/` confirma que o
+ * único chamador restante é a importação por arquivo, neste mesmo módulo.
+ *
+ * Fica separada mesmo assim, e a razão mudou de "dois chamadores" para "um
+ * contrato": a restrição 2.9 do briefing exige que TUDO que vira lançamento
+ * passe pela mesma pré-visualização e pelo mesmo dedupe. Uma fonte nova
+ * qualquer — e o assistente de entrada já é uma, por outro caminho — encontra
+ * a porta pronta em vez de nascer com um dedupe próprio.
  *
  * `lidos` é a forma normalizada que todo importador produz:
  * `{ data, valor_centavos, descricao_original, fitid?, metodo?, ... }`.
@@ -357,11 +362,6 @@ export function listarLotes(db, { limite = 50 } = {}) {
  * propósito: apagá-los descartaria trabalho manual que a importação não fez.
  * A resposta diz quantos foram mantidos e por quê.
  */
-/** A staging nasce na migration 009. Banco anterior a ela é caso normal. */
-function temStagingPluggy(db) {
-  return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pluggy_staging'").get();
-}
-
 export function desfazer(db, loteId) {
   const lote = db.prepare('SELECT * FROM lotes_importacao WHERE lote_id = ?').get(Number(loteId));
   if (!lote) throw new ErroDeDominio('lote não encontrado', { status: 404 });
@@ -387,15 +387,6 @@ export function desfazer(db, loteId) {
         db.prepare('UPDATE transacoes SET lote_importacao_id = NULL, atualizado_em = ? WHERE transacao_id = ?')
           .run(new Date().toISOString(), t.transacao_id);
         continue;
-      }
-      // A staging da Pluggy aponta para a transação, e o vínculo é RESTRICT:
-      // sem soltar aqui, desfazer um lote vindo da Pluggy falhava inteiro com
-      // `FOREIGN KEY constraint failed`. Voltar a linha para `pendente` é
-      // também o que faz sentido — desfeita a importação, ela pode ser
-      // importada de novo (ADR-0025).
-      if (temStagingPluggy(db)) {
-        db.prepare("UPDATE pluggy_staging SET situacao = 'pendente', transacao_id = NULL, atualizado_em = ? WHERE transacao_id = ?")
-          .run(new Date().toISOString(), t.transacao_id);
       }
       db.prepare('DELETE FROM transacao_tags WHERE transacao_id = ?').run(t.transacao_id);
       db.prepare('DELETE FROM transacoes WHERE transacao_id = ?').run(t.transacao_id);

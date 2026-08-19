@@ -26,6 +26,7 @@ import {
   lerModo, configHospedado, origensHospedadas,
 } from '../src/core/modo.mjs';
 import { CSP, cabecalhosBase } from '../src/http/seguranca.mjs';
+import { ORIGENS } from '../src/dominio/transacoes.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -102,8 +103,46 @@ function semComentarios(conteudo) {
 }
 
 // ===========================================================================
-// Zero rede fora da Pluggy
+// Zero rede, e zero Pluggy
 // ===========================================================================
+
+/**
+ * O portão da decisão da Fase L: **não haverá integração com a Pluggy neste
+ * app** (ADR-0054).
+ *
+ * Ele varre CÓDIGO, com os comentários removidos, e é essa a diferença que o
+ * torna útil. As migrations 009 e 014 nomeiam a Pluggy porque contam a
+ * história — a 009 criou a staging, a 014 a derrubou —, e `env.mjs`,
+ * `rotas.mjs`, `servidor.mjs` e `estilo.css` a citam para explicar por que uma
+ * decisão foi tomada. Apagar essas frases não tornaria o produto mais limpo;
+ * tornaria as decisões inexplicáveis. O que não pode voltar é IDENTIFICADOR:
+ * uma tabela, uma variável, uma chave de configuração, uma URL.
+ *
+ * ⚠️ Este portão NÃO alcança (armadilha 25): um cliente da Pluggy escrito sob
+ * outro nome. Ele pega o retorno pelo caminho óbvio — alguém reabrindo o que
+ * a 014 fechou — e não uma reimplementação deliberadamente disfarçada. Para
+ * essa, quem responde é o portão de URL externa logo abaixo, que conta as
+ * saídas de rede e reprova na quarta seja qual for o nome dela.
+ */
+test('DoD — a Pluggy não voltou: nenhum identificador dela em código (ADR-0054)', () => {
+  const reincidentes = [];
+  for (const arquivo of arquivosDoApp()) {
+    const codigo = semComentarios(fs.readFileSync(arquivo, 'utf8'));
+    if (/pluggy/i.test(codigo)) reincidentes.push(relativo(arquivo));
+  }
+  assert.deepEqual(
+    reincidentes, [],
+    `a Pluggy saiu do produto na Fase L; estes arquivos a trouxeram de volta em código: ${reincidentes.join(', ')}`,
+  );
+
+  // O recíproco no domínio: `ORIGENS` é o teto que `transacoes.criar` consulta,
+  // e ele tem de recusar a origem mesmo com o CHECK da migration 003 ainda
+  // aceitando 'pluggy' — mudar aquele CHECK exigiria recriar `transacoes`, e a
+  // migration 010 já decidiu que o risco é desproporcional. O piso do banco tem
+  // sete valores; o teto tem seis, e é o teto que decide.
+  assert.ok(!ORIGENS.includes('pluggy'), 'ORIGENS não pode aceitar a origem pluggy');
+  assert.equal(ORIGENS.length, 6, `ORIGENS deveria ter 6 valores, tem ${ORIGENS.length}: ${ORIGENS.join(', ')}`);
+});
 
 test('DoD — nenhuma URL externa no código, fora do módulo da Pluggy', () => {
   // Exceções, cada uma com o motivo:

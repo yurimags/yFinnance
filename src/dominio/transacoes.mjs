@@ -19,7 +19,7 @@ import { idDeSistema } from './categorias.mjs';
 import crypto from 'node:crypto';
 
 export const METODOS = ['pix', 'debito', 'credito', 'boleto', 'ted', 'dinheiro', 'transferencia_interna'];
-export const ORIGENS = ['manual', 'ofx', 'csv_conta', 'csv_fatura', 'pdf_fatura', 'pluggy', 'recorrencia'];
+export const ORIGENS = ['manual', 'ofx', 'csv_conta', 'csv_fatura', 'pdf_fatura', 'recorrencia'];
 export const REGIMES = ['competencia', 'caixa'];
 
 // ---------------------------------------------------------------------------

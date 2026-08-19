@@ -2,8 +2,7 @@
  * limpar.mjs — zera os dados e deixa o app pronto para uso real.
  *
  * O que APAGA: contas, lançamentos, faturas, parcelamentos, assinaturas,
- * orçamentos, conferências, tags, lotes de importação e a área de espera da
- * Pluggy.
+ * orçamentos, conferências, tags e lotes de importação.
  *
  * O que PRESERVA: as 62 categorias semeadas, as configurações, o histórico de
  * migrations e o registro de saúde do banco. São a fundação — apagá-las
@@ -26,9 +25,6 @@ import * as log from '../core/log.mjs';
  * `transacoes` ↔ `faturas` se referenciam nos DOIS sentidos.
  */
 const TABELAS = [
-  'pluggy_staging',
-  'pluggy_sincronizacoes',
-  'pluggy_contas',
   'reconciliacoes',
   'orcamentos',
   'transacao_tags',
@@ -69,7 +65,6 @@ export function limpar(db) {
 
   return transacao(db, () => {
     if (existe(db, 'faturas')) db.prepare('UPDATE faturas SET pagamento_transacao_id = NULL').run();
-    if (existe(db, 'pluggy_staging')) db.prepare('UPDATE pluggy_staging SET transacao_id = NULL').run();
     if (existe(db, 'reconciliacoes')) db.prepare('UPDATE reconciliacoes SET ajuste_transacao_id = NULL').run();
 
     const colunas = db.prepare("SELECT name FROM pragma_table_info('transacoes')").all().map((c) => c.name);
