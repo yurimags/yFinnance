@@ -22,6 +22,7 @@
     "test": "node --disable-warning=ExperimentalWarning --test",
     "test:verboso": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec"
   },
-  "dependencies": {},
-  "devDependencies": {}
+  "dependencies": {
+    "pg": "8.23.0"
+  }
 }

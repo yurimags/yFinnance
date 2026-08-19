@@ -466,12 +466,78 @@ test('MODO — hospedado só aceita origem HTTPS em mutação', () => {
   assert.ok(!origens.has('http://exemplo.com'), 'origem em texto claro não pode entrar na allowlist');
 });
 
-test('DoD — zero dependência de NPM: nada a instalar, nada a resolver', () => {
+/**
+ * ⛔ A ÚNICA dependência do projeto, e a versão é FIXA.
+ *
+ * Fixa, e não em faixa (`^8.23.0`), por uma razão que já custou caro em outros
+ * projetos: uma faixa deixa a PRÓXIMA instalação escolher código que ninguém
+ * auditou, em qualquer máquina, sem que nada no repositório mude.
+ */
+const VERSAO_PG = '8.23.0';
+
+test('DoD — a dependência é UMA, e é o `pg`', () => {
+  /**
+   * ⛔ Este portão foi APERTADO na Fase N, não afrouxado (ADR-0060 §5).
+   *
+   * Até aqui ele afirmava duas coisas: `dependencies` vazio, e `node_modules`
+   * inexistente. A primeira morreu com a migração para Postgres — falar com um
+   * servidor exige um driver, e escrever o protocolo do Postgres à mão seria
+   * trocar uma dependência auditada por milhares de linhas nossas.
+   *
+   * A segunda deixou de ser sustentável no MESMO instante, e a lição do projeto
+   * é que um portão removido é uma regra que morreu em silêncio. Então ela não
+   * foi removida: foi SUBSTITUÍDA por uma afirmação mais forte, e mais difícil
+   * de burlar por engano. `node_modules` só media o EFEITO COLATERAL da
+   * instalação; o que entra no lugar mede a CAUSA — nenhum arquivo de `src/`
+   * importa pacote de terceiro que não seja o `pg`, esteja ele instalado ou
+   * não, declarado no `package.json` ou não.
+   *
+   * A lista é EXATA nos dois lados (método, regra 11): sobrar reprova, e
+   * faltar também.
+   */
   const pkg = JSON.parse(fs.readFileSync(path.join(RAIZ, 'package.json'), 'utf8'));
-  assert.deepEqual(pkg.dependencies ?? {}, {}, 'nenhum pacote resolvido em tempo de instalação');
-  assert.deepEqual(pkg.devDependencies ?? {}, {});
-  assert.match(pkg.engines.node, />=22/, 'o piso de Node 22 é requisito de node:sqlite (ADR-0001)');
-  assert.ok(!fs.existsSync(path.join(RAIZ, 'node_modules')), 'não deve existir node_modules');
+
+  assert.deepEqual(
+    pkg.dependencies ?? {},
+    { pg: VERSAO_PG },
+    'a lista de dependências é fechada: só o `pg`, e numa versão fixa',
+  );
+  assert.deepEqual(pkg.devDependencies ?? {}, {}, 'nem "só para teste" (regra 8)');
+  assert.match(pkg.engines.node, />=22/, 'o piso de Node 22 continua, agora por ESM e pelo runtime da plataforma');
+
+  /**
+   * O que substitui a asserção de `node_modules`: as importações REAIS.
+   *
+   * Um especificador é de terceiro quando não é relativo (`./`, `../`), não é
+   * do próprio Node (`node:`) e não é URL — a mesma classificação que o
+   * carregador de ESM faz.
+   */
+  const deTerceiro = new Map();
+  const anotar = (espec, arquivo) => {
+    if (/^[.\/]/.test(espec) || espec.startsWith('node:') || /^[a-z]+:\/\//.test(espec)) return;
+    const pacote = espec.startsWith('@') ? espec.split('/').slice(0, 2).join('/') : espec.split('/')[0];
+    if (!deTerceiro.has(pacote)) deTerceiro.set(pacote, new Set());
+    deTerceiro.get(pacote).add(relativo(arquivo));
+  };
+
+  for (const arquivo of arquivosDoApp().filter((a) => a.endsWith('.mjs'))) {
+    const codigo = semComentarios(fs.readFileSync(arquivo, 'utf8'));
+    for (const m of codigo.matchAll(/(?:^|[\s;}])(?:import|export)\b[^;'"]*?\bfrom\s*['"]([^'"]+)['"]/g)) anotar(m[1], arquivo);
+    for (const m of codigo.matchAll(/(?:^|[\s;}])import\s*['"]([^'"]+)['"]/g)) anotar(m[1], arquivo);
+    for (const m of codigo.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) anotar(m[1], arquivo);
+    for (const m of codigo.matchAll(/\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) anotar(m[1], arquivo);
+  }
+
+  const intrusos = [...deTerceiro.keys()].filter((p) => p !== 'pg').sort();
+  assert.deepEqual(
+    intrusos,
+    [],
+    `pacote de terceiro importado em src/ fora da lista: ${intrusos.map((p) => `${p} em ${[...deTerceiro.get(p)].join(', ')}`).join(' | ')}`,
+  );
+
+  // ⛔ A contrapartida — que o `pg` esteja de fato IMPORTADO, e não só
+  // declarado — entra na N.2, junto com `core/db.mjs`, que é quem o importa.
+  // Afirmá-la aqui seria um portão vermelho por desenho até lá.
 });
 
 test('SEGREDOS — o `.env.example` documenta as chaves do Stripe e NÃO traz valor real', () => {
