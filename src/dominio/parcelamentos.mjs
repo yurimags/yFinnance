@@ -14,7 +14,7 @@
  */
 import { transacao } from '../core/db.mjs';
 import { exigirDataISO, somarMeses, hojeISO, comparar } from '../core/datas.mjs';
-import { ratear, ehCentavosValidos } from '../core/money.mjs';
+import { ratear, ehCentavosValidos, formatarBRL } from '../core/money.mjs';
 import { registrar } from './auditoria.mjs';
 import { ErroDeDominio, limitarTexto } from './contas.mjs';
 import { faturaDaCompra, garantirFatura } from './faturas.mjs';
@@ -88,6 +88,31 @@ export function criar(db, entrada, {
     throw new ErroDeDominio('valor total precisa ser centavos inteiros diferentes de zero', { campo: 'valor_total_centavos' });
   }
   const total = entrada.tipo === 'receita' ? Math.abs(bruto) : -Math.abs(bruto);
+
+  /**
+   * ⛔ NÃO EXISTE PARCELA DE ZERO CENTAVO (ADR-0059 §1).
+   *
+   * `ratear(-1, 3)` devolve `[0, 0, -1]`, e está CERTO: a regra 6.1 manda a
+   * soma das partes ser exatamente o total, e com um centavo para três partes
+   * duas delas só podem ser zero. O defeito não era o rateio — era ninguém
+   * perguntar antes se o pedido fazia sentido. As duas parcelas de zero batiam
+   * no `CHECK (valor_centavos <> 0)` do banco, e o titular recebia **500
+   * "erro interno do servidor"** por um pedido que só estava errado.
+   *
+   * A guarda mora aqui, e não em `parcelar`, porque `parcelar` chama `criar`:
+   * pôr a conferência na porta de fora deixaria a porta de dentro aberta, e a
+   * criação direta de parcelamento tem exatamente o mesmo pedido possível.
+   *
+   * ⚠️ `Math.abs` porque despesa é negativa: comparar o total com sinal contra
+   * `n` aprovaria −5 em 3 parcelas (−5 < 3) — o caso que se quer barrar.
+   */
+  if (Math.abs(total) < n) {
+    throw new ErroDeDominio(
+      `valor total de ${formatarBRL(total)} é pequeno demais para ${n} parcelas: `
+      + 'cada parcela precisa de ao menos 1 centavo',
+      { campo: 'numero_parcelas' },
+    );
+  }
 
   const primeira = exigirDataISO(entrada.data_primeira_parcela, 'data da primeira parcela');
 

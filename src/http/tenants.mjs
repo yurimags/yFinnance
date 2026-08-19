@@ -64,9 +64,24 @@ export function hostSemPorta(host) {
  * coisa terminada no domínio, e a camada 3 é o que impede um nome estranho de
  * resolver para este servidor.
  *
- * ⚠️ Recusa e NÃO normaliza, como `validarTenant`. `Alice.yfinnance.app` não
- * vira `alice`: o `Host` já chega em minúsculas por normalização de protocolo,
- * e aceitar caixa aqui faria dois nomes distintos abrirem o mesmo diretório.
+ * ⚠️ A CAIXA É NORMALIZADA AQUI, ao contrário de `validarTenant` (ADR-0059 §5).
+ *
+ * `hostSemPorta` faz `toLowerCase()`, e portanto `Alice.yfinnance.app` **vira**
+ * `alice` — um `Host: TCE539….yf.local` resolve com 200. O comentário antigo
+ * afirmava o oposto — que a caixa era recusada, e nunca dobrada — e a afirmação
+ * era falsa: uma garantia escrita que o código não dava, que é pior que garantia
+ * nenhuma, porque alguém a usa como premissa depois.
+ *
+ * E normalizar é o comportamento CERTO, não um descuido tolerado: nome de DNS
+ * é insensível à caixa (RFC 4343), então `Alice.` e `alice.` são o MESMO nome
+ * para todo resolvedor do mundo. Fazê-los abrir bancos diferentes é que criaria
+ * dois assinantes onde o DNS enxerga um. Note a assimetria com `validarTenant`,
+ * que recusa maiúscula no IDENTIFICADOR: ali a caixa vira nome de DIRETÓRIO, e
+ * dobrar `Alice` em `alice` num sistema de arquivos sensível à caixa daria dois
+ * diretórios para o mesmo assinante. Host normaliza; identificador não.
+ *
+ * ⛔ O que continua NÃO sendo normalizado é a FORMA: depois de baixar a caixa, o
+ * rótulo ainda passa por `FORMA_TENANT`, e o que não casa é `null`.
  */
 export function subdominioDe(host, dominio) {
   const base = String(dominio ?? '').trim().toLowerCase();

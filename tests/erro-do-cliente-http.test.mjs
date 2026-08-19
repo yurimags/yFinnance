@@ -248,3 +248,48 @@ test('RECÍPROCO: o caminho FELIZ da mesma rota continua 201 — a fixture mede 
   });
   assert.equal(r.status, 201, r.texto);
 });
+
+// ---------------------------------------------------------------------------
+// 3. ⛔ O 413 QUE O CLIENTE NUNCA VIA (ADR-0059 §4)
+// ---------------------------------------------------------------------------
+
+/**
+ * O status é do CLIENTE, e o cliente é quem tem de recebê-lo.
+ *
+ * `lerCorpoCru` chamava `req.destroy()` ANTES do `reject`. O servidor calculava
+ * o 413 certo, registrava no log — e a socket já estava morta quando a resposta
+ * ia ser escrita. O outro lado recebia `ECONNRESET`: um erro de tamanho, que
+ * tem conserto óbvio ("mande menos"), chegando como falha de rede, que não tem
+ * conserto nenhum.
+ *
+ * ⚠️ Este caso mede o que SAI PELA SOCKET, e é a única forma de medir este
+ * defeito: `statusDoErro` já devolvia 413 antes da correção, e um teste da
+ * função ficaria verde sobre um cliente que nunca recebeu nada.
+ */
+test('413: corpo acima do limite responde 413 ao CLIENTE, em vez de ECONNRESET', async () => {
+  let r;
+  try {
+    r = await pedir({
+      caminho: '/api/transacoes', metodo: 'POST', bearer: access,
+      corpo: { conta_id: contaId, data: '2026-08-19', valor_centavos: -800, descricao: 'x'.repeat(33 * 1024 * 1024) },
+    });
+  } catch (e) {
+    assert.fail(`o cliente recebeu ${e.code ?? e.message} em vez de uma resposta HTTP — a socket morreu antes do 413`);
+  }
+  assert.equal(r.status, 413, `veio ${r.status}: ${r.texto}`);
+  assert.ok(r.json?.erro, `o corpo do 413 não diz nada ao titular: ${r.texto}`);
+  assert.ok(
+    !r.texto.includes('erro interno do servidor'),
+    `413 saiu com corpo de 500: ${r.texto}`,
+  );
+});
+
+test('413 — RECÍPROCO: a requisição do tamanho normal continua entrando na MESMA rota', async () => {
+  // Sem isto, "destruir tudo" ou "413 para todo POST" ficaria verde acima.
+  // Armadilha 19, na rota que o caso de cima estressa.
+  const r = await pedir({
+    caminho: '/api/transacoes', metodo: 'POST', bearer: access,
+    corpo: { conta_id: contaId, data: '2026-08-19', descricao: 'pão', valor_centavos: -600 },
+  });
+  assert.equal(r.status, 201, r.texto);
+});

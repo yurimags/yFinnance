@@ -1313,6 +1313,54 @@ body.sem-casca .folha { padding: 0; max-width: none; }
   .kpis { gap: 0.75rem; }
   .rosca { justify-content: center; }
   .tela__cabecalho { padding-top: 0.25rem; }
+
+  /* ------------------------------------------------------------------------
+     Lista de Lançamentos — a tela mais usada, no aparelho mais usado.
+
+     ⛔ A grade de sete colunas soma 43,4rem de MÍNIMOS (mais 3,6rem de gaps):
+     ~792 px de `scrollWidth` num visor de 375 px. A coluna de valor — a que
+     importa — ficava fora da tela, e o documento INTEIRO rolava na horizontal,
+     porque `minmax(10rem, …)` não encolhe abaixo do mínimo declarado.
+
+     A correção escolhe quatro colunas em vez de sete. Categoria, conta e método
+     saem da linha; a descrição fica com `minmax(0, 1fr)`, que é o que permite
+     ao texto encolher e reticenciar em vez de empurrar a grade.
+
+     ⚠️ Por que NÃO duas linhas por lançamento, que seria o outro desenho: a
+     altura da linha é fixada em JS (`ALTURA_LINHA`, aplicada como `style.height`
+     inline pela lista virtual) e estilo inline vence a folha. Dobrar a altura
+     por CSS cortaria o conteúdo pela metade — o dado sumiria em vez de rolar.
+     Fazer isso direito é mudar a virtualização, e não uma media query.
+
+     O que o titular não vê na linha continua a UM toque: a linha é clicável e
+     abre o lançamento inteiro.
+     ------------------------------------------------------------------------ */
+  /* A largura de `valor` foi MEDIDA, não estimada: com esta fonte, "−R$
+     999.999,99" ocupa 102 px, e é ele que define os 6,4rem. Acima disso o
+     número reticencia — e um lançamento pessoal de mais de um milhão é raro o
+     bastante para pagar esse preço, enquanto a data e o valor do dia a dia
+     cabem inteiros. `descricao` é quem cede espaço, porque ela já reticencia
+     por desenho (`text-overflow: ellipsis`). */
+  .lv__cabecalho, .lv__linha {
+    grid-template-columns: 1.4rem 4.7rem minmax(0, 1fr) 6.4rem;
+    gap: 0.4rem;
+    font-size: 0.76rem;
+  }
+  .lv__c-categoria, .lv__c-conta, .lv__c-metodo { display: none; }
+
+  /* ------------------------------------------------------------------------
+     Painel — o outro overflow, menor e de causa diferente.
+
+     `.secao` é item de grade, e item de grade nasce com `min-width: auto`: ele
+     não encolhe abaixo do min-content do que carrega. As duas seções com tabela
+     ("Suas contas", "Últimos lançamentos") ficavam com 374 px dentro de uma
+     coluna de 343, e empurravam o documento para 391 px.
+
+     `min-width: 0` devolve à `.rolagem` — que já é `overflow-x: auto` — o
+     trabalho de rolar a tabela DENTRO da seção, em vez de a página inteira
+     rolar por fora. É a mesma ideia do `minmax(0, 1fr)` da descrição acima.
+     ------------------------------------------------------------------------ */
+  .secao { min-width: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

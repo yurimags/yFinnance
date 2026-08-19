@@ -467,3 +467,46 @@ test('DISCO: um tenant FORA do registro não faz nascer diretório nenhum', asyn
   await pedir({ caminho: '/api/auth/estado', host: hostDe(fantasma) });
   assert.equal(fs.existsSync(path.join(dirTemp, 'tenants', fantasma)), false);
 });
+
+// ---------------------------------------------------------------------------
+// DOC × CÓDIGO — a garantia escrita que o código não dava (ADR-0059 §5)
+// ---------------------------------------------------------------------------
+
+/**
+ * O comentário de `subdominioDe` afirmava *"Recusa e NÃO normaliza…
+ * `Alice.yfinnance.app` não vira `alice`"*, e a afirmação era FALSA:
+ * `hostSemPorta` faz `toLowerCase()`, e `Host: TCE539….yf.local` resolve com
+ * 200. Não era falha de segurança — resolve para o mesmo tenant, e nenhum
+ * tenant com maiúscula pode existir —, mas uma garantia escrita que o código
+ * não dá é pior que garantia nenhuma: alguém a usa como premissa depois.
+ *
+ * ⚠️ O caso `FORMA` acima já media o COMPORTAMENTO (caixa alta é aceita e
+ * normalizada) e ficava verde com o comentário mentindo ao lado. Este mede a
+ * PROSA, que é a metade que estava errada — é a única forma de o defeito 10 do
+ * QA reprovar a suíte.
+ *
+ * O gate é estreito de propósito: recusa a frase que era falsa e exige a
+ * palavra do mecanismo real. Não tenta julgar redação.
+ */
+test('DOC: o comentário de `subdominioDe` descreve a normalização de caixa que o código FAZ', () => {
+  const fonte = fs.readFileSync(new URL('../src/http/tenants.mjs', import.meta.url), 'utf8');
+  const marca = 'export function subdominioDe';
+  const fim = fonte.indexOf(marca);
+  assert.ok(fim > 0, 'não achei `subdominioDe` em src/http/tenants.mjs');
+  const inicio = fonte.lastIndexOf('/**', fim);
+  assert.ok(inicio > 0 && inicio < fim, '`subdominioDe` ficou sem bloco de documentação');
+  const doc = fonte.slice(inicio, fim);
+
+  assert.ok(
+    !/N[ÃA]O normaliza/i.test(doc),
+    'o comentário voltou a afirmar que `subdominioDe` NÃO normaliza — e `hostSemPorta` faz toLowerCase()',
+  );
+  assert.ok(
+    /normaliza/i.test(doc) && /toLowerCase|caixa/i.test(doc),
+    'o comentário parou de dizer que a caixa do Host é normalizada',
+  );
+
+  // E o comportamento descrito é o comportamento medido — as duas metades
+  // conferidas no mesmo caso, que é o que faltava.
+  assert.equal(subdominioDe(`ABC123.${DOMINIO}`, DOMINIO), 'abc123');
+});

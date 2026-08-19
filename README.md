@@ -182,6 +182,7 @@ ls tests/*.test.mjs | wc -l     # 53
 | `entrypoint-hospedado.test.mjs` | o `servidor-hospedado.mjs` DE VERDADE sobe, como processo |
 | `exclusao-manual.test.mjs` | `assinante:excluir`: seco por default, 3 barreiras, sem PII |
 | `exclusao.test.mjs` | `DELETE /api/assinante`: frase, alvo e o disco conferido depois |
+| `faixas-de-entrada.test.mjs` | os três pisos de entrada: parcela, faixa de datas, controle |
 | `hospedado.test.mjs` | a pilha HTTP do modo hospedado, com as regras públicas |
 | `importadores.test.mjs` | OFX, CSV, dedupe, lote atômico, desfazer |
 | `interpretar.test.mjs` | o parser do assistente: valor, data, parcelas, sentido |

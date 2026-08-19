@@ -4375,7 +4375,8 @@ caminho feliz (continua 201).
   número de parcelas, overflow horizontal da tela de Lançamentos no mobile, faixa
   plausível de datas, 413 antes do `req.destroy()`, byte NUL em texto, e o
   comentário de `subdominioDe` sobre caixa — **não foram tocados**. Estão no
-  relatório, não neste ADR, e não foram medidos aqui;
+  relatório, não neste ADR, e não foram medidos aqui. **Tratados depois, no
+  ADR-0059** — esta linha ficou como estava, e o ponteiro é o acréscimo;
 - **cota por assinante** (nº de lançamentos, bytes no volume) continua não
   existindo. O teto por campo do §3 não é substituto dela, e dizer que é seria a
   correção que parece pronta e conserta metade.
@@ -4385,3 +4386,210 @@ seria `BigInt`, não teto maior); um segundo consumidor de `/api/saude` que prec
 ler algo (§1, e aí ela sai de `PLATAFORMA` e o healthcheck precisa de outra
 resposta); e o dia em que o custo do volume for dominado por lançamentos legítimos
 em vez de por campos gigantes (§3, e aí a resposta é cota, não teto).
+
+---
+
+## ADR-0059 — os seis pisos que faltavam: parcela de zero, data sem faixa, byte de controle, 413 que ninguém recebia, comentário que mentia, e a tela mais usada rolando de lado
+
+**Data:** 19/08/2026 · **Estado:** aceito · **Origem:** `docs/qa-relatorio-estresse.md`,
+achados 5 a 10 (teste de estresse do modo hospedado, 19/08/2026). Fecha o
+relatório: o ADR-0058 tratou os achados 1 a 4, este trata os seis restantes.
+
+Os seis **reproduziram** no estado atual do código, antes de qualquer correção —
+nenhum tinha sido resolvido de raspão pelas correções 1 a 4. E cinco deles têm a
+mesma forma, que é a irmã da forma do ADR-0058: lá era *a peça certa e ninguém a
+chamando*; aqui é **a validação que confere a FORMA e não confere a FAIXA**. Data
+que existe no calendário mas não no mundo; valor que é inteiro mas não dá para o
+número de parcelas; texto que é `string` mas carrega byte de controle; status que
+é calculado mas nunca sai pela socket.
+
+### 1. Não existe parcela de zero centavo
+
+**O defeito.** `POST /api/transacoes {"valor_centavos":-1}` seguido de
+`POST /api/transacoes/:id/parcelar {"numero_parcelas":3}` respondia **500 "erro
+interno do servidor"**. `ratear(-1, 3)` devolve `[0, 0, -1]` — e está **certo**:
+a regra 6.1 manda a soma das partes ser exatamente o total, e com um centavo para
+três partes duas delas só podem ser zero. O defeito nunca foi o rateio: era
+ninguém perguntar, antes, se o pedido fazia sentido. As duas parcelas de zero
+batiam no `CHECK (valor_centavos <> 0)` da migration 003, e a mensagem que chegava
+ao titular era a do SQLite. Cinco combinações reproduzidas pelo QA (−1/3, −2/3,
+−2/5, −5/10, −1/2).
+
+**A correção.** Uma guarda em `parcelamentos.criar`: `Math.abs(total) >= n`, com
+`ErroDeDominio` legível e 400.
+
+Duas escolhas dentro dela, e nenhuma é estilo:
+
+- **mora em `criar`, não em `parcelar`.** `parcelar` chama `criar`; pôr a
+  conferência na porta de fora deixaria a de dentro aberta, e a criação direta de
+  parcelamento aceita exatamente o mesmo pedido. É a mesma disciplina de funil do
+  teto monetário (ADR-0058 §2) e do teto de texto (§3 de lá);
+- **`Math.abs`.** Despesa é negativa. Comparar o total com sinal contra `n`
+  aprovaria −5 em 3 parcelas, que é justamente o caso a barrar.
+
+`ratear` **não** foi tocado. Fazê-lo devolver "pelo menos 1 centavo por parte"
+quebraria a regra 6.1 — a soma deixaria de ser o total —, e trocar um 500 por um
+centavo inventado é pior que o 500.
+
+### 2. Faixa plausível de datas: 1900 a 2100
+
+**O defeito.** `ehDataISO` responde *"existe no calendário?"*, e essa é a pergunta
+certa pela metade. `0000-01-01` e `9999-12-31` existem no calendário e entravam
+com **201**. Não corrompem dado nenhum: tornam ilegível a tela em que aparecem —
+um lançamento no ano 9999 estica o eixo do fluxo de caixa por oito mil anos, e um
+no ano zero puxa toda média para trás — e o titular não tem como adivinhar de
+onde veio o buraco.
+
+**A correção.** `ANO_MINIMO = 1900` e `ANO_MAXIMO = 2100` em `src/core/datas.mjs`,
+conferidos em `exigirDataISO` **e** em `exigirMesISO`. O mês entra junto porque
+sem ele sobra a porta lateral: um orçamento em `0000-01` ou uma fatura em
+`9999-12` esticam os mesmos eixos.
+
+**A faixa fica em `exigirDataISO`, e NÃO em `ehDataISO`.** É a decisão desta
+seção, e ela tem consequência medida: o predicado é o que `csv.mjs` e
+`pdf-fatura.mjs` usam para **reconhecer** um pedaço de texto como data. Um
+reconhecedor que recusa a forma por causa da faixa deixaria de reconhecer a coluna
+inteira e cairia num erro pior — *"esta linha não tem data"* — em vez de dizer que
+o ano está fora da faixa. `tests/faixas-de-entrada.test.mjs` afirma essa assimetria
+explicitamente, para que "harmonizar as duas" seja uma decisão e não uma limpeza.
+
+Por que 1900–2100 e não uma janela simétrica em volta de hoje: nenhum registro
+financeiro **pessoal** é anterior a 1900, e o horizonte mais longo que o app
+projeta é uma recorrência mensal — décadas, nunca séculos.
+
+### 3. Caractere de controle não é texto
+
+**O defeito.** O byte NUL entrava em `descricao` e voltava intacto na resposta.
+Não corrompe o SQLite — corrompe **quem lê depois**: NUL é fim de string em toda
+ferramenta C, `\r` sozinho quebra linha em planilha, e ESC abre sequência de
+escape no terminal de quem inspeciona o banco.
+
+**A correção.** A recusa entra em `limitarTexto` (`src/dominio/contas.mjs`), pelo
+mesmo motivo pelo qual o teto de tamanho mora ali: é o ponto único por onde todo
+texto do domínio passa, e um campo novo nasce com a garantia em vez de depender de
+alguém lembrar. `tests/faixas-de-entrada.test.mjs` varre as **nove** chaves de
+`LIMITES_DE_TEXTO` com o denominador afirmado.
+
+**`\t`, `\n` e `\r` ficam de fora da recusa, e isso é decisão.** A `observacao`
+existe para o titular escrever prosa, e prosa tem parágrafo — recusá-los trocaria
+um risco de terceiros por uma perda de função. O recíproco (emoji, acento e prosa
+de várias linhas continuam entrando) é caso da suíte: sem ele, "recusar tudo"
+ficaria verde.
+
+O mesmo teste já existia em `src/core/tenant.mjs` para o identificador de
+assinante. Aqui ele vale para o texto que a pessoa escreve — e, como lá, o regex é
+escrito com **escapes** e não com os caracteres literais, porque byte de controle
+solto no fonte é invisível na revisão.
+
+### 4. O 413 tem de chegar ao cliente
+
+**O defeito.** `lerCorpoCru` chamava `req.destroy()` **antes** do `reject`. O
+servidor calculava o 413 certo e o registrava no log — e a socket já estava morta
+quando a resposta ia ser escrita. O cliente recebia `ECONNRESET`. Um erro de
+tamanho, que é do cliente e tem conserto óbvio (*"mande menos"*), chegava como
+falha de rede, que não tem conserto nenhum. O mesmo valia para o webhook acima de
+256 KB — e ali o custo é maior, porque o Stripe **reentrega** o que parece falha
+de transporte.
+
+**A correção, e o que ela NÃO afrouxa.** No estouro, os pedaços já lidos são
+liberados e nada mais é acumulado — a memória continua presa no teto, que é a
+proteção inteira. O que continua é a **leitura** da socket, descartando cada
+pedaço, para que o cliente termine de escrever e possa então ler a resposta que já
+está no caminho. O `Connection: close` do `catch` fecha a conexão **depois** disso:
+o que sobrou de corpo não é começo de requisição nenhuma.
+
+**Por que o teste tinha de ser de socket.** `statusDoErro` já devolvia 413 antes
+da correção. Um teste da função ficaria verde sobre um cliente que nunca recebeu
+nada — o caso em `tests/erro-do-cliente-http.test.mjs` manda 33 MB de verdade e
+**falha explicitamente** se o cliente receber `ECONNRESET` em vez de uma resposta
+HTTP. Com o recíproco de sempre: a requisição do tamanho normal, na mesma rota,
+continua 201.
+
+### 5. O comentário de `subdominioDe` dizia o oposto do que o código faz
+
+**O defeito.** O bloco afirmava que a função *recusa e não normaliza*, e que
+`Alice.yfinnance.app` não vira `alice`. É falso: `hostSemPorta` faz
+`toLowerCase()`, e `Host: TCE539….yf.local` resolve com **200**. Não é falha de
+segurança — resolve para o mesmo tenant, e nenhum assinante com maiúscula pode
+existir, porque `FORMA_TENANT` e o `CHECK` da migration 001 só aceitam minúsculas.
+É pior de outro jeito: **uma garantia escrita que o código não dá**, e alguém a
+usa como premissa depois.
+
+**A correção.** O comentário passa a descrever o comportamento real e a **razão**
+dele, que não é descuido tolerado: nome de DNS é insensível à caixa (RFC 4343), e
+`Alice.` e `alice.` são o mesmo nome para todo resolvedor do mundo — fazê-los abrir
+bancos diferentes é que criaria dois assinantes onde o DNS enxerga um. Fica
+registrada a assimetria com `validarTenant`, que **recusa** maiúscula: ali a caixa
+vira nome de **diretório**, e dobrar `Alice` em `alice` num sistema de arquivos
+sensível à caixa daria dois diretórios para o mesmo assinante. *Host normaliza;
+identificador não.*
+
+**O portão.** `tests/multiassinante.test.mjs` já media o COMPORTAMENTO (caixa alta
+aceita e normalizada) — e ficava **verde com o comentário mentindo ao lado**. O
+caso novo mede a **prosa**: lê o bloco de documentação de `subdominioDe` em
+`src/http/tenants.mjs`, recusa a frase que era falsa e exige a palavra do mecanismo
+real, e confere o comportamento no mesmo caso. É o único desenho em que o achado 10
+consegue reprovar a suíte.
+
+### 6. A tela de Lançamentos no mobile
+
+**O defeito, medido.** Em visor de 375 px, `#/transacoes` tinha
+`document.documentElement.scrollWidth` de **792 px**: a grade de sete colunas de
+`.lv__linha` soma 43,4rem de **mínimos** mais 3,6rem de gaps, e `minmax(10rem, …)`
+não encolhe abaixo do mínimo declarado. A coluna de valor — a que importa —
+terminava em `right: 792`, fora da tela, e o documento inteiro rolava na
+horizontal. O Painel tinha um overflow menor e de **causa diferente**: `.secao` é
+item de grade, e item de grade nasce com `min-width: auto`, então as duas seções
+com tabela ficavam com 374 px dentro de uma coluna de 343 e empurravam a página
+para 391 px.
+
+**A correção**, em `src/web/estilo.css`, dentro da media query `max-width: 620px`
+que já existia: quatro colunas em vez de sete (`1.4rem 4.7rem minmax(0, 1fr)
+6.4rem`), com categoria, conta e método fora da linha; e `.secao { min-width: 0 }`,
+que devolve à `.rolagem` — já `overflow-x: auto` — o trabalho de rolar a tabela
+DENTRO da seção em vez de a página rolar por fora.
+
+**Por que NÃO duas linhas por lançamento**, que era a sugestão do relatório: a
+altura da linha é fixada em **JS** (`ALTURA_LINHA`, aplicada como `style.height`
+inline pela lista virtual), e estilo inline vence a folha. Dobrar a altura por CSS
+cortaria o conteúdo pela metade — o dado sumiria em vez de rolar. Fazer isso
+direito é mudar a virtualização, não escrever uma media query, e não é o tamanho
+deste achado. O que não cabe na linha continua a **um toque**: a linha é clicável
+e abre o lançamento inteiro.
+
+**Os 6,4rem da coluna de valor foram medidos, não estimados:** com essa fonte,
+`−R$ 999.999,99` ocupa 102 px. Acima disso o número reticencia, e um lançamento
+pessoal de mais de um milhão é raro o bastante para pagar esse preço. Quem cede
+espaço é a descrição, que já reticencia por desenho.
+
+**A verificação foi visual-geométrica, e não por captura de tela.** O painel do
+navegador não compõe quadros neste ambiente — a mesma limitação que o próprio
+relatório de QA registrou —, então a evidência é a medição no DOM, com o app real
+rodando: `#/transacoes` de **792 → 375** px de `scrollWidth`, `.lv__c-valor` de
+`right: 792` → `right: 335`, nenhuma célula visível cortada (`scrollWidth` igual à
+largura em todas), altura de linha inalterada (28 px), e o desktop em 1280 px
+continuando com as **sete** colunas e sem overflow. O Painel foi de **391 → 375**.
+
+⚠️ **Não há teste automatizado para esta seção, e dizer que há seria pior que não
+ter.** Medir grade de CSS exige navegador, e a suíte não tem nenhum — um teste que
+afirmasse a string de `grid-template-columns` mediria o arquivo, não o layout
+(armadilha 19). Fica declarado aqui como o único dos seis achados sem portão.
+
+### 7. O que esta correção NÃO fez, nomeado
+
+- **cota por assinante** continua não existindo, como no ADR-0058 §5;
+- **rejeitar campo desconhecido no corpo** (melhoria 12 do relatório), **limite de
+  taxa por IP nas rotas públicas** (melhoria 10), o **HUD de coordenadas**
+  (melhoria 13) e o **`aria-label` do seletor de regime** (melhoria 14) não foram
+  tocados — são melhorias do relatório, não achados, e nenhum foi medido aqui;
+- **a decoração `.substrato__grao`** continua mais larga que o visor. É camada
+  fixa e não gera rolagem — medido —, e mexer nela seria mudar o desenho visual
+  sem defeito que o justifique;
+- **a interface no modo hospedado com TLS** continua não exercitada, pela mesma
+  razão do relatório: `origensHospedadas` só aceita `https://`.
+
+**O que reabriria estas decisões:** contabilidade de empresa ou importação de
+registro histórico anterior a 1900 (§2, e a resposta é mover a faixa, não
+removê-la); um campo de texto que precise legitimamente de byte de controle (§3, e
+a resposta é um teto por campo, não desligar o funil); e uma lista virtual com
+altura de linha variável (§6, e aí as duas linhas por lançamento voltam à mesa).

@@ -81,12 +81,38 @@ export const LIMITES_DE_TEXTO = Object.freeze({
  * ser: o que este teto guarda é BYTE em disco, e um emoji que conta 2 aqui
  * ocupa 4 lá — a aproximação erra para o lado seguro.
  */
+/**
+ * ⛔ CARACTERE DE CONTROLE NÃO É TEXTO (ADR-0059 §3).
+ *
+ * O byte NUL entrava em `descricao` e era devolvido intacto pela API. Não
+ * corrompe o SQLite — corrompe quem lê depois: NUL é fim de string em toda
+ * ferramenta C, `\r` sozinho quebra linha em planilha, e ESC + sequência é
+ * injeção de escape no terminal de quem inspeciona o banco. O dado sai daqui
+ * para exportação, para o assistente e para os olhos do titular, e nenhum
+ * desses três destinos tem defesa própria contra isto.
+ *
+ * ⚠️ `\t`, `\n` e `\r` ficam DE FORA da recusa, e isso não é frouxidão: a
+ * `observacao` existe para o titular escrever prosa, e prosa tem parágrafo.
+ * Recusá-los quebraria o único campo do app feito para texto de várias linhas
+ * — trocaria um risco de terceiros por uma perda de função.
+ *
+ * O mesmo teste já existia em `src/core/tenant.mjs` para o identificador de
+ * assinante; aqui ele vale para o texto que o titular escreve.
+ */
+// Escrito com ESCAPES, e nao com os caracteres literais, pela licao de
+// src/core/tenant.mjs: um byte de controle solto no fonte e invisivel na
+// revisao e sobrevive a um copiar-e-colar errado sem que ninguem veja.
+const CONTROLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
 export function limitarTexto(texto, campo, { rotulo = campo, max = LIMITES_DE_TEXTO[campo] } = {}) {
   if (!Number.isInteger(max)) {
     throw new ErroDeDominio(`campo de texto sem teto declarado: ${campo}`, { status: 500, campo });
   }
   if (typeof texto === 'string' && texto.length > max) {
     throw new ErroDeDominio(`${rotulo} muito longo (máx. ${max} caracteres)`, { campo });
+  }
+  if (typeof texto === 'string' && CONTROLE.test(texto)) {
+    throw new ErroDeDominio(`${rotulo} tem caractere de controle, que não é texto`, { campo });
   }
   return texto;
 }

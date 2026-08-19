@@ -979,7 +979,13 @@ export function criarManipulador(ctx) {
         const status = statusDoErro(e, 400);
         if (status >= 500) log.erro('http', `${metodo} ${caminho} -> ${status}: ${e.message}`);
         else log.aviso('http', `${metodo} ${caminho} -> ${status} (${e.message})`);
-        responder(res, status, cabecalhosDeDados(), JSON.stringify(corpoDoErro(e)));
+        const cabecalhos = cabecalhosDeDados();
+        // ⛔ `Connection: close` só onde o corpo da requisição ficou pela
+        // metade (o 413 de `lerCorpoCru`). A conexão precisa morrer — o que
+        // sobrou de corpo não é começo de requisição nenhuma —, mas DEPOIS de
+        // a resposta sair, e é o `close` que dá essa ordem. Ver ADR-0059 §4.
+        if (e?.encerrarConexao) cabecalhos.Connection = 'close';
+        responder(res, status, cabecalhos, JSON.stringify(corpoDoErro(e)));
       })
       .finally(() => {
         const ms = Number((process.hrtime.bigint() - inicio) / 1000000n);
@@ -1022,28 +1028,52 @@ function servirEstatico(res, caminho, metodo) {
 /**
  * Junta os bytes do corpo, com um teto. Não interpreta nada.
  *
- * Extraído de `lerCorpo` em vez de duplicado: o teto e o `req.destroy()` são a
- * proteção contra corpo infinito, e uma segunda cópia deles divergiria na
- * primeira vez que um dos dois fosse ajustado.
+ * Extraído de `lerCorpo` em vez de duplicado: o teto é a proteção contra corpo
+ * infinito, e uma segunda cópia dele divergiria na primeira vez que fosse
+ * ajustado.
+ *
+ * ⛔ O 413 TEM DE CHEGAR AO CLIENTE (ADR-0059 §4).
+ *
+ * Havia um `req.destroy()` aqui, antes do `reject`. O servidor calculava o 413
+ * certo e o registrava no log — e o cliente nunca o via: destruir a socket com
+ * o corpo ainda subindo aborta a conexão, e quem estava do outro lado recebia
+ * `ECONNRESET`. Um erro de tamanho, que é do CLIENTE e tem conserto óbvio
+ * ("mande menos"), chegava como falha de rede, que não tem conserto nenhum. O
+ * mesmo valia para o webhook acima de 256 KB — e ali o custo é maior, porque o
+ * Stripe reentrega o que parece falha de transporte.
+ *
+ * A correção NÃO é deixar de proteger a memória: os pedaços já lidos são
+ * LIBERADOS no estouro e nada mais é acumulado. O que continua é a leitura da
+ * socket, descartando cada pedaço — sem custo de memória — para que o cliente
+ * termine de escrever e possa então LER a resposta que já está no caminho. O
+ * `Connection: close` do `catch` fecha a conexão depois disso, não antes.
  */
 function lerCorpoCru(req, limite) {
   const metodo = (req.method ?? 'GET').toUpperCase();
   if (!METODOS_DE_MUTACAO.has(metodo)) return Promise.resolve(Buffer.alloc(0));
 
   return new Promise((resolve, reject) => {
-    const pedacos = [];
+    let pedacos = [];
     let tamanho = 0;
+    let estourou = false;
     req.on('data', (c) => {
+      // Depois do estouro cada pedaço é DESCARTADO, não guardado: a memória
+      // fica presa no teto, e a socket continua drenando.
+      if (estourou) return;
       tamanho += c.length;
       if (tamanho > limite) {
+        estourou = true;
+        pedacos = []; // nada do que veio será usado; solta agora
         const e = new Error('corpo da requisição excede o limite');
         e.status = 413;
-        req.destroy();
+        e.encerrarConexao = true;
         return reject(e);
       }
       pedacos.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(pedacos)));
+    req.on('end', () => {
+      if (!estourou) resolve(Buffer.concat(pedacos));
+    });
     req.on('error', reject);
   });
 }

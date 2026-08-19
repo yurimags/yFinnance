@@ -49,8 +49,48 @@ export function ehDataISO(s) {
   return true;
 }
 
+/**
+ * ⛔ A FAIXA PLAUSÍVEL DE UMA DATA — 1900 a 2100 (ADR-0059 §2).
+ *
+ * ## O defeito que ela conserta
+ *
+ * `ehDataISO` responde "existe no calendário?", e essa é a pergunta certa pela
+ * metade. `0000-01-01` e `9999-12-31` existem no calendário e entravam com
+ * **201** — e daí em diante moravam nos relatórios, no fluxo de caixa e no
+ * gráfico: um lançamento no ano 9999 estica o eixo do fluxo por oito mil anos,
+ * e um no ano zero puxa toda média para trás. Não corrompe dado nenhum; torna
+ * ilegível a tela inteira em que ele aparece, e o titular não tem como
+ * adivinhar de onde veio o buraco.
+ *
+ * ## Por que 1900–2100, e por que a faixa não é simétrica em volta de hoje
+ *
+ *   · 1900 é o piso porque nenhum registro financeiro PESSOAL é anterior a ele,
+ *     e porque `0000` e `1899` são, na prática, dedo errado no ano;
+ *   · 2100 é o teto porque o horizonte mais longo que o app projeta é uma
+ *     recorrência mensal — décadas, nunca séculos. Setenta e quatro anos de
+ *     folga à frente cobrem qualquer financiamento que uma pessoa assine.
+ *
+ * ⚠️ Fica em `exigirDataISO`, e NÃO em `ehDataISO`. O predicado continua
+ * respondendo só sobre o calendário porque é ele que os importadores usam para
+ * *reconhecer* um pedaço de texto como data (`csv.mjs`, `pdf-fatura.mjs`): um
+ * reconhecedor que recusa a forma por causa da faixa deixaria de reconhecer a
+ * coluna e cairia num caminho pior — "esta linha não tem data" —, em vez de
+ * dizer que o ano está fora da faixa.
+ */
+export const ANO_MINIMO = 1900;
+export const ANO_MAXIMO = 2100;
+
+/** O ano de `s` está na faixa? Só a faixa; a forma é de quem chama. */
+function exigirAnoNaFaixa(s, rotulo) {
+  const ano = Number(String(s).slice(0, 4));
+  if (ano < ANO_MINIMO || ano > ANO_MAXIMO) {
+    throw new ErroDeData(`${rotulo} precisa ter ano entre ${ANO_MINIMO} e ${ANO_MAXIMO}`, s);
+  }
+}
+
 export function exigirDataISO(s, rotulo = 'data') {
   if (!ehDataISO(s)) throw new ErroDeData(`${rotulo} precisa ser "YYYY-MM-DD" válida`, s);
+  exigirAnoNaFaixa(s, rotulo);
   return s;
 }
 
@@ -178,6 +218,10 @@ export function ehMesISO(s) {
 
 export function exigirMesISO(s, rotulo = 'mês') {
   if (!ehMesISO(s)) throw new ErroDeData(`${rotulo} precisa ser "YYYY-MM" válido`, s);
+  // A mesma faixa de `exigirDataISO`, e pelo mesmo motivo: um orçamento em
+  // `0000-01` ou uma fatura em `9999-12` estica os mesmos eixos. Deixar o mês
+  // de fora daria uma porta lateral para o defeito que a faixa fecha.
+  exigirAnoNaFaixa(s, rotulo);
   return s;
 }
 
