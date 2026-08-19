@@ -1506,6 +1506,14 @@ Isso é trabalho mecânico e sem decisão nova pendente — as primitivas existe
 
 ## ADR-0040 — O app passa a poder ser HOSPEDADO, e o que isso custou
 
+> ⛔ **REVOGADO EM PARTE pelo ADR-0060 (19/08/2026).** A §1 deste ADR — *"por que
+> a API NÃO roda no Vercel"* — deixou de valer: o dono do produto reabriu a
+> decisão e escolheu migrar para Postgres/Supabase com a API dentro do Vercel,
+> **contra** a medição registrada abaixo, que o ADR-0060 §2 repete na íntegra. A
+> §2 (a janela de exposição) e a §3 (as cinco camadas) **continuam valendo**.
+> ADR revogado não se apaga: a medição da §1 é o que dá tamanho ao que foi
+> assinado no lugar dela.
+
 O yFinnance nasceu local por decisão, e o README dizia "sem hospedagem, sem
 cloud, sem Docker, sem conta em serviço nenhum". Isso mudou por pedido do dono
 do produto: a interface passa a ser servida pelo Vercel, com deploy automático a
@@ -4593,3 +4601,179 @@ registro histórico anterior a 1900 (§2, e a resposta é mover a faixa, não
 removê-la); um campo de texto que precise legitimamente de byte de controle (§3, e
 a resposta é um teto por campo, não desligar o funil); e uma lista virtual com
 altura de linha variável (§6, e aí as duas linhas por lançamento voltam à mesa).
+
+## ADR-0060 — A Fase M troca o chão: Postgres/Supabase, a API dentro do Vercel, e o modo local que morre para isso ser verdade
+
+**Data:** 19/08/2026 · **Estado:** aceito · **Revoga:** ADR-0040 §1 ·
+**Origem:** decisão do dono do produto, reabrindo o ADR-0040.
+
+⛔ **Esta decisão foi tomada CONTRA a medição, e não por desconhecê-la.** O
+ADR-0040 mediu, antes de decidir, que a API não caberia no Vercel, e a §2 deste
+ADR repete o número na íntegra. O dono reabriu a decisão em 19/08/2026 sabendo
+dele. Um ADR que registrasse só o caminho escolhido esconderia exatamente a
+parte que importa: o tamanho do que se assinou.
+
+### 1. A decisão da M.0 — o modo local morre
+
+O produto era duas coisas no mesmo repositório: um app local, com banco em
+arquivo, e um SaaS hospedado. O Postgres remoto só serve a segunda, e mantê-lo
+ao lado da primeira exigiria que **cada uma das 284 chamadas ao banco** valesse
+em dois dialetos que divergem justamente onde esta fase mais mexe — FTS5 contra
+`tsvector`, `lastInsertRowid` contra `RETURNING`, `TEXT` de data contra
+`timestamptz`. Três eram as saídas, e a escolhida é a primeira:
+
+- **(i) matar o modo local — ESCOLHIDA.** O app vira SaaS puro. Saem
+  `servidor.mjs` (195 linhas), `iniciar.bat`, o token por inicialização e as
+  promessas de `README.md:11` e `src/web/index.html:47`;
+- **(ii) manter as duas camadas — recusada.** Preserva a promessa e dobra a
+  superfície de forma **permanente**: a suíte passa a rodar duas vezes, e todo
+  defeito de dialeto só aparece de um dos lados. Num ledger financeiro, uma
+  divergência de dialeto é dinheiro errado que um dos dois lados não acusa;
+- **(iii) local vira export — adiada, não recusada.** A exportação assinada dos
+  dados do titular preserva o espírito de "seus dados são seus" sem manter dois
+  bancos, mas ela é uma **feature nova**, não uma consequência desta migração.
+  Embuti-la aqui alargaria o intervalo de commits que precisa ser bissetado
+  quando a migração quebrar. Fica como fase própria, com ADR próprio.
+
+**Consequência, que é obrigação e não observação:** enquanto `README.md:11`
+disser *"Local por padrão"* e `src/web/index.html:47` disser *"Seus dados, nesta
+máquina"*, o produto mente para o usuário. Os dois textos mudam **dentro** desta
+fase (M.8), não depois dela.
+
+### 2. A alternativa recusada, com o número que a favorecia
+
+O `Dockerfile` deste repositório existe, e sua primeira linha diz *"a API, para
+host com DISCO PERSISTENTE"*. Subir esse container num host com volume — Fly.io,
+Railway, Render, um VPS — e apontar `API_ORIGIN` para ele resolveria o mesmo
+problema **em horas, sem tocar em nenhuma das 284 chamadas**, por cerca de
+US$ 5/mês. Foi apresentada e recusada.
+
+O que o ADR-0040 mediu, e que continua verdade, remedido em 19/08/2026:
+
+| | ADR-0040 | remedido 19/08/2026 | comando |
+|---|---:|---:|---|
+| chamadas síncronas ao banco | 413, em 17 arquivos | **284 `.prepare(`**, em 30 | `grep -rn "\.prepare(" src/ --include=*.mjs \| wc -l` |
+| blocos `transacao(` | 33 | **40** | `grep -rn "transacao(" src/ --include=*.mjs \| wc -l` |
+| funções `async` no domínio | **2** | **2** | `grep -rn "export async function" src/dominio/*.mjs \| wc -l` |
+| `lastInsertRowid` | — | **17** | `grep -rn "lastInsertRowid" src/ --include=*.mjs \| wc -l` |
+| `.changes` | — | **14** | `grep -rn "\.changes" src/ --include=*.mjs \| wc -l` |
+| casos de teste | 434 | **794**, em 54 suítes | `npm test` |
+
+Os números mudaram de forma — a contagem antiga somava outras chamadas além de
+`.prepare` — e **a conclusão não mudou**: o servidor é síncrono de ponta a ponta
+porque `node:sqlite` expõe `DatabaseSync`, e todo cliente Postgres é assíncrono.
+As 284 chamadas não são "trocar o driver": cada uma contamina de `async`/`await`
+a função que a contém, e daí para cima até a rota.
+
+**O que se compra com isso** está na §3, item B5, e é uma coisa só. Vale
+registrar que é uma coisa só.
+
+### 3. O que esta fase destrói, item a item
+
+Nenhum destes é efeito colateral aceitável em silêncio.
+
+- **B1 — o modo local.** Decidido na §1: morre.
+- **B2 — o funcionamento offline.** Some junto, e é a perda de que o usuário
+  mais vai reclamar. Não há mitigação dentro desta fase; a mitigação é a
+  exportação da opção (iii), adiada.
+- **B3 — `PRAGMA journal_mode=WAL` / `synchronous=FULL`** e o
+  `verificarPragmas` que os confere (`src/core/db.mjs:102`). Não têm
+  equivalente. O que os substitui é a durabilidade do Postgres, que é **outra
+  afirmação** — o portão que a mede é **reescrito, não apagado**. Um portão
+  removido é uma regra que morreu em silêncio.
+- **B4 — `verificarIntegridade`** (`PRAGMA integrity_check`). Postgres não tem
+  equivalente direto, e `/api/estado` passa a afirmar outra coisa: conectividade,
+  versão do schema aplicado e ausência de migration pendente — três fatos
+  conferíveis — em vez de uma varredura de páginas que não existe mais.
+- **B5 — a invariante "um processo por volume" (ADR-0056 §1) deixa de valer.**
+  ⛔ **Este é o único ganho arquitetural real da fase**, e é o que se comprou com
+  a §2: várias funções podem servir o mesmo banco ao mesmo tempo. Tudo o mais
+  nesta migração é custo.
+- **B6 — o ADR-0040 §1 fica revogado**, e marcado como tal no próprio ADR-0040,
+  com este ADR ao lado. ADR revogado não se apaga.
+
+### 4. As invariantes que esta fase cria, e por quê
+
+- ⛔ **Nada em `public`.** O PostgREST publica `public` com a chave anônima — a
+  que vai dentro do navegador de qualquer visitante. `registro.admins` guarda os
+  hashes scrypt dos operadores, e um operador abre a base de **todos** os
+  assinantes. Medido, não afirmado:
+
+  ```
+  GET /rest/v1/admins  com Accept-Profile: registro
+  → PGRST106 "Invalid schema: registro"
+    hint: "Only the following schemas are exposed: public, graphql_public"
+  ```
+
+- ⛔ **Isolamento por SCHEMA, nunca por coluna `tenant_id`.** É a tradução
+  direta do "um arquivo de banco por assinante" que é a propriedade de segurança
+  central do produto (ADR-0041). Um `WHERE tenant_id = ?` esquecido vaza a base
+  inteira; um schema errado não é alcançável sem trocar o `search_path` de
+  propósito. Escrever `tenant_id` numa tabela de dados de cliente é reabrir o
+  buraco que o ADR-0041 fechou.
+- ⛔ **`registro.admins` e `tenant_*.usuarios` continuam sem nenhuma coluna que
+  os ligue** (ADR-0057). Nenhuma FK, nenhum JOIN, nunca.
+- ⛔ **Centavos são `bigint`.** Nunca `numeric`, nunca `real`, nunca
+  `double precision` (regra 1). O driver `pg` devolve `bigint` como **string**, e
+  isso é o comportamento desejado: converter em massa para `Number`
+  reintroduziria a perda de precisão acima de 2^53 que a regra existe para
+  impedir.
+- 🆕 **`search_path` é definido por conexão e por requisição, e nunca
+  concatenado.** `set search_path = tenant_abc` montado com string é injeção de
+  schema. O slug é validado contra a mesma regex do CHECK de
+  `registro.assinantes.tenant` **antes** de ser usado.
+- 🆕 **Uma transação = uma conexão.** `BEGIN` numa conexão do pool e `COMMIT`
+  noutra corrompe o raciocínio inteiro de `transacao()`. Toda transação toma um
+  cliente, faz tudo nele, e o devolve num `finally`.
+- 🆕 **`drop schema tenant_<slug> cascade` entra na lista das operações
+  destrutivas** — eram quatro, passam a cinco — com as mesmas proteções: modo
+  seco primeiro, saída guardada, confirmação por texto.
+
+### 5. A regra de zero dependência NPM cai — com limite, e não vira licença
+
+O produto tinha zero dependência NPM, travado por `tests/local.test.mjs:469`.
+Postgres não tem driver na stdlib, então a regra cai. **Exatamente um pacote de
+acesso a dados**, e `pg` (node-postgres) é a escolha: é driver, não ORM, e
+mantém o SQL à vista — o que importa num ledger onde cada `SELECT` já foi
+revisado. **Nenhum ORM** (Prisma, Drizzle, Knex) sem ADR próprio: um ORM esconde
+o SQL que as regras 1, 3 e 9 existem para vigiar. Nada de utilitário de data, de
+validação ou de log.
+
+⛔ **O portão não é apagado — é apertado.** `tests/local.test.mjs:469` passa a
+afirmar a lista **exata** de dependências permitidas, e reprova tanto se
+aparecer uma a mais quanto se a lista divergir do `package.json`.
+
+### 6. O que fica de fora, e por quê
+
+- **Supabase Auth (GoTrue).** O app tem auth próprio, testado, com JWT de 15 min
+  e refresh em cookie `HttpOnly` (ADR-0043). Uma migração de banco que também
+  troca o login não tem como ser bissetada quando quebrar.
+- **RLS.** Com isolamento por schema e a aplicação falando por papel próprio,
+  RLS é segunda cinta. Vale ter depois, com ADR — não no meio desta fase.
+- **Realtime, Storage, Edge Functions.** Nada disso é necessário.
+
+### 7. O estado medido em que a fase começa
+
+Não há dado real a migrar, e isso foi conferido antes de assumir:
+
+```
+registro.assinantes (Supabase qogpfhaeqlgznkrwanjl)   = 0
+assinantes (dados/assinantes.db, local)               = 0
+information_schema.tables where table_schema='public' = 0
+PostgreSQL 17.6 · unaccent disponível, ainda não instalada
+```
+
+A migração é greenfield, não cutover. É a diferença entre uma fase cara e uma
+fase perigosa, e ela caiu do lado bom por acidente de cronograma — não por
+desenho.
+
+### 8. O que NÃO é fechável aqui
+
+- a senha do Postgres e a `service_role` key: só o dono as pega no painel do
+  Supabase e as põe em `vercel env add`. Elas moram em ambiente, nunca em
+  `vercel.json`, nunca no repositório, nunca numa resposta. A chave
+  **publicável** pode aparecer: ela é feita para ir ao navegador;
+- `API_ORIGIN` deixa de existir com a API na mesma origem — a decisão do valor,
+  se o desenho ficar híbrido, é do dono;
+- ⛔ **produção não é promovida sem autorização humana explícita** (regra 13).
+  Preview do Vercel é permitido; `--prod` não.
