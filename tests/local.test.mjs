@@ -935,6 +935,45 @@ test('DoD — os ADRs são numerados sem lacuna e sem repetição', () => {
  *     falhar onde importa. A frase carrega a DATA da medição por isso;
  *   - **`tests/ajuda.mjs`**, que não é suíte e não roda sozinho.
  */
+/**
+ * ⛔ TODO SUPOSIÇÃO NÃO CONFIRMADA EM `src/` TEM DE ESTAR NA TABELA DO README.
+ *
+ * Medido na Fase L: `grep -rn "TODO(validar)" src/` devolvia 3 marcadores e a
+ * tabela listava 3 pendências, e os dois números batiam **por coincidência** —
+ * `dedupe.mjs` tinha marcador e nenhuma linha, e a pendência do layout do CSV
+ * tinha linha e nenhum marcador. Um complemento correto escondendo uma
+ * atribuição errada é a armadilha 47, aqui em duas listas de prosa.
+ *
+ * ⚠️ O portão é de UMA direção só, e isso é desenho. Marcador sem linha é
+ * defeito: é suposição que ninguém sabe que existe. Linha sem marcador é
+ * legítimo: a pendência 2 (layout do CSV) não tem suposição em código para
+ * marcar, porque o app não adivinha o layout — ele pergunta. Exigir bijeção
+ * forçaria um marcador decorativo em código que não supõe nada.
+ */
+test('README — todo `TODO(validar)` de src/ tem linha na tabela de pend\u00eancias', () => {
+  const readme = fs.readFileSync(path.join(RAIZ, 'README.md'), 'utf8');
+
+  const comMarcador = new Set();
+  const varrer = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (e.name !== 'web') varrer(p); continue; }
+      if (!e.name.endsWith('.mjs')) continue;
+      if (/TODO\(validar\)/.test(fs.readFileSync(p, 'utf8'))) comMarcador.add(e.name);
+    }
+  };
+  varrer(path.join(RAIZ, 'src'));
+
+  assert.ok(comMarcador.size >= 3, `s\u00f3 ${comMarcador.size} arquivos com TODO(validar) — o regex parou de casar`);
+
+  // A tabela nomeia o arquivo na coluna "Onde", entre crases.
+  const secao = readme.slice(readme.indexOf('## Pend\u00eancias de valida\u00e7\u00e3o'));
+  const semLinha = [...comMarcador].filter((nome) => !secao.includes(nome)).sort();
+  assert.deepEqual(
+    semLinha, [],
+    'suposi\u00e7\u00e3o marcada com TODO(validar) e ausente da tabela de pend\u00eancias do README',
+  );
+});
 test('README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs', () => {
   const readme = fs.readFileSync(path.join(RAIZ, 'README.md'), 'utf8');
 

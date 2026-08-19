@@ -404,6 +404,15 @@ elas estão marcadas com `TODO(validar)` no código e listadas aqui.
 | 1 | O Nubank joga o centavo residual do parcelamento na primeira ou na última parcela? Assumi a última | `money.mjs`, ADR-0004 | 1 centavo numa parcela. A soma total permanece exata |
 | 2 | Layout exato do CSV de extrato e do CSV de fatura do Nubank | Fase 2 | mitigado: o mapeamento de colunas é assistido e salvo como perfil |
 | 3 | O PDF de fatura do Nubank omite o ano nos lançamentos? Em que casos? | `pdf-fatura.mjs` | **mitigado**: o ano é derivado do mês de referência, a virada de ano tem teste, e a tela avisa quando derivou |
+| 4 | O Nubank põe na descrição algum identificador que muda entre exportações do mesmo período (id, hora, sufixo de terminal)? | `dedupe.mjs` | se puser e não estiver na lista de sufixos voláteis, a **mesma compra vira duas** — é o maior impacto desta tabela |
+
+⚠️ **A tabela e os marcadores `TODO(validar)` não são a mesma lista, e não devem
+ser.** A pendência **2** não tem marcador porque não há suposição em código para
+marcar: o app **não adivinha** o layout do CSV, ele pergunta e salva o que você
+respondeu como perfil. A direção que tem portão é a outra — todo `TODO(validar)`
+em `src/` precisa de linha aqui, porque suposição não confirmada sem linha na
+tabela é suposição que ninguém sabe que existe. Foi assim que a `dedupe.mjs`
+passou quatro fases fora desta tabela (Fase L, §5.6).
 
 **Não me peça, e eu não vou pedir, dado financeiro real colado no chat.** Para
 entender um formato, descreva a estrutura ou gere um arquivo anonimizado.
