@@ -3734,3 +3734,306 @@ sincronização automática com o banco e aceitar explicitamente que os dados
 financeiros transitem e fiquem armazenados na infraestrutura de um terceiro.
 Isso contraria o requisito de "tudo local", e é por isso que a escolha é dele e
 não pode ser tomada por inércia de um schema que ninguém removeu.
+## ADR-0055 — a Fase L mede as três classes que faltavam: infraestrutura na resposta, as exclusões que eram hipótese, e o corpo de erro das 16
+
+**Contexto.** As Fases G a K varreram o **caminho do volume** no corpo das
+respostas de sucesso, e o fizeram cada vez mais fundo: 21 rotas de mutação, 34,
+depois a contagem derivada e o portão exato. Sobravam três buracos de natureza
+diferente, e nenhum deles era "mais fundo na mesma varredura":
+
+1. **outro dado**, não o caminho — versão do Node, plataforma, host. Só
+   `/api/estado` tinha sido auditada, na Fase H;
+2. **outra pergunta sobre a mesma lista** — 16 rotas de mutação estavam fora da
+   varredura por uma lista de motivos herdada da Fase I, e ninguém tinha testado
+   os motivos;
+3. **o outro lado da resposta** — o corpo de ERRO. A Fase F cravou um caso.
+
+### 1. Infraestrutura na resposta: uma rota, e ela é a de diagnóstico
+
+`infra/medir-infra-resposta.mjs` procura `process.version`, `process.platform`,
+`process.arch`, `process.execPath`, `os.hostname()`, `os.type()`, `os.release()`
+e a versão do `package.json` no corpo de **toda** resposta 2xx. Medido em
+19/08/2026, nos dois modos: das **83** respostas 2xx, exatamente **uma** expõe
+infraestrutura — `GET /api/estado`, com versão, plataforma e arquitetura.
+
+**Decisão.** `GET /api/estado` **pode** expor isso, e é a única que pode. É a
+rota de diagnóstico, e `ambiente.node` / `ambiente.plataforma` são o
+diagnóstico. `EXPOEM_INFRAESTRUTURA` é escrita à mão como POLÍTICA, e o portão
+afirma igualdade exata contra ela — derivá-la do código faria o portão
+concordar com qualquer regressão futura (armadilha 1).
+
+⚠️ **A exposição é real e agora está nomeada em vez de acidental.** Em modo
+hospedado, um assinante aprende a versão do Node e o sistema operacional do
+host. É pequena, é de uma rota autenticada, e é o preço de ter diagnóstico.
+**O que reabriria:** um relato de vulnerabilidade específica de versão do Node
+que torne a versão exata um alvo — aí `ambiente` passa a depender de papel, e
+o papel não existe hoje (ver ADR-0056 §2).
+
+⚠️ **`os.tmpdir()` ficou DELIBERADAMENTE fora dos marcadores**, e esta é a parte
+que mais importa deste arquivo. Medido: incluí-lo acende exatamente
+`/api/estado`, `/api/assistente` e `/api/importar/arquivos` em modo LOCAL — que
+são, uma a uma, as três rotas que `tests/vazamento-caminho.test.mjs` **já crava**
+como as que devolvem a raiz. Sob o diretório temporário da medição, "contém
+`os.tmpdir()`" é uma forma mais fraca de "contém a raiz", e afirmá-la num
+arquivo novo seria a armadilha 33 — a mesma que custou um portão na L.0.
+
+⚠️ **`PLATAFORMA` não tem nada a ver com isto.** O prompt da Fase L §5.1 dizia
+que "`PLATAFORMA` tem 1 rota justamente porque uma delas pode expor plataforma
+de propósito". Medido: `PLATAFORMA` é o conjunto de **rotas servidas pela
+plataforma e não por um assinante** (hoje só `POST /api/stripe/webhook`), e não
+tem relação nenhuma com `process.platform`. Duas palavras iguais, sentidos
+diferentes — armadilha 44 numa afirmação do próprio documento da fase.
+
+### 2. As exclusões da varredura de mutação eram HIPÓTESE, e sete caíram
+
+A lista de motivos pelos quais 16 rotas ficavam fora foi escrita na Fase I,
+herdada pela J e pela K, e **nunca testada**. É a armadilha 45 na forma mais
+cara: uma lista de exclusões com motivo por categoria lida como completa.
+
+Testados um a um, **sete motivos não sobreviveram**:
+
+- **as 3 de `entrada/`.** O motivo dizia que `confirmar/:id` e `descartar/:id`
+  precisam de "uma ENTRADA PENDENTE que `POST /api/entrada/texto` só cria quando
+  o texto não casa com nada". Medido: `entrada.receber` deixa a mensagem em
+  `'pendente'` **sempre**, exceto sob `lancarDireto`, que é opt-in e vem
+  desligado. Qualquer texto serve. E `DELETE /api/entrada/aprendido/:termo`,
+  dado por dependente de "um fluxo de aprendizado que a varredura não fabrica",
+  só precisava de um `categoria_id` no confirmar: é ele que dispara `aprender()`;
+- **as 4 de `importar/`.** O motivo era "exigir bytes de arquivo reais". A regra
+  6 proíbe dado financeiro **real**, não fixture — e um CSV sintético de três
+  linhas é o que `tests/importadores.test.mjs` já usa. Escrito no `dirImportar`
+  do servidor sob medição, cobre `inspecionar`, `previa` e `confirmar`; e o
+  `lote_id` que `confirmar` devolve destrava `DELETE /api/importar/lotes/:id`,
+  que estava fora **só por depender de outra rota que estava fora**.
+
+Medido em 19/08/2026:
+
+| | antes | depois |
+|---|---|---|
+| hospedado | 34 de 50 | **41 de 50** |
+| — `POST`/`PUT` | 26 de 40 | **31 de 40** |
+| — `DELETE` | 8 de 10 | **10 de 10 (todas)** |
+| local | 33 de 50 | **40 de 50** |
+
+Zero vazamento novo, zero fantasma.
+
+**Decisão.** O portão passa a cravar `coberturaMutacoes().fora`
+**nominalmente**, nos dois modos. Uma contagem não diz QUAIS: trocar uma rota
+coberta por outra manteria o número e mudaria o conjunto, e nenhum caso
+acusaria. A contagem exata da Fase K pega desaparecimento; a lista nominal pega
+substituição.
+
+#### As 9 que restam, examinadas à mão
+
+O que faltava não era cobri-las — é que ninguém tinha **olhado o corpo de
+sucesso** de nenhuma delas. "A varredura não a visitou" e "ela não vaza" vinham
+sendo lidas como a mesma coisa desde a Fase I. Examinadas uma a uma nesta fase:
+
+| rota | corpo de sucesso | vaza? |
+|---|---|---|
+| `POST /api/auth/login` | `{ usuario, access, expira_em }` | não |
+| `POST /api/auth/refresh` | `{ usuario, access, expira_em }` | não |
+| `POST /api/auth/registrar` | `{ usuario, access, expira_em }` | não |
+| `POST /api/auth/logout` | `{ encerradas }` | não |
+| `POST /api/auth/senha` | `{ ok, sessoes_revogadas }` | não |
+| `POST /api/auth/revogar` | `{ revogadas }` | não |
+| `POST /api/assinaturas/provisionar` | `{ criadas: [transações] }` | não |
+| `POST /api/cobranca/portal` | `{ url }` — URL do Stripe | não |
+| `POST /api/stripe/webhook` | `{ recebido: true }` | não |
+
+Conferido no mesmo exame: `__cookie` e `__status` são **destruturados para fora
+do corpo** antes de serializar (`rotas.mjs`, o `const { __cookie, __status,
+...dados }`), então nem o token de refresh nem a diretiva de status chegam ao
+JSON. As seis de `auth/` devolvem um `access` token — é a credencial sendo
+emitida, é o propósito da rota, e não é vazamento.
+
+**Decisão.** As 9 ficam fora por três motivos, e agora medidos, não supostos:
+6 invalidam a sessão que a própria varredura usa (armadilha 18), 2 exigem a
+conta Stripe **live** (regra 2.6), 1 exige assinatura vencida cuja fabricação
+exigiria escrever no banco por fora da API (armadilha 19).
+
+⚠️ **Uma delas é alcançável e não foi automatizada:** `POST /api/auth/registrar`
+é chamada de verdade no *bootstrap* da varredura hospedada, e o corpo dela é
+lido ali para extrair o `access`. Bastaria rotulá-la para virar a 42ª. Não foi
+feito nesta fase porque a chamada mora fora de `varrerMutacoes`, e enfiá-la lá
+mudaria o significado de "o que a varredura de mutação cobre". Fica nomeado
+aqui, medido, e não num backlog sem dono.
+
+### 3. O corpo de ERRO: o denominador não era 75
+
+**O prompt da Fase L §4.A dizia "74 das 75 chamadas nunca tiveram o lado 'e se o
+disco falhar aqui' medido"**, o que sugere 75 rotas capazes de erro de `fs`.
+Medido com `infra/medir-alcance-fs.mjs`: **16 das 91** alcançam `fs`. As outras
+75 não têm "e se o disco falhar aqui" — elas não tocam o disco. Varrê-las com o
+disco quebrado mediria o nada e devolveria cobertura inflada de graça. É a
+armadilha 44 outra vez, e outra vez numa contagem do próprio documento da fase.
+
+O denominador honesto é **16**, e a Fase F cobria **1**.
+
+`infra/medir-erro-resposta.mjs` produz o erro pelo mecanismo que a Fase F já
+provou neste SO — os três diretórios do volume viram **arquivos**, e o
+`mkdirSync` de `garantirDiretorio` esbarra neles e lança um erro de `fs` real,
+com o caminho absoluto dentro da mensagem. Não há `fs` monkeypatchado.
+
+⛔ **O arquivo do BANCO fica intacto de propósito.** Quebrá-lo derrubaria a
+abertura do banco na resolução de tenant, e todas as 16 responderiam o mesmo 500
+de "não abriu o banco": a medição diria "nenhuma vaza" sem nunca ter chegado a
+rota nenhuma (armadilha 4 — handler correto não é handler alcançado).
+
+Medido em 19/08/2026, nos dois modos: **15 chamadas** (`DELETE /api/assinante` é
+irreversível e não entra numa varredura que roda 15 vezes), **10 respostas de
+erro**, e **zero** corpos carregando caminho, código de `fs` ou estrutura do
+volume. A expectativa era zero — `corpoDoErro` existe para isso — e deu zero.
+
+**Isso não torna o portão acessório.** Era exatamente a "expectativa razoável"
+do lado do sucesso que a Fase G descobriu estar errada, e a diferença entre
+"medimos e deu zero" e "presumimos que é zero" é a razão de existir da fase
+inteira. A sabotagem confirma o valor: trocando o corpo genérico de
+`corpoDoErro` por `e.message`, o portão novo acusa **`GET /api/estado`** e
+**`POST /api/backup`** — duas rotas que o caso único da Fase F nunca tocava.
+
+⚠️ **Só o corpo de ERRO é examinado, e a restrição foi medida antes de ser
+escrita.** Varrer também os 2xx acendia dois falsos positivos, e os dois eram a
+propriedade do lado do SUCESSO, que já tem portão dono:
+
+- `GET /api/retencao/exportar` casava `"backups"` dentro do **texto** de uma
+  configuração — *"Quantos backups recentes a rotação preserva"*. É rótulo para
+  humano, não estrutura de volume;
+- `GET /api/assistente` devolvia `dirAnexos` num 200 em modo LOCAL — uma das
+  três rotas de `MOSTRAM_O_DISCO_EM_LOCAL`, decidida no ADR-0049 §1.
+
+Reafirmá-las aqui seria a armadilha 33. Este arquivo mede o corpo de erro; o
+corpo de sucesso é de outro portão.
+
+As **5** rotas que a quebra de disco não alcança ficam cravadas nominalmente por
+modo: `importar/lotes` e `importar/perfis` leem do banco, `assistente` tolera o
+diretório ausente, e as duas diferenças entre os modos (`auth/revogar` e
+`retencao/exportar`) são de **autorização**, não de disco.
+
+### 4. `medir-alcance-fs.mjs` deixa de ser um script que só imprime
+
+Passou a exportar `alcanceFs()`, e a lista das 16 é **importada** pela varredura
+de erro. Copiá-la seria uma segunda lista escrita à mão para o mesmo conjunto: a
+rota nova que passasse a tocar `fs` entraria lá e não aqui, e a segunda
+envelheceria calada (armadilha 24). A saída do CLI não mudou.
+
+**Consequência.** As três classes que faltavam têm portão exato e nominal. O que
+sobra da §4.A do prompt está no ADR-0056 (os não-objetivos) e em
+`docs/estado-final.md` (o que depende de ambiente ou de dado real).
+
+## ADR-0056 — três não-objetivos que estavam virando decisão por omissão: réplicas, papéis, e o alarme do cron
+
+**Contexto.** Três itens vinham sendo carregados de fase em fase como se fossem
+backlog: múltiplas réplicas, papéis dentro de um assinante, e um alarme para "o
+cron nunca foi configurado". Nenhum deles é backlog. Cada um é uma **escolha de
+desenho** que o produto já tomou na prática, e que ninguém tinha escrito.
+
+Um item que fica anos numa lista sem dono é uma decisão tomada por omissão — com
+a desvantagem de que ninguém sabe que ela foi tomada, e de que a primeira pessoa
+a esbarrar nela vai achar que é um bug. Este ADR transforma os três em desenho:
+o que foi decidido, **o que quebra se for violado**, e **a condição que reabre**.
+
+### 1. Um processo por volume é INVARIANTE do produto, não limitação temporária
+
+**Decisão.** O yFinnance roda **um processo por volume de dados**. Múltiplas
+réplicas servindo o mesmo volume são um **não-objetivo**.
+
+O desenho inteiro pressupõe isso, e não em um lugar só:
+
+- **`node:sqlite` com o arquivo num volume.** Dois processos escrevendo o mesmo
+  arquivo por um sistema de arquivos de rede é a receita clássica de corrupção;
+  não é o modo em que SQLite é seguro, e nada no app tenta torná-lo seguro;
+- **o cache de bancos abertos do resolvedor** (`abertos`, em
+  `src/http/tenants.mjs`) é **por processo**. Duas réplicas teriam dois caches
+  divergentes do mesmo arquivo;
+- **`fecharTenant`**, que a exclusão a pedido do titular usa para soltar o banco
+  antes do `rmSync`, só fecha o handle **desta** réplica. A outra seguraria o
+  arquivo, e no Windows o `rmSync` falharia; no Linux o arquivo sumiria com o
+  handle aberto e a outra réplica passaria a escrever num inode órfão;
+- **`tests/deploy.test.mjs`** já registra o risco no *entrypoint*, e era o único
+  lugar onde isto estava escrito.
+
+**O que quebra se for violado:** corrupção do banco de um assinante pagante, e
+do tipo que não aparece na hora. A migração da frota rodando em duas réplicas ao
+mesmo tempo é o caso pior — duas transações de schema no mesmo arquivo.
+
+**A condição que reabre:** trocar `node:sqlite` por um servidor de banco de
+verdade. Enquanto o estado for um arquivo num volume, escalar é **vertical**, e
+o limite é o de descritores por processo — que é justamente o que a §4.C do
+prompt da Fase L não conseguiu medir por falta de ambiente Linux.
+
+⚠️ Isto **não** proíbe mais de um processo na mesma máquina servindo volumes
+**diferentes**. O invariante é volume, não host.
+
+### 2. Papéis e escopos dentro de um assinante são não-objetivo
+
+**Decisão.** Um assinante tem **um usuário**. Papéis (dono, contador,
+somente-leitura) e escopos por permissão são **não-objetivo**.
+
+Já estava assim, e já estava justificado em `ADR-0043 §4`: `registrar_` aceita
+uma conta só, e é ela que vira o dono. O que faltava era dizer que isso é
+desenho e não etapa.
+
+A razão é o que o produto é: um **controle financeiro pessoal**, vendido a uma
+pessoa. Papel só faz sentido quando há mais de uma pessoa olhando o mesmo
+dinheiro, e o dia em que houver, o que muda não é uma tabela de permissões — é o
+produto.
+
+**O que quebra se for violado às pressas:** um `papel` na tabela de usuários,
+sem que **cada uma das 91 rotas** decida o que aquele papel pode fazer, é pior
+do que não ter papel nenhum. Rota nova nasceria sem verificação e o app teria a
+aparência de controle de acesso sem o controle — que é o pior desfecho possível,
+a mesma forma de defeito que a Fase F achou na classificação de erro.
+
+**A condição que reabre:** um cliente que precise dar acesso ao **contador**.
+Aí o desenho certo provavelmente não é papel dentro do assinante, e sim um
+segundo assinante com visão somente-leitura sobre o primeiro — o que preserva o
+isolamento físico por instância (ADR-0041), que é a propriedade mais valiosa
+deste app e que uma tabela de permissões dentro do banco destruiria.
+
+### 3. O alarme de "o cron nunca foi configurado": não-objetivo, com um relato
+
+**Contexto.** A retenção de 90 dias (ADR-0046) depende de um cron **do host**
+chamar `npm run retencao:varrer -- --aplicar`. `ADR-0047 §1` já registrava que
+**nada avisa** se esse cron nunca foi criado. O risco é concreto e é jurídico:
+dado de ex-cliente ficaria além dos 90 dias prometidos, em silêncio.
+
+**Decisão.** Um **alarme** é não-objetivo. Um **relato** entra.
+
+A regra "não implemente agendador dentro do processo" não é conveniência: um
+agendador interno reintroduz, por outra porta, exatamente o acoplamento que
+`ADR-0047` removeu, e num app de um processo por volume ele multiplicaria por
+assinante. Um alarme de verdade — que dispara sozinho, avisa alguém, tem
+silenciamento e tem estado — **é** um agendador com outro nome, e ainda por cima
+um que precisa de um canal de notificação que este app deliberadamente não tem
+para o operador.
+
+O que existe de barato e honesto é o outro lado: **o app não precisa avisar; ele
+precisa saber responder quando perguntado.** A varredura de retenção já deixa
+rastro, e quem opera já tem um comando que lista assinantes. Fazer esse comando
+dizer **há quanto tempo a última varredura de retenção rodou** transforma "não
+sei se o cron existe" em "o número está na tela", sem timer nenhum, sem estado
+novo e sem canal novo. É o operador que decide olhar — e é ele quem já tem de
+olhar, porque é ele quem criou o cron.
+
+⚠️ **O relato não foi implementado nesta fase**, e isto está nomeado de propósito
+em vez de virar um item de backlog sem dono: ele muda a saída de uma ferramenta
+de operação, e a Fase L fechou com o orçamento nas três varreduras. A decisão
+que este ADR trava é a de **cima** — alarme não, agendador nunca — e ela é a que
+não pode ser tomada por omissão. Ver `docs/promocao-live.md`, onde "conferir que
+o cron de retenção existe" é item **humano** do checklist, que é o controle que
+de fato vale hoje.
+
+**O que quebra se for violado:** um agendador dentro do processo faria a
+retenção rodar em toda réplica e em todo assinante, e `varrerRetencao(...,
+{ aplicar: true })` apaga **N** assinantes numa chamada. É a operação mais
+destrutiva deste app rodando sozinha, sem ninguém ter digitado nada.
+
+**A condição que reabre:** um orquestrador que ofereça job agendado como
+recurso da plataforma (um `CronJob` do Kubernetes, um scheduler do provedor).
+Aí o agendamento sai do processo e continua fora dele, que é o ponto — o que
+está proibido é o `setInterval`, não o cron.
+
+**Consequência.** Os três saem da lista de pendências e entram no desenho.
+Depois deste ADR, quem quiser qualquer um dos três está **mudando uma decisão**,
+com a condição de reabertura escrita, e não completando um item esquecido.
