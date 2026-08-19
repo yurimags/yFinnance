@@ -85,6 +85,50 @@ export function rotasVarridas(rotas = ROTAS) {
 }
 
 /**
+ * A cobertura da varredura de mutação, DERIVADA — nunca contada à mão.
+ *
+ * Existe porque a Fase K mediu que TODOS os números de mutação que circulavam
+ * em prosa eram escritos à mão ao lado de um `Set` que os calculava, e dois
+ * deles estavam errados ao mesmo tempo (ADR-0053 §1, armadilha 47):
+ *
+ *   - o cabeçalho de `varrerMutacoes` dizia que a Fase J acrescentou 14 rotas;
+ *     acrescentou 13;
+ *   - o `PROMPT-SAAS-FASE-K.md` §1.2 e §4.1 diziam "34 das 40 rotas
+ *     `POST`/`PUT`, mais 8 das 10 `DELETE`" — o que somaria 42 cobertas num
+ *     conjunto que tem 34. O 34 é o total NÃO-GET; a fatia `POST`/`PUT` é 26.
+ *
+ * O que salvava a aparência dos dois era o COMPLEMENTO estar certo: 14 `POST`/
+ * `PUT` e 2 `DELETE` de fora, 16 no total, batendo com a saída da ferramenta.
+ * Um complemento correto não valida a atribuição do total — e é por isso que
+ * esta função devolve a fatia por método, não só o total.
+ *
+ * `fantasmas` é o recíproco da armadilha 46: um rótulo que não casa com
+ * nenhuma rota real de `ROTAS` é exatamente a inflação que o piso `>=` não
+ * acusa (duas strings diferentes para o mesmo método+caminho, ou um erro de
+ * digitação). Zero é o único valor aceitável, e o portão afirma isso.
+ */
+export function coberturaMutacoes(visitadas, rotas = ROTAS) {
+  const textoDe = (r) => (typeof r.caminho === 'string' ? r.caminho : r.padraoOriginal);
+  const inventario = rotas.filter((r) => r.metodo !== 'GET').map((r) => `${r.metodo} ${textoDe(r)}`);
+  const rotulos = new Set(visitadas);
+  const cobertas = inventario.filter((x) => rotulos.has(x));
+  const fora = inventario.filter((x) => !rotulos.has(x));
+  const fatia = (lista, metodos) => lista.filter((x) => metodos.includes(x.split(' ')[0])).length;
+  return {
+    chamadas: visitadas.length,
+    distintos: rotulos.size,
+    total: inventario.length,
+    cobertas: cobertas.length,
+    fora: fora.sort(),
+    escritaTotal: fatia(inventario, ['POST', 'PUT']),
+    escritaCobertas: fatia(cobertas, ['POST', 'PUT']),
+    exclusaoTotal: fatia(inventario, ['DELETE']),
+    exclusaoCobertas: fatia(cobertas, ['DELETE']),
+    fantasmas: [...rotulos].filter((x) => !inventario.includes(x)).sort(),
+  };
+}
+
+/**
  * Procura a raiz do volume no texto da resposta.
  *
  * ⚠️ Confere as DUAS formas da barra. No Windows um caminho nasce com `\`, e o
@@ -231,7 +275,15 @@ async function varrerParametricas({ porta, host, modo, credenciais, comParametro
  * `rotasVarridas().naoGet`). "47 não destrutivas" e "3 destrutivas" nunca
  * foram verdade; ver ADR-0051 §1 e a armadilha 43.
  *
- * ## O que a Fase J acrescentou (14 rotas: 34 hospedado, 33 local)
+ * ## O que a Fase J acrescentou (13 rotas: 21 -> 34 hospedado, 33 local)
+ *
+ * ⚠️ Este cabeçalho dizia **14** até a Fase K, e era erro de contagem: o
+ * bloco abaixo enumera 13 rotas (4 `PUT` + `POST /api/parcelamentos` + 6
+ * `DELETE` de registro + o desfazimento de pagamento + `DELETE
+ * /api/assinante`), e `git show d76a148` prova que a Fase I cobria 21 — 21 +
+ * 13 = 34, não 35. O **14** foi contaminação do outro 14 que aparece poucas
+ * linhas abaixo ("as 14 rotas restantes"): dois papéis diferentes, o mesmo
+ * número, e nenhum dos dois derivado. Ver ADR-0053 §1 e a armadilha 47.
  *
  * A Fase I tinha excluído TODA rota `PUT` de registro comum
  * (`contas/:id`, `transacoes/:id`, `parcelamentos/:id`, `assinaturas/:id`),
@@ -261,8 +313,10 @@ async function varrerParametricas({ porta, host, modo, credenciais, comParametro
  *     `tests/exclusao.test.mjs` neste SO — ver `ADR-0051` e o comentário da
  *     própria rota em `src/http/api.mjs`.
  *
- * As 14 rotas restantes ficam fora pelos MESMOS quatro motivos que a Fase I
- * já tinha nomeado — nenhum motivo mudou:
+ * As 16 rotas restantes — **14 `POST`/`PUT` e 2 `DELETE`**, e é a lista de
+ * `coberturaMutacoes().fora` que manda, não esta prosa — ficam fora pelos
+ * SEIS motivos abaixo. A Fase I nomeava "quatro motivos" e enumerava seis
+ * marcadores, e a Fase J herdou a frase sem recontar (ADR-0053 §1):
  *
  *   - **chamar serviço externo de verdade** — `POST /api/stripe/webhook`
  *     (exige assinatura HMAC válida) e `POST /api/cobranca/portal` (chama
@@ -336,23 +390,23 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
     { mes: '2026-01', categoria_id: categoria.categoria_id, valor_centavos: 50000 }, 'PUT');
   await chamar('POST /api/orcamentos/copiar', '/api/orcamentos/copiar', { de: '2026-01', para: '2026-02' });
 
-  const contaCorrente = await chamar('POST /api/contas (mutação)', '/api/contas', {
+  const contaCorrente = await chamar('POST /api/contas', '/api/contas', {
     nome: 'Conta da varredura de mutação', tipo: 'conta_corrente',
     data_saldo_inicial: '2026-01-01', saldo_inicial_centavos: 200000,
   });
-  const cartaoPagamento = await chamar('POST /api/contas (mutação)', '/api/contas', {
+  const cartaoPagamento = await chamar('POST /api/contas', '/api/contas', {
     nome: 'Cartão da varredura de pagamento', tipo: 'cartao_credito',
     data_saldo_inicial: '2026-01-01', dia_fechamento: 20, dia_vencimento: 27,
   });
-  const cartaoParcelar = await chamar('POST /api/contas (mutação)', '/api/contas', {
+  const cartaoParcelar = await chamar('POST /api/contas', '/api/contas', {
     nome: 'Cartão da varredura de parcelamento', tipo: 'cartao_credito',
     data_saldo_inicial: '2026-01-01', dia_fechamento: 20, dia_vencimento: 27,
   });
 
-  await chamar('POST /api/transacoes (mutação)', '/api/transacoes', {
+  await chamar('POST /api/transacoes', '/api/transacoes', {
     conta_id: cartaoPagamento.conta_id, data: '2026-01-05', descricao: 'Compra a pagar', valor_centavos: -5000,
   });
-  await chamar('POST /api/faturas/vincular (mutação)', '/api/faturas/vincular', { conta_id: cartaoPagamento.conta_id });
+  await chamar('POST /api/faturas/vincular', '/api/faturas/vincular', { conta_id: cartaoPagamento.conta_id });
   const { faturas } = await buscar(`/api/faturas?conta_id=${cartaoPagamento.conta_id}`);
   await chamar('POST /api/faturas/:id/pagamento', `/api/faturas/${faturas[0].fatura_id}/pagamento`, {
     conta_origem_id: contaCorrente.conta_id, data: '2026-01-27', metodo: 'boleto',
@@ -360,13 +414,13 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
   // Desfaz o mesmo pagamento — reaproveita a fixture, sem estado novo (Fase J).
   await chamar('DELETE /api/faturas/:id/pagamento', `/api/faturas/${faturas[0].fatura_id}/pagamento`, undefined, 'DELETE');
 
-  const compraParcelavel = await chamar('POST /api/transacoes (mutação)', '/api/transacoes', {
+  const compraParcelavel = await chamar('POST /api/transacoes', '/api/transacoes', {
     conta_id: cartaoParcelar.conta_id, data: '2026-01-05', descricao: 'Compra parcelável', valor_centavos: -3000,
   });
   await chamar('POST /api/transacoes/:id/parcelar', `/api/transacoes/${compraParcelavel.transacao_id}/parcelar`,
     { numero_parcelas: 3 });
 
-  const transacaoLote = await chamar('POST /api/transacoes (mutação)', '/api/transacoes', {
+  const transacaoLote = await chamar('POST /api/transacoes', '/api/transacoes', {
     conta_id: contaCorrente.conta_id, data: '2026-01-06', descricao: 'Lote', valor_centavos: -500,
   });
   await chamar('POST /api/transacoes/lote', '/api/transacoes/lote',
@@ -374,17 +428,17 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
 
   await chamar('POST /api/reconciliacoes/analisar', '/api/reconciliacoes/analisar',
     { conta_id: contaCorrente.conta_id, data: '2026-01-31', saldo_informado_centavos: 200000 });
-  const reconciliacao = await chamar('POST /api/reconciliacoes (mutação)', '/api/reconciliacoes', {
+  const reconciliacao = await chamar('POST /api/reconciliacoes', '/api/reconciliacoes', {
     conta_id: contaCorrente.conta_id, data: '2026-01-31', saldo_informado_centavos: 200000,
   });
   await chamar('POST /api/reconciliacoes/:id/resolver', `/api/reconciliacoes/${reconciliacao.reconciliacao_id}/resolver`,
     { modo: 'ignorar' });
 
-  const assinatura = await chamar('POST /api/assinaturas (mutação)', '/api/assinaturas', {
+  const assinatura = await chamar('POST /api/assinaturas', '/api/assinaturas', {
     nome: 'Assinatura da varredura de mutação', conta_id: contaCorrente.conta_id, valor_centavos: 1990,
     periodicidade: 'mensal', dia_cobranca: 10, data_inicio: '2026-01-10',
   });
-  const transacaoAssinatura = await chamar('POST /api/transacoes (mutação)', '/api/transacoes', {
+  const transacaoAssinatura = await chamar('POST /api/transacoes', '/api/transacoes', {
     conta_id: contaCorrente.conta_id, data: '2026-01-10', descricao: 'Assinatura mensal', valor_centavos: -1990,
   });
   await chamar('POST /api/assinaturas/:id/vincular', `/api/assinaturas/${assinatura.assinatura_id}/vincular`,
@@ -411,7 +465,7 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
    * são reaproveitadas por chamadas ANTERIORES nesta mesma função, e excluí-
    * -las agora quebraria a varredura, não mediria ela (armadilha 43).
    */
-  const contaDescartavel = await chamar('POST /api/contas (mutação)', '/api/contas', {
+  const contaDescartavel = await chamar('POST /api/contas', '/api/contas', {
     nome: 'Conta descartável da varredura', tipo: 'conta_corrente',
     data_saldo_inicial: '2026-01-01', saldo_inicial_centavos: 500,
   });
@@ -420,7 +474,7 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
     data_saldo_inicial: '2026-01-01', saldo_inicial_centavos: 500,
   }, 'PUT');
 
-  const transacaoDescartavel = await chamar('POST /api/transacoes (mutação)', '/api/transacoes', {
+  const transacaoDescartavel = await chamar('POST /api/transacoes', '/api/transacoes', {
     conta_id: contaDescartavel.conta_id, data: '2026-01-08', descricao: 'Lançamento descartável', valor_centavos: -200,
   });
   await chamar('PUT /api/transacoes/:id', `/api/transacoes/${transacaoDescartavel.transacao_id}`, {
@@ -429,7 +483,7 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
   // Excluída ANTES da conta: `contas.excluir` recusa conta com lançamento.
   await chamar('DELETE /api/transacoes/:id', `/api/transacoes/${transacaoDescartavel.transacao_id}`, undefined, 'DELETE');
 
-  const assinaturaDescartavel = await chamar('POST /api/assinaturas (mutação)', '/api/assinaturas', {
+  const assinaturaDescartavel = await chamar('POST /api/assinaturas', '/api/assinaturas', {
     nome: 'Assinatura descartável da varredura', conta_id: contaDescartavel.conta_id, valor_centavos: 500,
     periodicidade: 'mensal', dia_cobranca: 5, data_inicio: '2026-01-05',
   });
@@ -619,9 +673,15 @@ async function principal() {
     if (r.parametricas.semFixture.length > 0) {
       console.log(`  GET com :parâmetro SEM fixture (NÃO varridas): ${r.parametricas.semFixture.join(', ')}`);
     }
-    const mutacoesUnicas = new Set(r.mutacoes.visitadas).size;
-    console.log(`  não-GET com mutação sintética (VARRIDAS, ${r.mutacoes.visitadas.length} chamadas): ${mutacoesUnicas}`);
-    console.log(`  não-GET restantes (NÃO varridas, ver varrerMutacoes): ${r.naoGet - mutacoesUnicas}`);
+    const cob = coberturaMutacoes(r.mutacoes.visitadas);
+    console.log(`  não-GET com mutação sintética (VARRIDAS, ${cob.chamadas} chamadas): ${cob.cobertas} de ${cob.total}`);
+    console.log(`      dos quais POST/PUT: ${cob.escritaCobertas} de ${cob.escritaTotal}`);
+    console.log(`      dos quais DELETE:   ${cob.exclusaoCobertas} de ${cob.exclusaoTotal}`);
+    console.log(`  não-GET restantes (NÃO varridas, ver varrerMutacoes): ${cob.fora.length}`);
+    for (const c of cob.fora) console.log(`      fora: ${c}`);
+    if (cob.fantasmas.length > 0) {
+      console.log(`  ⚠️ RÓTULOS que não casam com rota real (armadilha 46): ${cob.fantasmas.join(', ')}`);
+    }
     console.log(`respostas 2xx entre as varridas: ${ok2xx}`);
     const totalVazam = r.vazam.length + r.parametricas.vazam.length + r.mutacoes.vazam.length;
     console.log(`rotas que devolvem o CAMINHO ABSOLUTO do volume: ${totalVazam}`);

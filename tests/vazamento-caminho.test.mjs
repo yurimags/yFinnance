@@ -104,7 +104,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOSPEDADO, LOCAL, caminhoVisivel } from '../src/core/modo.mjs';
-import { varrer, contemCaminho, rotasVarridas } from '../infra/medir-caminhos-resposta.mjs';
+import { varrer, contemCaminho, rotasVarridas, coberturaMutacoes } from '../infra/medir-caminhos-resposta.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -171,8 +171,23 @@ test('VARREDURA: no modo HOSPEDADO, NENHUMA resposta 2xx carrega a raiz do volum
   // registro comum, o desfazimento de pagamento de fatura, e DELETE
   // /api/assinante — só alcançável hospedado, ver o teste LOCAL abaixo.
   assert.deepEqual(r.mutacoes.vazam, [], `mutações vazando: ${r.mutacoes.vazam.join(', ')}`);
-  const rotasUnicasMutacao = new Set(r.mutacoes.visitadas).size;
-  assert.ok(rotasUnicasMutacao >= 34, `varreu só ${rotasUnicasMutacao} rotas de mutação distintas`);
+
+  // §5.1 da Fase K: a contagem passa a ser DERIVADA e a afirmação passa a ser
+  // EXATA. O `>= 34` de antes era um piso, e um piso não acusa inflação: a
+  // Fase J descobriu 38 rotas "distintas" que eram 34, e só percebeu porque
+  // conferiu à mão (armadilha 46). Um piso também nunca teria acusado o que a
+  // Fase K achou — 5 rótulos com sufixo decorativo `(mutação)`, que não casam
+  // com rota nenhuma de ROTAS e faziam o total 34 estar certo por
+  // COINCIDÊNCIA (ADR-0053 §2, armadilha 48). `fantasmas` é o portão disso.
+  const cob = coberturaMutacoes(r.mutacoes.visitadas);
+  assert.deepEqual(
+    cob.fantasmas, [],
+    `rótulo que não casa com rota real de ROTAS — inflaria a contagem: ${cob.fantasmas.join(', ')}`,
+  );
+  assert.equal(cob.total, 50, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  assert.equal(cob.cobertas, 34, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 34`);
+  assert.equal(cob.escritaCobertas, 26, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 26`);
+  assert.equal(cob.exclusaoCobertas, 8, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 8`);
 });
 
 test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, não apaga', async () => {
@@ -190,8 +205,18 @@ test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, 
   // /api/assinante exige `ctx.registro`/`ctx.assinante`, que só existem
   // hospedado (ADR-0041 §7.3) — não é lacuna, é a mesma rota indisponível.
   assert.deepEqual(r.mutacoes.vazam, [], `mutações vazando em LOCAL: ${r.mutacoes.vazam.join(', ')}`);
-  const rotasUnicasMutacao = new Set(r.mutacoes.visitadas).size;
-  assert.ok(rotasUnicasMutacao >= 33, `varreu só ${rotasUnicasMutacao} rotas de mutação distintas em LOCAL`);
+  const cob = coberturaMutacoes(r.mutacoes.visitadas);
+  assert.deepEqual(
+    cob.fantasmas, [],
+    `rótulo que não casa com rota real de ROTAS em LOCAL: ${cob.fantasmas.join(', ')}`,
+  );
+  assert.equal(cob.cobertas, 33, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET em LOCAL, não 33`);
+  // A fatia POST/PUT é a MESMA dos dois lados (26): a única rota que o modo
+  // local não alcança é `DELETE /api/assinante`, e ela é DELETE. Afirmar as
+  // duas fatias separadamente é o que torna essa assimetria visível — um
+  // total só diria "33 em vez de 34" sem dizer de que lado veio a diferença.
+  assert.equal(cob.escritaCobertas, 26, `cobriu ${cob.escritaCobertas} POST/PUT em LOCAL, não 26`);
+  assert.equal(cob.exclusaoCobertas, 7, `cobriu ${cob.exclusaoCobertas} DELETE em LOCAL, não 7`);
 });
 
 // ---------------------------------------------------------------------------
