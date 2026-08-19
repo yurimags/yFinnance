@@ -4,6 +4,8 @@
   "buildCommand": null,
   "installCommand": null,
   "outputDirectory": "src/web",
+  "cleanUrls": true,
+  "rewrites": [{ "source": "/api/(.*)", "destination": "/api/proxy" }],
   "headers": [
     {
       "source": "/(.*)",

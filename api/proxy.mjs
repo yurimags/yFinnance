@@ -14,6 +14,19 @@
  *
  * Com o proxy, o navegador vê UMA origem só. Nada disso muda.
  *
+ * ⛔ O ROTEAMENTO É EXPLÍCITO, e o nome deste arquivo NÃO é decorativo.
+ *
+ * Ele já se chamou `[...caminho].mjs`, e o catch-all do nome NÃO funcionou:
+ * medido em produção, `/api/estado` chegava aqui e `/api/auth/estado`,
+ * `/api/admin/login` e qualquer caminho de dois segmentos ou mais respondiam
+ * 404 do próprio Vercel — antes de esta função existir. Um assinante nunca
+ * conseguiria sequer carregar a tela de login, porque `/api/auth/estado` é a
+ * PRIMEIRA chamada que o `app.js` faz.
+ *
+ * A correção é o `rewrites` de `vercel.json`, que manda `/api/(.*)` para cá por
+ * regra escrita em vez de por convenção de nome de arquivo. Com o roteamento
+ * declarado, o nome do arquivo volta a ser só um nome.
+ *
  * ⚠️ LIMITE DE CORPO. Função do Vercel recusa corpo acima de ~4,5 MB, e
  * `rotas.mjs` aceita 32 MB (`LIMITE_CORPO`, dimensionado para "um OFX de anos
  * inteiros"). Importação grande passa a falhar com 413 ANTES de chegar aqui —
@@ -46,6 +59,23 @@ const NAO_ENCAMINHAR = new Set([
   'accept-encoding',
 ]);
 
+/**
+ * O caminho ORIGINAL do pedido, que é o que a API do outro lado espera ver.
+ *
+ * `rewrites` do Vercel é interno: o navegador continua vendo `/api/auth/estado`
+ * e esta função continua recebendo esse mesmo `req.url`. O `catch` existe porque
+ * uma URL relativa aqui derrubaria o encaminhamento inteiro num `TypeError` —
+ * e um proxy que morre é pior que um proxy que erra o caminho.
+ */
+function caminhoPedido(req) {
+  try {
+    const u = new URL(req.url);
+    return u.pathname + u.search;
+  } catch {
+    return String(req.url ?? '/');
+  }
+}
+
 function erro(status, mensagem) {
   return new Response(JSON.stringify({ erro: mensagem }), {
     status,
@@ -57,7 +87,14 @@ export default async function encaminhar(req) {
   if (!ORIGEM) {
     // Falha declarada, e não 502 genérico: sem esta mensagem, um deploy sem a
     // variável configurada pareceria API fora do ar, que é outro problema.
-    return erro(503, 'API_ORIGIN não está configurada neste projeto do Vercel — a interface subiu, a API não está ligada.');
+    // O caminho entra na mensagem porque ele é a prova de que o `rewrites`
+    // está roteando: sem ele, "503" e "404" contam a mesma história curta
+    // demais para distinguir "API desligada" de "rota não chegou aqui".
+    return erro(
+      503,
+      'API_ORIGIN não está configurada neste projeto do Vercel — a interface subiu, a API não está ligada.'
+      + ` (caminho pedido: ${caminhoPedido(req)})`,
+    );
   }
 
   let alvo;

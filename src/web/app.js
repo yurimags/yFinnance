@@ -30,6 +30,17 @@ function capturarToken() {
 export const token = capturarToken();
 
 /**
+ * A API respondeu na abertura? Só `iniciarApp` lê, e só para escolher a
+ * mensagem de erro. Vive no módulo porque a montagem e `iniciarApp` são duas
+ * funções, e passar isto por argumento obrigaria a mudar a assinatura de uma
+ * função que já é chamada de outros dois lugares.
+ */
+let servidorOk = true;
+let falhaDoServidor = null;
+const definirServidorRespondeu = (v) => { servidorOk = v; };
+const servidorRespondeuAoIniciar = () => servidorOk;
+
+/**
  * Access token da sessão.
  *
  * Vive em MEMÓRIA — nem `localStorage`, nem `sessionStorage`. Os dois são
@@ -810,13 +821,30 @@ async function iniciar() {
 
   hud.marcarEtapa('servidor', 'fazendo');
   let estadoAuth = { precisa_criar_conta: false, exige_login: false };
+  /**
+   * ⛔ GUARDE A FALHA, não só o estado padrão.
+   *
+   * Este `catch` já foi cego, e a cegueira custou uma sessão inteira de
+   * diagnóstico: num deploy hospedado sem `API_ORIGIN`, a chamada abaixo
+   * falhava, o app caía no caminho LOCAL de sempre, e a tela final acusava
+   * "token de sessão ausente nesta aba" — que fala do token por aba do
+   * `iniciar.bat`, e não tem relação nenhuma com a causa. Quem lia a mensagem
+   * ia procurar o defeito no login, e o defeito era a API não existir.
+   *
+   * O caminho local de sempre continua sendo o fallback certo (servidor antigo
+   * que não conhece a rota responde igual). O que muda é que agora a falha
+   * sobrevive à linha, e `iniciarApp` pode dizer qual das duas coisas é.
+   */
+  let servidorRespondeu = true;
   try {
     estadoAuth = await requisitar('/api/auth/estado');
     hud.marcarEtapa('servidor', 'feita');
-  } catch {
-    // Servidor antigo ou fora do ar: segue o caminho local de sempre.
+  } catch (e) {
+    servidorRespondeu = false;
+    falhaDoServidor = e;
     hud.marcarEtapa('servidor', 'falhou', 'sem resposta');
   }
+  definirServidorRespondeu(servidorRespondeu);
   definirExigeLogin(estadoAuth.exige_login);
 
   hud.marcarEtapa('sessao', 'fazendo');
@@ -846,7 +874,19 @@ async function iniciarApp() {
   document.body.classList.remove('sem-casca');
 
   if (!token && !estaLogado()) {
-    conteudo().replaceChildren(telaDeErro(Object.assign(new Error('token de sessão ausente nesta aba'), { status: 401 })));
+    // A ORDEM IMPORTA: sem resposta do servidor, a causa é ele, e falar de
+    // token aqui manda quem lê investigar a metade errada do sistema.
+    conteudo().replaceChildren(telaDeErro(
+      servidorRespondeuAoIniciar()
+        ? Object.assign(new Error('token de sessão ausente nesta aba'), { status: 401 })
+        : Object.assign(
+          new Error(
+            'a API não respondeu — a interface subiu, mas o servidor de dados não está ligado.'
+            + (falhaDoServidor?.message ? ` Detalhe: ${falhaDoServidor.message}` : ''),
+          ),
+          { status: 503 },
+        ),
+    ));
     return;
   }
 
