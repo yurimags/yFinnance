@@ -1,0 +1,78 @@
+/**
+ * conexao.test.mjs — a quarta saída de rede (ADR-0060), e o smoke test do
+ * Postgres de desenvolvimento.
+ *
+ * O smoke test PULA (nunca reprova) sem `DATABASE_URL`, para a suíte não
+ * ficar refém do `.env` de cada máquina — mas carrega o `.env` primeiro, para
+ * pular só quando o segredo de fato não existir em lugar nenhum.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { carregarEnv } from '../src/core/env.mjs';
+import { pool, fechar, ErroDeConexao } from '../src/core/conexao.mjs';
+
+carregarEnv();
+
+const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function arquivosDeSrc() {
+  const encontrados = [];
+  const percorrer = (dir) => {
+    for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
+      const completo = path.join(dir, entrada.name);
+      if (entrada.isDirectory()) { percorrer(completo); continue; }
+      if (/\.mjs$/.test(entrada.name)) encontrados.push(completo);
+    }
+  };
+  percorrer(path.join(RAIZ, 'src'));
+  return encontrados;
+}
+
+const relativo = (p) => path.relative(RAIZ, p).replace(/\\/g, '/');
+
+test('DoD — nenhum host de Postgres literal em src/; a quarta saída só existe via variável de ambiente', () => {
+  const infracoes = [];
+  for (const arquivo of arquivosDeSrc()) {
+    const conteudo = fs.readFileSync(arquivo, 'utf8');
+    if (/supabase\.co|pooler\.supabase\.com|qogpfhaeqlgznkrwanjl/.test(conteudo)) {
+      infracoes.push(relativo(arquivo));
+    }
+  }
+  assert.deepEqual(infracoes, [], `host de Postgres literal em código: ${infracoes.join(', ')}`);
+});
+
+test('DoD — as três saídas HTTPS declaradas continuam três (regra 9)', () => {
+  let total = 0;
+  for (const arquivo of arquivosDeSrc()) {
+    const conteudo = fs.readFileSync(arquivo, 'utf8');
+    total += (conteudo.match(/https:\/\/api\./g) ?? []).length;
+  }
+  assert.equal(total, 3, `esperava 3 ocorrências de "https://api." em src/, achei ${total}`);
+});
+
+test('conexao.pool — recusa sem DATABASE_URL, em vez de conectar a lugar nenhum', () => {
+  const original = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  try {
+    assert.throws(() => pool(), ErroDeConexao);
+  } finally {
+    if (original !== undefined) process.env.DATABASE_URL = original;
+  }
+});
+
+test('smoke — conecta no Postgres de desenvolvimento, roda select 1, fecha', async (t) => {
+  if (!process.env.DATABASE_URL) {
+    t.skip('DATABASE_URL não definida nesta máquina — smoke test pulado, não reprovado');
+    return;
+  }
+  try {
+    const r = await pool().query('select 1 as ok');
+    assert.equal(r.rows[0].ok, 1);
+  } finally {
+    await fechar();
+  }
+});

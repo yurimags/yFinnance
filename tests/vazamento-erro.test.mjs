@@ -343,12 +343,12 @@ test('erro do CLIENTE sem status sai 400 — e continua com a mensagem', async (
  * conjuntos inteiros. Um conjunto que crescesse sem que este caso soubesse
  * reprovaria na igualdade de tamanho.
  */
-test('o `catch` final classifica por DESTINATÁRIO — as 5 do cliente viram 400, as 5 do operador continuam 500', () => {
+test('o `catch` final classifica por DESTINATÁRIO — as 6 do operador continuam 500, as 11 do cliente viram 400', () => {
   const semStatus = (nome) => Object.assign(new Error('mensagem qualquer'), { name: nome });
 
   const doCliente = [...ERROS_DO_CLIENTE];
   const doOperador = [...ERROS_DO_OPERADOR];
-  assert.equal(doOperador.length, 5, 'o denominador de ERROS_DO_OPERADOR mudou sem este caso saber');
+  assert.equal(doOperador.length, 6, 'o denominador de ERROS_DO_OPERADOR mudou sem este caso saber');
   assert.equal(doCliente.length, 11, 'o denominador de ERROS_DO_CLIENTE mudou sem este caso saber');
 
   for (const nome of doCliente) {

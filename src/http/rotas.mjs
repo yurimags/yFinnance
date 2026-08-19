@@ -396,6 +396,7 @@ export const ERROS_DO_CLIENTE = new Set([
 export const ERROS_DO_OPERADOR = new Set([
   'ErroDeBackup',
   'ErroDeBanco',
+  'ErroDeConexao',
   'ErroDeConfiguracao',
   'ErroDeIntegridade',
   'ErroDeMigracao',
