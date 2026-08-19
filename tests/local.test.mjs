@@ -769,32 +769,27 @@ test('DoD — nenhum segredo versionado, e o .env está ignorado', () => {
     assert.ok(linhas.some((l) => alvo.test(l)), `o .gitignore precisa cobrir ${alvo}`);
   }
 
-  // O .env.example é modelo, e nenhum valor real entra nele.
-  //
   // ⚠️ Este caso afirmava que `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` e
   // `PLUGGY_ITEM_ID` existiam com valor vazio — elas eram as ÚNICAS chaves não
-  // comentadas do arquivo, e saíram com a Pluggy na Fase L (ADR-0054).
+  // comentadas do `.env.example`, e saíram com a Pluggy na Fase L (ADR-0054).
   // Reescrever a asserção para outra chave qualquer seria trocar de refém: o
-  // que o portão quer garantir nunca foi "esta chave existe", e sim "nenhum
-  // valor deste arquivo é um segredo de verdade". Agora ele afirma isso
-  // diretamente, sobre TODAS as chaves, e passa a valer para chave nova sem
-  // ninguém precisar lembrar de acrescentá-la (armadilha 24).
-  const exemplo = fs.readFileSync(path.join(RAIZ, '.env.example'), 'utf8');
-  const chaves = [...exemplo.matchAll(/^#?\s*([A-Z][A-Z0-9_]+)=(.*)$/gm)]
-    .map((m) => ({ nome: m[1], valor: m[2].replace(/#.*$/, '').trim() }));
-  assert.ok(chaves.length >= 8, `esperava pelo menos 8 chaves no .env.example, achei ${chaves.length}`);
-
-  // Um segredo de verdade não termina em reticências e não é um exemplo de
-  // domínio. O que sobra são as formas que o Stripe e o app realmente emitem.
-  const pareceReal = /^(sk_(test|live)_|whsec_|price_|pk_)[A-Za-z0-9]{6,}$/;
-  for (const { nome, valor } of chaves) {
-    assert.ok(
-      !pareceReal.test(valor),
-      `${nome} parece ter credencial de verdade no .env.example, que é versionado: use um placeholder terminado em "..."`,
-    );
-  }
-
-  // E nenhum arquivo versionado do app carrega credencial embutida. A forma
+  // que ela queria garantir nunca foi "esta chave existe", e sim "nenhum valor
+  // deste arquivo é um segredo de verdade".
+  //
+  // ⛔ E NÃO reafirme aqui que os valores do `.env.example` não são segredos
+  // de verdade: isso já tem portão DONO, o caso `.env.example não carrega
+  // credencial` mais abaixo neste mesmo arquivo, com regexes por forma e a
+  // decisão deliberada de não ecoar o que casou. Uma segunda afirmação da
+  // mesma propriedade não envelhece calada — ela nasce errada (armadilha 33),
+  // e a primeira versão desta correção cometeu exatamente isso: a asserção
+  // duplicada era ANCORADA (`^…$`) e portanto mais fraca que a dona, e as duas
+  // reprovaram juntas na sabotagem, que foi como a duplicação apareceu.
+  //
+  // O que sobra aqui, e não tem dono em lugar nenhum, é a varredura de
+  // credencial embutida em `src/` — o portão de cima só lê o `.env.example`.
+  //
+  // A forma varrida é a do Stripe, porque é a única credencial que o app ainda
+  // usa: a do Telegram e a da IA chegam por ambiente e não têm prefixo próprio.
   // varrida é a do Stripe, porque é a única credencial que o app ainda usa —
   // a do Telegram e a da IA chegam por ambiente e não têm prefixo próprio.
   for (const arquivo of arquivosDoApp()) {
