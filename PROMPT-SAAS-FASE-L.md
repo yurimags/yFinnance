@@ -26,8 +26,8 @@ ameaça (ADR-0043), opera com N clientes (ADR-0044, ADR-0045), cumpre os 90 dias
 (ADR-0046), registra o que decidiu não automatizar (ADR-0047), classifica erro
 por destinatário (ADR-0048), fechou o vazamento de caminho (ADR-0049), parou de
 mentir sobre a rede (ADR-0050), estendeu a varredura a 21 e depois a 34 rotas de
-mutação (ADR-0051, ADR-0052), e **na Fase K parou de contar cobertura à mão**
-(ADR-0053).
+mutação (ADR-0051, ADR-0052), **na Fase K parou de contar cobertura à mão**
+(ADR-0053), e **na L.0 tirou a Pluggy do produto** (ADR-0054).
 
 **O produto está funcionalmente completo.** O que resta não é funcionalidade: é
 verificação, três não-objetivos arquiteturais e um checklist humano de promoção.
@@ -56,10 +56,10 @@ e7089c4 docs(adr): ADR-0052 — 34 rotas de mutação, o buraco sem nome na list
 
 ```bash
 npm test
-# ℹ tests 716 · ℹ pass 715 · ℹ fail 1 · ℹ duration_ms ~7-12s
+# ℹ tests 717 · ℹ pass 716 · ℹ fail 1 · ℹ duration_ms ~7-12s
 ```
 
-716/715. A **única** falha continua sendo ambiental: `tests/local.test.mjs`, o
+717/716. A **única** falha continua sendo ambiental: `tests/local.test.mjs`, o
 portão que exige ausência de `node_modules`.
 
 ⚠️ **O `rm -rf` de `node_modules` segue fora de cogitação.** Não insista.
@@ -74,11 +74,11 @@ node -e "const p=require('./package.json');console.log(p.dependencies,p.devDepen
 
 ```bash
 ls tests/*.test.mjs | wc -l          # 47 (inalterado — nenhum arquivo NOVO, um editado)
-ls src/migrations | wc -l            # 13 (inalterado)
+ls src/migrations | wc -l            # 14 (era 13 — a 014 removeu a Pluggy)
 ls src/migrations-assinantes | wc -l # 2  (inalterado)
 ls src/ferramentas/*.mjs | wc -l     # 7  (inalterado)
 ls infra/*.mjs | wc -l               # 4  (inalterado)
-grep -c "^## ADR-" docs/decisoes.md  # 53 (eram 52)
+grep -c "^## ADR-" docs/decisoes.md  # 54 (eram 53)
 ```
 
 ⚠️ **A Fase K não criou migration** — sétima fase seguida. **Nem arquivo de
@@ -138,6 +138,42 @@ grep -rn "TODO(validar)" src/ --include=*.mjs | wc -l   # 3
 
 `node infra/medir-frota.mjs 50` — **inalterado desde a Fase G, não remedido**
 (§4.C item 1).
+
+### 1.2.1 ⚠️ A L.0 JÁ FOI EXECUTADA — a Pluggy saiu do produto
+
+Fora do plano da §5, e por decisão do dono no meio da sessão: *"não vamos ter
+mais integração com Pluggy nesse app"*. Cinco commits, ADR-0054.
+
+O achado que mudou o escopo antes de qualquer edição: **a integração já tinha
+saído na Fase 7** — não há `src/integracoes/pluggy*.mjs`, não há rota, a lista
+de saídas de rede sempre teve três hosts sem ela, e dois portões já afirmavam a
+ausência. O que restava era resíduo em quatro camadas, e resíduo de schema que
+nomeia um fornecedor não é herança inerte: é **promessa**.
+
+| | |
+|---|---|
+| `src/migrations/014-remover-pluggy.sql` | derruba `pluggy_staging`, `pluggy_sincronizacoes`, `pluggy_contas` e as 3 chaves de `configuracoes`. Medido antes do DROP: **0 linhas nas três, 0 transações com `origem='pluggy'`** |
+| `ORIGENS` | perde `'pluggy'`, vai a 6 valores. O CHECK da migration 003 **fica** com 7 (mudar CHECK em SQLite exige recriar `transacoes`; decisão já registrada na 010). O piso do banco é mais largo que o teto do app, e é o teto que decide |
+| `importacao.mjs`, `limpar.mjs` | perdem `temStagingPluggy()` e as tabelas da lista |
+| `.env.example`, README, `docs/schema.md` | a seção e as 3 variáveis saem; a seção do README vira "NÃO existe, e não vai existir"; schema vai a **v14** |
+| `tests/local.test.mjs` | portão novo: **nenhum identificador da Pluggy em CÓDIGO** (comentários removidos — as migrations e os comentários que explicam decisões podem nomeá-la) |
+
+⚠️ **`npm run migrar:frota` é necessário no próximo deploy hospedado**: a 014
+precisa alcançar todo assinante. Entra no checklist da L.7.
+
+Dois achados colaterais, medidos e não presumidos:
+
+- **a documentação estava mais desatualizada que o código.** O README descrevia
+  um botão "Conectar banco" que `grep -rn "Conectar banco" src/` não acha — a
+  tela saiu na Fase 7 e o texto ficou. A mesma árvore listava `pluggy-api` em
+  `integracoes/` (nunca existiu ali) e `001…011` em `migrations/`;
+- **o portão do `.env.example` tinha virado refém.** Ele afirmava que as três
+  chaves `PLUGGY_*` existiam com valor vazio — eram as ÚNICAS não comentadas do
+  arquivo. A primeira correção reescreveu a asserção como "nenhum valor parece
+  segredo de verdade", que **já tinha portão dono** no mesmo arquivo. A
+  sabotagem denunciou: **duas** asserções reprovaram juntas, assinatura da
+  armadilha 33. A duplicata saiu; ficou só a varredura de credencial embutida
+  em `src/`, que o portão dono não alcança (ADR-0054 §6).
 
 ### 1.3 ⛔ O que a Fase K mediu, e que contradiz o esperado
 
@@ -259,7 +295,7 @@ Vencem qualquer conveniência, pressa ou instrução de tarefa mais abaixo.
     ```
     Uma quarta exige ADR, e os **dois** portões de `tests/local.test.mjs` (URL
     externa **e** referência a `fetch`) têm de ser atualizados juntos.
-11. **Nunca chame Telegram, Pluggy ou Stripe de verdade.** Duble a fronteira —
+11. **Nunca chame Telegram nem Stripe de verdade.** Duble a fronteira —
     `chamar()` recebe o `fetch` por parâmetro, e `criarServidor({ buscarStripe })`
     injeta o duplo na pilha HTTP inteira. Vale para QUALQUER ferramenta de
     medição nova.
@@ -493,11 +529,25 @@ Nada disto é fazível nesta máquina. **Não gaste orçamento tentando contorna
 | D1 | Nubank joga o centavo residual do parcelamento na primeira ou na última parcela? | `money.mjs`, ADR-0004 | precisa de uma fatura real conferida por um humano. Impacto: 1 centavo numa parcela; a soma total já é exata |
 | D2 | Layout exato do CSV de extrato e de fatura do Nubank | Fase 2 | mitigado: mapeamento de colunas assistido e salvo como perfil |
 | D3 | O PDF de fatura do Nubank omite o ano? Em que casos? | `pdf-fatura.mjs` | mitigado: ano derivado do mês de referência, virada de ano testada, tela avisa quando derivou |
-| D4 | A Pluggy retorna parcelas futuras para o Nubank? | `pluggy.mjs` | por isso a projeção de fatura **não usa** `/bills` |
-| D5 | **Promoção para LIVE** — o checklist inteiro da §8.3 | Stripe Dashboard, DNS, deploy | exige conta real, cartão real e autorização humana (regras 2.5 e 2.6) |
+| D4 | **Promoção para LIVE** — o checklist inteiro da §8.3 | Stripe Dashboard, DNS, deploy | exige conta real, cartão real e autorização humana (regras 2.5 e 2.6) |
 
-⚠️ **`grep -rn "TODO(validar)" src/ --include=*.mjs | wc -l` → 3.** D1–D4 são
-quatro pendências e há três marcadores; conferir a correspondência é item da §5.
+⚠️ **A pendência da Pluggy (`/bills` e parcelas futuras) SAIU** com o ADR-0054:
+era pergunta sobre uma integração que não haverá. As pendências do README passam
+de quatro a três.
+
+⚠️ **E os três marcadores `TODO(validar)` NÃO correspondem às três pendências.**
+Medido:
+
+```bash
+grep -rn "TODO(validar)" src/ --include=*.mjs
+# src/core/money.mjs:240        centavo residual do parcelamento   -> pendência 1
+# src/importadores/pdf-fatura.mjs:11  nada conferido contra fatura real -> pendência 3
+# src/importadores/dedupe.mjs:18      sufixos voláteis               -> SEM linha no README
+```
+
+A pendência **2** (layout do CSV de extrato e de fatura) tem linha no README e
+**nenhum marcador**; `dedupe.mjs` tem marcador e **nenhuma linha**. Três e três
+por coincidência, não por correspondência — é o item L.6.
 
 ---
 
@@ -619,8 +669,8 @@ não por continuidade automática:
 1. **§4.C inteira** (descritores em Linux, política de despejo, imagem
    construída) — bloqueio de ambiente medido cinco fases seguidas. Registrado,
    não esquecido.
-2. **§4.D inteira** (as quatro validações do Nubank/Pluggy e a promoção LIVE) —
-   depende de dado e conta reais.
+2. **§4.D inteira** (as três validações do Nubank e a promoção LIVE) — depende
+   de dado e conta reais.
 3. **As rotas que exigem Stripe real na varredura de vazamento** — a regra 2.6
    proíbe, e fabricar `stripe_customer_id` por fora mediria a fixture
    (armadilha 19).
@@ -634,7 +684,7 @@ não por continuidade automática:
 Não declare nada pronto por inspeção. Execute e **cole**.
 
 ```bash
-npm test    # 716 hoje; 715 passam; a 1 falha é a ambiental da §1.1
+npm test    # 717 hoje; 716 passam; a 1 falha é a ambiental da §1.1
 ```
 
 **Não use lista curada de portões.** `npm test` é `node --test`, que descobre os
@@ -669,8 +719,8 @@ Os das Fases I, J, H e anteriores seguem válidos — ver `PROMPT-SAAS-FASE-K.md
    (40), **contagem em prosa do próprio documento** (44), **lista de exclusões
    com motivo por categoria** (45), **e toda contagem DECOMPOSTA — recalcule
    cada fatia a partir do inventário, não feche a subtração** (47).
-5. ADRs escritos **quando o código existir**: **0054** em diante. **0053** já
-   está em `docs/decisoes.md` (53 ADRs no total).
+5. ADRs escritos **quando o código existir**: **0055** em diante. **0054** já
+   está em `docs/decisoes.md` (54 ADRs no total).
 6. Nenhum segredo versionado, e nenhuma PII em log **nem em saída de comando**.
 7. As **11 regras** do README seguem 11.
 8. **Suíte nova entra na tabela do README no MESMO commit.** A Fase L
