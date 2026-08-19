@@ -88,7 +88,7 @@ const CAMADAS = new Set(['core', 'dominio', 'http', 'importadores', 'integracoes
 const DIRETORIOS_DE_ENTRADA = new Set(['ferramentas']);
 
 /** Diretórios de `src/` que não contêm módulo nenhum a classificar. */
-const DIRETORIOS_SEM_CODIGO = new Set(['web', 'migrations', 'migrations-assinantes']);
+const DIRETORIOS_SEM_CODIGO = new Set(['web', 'migrations', 'migrations-assinantes', 'migrations-pg']);
 
 /** Todo `.mjs` sob `dir`, recursivo, como caminho relativo a `src/`. */
 function arquivosDe(dir) {

@@ -196,6 +196,7 @@ ls tests/*.test.mjs | wc -l     # 53
 | `npm-run.test.mjs` | `npm run` de verdade: `--` obrigatório, código de saída não reescrito |
 | `observabilidade.test.mjs` | nenhuma PII no log — varredura por nome em `src/` |
 | `pdf-fatura.test.mjs` | extração sem dependência, **virada de ano** |
+| `pg-schema.test.mjs` | o schema Postgres portado: inventário exato, centavos em `bigint`, auditoria à prova de `TRUNCATE` |
 | `portal.test.mjs` | o portal de cobrança, e o `customer` que **não** vem do corpo |
 | `provisionar.test.mjs` | nasce um assinante, e a barreira do segundo dono fica de pé |
 | `recorrencia.test.mjs` | assinaturas, orçamentos, fluxo de caixa |
