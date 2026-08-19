@@ -967,8 +967,20 @@ test('README — todo `TODO(validar)` de src/ tem linha na tabela de pend\u00ean
   assert.ok(comMarcador.size >= 3, `s\u00f3 ${comMarcador.size} arquivos com TODO(validar) — o regex parou de casar`);
 
   // A tabela nomeia o arquivo na coluna "Onde", entre crases.
-  const secao = readme.slice(readme.indexOf('## Pend\u00eancias de valida\u00e7\u00e3o'));
-  const semLinha = [...comMarcador].filter((nome) => !secao.includes(nome)).sort();
+  /**
+   * ⚠️ Só as LINHAS DA TABELA contam, e a seção termina no próximo título.
+   *
+   * A primeira versão deste portão fatiava do título até o FIM do arquivo e
+   * procurava o nome do arquivo em qualquer lugar do texto. Ele passou VERDE
+   * com a linha 4 removida à mão — porque o parágrafo logo abaixo da tabela,
+   * escrito para EXPLICAR que a `dedupe.mjs` tinha ficado de fora, menciona o
+   * nome dela. Documentar a ausência criou o termo que poluiu a varredura que
+   * a prova: armadilha 27, cometida dentro do próprio portão que a corrige.
+   */
+  const daSecao = readme.slice(readme.indexOf('## Pend\u00eancias de valida\u00e7\u00e3o'));
+  const secao = daSecao.slice(0, daSecao.indexOf('\n---'));
+  const linhas = secao.split('\n').filter((l) => l.trimStart().startsWith('|'));
+  const semLinha = [...comMarcador].filter((nome) => !linhas.some((l) => l.includes(nome))).sort();
   assert.deepEqual(
     semLinha, [],
     'suposi\u00e7\u00e3o marcada com TODO(validar) e ausente da tabela de pend\u00eancias do README',
