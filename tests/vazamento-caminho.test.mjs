@@ -64,10 +64,31 @@
  * vazamento — se uma rota nova entrar sem fixture, `semFixture` cresce e
  * aparece nomeada, em vez de desaparecer em silêncio.
  *
+ * ## §5.1 da Fase I — 21 das 40 rotas `POST`/`PUT` passaram a ser varridas
+ *
+ * O `PROMPT-SAAS-FASE-I.md §5.1` chegou com uma contagem não medida: "as 47
+ * não destrutivas... 3 são destrutivas". Medido antes de tocar em qualquer
+ * coisa — `grep -oE "^rota\('[A-Z]+'" src/http/api.mjs | sort | uniq -c` —,
+ * o real é **10 `DELETE`, 40 `POST`/`PUT`** (50 no total, o mesmo `naoGet`
+ * que este arquivo já afirmava). "47" e "3" nunca foram verdade; ver
+ * ADR-0051 §1 e a armadilha 43.
+ *
+ * `varrerMutacoes`, em `infra/medir-caminhos-resposta.mjs`, cobre 21 das 40
+ * `POST`/`PUT` com corpo sintético — as que não chamam serviço externo
+ * (`stripe/webhook`, `cobranca/portal`), não invalidam a própria sessão da
+ * varredura (`auth/*`), não exigem bytes de arquivo real (`importar/inspecionar`,
+ * `/previa`, `/confirmar`) e não são mantença interna sem estado para
+ * exercitar (`assinaturas/provisionar`). As 10 `DELETE` ficam fora por
+ * decisão explícita de escopo (§5.1: "sem apagar"), não por serem as únicas
+ * destrutivas — a lista completa de exclusões, com o motivo de cada uma,
+ * está no comentário de `varrerMutacoes`.
+ *
+ * Nenhuma vaza, nos dois modos.
+ *
  * ## ⚠️ O que este arquivo NÃO pega (armadilha 25)
  *
- *   - **rota de mutação (50).** Uma varredura que escreve mede o efeito dela
- *     mesma, e três das rotas de mutação são destrutivas;
+ *   - **19 das 40 rotas de mutação `POST`/`PUT`**, e as **10 `DELETE`** —
+ *     nomeadas no comentário de `varrerMutacoes`, não escondidas;
  *   - **vazamento sob CONDIÇÃO** — disco cheio, arquivo ausente, assinante em
  *     outro estado. O que roda é o caminho feliz;
  *   - **caminho absoluto que não seja o do volume** — `process.execPath`, o
@@ -144,6 +165,11 @@ test('VARREDURA: no modo HOSPEDADO, NENHUMA resposta 2xx carrega a raiz do volum
     r.parametricas.semFixture, [],
     'rota paramétrica sem fixture — fabricarFixturasParametricas precisa cobri-la',
   );
+
+  // §5.1 da Fase I: 21 rotas de mutação distintas, com corpo sintético.
+  assert.deepEqual(r.mutacoes.vazam, [], `mutações vazando: ${r.mutacoes.vazam.join(', ')}`);
+  const rotasUnicasMutacao = new Set(r.mutacoes.visitadas).size;
+  assert.ok(rotasUnicasMutacao >= 21, `varreu só ${rotasUnicasMutacao} rotas de mutação distintas`);
 });
 
 test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, não apaga', async () => {
@@ -156,6 +182,11 @@ test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, 
   // §5.2 da Fase H — mesmo recíproco, do lado LOCAL.
   assert.deepEqual(r.parametricas.vazam, [], `paramétricas vazando em LOCAL: ${r.parametricas.vazam.join(', ')}`);
   assert.ok(r.parametricas.visitadas.length >= 7, `varreu só ${r.parametricas.visitadas.length} paramétricas`);
+
+  // §5.1 da Fase I — mesmo recíproco, do lado LOCAL.
+  assert.deepEqual(r.mutacoes.vazam, [], `mutações vazando em LOCAL: ${r.mutacoes.vazam.join(', ')}`);
+  const rotasUnicasMutacao = new Set(r.mutacoes.visitadas).size;
+  assert.ok(rotasUnicasMutacao >= 21, `varreu só ${rotasUnicasMutacao} rotas de mutação distintas em LOCAL`);
 });
 
 // ---------------------------------------------------------------------------

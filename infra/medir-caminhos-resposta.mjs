@@ -219,6 +219,149 @@ async function varrerParametricas({ porta, host, modo, credenciais, comParametro
 }
 
 /**
+ * As rotas de MUTAÇÃO que esta varredura cobre — a extensão da Fase I
+ * (`PROMPT-SAAS-FASE-I.md §5.1`).
+ *
+ * ⚠️ O documento da Fase I chegou com uma contagem não medida: "as 47 não
+ * destrutivas... 3 são destrutivas". Medido antes de escrever esta função —
+ * `grep -oE "^rota\('[A-Z]+'" src/http/api.mjs | sort | uniq -c` — o real é
+ * **10 `DELETE`, 40 `POST`/`PUT`** (50 no total, confirmado por
+ * `rotasVarridas().naoGet`). "47 não destrutivas" e "3 destrutivas" nunca
+ * foram verdade; ver ADR-0051 §1 e a armadilha 43.
+ *
+ * Das 40 `POST`/`PUT`, esta varredura cobre as que dão para exercitar com um
+ * corpo sintético simples e sem side effect fora do banco do próprio
+ * assinante. Cada rota fora daqui está aqui porque teria de:
+ *
+ *   - **chamar serviço externo de verdade** — `POST /api/stripe/webhook`
+ *     (exige assinatura HMAC válida) e `POST /api/cobranca/portal` (chama
+ *     `buscarStripe`; a regra 2.6 proíbe qualquer chamada real à conta LIVE);
+ *   - **invalidar a própria sessão que a varredura usa** — `auth/login`,
+ *     `auth/refresh`, `auth/logout`, `auth/senha`, `auth/revogar` trocam ou
+ *     derrubam o token com que o resto da varredura autentica; rodá-las
+ *     mediria a ORDEM DE EXECUÇÃO, não a rota (armadilha 18);
+ *   - **exigir bytes de arquivo reais** — `importar/inspecionar`,
+ *     `importar/previa`, `importar/confirmar` recebem conteúdo de extrato;
+ *     fabricar um around não muda o que se está medindo (vazamento de
+ *     caminho), só o risco de a fixture ser o próprio achado (armadilha 19);
+ *   - **ser mantença interna, não ação de titular** — `assinaturas/provisionar`
+ *     roda pelo cron, não por um cliente; sem um estado de assinatura
+ *     vencida fabricado, chamá-la não exercitaria nada além do caminho vazio;
+ *   - **ser uma das 10 `DELETE`** — fora de escopo por decisão explícita da
+ *     Fase I (§5.1: "sem apagar"), não porque sejam as únicas destrutivas.
+ *
+ * As **21** rotas distintas que ficam (26 chamadas — `POST /api/contas`,
+ * `POST /api/transacoes` e `POST /api/reconciliacoes` se repetem para
+ * fabricar estado dependente) são criadas e descartadas dentro do mesmo
+ * diretório temporário que a varredura já destrói ao final — do mesmo jeito
+ * que `fabricarFixturasParametricas` já descarta o que cria.
+ */
+async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
+  const origin = modo === HOSPEDADO ? `https://${host}` : `http://${host}`;
+  const visitadas = [];
+  const vazam = [];
+  const respostas = [];
+
+  /**
+   * Chama a rota e MEDE a mesma resposta que ela devolveria a um cliente —
+   * fabricar e escanear em passos separados criaria dupla-execução (a
+   * primeira versão desta função tinha esse defeito: `POST /api/categorias`
+   * rodava uma vez para "preparar a fixture" e de novo para "escanear",
+   * colidindo com a restrição de nome único na segunda chamada). Aqui a
+   * chamada única É a fixture E a medição.
+   */
+  const chamar = async (padrao, caminho, corpo, metodo = 'POST') => {
+    const r = await pedir({ porta, host, caminho, metodo, origin, corpo, ...credenciais });
+    visitadas.push(padrao);
+    respostas.push({ padrao, status: r.status });
+    if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, raiz)) vazam.push(padrao);
+    if (r.status >= 300) throw new Error(`varredura de mutação: ${metodo} ${caminho} -> ${r.status} ${r.corpo}`);
+    return r.corpo ? JSON.parse(r.corpo) : null;
+  };
+  const buscar = async (caminho) => {
+    const r = await pedir({ porta, host, caminho, ...credenciais });
+    if (r.status >= 300) throw new Error(`varredura de mutação: GET ${caminho} -> ${r.status} ${r.corpo}`);
+    return JSON.parse(r.corpo);
+  };
+
+  const categoria = await chamar('POST /api/categorias', '/api/categorias',
+    { nome: 'Categoria da varredura', tipo: 'despesa' });
+  await chamar('PUT /api/categorias/:id', `/api/categorias/${categoria.categoria_id}`,
+    { nome: 'Categoria da varredura (editada)', tipo: 'despesa' }, 'PUT');
+  await chamar('PUT /api/configuracoes/:chave', '/api/configuracoes/moeda_padrao', { valor: 'BRL' }, 'PUT');
+  await chamar('PUT /api/orcamentos', '/api/orcamentos',
+    { mes: '2026-01', categoria_id: categoria.categoria_id, valor_centavos: 50000 }, 'PUT');
+  await chamar('POST /api/orcamentos/copiar', '/api/orcamentos/copiar', { de: '2026-01', para: '2026-02' });
+
+  const contaCorrente = await chamar('POST /api/contas (mutação)', '/api/contas', {
+    nome: 'Conta da varredura de mutação', tipo: 'conta_corrente',
+    data_saldo_inicial: '2026-01-01', saldo_inicial_centavos: 200000,
+  });
+  const cartaoPagamento = await chamar('POST /api/contas (mutação)', '/api/contas', {
+    nome: 'Cartão da varredura de pagamento', tipo: 'cartao_credito',
+    data_saldo_inicial: '2026-01-01', dia_fechamento: 20, dia_vencimento: 27,
+  });
+  const cartaoParcelar = await chamar('POST /api/contas (mutação)', '/api/contas', {
+    nome: 'Cartão da varredura de parcelamento', tipo: 'cartao_credito',
+    data_saldo_inicial: '2026-01-01', dia_fechamento: 20, dia_vencimento: 27,
+  });
+
+  await chamar('POST /api/transacoes (mutação)', '/api/transacoes', {
+    conta_id: cartaoPagamento.conta_id, data: '2026-01-05', descricao: 'Compra a pagar', valor_centavos: -5000,
+  });
+  await chamar('POST /api/faturas/vincular (mutação)', '/api/faturas/vincular', { conta_id: cartaoPagamento.conta_id });
+  const { faturas } = await buscar(`/api/faturas?conta_id=${cartaoPagamento.conta_id}`);
+  await chamar('POST /api/faturas/:id/pagamento', `/api/faturas/${faturas[0].fatura_id}/pagamento`, {
+    conta_origem_id: contaCorrente.conta_id, data: '2026-01-27', metodo: 'boleto',
+  });
+
+  const compraParcelavel = await chamar('POST /api/transacoes (mutação)', '/api/transacoes', {
+    conta_id: cartaoParcelar.conta_id, data: '2026-01-05', descricao: 'Compra parcelável', valor_centavos: -3000,
+  });
+  await chamar('POST /api/transacoes/:id/parcelar', `/api/transacoes/${compraParcelavel.transacao_id}/parcelar`,
+    { numero_parcelas: 3 });
+
+  const transacaoLote = await chamar('POST /api/transacoes (mutação)', '/api/transacoes', {
+    conta_id: contaCorrente.conta_id, data: '2026-01-06', descricao: 'Lote', valor_centavos: -500,
+  });
+  await chamar('POST /api/transacoes/lote', '/api/transacoes/lote',
+    { ids: [transacaoLote.transacao_id], mudancas: { descricao: 'Lote editado' } });
+
+  await chamar('POST /api/reconciliacoes/analisar', '/api/reconciliacoes/analisar',
+    { conta_id: contaCorrente.conta_id, data: '2026-01-31', saldo_informado_centavos: 200000 });
+  const reconciliacao = await chamar('POST /api/reconciliacoes (mutação)', '/api/reconciliacoes', {
+    conta_id: contaCorrente.conta_id, data: '2026-01-31', saldo_informado_centavos: 200000,
+  });
+  await chamar('POST /api/reconciliacoes/:id/resolver', `/api/reconciliacoes/${reconciliacao.reconciliacao_id}/resolver`,
+    { modo: 'ignorar' });
+
+  const assinatura = await chamar('POST /api/assinaturas (mutação)', '/api/assinaturas', {
+    nome: 'Assinatura da varredura de mutação', conta_id: contaCorrente.conta_id, valor_centavos: 1990,
+    periodicidade: 'mensal', dia_cobranca: 10, data_inicio: '2026-01-10',
+  });
+  const transacaoAssinatura = await chamar('POST /api/transacoes (mutação)', '/api/transacoes', {
+    conta_id: contaCorrente.conta_id, data: '2026-01-10', descricao: 'Assinatura mensal', valor_centavos: -1990,
+  });
+  await chamar('POST /api/assinaturas/:id/vincular', `/api/assinaturas/${assinatura.assinatura_id}/vincular`,
+    { transacao_id: transacaoAssinatura.transacao_id });
+  await chamar('POST /api/assinaturas/desvincular', '/api/assinaturas/desvincular',
+    { transacao_id: transacaoAssinatura.transacao_id });
+
+  await chamar('POST /api/entrada/texto', '/api/entrada/texto',
+    { origem_msg_id: 'varredura-1', canal: 'telegram', texto: 'compra de 20 no mercado' });
+
+  await chamar('POST /api/importar/perfis', '/api/importar/perfis', {
+    nome: 'Perfil da varredura', formato: 'csv_conta', delimitador: ',', mapeamento: {},
+    tem_cabecalho: true, formato_data: 'DD/MM/YYYY', encoding: 'utf-8', assinatura: 'assinatura-scan',
+  });
+
+  await chamar('POST /api/backup', '/api/backup');
+  await chamar('POST /api/exportar', '/api/exportar');
+
+  return { visitadas, vazam, respostas };
+}
+
+/**
  * Sobe um servidor no modo pedido, varre, e devolve o achado.
  *
  * O `modo` é parâmetro porque a resposta certa NÃO é a mesma nos dois: em modo
@@ -267,8 +410,11 @@ async function varrerLocal() {
     const parametricas = await varrerParametricas({
       porta, host, modo: LOCAL, credenciais: { token: criado.ctx.token }, comParametro, raiz: dirTemp,
     });
+    const mutacoes = await varrerMutacoes({
+      porta, host, modo: LOCAL, credenciais: { token: criado.ctx.token }, raiz: dirTemp,
+    });
     return {
-      modo: LOCAL, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas,
+      modo: LOCAL, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas, mutacoes,
     };
   } finally {
     await fecharTudo(criado.servidor, preparado.db);
@@ -330,8 +476,11 @@ async function varrerHospedado() {
     const parametricas = await varrerParametricas({
       porta, host, modo, credenciais: { access }, comParametro, raiz: dirTemp,
     });
+    const mutacoes = await varrerMutacoes({
+      porta, host, modo, credenciais: { access }, raiz: dirTemp,
+    });
     return {
-      modo, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas,
+      modo, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas, mutacoes,
     };
   } finally {
     resolvedor.fecharTudo();
@@ -352,11 +501,15 @@ async function principal() {
     if (r.parametricas.semFixture.length > 0) {
       console.log(`  GET com :parâmetro SEM fixture (NÃO varridas): ${r.parametricas.semFixture.join(', ')}`);
     }
-    console.log(`  não-GET (NÃO varridas): ${r.naoGet}`);
+    const mutacoesUnicas = new Set(r.mutacoes.visitadas).size;
+    console.log(`  não-GET com mutação sintética (VARRIDAS, ${r.mutacoes.visitadas.length} chamadas): ${mutacoesUnicas}`);
+    console.log(`  não-GET restantes (NÃO varridas, ver varrerMutacoes): ${r.naoGet - mutacoesUnicas}`);
     console.log(`respostas 2xx entre as varridas: ${ok2xx}`);
-    console.log(`rotas que devolvem o CAMINHO ABSOLUTO do volume: ${r.vazam.length + r.parametricas.vazam.length}`);
+    const totalVazam = r.vazam.length + r.parametricas.vazam.length + r.mutacoes.vazam.length;
+    console.log(`rotas que devolvem o CAMINHO ABSOLUTO do volume: ${totalVazam}`);
     for (const c of r.vazam) console.log(`  - ${c}`);
     for (const c of r.parametricas.vazam) console.log(`  - ${c} (paramétrica)`);
+    for (const c of r.mutacoes.vazam) console.log(`  - ${c} (mutação)`);
   }
 }
 
