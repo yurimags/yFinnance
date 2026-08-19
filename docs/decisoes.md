@@ -3201,3 +3201,117 @@ ao que a sessão já expõe.
 com acesso mais estreito que o do titular (não existe: hoje é um usuário por
 banco, `ADR-0043 §4`). Se qualquer uma das duas nascer, este item volta a ser
 uma pergunta aberta, não uma resposta.
+
+## ADR-0051 — 21 rotas de mutação, uma contagem que não era 47/3, e dois posicionais que atravessam juntos
+
+**Contexto.** O `PROMPT-SAAS-FASE-I.md` chegou com um único item `[P1]`
+(§5.1: estender a varredura de vazamento de caminho às rotas de mutação não
+destrutivas) e quatro `[P2]` (Linux, `restaurar:tenant` com dois posicionais,
+vazamento sob condição de erro, dinheiro do Stripe). Esta fase fechou o
+`[P1]`, mediu e corrigiu a premissa numérica com que ele chegou, fechou um
+`[P2]`, e documentou os outros três como não verificados — não corrigidos.
+
+### 1. "47 não destrutivas, 3 destrutivas" nunca foi medido, e nunca foi verdade
+
+O documento da Fase I escreveu essa contagem em prosa, sem comando ao lado —
+exatamente o padrão que a armadilha 5 (e a 40, cometida na fase anterior
+dentro do texto que a explicava) pede para não repetir. Medido antes de
+tocar em qualquer código:
+
+```
+grep -oE "^rota\('[A-Z]+'" src/http/api.mjs | sort | uniq -c
+     10 rota('DELETE'
+     41 rota('GET'
+     33 rota('POST'
+      7 rota('PUT'
+```
+
+**33 + 7 = 40 rotas `POST`/`PUT`, 10 `DELETE`.** Não 47 e 3. A soma (50)
+bate com o `naoGet` que `infra/medir-caminhos-resposta.mjs` já vinha
+reportando desde a Fase G — só a partição entre "destrutiva" e "não" estava
+errada. As 10 `DELETE` incluem seis exclusões de registro comuns
+(`contas`, `categorias`, `transacoes`, `parcelamentos`, `assinaturas`,
+`orcamentos`, todas por `:id`) que ninguém tinha contado antes de escrever
+"3" — o texto original citava `DELETE /api/assinante` e `DELETE
+/api/contas/:id` como exemplo e generalizava "e similares" para um número
+que nunca foi contado.
+
+### 2. A varredura de mutação: 21 rotas distintas, com corpo sintético, zero vazamento
+
+`varrerMutacoes`, em `infra/medir-caminhos-resposta.mjs`, cobre 21 das 40
+rotas `POST`/`PUT` — a fixture e a chamada medida são a MESMA requisição
+(ver §3), fabricadas em sequência pela API pública dentro do mesmo diretório
+temporário que a varredura já destrói ao final. Ficam de fora, cada uma com
+motivo nomeado no comentário da função:
+
+  - **serviço externo de verdade** — `POST /api/stripe/webhook` (exige
+    assinatura HMAC válida) e `POST /api/cobranca/portal` (chama
+    `buscarStripe`; a regra 2.6 do prompt proíbe qualquer chamada real à
+    conta LIVE, e esta varredura roda fora do arreio de testes que injeta o
+    duplo);
+  - **invalidação da própria sessão da varredura** — `auth/login`,
+    `auth/refresh`, `auth/logout`, `auth/senha`, `auth/revogar` trocam ou
+    derrubam o token com que o resto da varredura autentica; rodá-las
+    mediria a ORDEM DE EXECUÇÃO da varredura, não a rota (armadilha 18);
+  - **bytes de arquivo reais** — `importar/inspecionar`, `/previa`,
+    `/confirmar` recebem conteúdo de extrato; fabricar um em torno da
+    fixture não muda o que se está medindo (vazamento de caminho), só
+    aumenta o risco de a fixture ser o próprio achado (armadilha 19);
+  - **mantença interna, não ação de titular** — `assinaturas/provisionar`
+    roda pelo cron, não por um cliente; sem uma assinatura vencida fabricada
+    o caminho exercitado seria vazio;
+  - **as 10 `DELETE`** — fora por decisão explícita de escopo (§5.1 do
+    prompt: "sem apagar"), não por serem as únicas destrutivas — ver §1.
+
+Nenhuma das 21 vaza, nos dois modos (hospedado e local). O teste afirma o
+DENOMINADOR (`>= 21` rotas distintas, não só ausência de vazamento) pela
+mesma razão que a varredura paramétrica da Fase H afirma `semFixture`: uma
+rota nova sem chamada correspondente precisa aparecer como cobertura menor,
+não desaparecer em silêncio.
+
+### 3. O defeito da primeira versão: fabricar e escanear em passos separados
+
+A primeira redação desta função criava a fixture com um `POST` e depois
+REENVIAVA o mesmo `POST` para "escanear" a resposta — o padrão que
+`fabricarFixturasParametricas` usa para as rotas `GET .../:id` (cria uma
+vez, visita depois). Para rotas de CRIAÇÃO isso não funciona: a segunda
+`POST /api/categorias` colidiu com a restrição de nome único da primeira
+(`409 já existe "Categoria da varredura" sob o mesmo pai`), medido rodando o
+script antes de escrever qualquer teste. A correção: a chamada que cria a
+fixture É a chamada medida — uma função, uma execução por rota, sem réplica.
+
+### 4. `npm run restaurar:tenant <tenant> <arquivo>`: os dois posicionais atravessam juntos
+
+A Fase H mediu que UM posicional (`npm run assinante:excluir -- <tenant>`)
+atravessa o `npm run` sem precisar de `--` — o risco real era de FLAG, não
+de posicional (armadilha 39). `restaurar-tenant.mjs` tem DOIS posicionais e
+nenhuma flag; ninguém tinha medido se o segundo sobrevive junto do primeiro.
+
+Medido: sim. `npm run restaurar:tenant tenant-teste-restaurar
+backup-inexistente.db` chega a `restaurarTenant` com os dois valores — a
+prova é a mensagem "este backup não está no diretório deste assinante", que
+só aparece se `tenant` tiver virado um caminho de diretório válido (não
+`undefined`) E `arquivo` tiver chegado como string (idem); qualquer um dos
+dois ausente cairia no "faltam argumentos" da própria ferramenta antes de
+chegar lá. `tests/npm-run.test.mjs` ganhou o caso.
+
+### 5. O que ficou como "não verificado", e por quê — não "corrigido"
+
+  - **Descritores por assinante em Linux (§5.2, `[P2]`).** Mesmo estado da
+    Fase H: Docker Desktop parado, sem outro ambiente Linux disponível.
+    Subir o Docker inteiro para um número `[P2]` continua desproporcional —
+    a decisão do ADR-0050 §4 não mudou, só foi reconfirmada;
+  - **Vazamento sob condição de erro, sistemático (§5.4, `[P2]`).**
+    `tests/vazamento-erro.test.mjs` já força um erro de disco real em `POST
+    /api/exportar` — que por coincidência é uma das 21 rotas que a
+    varredura de sucesso desta fase agora cobre —, mas isso é UM caso
+    escolhido à mão, não uma varredura sistemática que force erro em cada
+    rota do caminho feliz e confira o corpo. A interseção que o prompt pede
+    (§5.4) não está fechada; só tem um ponto de dado a mais do que tinha;
+  - **Dinheiro do Stripe (§5.5, `[P2]`).** Sem leitor. Nada mudou, nada foi
+    buscado — mesma frase do `ADR-0050`, ainda verdadeira.
+
+Nenhum dos três teve o orçamento da fase gasto tentando contorná-los, na
+mesma régua do item 4 do ADR-0050: o custo de forçar supera o valor de um
+item `[P2]` cujo pior desfecho já conhecido é "continua sem número", não
+"o número está errado".
