@@ -3315,3 +3315,123 @@ Nenhum dos três teve o orçamento da fase gasto tentando contorná-los, na
 mesma régua do item 4 do ADR-0050: o custo de forçar supera o valor de um
 item `[P2]` cujo pior desfecho já conhecido é "continua sem número", não
 "o número está errado".
+
+## ADR-0052 — 34 rotas de mutação, um buraco sem nome na lista da Fase I, e um rótulo que mentia sobre o que contava
+
+**Contexto.** O `PROMPT-SAAS-FASE-J.md` chegou com um item de escopo a
+decidir (§5.1: as 19 rotas de mutação restantes, e as 10 `DELETE`, na
+varredura de vazamento de caminho) e dois `[P2]` herdados (Linux, vazamento
+sob erro sistemático). Esta fase tratou o §5.1 como `[P1]`, estendeu a
+varredura de 21 para 34 rotas distintas (33 em modo local), e documentou os
+dois `[P2]` como ainda não verificados — mesma régua do ADR-0051.
+
+### 1. A lista de exclusões da Fase I tinha um buraco que o próprio comentário não nomeava
+
+O comentário de `varrerMutacoes` escrito na Fase I dava um motivo para CADA
+categoria de rota fora da varredura — serviço externo, sessão, bytes de
+arquivo, mantença interna, ou "é uma das 10 `DELETE`". Cinco rotas não
+cabiam em nenhuma categoria: `POST /api/parcelamentos`, `PUT
+/api/contas/:id`, `PUT /api/transacoes/:id`, `PUT /api/parcelamentos/:id`,
+`PUT /api/assinaturas/:id`. Não exigem Stripe, não derrubam sessão, não
+pedem bytes de arquivo, não são cron — simplesmente não tinham entrado.
+
+Isto só apareceu porque medir "quais das 40 estão cobertas" foi o primeiro
+passo, antes de escrever qualquer linha nova (a mesma disciplina da
+armadilha 44, aplicada agora ao CÓDIGO da fase anterior, não só ao prompt
+dela): a lista de labels usados em `chamar()` tem 21 entradas, e comparada
+rota a rota contra as 40 `POST`/`PUT`, cinco delas não se encaixavam em
+nenhuma das quatro razões documentadas. **Uma lista de exclusões com motivo
+para cada item pode ainda assim estar incompleta — o motivo dado para as
+outras 14 não prova que a 15ª tem algum.**
+
+### 2. As 13 rotas que entraram, e como evitaram o erro da Fase I (armadilha 43)
+
+Cobertas com entidades DESCARTÁVEIS, criadas só para isto — nunca sobre
+`contaCorrente`, `cartaoPagamento`, `cartaoParcelar` ou a `categoria`
+principal, que o resto da função ainda usa depois:
+
+  - **4 `PUT` de registro comum** (`contas/:id`, `transacoes/:id`,
+    `parcelamentos/:id`, `assinaturas/:id`) e **`POST
+    /api/parcelamentos`** — mesmo padrão de criação/edição que as demais;
+  - **6 das 10 `DELETE`** (`contas/:id`, `categorias/:id`,
+    `transacoes/:id`, `parcelamentos/:id`, `assinaturas/:id`,
+    `orcamentos/:id`) — em ordem que respeita as próprias restrições de
+    negócio: a transação sai antes da conta (`contas.excluir` recusa conta
+    com lançamento), o parcelamento sai antes da conta pela mesma razão, o
+    orçamento sai antes da categoria (`orcamentos` referencia
+    `categoria_id`);
+  - **`DELETE /api/faturas/:id/pagamento`**, desfazendo o mesmo pagamento
+    que a chamada anterior na mesma função acabara de registrar — zero
+    fixture nova;
+  - **`DELETE /api/assinante`**, só em modo HOSPEDADO e como a ÚLTIMA
+    chamada da função — ver §3.
+
+Ficam fora as mesmas 14 rotas que a Fase I já tinha justificado (menos as 5
+do item 1, mais `auth/registrar`, que passou a ter motivo explícito: chamá-
+la de novo criaria um SEGUNDO dono a meio da varredura, trocando o que está
+autenticado — armadilha 18), e mais 2 `DELETE` (`importar/lotes/:id`,
+`entrada/aprendido/:termo`) que dependem de estado que nada nesta função
+fabrica. Zero vazamento nas 34 (33 em local).
+
+### 3. `DELETE /api/assinante` dentro da própria varredura: por que é seguro aqui
+
+É uma das quatro operações irreversíveis da regra 7 do prompt, e por isso
+mereceu verificação própria antes de entrar. Duas perguntas:
+
+  - **O mecanismo já está provado neste SO?** Sim — `tests/exclusao.test.mjs`
+    já chama `DELETE /api/assinante` por HTTP contra um servidor vivo no
+    Windows deste ambiente, e passa. O comentário da própria rota em
+    `src/http/api.mjs` documenta por que a ordem importa:
+    `ctx.resolvedor.fecharTenant(ctx.tenant)` roda ANTES do `rmSync`, porque
+    sem isso o Windows recusa apagar um arquivo aberto (`EPERM`) e o Linux
+    apaga silenciosamente um inode sem nome — medido na Fase G/H, não
+    redescoberto aqui;
+  - **É seguro CHAMÁ-LA dentro da medição?** Sim, com uma condição: só como
+    a ÚLTIMA linha de `varrerMutacoes`, e só em modo hospedado. O assinante
+    inteiro é descartável — criado só para esta medição, dentro do
+    `dirTemp` que a varredura já destrói ao final — e nenhuma chamada depois
+    dela tentaria reusar um token que acabou de ser invalidado.
+
+Em modo LOCAL a rota nem existe (`ctx.registro`/`ctx.assinante` não
+existem fora do hospedado — ADR-0041 §7.3), por isso o denominador local é
+33, não 34: não é lacuna, é a mesma rota indisponível por arquitetura.
+
+### 4. O defeito que a própria implementação cometeu, achado antes de commitar
+
+A primeira versão desta extensão rotulava as chamadas de criação novas como
+`'POST /api/contas (descartável)'`, `'POST /api/transacoes (descartável)'`,
+`'POST /api/assinaturas (descartável)'` e `'POST /api/categorias
+(descartável)'` — rótulos DIFERENTES dos já usados (`'POST /api/contas
+(mutação)'` etc.) para a MESMA rota. Como `rotasUnicasMutacao` conta
+`new Set(r.mutacoes.visitadas).size` sobre o RÓTULO, não sobre o
+método+caminho, cada rótulo novo virava uma entrada extra no `Set` — a
+varredura reportou 38 rotas distintas em hospedado quando só 34 rotas
+DISTINTAS (por método+caminho) estavam de fato cobertas; as outras 4 eram a
+mesma rota contada duas vezes sob nomes diferentes.
+
+Achado rodando `node infra/medir-caminhos-resposta.mjs` e comparando o
+número contra a lista de labels escrita à mão — não pelo teste, que só
+afirma um piso (`>= 34`) e não teria acusado um número ACIMA do esperado.
+Corrigido reaproveitando o rótulo original nas quatro chamadas de criação
+que reusam uma rota já contada. **Um rótulo novo para uma chamada que
+reaproveita uma rota já coberta não mede uma rota a mais — mede a mesma rota
+duas vezes, e infla o denominador sem cobrir nada.**
+
+### 5. O que ficou como "não verificado", e por quê
+
+  - **Descritores por assinante em Linux (§5.2, `[P2]`).** Quarta fase
+    seguida sem ambiente Linux: `docker ps` falha com "cannot connect to
+    the Docker API at npipe:////./pipe/dockerDesktopLinuxEngine". Mesma
+    decisão do ADR-0050 §4, reconfirmada outra vez, não revertida;
+  - **Vazamento sob condição de erro, sistemático (§5.3, `[P2]`).** Segue
+    exatamente como o ADR-0051 §5 descreveu: `POST /api/exportar` é o único
+    caso com os dois lados (feliz e quebrado) cobertos, e por coincidência,
+    não por desenho. Construir a interseção — forçar erro de `fs` em cada
+    uma das agora 62 rotas do caminho feliz (34 GET + 7 paramétricas + 34
+    mutação, se em vez de 21 mutação como no ADR-0051) e conferir o corpo —
+    é trabalho de infraestrutura de teste, não de correção, e não coube no
+    orçamento desta fase.
+
+Nenhum dos dois teve o orçamento gasto tentando contorná-lo — mesma régua
+do ADR-0050 §4 e do ADR-0051 §5: o custo de forçar supera o valor de um
+item `[P2]` cujo pior desfecho já conhecido é "continua sem número".
