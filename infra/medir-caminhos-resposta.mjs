@@ -99,6 +99,13 @@ export function contemCaminho(texto, raiz) {
   return false;
 }
 
+/**
+ * O nome de relatório que a rota paramétrica precisa: qualquer um de
+ * `relatorios.RELATORIOS` serve, porque o que se procura é vazamento de
+ * CAMINHO, não conteúdo do relatório.
+ */
+const RELATORIO_VALIDO = 'por_categoria';
+
 function pedir({ porta, caminho, metodo = 'GET', host = DOMINIO, corpo, access, token, origin }) {
   return new Promise((resolve, reject) => {
     const headers = { Host: host };
@@ -121,6 +128,94 @@ function pedir({ porta, caminho, metodo = 'GET', host = DOMINIO, corpo, access, 
     if (dados !== undefined) req.write(dados);
     req.end();
   });
+}
+
+/**
+ * Fabrica um id válido por rota paramétrica, para a §5.2 da Fase H: a
+ * varredura original visitava só as 34 GET sem `:parâmetro`, e dizia isso no
+ * próprio texto (armadilha 25) — as 7 paramétricas e as 50 de mutação ficavam
+ * de fora. As paramétricas são baratas: bastam ids fabricados pela própria
+ * fixture — o risco da armadilha 19 (medir a fixture, não o app) é aceito
+ * porque o teste que consome isto afirma o DENOMINADOR (quantas rotas foram
+ * cobertas), não só a ausência de vazamento.
+ *
+ * Fabrica pela API pública — POST de verdade — e não por acesso direto ao
+ * banco: é o que um cliente real faria, e não depende de uma forma interna
+ * que pode divergir da rota HTTP.
+ *
+ * As 50 rotas de mutação continuam FORA da varredura: três são destrutivas, e
+ * uma varredura que escreve mede o efeito dela mesma sobre o próprio estado.
+ */
+async function fabricarFixturasParametricas({ porta, host, modo, credenciais }) {
+  const origin = modo === HOSPEDADO ? `https://${host}` : `http://${host}`;
+  const postar = async (caminho, corpo) => {
+    const r = await pedir({ porta, host, caminho, metodo: 'POST', origin, corpo, ...credenciais });
+    if (r.status >= 300) throw new Error(`fixture: POST ${caminho} -> ${r.status} ${r.corpo}`);
+    return JSON.parse(r.corpo);
+  };
+  const buscar = async (caminho) => {
+    const r = await pedir({ porta, host, caminho, ...credenciais });
+    if (r.status >= 300) throw new Error(`fixture: GET ${caminho} -> ${r.status} ${r.corpo}`);
+    return JSON.parse(r.corpo);
+  };
+
+  const cartao = await postar('/api/contas', {
+    nome: 'Cartão da varredura', tipo: 'cartao_credito', data_saldo_inicial: '2026-01-01',
+    dia_fechamento: 20, dia_vencimento: 27,
+  });
+  const corrente = await postar('/api/contas', {
+    nome: 'Conta da varredura', tipo: 'conta_corrente', data_saldo_inicial: '2026-01-01',
+    saldo_inicial_centavos: 100000,
+  });
+  const transacao = await postar('/api/transacoes', {
+    conta_id: cartao.conta_id, data: '2026-01-05', descricao: 'Compra da varredura', valor_centavos: -1000,
+  });
+  await postar('/api/faturas/vincular', { conta_id: cartao.conta_id });
+  const { faturas } = await buscar(`/api/faturas?conta_id=${cartao.conta_id}`);
+  const parcelamento = await postar('/api/parcelamentos', {
+    descricao: 'Parcelamento da varredura', valor_total_centavos: 30000, numero_parcelas: 3,
+    data_primeira_parcela: '2026-01-15', conta_id: cartao.conta_id,
+  });
+  const reconciliacao = await postar('/api/reconciliacoes', {
+    conta_id: corrente.conta_id, data: '2026-01-31', saldo_informado_centavos: 100000,
+  });
+  const assinatura = await postar('/api/assinaturas', {
+    nome: 'Assinatura da varredura', conta_id: cartao.conta_id, valor_centavos: 3990,
+    periodicidade: 'mensal', dia_cobranca: 15, data_inicio: '2026-01-15',
+  });
+
+  return {
+    '/api/contas/:id': `/api/contas/${corrente.conta_id}`,
+    '/api/transacoes/:id': `/api/transacoes/${transacao.transacao_id}`,
+    '/api/faturas/:id': faturas[0] ? `/api/faturas/${faturas[0].fatura_id}` : null,
+    '/api/parcelamentos/:id': `/api/parcelamentos/${parcelamento.parcelamento_id}`,
+    '/api/reconciliacoes/:id': `/api/reconciliacoes/${reconciliacao.reconciliacao_id}`,
+    '/api/assinaturas/:id': `/api/assinaturas/${assinatura.assinatura_id}`,
+    '/api/relatorios/:nome': `/api/relatorios/${RELATORIO_VALIDO}`,
+  };
+}
+
+/**
+ * Visita as rotas paramétricas com id fabricado, e devolve o mesmo formato
+ * de achado que a varredura sem parâmetro — mais `semFixture`, para as
+ * paramétricas que a fabricação não sabe cobrir (nenhuma hoje; existe para
+ * que uma rota paramétrica nova não vire cobertura silenciosa).
+ */
+async function varrerParametricas({ porta, host, modo, credenciais, comParametro, raiz }) {
+  const mapa = await fabricarFixturasParametricas({ porta, host, modo, credenciais });
+  const visitadas = [];
+  const semFixture = [];
+  const vazam = [];
+  const respostas = [];
+  for (const padrao of comParametro) {
+    const caminho = mapa[padrao];
+    if (!caminho) { semFixture.push(padrao); continue; }
+    visitadas.push(padrao);
+    const r = await pedir({ porta, host, caminho, ...credenciais });
+    respostas.push({ caminho: padrao, status: r.status });
+    if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, raiz)) vazam.push(padrao);
+  }
+  return { visitadas, semFixture, vazam, respostas };
 }
 
 /**
@@ -169,7 +264,12 @@ async function varrerLocal() {
       respostas.push({ caminho, status: r.status });
       if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, dirTemp)) vazam.push(caminho);
     }
-    return { modo: LOCAL, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam };
+    const parametricas = await varrerParametricas({
+      porta, host, modo: LOCAL, credenciais: { token: criado.ctx.token }, comParametro, raiz: dirTemp,
+    });
+    return {
+      modo: LOCAL, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas,
+    };
   } finally {
     await fecharTudo(criado.servidor, preparado.db);
     fs.rmSync(dirTemp, { recursive: true, force: true });
@@ -227,7 +327,12 @@ async function varrerHospedado() {
       respostas.push({ caminho, status: r.status });
       if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, dirTemp)) vazam.push(caminho);
     }
-    return { modo, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam };
+    const parametricas = await varrerParametricas({
+      porta, host, modo, credenciais: { access }, comParametro, raiz: dirTemp,
+    });
+    return {
+      modo, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas,
+    };
   } finally {
     resolvedor.fecharTudo();
     try { fechar(registro); } catch { /* já fechado */ }
@@ -243,11 +348,15 @@ async function principal() {
     console.log(`\n=== modo ${modo} ===`);
     console.log(`rotas declaradas em api.mjs: ${ROTAS.length}`);
     console.log(`  GET sem parâmetro (VARRIDAS): ${r.visitadas.length}`);
-    console.log(`  GET com :parâmetro (NÃO varridas): ${r.comParametro.length}`);
+    console.log(`  GET com :parâmetro (VARRIDAS com id fabricado): ${r.parametricas.visitadas.length}`);
+    if (r.parametricas.semFixture.length > 0) {
+      console.log(`  GET com :parâmetro SEM fixture (NÃO varridas): ${r.parametricas.semFixture.join(', ')}`);
+    }
     console.log(`  não-GET (NÃO varridas): ${r.naoGet}`);
     console.log(`respostas 2xx entre as varridas: ${ok2xx}`);
-    console.log(`rotas que devolvem o CAMINHO ABSOLUTO do volume: ${r.vazam.length}`);
+    console.log(`rotas que devolvem o CAMINHO ABSOLUTO do volume: ${r.vazam.length + r.parametricas.vazam.length}`);
     for (const c of r.vazam) console.log(`  - ${c}`);
+    for (const c of r.parametricas.vazam) console.log(`  - ${c} (paramétrica)`);
   }
 }
 

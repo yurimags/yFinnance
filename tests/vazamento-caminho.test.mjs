@@ -49,11 +49,25 @@
  * tela local perderia a informação sem ninguém perceber, que é exatamente o
  * modo de falha que o último item da §8.3 do prompt descreve para o log.
  *
+ * ## §5.2 da Fase H — as 7 paramétricas passaram a ser varridas
+ *
+ * `fabricarFixturasParametricas`, em `infra/medir-caminhos-resposta.mjs`, cria
+ * pela API pública (POST de verdade) um id válido por rota `GET .../:id` — uma
+ * conta cartão, uma conta corrente, um lançamento, uma fatura vinculada, um
+ * parcelamento, uma reconciliação e uma assinatura — e visita as 7. Nenhuma
+ * vaza, nos dois modos. A cobertura desta varredura passa de 34 para 41 das
+ * 91 rotas.
+ *
+ * ⚠️ Isto é a armadilha 19 aceita conscientemente: um id fabricado mede a
+ * fixture, não necessariamente o app. O antídoto é o teste abaixo afirmar o
+ * DENOMINADOR (quantas paramétricas foram cobertas), não só a ausência de
+ * vazamento — se uma rota nova entrar sem fixture, `semFixture` cresce e
+ * aparece nomeada, em vez de desaparecer em silêncio.
+ *
  * ## ⚠️ O que este arquivo NÃO pega (armadilha 25)
  *
- *   - **rota com `:parâmetro` (7) e rota de mutação (50).** A varredura visita
- *     34 das 91. Fabricar um id válido por rota mediria a fixture, e três das
- *     rotas de mutação são destrutivas;
+ *   - **rota de mutação (50).** Uma varredura que escreve mede o efeito dela
+ *     mesma, e três das rotas de mutação são destrutivas;
  *   - **vazamento sob CONDIÇÃO** — disco cheio, arquivo ausente, assinante em
  *     outro estado. O que roda é o caminho feliz;
  *   - **caminho absoluto que não seja o do volume** — `process.execPath`, o
@@ -122,6 +136,14 @@ test('VARREDURA: no modo HOSPEDADO, NENHUMA resposta 2xx carrega a raiz do volum
   assert.ok(r.visitadas.length >= 34, `varreu só ${r.visitadas.length} rotas`);
   const ok2xx = r.respostas.filter((x) => x.status >= 200 && x.status < 300).length;
   assert.ok(ok2xx >= 30, `só ${ok2xx} respostas 2xx — a fixture não está autenticada`);
+
+  // §5.2 da Fase H: as 7 rotas com `:parâmetro`, com id fabricado pela API.
+  assert.deepEqual(r.parametricas.vazam, [], `paramétricas vazando: ${r.parametricas.vazam.join(', ')}`);
+  assert.ok(r.parametricas.visitadas.length >= 7, `varreu só ${r.parametricas.visitadas.length} paramétricas`);
+  assert.deepEqual(
+    r.parametricas.semFixture, [],
+    'rota paramétrica sem fixture — fabricarFixturasParametricas precisa cobri-la',
+  );
 });
 
 test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, não apaga', async () => {
@@ -130,6 +152,10 @@ test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, 
     [...r.vazam].sort(), [...MOSTRAM_O_DISCO_EM_LOCAL].sort(),
     'o dono local perdeu (ou ganhou) informação de disco',
   );
+
+  // §5.2 da Fase H — mesmo recíproco, do lado LOCAL.
+  assert.deepEqual(r.parametricas.vazam, [], `paramétricas vazando em LOCAL: ${r.parametricas.vazam.join(', ')}`);
+  assert.ok(r.parametricas.visitadas.length >= 7, `varreu só ${r.parametricas.visitadas.length} paramétricas`);
 });
 
 // ---------------------------------------------------------------------------
