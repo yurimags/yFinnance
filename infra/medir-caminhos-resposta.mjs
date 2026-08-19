@@ -314,10 +314,33 @@ async function varrerParametricas({ porta, host, modo, credenciais, comParametro
  *     `tests/exclusao.test.mjs` neste SO — ver `ADR-0051` e o comentário da
  *     própria rota em `src/http/api.mjs`.
  *
- * As 16 rotas restantes — **14 `POST`/`PUT` e 2 `DELETE`**, e é a lista de
- * `coberturaMutacoes().fora` que manda, não esta prosa — ficam fora pelos
- * SEIS motivos abaixo. A Fase I nomeava "quatro motivos" e enumerava seis
- * marcadores, e a Fase J herdou a frase sem recontar (ADR-0053 §1):
+ * ## O que a Fase L acrescentou (7 rotas: 34 -> 41 hospedado, 33 -> 40 local)
+ *
+ * ⚠️ A lista de exclusões abaixo era, até a Fase K, uma lista de HIPÓTESES com
+ * cara de fato. A Fase L testou cada motivo em vez de herdá-lo (armadilha 45),
+ * e **sete itens não sobreviveram**:
+ *
+ *   - as 3 de `entrada/` — o motivo herdado dizia que `confirmar/:id` e
+ *     `descartar/:id` precisam de "uma ENTRADA PENDENTE que `POST
+ *     /api/entrada/texto` só cria quando o texto não casa com nada". Medido:
+ *     `entrada.receber` deixa a mensagem em `'pendente'` SEMPRE, exceto com
+ *     `lancarDireto` ligado — que é opt-in e vem desligado. Qualquer texto
+ *     serve. E `DELETE /api/entrada/aprendido/:termo`, dado por dependente de
+ *     "um fluxo de aprendizado que a varredura não fabrica", só precisava de um
+ *     `categoria_id` no confirmar: é ele que dispara o `aprender()`;
+ *   - as 4 de `importar/` — o motivo herdado era "exigir bytes de arquivo
+ *     reais". A regra 6 proíbe dado financeiro REAL, não fixture: um CSV
+ *     sintético de três linhas escrito no `dirImportar` do servidor sob medição
+ *     cobre `inspecionar`, `previa` e `confirmar`, e o `lote_id` que `confirmar`
+ *     devolve destrava `DELETE /api/importar/lotes/:id` — que estava fora só
+ *     por depender de outra rota que estava fora.
+ *
+ * As **9** rotas que restam (10 em LOCAL) são as que nenhum agente alcança sem
+ * violar uma regra, e a lista de `coberturaMutacoes().fora` é que manda, não
+ * esta prosa. Cada uma teve o corpo de sucesso examinado à mão na Fase L, e o
+ * resultado está em ADR-0055 §2 — "a varredura não a visitou" e "ela não vaza"
+ * são coisas diferentes, e vinham sendo lidas como a mesma desde a Fase I.
+ * Ficam fora por TRÊS motivos:
  *
  *   - **chamar serviço externo de verdade** — `POST /api/stripe/webhook`
  *     (exige assinatura HMAC válida) e `POST /api/cobranca/portal` (chama
@@ -332,29 +355,18 @@ async function varrerParametricas({ porta, host, modo, credenciais, comParametro
  *     `auth/registrar` (cria um SEGUNDO dono, mudando o que está autenticado
  *     no meio da varredura); rodá-las mediria a ORDEM DE EXECUÇÃO, não a
  *     rota (armadilha 18);
- *   - **exigir bytes de arquivo reais** — `importar/inspecionar`,
- *     `importar/previa`, `importar/confirmar` recebem conteúdo de extrato;
- *     fabricar um around não muda o que se está medindo (vazamento de
- *     caminho), só o risco de a fixture ser o próprio achado (armadilha 19);
- *   - **ser mantença interna, ou depender de estado que a varredura não
- *     cria** — `assinaturas/provisionar` roda pelo cron e precisa de
- *     assinatura vencida; `entrada/confirmar/:id` e `entrada/descartar/:id`
- *     precisam de uma ENTRADA PENDENTE que `POST /api/entrada/texto` só cria
- *     quando o texto não casa com nada — sem essa fixture, chamá-las não
- *     exercitaria nada além do caminho vazio;
- *   - **depender de um lote de importação confirmado** — `DELETE
- *     /api/importar/lotes/:id` só faz sentido depois de `importar/confirmar`,
- *     que já está fora por exigir bytes de arquivo reais;
- *   - **depender de um termo aprendido** — `DELETE
- *     /api/entrada/aprendido/:termo` precisa do fluxo de aprendizado do
- *     assistente de entrada, que a varredura não fabrica.
+ *   - **ser mantença interna que depende de estado que a varredura não pode
+ *     criar** — `assinaturas/provisionar` roda pelo cron e precisa de uma
+ *     assinatura VENCIDA. Fabricá-la exigiria escrever data no passado direto
+ *     no banco, por fora da API: a rota passaria a medir o `UPDATE` da
+ *     fixture, não a regra de provisionamento (armadilha 19).
  *
- * As **34** rotas distintas que ficam em modo hospedado (33 em LOCAL — ver
+ * As **41** rotas distintas que ficam em modo hospedado (40 em LOCAL — ver
  * abaixo) são criadas e descartadas dentro do mesmo diretório temporário que
  * a varredura já destrói ao final — do mesmo jeito que
  * `fabricarFixturasParametricas` já descarta o que cria.
  */
-async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda }) {
+async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dirImportar }) {
   const origin = modo === HOSPEDADO ? `https://${host}` : `http://${host}`;
   const visitadas = [];
   const vazam = [];
@@ -519,6 +531,105 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda }) {
   await chamar('DELETE /api/orcamentos/:id', `/api/orcamentos/${orcamentoDescartavel.orcamento_id}`, undefined, 'DELETE');
   await chamar('DELETE /api/categorias/:id', `/api/categorias/${categoriaDescartavel.categoria_id}`, undefined, 'DELETE');
 
+  // -------------------------------------------------------------------------
+  // Fase L: as sete rotas que a lista de exclusões herdada dava por inviáveis.
+  //
+  // ⚠️ A lista de motivos das Fases I/J era HIPÓTESE, não medição (armadilha
+  // 45), e sete dos itens dela não sobreviveram ao teste. As três de
+  // `entrada/` e as quatro de `importar/` têm, sim, fixture honesta — e ela é
+  // construída aqui pelo MESMO caminho que um usuário percorreria na tela.
+  // -------------------------------------------------------------------------
+
+  /**
+   * As três rotas de `entrada/`.
+   *
+   * A exclusão herdada dizia que `confirmar/:id` e `descartar/:id` precisam de
+   * "uma ENTRADA PENDENTE que `POST /api/entrada/texto` só cria quando o texto
+   * não casa com nada". Medido em 19/08/2026: `entrada.receber` deixa a
+   * mensagem em `'pendente'` SEMPRE, a menos que `lancarDireto` esteja ligado
+   * — e ele é opt-in, desligado por default (`src/dominio/entrada.mjs`, o bloco
+   * `podeLancarSozinho`). Não é preciso texto que "não case com nada": qualquer
+   * texto serve, e a fixture é uma chamada à rota que a varredura JÁ faz.
+   *
+   * ⚠️ O rótulo de `POST /api/entrada/texto` é reaproveitado, não inventado: a
+   * chamada é nova, a rota já estava contada, e um rótulo novo para ela infla o
+   * denominador sem cobrir nada (armadilha 46).
+   */
+  const paraConfirmar = await chamar('POST /api/entrada/texto', '/api/entrada/texto',
+    { texto: 'mercado da varredura 89,90' });
+  const paraDescartar = await chamar('POST /api/entrada/texto', '/api/entrada/texto',
+    { texto: 'padaria da varredura 12,30' });
+
+  /**
+   * Confirmar com `categoria_id` é o que APRENDE o termo
+   * (`entrada.confirmar` -> `aprender(db, { termo: normalizar(descricao) })`),
+   * e é por isso que esta chamada tem de vir antes da exclusão do aprendido.
+   * A exclusão herdada dizia que `DELETE /api/entrada/aprendido/:termo`
+   * "precisa do fluxo de aprendizado do assistente, que a varredura não
+   * fabrica" — fabrica: é este `categoria_id`.
+   */
+  await chamar('POST /api/entrada/confirmar/:id', `/api/entrada/confirmar/${paraConfirmar.entrada_id}`, {
+    valor_centavos: -8990, conta_id: contaCorrente.conta_id, categoria_id: categoria.categoria_id,
+    data: '2026-01-09', descricao: 'Mercado da varredura',
+  });
+  await chamar('POST /api/entrada/descartar/:id', `/api/entrada/descartar/${paraDescartar.entrada_id}`, undefined);
+
+  /**
+   * O termo a esquecer é LIDO do app, nunca adivinhado: `normalizar()` é
+   * detalhe interno de `categorizar.mjs`, e reimplementá-lo aqui seria uma
+   * segunda cópia dele, errada na primeira vez que a original mudasse
+   * (armadilha 24).
+   */
+  const { termos } = await buscar('/api/entrada/aprendido');
+  if (termos.length > 0) {
+    await chamar('DELETE /api/entrada/aprendido/:termo',
+      `/api/entrada/aprendido/${encodeURIComponent(termos[0].termo)}`, undefined, 'DELETE');
+  }
+
+  /**
+   * As quatro rotas de `importar/`.
+   *
+   * A exclusão herdada dizia "exigir bytes de arquivo reais". A regra 6 proíbe
+   * dado financeiro REAL, não fixture — e um CSV sintético de três linhas é
+   * exatamente a fixture que o resto da suíte já usa
+   * (`tests/importadores.test.mjs`, `CSV_PT_BR`). O arquivo é escrito no
+   * `dirImportar` do próprio servidor sob medição, que é uma subpasta do
+   * diretório temporário que a varredura destrói ao final.
+   *
+   * ⚠️ `confirmar` é alimentado pelo que `previa` devolveu — `hash_arquivo`,
+   * `bytes` e os `hash_dedupe` dos itens. Montar esses valores à mão aqui seria
+   * reimplementar o dedupe do importador e medir a fixture, não a rota
+   * (armadilha 19).
+   */
+  if (dirImportar) {
+    const ARQUIVO = 'extrato-da-varredura.csv';
+    fs.writeFileSync(path.join(dirImportar, ARQUIVO),
+      'Data;Histórico;Valor (R$)\n'
+      + '03/08/2026;MERCADO SINTETICO;-89,90\n'
+      + '05/08/2026;SALARIO SINTETICO;5.000,00\n'
+      + '10/08/2026;PIX SINTETICO;-150,55\n', 'utf8');
+
+    const inspecao = await chamar('POST /api/importar/inspecionar', '/api/importar/inspecionar',
+      { arquivo: ARQUIVO, delimitador: ';', tem_cabecalho: true });
+
+    const previa = await chamar('POST /api/importar/previa', '/api/importar/previa', {
+      arquivo: ARQUIVO, conta_id: contaCorrente.conta_id, formato: 'csv_conta',
+      mapeamento: inspecao.mapeamento, tem_cabecalho: true, delimitador: ';',
+    });
+
+    const lote = await chamar('POST /api/importar/confirmar', '/api/importar/confirmar', {
+      arquivo: ARQUIVO, formato: 'csv_conta', conta_id: contaCorrente.conta_id,
+      bytes: previa.bytes, hash_arquivo: previa.hash_arquivo,
+      itens: previa.itens,
+      hashes_aceitos: previa.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe),
+      observacao: 'lote da varredura de vazamento',
+    });
+
+    // Desfaz o mesmo lote que acabou de entrar — reaproveita a fixture, e deixa
+    // o banco da medição como estava (Fase L).
+    await chamar('DELETE /api/importar/lotes/:id', `/api/importar/lotes/${lote.lote_id}`, undefined, 'DELETE');
+  }
+
   /**
    * `DELETE /api/assinante` — só em modo HOSPEDADO (a rota exige
    * `ctx.registro`/`ctx.assinante`, que não existem em LOCAL), e por ÚLTIMO:
@@ -587,6 +698,7 @@ async function varrerLocal(sonda) {
     });
     const mutacoes = await varrerMutacoes({
       porta, host, modo: LOCAL, credenciais: { token: criado.ctx.token }, raiz: dirTemp, sonda,
+      dirImportar: preparado.dirImportar,
     });
     return {
       modo: LOCAL, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas, mutacoes,
@@ -654,6 +766,10 @@ async function varrerHospedado(sonda) {
     });
     const mutacoes = await varrerMutacoes({
       porta, host, modo, credenciais: { access }, raiz: dirTemp, sonda,
+      // O `dirImportar` do ASSINANTE, não o do servidor de plataforma: em modo
+      // hospedado quem responde é o banco resolvido pelo `Host`, e escrever no
+      // `base-importar` faria a rota não achar o arquivo.
+      dirImportar: resolvedor.resolver(host)?.preparado?.dirImportar,
     });
     return {
       modo, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas, mutacoes,

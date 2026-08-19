@@ -185,9 +185,34 @@ test('VARREDURA: no modo HOSPEDADO, NENHUMA resposta 2xx carrega a raiz do volum
     `rótulo que não casa com rota real de ROTAS — inflaria a contagem: ${cob.fantasmas.join(', ')}`,
   );
   assert.equal(cob.total, 50, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
-  assert.equal(cob.cobertas, 34, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 34`);
-  assert.equal(cob.escritaCobertas, 26, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 26`);
-  assert.equal(cob.exclusaoCobertas, 8, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 8`);
+  assert.equal(cob.cobertas, 41, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 41`);
+  assert.equal(cob.escritaCobertas, 31, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 31`);
+  assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10 — TODAS`);
+
+  // ⛔ Fase L: a lista do que fica de FORA passa a ser cravada NOMINALMENTE.
+  //
+  // Até a Fase K o portão afirmava só a contagem, e uma contagem não diz QUAIS:
+  // trocar uma rota coberta por outra manteria o número e mudaria o conjunto,
+  // e nenhum caso acusaria. Mais importante, a lista de motivos das Fases I/J
+  // era HIPÓTESE, não medição (armadilha 45) — e SETE dos seus itens não
+  // sobreviveram ao teste: as 3 de `entrada/` e as 4 de `importar/` têm fixture
+  // honesta e hoje estão cobertas. As 9 que sobram são as que nenhum agente
+  // alcança sem violar uma regra (6 invalidam a sessão da própria varredura, 2
+  // exigem a conta Stripe LIVE, 1 exige assinatura vencida pelo cron), e cada
+  // uma teve o corpo de sucesso examinado à mão em ADR-0055 §2. Se esta lista
+  // encolher, alguém achou caminho novo e o ADR tem de dizer qual; se crescer,
+  // uma cobertura foi perdida.
+  assert.deepEqual(cob.fora, [
+    'POST /api/assinaturas/provisionar',
+    'POST /api/auth/login',
+    'POST /api/auth/logout',
+    'POST /api/auth/refresh',
+    'POST /api/auth/registrar',
+    'POST /api/auth/revogar',
+    'POST /api/auth/senha',
+    'POST /api/cobranca/portal',
+    'POST /api/stripe/webhook',
+  ], `o conjunto do que fica FORA da varredura mudou: ${cob.fora.join(", ")}`);
 });
 
 test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, não apaga', async () => {
@@ -210,13 +235,29 @@ test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, 
     cob.fantasmas, [],
     `rótulo que não casa com rota real de ROTAS em LOCAL: ${cob.fantasmas.join(', ')}`,
   );
-  assert.equal(cob.cobertas, 33, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET em LOCAL, não 33`);
+  assert.equal(cob.cobertas, 40, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET em LOCAL, não 40`);
   // A fatia POST/PUT é a MESMA dos dois lados (26): a única rota que o modo
   // local não alcança é `DELETE /api/assinante`, e ela é DELETE. Afirmar as
   // duas fatias separadamente é o que torna essa assimetria visível — um
   // total só diria "33 em vez de 34" sem dizer de que lado veio a diferença.
-  assert.equal(cob.escritaCobertas, 26, `cobriu ${cob.escritaCobertas} POST/PUT em LOCAL, não 26`);
-  assert.equal(cob.exclusaoCobertas, 7, `cobriu ${cob.exclusaoCobertas} DELETE em LOCAL, não 7`);
+  assert.equal(cob.escritaCobertas, 31, `cobriu ${cob.escritaCobertas} POST/PUT em LOCAL, não 31`);
+  assert.equal(cob.exclusaoCobertas, 9, `cobriu ${cob.exclusaoCobertas} DELETE em LOCAL, não 9`);
+
+  // A MESMA lista de 9 do modo hospedado, mais `DELETE /api/assinante`, que em
+  // LOCAL não existe por falta de `ctx.registro`/`ctx.assinante` (ADR-0041
+  // §7.3) — não é lacuna de cobertura, é a rota indisponível neste modo.
+  assert.deepEqual(cob.fora, [
+    'DELETE /api/assinante',
+    'POST /api/assinaturas/provisionar',
+    'POST /api/auth/login',
+    'POST /api/auth/logout',
+    'POST /api/auth/refresh',
+    'POST /api/auth/registrar',
+    'POST /api/auth/revogar',
+    'POST /api/auth/senha',
+    'POST /api/cobranca/portal',
+    'POST /api/stripe/webhook',
+  ], `o conjunto do que fica FORA da varredura em LOCAL mudou: ${cob.fora.join(", ")}`);
 });
 
 // ---------------------------------------------------------------------------
