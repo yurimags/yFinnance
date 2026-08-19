@@ -4,8 +4,8 @@
  * O Definition of Done tem itens que, até aqui, eram verificados à mão e
  * escritos no README. Este arquivo os transforma em portão:
  *
- *   - nenhuma URL externa fora do módulo da Pluggy;
- *   - nenhuma chamada de rede fora do módulo da Pluggy;
+ *   - nenhuma URL externa fora das três saídas de rede declaradas;
+ *   - nenhuma chamada de rede fora delas;
  *   - o servidor escuta exclusivamente em 127.0.0.1;
  *   - nenhuma dependência de terceiro;
  *   - nenhum segredo versionado.
@@ -144,7 +144,7 @@ test('DoD — a Pluggy não voltou: nenhum identificador dela em código (ADR-00
   assert.equal(ORIGENS.length, 6, `ORIGENS deveria ter 6 valores, tem ${ORIGENS.length}: ${ORIGENS.join(', ')}`);
 });
 
-test('DoD — nenhuma URL externa no código, fora do módulo da Pluggy', () => {
+test('DoD — nenhuma URL externa no código, fora das três saídas declaradas', () => {
   // Exceções, cada uma com o motivo:
   //  * `telegram.mjs` e `ia.mjs` são o assistente (Fase 7). Os dois nascem
   //    DESLIGADOS e exigem credencial no .env; sem isso não há chamada. A
@@ -156,10 +156,10 @@ test('DoD — nenhuma URL externa no código, fora do módulo da Pluggy', () => 
   //  * `favicon.svg` e `componentes.js` trazem o namespace XML do SVG, que é
   //    identificador de vocabulário e nunca é buscado — `createElementNS`
   //    exige a string literal.
-  // A Pluggy saiu do app (o usuário pediu para desfazer a conexão com o banco):
-  // com ela, saiu o único módulo que falava com `api.pluggy.ai`. As tabelas de
-  // staging da migration 009 continuam no banco — migration aplicada é
-  // imutável —, e `importacao.mjs` as trata como opcionais.
+  // A Pluggy saiu do app na Fase 7 (o dono pediu para desfazer a conexão com
+  // o banco): com ela, saiu o único módulo que falava com `api.pluggy.ai`. Na
+  // Fase L saiu o resto — a migration 014 derrubou as tabelas de staging da
+  // 009, e `importacao.mjs` não as consulta mais (ADR-0054).
   const permitidos = new Map([
     ['src/integracoes/telegram.mjs', /api\.telegram\.org/],
     ['src/integracoes/ia.mjs', /api\.anthropic\.com/],

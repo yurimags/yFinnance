@@ -3584,3 +3584,153 @@ Nenhum dos sete conjuntos de rota/erro mudou de tamanho, pelo oitavo documento
 seguido para os cinco de rota e pelo quinto para os dois de erro. Nenhuma
 migration criada — sétima fase seguida. Nenhum arquivo de teste novo, logo a
 tabela de suítes do README segue com bijeção intacta.
+
+---
+
+## ADR-0054 — a Pluggy sai do produto: o que já não existia, o que ainda prometia, e o portão que tinha virado refém
+
+**Contexto.** O dono decidiu, na Fase L, que **não haverá integração com a
+Pluggy neste app**. A instrução foi curta — "não vamos ter mais integração com
+Pluggy nesse app" — e a primeira coisa a fazer não era remover nada, e sim
+medir o que de fato existia.
+
+### 1. A integração já tinha saído, e não era isso que restava
+
+O cliente que falaria com `api.pluggy.ai` saiu na **Fase 7**, quando o dono
+pediu para desfazer a conexão com o banco. Medido antes de qualquer edição:
+
+- `src/integracoes/` tem três arquivos — `ia.mjs`, `stripe.mjs`,
+  `telegram.mjs`. Não há `pluggy.mjs` nem `pluggy-api.mjs`;
+- a lista fechada de saídas de rede tem três hosts, e nenhum é o dela;
+- não há rota;
+- **dois portões já afirmavam a ausência**: `tests/seguranca.test.mjs` exige
+  `e.pluggy === undefined` em `GET /api/estado`, e `tests/local.test.mjs`
+  reprova na quarta URL externa.
+
+O que restava era **resíduo em quatro camadas**: três tabelas da migration 009,
+três chaves de `configuracoes`, o valor `'pluggy'` em `ORIGENS`, código
+defensivo que tratava as tabelas como opcionais, e a documentação.
+
+**A distinção que decidiu o escopo:** resíduo de schema que nomeia um
+fornecedor não é herança inerte, é **promessa**. Um `pluggy_ativo` em
+`configuracoes` diz que existe algo para ligar; um `pluggy_staging` diz que
+existe um lugar para onde dados iriam. Nenhum dos dois era verdade, e nenhum
+tinha leitor. Enquanto a decisão era "opt-in desligado", o resíduo se explicava
+sozinho; com a decisão virando "não existe", ele passou a mentir.
+
+### 2. A remoção é para frente: migration 014, nunca edição da 009
+
+`versao_schema` é a CONTAGEM de arquivos em `src/migrations/`
+(`tests/seguranca.test.mjs`). Apagar ou editar a 009 renumeraria o schema
+inteiro para trás e faria todo banco existente se declarar mais novo que o
+código. Migration aplicada é imutável: a 009 continua contando que a staging
+existiu, e a 014 conta que ela saiu.
+
+Medido antes do `DROP`, em `dados/financas.db`, somente contagens:
+
+```
+pluggy_staging 0 · pluggy_sincronizacoes 0 · pluggy_contas 0
+transacoes com origem='pluggy': 0
+```
+
+Zero linhas e zero transações — o que era esperado, porque o cliente nunca
+existiu. **Esta migration não destrói dado de ninguém. Ela destrói uma
+promessa.**
+
+### 3. O CHECK que NÃO muda, e o teto que passa a decidir
+
+`transacoes.origem` tem um CHECK, na migration 003, que aceita sete valores —
+`'pluggy'` entre eles. Ele **fica**. Mudar um CHECK em SQLite exige recriar a
+tabela, e a migration 010 já registrou essa decisão nestas palavras:
+*"reescrever a tabela central do app para registrar por qual tela eu digitei é
+risco desproporcional ao ganho"*. Vale igual aqui, e com ganho ainda menor.
+
+A assimetria resultante é deliberada e tem um sentido só: **o CHECK é o piso,
+com sete valores; `ORIGENS` em `src/dominio/transacoes.mjs` é o teto, com
+seis.** `transacoes.criar` consulta o teto, e é o único caminho de escrita — o
+app recusa `origem = 'pluggy'` antes de o banco ter chance de aceitá-la. Um
+piso mais largo que o teto é seguro; o inverso não seria.
+
+### 4. O portão de não-retorno varre CÓDIGO, não prosa
+
+Remover não é decidir; o que torna a decisão durável é o portão. O novo caso de
+`tests/local.test.mjs` reprova se qualquer arquivo de `src/` (mais
+`servidor.mjs`) trouxer um identificador da Pluggy de volta — **com os
+comentários removidos**, e a distinção é o que o torna utilizável.
+
+As migrations 009 e 014 nomeiam a Pluggy porque contam a história. `env.mjs`,
+`rotas.mjs`, `servidor.mjs` e `estilo.css` a citam para explicar por que uma
+decisão foi tomada. Apagar essas frases não deixaria o produto mais limpo:
+deixaria as decisões inexplicáveis. O que não pode voltar é **identificador** —
+uma tabela, uma variável, uma chave, uma URL.
+
+O portão diz, no próprio texto, o que não alcança (armadilha 25): um cliente da
+Pluggy escrito sob outro nome. Para esse, quem responde é o portão de URL
+externa, que reprova na quarta saída de rede seja qual for o nome dela. Ambas
+as metades do portão novo — a varredura de código e a asserção sobre `ORIGENS`
+— foram vistas reprovando **separadamente**, porque a primeira asserção
+interrompe o caso e esconderia a segunda (armadilha 39).
+
+### 5. Dois achados colaterais, medidos e não presumidos
+
+**A documentação estava mais desatualizada que o código.** O README descrevia a
+Pluggy como recurso vivo, com aviso de privacidade, três credenciais e um botão
+"Conectar banco" no rodapé da barra lateral. `grep -rn "Conectar banco" src/`
+não devolve nada — a tela saiu na Fase 7 e o texto ficou. A mesma seção de
+estrutura listava `pluggy-api` em `integracoes/` (nunca existiu ali) e
+`001…011` em `migrations/` (são 14), e o bloco de verificação dizia 44 suítes
+(são 47).
+
+**O comentário de `classificar()` afirmava "DOIS consumidores reais": a
+importação por arquivo e a sincronização com a Pluggy.** `grep -rn
+"classificar" src/` mostra um. Corrigido, e a razão de a função continuar
+separada trocada de "dois chamadores" para "um contrato" — a restrição 2.9
+exige que tudo que vira lançamento passe pelo mesmo dedupe, e a porta fica
+pronta para a próxima fonte. É a armadilha 5 numa afirmação de PLURALIDADE, e
+não de ausência: "tem dois consumidores" precisa do `grep` do mesmo jeito que
+"nenhum outro faz X" precisa.
+
+### 6. O portão que tinha virado refém das chaves que saíram
+
+O caso que guardava o `.env.example` afirmava que `PLUGGY_CLIENT_ID`,
+`PLUGGY_CLIENT_SECRET` e `PLUGGY_ITEM_ID` **existiam** com valor vazio. Elas
+eram as únicas chaves não comentadas do arquivo — todas as outras são exemplos
+comentados —, e por isso o portão só conseguia se expressar através delas.
+Removê-las quebrava o portão por construção.
+
+**Reapontá-lo para outra chave qualquer seria trocar de refém**, e a primeira
+versão desta correção fez pior: reescreveu a asserção como "nenhum valor deste
+arquivo parece um segredo de verdade", varrendo todas as chaves. Isso já tinha
+**portão dono** — o caso `.env.example não carrega credencial`, no mesmo
+arquivo, com regexes por forma e a decisão deliberada de não ecoar o que casou.
+A duplicata era ainda mais fraca que a dona, porque estava ancorada (`^…$`).
+
+*Revelado por:* a sabotagem. Ao plantar um `whsec_` de aparência real, **duas**
+asserções reprovaram, e é essa a assinatura da armadilha 33 — uma propriedade
+com dois portões. A duplicata foi removida; ficou apenas o que não tem dono em
+lugar nenhum: a varredura de credencial embutida em `src/`, que o portão dono
+não alcança porque ele só lê o `.env.example`. Ela foi generalizada de
+`PLUGGY_CLIENT_SECRET` para as formas do Stripe, a única credencial que o app
+ainda usa, e reporta **só o caminho** — nunca o valor (regra 16).
+
+### 7. Consequências
+
+- `docs/schema.md` vai a **v14**, com a linha da 014 e a seção da Fase 5 virada
+  registro histórico;
+- a pendência de validação 4 do README (`/bills` e parcelas futuras do Nubank)
+  **deixa de existir**: era pergunta sobre uma integração que não haverá. As
+  pendências passam de quatro a três;
+- `npm run migrar:frota` é necessário no próximo deploy hospedado, porque a 014
+  precisa alcançar todo assinante;
+- os dois portões de ausência da Fase 7 (`e.pluggy === undefined` e a lista de
+  três saídas) **ficam**, e a prosa de ambos foi corrigida: eles diziam que "as
+  tabelas de staging continuam no banco", o que a 014 tornou falso.
+
+### 8. O que reabriria esta decisão
+
+Nada disto é vedado para sempre; o que está registrado é que **não é um item de
+backlog**, e que voltar atrás custa uma decisão nova. Reabriria: o dono querer
+sincronização automática com o banco e aceitar explicitamente que os dados
+financeiros transitem e fiquem armazenados na infraestrutura de um terceiro.
+Isso contraria o requisito de "tudo local", e é por isso que a escolha é dele e
+não pode ser tomada por inércia de um schema que ninguém removeu.
