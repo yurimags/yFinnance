@@ -54,6 +54,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { ERROS_DO_CLIENTE, ERROS_DO_OPERADOR } from '../src/http/rotas.mjs';
+import { HOSPEDADO, LOCAL } from '../src/core/modo.mjs';
+import { medirErros } from '../infra/medir-erro-resposta.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(RAIZ, 'src');
@@ -170,6 +172,84 @@ test('erro de fs não devolve o caminho absoluto do servidor no corpo', async ()
   }
 });
 
+// ---------------------------------------------------------------------------
+// 1.1 A varredura SISTEMÁTICA do corpo de erro (Fase L, §5.3 — ADR-0055 §3)
+// ---------------------------------------------------------------------------
+
+/**
+ * O caso acima cobre UMA rota com o disco quebrado. Estes cobrem as 16.
+ *
+ * ## ⚠️ O denominador não é 75
+ *
+ * O prompt da Fase L falava em "74 das 75 chamadas" sem o lado do erro medido,
+ * o que sugeria 75 rotas capazes de erro de `fs`. Medido com
+ * `infra/medir-alcance-fs.mjs`: **16 das 91** alcançam `fs`. As outras 75 não
+ * têm "e se o disco falhar aqui" — elas não tocam o disco, e varrê-las com o
+ * disco quebrado devolveria cobertura inflada de graça (armadilha 44 aplicada
+ * a uma contagem que vinha do próprio documento da fase).
+ *
+ * A expectativa era achar ZERO — `corpoDoErro` existe para isso. E foi zero.
+ * Isso não torna o portão inútil: era exatamente a "expectativa razoável" do
+ * lado do SUCESSO que a Fase G descobriu estar errada, e a diferença entre
+ * "medimos e deu zero" e "presumimos que é zero" é a razão de existir da
+ * Fase L inteira.
+ */
+const NAO_ERRAM_COM_DISCO_QUEBRADO = {
+  /**
+   * As rotas que respondem 2xx MESMO com os três diretórios virados arquivo.
+   *
+   * Não é falha da injeção: cada uma tem razão própria — `importar/lotes` e
+   * `importar/perfis` leem do BANCO e só o nome do arquivo, `assistente`
+   * tolera o diretório ausente. As duas diferenças entre os modos são de
+   * AUTORIZAÇÃO, não de disco: `auth/revogar` exige sessão (o modo local usa
+   * token de inicialização, e responde 401 antes de tocar em nada) e
+   * `retencao/exportar` só responde 2xx onde não há registro de assinantes.
+   *
+   * Cravadas NOMINALMENTE: se uma delas passar a errar, a injeção passou a
+   * alcançá-la e o corpo dela nunca foi conferido; se uma das que hoje erram
+   * parar de errar, a cobertura encolheu calada.
+   */
+  [HOSPEDADO]: [
+  'GET /api/assistente',
+  'GET /api/importar/lotes',
+  'GET /api/importar/perfis',
+  'POST /api/auth/revogar',
+  'POST /api/importar/perfis',
+  ],
+  [LOCAL]: [
+  'GET /api/assistente',
+  'GET /api/importar/lotes',
+  'GET /api/importar/perfis',
+  'GET /api/retencao/exportar',
+  'POST /api/importar/perfis',
+  ],
+};
+
+for (const modo of [HOSPEDADO, LOCAL]) {
+  test(`VARREDURA (${modo}): com o disco quebrado, NENHUM corpo de erro carrega o volume`, async () => {
+    const r = await medirErros({ modo });
+
+    assert.deepEqual(
+      r.vazam.map((v) => `${v.rotulo}: ${v.achados.join(", ")}`), [],
+      'corpo de erro carregando caminho, c\u00f3digo de fs ou estrutura do volume',
+    );
+
+    // O denominador, afirmado — uma varredura que chamasse zero rotas passaria
+    // no `deepEqual` acima sem medir nada (armadilha 1).
+    assert.equal(r.alcancaveis.length, 16, `rotas que alcan\u00e7am fs mudou para ${r.alcancaveis.length}`);
+    // 15, e n\u00e3o 16: `DELETE /api/assinante` \u00e9 irrevers\u00edvel (regra 7) e n\u00e3o entra
+    // numa varredura que roda 15 vezes.
+    assert.equal(r.respostas.length, 15, `chamou ${r.respostas.length} rotas, n\u00e3o 15`);
+
+    const naoErraram = r.respostas.filter((x) => !x.erro).map((x) => x.rotulo).sort();
+    assert.deepEqual(
+      naoErraram, NAO_ERRAM_COM_DISCO_QUEBRADO[modo],
+      'mudou o conjunto de rotas que a quebra de disco N\u00c3O alcan\u00e7a',
+    );
+    // EXATO, nunca piso (armadilha 49): 10 respostas de erro conferidas.
+    assert.equal(r.respostas.filter((x) => x.erro).length, 10, 'deixaram de ser 10 os corpos de erro conferidos');
+  });
+}
 test('o corpo do 500 acidental diz que é interno, e não inventa campo', async () => {
   const r = await comDiscoQuebrado(() => pedir({ caminho: '/api/exportar', metodo: 'POST', bearer: access, corpo: {} }));
 

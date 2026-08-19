@@ -13,7 +13,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const RAIZ = path.resolve(process.argv[2] ?? 'C:/financas');
+import { fileURLToPath } from 'node:url';
+
+const PADRAO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * A medição inteira, agora uma FUNÇÃO — era um script que só sabia imprimir.
+ *
+ * Passou a ser exportada na Fase L porque a varredura de vazamento sob condição
+ * de ERRO (`infra/medir-erro-resposta.mjs`) precisa exatamente desta lista, e
+ * copiá-la para lá seria uma segunda lista escrita à mão para o mesmo conjunto:
+ * a rota nova que passasse a tocar `fs` entraria aqui e não lá, e a segunda
+ * envelheceria calada (armadilha 24). A saída do CLI não mudou.
+ */
+export function alcanceFs(raiz = PADRAO) {
+const RAIZ = path.resolve(raiz);
 const SRC = path.join(RAIZ, 'src');
 
 /** Módulos de `src/` que chamam `fs.` no próprio corpo. */
@@ -53,8 +67,25 @@ const rotas = inicios.map((r, i) => ({
 
 const alcancaveis = rotas.filter((r) => [...simbolosFs].some((s) => new RegExp(`\\b${s}\\b`).test(r.corpo)));
 
-console.log('módulos de src/ que chamam fs.:', [...tocaFs].sort().join(' '));
-console.log('símbolos fs-capazes importados em api.mjs:', [...simbolosFs].sort().join(' '));
-console.log('rotas declaradas em api.mjs:', rotas.length);
-console.log('rotas que ALCANÇAM fs:', alcancaveis.length);
-for (const r of alcancaveis) console.log('  -', r.metodo, r.caminho);
+  return {
+    tocaFs: [...tocaFs].sort(),
+    simbolosFs: [...simbolosFs].sort(),
+    rotas: rotas.map((r) => ({ metodo: r.metodo, caminho: r.caminho })),
+    // A identidade é a chave CRUA `MÉTODO /caminho`, comparável por igualdade
+    // contra o inventário de `ROTAS` — nunca decorada (armadilha 48).
+    alcancaveis: alcancaveis.map((r) => `${r.metodo} ${r.caminho}`),
+  };
+}
+
+function principal() {
+  const r = alcanceFs(process.argv[2]);
+  console.log('módulos de src/ que chamam fs.:', r.tocaFs.join(' '));
+  console.log('símbolos fs-capazes importados em api.mjs:', r.simbolosFs.join(' '));
+  console.log('rotas declaradas em api.mjs:', r.rotas.length);
+  console.log('rotas que ALCANÇAM fs:', r.alcancaveis.length);
+  for (const x of r.alcancaveis) console.log('  -', x);
+}
+
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('medir-alcance-fs.mjs')) {
+  principal();
+}
