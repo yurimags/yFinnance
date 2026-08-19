@@ -46,7 +46,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
-import { statusDoErro, ERROS_DO_CLIENTE, ERROS_DO_OPERADOR } from '../src/http/rotas.mjs';
+import { statusDoErro, ERROS_DO_CLIENTE, ERROS_DO_OPERADOR, PLATAFORMA, SEM_TOKEN } from '../src/http/rotas.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import { fechar, ErroDeBanco } from '../src/core/db.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
@@ -174,7 +174,32 @@ after(async () => {
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
-function pedir(host, caminho = '/api/saude') {
+/**
+ * ⛔ A SONDA PRECISA SER UMA ROTA QUE RESOLVE TENANT — e isso agora tem portão.
+ *
+ * Até o ADR-0058 a sonda era `/api/saude`, e a escolha era acidental: ela
+ * servia porque não exigia credencial. Quando `/api/saude` entrou em
+ * `PLATAFORMA` (§1 daquele ADR — sem isso o modo hospedado não sobe), ela
+ * deixou de passar pela resolução de tenant, e os TRÊS casos abaixo passaram a
+ * responder 200 para tudo. Eles reprovaram, e a reprovação foi o portão
+ * funcionando: a sonda tinha parado de exercitar o sítio que este arquivo mede.
+ *
+ * `/api/auth/estado` é a substituta: dispensa credencial (`SEM_TOKEN`) como a
+ * anterior, mas NÃO é de plataforma — ela lê o banco do assinante, então
+ * atravessa `resolver()` obrigatoriamente.
+ */
+const SONDA = '/api/auth/estado';
+
+test('FIXTURE: a sonda deste arquivo atravessa a resolução de tenant', () => {
+  // ⚠️ Sem este caso, pôr a sonda em `PLATAFORMA` um dia deixaria os quatro
+  // casos de porta VERDES sem medir nada — que é exatamente o que aconteceu com
+  // `/api/saude`. É a armadilha 4: o sítio certo, e nenhuma requisição o alcança.
+  assert.ok(SEM_TOKEN.has(SONDA), `a sonda ${SONDA} precisa dispensar credencial`);
+  assert.ok(!PLATAFORMA.has(SONDA), `a sonda ${SONDA} está em PLATAFORMA e NÃO resolve tenant — ela não mede mais nada`);
+  assert.ok(PLATAFORMA.has('/api/saude'), 'o motivo desta sonda existir é `/api/saude` ser de plataforma (ADR-0058 §1)');
+});
+
+function pedir(host, caminho = SONDA) {
   return new Promise((resolve, reject) => {
     const req = http.request(
       { host: ENDERECO, port: porta, path: caminho, method: 'GET', headers: { Host: host } },

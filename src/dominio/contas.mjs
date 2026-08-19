@@ -7,7 +7,7 @@
  */
 import { transacao } from '../core/db.mjs';
 import { exigirDataISO, hojeISO } from '../core/datas.mjs';
-import { ehCentavosValidos } from '../core/money.mjs';
+import { ehCentavosValidos, TETO_BRL } from '../core/money.mjs';
 import { registrar, diferenca } from './auditoria.mjs';
 
 export class ErroDeDominio extends Error {
@@ -19,6 +19,78 @@ export class ErroDeDominio extends Error {
   }
 }
 
+/**
+ * ⛔ OS TETOS DE TEXTO LIVRE — um mapa, e não um `if` por campo (ADR-0058 §3).
+ *
+ * ## O defeito que eles fecham
+ *
+ * `descricao` não tinha teto nenhum, e o limite de CORPO é de 32 MB (dimensionado
+ * para um OFX de anos inteiros). Duas requisições AUTENTICADAS com descrição de
+ * 31 MB levaram o banco de um assinante a 260 MB e o `-wal` a 132 MB — e o
+ * backup automático copia o arquivo inteiro, toda vez, para sempre. Num volume
+ * compartilhado entre assinantes, um cliente pagante infla o custo da frota à
+ * vontade, sem nada de errado do ponto de vista do app.
+ *
+ * ## Por que um mapa, e por que aqui
+ *
+ * O repo já tinha o padrão — `nome` limitado a 80 desde a Fase 1 — e ele estava
+ * em UM campo de UM módulo. Espalhar `if (x.length > N)` pelos outros nove
+ * campos criaria nove números escritos à mão, e o décimo campo nasceria sem
+ * nenhum. O mapa mora ao lado de `ErroDeDominio`, que TODO módulo de domínio já
+ * importa deste arquivo, e `tests/limites-texto.test.mjs` mede a cobertura com o
+ * denominador afirmado.
+ *
+ * ## Os números, e a razão de cada faixa
+ *
+ *   ·   80 — identificadores que uma pessoa digita e depois lê numa lista:
+ *            nome de conta, de categoria, de assinatura, de perfil, instituição.
+ *            É o teto que já existia, e ele fica;
+ *   ·  500 — descrição de lançamento. O memo mais longo que um OFX ou um CSV de
+ *            fatura produz fica na casa das dezenas de caracteres; 500 é uma
+ *            ordem de grandeza acima do pior caso observado, e ainda assim
+ *            **62 mil vezes** menor que os 31 MB que passavam;
+ *   ·  120 — contraparte (nome de estabelecimento);
+ *   · 2000 — observação. É o único campo que existe para o titular escrever
+ *            prosa, e é por isso que ele é o mais folgado dos cinco;
+ *   ·   40 — cada tag, e cor/ícone, que são rótulos curtos por natureza.
+ *
+ * ⚠️ O teto é por CAMPO e não substitui o limite de corpo: ele fecha o vetor
+ * barato (um campo gigante), não o caro (milhões de lançamentos legítimos). A
+ * cota por assinante continua sendo trabalho de `PLANOS`, e continua não feita.
+ */
+export const LIMITES_DE_TEXTO = Object.freeze({
+  nome: 80,
+  instituicao: 80,
+  descricao: 500,
+  descricao_original: 500,
+  contraparte: 120,
+  observacao: 2000,
+  tag: 40,
+  cor: 40,
+  icone: 40,
+});
+
+/**
+ * Recusa texto acima do teto do campo, com 400 e mensagem que diz o número.
+ *
+ * Devolve o próprio texto para poder ser usada em posição de expressão — o
+ * padrão que os chamadores já tinham (`const nome = String(...).trim()`).
+ *
+ * ⚠️ Mede em UNIDADES DE CÓDIGO UTF-16, que é o que `String.length` dá e o que
+ * o teto de 80 de `nome` já media. Não é contagem de grafemas, e não precisa
+ * ser: o que este teto guarda é BYTE em disco, e um emoji que conta 2 aqui
+ * ocupa 4 lá — a aproximação erra para o lado seguro.
+ */
+export function limitarTexto(texto, campo, { rotulo = campo, max = LIMITES_DE_TEXTO[campo] } = {}) {
+  if (!Number.isInteger(max)) {
+    throw new ErroDeDominio(`campo de texto sem teto declarado: ${campo}`, { status: 500, campo });
+  }
+  if (typeof texto === 'string' && texto.length > max) {
+    throw new ErroDeDominio(`${rotulo} muito longo (máx. ${max} caracteres)`, { campo });
+  }
+  return texto;
+}
+
 export const TIPOS = ['conta_corrente', 'cartao_credito', 'dinheiro', 'investimento', 'poupanca', 'outro'];
 
 function validar(entrada, { parcial = false } = {}) {
@@ -27,7 +99,7 @@ function validar(entrada, { parcial = false } = {}) {
   if (!parcial || entrada.nome !== undefined) {
     const nome = String(entrada.nome ?? '').trim();
     if (!nome) throw new ErroDeDominio('nome da conta é obrigatório', { campo: 'nome' });
-    if (nome.length > 80) throw new ErroDeDominio('nome muito longo (máx. 80)', { campo: 'nome' });
+    limitarTexto(nome, 'nome', { rotulo: 'nome da conta' });
     c.nome = nome;
   }
 
@@ -38,11 +110,18 @@ function validar(entrada, { parcial = false } = {}) {
     c.tipo = entrada.tipo;
   }
 
-  if (!parcial || entrada.instituicao !== undefined) c.instituicao = String(entrada.instituicao ?? '').trim();
+  if (!parcial || entrada.instituicao !== undefined) {
+    c.instituicao = limitarTexto(String(entrada.instituicao ?? '').trim(), 'instituicao', { rotulo: 'instituição' });
+  }
 
   if (!parcial || entrada.saldo_inicial_centavos !== undefined) {
     const v = entrada.saldo_inicial_centavos ?? 0;
-    if (!ehCentavosValidos(v)) throw new ErroDeDominio('saldo inicial precisa ser centavos inteiros', { campo: 'saldo_inicial_centavos' });
+    if (!ehCentavosValidos(v)) {
+      throw new ErroDeDominio(
+        `saldo inicial precisa ser centavos inteiros, entre -${TETO_BRL} e ${TETO_BRL}`,
+        { campo: 'saldo_inicial_centavos' },
+      );
+    }
     c.saldo_inicial_centavos = v;
   }
 
@@ -57,7 +136,7 @@ function validar(entrada, { parcial = false } = {}) {
   }
 
   if (entrada.arquivada !== undefined) c.arquivada = entrada.arquivada ? 1 : 0;
-  if (entrada.cor !== undefined) c.cor = String(entrada.cor ?? '');
+  if (entrada.cor !== undefined) c.cor = limitarTexto(String(entrada.cor ?? ''), 'cor');
 
   // Campos de cartão. O schema também recusa, mas o erro daqui é legível.
   const tipoFinal = c.tipo ?? entrada.tipo;
@@ -74,7 +153,12 @@ function validar(entrada, { parcial = false } = {}) {
     }
     if (entrada.limite_total_centavos !== undefined && entrada.limite_total_centavos !== null) {
       const l = entrada.limite_total_centavos;
-      if (!ehCentavosValidos(l) || l < 0) throw new ErroDeDominio('limite precisa ser centavos inteiros >= 0', { campo: 'limite_total_centavos' });
+      if (!ehCentavosValidos(l) || l < 0) {
+        throw new ErroDeDominio(
+          `limite precisa ser centavos inteiros entre 0 e ${TETO_BRL}`,
+          { campo: 'limite_total_centavos' },
+        );
+      }
       c.limite_total_centavos = l;
     }
   } else if (tipoFinal !== undefined) {

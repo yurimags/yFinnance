@@ -200,8 +200,59 @@ export function deCentavos(n) {
   return n;
 }
 
+/**
+ * ⛔ O TETO DE MAGNITUDE DE UM LANÇAMENTO — R$ 10.000.000,00 (ADR-0058 §2).
+ *
+ * ## O defeito que ele conserta
+ *
+ * `Number.isSafeInteger` responde a pergunta errada. Ela mede se UM valor cabe
+ * no inteiro seguro; o que quebra o app é a SOMA. Três lançamentos de
+ * `Number.MAX_SAFE_INTEGER` eram aceitos com 201, e a partir daí todo `SUM()`
+ * de `v_saldos`, de `transacoes.totais`, do fluxo e dos relatórios passava de
+ * 2^53 — e `node:sqlite` LANÇA na leitura ("Value is too large to be
+ * represented as a JavaScript number"). O resultado era 500 permanente em
+ * `/api/contas`, `/api/transacoes`, `/api/transacoes/totais`, `/api/fluxo` e
+ * `/api/relatorios/*`, inclusive na tela de onde o titular removeria as linhas.
+ * Uma conta tijolada por um valor que o próprio app disse que era válido.
+ *
+ * ## Por que 10^9 centavos, e não outro número
+ *
+ * O teto tem de satisfazer duas pressões opostas ao mesmo tempo, e o número
+ * defensável é o que atende as duas com folga:
+ *
+ *   · FOLGADO para uso real: o maior lançamento que uma pessoa física faz é a
+ *     compra de um imóvel. R$ 10 milhões num único lançamento cobre isso com
+ *     duas ordens de grandeza de sobra num app de finanças PESSOAIS;
+ *   · APERTADO o bastante para a SOMA: 2^53 / 10^9 = 9.007.199 lançamentos no
+ *     teto absoluto antes de a soma chegar em 2^53. O piso de desempenho do DoD
+ *     são 50.000 lançamentos — a margem é de **180×**, e ela só se consome se
+ *     TODOS os nove milhões forem de R$ 10 milhões e do mesmo sinal.
+ *
+ * Os 10^15 centavos que o relatório de QA sugeriu NÃO servem: com eles bastam
+ * **nove** lançamentos para estourar 2^53, o que reabre o mesmo defeito com
+ * mais passos.
+ *
+ * ⚠️ Isto NÃO torna a soma impossível de estourar — torna-a impossível de
+ * estourar em qualquer volume plausível. A garantia dura enquanto o produto for
+ * finanças pessoais; um dia com contabilidade de empresa reabre a decisão, e aí
+ * a resposta é ler os totais como `BigInt`, não subir o teto.
+ */
+export const TETO_CENTAVOS = 1_000_000_000;
+
+/** O teto em prosa, para a mensagem de erro. Uma fonte só. */
+export const TETO_BRL = 'R$ 10.000.000,00';
+
+/**
+ * Vale como centavos de UM lançamento?
+ *
+ * Duas condições, e a segunda é a que faltava: inteiro seguro E dentro do teto
+ * de magnitude. Este é o ÚNICO ponto de entrada de valor monetário do domínio
+ * — `transacoes`, `contas`, `faturas`, `parcelamentos`, `orcamentos`,
+ * `assinaturas` e `reconciliacao` todos passam por aqui —, e é por isso que o
+ * teto mora aqui e não em cada chamador: um chamador novo nasce com o teto.
+ */
 export function ehCentavosValidos(n) {
-  return Number.isSafeInteger(n);
+  return Number.isSafeInteger(n) && Math.abs(n) <= TETO_CENTAVOS;
 }
 
 /** Formata centavos como "R$ 1.234,56". Negativo vira "-R$ 1.234,56". */

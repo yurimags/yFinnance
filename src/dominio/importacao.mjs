@@ -19,7 +19,7 @@ import { lerOfx } from '../importadores/ofx.mjs';
 import { lerCsv, proporMapeamento, aplicar, assinatura as assinaturaCsv } from '../importadores/csv.mjs';
 import { lerPdfFatura } from '../importadores/pdf-fatura.mjs';
 import { registrar } from './auditoria.mjs';
-import { ErroDeDominio } from './contas.mjs';
+import { ErroDeDominio, limitarTexto } from './contas.mjs';
 import { idDeSistema } from './categorias.mjs';
 import { diffDias } from '../core/datas.mjs';
 
@@ -425,7 +425,7 @@ export function listarPerfis(db) {
 }
 
 export function salvarPerfil(db, { nome, formato, delimitador, mapeamento, temCabecalho, formatoData, encoding, assinatura }) {
-  const n = String(nome ?? '').trim();
+  const n = limitarTexto(String(nome ?? '').trim(), 'nome', { rotulo: 'nome do perfil' });
   if (!n) throw new ErroDeDominio('nome do perfil é obrigatório', { campo: 'nome' });
 
   const existente = db.prepare('SELECT perfil_id FROM perfis_importacao WHERE nome = ?').get(n);

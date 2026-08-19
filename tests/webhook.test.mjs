@@ -38,6 +38,7 @@ const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
 const WEBHOOK_SECRET = 'whsec_teste_que_nunca_e_uma_chave_real';
 const CAMINHO = '/api/stripe/webhook';
+const SAUDE = '/api/saude';
 
 let servidor;
 let ctx;
@@ -210,12 +211,62 @@ test('WEBHOOK: assinatura de OUTRO segredo não passa', async () => {
 // 3. ⛔ O RECÍPROCO — a exceção não vazou
 // ---------------------------------------------------------------------------
 
-test('EXCEÇÃO: `PLATAFORMA` e `SEM_ORIGEM` têm exatamente UM caminho', () => {
+test('EXCEÇÃO: `SEM_ORIGEM` tem exatamente UM caminho, e `PLATAFORMA` exatamente DOIS', () => {
   // ⚠️ Mudar qualquer um destes dois conjuntos é decisão de segurança e exige
   // ADR. Não atualize a lista para o teste passar — ver `allowlist.test.mjs`.
-  assert.deepEqual([...PLATAFORMA], [CAMINHO]);
+  //
+  // `PLATAFORMA` passou de um para DOIS caminhos no ADR-0058 §1: `/api/saude`
+  // entrou porque o modo hospedado multi-assinante NÃO SUBIA sem ela — o
+  // healthcheck da própria subida chega pelo domínio raiz e levava 400.
+  //
+  // ⛔ E o denominador cresceu com a exigência: este caso já não afirma só a
+  // PERTINÊNCIA. Ele afirma, para cada membro, POR QUE é seguro ele estar aí —
+  // ou o conjunto voltaria a ser uma lista onde qualquer rota cabe desde que
+  // alguém edite a linha de cima.
+  assert.deepEqual([...PLATAFORMA].sort(), [CAMINHO, SAUDE].sort());
+  assert.equal(PLATAFORMA.size, 2, 'o denominador de `PLATAFORMA` é DOIS');
   assert.deepEqual([...SEM_ORIGEM], [CAMINHO]);
+  assert.equal(SEM_ORIGEM.size, 1, 'o denominador de `SEM_ORIGEM` continua UM');
   assert.ok(SEM_TOKEN.has(CAMINHO), 'o webhook não apresenta credencial deste app');
+});
+
+/**
+ * ⛔ O QUE JUSTIFICA `/api/saude` EM `PLATAFORMA`, medido e não prometido.
+ *
+ * `PLATAFORMA` significa "esta rota não pergunta de quem é o banco". Para o
+ * webhook isso é uma decisão; para `/api/saude` é uma PROPRIEDADE do
+ * manipulador — ele é a constante `() => ({ ok: true })`. Se um dia alguém lhe
+ * der um corpo que leia `db`, `ctx` ou o registro, a rota passa a poder
+ * responder dado do assinante errado (ou do banco base, que não é de ninguém), e
+ * este caso reprova ANTES de isso chegar a produção.
+ *
+ * Medido pela ARIDADE e pela FONTE do manipulador, e não por um comentário: um
+ * manipulador que não declara parâmetro nenhum não tem por onde alcançar dado.
+ */
+test('EXCEÇÃO: o manipulador de `/api/saude` não alcança dado de assinante nenhum', () => {
+  const rota = ROTAS.filter((r) => r.caminho === SAUDE);
+  assert.equal(rota.length, 1, `esperava UMA rota para ${SAUDE}; achei ${rota.length}`);
+
+  const fonte = String(rota[0].manipular);
+  assert.equal(
+    (rota[0].manipular).length, 0,
+    `o manipulador de ${SAUDE} passou a receber argumento (${fonte}) — ele alcança contexto, e não pode mais ser rota de plataforma`,
+  );
+  for (const proibido of ['db', 'ctx', 'registro', 'resolvedor', 'assinante', 'tenant']) {
+    assert.ok(
+      !new RegExp(`\b${proibido}\b`).test(fonte),
+      `o manipulador de ${SAUDE} passou a citar \`${proibido}\`: ${fonte}`,
+    );
+  }
+});
+
+test('EXCEÇÃO: `/api/saude` NÃO herdou as outras exceções do webhook', () => {
+  // As quatro exceções do webhook andam juntas na cabeça de quem lê, e é
+  // exatamente por isso que este caso existe: entrar em `PLATAFORMA` dispensa a
+  // resolução de tenant, e NADA ALÉM DISSO.
+  assert.ok(!SEM_ORIGEM.has(SAUDE), '`/api/saude` não pode dispensar `Origin`');
+  const mutacao = ROTAS.some((r) => r.caminho === SAUDE && METODOS_DE_MUTACAO.has(r.metodo));
+  assert.equal(mutacao, false, '`/api/saude` é GET; uma mutação aqui mudaria o raciocínio inteiro');
 });
 
 test('EXCEÇÃO: toda OUTRA mutação continua exigindo `Origin`', async () => {

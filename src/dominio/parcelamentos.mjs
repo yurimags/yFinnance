@@ -16,7 +16,7 @@ import { transacao } from '../core/db.mjs';
 import { exigirDataISO, somarMeses, hojeISO, comparar } from '../core/datas.mjs';
 import { ratear, ehCentavosValidos } from '../core/money.mjs';
 import { registrar } from './auditoria.mjs';
-import { ErroDeDominio } from './contas.mjs';
+import { ErroDeDominio, limitarTexto } from './contas.mjs';
 import { faturaDaCompra, garantirFatura } from './faturas.mjs';
 import { aplicarTags, porId as transacaoPorId, excluir as excluirTransacao } from './transacoes.mjs';
 import { hashDedupe } from '../importadores/dedupe.mjs';
@@ -75,7 +75,7 @@ export function criar(db, entrada, {
   hoje = hojeISO(),
   contexto = 'cada parcela é despesa do seu mês de competência (regra 6.5)',
 } = {}) {
-  const descricao = String(entrada.descricao ?? '').trim();
+  const descricao = limitarTexto(String(entrada.descricao ?? '').trim(), 'descricao', { rotulo: 'descrição' });
   if (!descricao) throw new ErroDeDominio('descrição é obrigatória', { campo: 'descricao' });
 
   const n = Number(entrada.numero_parcelas);
@@ -114,7 +114,8 @@ export function criar(db, entrada, {
       `INSERT INTO parcelamentos (descricao, valor_total_centavos, numero_parcelas, data_primeira_parcela,
                                   conta_id, categoria_id, observacao, criado_em, atualizado_em)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(descricao, total, n, primeira, conta.conta_id, categoriaId, String(entrada.observacao ?? ''), agora, agora);
+    ).run(descricao, total, n, primeira, conta.conta_id, categoriaId,
+      limitarTexto(String(entrada.observacao ?? ''), 'observacao', { rotulo: 'observação' }), agora, agora);
     const parcelamentoId = Number(r.lastInsertRowid);
 
     const inserir = db.prepare(
@@ -132,7 +133,7 @@ export function criar(db, entrada, {
       const texto = `${descricao} — ${i + 1}/${n}`;
       const inserida = inserir.run(
         conta.conta_id, data, texto, texto, valores[i], categoriaId, categoriaId ? 1 : 0,
-        String(entrada.contraparte ?? ''), conta.tipo === 'cartao_credito' ? 'credito' : (entrada.metodo ?? null),
+        limitarTexto(String(entrada.contraparte ?? ''), 'contraparte'), conta.tipo === 'cartao_credito' ? 'credito' : (entrada.metodo ?? null),
         hashDedupe({ contaId: conta.conta_id, data, valorCentavos: valores[i], descricaoOriginal: texto, nonce: crypto.randomUUID() }),
         parcelamentoId, i + 1, n, agora, agora,
       );
@@ -234,7 +235,7 @@ export function atualizar(db, id, mudancas, { hoje = hojeISO() } = {}) {
 
   const editaveis = {};
   if (mudancas.descricao !== undefined) {
-    const d = String(mudancas.descricao).trim();
+    const d = limitarTexto(String(mudancas.descricao).trim(), 'descricao', { rotulo: 'descrição' });
     if (!d) throw new ErroDeDominio('descrição não pode ficar vazia', { campo: 'descricao' });
     editaveis.descricao = d;
   }

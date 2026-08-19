@@ -25,7 +25,7 @@ import {
 } from '../core/datas.mjs';
 import { ehCentavosValidos } from '../core/money.mjs';
 import { registrar, diferenca } from './auditoria.mjs';
-import { ErroDeDominio } from './contas.mjs';
+import { ErroDeDominio, limitarTexto } from './contas.mjs';
 // `criar` de transações entra com nome próprio: o provisionamento passa pela
 // MESMA porta de um lançamento digitado à mão, com as mesmas validações e o
 // mesmo log de auditoria.
@@ -198,7 +198,7 @@ export function provisionar(db, { hoje = hojeISO(), mesesRetroativos = 3 } = {})
 function validar(db, entrada, { atual = null } = {}) {
   const a = {};
 
-  const nome = String(entrada.nome ?? atual?.nome ?? '').trim();
+  const nome = limitarTexto(String(entrada.nome ?? atual?.nome ?? '').trim(), 'nome', { rotulo: 'nome da assinatura' });
   if (!nome) throw new ErroDeDominio('nome da assinatura é obrigatório', { campo: 'nome' });
   a.nome = nome;
 
@@ -263,7 +263,7 @@ function validar(db, entrada, { atual = null } = {}) {
   }
 
   a.ativa = (entrada.ativa ?? atual?.ativa ?? 1) ? 1 : 0;
-  a.observacao = String(entrada.observacao ?? atual?.observacao ?? '');
+  a.observacao = limitarTexto(String(entrada.observacao ?? atual?.observacao ?? ''), 'observacao', { rotulo: 'observação' });
 
   const tolC = entrada.tolerancia_centavos ?? atual?.tolerancia_centavos ?? 100;
   const tolP = entrada.tolerancia_pct ?? atual?.tolerancia_pct ?? 5;

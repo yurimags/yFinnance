@@ -53,7 +53,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
-import { ERROS_DO_CLIENTE, ERROS_DO_OPERADOR } from '../src/http/rotas.mjs';
+import { ERROS_DO_CLIENTE, ERROS_DO_OPERADOR, statusDoErro } from '../src/http/rotas.mjs';
 import { HOSPEDADO, LOCAL } from '../src/core/modo.mjs';
 import { medirErros } from '../infra/medir-erro-resposta.mjs';
 
@@ -303,7 +303,19 @@ test('ErroDeDominio mantém mensagem E campo', async () => {
  * (`ErroDeDominio`, COM status) antes de `paraCentavos` ser chamado. Armadilha
  * 19 duas vezes: a fixture escolhia qual guarda disparava.
  */
-test('erro do CLIENTE sem status continua 500 e continua com a mensagem', async () => {
+test('erro do CLIENTE sem status sai 400 — e continua com a mensagem', async () => {
+  /**
+   * ⚠️ Este caso afirmava **500** até o ADR-0058 §4, e o 500 era o defeito, não
+   * a decisão: o `catch` do fim de `rotas.mjs` usava `e.status ?? 500`, e as
+   * cinco classes do cliente que não declaram status — `ErroDeCsv`,
+   * `ErroDeData`, `ErroDeOfx`, `ErroDePdf`, `ErroMonetario` — saíam como falha
+   * de servidor com a mensagem certa dentro. A METADE que este arquivo existe
+   * para medir (a mensagem chega ao titular) sempre esteve certa; a outra
+   * metade não.
+   *
+   * O caso não foi afrouxado: ele ganhou o par que faltava, logo abaixo. Medir
+   * só o 400 permitiria trocar `statusDoErro` por "tudo 400" e ficar verde.
+   */
   fs.mkdirSync(dirImportar, { recursive: true });
   fs.writeFileSync(path.join(dirImportar, 'vazio.csv'), '');
 
@@ -312,9 +324,43 @@ test('erro do CLIENTE sem status continua 500 e continua com a mensagem', async 
     corpo: { arquivo: 'vazio.csv' },
   });
 
-  assert.equal(r.status, 500, `esperava 500: ErroDeCsv não tem status (${r.texto})`);
+  assert.equal(r.status, 400, `esperava 400: ErroDeCsv é do CLIENTE (${r.texto})`);
   assert.equal(r.json.tipo, 'ErroDeCsv', r.texto);
   assert.equal(r.json.erro, 'arquivo vazio', `a mensagem do titular sumiu: ${r.texto}`);
+});
+
+/**
+ * ⛔ O RECÍPROCO DO CASO ACIMA, e é ele que impede a correção simétrica.
+ *
+ * Trocar `e.status ?? 500` por `statusDoErro(e, 400)` conserta o 500 acidental;
+ * trocar por "sempre 400" consertaria o mesmo sintoma e criaria o defeito
+ * oposto — falha de infraestrutura carimbada como erro de digitação, sumindo do
+ * painel pelo lado que importa. Os dois casos juntos só ficam verdes com a
+ * classificação EXPLÍCITA por `ERROS_DO_CLIENTE`.
+ *
+ * ⚠️ O denominador é afirmado: as CINCO classes do cliente que não declaram
+ * `status` viram 400, e as CINCO do operador continuam 500, cobrindo os dois
+ * conjuntos inteiros. Um conjunto que crescesse sem que este caso soubesse
+ * reprovaria na igualdade de tamanho.
+ */
+test('o `catch` final classifica por DESTINATÁRIO — as 5 do cliente viram 400, as 5 do operador continuam 500', () => {
+  const semStatus = (nome) => Object.assign(new Error('mensagem qualquer'), { name: nome });
+
+  const doCliente = [...ERROS_DO_CLIENTE];
+  const doOperador = [...ERROS_DO_OPERADOR];
+  assert.equal(doOperador.length, 5, 'o denominador de ERROS_DO_OPERADOR mudou sem este caso saber');
+  assert.equal(doCliente.length, 11, 'o denominador de ERROS_DO_CLIENTE mudou sem este caso saber');
+
+  for (const nome of doCliente) {
+    assert.equal(statusDoErro(semStatus(nome), 400), 400, `${nome} é do cliente e não saiu 400`);
+  }
+  for (const nome of doOperador) {
+    assert.equal(statusDoErro(semStatus(nome), 400), 500, `${nome} é do operador e escapou como 400`);
+  }
+  // Classe DESCONHECIDA — a que ainda não existe — continua 500 por omissão.
+  assert.equal(statusDoErro(semStatus('ErroQueNinguemClassificou'), 400), 500);
+  assert.equal(statusDoErro(new Error('cru, sem nome de classe'), 400), 500);
+  assert.equal(statusDoErro(null, 400), 500);
 });
 
 // ---------------------------------------------------------------------------

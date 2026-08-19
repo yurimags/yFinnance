@@ -23,7 +23,7 @@ import {
 } from '../core/datas.mjs';
 import { ehCentavosValidos } from '../core/money.mjs';
 import { registrar } from './auditoria.mjs';
-import { ErroDeDominio } from './contas.mjs';
+import { ErroDeDominio, limitarTexto } from './contas.mjs';
 
 /** Teto de meses que o rollover retrocede. Sem ele, um banco antigo varre tudo. */
 const MAX_MESES_ROLLOVER = 36;
@@ -58,7 +58,8 @@ export function definir(db, entrada) {
          rollover       = excluded.rollover,
          observacao     = excluded.observacao,
          atualizado_em  = excluded.atualizado_em`,
-    ).run(categoriaId, mes, valor, rollover, String(entrada.observacao ?? ''), agora, agora);
+    ).run(categoriaId, mes, valor, rollover,
+      limitarTexto(String(entrada.observacao ?? ''), 'observacao', { rotulo: 'observação' }), agora, agora);
 
     const salvo = db.prepare('SELECT * FROM orcamentos WHERE categoria_id = ? AND mes = ?').get(categoriaId, mes);
     registrar(db, { entidade: 'orcamento', entidadeId: salvo.orcamento_id, acao: 'atualizar', depois: salvo });

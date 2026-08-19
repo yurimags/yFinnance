@@ -11,10 +11,10 @@
  */
 import { transacao } from '../core/db.mjs';
 import { exigirDataISO, ehDataISO, hojeISO, mesDe } from '../core/datas.mjs';
-import { ehCentavosValidos } from '../core/money.mjs';
+import { ehCentavosValidos, TETO_BRL } from '../core/money.mjs';
 import { hashDedupe } from '../importadores/dedupe.mjs';
 import { registrar, diferenca } from './auditoria.mjs';
-import { ErroDeDominio } from './contas.mjs';
+import { ErroDeDominio, limitarTexto } from './contas.mjs';
 import { idDeSistema } from './categorias.mjs';
 import crypto from 'node:crypto';
 
@@ -239,18 +239,23 @@ function validar(db, entrada, { atual = null } = {}) {
   }
 
   const valor = entrada.valor_centavos ?? atual?.valor_centavos;
-  if (!ehCentavosValidos(valor)) throw new ErroDeDominio('valor precisa ser centavos inteiros', { campo: 'valor_centavos' });
+  if (!ehCentavosValidos(valor)) {
+    throw new ErroDeDominio(
+      `valor precisa ser centavos inteiros, entre -${TETO_BRL} e ${TETO_BRL}`,
+      { campo: 'valor_centavos' },
+    );
+  }
   if (valor === 0) throw new ErroDeDominio('valor zero não é um lançamento', { campo: 'valor_centavos' });
   t.valor_centavos = valor;
 
-  const descricao = String(entrada.descricao ?? atual?.descricao ?? '').trim();
+  const descricao = limitarTexto(String(entrada.descricao ?? atual?.descricao ?? '').trim(), 'descricao', { rotulo: 'descrição' });
   if (!descricao) throw new ErroDeDominio('descrição é obrigatória', { campo: 'descricao' });
   t.descricao = descricao;
 
   // `descricao_original` só é definida na criação e nunca mais muda.
   t.descricao_original = atual
     ? atual.descricao_original
-    : String(entrada.descricao_original ?? descricao).trim();
+    : limitarTexto(String(entrada.descricao_original ?? descricao).trim(), 'descricao_original', { rotulo: 'descrição original' });
 
   const catId = entrada.categoria_id === undefined ? atual?.categoria_id ?? null : entrada.categoria_id;
   if (catId !== null && catId !== '' && catId !== undefined) {
@@ -269,8 +274,8 @@ function validar(db, entrada, { atual = null } = {}) {
   if (!ORIGENS.includes(origem)) throw new ErroDeDominio(`origem inválida; use uma de: ${ORIGENS.join(', ')}`, { campo: 'origem' });
   t.origem = origem;
 
-  t.contraparte = String(entrada.contraparte ?? atual?.contraparte ?? '').trim();
-  t.observacao = String(entrada.observacao ?? atual?.observacao ?? '').trim();
+  t.contraparte = limitarTexto(String(entrada.contraparte ?? atual?.contraparte ?? '').trim(), 'contraparte');
+  t.observacao = limitarTexto(String(entrada.observacao ?? atual?.observacao ?? '').trim(), 'observacao', { rotulo: 'observação' });
   t.conciliado = (entrada.conciliado ?? atual?.conciliado ?? 0) ? 1 : 0;
   t.fitid = entrada.fitid ?? atual?.fitid ?? null;
 
@@ -280,7 +285,7 @@ function validar(db, entrada, { atual = null } = {}) {
   t.cotacao = entrada.cotacao ?? atual?.cotacao ?? null;
   t.iof_centavos = entrada.iof_centavos ?? atual?.iof_centavos ?? null;
   if (t.iof_centavos !== null && !ehCentavosValidos(t.iof_centavos)) {
-    throw new ErroDeDominio('IOF precisa ser centavos inteiros', { campo: 'iof_centavos' });
+    throw new ErroDeDominio(`IOF precisa ser centavos inteiros, no máximo ${TETO_BRL}`, { campo: 'iof_centavos' });
   }
 
   // Categorização manual: quando o usuário informa a categoria, a marca fica.
@@ -402,7 +407,7 @@ export function emLote(db, ids, mudancas, { contexto = 'acao em lote' } = {}) {
 export function aplicarTags(db, transacaoId, nomes) {
   db.prepare('DELETE FROM transacao_tags WHERE transacao_id = ?').run(transacaoId);
   for (const bruto of nomes) {
-    const nome = String(bruto).trim();
+    const nome = limitarTexto(String(bruto).trim(), 'tag');
     if (!nome) continue;
     let tag = db.prepare('SELECT tag_id FROM tags WHERE nome = ?').get(nome);
     if (!tag) {

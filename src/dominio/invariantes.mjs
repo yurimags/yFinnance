@@ -10,12 +10,43 @@
  * escreve, nunca.
  */
 import { faturaDaCompra } from './faturas.mjs';
+import { TETO_CENTAVOS } from '../core/money.mjs';
 
 /**
  * Uma verificação = um nome, uma pergunta em português e um SQL que devolve
  * SÓ o que está errado. Zero linha é o resultado bom.
  */
 const CONSULTAS = [
+  {
+    /**
+     * ⛔ A CONDIÇÃO QUE TIJOLAVA A CONTA, e que "verificar integridade" dizia
+     * estar ok (ADR-0058 §2).
+     *
+     * `PRAGMA integrity_check` responde pelo ARQUIVO e responde `ok` aqui: as
+     * linhas são íntegras, o `CHECK` do schema passa, o SQLite soma em int64
+     * sem reclamar. O que quebra é a LEITURA em JavaScript — `node:sqlite`
+     * lança quando o `SUM()` de `v_saldos` ou de `transacoes.totais` passa de
+     * 2^53, e o titular fica com 500 permanente na tela de onde removeria as
+     * linhas. Um relatório que responde `ok: true` nesse estado é pior que
+     * relatório nenhum: ele afirma que não há o que consertar.
+     *
+     * ⚠️ Ela mede LINHA e não SOMA, de propósito, e por duas razões. A soma é
+     * exatamente o que não se pode ler sem estourar — perguntar por ela aqui
+     * faria a verificação morrer do mesmo erro que existe para diagnosticar. E
+     * a linha é o que se conserta: o relatório sai com `transacao_id`, e
+     * `DELETE /api/transacoes/:id` não passa por `SUM` nenhum.
+     *
+     * O teto vem de `money.mjs` e não é um literal daqui: dois números para a
+     * mesma regra divergiriam na primeira revisão do teto.
+     */
+    nome: 'valor_acima_do_teto',
+    regra: '6.1',
+    descricao: `Nenhum lançamento pode passar de ${TETO_CENTAVOS} centavos de magnitude: acima disso a SOMA estoura o inteiro seguro do JavaScript e a leitura falha.`,
+    sql: `SELECT transacao_id, conta_id, data, valor_centavos
+            FROM transacoes
+           WHERE valor_centavos > ${TETO_CENTAVOS} OR valor_centavos < ${-TETO_CENTAVOS}
+           ORDER BY abs(valor_centavos) DESC`,
+  },
   {
     nome: 'parcelamento_soma',
     regra: '6.5',

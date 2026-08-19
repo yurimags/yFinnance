@@ -21,7 +21,7 @@ import { transacao } from '../core/db.mjs';
 import { exigirDataISO, hojeISO, somarDias } from '../core/datas.mjs';
 import { ehCentavosValidos } from '../core/money.mjs';
 import { registrar } from './auditoria.mjs';
-import { ErroDeDominio } from './contas.mjs';
+import { ErroDeDominio, limitarTexto } from './contas.mjs';
 import { idDeSistema } from './categorias.mjs';
 import { hashDedupe } from '../importadores/dedupe.mjs';
 import crypto from 'node:crypto';
@@ -133,7 +133,8 @@ export function conferir(db, { contaId, data, saldoInformadoCentavos, observacao
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       analise.conta_id, analise.data, analise.saldo_informado_centavos, analise.saldo_calculado_centavos,
-      analise.delta_centavos, analise.confere ? 1 : 0, String(observacao), agora,
+      analise.delta_centavos, analise.confere ? 1 : 0,
+      limitarTexto(String(observacao), 'observacao', { rotulo: 'observação' }), agora,
     );
 
     registrar(db, {
@@ -217,7 +218,7 @@ export function resolver(db, id, { modo, transacaoIds = [], observacao = '', hoj
           descricaoOriginal: descricao,
           nonce: crypto.randomUUID(),
         }),
-        String(observacao), agora, agora,
+        limitarTexto(String(observacao), 'observacao', { rotulo: 'observação' }), agora, agora,
       );
       ajusteId = Number(r.lastInsertRowid);
       conciliadas = conciliarAte(db, rec.conta_id, rec.data).conciliadas;
@@ -225,7 +226,7 @@ export function resolver(db, id, { modo, transacaoIds = [], observacao = '', hoj
 
     db.prepare(
       'UPDATE reconciliacoes SET resolvida = 1, ajuste_transacao_id = ?, observacao = ? WHERE reconciliacao_id = ?',
-    ).run(ajusteId, String(observacao || rec.observacao), rec.reconciliacao_id);
+    ).run(ajusteId, limitarTexto(String(observacao || rec.observacao), 'observacao', { rotulo: 'observação' }), rec.reconciliacao_id);
 
     registrar(db, {
       entidade: 'reconciliacao',

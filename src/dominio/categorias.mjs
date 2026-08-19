@@ -9,7 +9,7 @@
  */
 import { transacao } from '../core/db.mjs';
 import { registrar, diferenca } from './auditoria.mjs';
-import { ErroDeDominio } from './contas.mjs';
+import { ErroDeDominio, limitarTexto } from './contas.mjs';
 
 export const TIPOS = ['despesa', 'receita', 'transferencia', 'investimento'];
 
@@ -48,7 +48,7 @@ export function arvore(db, opcoes = {}) {
 }
 
 function validar(db, entrada, { atual = null } = {}) {
-  const nome = String(entrada.nome ?? '').trim();
+  const nome = limitarTexto(String(entrada.nome ?? '').trim(), 'nome', { rotulo: 'nome da categoria' });
   if (!nome) throw new ErroDeDominio('nome da categoria é obrigatório', { campo: 'nome' });
 
   if (!TIPOS.includes(entrada.tipo)) {
@@ -76,8 +76,8 @@ function validar(db, entrada, { atual = null } = {}) {
     nome,
     tipo: entrada.tipo,
     categoria_pai_id: paiId,
-    cor: String(entrada.cor ?? ''),
-    icone: String(entrada.icone ?? ''),
+    cor: limitarTexto(String(entrada.cor ?? ''), 'cor'),
+    icone: limitarTexto(String(entrada.icone ?? ''), 'icone', { rotulo: 'ícone' }),
     essencial: entrada.essencial ? 1 : 0,
     arquivada: entrada.arquivada ? 1 : 0,
   };
