@@ -4037,3 +4037,351 @@ está proibido é o `setInterval`, não o cron.
 **Consequência.** Os três saem da lista de pendências e entram no desenho.
 Depois deste ADR, quem quiser qualquer um dos três está **mudando uma decisão**,
 com a condição de reabertura escrita, e não completando um item esquecido.
+
+---
+
+## ADR-0057 — o painel de administração: uma segunda identidade, e por que ela não podia ser uma coluna
+
+**Contexto.** A plataforma tinha assinantes e nenhuma forma de operá-los. Trocar
+o plano de um cliente, estender uma licença, suspender quem abusou ou apagar
+quem cancelou eram, todos, `sqlite3` no volume — sem confirmação, sem registro de
+quem fez, e com a mesma chance de acertar a linha errada que qualquer `UPDATE`
+digitado à mão às onze da noite.
+
+A alternativa mais barata era óbvia e é a que este ADR recusa.
+
+### 1. Admin é uma TABELA PRÓPRIA, num banco próprio — não uma coluna em `usuarios`
+
+**Decisão.** `admins`, `admin_sessoes` e `admin_auditoria` vivem no REGISTRO
+(`assinantes.db`, migration `003-admin.sql`). Não há coluna, chave ou referência
+ligando um operador a um usuário de assinante.
+
+A alternativa recusada era `papel = 'admin'` na tabela `usuarios`, que já tem uma
+coluna `papel`. Ela custaria zero migration e abriria a família inteira: na
+arquitetura A do ADR-0041, **cada cliente é dono do arquivo de banco que
+guardaria o próprio papel**. Qualquer caminho de escrita que um dia deixasse o
+titular influenciar aquela coluna — uma importação mal validada, a restauração de
+um backup que ele forneceu, um `UPDATE` com `WHERE` frouxo — promoveria um
+cliente a operador de TODOS os clientes.
+
+**O que quebra se for violado:** escalonamento de privilégio a partir de um
+arquivo que o próprio adversário controla. É o pior caminho de ataque que este
+produto poderia ter, e ele deixa de existir por construção quando as tabelas são
+separadas.
+
+### 2. A sessão de admin tem ESTADO — ao contrário do access token do titular
+
+**Decisão.** 256 bits aleatórios, guardados como SHA-256, 8 horas, conferidos
+contra o banco em toda requisição. O `logout` apaga a linha e o efeito é imediato.
+
+Isso é o oposto deliberado de `emitirAccess`: o JWT do titular é sem estado
+porque é conferido em toda requisição de todo cliente, e tocar o banco ali
+custaria caro. Para uma credencial que abre a base inteira, "não dá para cancelar
+antes de expirar" é a propriedade errada — a pergunta que importa é o que
+acontece nos quinze minutos entre descobrir o vazamento e o token morrer.
+
+O custo é uma consulta por requisição de admin. São dezenas por dia, não milhões.
+
+⚠️ E ela **não vai em cookie**: cookie viaja sozinho, e viajar sozinho é o que
+torna CSRF possível. O painel guarda o token em memória e o manda no
+`Authorization`. O preço é entrar de novo ao recarregar a página, e para um
+console de operador isso é preço.
+
+### 3. O prefixo `/api/admin/` TROCA a credencial; não afrouxa nada
+
+**Decisão.** `ehRotaDeAdmin` é um PREFIXO, e não uma lista como `SEM_TOKEN`,
+`PLATAFORMA` e `SEM_ORIGEM`.
+
+A diferença é a mais perigosa de `rotas.mjs`, e por isso está escrita lá: aqueles
+conjuntos são listas porque cada membro é uma **exceção** que alguém teve de
+justificar, e uma rota nova que entrasse por engano ficaria pública. Aqui é o
+contrário — o prefixo impõe a barreira **mais forte**, e uma rota nova sob ele
+nasce protegida. Herdar a barreira mais forte em silêncio é seguro; herdar a
+dispensa não seria, e é exatamente o defeito que `tests/auth-http.test.mjs`
+cravou para `/api/auth/`.
+
+Nenhuma rota de admin entrou em nenhum dos cinco conjuntos existentes, e
+`tests/admin.test.mjs` afirma o recíproco. As pertinências exatas de
+`SEM_TOKEN`, `SEM_ASSINATURA`, `RETENCAO`, `PLATAFORMA` e `SEM_ORIGEM`
+continuam **inalteradas** — o painel foi construído para não precisar tocá-las.
+
+### 4. Suspensão e licença são COLUNAS PRÓPRIAS, e o webhook não as toca
+
+**Decisão.** `suspenso_em`, `suspensao_motivo`, `licenca_inicio` e `licenca_fim`
+são escritas só pelo painel. `estado`, `graca_ate` e `retencao_ate` continuam
+sendo escritas só pelo webhook.
+
+A tentação era acrescentar `'suspensa'` ao `CHECK` de `estado`. Duas coisas o
+impedem, e a segunda é a que vale: `definirEstado` recalcula estado, graça e
+retenção a cada evento do Stripe, então uma suspensão que morasse ali seria
+**desfeita pelo próximo `customer.subscription.updated`** — em silêncio, por um
+evento que ninguém dispara à mão. A primeira é operacional: mudar um `CHECK` em
+tabela `STRICT` já povoada exige recriá-la, copiando linhas de clientes pagantes
+entre duas tabelas dentro de uma migration.
+
+**O que quebra se for violado:** um cliente suspenso volta a ter acesso sozinho,
+horas depois, quando o Stripe reenviar qualquer evento da assinatura dele.
+
+### 5. Trocar o plano precisava ter CONSUMIDOR, senão seria um rótulo
+
+**Decisão.** `LIMITES_POR_ROTA`, em `rotas.mjs`, aplica o limite de contas do
+plano na criação de conta do cliente, com **402** e o número no corpo.
+
+Sem isso, a Fase teria repetido a armadilha 4 em estado puro: `temAcesso` viveu a
+Fase B inteira com teste verde e zero consumidores, e "trocar de plano" sem
+aplicação seria a mesma coisa — o painel mostraria `Essencial`, a fatura cobraria
+`Essencial`, e o app entregaria `Ilimitado`. O caso `LIMITE: o downgrade barra a
+criação de conta na requisição SEGUINTE` é o consumidor, medido pela porta do
+titular e não pela do painel.
+
+⚠️ **E o limite de `transacoes` é publicado e NÃO é aplicado.** Aplicá-lo poria um
+`count(*)` no caminho de uma importação de milhares de linhas. A diferença tem
+portão próprio (`LIMITE: o inventário do que é REALMENTE aplicado`), para que o
+dia em que o segundo entrar seja um dia em que alguém decidiu — e não um dia em
+que alguém achou que já estava aplicado.
+
+### 6. O que este ADR declara FORA de escopo
+
+- **o Stripe não é tocado por nenhuma rota do painel.** Nenhuma chamada de rede
+  sai dali. Trocar o plano aqui e não trocar o preço lá é uma divergência real, e
+  ela é dita em três lugares — no corpo da resposta (`stripe_nao_alterado`), na
+  tela, e em `docs/admin.md` — em vez de descoberta na primeira fatura errada.
+  Ligar a integração exige decidir prorrateio, ciclo e nota fiscal;
+- **criar assinante pelo painel.** Quem cria é o webhook, e continua sendo: uma
+  segunda porta daria duas versões de "como um assinante nasce", e elas
+  divergiriam na primeira mudança de fluxo de cobrança;
+- **níveis de permissão entre operadores.** Todo admin pode tudo. É o mesmo
+  não-objetivo dos papéis dentro de um assinante (ADR-0056 §2), pelo mesmo
+  motivo: o número de operadores é um, e um sistema de papéis para um usuário é
+  complexidade que se paga sempre e serve nunca;
+- **teste de interface.** Nenhuma suíte deste projeto abre navegador, e esta não
+  inventou uma. O que está coberto é a API inteira, incluindo a negação.
+
+**A condição que reabre:** o segundo operador. No dia em que houver dois, a troca
+de senha pelo painel e a distinção entre leitura e escrita deixam de ser
+complexidade especulativa e passam a ser requisito.
+
+---
+
+## ADR-0058 — o modo do produto que não subia, o valor que tijolava a conta, o campo sem teto, e o `??` que virava digitação em incidente
+
+**Data:** 19/08/2026 · **Estado:** aceito · **Origem:** `docs/qa-relatorio-estresse.md`,
+achados 1 a 4 (teste de estresse do modo hospedado, 19/08/2026).
+
+Quatro correções que não têm tema em comum — deploy, precisão monetária,
+armazenamento, contrato HTTP —, mas têm **classe** em comum, e a classe é a que
+este repositório já registrou várias vezes: *a montagem certa, e ninguém a
+alcançando pelo caminho de produção* (a armadilha 4). Em três dos quatro casos a
+peça certa já existia e estava a uma linha de ser usada.
+
+### 1. `/api/saude` entra em `PLATAFORMA`, e o entrypoint passa a ter teste
+
+**O defeito.** Com `YF_DOMINIO_ASSINANTES` declarada — o modo do produto SaaS —
+`npm run iniciar:hospedado` **nunca subia**. `verificarSaude()` (`app.mjs`) bate
+no próprio processo com `Host: 127.0.0.1:<porta>`, que é o domínio RAIZ;
+`/api/saude` não estava em `PLATAFORMA`, então a requisição caía na resolução de
+tenant, não achava assinante nenhum e levava **400**. O entrypoint gastava as 40
+tentativas e saía com `exit 6`. O healthcheck do orquestrador (Fly/Railway/
+Render), que também chega pelo IP do container, falharia pelo mesmo motivo.
+
+**A correção, e por que ela é correta e não conveniente.** `PLATAFORMA` significa
+uma coisa só em `rotas.mjs`: *esta rota não pergunta de quem é o banco*.
+`/api/saude` satisfaz isso **por construção** — o manipulador em `api.mjs` é
+`() => ({ ok: true })`, uma constante literal, sem `db`, sem `ctx`, sem registro.
+Não há dado de assinante a expor porque não há leitura nenhuma. E ela é a rota do
+ORQUESTRADOR, não a de um cliente: quem a chama é a plataforma, pelo IP, antes de
+qualquer subdomínio existir. Servi-la de dentro de um assinante é que seria o
+acidente.
+
+A alternativa — fazer `verificarSaude` forjar um `Host` de tenant — foi recusada:
+um processo não tem subdomínio de assinante para inventar para si, o orquestrador
+também não tem, e o healthcheck externo continuaria quebrado. Consertaria a
+subida e deixaria o produto de pé com o healthcheck de produção vermelho.
+
+**A outra metade da correção, e a mais valiosa.** O defeito atravessou uma suíte
+de **745 casos verdes**, e não por descuido: todos montam o servidor por
+`criarServidor()` e injetam o contexto à mão. **Nunca existiu um caso que
+rodasse `servidor-hospedado.mjs`.** `tests/deploy.test.mjs` chega perto e para na
+porta — ele lê o `Dockerfile` como TEXTO, e texto de Dockerfile não sobe processo.
+Quer dizer: o app era medido, e o PRODUTO não.
+
+`tests/entrypoint-hospedado.test.mjs` fecha a classe inteira, não esta instância:
+ele sobe o entrypoint como **processo filho** (`node:child_process`), com o
+ambiente que uma plataforma injeta, nas duas configurações que existem, e afirma
+que o processo fica **de pé** e responde ao healthcheck em vez de sair com código
+!= 0. Com `/api/saude` fora de `PLATAFORMA` ele reprova com `exit 6`, medido.
+
+⚠️ E ele traz o portão que impede a si mesmo de virar cerimônia: `verificarSaude`
+e o `process.exit(6)` **não podem sair** do entrypoint. Sem isso, alguém
+"consertaria" o bug removendo o healthcheck, e a suíte aplaudiria.
+
+**Portões atualizados, e os dois ficaram mais fortes:**
+
+- `tests/webhook.test.mjs` afirmava `PLATAFORMA` com UM caminho. Agora afirma
+  DOIS, com o denominador cravado — **e mede a razão de cada um estar lá**: o
+  manipulador de `/api/saude` tem de continuar com **aridade zero** e sem citar
+  `db`, `ctx`, `registro`, `resolvedor`, `assinante` nem `tenant`. Um corpo novo
+  nessa rota reprova antes de chegar a produção. Mede também que ela **não**
+  herdou as outras três exceções do webhook;
+- `tests/status-erro.test.mjs` usava `/api/saude` como sonda, e a escolha era
+  acidental. Quando ela virou rota de plataforma, três casos passaram a responder
+  200 e reprovaram — o portão funcionando. A sonda passou a ser
+  `/api/auth/estado`, e há agora um caso que **afirma que a sonda atravessa a
+  resolução de tenant**. Sem ele, pôr a sonda em `PLATAFORMA` um dia deixaria os
+  quatro casos de porta verdes sem medir nada.
+
+### 2. Teto de magnitude por lançamento: 10^9 centavos
+
+**O defeito.** `ehCentavosValidos` era `Number.isSafeInteger`, e essa é a pergunta
+errada: ela mede se UM valor cabe no inteiro seguro, e o que quebra é a **soma**.
+Três lançamentos de `Number.MAX_SAFE_INTEGER` entravam com **201**, e a partir daí
+todo `SUM()` de `v_saldos`, de `transacoes.totais`, do fluxo e dos relatórios
+passava de 2^53 — `node:sqlite` **lança** na leitura. Resultado: 500 permanente
+em `/api/contas`, `/api/transacoes`, `/api/transacoes/totais`, `/api/fluxo` e
+`/api/relatorios/*`, **inclusive a tela de onde o titular removeria as linhas**.
+Conta tijolada por um valor que o próprio app disse que era válido.
+
+**O número, e por que este número.** `TETO_CENTAVOS = 1_000_000_000` (R$ 10
+milhões por lançamento). Ele atende as duas pressões opostas:
+
+| | Pressão | Medida |
+|---|---|---|
+| folga | o maior lançamento de pessoa física é a compra de um imóvel | R$ 10 milhões cobre com duas ordens de grandeza de sobra |
+| aperto | a soma de qualquer volume plausível não pode chegar perto de 2^53 | 2^53 / 10^9 = **9.007.199** lançamentos no teto absoluto; o piso do DoD são 50.000 — margem de **180×** |
+
+Os 10^15 centavos que o relatório de QA sugeriu **não servem**: com eles bastam
+**nove** lançamentos para estourar 2^53, o que reabre o mesmo defeito com mais
+passos. A aritmética não fica em prosa — `tests/teto-monetario.test.mjs` a
+**calcula** e exige margem de 100× sobre o piso do DoD.
+
+**Onde o teto mora.** Em `ehCentavosValidos`, que é o ponto de entrada único de
+valor monetário do domínio: `transacoes`, `contas`, `faturas`, `parcelamentos`,
+`orcamentos`, `assinaturas` e `reconciliacao` todos passam por ali. É por isso que
+um chamador novo nasce com o teto, e é por isso que o teto não foi escrito dentro
+de `transacoes.validar` — ali ele deixaria `saldo_inicial_centavos` como a mesma
+porta aberta.
+
+**A leitura NÃO passa a degradar, e isto é decisão declarada.** Ler os `SUM()`
+como `BigInt` ou como `TEXT` nas views trocaria o tipo de **todo total do app** —
+e a regra 1 (`money.mjs`, ADR-0004) diz que dinheiro é inteiro de centavos, não
+`BigInt` seletivo. Seria uma mudança larga para um estado que já não pode nascer.
+O que a correção entrega para uma base **já contaminada** é o caminho de volta:
+`/api/integridade` deixa de responder `ok: true` e passa a **nomear as linhas**
+(verificação `valor_acima_do_teto`), e `DELETE /api/transacoes/:id` não passa por
+`SUM` nenhum. Diagnóstico e conserto, sem tocar no tipo dos totais.
+
+⚠️ A verificação mede **linha** e não **soma**, de propósito: a soma é exatamente
+o que não se pode ler sem estourar, e perguntar por ela mataria a verificação do
+mesmo erro que ela existe para diagnosticar.
+
+⚠️ E o teto não é eterno: ele vale enquanto o produto for finanças **pessoais**.
+Contabilidade de empresa reabre a decisão — e aí a resposta é ler os totais como
+`BigInt`, não subir o teto.
+
+### 3. Teto de tamanho em todo campo de texto livre
+
+**O defeito.** `descricao` não tinha teto, e o limite de CORPO é de 32 MB
+(dimensionado para um OFX de anos inteiros). Duas requisições **autenticadas** com
+descrição de 31 MB levaram o banco de um assinante a 260 MB e o `-wal` a 132 MB —
+e o backup automático copia o arquivo inteiro, toda vez. Não é confidencialidade:
+é o **custo da frota**, que um cliente pagante infla à vontade sem fazer nada de
+errado do ponto de vista do app.
+
+**A correção segue o padrão que já existia**, em vez de inventar um: `contas.nome`
+está limitado a 80 desde a Fase 1. O que faltava era ele estar em UM campo de UM
+módulo. Agora há `LIMITES_DE_TEXTO` em `dominio/contas.mjs` — ao lado de
+`ErroDeDominio`, que todo módulo de domínio já importa de lá — com **nove**
+campos e uma função `limitarTexto` que recusa com **400** e diz o número.
+
+| Faixa | Campos | Razão |
+|---|---|---|
+| 80 | `nome`, `instituicao` | identificador que uma pessoa digita e depois lê numa lista — é o teto que já existia, e ele **não** foi "harmonizado" de carona |
+| 500 | `descricao`, `descricao_original` | uma ordem de grandeza acima do memo mais longo que OFX e CSV produzem, e **62 mil vezes** menor que os 31 MB que passavam |
+| 120 | `contraparte` | nome de estabelecimento |
+| 2000 | `observacao` | o único campo que existe para o titular escrever prosa |
+| 40 | `tag`, `cor`, `icone` | rótulos curtos por natureza |
+
+Aplicado em `transacoes`, `contas`, `categorias`, `parcelamentos`, `assinaturas`,
+`orcamentos`, `reconciliacao` e nos perfis de `importacao` — todas as portas de
+escrita de texto livre que a varredura achou.
+
+⚠️ **Um campo sem teto declarado é 500, não 400.** Chamar `limitarTexto` com um
+campo que não está no mapa é defeito de programação; devolvê-lo como 400 diria ao
+titular que o pedido dele estava errado.
+
+⚠️ **Isto não substitui a cota por assinante.** O teto por campo fecha o vetor
+barato — um campo gigante. O caro — milhões de lançamentos legítimos — continua
+sendo trabalho de `PLANOS`, e continua não feito.
+
+`tests/limites-texto.test.mjs` mede o ataque de 31 MB, o recíproco (o texto do
+tamanho exato do teto entra; o memo real de um extrato passa longe do teto) e a
+**cobertura com denominador afirmado**: os nove campos, nomeados, e nenhum teto
+acima de 8 KB.
+
+### 4. O `catch` final classifica por DESTINATÁRIO, e não por `??`
+
+**O defeito.** O `.catch` do fim de `rotas.mjs` — o que serve as 91 rotas — usava
+`e.status ?? 500`. O `??` é o defeito: ele lê *"o erro não declarou status"* como
+*"o servidor quebrou"*. Cinco classes do **cliente** não declaram status —
+`ErroDeData`, `ErroDeCsv`, `ErroDeOfx`, `ErroDePdf`, `ErroMonetario` —, então data
+em `DD/MM/AAAA`, 29/02 em ano não bissexto, mês 13 e CSV vazio respondiam **HTTP
+500** com a mensagem certa dentro. Erro de digitação carimbado como falha de
+servidor: polui o painel por onde se descobre incidente de verdade, e faz a
+interface tratar o conserto como indisponibilidade.
+
+**A peça certa já existia.** `statusDoErro(e, padrao)` foi escrita no ADR-0049 §2
+para exatamente isto, e tinha **um** consumidor: a resolução de tenant. Armadilha
+4 outra vez, e desta vez sobre a linha que decide o status de 91 rotas.
+
+**Por que a classificação é explícita, e o que isso impede.** O padrão 400 só
+alcança quem está em `ERROS_DO_CLIENTE` — conjunto com portão de pertinência
+exata contra as classes declaradas em `src/` (`tests/vazamento-erro.test.mjs`).
+Uma classe de erro **nova** não cai em 400 por omissão: ela reprova a suíte até
+alguém dizer de quem ela é. Erro do operador, erro sem nome e erro nulo continuam
+500. Era esse o risco de a correção óbvia ("troque para 400") criar o defeito
+simétrico — falha de infraestrutura sumindo do painel pelo lado que importa mais.
+
+E o **nível do log acompanha o status**, como já acontecia no `catch` da resolução
+de tenant: um 400 saindo como `erro` esconderia os 500 no meio do ruído de
+digitação.
+
+**Portão atualizado, e ele ficou mais forte.** O caso `erro do CLIENTE sem status`
+de `vazamento-erro.test.mjs` afirmava **500** — e o 500 era o defeito, não a
+decisão. A metade que aquele arquivo existe para medir (a mensagem chega ao
+titular) sempre esteve certa. O caso passou a afirmar 400 **e ganhou o par que
+faltava**: um caso de denominador afirmado que passa as **onze** classes do
+cliente e as **cinco** do operador por `statusDoErro`, mais a classe desconhecida,
+o `Error` cru e o `null`. Medir só o 400 permitiria trocar `statusDoErro` por
+"tudo 400" e ficar verde; os dois juntos, não.
+
+`tests/erro-do-cliente-http.test.mjs` mede o que sai pela **socket**, por rota
+real, para `ErroDeData` (três formas), `ErroDeCsv`, `ErroDeOfx` e `ErroDePdf`, com
+o recíproco do erro de infraestrutura (continua ≥500 e continua genérico) e o
+caminho feliz (continua 201).
+
+### 5. O que esta correção NÃO fez, nomeado
+
+- **`ErroMonetario` não tem caso de HTTP**, e é declaração, não esquecimento. Ela
+  está em `ERROS_DO_CLIENTE` e a correção a alcança, mas hoje **não existe rota
+  por onde ela escape**: medido, os dois chamadores de `paraCentavos` fora de
+  `money.mjs` capturam a exceção linha a linha (`csv.mjs` manda para
+  `meta.rejeitadas`, `pdf-fatura.mjs` pula a linha), e `transacoes` valida por
+  `ehCentavosValidos`, que devolve `ErroDeDominio`. Fabricar uma rota para
+  exercitá-la mediria a fixture, não o produto (armadilha 19). A classificação
+  dela é medida onde é verdadeira: no caso de denominador afirmado;
+- **a leitura de `SUM` continua estourando** numa base já contaminada, com a
+  razão e o caminho de volta escritos no §2 acima;
+- **os achados 5 a 10 do relatório de QA** — parcelamento de valor menor que o
+  número de parcelas, overflow horizontal da tela de Lançamentos no mobile, faixa
+  plausível de datas, 413 antes do `req.destroy()`, byte NUL em texto, e o
+  comentário de `subdominioDe` sobre caixa — **não foram tocados**. Estão no
+  relatório, não neste ADR, e não foram medidos aqui;
+- **cota por assinante** (nº de lançamentos, bytes no volume) continua não
+  existindo. O teto por campo do §3 não é substituto dela, e dizer que é seria a
+  correção que parece pronta e conserta metade.
+
+**O que reabriria estas decisões:** contabilidade de empresa (§2, e a resposta
+seria `BigInt`, não teto maior); um segundo consumidor de `/api/saude` que precise
+ler algo (§1, e aí ela sai de `PLATAFORMA` e o healthcheck precisa de outra
+resposta); e o dia em que o custo do volume for dominado por lançamentos legítimos
+em vez de por campos gigantes (§3, e aí a resposta é cota, não teto).

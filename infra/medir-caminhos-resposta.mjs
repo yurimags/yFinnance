@@ -73,14 +73,38 @@ const SENHA = 'uma senha bem longa 123';
  * que a primeira versão desta medição morreu. O discriminante é `parametrica`,
  * que só a forma compilada tem, com o `typeof` cobrindo a não compilada.
  */
+/**
+ * ⛔ AS ROTAS DE ADMINISTRAÇÃO FICAM FORA DESTA VARREDURA, e a exclusão é uma
+ * decisão declarada — não um esquecimento e não uma conveniência de contagem.
+ *
+ * A fixture desta medição autentica um TITULAR: ela cria o dono de um assinante
+ * e sai fazendo `GET` com o access token dele. Nenhuma credencial de operador
+ * existe aqui, e por construção não pode existir — a sessão de admin nasce de um
+ * hash de senha carregado por ambiente (`ADMIN_SENHA_HASH`), e embutir uma nesta
+ * ferramenta seria pôr no repositório o material da conta que abre a base
+ * inteira. Varrê-las assim mediria 401, não a resposta de sucesso, e um portão
+ * que mede 401 e passa é exatamente o portão cego que este arquivo existe para
+ * não ser.
+ *
+ * ⚠️ Elas NÃO ficam sem portão. `tests/admin.test.mjs` faz a varredura
+ * equivalente com sessão de admin de verdade — inclusive a ficha de uso, que é o
+ * único ponto do painel que abre o banco de um cliente e portanto o único que
+ * teria caminho absoluto a vazar. A propriedade é a mesma; muda quem tem a
+ * credencial para medi-la.
+ */
+const ehAdmin = (r) => {
+  const texto = typeof r.caminho === 'string' ? r.caminho : (r.padraoOriginal ?? '');
+  return texto.startsWith('/api/admin/');
+};
+
 export function rotasVarridas(rotas = ROTAS) {
-  const gets = rotas.filter((r) => r.metodo === 'GET');
+  const gets = rotas.filter((r) => r.metodo === 'GET' && !ehAdmin(r));
   const temParametro = (r) => (typeof r.caminho === 'string' ? r.caminho.includes(':') : true);
   const textoDe = (r) => (typeof r.caminho === 'string' ? r.caminho : r.padraoOriginal);
   return {
     visitadas: gets.filter((r) => !temParametro(r)).map(textoDe),
     comParametro: gets.filter(temParametro).map(textoDe),
-    naoGet: rotas.filter((r) => r.metodo !== 'GET').length,
+    naoGet: rotas.filter((r) => r.metodo !== 'GET' && !ehAdmin(r)).length,
   };
 }
 
@@ -109,7 +133,10 @@ export function rotasVarridas(rotas = ROTAS) {
  */
 export function coberturaMutacoes(visitadas, rotas = ROTAS) {
   const textoDe = (r) => (typeof r.caminho === 'string' ? r.caminho : r.padraoOriginal);
-  const inventario = rotas.filter((r) => r.metodo !== 'GET').map((r) => `${r.metodo} ${textoDe(r)}`);
+  // Mesma exclusão de `rotasVarridas`, e pelo mesmo motivo — ver `ehAdmin`. Sem
+  // ela, o inventário cresceria e o complemento `fora` acusaria como "não
+  // coberta" uma rota que esta ferramenta não tem credencial para alcançar.
+  const inventario = rotas.filter((r) => r.metodo !== 'GET' && !ehAdmin(r)).map((r) => `${r.metodo} ${textoDe(r)}`);
   const rotulos = new Set(visitadas);
   const cobertas = inventario.filter((x) => rotulos.has(x));
   const fora = inventario.filter((x) => !rotulos.has(x));

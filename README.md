@@ -142,12 +142,12 @@ mostra o delta e lista os candidatos. Nada é corrigido sozinho.
 npm test
 ```
 
-**706 testes, 705 verdes** (medido em 17/08/2026, Node 24.19.0, ~7,5 s). A única
+**777 testes, 776 verdes** (medido em 19/08/2026, Node 24.19.0, ~8,6 s). A única
 falha é ambiental: `local.test.mjs` exige ausência de `node_modules`, e este
 checkout tem um.
 
 ```bash
-ls tests/*.test.mjs | wc -l     # 47
+ls tests/*.test.mjs | wc -l     # 53
 ```
 
 > ⚠️ **Esta tabela não envelhece calada.** Ela já envelheceu uma vez — entre
@@ -160,6 +160,7 @@ ls tests/*.test.mjs | wc -l     # 47
 
 | Suíte | Cobre |
 |---|---|
+| `admin.test.mjs` | o painel de administração: sessão própria, escrita e trilha |
 | `agregar.test.mjs` | as contas que a tela faz sozinha, sem passar pelo servidor |
 | `allowlist-tenant.test.mjs` | o recíproco da allowlist, agora **com** assinante |
 | `allowlist.test.mjs` | negar por default, liberar por allowlist — e o recíproco |
@@ -176,13 +177,16 @@ ls tests/*.test.mjs | wc -l     # 47
 | `db.test.mjs` | PRAGMAs, `STRICT`, `RESTRICT`, atomicidade, `SAVEPOINT` |
 | `deploy.test.mjs` | `Dockerfile` e volume; `migrar:frota` **fora** do entrypoint |
 | `desempenho.test.mjs` | **50.000 lançamentos** |
+| `erro-do-cliente-http.test.mjs` | as 5 classes de erro do CLIENTE que respondiam 500 |
 | `dominio.test.mjs` | contas, categorias, lançamentos, totais, audit log, FTS5 |
+| `entrypoint-hospedado.test.mjs` | o `servidor-hospedado.mjs` DE VERDADE sobe, como processo |
 | `exclusao-manual.test.mjs` | `assinante:excluir`: seco por default, 3 barreiras, sem PII |
 | `exclusao.test.mjs` | `DELETE /api/assinante`: frase, alvo e o disco conferido depois |
 | `hospedado.test.mjs` | a pilha HTTP do modo hospedado, com as regras públicas |
 | `importadores.test.mjs` | OFX, CSV, dedupe, lote atômico, desfazer |
 | `interpretar.test.mjs` | o parser do assistente: valor, data, parcelas, sentido |
 | `isolamento.test.mjs` | **o anti-vazamento entre assinantes** (ADR-0041 §4) |
+| `limites-texto.test.mjs` | todo campo de texto livre tem teto, e a lista não envelhece |
 | `local.test.mjs` | o Definition of Done, como portão — e esta tabela |
 | `manutencao.test.mjs` | migração da frota, restauração de tenant, contagem |
 | `migracoes.test.mjs` | ordem, checksum, lacuna, falha revertida, backup prévio |
@@ -203,6 +207,7 @@ ls tests/*.test.mjs | wc -l     # 47
 | `sessao-tenant.test.mjs` | o access token é **de um assinante**, e de mais nenhum |
 | `status-erro.test.mjs` | erro de disco na resolução de tenant é 500, não 404 |
 | `stripe.test.mjs` | HMAC em tempo constante, janela de replay, rotação |
+| `teto-monetario.test.mjs` | o teto de magnitude por lançamento, e a soma que não estoura |
 | `tenant.test.mjs` | a forma do identificador e a montagem do caminho, falhando fechado |
 | `vazamento-caminho.test.mjs` | nenhuma resposta 2xx carrega o caminho do volume |
 | `vazamento-erro.test.mjs` | o corpo de erro classificado por **destinatário** |

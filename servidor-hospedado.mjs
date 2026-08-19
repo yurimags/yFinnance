@@ -37,6 +37,7 @@ import { carregarEnv } from './src/core/env.mjs';
 import { configHospedado, ErroDeConfiguracao, HOSPEDADO, lerModo } from './src/core/modo.mjs';
 import { provisionar } from './src/dominio/assinaturas.mjs';
 import { abrirRegistro } from './src/core/assinantes.mjs';
+import { garantirAdminInicial, limparSessoes as limparSessoesDeAdmin, quantos as quantosAdmins } from './src/dominio/admin.mjs';
 import { criarResolvedor } from './src/http/tenants.mjs';
 import * as log from './src/core/log.mjs';
 
@@ -125,6 +126,32 @@ async function principal() {
    * `YF_DOMINIO_ASSINANTES` liga é a resolução por `Host`, não a cobrança.
    */
   const registro = abrirRegistro(config.dirDados);
+
+  /**
+   * ⛔ O BOOTSTRAP DO PAINEL, na subida e antes de escutar.
+   *
+   * Antes de escutar de propósito: se `ADMIN_SENHA_HASH` estiver malformada, o
+   * processo tem de MORRER agora, com a mensagem certa. Descobrir isso na
+   * primeira tentativa de login seria descobrir num momento em que a mensagem
+   * já não chega a quem configurou.
+   *
+   * ⚠️ A ausência das duas variáveis NÃO impede a subida, e não é inconsistência
+   * com o parágrafo acima: sem elas o painel simplesmente não abre para ninguém,
+   * que é o estado seguro. O que não se admite é uma configuração PELA METADE —
+   * ela promete uma porta protegida que não existe. Ver `garantirAdminInicial`.
+   */
+  try {
+    const boot = garantirAdminInicial(registro);
+    if (boot.criado) log.aviso('admin', `administrador inicial criado: #${boot.admin_id}`);
+    limparSessoesDeAdmin(registro);
+    if (quantosAdmins(registro) === 0) {
+      log.aviso('admin', 'NENHUM ADMINISTRADOR CADASTRADO — o painel /admin não abre para ninguém.');
+      log.aviso('admin', 'Declare ADMIN_EMAIL e ADMIN_SENHA_HASH (ver docs/admin.md) e reinicie.');
+    }
+  } catch (e) {
+    log.fatal('Configuração do painel de administração inválida', String(e.message).split('\n'));
+    process.exit(9);
+  }
 
   let resolvedor = null;
   if (config.dominioAssinantes) {

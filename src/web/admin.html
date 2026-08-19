@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <!--
+    `noindex, nofollow` como no app, e aqui a razão é mais forte: esta é a porta
+    da administração da plataforma. Ela não protege nada por si (a proteção é a
+    sessão de admin, conferida em toda rota), mas não há motivo para o endereço
+    do painel circular em índice de busca.
+  -->
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#06101d">
+  <title>yFinnance — Administração</title>
+  <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+  <!--
+    As MESMAS folhas do app, e nenhuma própria. O painel é a mesma casa: um CSS
+    separado daria uma segunda gramática visual para manter, e ela divergiria na
+    primeira mudança de token — que é exatamente o que `estilo.css` existe para
+    impedir. O que o painel não tem é tela de dinheiro; o que ele tem já está
+    todo lá (`.secao`, `.tabela`, `.campo`, `.botao`, `.kpi`, `.modal`).
+  -->
+  <link rel="stylesheet" href="/fontes.css">
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <div class="app">
+    <div class="principal">
+      <header class="topo">
+        <a class="marca" href="/admin" aria-label="yFinnance — administração">
+          <span class="marca__simbolo" id="marca-simbolo" aria-hidden="true"></span>
+          <span class="marca__texto">
+            <span class="marca__nome"><b>y</b>Finnance</span>
+            <span class="marca__sub">Administração da plataforma</span>
+          </span>
+        </a>
+        <div class="topo__acoes" id="topo-acoes"></div>
+      </header>
+
+      <main class="folha" id="conteudo" tabindex="-1" aria-label="Painel de administração">
+        <p class="carregando">Lendo o estado do servidor…</p>
+      </main>
+    </div>
+  </div>
+
+  <!--
+    As mesmas bibliotecas do app, pelo mesmo motivo do `index.html`: `anim.js`
+    as lê do escopo global, e `componentes.js` importa `anim.js`. Sem elas o
+    painel ainda funciona — `anim.js` degrada —, mas carregá-las mantém o
+    comportamento idêntico ao do app em vez de "parecido".
+  -->
+  <script defer src="/vendor/motion.js"></script>
+  <script defer src="/vendor/gsap.js"></script>
+  <script defer src="/vendor/anime.js"></script>
+
+  <!-- Sem script inline: a CSP não tem 'unsafe-inline', por decisão. -->
+  <script type="module" src="/admin.js"></script>
+</body>
+</html>

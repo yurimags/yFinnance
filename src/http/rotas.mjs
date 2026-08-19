@@ -10,12 +10,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  avaliar, identificar, segredoConfere,
+  avaliar, identificar, segredoConfere, tokenDeAdmin,
   cabecalhosDeDados, cabecalhosDeDocumento, METODOS_DE_MUTACAO,
 } from './seguranca.mjs';
 import { ROTAS, compilarRotas } from './api.mjs';
 import { quantosUsuarios, verificarAccess } from '../dominio/auth.mjs';
-import { temAcesso, retencaoVencida, RETENCAO_DIAS } from '../core/assinantes.mjs';
+import { verificarSessao } from '../dominio/admin.mjs';
+import { temAcesso, retencaoVencida, RETENCAO_DIAS, limitesDoPlano } from '../core/assinantes.mjs';
 import { HOSPEDADO } from '../core/modo.mjs';
 import * as log from '../core/log.mjs';
 
@@ -26,6 +27,21 @@ const DIR_WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'w
 const ESTATICOS = new Map([
   ['/', { arquivo: 'index.html', tipo: 'text/html; charset=utf-8' }],
   ['/index.html', { arquivo: 'index.html', tipo: 'text/html; charset=utf-8' }],
+  /**
+   * O painel de administração é um DOCUMENTO PRÓPRIO, e não uma tela do app.
+   *
+   * Duas razões, e nenhuma é organização de arquivos. A primeira é que ele não
+   * compartilha sessão nenhuma com o app do titular — `app.js` renova access
+   * token e fala de contas e lançamentos, e nada disso existe aqui. A segunda é
+   * que servi-lo pelo mesmo `index.html` faria o código do painel viajar para o
+   * navegador de todo cliente, em toda visita, para nunca ser usado.
+   *
+   * ⚠️ Ser servido não é ser autorizado: `admin.html` é um arquivo estático sem
+   * dado nenhum dentro, e cada uma das rotas que ele chama exige a sessão de
+   * admin. Esconder o HTML não protegeria nada e daria a impressão de que sim.
+   */
+  ['/admin', { arquivo: 'admin.html', tipo: 'text/html; charset=utf-8' }],
+  ['/admin.html', { arquivo: 'admin.html', tipo: 'text/html; charset=utf-8' }],
   ['/app.js', { arquivo: 'app.js', tipo: 'text/javascript; charset=utf-8' }],
   ['/estilo.css', { arquivo: 'estilo.css', tipo: 'text/css; charset=utf-8' }],
   ['/fontes.css', { arquivo: 'fontes.css', tipo: 'text/css; charset=utf-8' }],
@@ -34,6 +50,7 @@ const ESTATICOS = new Map([
 
 for (const [nome, tipo] of [
   ['telas.js', 'text/javascript; charset=utf-8'],
+  ['admin.js', 'text/javascript; charset=utf-8'],
   ['componentes.js', 'text/javascript; charset=utf-8'],
   ['formato.js', 'text/javascript; charset=utf-8'],
   ['agregar.js', 'text/javascript; charset=utf-8'],
@@ -151,7 +168,45 @@ export const PROVISIONAMENTO = new Set(['/api/saude', '/api/auth/estado', '/api/
  * `tests/webhook.test.mjs` crava a pertinência exata dos quatro conjuntos e
  * prova o recíproco: nenhuma outra rota herdou nenhuma das quatro.
  */
-export const PLATAFORMA = new Set(['/api/stripe/webhook']);
+export const PLATAFORMA = new Set([
+  '/api/stripe/webhook',
+  /**
+   * ⛔ `/api/saude` — acrescentada na correção do achado 1 de QA (ADR-0058 §1).
+   *
+   * ## O defeito, e por que ele NUNCA apareceu na suíte
+   *
+   * Com `YF_DOMINIO_ASSINANTES` declarada, o modo hospedado — o modo do produto
+   * SaaS — **não subia**. `verificarSaude()` (app.mjs) bate no próprio processo
+   * com `Host: 127.0.0.1:<porta>`, que é o domínio RAIZ; sem esta linha a
+   * requisição caía na resolução de tenant, não achava assinante nenhum e
+   * levava **400**. O entrypoint então gastava as 40 tentativas e saía com
+   * `exit 6`. O healthcheck do orquestrador (Fly/Railway/Render), que também
+   * chega pelo IP e não pelo subdomínio de um cliente, falharia igual.
+   *
+   * ## Por que ela É de plataforma, e não uma exceção conveniente
+   *
+   * `PLATAFORMA` significa uma coisa só neste arquivo: *esta rota não pergunta
+   * de quem é o banco*. `/api/saude` satisfaz isso por CONSTRUÇÃO, não por
+   * acordo — o manipulador em `api.mjs` é `() => ({ ok: true })`, uma constante
+   * literal. Ele não recebe `db`, não recebe `ctx`, não lê o registro. Não há
+   * dado de assinante a expor porque não há leitura nenhuma.
+   *
+   * E ela é a rota do ORQUESTRADOR, não a de um cliente: quem a chama é a
+   * plataforma, pelo IP do container, antes de qualquer subdomínio existir.
+   * Servi-la de dentro de um assinante é que seria o acidente.
+   *
+   * ⚠️ Ela NÃO herdou as outras três exceções do webhook. `PLATAFORMA` é
+   * consultada em UM sítio (`dePlataforma`, abaixo) e decide só a resolução de
+   * tenant; `SEM_ORIGEM` continua com um caminho só, e `/api/saude` é GET, que
+   * nem chega a exigir `Origin`. `tests/webhook.test.mjs` mede isso com o
+   * denominador afirmado, e mede também a pureza do manipulador.
+   *
+   * ⚠️ Num SUBDOMÍNIO de assinante ela continua respondendo `{ok:true}` — a
+   * diferença é que agora responde sem abrir o banco daquele assinante. Isso é
+   * melhoria e não perda: o healthcheck deixa de ser um caminho que monta banco.
+   */
+  '/api/saude',
+]);
 
 /** As rotas dispensadas da EXIGÊNCIA de `Origin`. Ver `avaliar` em seguranca.mjs. */
 export const SEM_ORIGEM = new Set(['/api/stripe/webhook']);
@@ -226,6 +281,72 @@ export const SEM_ASSINATURA = new Set([
 export const RETENCAO = new Set(['/api/retencao/exportar']);
 
 /**
+ * ⛔ AS ROTAS DE ADMINISTRAÇÃO — o SEXTO conjunto, e o único com autenticação
+ * própria (ADR-0057).
+ *
+ * Ele é um PREFIXO e não uma lista, e essa é a diferença mais perigosa deste
+ * arquivo: `SEM_TOKEN`, `PLATAFORMA` e `SEM_ORIGEM` são listas porque cada
+ * membro é uma exceção que alguém teve de justificar. Aqui é o contrário —
+ * `/api/admin/` não AFROUXA nada, ele TROCA a credencial exigida por uma mais
+ * estreita. Uma rota nova sob o prefixo herda a exigência de sessão de admin em
+ * silêncio, e herdar a barreira mais forte é seguro; herdar a dispensa não
+ * seria (é o defeito que `tests/auth-http.test.mjs` cravou para `/api/auth/`).
+ *
+ * As quatro coisas que o prefixo decide, e nenhuma delas é afrouxamento:
+ *
+ *   1. não passa por `identificar()` — o access token do titular não vale aqui,
+ *      e aceitá-lo "também" faria a sessão de cliente abrir o painel;
+ *   2. não exige assinatura NEM tenant no domínio raiz — o painel administra os
+ *      assinantes, então não pode ser servido de dentro de um deles;
+ *   3. exige `Origin` como toda mutação (não entrou em `SEM_ORIGEM`);
+ *   4. exige sessão de admin viva, conferida contra o registro em TODA
+ *      requisição — a única exceção é o login, que é onde a sessão nasce.
+ *
+ * ⚠️ Num SUBDOMÍNIO de assinante o prefixo NÃO ganha passe livre: a resolução e
+ * o entitlement rodam normalmente, e um assinante cancelado leva 402 antes de o
+ * middleware existir. Isso é de propósito — o painel se abre no domínio raiz, e
+ * a porta de um cliente não vira porta dos fundos da plataforma.
+ */
+export const ADMIN_PREFIXO = '/api/admin/';
+
+export const ehRotaDeAdmin = (caminho) => caminho.startsWith(ADMIN_PREFIXO);
+
+/**
+ * A ÚNICA rota de admin que não exige sessão de admin: aquela que a cria.
+ *
+ * Ela não é pública — não está em `SEM_TOKEN`, então no modo local ainda exige o
+ * token de inicialização, e em qualquer modo exige `Origin` e senha. O freio de
+ * cinco tentativas é de `dominio/admin.mjs`, o mesmo de `auth.mjs`.
+ */
+export const ADMIN_SEM_SESSAO = new Set(['/api/admin/login']);
+
+/**
+ * ⛔ OS LIMITES DE PLANO, aplicados na ESCRITA do cliente.
+ *
+ * Sem esta tabela, "trocar de plano" seria mudar um rótulo: o painel mostraria
+ * `Essencial`, a fatura cobraria `Essencial`, e o app entregaria `Ilimitado`. É
+ * a armadilha de sempre — a regra que existe, tem teste, e nenhum consumidor.
+ *
+ * O mapa é ESTREITO de propósito, e a estreiteza é declarada em vez de
+ * disfarçada: hoje ele guarda a criação de CONTAS, que é o recurso cujo limite
+ * um plano de finanças pessoais realmente vende. O limite de `transacoes` existe
+ * em `PLANOS` e **não é aplicado em nenhuma rota** — está publicado na ficha do
+ * assinante e no painel, e aplicá-lo exigiria contar linhas a cada lançamento
+ * importado, o que colocaria um `count(*)` no caminho de uma importação de
+ * milhares de linhas. Ver `docs/admin.md`, seção "o que ficou de fora".
+ *
+ * ⚠️ Só vale onde há assinante (modo multi-assinante). No app local não existe
+ * plano, e um limite ali seria uma restrição que ninguém comprou.
+ */
+export const LIMITES_POR_ROTA = new Map([
+  ['POST /api/contas', {
+    limite: 'contas',
+    contar: (db) => db.prepare('SELECT count(*) AS n FROM contas').get().n,
+    substantivo: 'contas',
+  }],
+]);
+
+/**
  * ⛔ QUEM É O DESTINATÁRIO DA MENSAGEM DE ERRO (ADR-0048).
  *
  * O `catch` no fim deste arquivo é UM, e serve as 91 rotas. Até a Fase F ele
@@ -253,6 +374,11 @@ export const RETENCAO = new Set(['/api/retencao/exportar']);
  * envelheceria calada, e o default silencioso decidiria por quem esqueceu.
  */
 export const ERROS_DO_CLIENTE = new Set([
+  // Fala do pedido que o OPERADOR acabou de fazer — plano inexistente, dias
+  // fora da faixa, confirmação errada. Nenhuma mensagem dele cita disco,
+  // banco ou configuração; as que citam são de outra classe e continuam
+  // saindo genéricas. Ver o cabeçalho de `dominio/admin.mjs`.
+  'ErroDeAdmin',
   'ErroDeAssinante',
   'ErroDeAssinatura',
   'ErroDeCsv',
@@ -414,6 +540,18 @@ export function criarManipulador(ctx) {
     // Rota da plataforma: não pertence a assinante nenhum, e por isso não
     // pergunta pelo banco de ninguém. Ver `PLATAFORMA`.
     const dePlataforma = ehApi && PLATAFORMA.has(caminho);
+    /**
+     * A rota é de administração? Calculado AQUI, uma vez, e passado adiante.
+     *
+     * ⚠️ Não entra em `PLATAFORMA`, e a tentação de o fazer é real — as duas
+     * escrevem no registro e nenhuma pertence a assinante. Mas `PLATAFORMA` traz
+     * junto as outras três exceções do webhook (sem `Origin`, sem credencial,
+     * sem assinatura), e o painel não pode herdar nenhuma delas. Além disso a
+     * pertinência exata daquele conjunto tem portão em `tests/webhook.test.mjs`,
+     * e afrouxá-lo para acomodar um caso novo é justamente o que aquele portão
+     * existe para impedir.
+     */
+    const deAdmin = ehApi && ehRotaDeAdmin(caminho);
     const hospedado = ctx.modo === HOSPEDADO;
 
     /**
@@ -496,7 +634,22 @@ export function criarManipulador(ctx) {
         return responder(res, status, cabecalhosDeDados(), JSON.stringify(corpoDoErro(e)));
       }
 
-      if (!resolvido) {
+      if (!resolvido && deAdmin) {
+        /**
+         * ⛔ O PAINEL VIVE NO DOMÍNIO RAIZ, e é o único caminho não-webhook que
+         * pode ser servido de lá.
+         *
+         * `ativo` continua sendo `ctx` — o contexto BASE, que carrega
+         * `registro` e `resolvedor` e cujo `db` é o banco base, de ninguém.
+         * Nenhuma rota de `/api/admin/` usa `db`, e é por isso que isso é
+         * seguro: o que elas leem e escrevem é `ctx.registro`.
+         *
+         * ⚠️ E `ativo.tenant` permanece `null`, o que faz `verificarAccess`
+         * recusar qualquer access token de titular aqui — a simetria do vínculo
+         * documentada em `emitirAccess`. Não é o que protege o painel (o
+         * middleware abaixo é), mas fecha o caminho por baixo também.
+         */
+      } else if (!resolvido) {
         /**
          * O domínio raiz. Ele existe (o webhook chega nele), mas não é o banco
          * de ninguém — e responder o banco base aqui seria exatamente o
@@ -505,8 +658,7 @@ export function criarManipulador(ctx) {
         const motivo = 'este endereço não pertence a nenhum assinante; use o subdomínio da sua conta';
         log.aviso('http', `${metodo} ${caminho} -> 400 (${motivo})`);
         return responder(res, 400, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
-      }
-
+      } else {
       ativo = {
         ...ctx,
         tenant: resolvido.tenant,
@@ -574,6 +726,48 @@ export function criarManipulador(ctx) {
           assinatura: resolvido.assinante.estado,
         }));
       }
+
+      /**
+       * ⛔ O LIMITE DO PLANO, conferido DEPOIS do entitlement e antes da rota.
+       *
+       * A ordem importa: quem não tem assinatura já levou 402 acima, e contar
+       * linhas do banco de alguém que não pode entrar seria trabalho para
+       * responder o erro errado.
+       *
+       * **402 é o status, e não 403.** É a mesma distinção do entitlement: não é
+       * "você não é você", é "o seu plano não cobre isto" — e a interface precisa
+       * poder oferecer o upgrade em vez da tela de login. `limite` e `atual` vão
+       * no corpo porque um erro que não diz o número obriga a pessoa a adivinhar
+       * quanto falta.
+       *
+       * ⚠️ O efeito é IMEDIATO por construção: o plano é lido da linha do
+       * registro que `resolver()` acabou de trazer, e não de um cache. Um
+       * downgrade feito no painel vale na próxima requisição do cliente, sem
+       * reinício e sem derrubar a sessão dele.
+       *
+       * ⚠️ `limitesDoPlano` LANÇA em plano desconhecido, e o `catch` do fim do
+       * arquivo transforma isso em 500 — o que é certo. Um plano ilegível é
+       * defeito nosso, e responder "sem limite" seria entregar o produto inteiro
+       * a quem tem uma string corrompida na linha.
+       */
+      const regraDeLimite = LIMITES_POR_ROTA.get(`${metodo} ${caminho}`);
+      if (regraDeLimite && resolvido.assinante) {
+        const teto = limitesDoPlano(resolvido.assinante.plano)[regraDeLimite.limite];
+        if (teto !== null && teto !== undefined) {
+          const atual = regraDeLimite.contar(ativo.db);
+          if (atual >= teto) {
+            const motivo = `o plano ${resolvido.assinante.plano} permite ${teto} ${regraDeLimite.substantivo}`;
+            log.aviso('http', `${metodo} ${caminho} -> 402 (limite de plano: ${atual}/${teto})`);
+            return responder(res, 402, cabecalhosDeDados(), JSON.stringify({
+              erro: motivo,
+              plano: resolvido.assinante.plano,
+              limite: teto,
+              atual,
+            }));
+          }
+        }
+      }
+      }
     }
 
     // Agora sim, contra o banco de QUEM É. Ver o comentário lá em cima.
@@ -594,7 +788,13 @@ export function criarManipulador(ctx) {
      * Hospedado, portanto, banco sem conta atende exatamente três caminhos:
      * o healthcheck, o estado (que só diz "precisa criar conta") e o cadastro.
      */
-    if (hospedado && !dePlataforma && !temUsuariosDoTenant && !PROVISIONAMENTO.has(caminho)) {
+    // ⚠️ `!deAdmin`: o painel administra assinantes, e um servidor sem dono
+    // cadastrado no banco BASE é o estado normal do modo multi-assinante — o
+    // banco base não é de ninguém e nunca terá conta. Sem esta condição o
+    // painel responderia 401 "este servidor ainda não tem dono cadastrado"
+    // para sempre, que é a mesma armadilha do aviso de subida em
+    // `servidor-hospedado.mjs`.
+    if (hospedado && !dePlataforma && !deAdmin && !temUsuariosDoTenant && !PROVISIONAMENTO.has(caminho)) {
       const motivo = 'este servidor ainda não tem dono cadastrado';
       log.aviso('http', `${metodo} ${caminho} -> 401 (${motivo})`);
       return responder(res, 401, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
@@ -634,7 +834,7 @@ export function criarManipulador(ctx) {
     // Identidade. Enquanto não houver conta cadastrada, o app é o local de
     // sempre; a partir da primeira, só o access token abre as rotas de dados.
     let identidade = { ok: true, usuario: null, modo: 'local' };
-    if (!SEM_TOKEN.has(caminho)) {
+    if (!SEM_TOKEN.has(caminho) && !deAdmin) {
       identidade = identificar(req, {
         temUsuarios: temUsuariosDoTenant,
         ehRotaDeAuth: ehRotaDeAuth(caminho),
@@ -656,6 +856,46 @@ export function criarManipulador(ctx) {
         log.aviso('http', `${metodo} ${caminho} -> ${identidade.status} (${identidade.motivo})`);
         return responder(res, identidade.status, cabecalhosDeDados(), JSON.stringify({ erro: identidade.motivo }));
       }
+    }
+
+    /**
+     * ⛔ O MIDDLEWARE DE ADMIN. É aqui — e em nenhum manipulador — que a sessão
+     * de operador vira permissão.
+     *
+     * Está fora de `api.mjs` pela mesma razão que o entitlement está: um
+     * manipulador que esquecesse a conferência não teria sintoma nenhum. Ele
+     * responderia 200 com a lista de todos os clientes pagantes, e o defeito
+     * seria invisível a qualquer teste que só exercitasse o caminho autenticado.
+     * Aqui, esquecer é impossível: o portão é o PREFIXO, e uma rota nova sob
+     * `/api/admin/` nasce protegida.
+     *
+     * ⚠️ **401 e nunca 403.** A distinção do resto do app vale invertida aqui:
+     * 403 diria "você existe e não pode", e isso confirmaria a quem sondar que
+     * ele apresentou uma credencial reconhecida. Para a porta que abre a base
+     * inteira, a resposta certa é a que não distingue nada.
+     *
+     * ⚠️ A sessão é conferida contra o REGISTRO em toda requisição, e isso é o
+     * oposto do access token do titular — que é sem estado e não pode ser
+     * cancelado antes de expirar. Custa uma consulta por requisição de admin, e
+     * compra a revogação imediata. Ver o cabeçalho de `dominio/admin.mjs`.
+     */
+    let admin = null;
+    if (deAdmin && !ADMIN_SEM_SESSAO.has(caminho)) {
+      if (!ativo.registro) {
+        // Sem registro não há administração — é um app local, ou um processo de
+        // um assinante só. 404 é honesto e não revela que o painel existe.
+        const motivo = 'rota não encontrada';
+        log.aviso('http', `${metodo} ${caminho} -> 404 (sem registro de assinantes)`);
+        return responder(res, 404, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
+      }
+
+      const sessao = verificarSessao(ativo.registro, tokenDeAdmin(req));
+      if (!sessao) {
+        const motivo = 'sessão de administrador ausente ou expirada';
+        log.aviso('http', `${metodo} ${caminho} -> 401 (${motivo})`);
+        return responder(res, 401, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
+      }
+      admin = sessao.admin;
     }
 
     const escolhida = candidatas.find((c) => c.rota.metodo === metodo);
@@ -694,6 +934,10 @@ export function criarManipulador(ctx) {
           corpo,
           req,
           usuario: identidade.usuario,
+          // `null` em toda rota que não é de admin, e é `null` de propósito: um
+          // manipulador comum que lesse este campo por engano encontraria a
+          // ausência, nunca um operador de outra requisição.
+          admin,
         });
         const status = escolhida.rota.status ?? (metodo === 'POST' ? 201 : 200);
         // `__cookie` e `__status` saem do corpo antes de serializar: são
@@ -706,8 +950,35 @@ export function criarManipulador(ctx) {
         responder(res, __status ?? status, cabecalhos, JSON.stringify(dados, null, 2));
       })
       .catch((e) => {
-        const status = e.status ?? 500;
+        /**
+         * ⛔ O STATUS SAI DO MESMO DISCRIMINANTE DO CORPO (ADR-0058 §4).
+         *
+         * Era `e.status ?? 500`, e o `??` é o defeito: ele trata "o erro não
+         * declarou status" como "o servidor quebrou". Cinco classes de erro do
+         * CLIENTE não declaram status — `ErroDeData`, `ErroDeCsv`, `ErroDeOfx`,
+         * `ErroDePdf` e `ErroMonetario` —, então data em `DD/MM/AAAA`, 29/02 em
+         * ano não bissexto, mês 13 e CSV vazio respondiam **500** com a
+         * mensagem certa no corpo. Erro de digitação carimbado como falha de
+         * servidor: polui o painel de erro por onde se descobre incidente de
+         * verdade, e faz a interface tratar o conserto como indisponibilidade.
+         *
+         * `statusDoErro` já existia neste arquivo, escrita para exatamente isto
+         * (ADR-0049 §2), e era usada em UM sítio só — o da resolução de tenant.
+         *
+         * ⚠️ A classificação é EXPLÍCITA, e é isso que impede o erro simétrico.
+         * O padrão 400 só alcança quem está em `ERROS_DO_CLIENTE`, conjunto com
+         * portão de pertinência exata contra as classes declaradas em `src/`
+         * (`tests/vazamento-erro.test.mjs`): uma classe de erro NOVA não cai em
+         * 400 por omissão — ela reprova a suíte até alguém dizer de quem ela é.
+         * Erro do operador, erro sem nome e erro nulo continuam 500.
+         *
+         * ⚠️ E o NÍVEL do log acompanha o status, como no `catch` da resolução
+         * de tenant: um 400 saindo como `erro` esconderia os 500 no meio do
+         * ruído de digitação, que é o mesmo defeito pelo outro lado.
+         */
+        const status = statusDoErro(e, 400);
         if (status >= 500) log.erro('http', `${metodo} ${caminho} -> ${status}: ${e.message}`);
+        else log.aviso('http', `${metodo} ${caminho} -> ${status} (${e.message})`);
         responder(res, status, cabecalhosDeDados(), JSON.stringify(corpoDoErro(e)));
       })
       .finally(() => {

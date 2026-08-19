@@ -7,7 +7,7 @@
  */
 import path from 'node:path';
 import fs from 'node:fs';
-import { verificarIntegridade, tabelasDeUsuario, tamanhoDoBancoBytes } from '../core/db.mjs';
+import { abrir, fechar, transacao, verificarIntegridade, tabelasDeUsuario, tamanhoDoBancoBytes } from '../core/db.mjs';
 import { versaoDoSchema, listarAplicadas } from '../core/migracoes.mjs';
 import {
   criarBackup, exportarJson, listarBackups, listarBackupsPreMigracao, montarExportacao, rotacionar,
@@ -36,13 +36,22 @@ import * as entrada from '../dominio/entrada.mjs';
 import * as assistente from '../dominio/assistente.mjs';
 import * as auth from '../dominio/auth.mjs';
 import { listarAprendido, esquecer } from '../dominio/categorizar.mjs';
-import { cookieDeRefresh, cookieApagado, lerCookie } from './seguranca.mjs';
+import { cookieDeRefresh, cookieApagado, lerCookie, tokenDeAdmin } from './seguranca.mjs';
 /**
  * ⚠️ De `core/exclusao.mjs`, e NÃO de `provisionar.mjs` — que a reexporta.
  * Importar `provisionar.mjs` aqui fecharia o ciclo `api → provisionar → app →
  * rotas → api`. O motivo inteiro está no cabeçalho de `core/exclusao.mjs`.
  */
-import { excluirAssinante, CONFIRMACAO_EXCLUSAO } from '../core/exclusao.mjs';
+import { excluirAssinante, CONFIRMACAO_EXCLUSAO, CONFIRMACAO_EXCLUSAO_OPERADOR } from '../core/exclusao.mjs';
+/**
+ * ⚠️ `core/assinantes.mjs` e `core/tenant.mjs` entram AQUI na fase de
+ * administração, e a direção continua legal: `http/` já importava `core/` em
+ * `db`, `backup`, `datas`, `modo` e `exclusao`. O que NÃO pode acontecer é o
+ * inverso — `core/` importando `http/` —, e nada disto o faz.
+ */
+import * as assinantes from '../core/assinantes.mjs';
+import { caminhosDoTenant } from '../core/tenant.mjs';
+import * as admins from '../dominio/admin.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
 import * as cobranca from '../cobranca.mjs';
 import * as log from '../core/log.mjs';
@@ -729,6 +738,397 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   log.info('cobranca', `${r.tipo} ${r.id} -> ${r.novo ? (r.aplicado ? 'aplicado' : 'sem efeito') : 'repetido'}`);
   return { recebido: true, __status: 200 };
 }, { status: 200, corpoCru: true });
+
+// ---------------------------------------------------------------------------
+// ADMINISTRAÇÃO da plataforma (ADR-0057)
+// ---------------------------------------------------------------------------
+
+/**
+ * ⛔ AS ROTAS ABAIXO NÃO PERTENCEM A ASSINANTE NENHUM.
+ *
+ * Elas escrevem no REGISTRO (`assinantes.db`) e nunca no `financas.db` de um
+ * cliente. Isso decide quatro coisas ao mesmo tempo, e cada uma tem de ser uma
+ * decisão em vez de um efeito colateral:
+ *
+ *   1. `db` (o banco do assinante) NÃO é usado por nenhuma delas. Quem entra é
+ *      `ctx.registro`, e o único ponto em que o banco de um cliente é aberto é
+ *      a leitura de USO, que o abre em modo SOMENTE LEITURA e o fecha;
+ *   2. a credencial é a de admin, conferida em `rotas.mjs` antes de chegar aqui.
+ *      O access token do titular não vale, e a suíte prova o recíproco;
+ *   3. a trilha é obrigatória, e escrita na MESMA transação do efeito;
+ *   4. nada aqui fala com o Stripe. Trocar o plano no painel muda o que ESTE app
+ *      aplica; a assinatura no Stripe continua exatamente como estava — ver o
+ *      aviso de `/api/admin/assinantes/:tenant/plano`.
+ */
+
+rota('POST', '/api/admin/login', ({ ctx, corpo, req }) => {
+  const registro = exigirRegistro(ctx);
+  const a = admins.autenticar(registro, { email: corpo?.email, senha: corpo?.senha });
+  const s = admins.abrirSessao(registro, a, {
+    userAgent: req.headers['user-agent'] ?? '',
+    ip: req.socket?.remoteAddress ?? '',
+  });
+  // ⚠️ O e-mail do operador NÃO entra no log, pela mesma regra 15 que tirou o do
+  // titular na D.7. O id identifica dentro deste servidor e não identifica
+  // ninguém fora dele.
+  log.aviso('admin', `sessão aberta: admin #${a.admin_id}`);
+  auditoria.registrarAdmin(registro, {
+    adminId: a.admin_id, adminEmail: a.email, acao: 'login', contexto: 'entrada no painel',
+  });
+  return { admin: s.admin, token: s.token, expira_em: s.expira_em, __status: 200 };
+}, { status: 200 });
+
+rota('POST', '/api/admin/logout', ({ ctx, req }) => {
+  const registro = exigirRegistro(ctx);
+  return { ...admins.encerrarSessao(registro, tokenDeAdmin(req)), __status: 200 };
+}, { status: 200 });
+
+rota('GET', '/api/admin/eu', ({ admin }) => ({ admin: admins.publico(admin) }), { status: 200 });
+
+/** Os planos que existem, para o painel não escrever a lista de novo. */
+rota('GET', '/api/admin/planos', () => ({
+  planos: Object.entries(assinantes.PLANOS).map(([nome, p]) => ({ nome, rotulo: p.rotulo, limites: p.limites })),
+  estados: assinantes.ESTADOS,
+  acoes_de_licenca: assinantes.ACOES_DE_LICENCA,
+}), { status: 200 });
+
+rota('GET', '/api/admin/assinantes', ({ ctx, query }) => {
+  const registro = exigirRegistro(ctx);
+  const r = assinantes.buscar(registro, {
+    busca: query.busca ?? '',
+    estado: query.estado || null,
+    plano: query.plano || null,
+    pagina: query.pagina ?? 1,
+    tamanho: query.tamanho ?? 25,
+  });
+  return { ...r, itens: r.itens.map(fichaDoAssinante) };
+}, { status: 200 });
+
+rota('GET', '/api/admin/assinantes/:tenant', ({ ctx, params }) => {
+  const registro = exigirRegistro(ctx);
+  const a = assinantes.porTenant(registro, String(params.tenant));
+  if (!a) naoEncontrado('assinante');
+  return {
+    assinante: fichaDoAssinante(a),
+    uso: usoDoAssinante(ctx, a.tenant),
+    trilha: auditoria.listarAdmin(registro, { alvoTenant: a.tenant, limite: 50 }),
+  };
+}, { status: 200 });
+
+/**
+ * ⛔ TROCA DE PLANO — efeito IMEDIATO, e só deste lado.
+ *
+ * Imediato porque não há cache: o limite é lido da linha do registro em toda
+ * requisição de escrita do cliente (`LIMITES_POR_ROTA`, em `rotas.mjs`), então o
+ * downgrade vale no próximo `POST` dele, sem reinício e sem invalidar sessão.
+ *
+ * ⚠️ **FORA DE ESCOPO NESTA ENTREGA: a assinatura no Stripe.** Esta rota não
+ * cria, não troca e não cancela nada lá — nenhuma chamada de rede sai daqui.
+ * Trocar o plano no painel e não trocar o preço no Stripe é uma DIVERGÊNCIA
+ * real, e ela é declarada em vez de disfarçada: quem faz um upgrade por aqui
+ * tem de ajustar a assinatura no Dashboard do Stripe também. O ponto de
+ * integração é `integracoes/stripe.mjs`, e ligá-lo exige decidir prorrateio,
+ * ciclo e nota fiscal — nada disso cabe num efeito colateral de um `PUT`.
+ */
+rota('PUT', '/api/admin/assinantes/:tenant/plano', ({ ctx, params, corpo, admin }) => {
+  const registro = exigirRegistro(ctx);
+  const tenant = String(params.tenant);
+  const r = comTrilha(registro, admin, { acao: 'plano', tenant, contexto: String(corpo?.motivo ?? '') },
+    () => assinantes.definirPlano(registro, tenant, corpo?.plano));
+
+  log.aviso('admin', `plano de ${r.depois.tenant}: ${r.antes.plano} -> ${r.depois.plano} (admin #${admin.admin_id})`);
+  return {
+    assinante: fichaDoAssinante(r.depois),
+    mudou: auditoria.diferenca(fichaDoAssinante(r.antes), fichaDoAssinante(r.depois)),
+    // A divergência com o Stripe, dita na resposta e não só no comentário: quem
+    // opera pela API não lê o fonte, e um efeito parcial silencioso é pior que
+    // um aviso repetido.
+    stripe_nao_alterado: true,
+    __status: 200,
+  };
+}, { status: 200 });
+
+/**
+ * LICENÇA — estender, renovar, revogar.
+ *
+ * Uma rota e não três: as três são a mesma escrita com aritmética diferente
+ * (ver `definirLicenca`), e três rotas dariam três lugares para a regra do
+ * início da vigência divergir.
+ */
+rota('PUT', '/api/admin/assinantes/:tenant/licenca', ({ ctx, params, corpo, admin }) => {
+  const registro = exigirRegistro(ctx);
+  const tenant = String(params.tenant);
+  const acao = String(corpo?.acao ?? '');
+  const r = comTrilha(registro, admin, { acao: `licenca:${acao}`, tenant, contexto: String(corpo?.motivo ?? '') },
+    () => assinantes.definirLicenca(registro, tenant, { acao, dias: corpo?.dias }));
+
+  log.aviso('admin', `licença de ${r.depois.tenant}: ${acao} (admin #${admin.admin_id})`);
+  return {
+    assinante: fichaDoAssinante(r.depois),
+    mudou: auditoria.diferenca(fichaDoAssinante(r.antes), fichaDoAssinante(r.depois)),
+    __status: 200,
+  };
+}, { status: 200 });
+
+rota('POST', '/api/admin/assinantes/:tenant/suspender', ({ ctx, params, corpo, admin }) => {
+  const registro = exigirRegistro(ctx);
+  const tenant = String(params.tenant);
+  const r = comTrilha(registro, admin, { acao: 'suspender', tenant, contexto: String(corpo?.motivo ?? '') },
+    () => assinantes.suspender(registro, tenant, { motivo: corpo?.motivo }));
+
+  log.aviso('admin', `SUSPENSO ${r.depois.tenant} (admin #${admin.admin_id})`);
+  return { assinante: fichaDoAssinante(r.depois), __status: 200 };
+}, { status: 200 });
+
+rota('POST', '/api/admin/assinantes/:tenant/reativar', ({ ctx, params, corpo, admin }) => {
+  const registro = exigirRegistro(ctx);
+  const tenant = String(params.tenant);
+  const r = comTrilha(registro, admin, { acao: 'reativar', tenant, contexto: String(corpo?.motivo ?? '') },
+    () => assinantes.reativar(registro, tenant));
+
+  log.aviso('admin', `reativado ${r.depois.tenant} (admin #${admin.admin_id})`);
+  return { assinante: fichaDoAssinante(r.depois), __status: 200 };
+}, { status: 200 });
+
+/**
+ * ⛔ EXCLUSÃO PELO OPERADOR — a rota mais destrutiva que este app tem.
+ *
+ * Ela REUSA `excluirAssinante` de `core/exclusao.mjs`, a mesma que a exclusão a
+ * pedido do titular e a mesma que `src/ferramentas/excluir-assinante.mjs` — não
+ * há segunda implementação de "como um assinante desaparece", e é de propósito:
+ * a ordem (diretório antes da linha do registro) e a regra dos 90 dias de
+ * retenção têm UM dono.
+ *
+ * A frase de confirmação também é reusada, e é a do OPERADOR
+ * (`CONFIRMACAO_EXCLUSAO_OPERADOR`), não a do titular. A diferença entre as duas
+ * está no cabeçalho de `core/exclusao.mjs` e vale aqui inteira: um operador que
+ * digita "APAGAR MINHA CONTA" está afirmando algo falso, e uma frase que se lê
+ * falsa é uma frase que se cola sem ler.
+ *
+ * ⚠️ `forcar` é `false`, e isso é o ponto: o painel NÃO passa por cima da
+ * retenção do ADR-0041 §5. Quem cancelou há três dias não pode ser apagado por
+ * um clique — a rota responde 409 e diz que o prazo não venceu. A exclusão
+ * dentro do prazo continua sendo do titular, pela rota dele, que é quem tem o
+ * direito.
+ */
+rota('DELETE', '/api/admin/assinantes/:tenant', ({ ctx, params, corpo, admin }) => {
+  const registro = exigirRegistro(ctx);
+  if (!ctx.resolvedor) {
+    const e = new Error('este servidor não tem diretório de assinantes a apagar');
+    e.status = 404;
+    throw e;
+  }
+
+  const tenant = String(params.tenant);
+  if (corpo?.confirmacao !== CONFIRMACAO_EXCLUSAO_OPERADOR) {
+    const e = new Error(`para excluir, envie {"confirmacao": "${CONFIRMACAO_EXCLUSAO_OPERADOR}"} e o tenant no corpo`);
+    e.status = 400;
+    e.campo = 'confirmacao';
+    throw e;
+  }
+  if (String(corpo?.tenant ?? '') !== tenant) {
+    const e = new Error('o `tenant` do corpo não é o da URL');
+    e.status = 400;
+    e.campo = 'tenant';
+    throw e;
+  }
+
+  const antes = assinantes.porTenant(registro, tenant);
+  if (!antes) naoEncontrado('assinante');
+
+  /**
+   * A trilha é gravada ANTES do efeito, e é a única inversão deste arquivo.
+   *
+   * `excluirAssinante` apaga a LINHA do registro, então gravar depois exigiria
+   * reconstruir de memória o que acabou de deixar de existir. E se a exclusão
+   * falhar no meio, o que fica é uma linha de trilha para uma exclusão que não
+   * aconteceu — visível e corrigível. O contrário (dado de cliente apagado sem
+   * registro de quem mandou) não tem conserto.
+   */
+  auditoria.registrarAdmin(registro, {
+    adminId: admin.admin_id,
+    adminEmail: admin.email,
+    acao: 'excluir',
+    alvoTenant: tenant,
+    antes: fichaDoAssinante(antes),
+    depois: null,
+    contexto: String(corpo?.motivo ?? 'exclusão pelo painel de administração'),
+  });
+
+  // O despejo do cache vem antes do `rmSync` — em Windows o arquivo aberto
+  // recusa a remoção, e em Linux ela passa deixando uma conexão viva apontando
+  // para um inode sem nome. O motivo inteiro está em `http/tenants.mjs`.
+  ctx.resolvedor.fecharTenant(tenant);
+
+  const r = excluirAssinante(ctx.resolvedor.dirDados, tenant, { forcar: false });
+  log.aviso('assinante', `EXCLUÍDO pelo painel: ${r.tenant} (admin #${admin.admin_id})`);
+
+  return {
+    excluido: true,
+    tenant: r.tenant,
+    dados_apagados: true,
+    registro_apagado: true,
+    reversivel: false,
+    __status: 200,
+  };
+}, { status: 200 });
+
+rota('GET', '/api/admin/auditoria', ({ ctx, query }) => {
+  const registro = exigirRegistro(ctx);
+  return {
+    registros: auditoria.listarAdmin(registro, {
+      acao: query.acao || null,
+      alvoTenant: query.tenant || null,
+      adminId: query.admin_id ? Number(query.admin_id) : null,
+      limite: query.limite ?? 200,
+      desde: query.desde || null,
+    }),
+  };
+}, { status: 200 });
+
+/**
+ * ⚠️ OS AUXILIARES DO PAINEL FICAM DEPOIS DAS ROTAS, e não antes.
+ *
+ * São `function` declaradas, então o içamento resolve a ordem — mas a razão não
+ * é de linguagem, é de MEDIÇÃO. `infra/medir-alcance-fs.mjs` fatia este arquivo
+ * por `rota(`: o "corpo" de uma rota vai dela até a próxima. Um bloco de
+ * auxiliares que mencione `caminhosDoTenant` colocado ENTRE duas rotas é contado
+ * como parte da rota anterior — e foi exatamente isso que aconteceu na primeira
+ * versão desta seção: `POST /api/stripe/webhook` passou a constar como rota que
+ * alcança `fs`, e `tests/vazamento-erro.test.mjs` reprovou com um denominador de
+ * 17 em vez de 16.
+ *
+ * A reprovação estava certa e a causa não era o webhook. Pôr os auxiliares
+ * depois da ÚLTIMA rota de admin faz o texto deles pertencer a uma rota de
+ * admin, que aquela ferramenta já exclui pelo motivo declarado lá.
+ */
+/** O registro, ou 404. Um app local não tem plataforma para administrar. */
+function exigirRegistro(ctx) {
+  if (!ctx.registro) {
+    const e = new Error('este servidor não administra assinantes');
+    e.status = 404;
+    throw e;
+  }
+  return ctx.registro;
+}
+
+/**
+ * O uso REAL de um assinante: contas, lançamentos, bytes e último acesso.
+ *
+ * ⛔ Abre o banco do cliente em SOMENTE LEITURA, e a escolha não é cautela
+ * genérica: uma abertura normal aplicaria as migrations pendentes e faria backup
+ * automático — ou seja, ver a ficha de um cliente no painel escreveria no banco
+ * dele. Somente leitura torna essa família inteira impossível.
+ *
+ * ⚠️ Não devolve caminho nenhum (ADR-0049 §1): o operador quer o TAMANHO, não a
+ * estrutura do volume, e `tests/vazamento-caminho.test.mjs` guarda essa fronteira.
+ *
+ * ⚠️ `disponivel: false` é resposta normal, não erro. O banco de um assinante
+ * nasce na primeira requisição DELE (ver `http/tenants.mjs`), então quem pagou e
+ * nunca entrou não tem arquivo nenhum — e o painel precisa saber dizer isso em
+ * vez de responder zero, que é indistinguível de "entrou e não usou".
+ */
+function usoDoAssinante(ctx, tenant) {
+  if (!ctx.resolvedor) {
+    return { disponivel: false, motivo: 'este servidor não resolve assinante por subdomínio' };
+  }
+
+  let caminhoDoBanco;
+  try {
+    caminhoDoBanco = caminhosDoTenant(tenant, ctx.resolvedor.raiz).caminhoBanco;
+  } catch {
+    return { disponivel: false, motivo: 'identificador de assinante fora da forma' };
+  }
+
+  if (!fs.existsSync(caminhoDoBanco)) {
+    return { disponivel: false, motivo: 'o assinante ainda não abriu o app' };
+  }
+
+  let banco = null;
+  try {
+    banco = abrir(caminhoDoBanco, { somenteLeitura: true });
+    const um = (sql) => Number(Object.values(banco.prepare(sql).get() ?? {})[0] ?? 0);
+    return {
+      disponivel: true,
+      contas: um('SELECT count(*) AS n FROM contas'),
+      transacoes: um('SELECT count(*) AS n FROM transacoes'),
+      categorias: um('SELECT count(*) AS n FROM categorias'),
+      usuarios: um('SELECT count(*) AS n FROM usuarios'),
+      bytes: fs.statSync(caminhoDoBanco).size,
+      /**
+       * O último acesso sai da tabela `usuarios` do cliente, e não de uma coluna
+       * nova no registro. Uma coluna `ultimo_acesso_em` em `assinantes` teria de
+       * ser escrita a CADA requisição de CADA cliente — uma escrita no registro
+       * no caminho mais quente do app, para responder uma pergunta que já tem
+       * resposta exata do outro lado.
+       */
+      ultimo_acesso_em: banco.prepare('SELECT max(ultimo_acesso_em) AS m FROM usuarios').get()?.m ?? null,
+    };
+  } catch {
+    // A mensagem do erro de disco NÃO sobe: ela carrega o caminho absoluto do
+    // volume, e esta resposta é 200. É o mesmo discriminante do ADR-0048 §1,
+    // aplicado a um corpo de sucesso.
+    return { disponivel: false, motivo: 'não foi possível ler o banco deste assinante' };
+  } finally {
+    if (banco) {
+      try { fechar(banco); } catch { /* já fechado */ }
+    }
+  }
+}
+
+/** A ficha que a lista e o detalhe mostram. NUNCA a linha crua do registro. */
+function fichaDoAssinante(a) {
+  return {
+    tenant: a.tenant,
+    email: a.email,
+    estado: a.estado,
+    plano: a.plano,
+    plano_rotulo: assinantes.PLANOS[a.plano]?.rotulo ?? a.plano,
+    limites: assinantes.PLANOS[a.plano]?.limites ?? null,
+    suspenso: Boolean(a.suspenso_em),
+    suspenso_em: a.suspenso_em ?? null,
+    suspensao_motivo: a.suspensao_motivo ?? null,
+    licenca_inicio: a.licenca_inicio ?? null,
+    licenca_fim: a.licenca_fim ?? null,
+    graca_ate: a.graca_ate ?? null,
+    retencao_ate: a.retencao_ate ?? null,
+    criado_em: a.criado_em,
+    atualizado_em: a.atualizado_em,
+    // ⚠️ Derivado, e não guardado: é a MESMA função que o roteador usa para
+    // decidir o acesso. Um campo `tem_acesso` calculado à parte no painel
+    // divergiria da porta, e o operador leria "ativo" para quem está barrado.
+    tem_acesso: assinantes.temAcesso(a),
+    // Os identificadores do Stripe NÃO saem daqui. O painel não precisa deles
+    // para nada que ele faça, e eles são a chave para agir na conta de cobrança
+    // de um cliente a partir de qualquer tela onde a resposta apareça.
+    tem_cobranca: Boolean(a.stripe_customer_id),
+  };
+}
+
+/**
+ * O efeito + a trilha, numa transação só.
+ *
+ * ⛔ É a única forma de escrever no registro por ação de admin, e é por isso que
+ * ela é uma função e não um padrão a repetir: `registrarAdmin` chamado FORA da
+ * transação do efeito abre a janela em que o plano mudou e a trilha não sabe.
+ * Essa janela não se recupera — não existe segunda fonte da qual reconstruir
+ * quem fez o quê.
+ */
+function comTrilha(registro, admin, { acao, tenant, contexto = '' }, efeito) {
+  return transacao(registro, () => {
+    const r = efeito();
+    auditoria.registrarAdmin(registro, {
+      adminId: admin.admin_id,
+      adminEmail: admin.email,
+      acao,
+      alvoTenant: tenant,
+      antes: r.antes ? fichaDoAssinante(r.antes) : null,
+      depois: r.depois ? fichaDoAssinante(r.depois) : null,
+      contexto,
+    });
+    return r;
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Autenticação (Fase 8)

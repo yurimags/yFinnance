@@ -30,7 +30,7 @@ import { registrar } from './auditoria.mjs';
 // suficiente para tornar força bruta cara, baixo o suficiente para o login não
 // parecer travado.
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
-const ROTULO_PARAMS = `scrypt:${SCRYPT.N}:${SCRYPT.r}:${SCRYPT.p}:${SCRYPT.keylen}`;
+export const ROTULO_PARAMS = `scrypt:${SCRYPT.N}:${SCRYPT.r}:${SCRYPT.p}:${SCRYPT.keylen}`;
 
 export const ACCESS_SEGUNDOS = 15 * 60;
 export const REFRESH_DIAS = 30;
@@ -46,7 +46,17 @@ const SEGREDO = crypto.randomBytes(64);
 // Senha
 // ---------------------------------------------------------------------------
 
-function derivar(senha, sal, params = SCRYPT) {
+/**
+ * ⚠️ EXPORTADA na Fase de administração, e não copiada.
+ *
+ * `dominio/admin.mjs` precisa do MESMO esquema de senha — mesmo `scrypt`, mesmo
+ * rótulo de parâmetros, mesmo formato de sal — e uma segunda implementação ali
+ * teria dois modos de falha: divergir nos parâmetros (e ficar mais fraca sem que
+ * ninguém veja) ou divergir no formato (e um hash gerado por uma não conferir na
+ * outra, com a mensagem "senha incorreta"). Nada aqui mudou de comportamento; o
+ * que mudou é que o nome saiu do módulo.
+ */
+export function derivar(senha, sal, params = SCRYPT) {
   return crypto.scryptSync(String(senha).normalize('NFKC'), sal, params.keylen, {
     N: params.N, r: params.r, p: params.p,
     // `scrypt` recusa N alto sem folga de memória; sem isto o login estoura
@@ -55,7 +65,7 @@ function derivar(senha, sal, params = SCRYPT) {
   }).toString('hex');
 }
 
-function lerParams(rotulo) {
+export function lerParams(rotulo) {
   const [tipo, N, r, p, keylen] = String(rotulo).split(':');
   if (tipo !== 'scrypt') return SCRYPT;
   return { N: Number(N), r: Number(r), p: Number(p), keylen: Number(keylen) };

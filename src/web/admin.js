@@ -1,0 +1,623 @@
+/**
+ * admin.js — o painel de administração da plataforma.
+ *
+ * ⛔ ELE NÃO COMPARTILHA NADA COM `app.js`, e a separação é a mesma que existe
+ * do lado do servidor: identidades diferentes, bancos diferentes, credenciais
+ * diferentes. Não há import cruzado entre os dois arquivos, e não pode haver —
+ * `app.js` carrega token de titular, roteador de telas e o substrato animado, e
+ * nada disso faz sentido aqui.
+ *
+ * O que ele REUSA é a gramática visual: `componentes.js` inteiro, `estilo.css`
+ * inteiro. Inventar uma segunda stack para o painel daria duas linguagens de
+ * interface para manter, e a segunda divergiria na primeira mudança de token.
+ *
+ * ## A sessão vive em MEMÓRIA, e some ao recarregar
+ *
+ * Nem `localStorage`, nem `sessionStorage`, nem cookie. Os dois primeiros são
+ * legíveis por qualquer script da página — um XSS levaria embora a credencial
+ * que abre a base inteira de clientes. O cookie resolveria a persistência e
+ * traria CSRF junto, porque cookie viaja sozinho.
+ *
+ * O custo é ter de entrar de novo a cada recarga. Para um console que se usa
+ * algumas vezes por dia, isso é preço; para o app do titular seria defeito, e é
+ * por isso que lá a escolha é outra (refresh em cookie `HttpOnly`, ver `app.js`).
+ */
+import {
+  el, secao, tabela, botao, campo, texto, selecao, aviso, modal, fecharModal,
+  confirmar, marcaY, pill, linha, pauta, kpi, kpis,
+} from './componentes.js';
+
+const conteudo = document.getElementById('conteudo');
+const topoAcoes = document.getElementById('topo-acoes');
+
+/** O token de sessão do operador. Só existe nesta aba, só enquanto ela viver. */
+let sessao = null;
+let eu = null;
+let catalogo = { planos: [], estados: [], acoes_de_licenca: [] };
+
+// ---------------------------------------------------------------------------
+// Cliente HTTP
+// ---------------------------------------------------------------------------
+
+/**
+ * ⚠️ CAMINHO RELATIVO, sempre. Nenhuma URL absoluta neste arquivo — é a mesma
+ * regra que `tests/local.test.mjs` crava para `app.js` ("o app só fala com a
+ * própria origem"), e ela vale aqui pelo mesmo motivo: a CSP declara
+ * `connect-src 'self'`, e uma origem escrita à mão seria a primeira coisa a
+ * divergir do ambiente em que o painel roda.
+ */
+async function pedir(caminho, { metodo = 'GET', corpo = null, query = null } = {}) {
+  let url = caminho;
+  if (query) {
+    const sp = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) {
+      if (v === undefined || v === null || v === '') continue;
+      sp.append(k, String(v));
+    }
+    const s = sp.toString();
+    if (s) url += `?${s}`;
+  }
+
+  const opcoes = { method: metodo, headers: { Accept: 'application/json' }, cache: 'no-store' };
+  if (sessao) opcoes.headers.Authorization = `Bearer ${sessao}`;
+  if (corpo !== null) {
+    opcoes.headers['Content-Type'] = 'application/json';
+    opcoes.body = JSON.stringify(corpo);
+  }
+
+  const r = await fetch(url, opcoes);
+  const bruto = await r.text();
+  let dados = null;
+  try { dados = bruto ? JSON.parse(bruto) : null; } catch { dados = { erro: bruto }; }
+
+  if (!r.ok) {
+    /**
+     * 401 significa "a sessão morreu" — e a resposta certa é voltar para a tela
+     * de entrada, não mostrar um aviso vermelho sobre uma tela que já não pode
+     * carregar nada. Sem isto, o operador veria a lista antiga na tela com um
+     * erro por cima, e toda ação seguinte falharia pelo mesmo motivo invisível.
+     */
+    if (r.status === 401) {
+      sessao = null;
+      eu = null;
+      desenharEntrada('a sessão expirou; entre de novo');
+    }
+    const e = new Error(dados?.erro ?? `erro ${r.status}`);
+    e.status = r.status;
+    e.campo = dados?.campo ?? null;
+    e.dados = dados;
+    throw e;
+  }
+  return dados;
+}
+
+// ---------------------------------------------------------------------------
+// Formatação
+// ---------------------------------------------------------------------------
+
+/** Data e hora locais a partir de um ISO. `—` para ausente, nunca `Invalid Date`. */
+function quando(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('pt-BR');
+}
+
+function dia(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('pt-BR');
+}
+
+/** Bytes em unidade legível. O operador quer a ordem de grandeza, não o número. */
+function tamanho(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '—';
+  const unidades = ['B', 'kB', 'MB', 'GB'];
+  let n = bytes;
+  let i = 0;
+  while (n >= 1024 && i < unidades.length - 1) { n /= 1024; i += 1; }
+  return `${n.toFixed(i === 0 ? 0 : 1)} ${unidades[i]}`;
+}
+
+/**
+ * A etiqueta de situação. Ela responde à pergunta que o operador realmente faz —
+ * *"esta pessoa consegue usar o produto agora?"* — e não "qual é o estado da
+ * assinatura no Stripe". Os dois divergem de propósito: uma suspensão ou uma
+ * licença revogada fecham a porta sem tocar no estado da cobrança.
+ */
+function situacao(a) {
+  if (a.suspenso) return pill('SUSPENSO', 'neg');
+  if (!a.tem_acesso) return pill(String(a.estado).toUpperCase(), a.estado === 'pendente' ? 'aten' : 'neg');
+  return pill('ATIVO', 'pos');
+}
+
+// ---------------------------------------------------------------------------
+// Casca
+// ---------------------------------------------------------------------------
+
+function desenhar(no) {
+  conteudo.replaceChildren(no);
+  conteudo.focus?.();
+}
+
+function desenharTopo() {
+  topoAcoes.replaceChildren();
+  if (!eu) return;
+  topoAcoes.append(
+    el('span', { class: 'hud-rotulo', texto: eu.email }),
+    botao('Assinantes', () => abrirLista(), { classe: 'botao--fantasma' }),
+    botao('Trilha', () => abrirTrilha(), { classe: 'botao--fantasma' }),
+    botao('Sair', async () => {
+      try { await pedir('/api/admin/logout', { metodo: 'POST', corpo: {} }); } catch { /* já saiu */ }
+      sessao = null;
+      eu = null;
+      desenharTopo();
+      desenharEntrada('sessão encerrada');
+    }, { classe: 'botao--fantasma' }),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Entrada
+// ---------------------------------------------------------------------------
+
+function desenharEntrada(mensagem = null) {
+  desenharTopo();
+
+  const email = texto('email', '', { autocomplete: 'username', inputmode: 'email' });
+  // `type=password` é do navegador, não nosso: ele é o que impede o campo de
+  // aparecer num compartilhamento de tela e o que ativa o gerenciador de senhas.
+  const senha = el('input', { type: 'password', name: 'senha', class: 'entrada', autocomplete: 'current-password' });
+  const erro = el('p', { class: 'campo__erro' });
+
+  const entrar = async () => {
+    erro.textContent = '';
+    try {
+      const r = await pedir('/api/admin/login', {
+        metodo: 'POST',
+        corpo: { email: email.value.trim(), senha: senha.value },
+      });
+      sessao = r.token;
+      eu = r.admin;
+      senha.value = '';
+      desenharTopo();
+      await abrirLista();
+      aviso('Bem-vindo ao painel.');
+    } catch (e) {
+      // A mensagem vem do servidor e é deliberadamente ambígua ("e-mail ou
+      // senha incorretos"): distinguir as duas metades diria a quem sonda quais
+      // e-mails são de operador. O painel não a melhora.
+      erro.textContent = e.message;
+      senha.select?.();
+    }
+  };
+
+  const formulario = el('form', {
+    class: 'entrar__caixa',
+    onsubmit: (ev) => { ev.preventDefault(); entrar(); },
+  }, [
+    el('div', { class: 'entrar__marca' }, [marcaY({ tamanho: 40 })]),
+    el('h1', { class: 'entrar__titulo', texto: 'Administração' }),
+    el('p', { class: 'entrar__sub', texto: 'Acesso restrito a operadores da plataforma.' }),
+    mensagem ? el('p', { class: 'campo__dica', texto: mensagem }) : null,
+    campo('E-mail', email),
+    campo('Senha', senha),
+    erro,
+    el('div', { class: 'entrar__acao' }, [
+      el('button', { type: 'submit', class: 'botao botao--forte', texto: 'Entrar' }),
+    ]),
+  ]);
+
+  desenhar(el('div', { class: 'entrar' }, [formulario]));
+  email.focus();
+}
+
+// ---------------------------------------------------------------------------
+// Lista de assinantes
+// ---------------------------------------------------------------------------
+
+const filtros = { busca: '', estado: '', plano: '', pagina: 1, tamanho: 25 };
+
+/**
+ * A lista, e o catálogo antes dela.
+ *
+ * O catálogo (planos e estados) vem do SERVIDOR e não tem cópia aqui: uma lista
+ * escrita no painel divergiria de `PLANOS` na primeira mudança, e o operador
+ * veria no seletor um plano que a API recusa. Ele é buscado na primeira
+ * listagem — nunca na partida, porque antes da entrada a rota responde 401 e o
+ * painel pareceria tentar algo que não pode dar certo.
+ */
+async function abrirLista() {
+  if (catalogo.planos.length === 0) await carregarCatalogo();
+
+  const r = await pedir('/api/admin/assinantes', { query: filtros });
+
+  const busca = texto('busca', filtros.busca, { placeholder: 'e-mail ou identificador…' });
+  const estado = selecao('estado', [
+    { valor: '', rotulo: 'Todos os estados' },
+    ...catalogo.estados.map((e) => ({ valor: e, rotulo: e })),
+  ], filtros.estado);
+  const plano = selecao('plano', [
+    { valor: '', rotulo: 'Todos os planos' },
+    ...catalogo.planos.map((p) => ({ valor: p.nome, rotulo: p.rotulo })),
+  ], filtros.plano);
+
+  const aplicar = async (mudanca) => {
+    Object.assign(filtros, mudanca);
+    // Toda mudança de filtro volta para a página 1: manter a página faria uma
+    // busca de 3 resultados abrir vazia na página 4 e parecer "não achou nada".
+    if (!('pagina' in mudanca)) filtros.pagina = 1;
+    await abrirLista();
+  };
+
+  const barra = el('form', {
+    class: 'filtro',
+    onsubmit: (ev) => { ev.preventDefault(); aplicar({ busca: busca.value.trim() }); },
+  }, [
+    campo('Buscar', busca),
+    campo('Estado', estado),
+    campo('Plano', plano),
+    el('div', { class: 'filtro__acoes' }, [
+      el('button', { type: 'submit', class: 'botao botao--forte', texto: 'Filtrar' }),
+      botao('Limpar', () => aplicar({ busca: '', estado: '', plano: '' }), { classe: 'botao--fantasma' }),
+    ]),
+  ]);
+  estado.addEventListener('change', () => aplicar({ estado: estado.value }));
+  plano.addEventListener('change', () => aplicar({ plano: plano.value }));
+
+  const colunas = [
+    { chave: 'email', rotulo: 'E-mail' },
+    { rotulo: 'Identificador', render: (a) => el('code', { texto: a.tenant }) },
+    { rotulo: 'Situação', render: situacao },
+    { rotulo: 'Plano', render: (a) => a.plano_rotulo },
+    { rotulo: 'Licença até', render: (a) => dia(a.licenca_fim) },
+    { rotulo: 'Desde', render: (a) => dia(a.criado_em) },
+    { rotulo: '', render: (a) => botao('Abrir', () => abrirFicha(a.tenant), { classe: 'botao--mini' }) },
+  ];
+
+  const paginacao = el('div', { class: 'acoes-linha' }, [
+    el('span', { class: 'hud-rotulo', texto: `${r.total} assinante(s) · página ${r.pagina} de ${r.paginas}` }),
+    botao('Anterior', () => aplicar({ pagina: r.pagina - 1 }), {
+      classe: 'botao--fantasma', desabilitado: r.pagina <= 1,
+    }),
+    botao('Próxima', () => aplicar({ pagina: r.pagina + 1 }), {
+      classe: 'botao--fantasma', desabilitado: r.pagina >= r.paginas,
+    }),
+  ]);
+
+  desenhar(el('div', {}, [
+    el('div', { class: 'tela__cabecalho' }, [
+      el('h1', { class: 'tela__titulo', texto: 'Assinantes' }),
+      el('p', { class: 'tela__subtitulo', texto: 'Plano, licença e acesso de cada conta da plataforma.' }),
+    ]),
+    secao('Filtros', barra),
+    secao('Contas', el('div', {}, [
+      tabela(colunas, r.itens, { vazio: 'Nenhum assinante casa com este filtro.' }),
+      paginacao,
+    ])),
+  ]));
+}
+
+// ---------------------------------------------------------------------------
+// Ficha de um assinante
+// ---------------------------------------------------------------------------
+
+async function abrirFicha(tenant) {
+  const r = await pedir(`/api/admin/assinantes/${encodeURIComponent(tenant)}`);
+  const a = r.assinante;
+  const uso = r.uso;
+
+  const identidade = pauta([
+    linha('E-mail', a.email),
+    linha('Identificador', a.tenant),
+    linha('Estado da assinatura', a.estado),
+    linha('Acesso agora', a.tem_acesso ? 'liberado' : 'bloqueado'),
+    linha('Cobrança no Stripe', a.tem_cobranca ? 'vinculada' : 'sem cliente'),
+    linha('Criado em', quando(a.criado_em)),
+    linha('Atualizado em', quando(a.atualizado_em)),
+  ]);
+
+  const licenca = pauta([
+    linha('Plano', a.plano_rotulo),
+    linha('Limite de contas', a.limites?.contas ?? 'sem limite'),
+    linha('Limite de lançamentos', a.limites?.transacoes ?? 'sem limite'),
+    linha('Vigência desde', quando(a.licenca_inicio)),
+    linha('Vigência até', quando(a.licenca_fim) === '—' ? 'sem prazo' : quando(a.licenca_fim)),
+    linha('Graça até', quando(a.graca_ate)),
+    linha('Retenção até', quando(a.retencao_ate)),
+    linha('Suspenso em', quando(a.suspenso_em)),
+    linha('Motivo da suspensão', a.suspensao_motivo ?? '—'),
+  ]);
+
+  const cartoes = uso.disponivel
+    ? kpis([
+      kpi({ rotulo: 'Contas', texto: String(uso.contas), icone: 'contas', tom: 'info' }),
+      kpi({ rotulo: 'Lançamentos', texto: String(uso.transacoes), icone: 'transacoes', tom: 'info' }),
+      kpi({ rotulo: 'Banco', texto: tamanho(uso.bytes), icone: 'importar', tom: 'info' }),
+      kpi({ rotulo: 'Último acesso', texto: dia(uso.ultimo_acesso_em), icone: 'alvo', tom: 'info' }),
+    ])
+    // Sem banco, o painel DIZ isso em vez de mostrar quatro zeros — zero é
+    // indistinguível de "entrou e não usou", e a diferença muda o atendimento.
+    : el('p', { class: 'estado-vazio__texto', texto: `Uso indisponível: ${uso.motivo}` });
+
+  const acoes = el('div', { class: 'acoes-linha' }, [
+    botao('Trocar plano', () => abrirTrocaDePlano(a), { classe: 'botao--forte' }),
+    botao('Licença', () => abrirLicenca(a), {}),
+    a.suspenso
+      ? botao('Reativar', () => agir(a, 'reativar', 'Reativar assinante', 'O acesso volta imediatamente.'), {})
+      : botao('Suspender', () => agir(a, 'suspender', 'Suspender assinante', 'O acesso é cortado imediatamente, sem tocar na cobrança.'), { classe: 'botao--perigo' }),
+    botao('Excluir', () => abrirExclusao(a), { classe: 'botao--perigo' }),
+    botao('Voltar', () => abrirLista(), { classe: 'botao--fantasma' }),
+  ]);
+
+  const trilha = tabela([
+    { rotulo: 'Quando', render: (x) => quando(x.timestamp) },
+    { chave: 'acao', rotulo: 'Ação' },
+    { chave: 'admin_email', rotulo: 'Operador' },
+    { rotulo: 'Mudança', render: (x) => resumirMudanca(x) },
+    { chave: 'contexto', rotulo: 'Motivo' },
+  ], r.trilha, { vazio: 'Nenhuma ação de administração nesta conta.' });
+
+  desenhar(el('div', {}, [
+    el('div', { class: 'tela__cabecalho' }, [
+      el('h1', { class: 'tela__titulo', texto: a.email }),
+      el('p', { class: 'tela__subtitulo' }, [situacao(a)]),
+    ]),
+    acoes,
+    cartoes,
+    el('div', { class: 'grade grade--2' }, [
+      secao('Identidade', identidade),
+      secao('Plano e licença', licenca),
+    ]),
+    secao('Trilha desta conta', trilha),
+  ]));
+}
+
+/**
+ * O de→para em uma linha.
+ *
+ * A trilha guarda a ficha INTEIRA dos dois lados, e mostrá-la crua encheria a
+ * tela de campos que não mudaram. O resumo compara os dois e nomeia só o que
+ * diferiu — que é a pergunta que alguém faz ao abrir a trilha.
+ */
+function resumirMudanca(x) {
+  if (!x.antes && !x.depois) return '—';
+  if (!x.depois) return 'conta removida';
+  if (!x.antes) return 'conta criada';
+
+  const mudou = [];
+  for (const chave of ['plano', 'licenca_fim', 'suspenso', 'estado']) {
+    if (JSON.stringify(x.antes[chave]) !== JSON.stringify(x.depois[chave])) {
+      mudou.push(`${chave}: ${formatarValor(x.antes[chave])} → ${formatarValor(x.depois[chave])}`);
+    }
+  }
+  return mudou.length ? mudou.join(' · ') : '—';
+}
+
+const formatarValor = (v) => {
+  if (v === null || v === undefined || v === '') return '—';
+  if (typeof v === 'boolean') return v ? 'sim' : 'não';
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) return dia(v);
+  return String(v);
+};
+
+// ---------------------------------------------------------------------------
+// Ações
+// ---------------------------------------------------------------------------
+
+/**
+ * ⚠️ TODA ação passa por confirmação, e a confirmação NOMEIA o alvo.
+ *
+ * Um "Confirmar?" genérico é o que faz alguém suspender o cliente errado com a
+ * lista aberta em outra aba. O e-mail no texto é a única coisa que a pessoa
+ * confere antes de clicar.
+ */
+async function agir(a, acao, titulo, explicacao) {
+  const motivo = texto('motivo', '', { placeholder: 'por que esta ação?' });
+  const corpoModal = el('div', {}, [
+    el('p', { class: 'modal__texto', texto: `${explicacao}\n\nConta: ${a.email}` }),
+    campo('Motivo', motivo, { dica: 'Vai para a trilha de auditoria, junto com o seu e-mail.' }),
+  ]);
+
+  modal(titulo, corpoModal, {
+    acoes: [
+      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
+      botao(titulo, async () => {
+        try {
+          await pedir(`/api/admin/assinantes/${encodeURIComponent(a.tenant)}/${acao}`, {
+            metodo: 'POST', corpo: { motivo: motivo.value.trim() },
+          });
+          fecharModal();
+          await abrirFicha(a.tenant);
+          aviso(`${titulo}: feito.`);
+        } catch (e) {
+          aviso(e.message, 'erro');
+        }
+      }, { classe: acao === 'suspender' ? 'botao--perigo' : 'botao--forte' }),
+    ],
+  });
+}
+
+function abrirTrocaDePlano(a) {
+  const escolha = selecao('plano', catalogo.planos.map((p) => ({
+    valor: p.nome,
+    rotulo: `${p.rotulo} — ${p.limites.contas ?? '∞'} contas, ${p.limites.transacoes ?? '∞'} lançamentos`,
+  })), a.plano);
+  const motivo = texto('motivo', '');
+
+  modal('Trocar plano', el('div', {}, [
+    el('p', { class: 'modal__texto', texto: `Conta: ${a.email}` }),
+    campo('Plano', escolha),
+    campo('Motivo', motivo),
+    /**
+     * ⛔ O aviso do Stripe fica NA TELA, e não só na documentação.
+     *
+     * A troca de plano aqui não mexe na assinatura do Stripe — é uma
+     * divergência real, declarada em `docs/admin.md` e no corpo da resposta da
+     * rota. Quem opera o painel não lê nenhum dos dois; ele lê este parágrafo.
+     */
+    el('p', { class: 'campo__dica', texto: 'A assinatura no Stripe NÃO é alterada por aqui. Ajuste o preço no Dashboard também.' }),
+  ]), {
+    acoes: [
+      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
+      botao('Trocar', async () => {
+        try {
+          await pedir(`/api/admin/assinantes/${encodeURIComponent(a.tenant)}/plano`, {
+            metodo: 'PUT', corpo: { plano: escolha.value, motivo: motivo.value.trim() },
+          });
+          fecharModal();
+          await abrirFicha(a.tenant);
+          aviso('Plano trocado. O limite novo vale na próxima requisição do cliente.');
+        } catch (e) {
+          aviso(e.message, 'erro');
+        }
+      }, { classe: 'botao--forte' }),
+    ],
+  });
+}
+
+function abrirLicenca(a) {
+  const acao = selecao('acao', [
+    { valor: 'estender', rotulo: 'Estender — soma ao prazo atual' },
+    { valor: 'renovar', rotulo: 'Renovar — reconta a partir de hoje' },
+    { valor: 'revogar', rotulo: 'Revogar — fecha o acesso agora' },
+  ], 'estender');
+  const dias = texto('dias', '30', { inputmode: 'numeric' });
+  const motivo = texto('motivo', '');
+  const campoDias = campo('Dias', dias, { dica: 'Ignorado ao revogar.' });
+
+  acao.addEventListener('change', () => {
+    campoDias.classList.toggle('oculto', acao.value === 'revogar');
+  });
+
+  modal('Licença', el('div', {}, [
+    el('p', { class: 'modal__texto', texto: `Conta: ${a.email}` }),
+    campo('Ação', acao),
+    campoDias,
+    campo('Motivo', motivo),
+    el('p', { class: 'campo__dica', texto: 'A licença é independente da assinatura no Stripe: revogar fecha a porta sem cancelar a cobrança.' }),
+  ]), {
+    acoes: [
+      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
+      botao('Aplicar', async () => {
+        try {
+          await pedir(`/api/admin/assinantes/${encodeURIComponent(a.tenant)}/licenca`, {
+            metodo: 'PUT',
+            corpo: { acao: acao.value, dias: Number(dias.value), motivo: motivo.value.trim() },
+          });
+          fecharModal();
+          await abrirFicha(a.tenant);
+          aviso('Licença atualizada.');
+        } catch (e) {
+          aviso(e.message, 'erro');
+        }
+      }, { classe: acao.value === 'revogar' ? 'botao--perigo' : 'botao--forte' }),
+    ],
+  });
+}
+
+/**
+ * ⛔ A EXCLUSÃO exige a frase digitada À MÃO, e o campo nasce vazio.
+ *
+ * Pré-preencher a frase transformaria a barreira em mais um clique — e a frase
+ * é a única prova de intenção que separa "abri a ficha errada" de "quero apagar
+ * esta conta". É a mesma frase do operador que a ferramenta de linha de comando
+ * exige, e ela é DIFERENTE da que o titular digita (ver `core/exclusao.mjs`).
+ */
+const FRASE_OPERADOR = 'APAGAR A CONTA DESTE ASSINANTE';
+
+function abrirExclusao(a) {
+  const frase = texto('confirmacao', '');
+  const motivo = texto('motivo', '');
+
+  modal('Excluir assinante', el('div', {}, [
+    el('p', { class: 'modal__texto', texto: `Isto apaga o banco e o registro de ${a.email}. Não há volta.` }),
+    el('p', { class: 'campo__dica', texto: 'A retenção de 90 dias é respeitada: contas canceladas há pouco tempo são recusadas pelo servidor.' }),
+    campo(`Digite: ${FRASE_OPERADOR}`, frase),
+    campo('Motivo', motivo),
+  ]), {
+    acoes: [
+      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
+      botao('Apagar', async () => {
+        // A segunda confirmação é do NAVEGADOR do operador, não do servidor: ela
+        // existe para o caso em que a frase foi colada de um chamado.
+        if (!await confirmar('Tem certeza?', `Apagar definitivamente ${a.email}?`, { rotuloConfirmar: 'Apagar', perigo: true })) return;
+        try {
+          await pedir(`/api/admin/assinantes/${encodeURIComponent(a.tenant)}`, {
+            metodo: 'DELETE',
+            corpo: { confirmacao: frase.value, tenant: a.tenant, motivo: motivo.value.trim() },
+          });
+          fecharModal();
+          await abrirLista();
+          aviso('Assinante excluído.');
+        } catch (e) {
+          aviso(e.message, 'erro');
+        }
+      }, { classe: 'botao--perigo' }),
+    ],
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Trilha geral
+// ---------------------------------------------------------------------------
+
+async function abrirTrilha() {
+  const r = await pedir('/api/admin/auditoria', { query: { limite: 200 } });
+
+  const colunas = [
+    { rotulo: 'Quando', render: (x) => quando(x.timestamp) },
+    { chave: 'admin_email', rotulo: 'Operador' },
+    { chave: 'acao', rotulo: 'Ação' },
+    {
+      rotulo: 'Assinante',
+      render: (x) => (x.alvo_tenant
+        ? botao(x.alvo_tenant.slice(0, 12), () => abrirFicha(x.alvo_tenant), { classe: 'botao--mini' })
+        : '—'),
+    },
+    { rotulo: 'Mudança', render: resumirMudanca },
+    { chave: 'contexto', rotulo: 'Motivo' },
+  ];
+
+  desenhar(el('div', {}, [
+    el('div', { class: 'tela__cabecalho' }, [
+      el('h1', { class: 'tela__titulo', texto: 'Trilha de auditoria' }),
+      el('p', {
+        class: 'tela__subtitulo',
+        texto: 'Toda ação de administração, com quem fez, sobre quem, quando e o antes → depois.',
+      }),
+    ]),
+    secao('Últimas 200 ações', tabela(colunas, r.registros, { vazio: 'Nenhuma ação registrada ainda.' })),
+  ]));
+}
+
+// ---------------------------------------------------------------------------
+// Partida
+// ---------------------------------------------------------------------------
+
+async function iniciar() {
+  const simbolo = document.getElementById('marca-simbolo');
+  if (simbolo) simbolo.replaceChildren(marcaY({ tamanho: 30 }));
+
+  /**
+   * ⚠️ Não há "restaurar sessão" na partida, e não é omissão: a sessão vive em
+   * memória e a página acabou de carregar, então não existe nada a restaurar.
+   * Um `GET /api/admin/eu` especulativo aqui responderia 401 sempre, e o painel
+   * pareceria estar tentando algo que não pode dar certo.
+   */
+  desenharEntrada();
+}
+
+async function carregarCatalogo() {
+  try {
+    catalogo = await pedir('/api/admin/planos');
+  } catch {
+    // Sem catálogo o painel ainda lista e mostra fichas; o que falha é o seletor
+    // de plano ficar vazio, e o aviso diz isso em vez de deixar a tela parecer
+    // normal com um seletor mudo.
+    aviso('não consegui ler a lista de planos do servidor', 'erro');
+  }
+}
+
+iniciar();

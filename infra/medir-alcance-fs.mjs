@@ -65,7 +65,24 @@ const rotas = inicios.map((r, i) => ({
   ...r, corpo: api.slice(r.de, i + 1 < inicios.length ? inicios[i + 1].de : api.length),
 }));
 
-const alcancaveis = rotas.filter((r) => [...simbolosFs].some((s) => new RegExp(`\\b${s}\\b`).test(r.corpo)));
+/**
+ * ⛔ AS ROTAS DE `/api/admin/` FICAM FORA DESTE DENOMINADOR, e a exclusão é
+ * declarada — não um esquecimento.
+ *
+ * Quem consome esta lista é `infra/medir-erro-resposta.mjs`, que quebra o disco
+ * de propósito e confere o CORPO DE ERRO de cada rota alcançável. A fixture dele
+ * autentica um TITULAR, e nenhuma credencial de operador existe ali — a sessão
+ * de admin nasce de um hash carregado por ambiente, e embutir um no repositório
+ * seria versionar o material da conta que abre a base inteira. Varrê-las assim
+ * mediria 401, e um denominador cheio de 401 é um denominador que mente.
+ *
+ * ⚠️ Elas NÃO ficam sem portão: `tests/admin.test.mjs` visita TODA rota de admin
+ * com sessão de verdade e afirma que nenhuma resposta — de sucesso ou de erro —
+ * carrega a raiz do volume. É a mesma propriedade; muda quem tem a credencial.
+ */
+const alcancaveis = rotas
+  .filter((r) => !r.caminho.startsWith('/api/admin/'))
+  .filter((r) => [...simbolosFs].some((s) => new RegExp(`\\b${s}\\b`).test(r.corpo)));
 
   return {
     tocaFs: [...tocaFs].sort(),

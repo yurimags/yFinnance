@@ -375,6 +375,50 @@ consulta. O app recusa antes de o banco ter chance de aceitar.
 
 ---
 
+## O REGISTRO de assinantes — outro arquivo, outra sequência
+
+⛔ `<YF_DIR_DADOS>/assinantes.db` **não é o banco de ninguém**, e vive FORA da raiz
+dos tenants. Ele tem sequência PRÓPRIA de migrations (`src/migrations-assinantes/`)
+porque são dois bancos com ciclos de vida diferentes — um `_migrations` comum
+faria a numeração de um bloquear a do outro.
+
+A razão da separação é a **regra 11** do README: a assinatura do app não é
+transação do usuário. Um `stripe_customer_id` ou um `plano` dentro do
+`financas.db` do cliente entraria em todo backup e em toda exportação JSON dele,
+e ficaria a um `JOIN` de virar linha de extrato.
+
+| # | Migration | O que traz |
+|---|---|---|
+| 001 | `001-assinantes.sql` | `assinantes` — e-mail, tenant, estado, ids do Stripe, graça, retenção |
+| 002 | `002-stripe-eventos.sql` | `stripe_eventos` — a idempotência do webhook, pela chave primária |
+| 003 | `003-admin.sql` | plano, licença e suspensão em `assinantes`; `admins`, `admin_sessoes`, `admin_auditoria` |
+
+### O que a 003 acrescenta em `assinantes`, e por que é coluna
+
+| Coluna | Quem escreve | Nota |
+|---|---|---|
+| `plano` | só o painel | `DEFAULT 'essencial'`. **Sem `CHECK`** — `ADD COLUMN` do SQLite não aceita; a lista válida é `PLANOS`, em `core/assinantes.mjs`, e `definirPlano` recusa o resto |
+| `licenca_inicio`, `licenca_fim` | só o painel | `NULL` em `licenca_fim` é **sem prazo**, nunca "vencida" |
+| `suspenso_em`, `suspensao_motivo` | só o painel | ortogonal a `estado`: o webhook reescreve `estado` e **não pode** desfazer uma suspensão |
+
+Só `ALTER TABLE ... ADD COLUMN`, nunca recriação: recriar `assinantes` para
+acrescentar um `CHECK` custaria copiar linhas de clientes pagantes entre duas
+tabelas dentro de uma migration, e o modo de falha disso é perder o vínculo entre
+e-mail e tenant — a única informação deste banco que não se reconstrói.
+
+### As três tabelas de administração
+
+| Tabela | Guarda | Nota |
+|---|---|---|
+| `admins` | e-mail, `scrypt` (hash + sal + params), `ativo`, freio de tentativas | mesmo esquema de senha da migration 012, reusado por importação |
+| `admin_sessoes` | HASH do token, expiração, revogação | com estado, para poder revogar **agora** — o oposto do access token do titular |
+| `admin_auditoria` | quem, o quê, sobre quem, quando, antes → depois | **append-only por ausência de código**; sem FK para `assinantes`, para a exclusão não apagar o próprio registro dela |
+
+⛔ Não há coluna ligando `admins` a `usuarios`. As duas identidades não se
+encontram — ver ADR-0057 §1 e `docs/admin.md`.
+
+---
+
 ## O que ainda NÃO existe
 
 | Tabela | Situação |

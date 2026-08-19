@@ -1,0 +1,333 @@
+/**
+ * admin.mjs — quem OPERA a plataforma, e a sessão que o prova.
+ *
+ * ⛔ ESTA IDENTIDADE NÃO É A DO TITULAR, e as duas não se tocam em lugar nenhum.
+ *
+ * `dominio/auth.mjs` autentica o dono de UM assinante, contra a tabela
+ * `usuarios` do `financas.db` DELE. Este módulo autentica um operador da
+ * plataforma, contra a tabela `admins` do registro — que não é banco de
+ * ninguém. Não existe função aqui que leia `usuarios`, nem lá que leia `admins`,
+ * e nenhuma coluna liga as duas.
+ *
+ * A alternativa recusada foi um `papel = 'admin'` na tabela `usuarios`. Ela é
+ * mais barata e é a que abre o buraco: numa arquitetura em que cada cliente tem
+ * o próprio banco, o cliente é o dono do arquivo que guardaria o próprio papel.
+ * Qualquer caminho de escrita que um dia deixasse o titular influenciar aquela
+ * coluna — uma importação, uma restauração de backup fornecido por ele, um
+ * `UPDATE` mal escrito — promoveria um cliente a operador de TODOS os clientes.
+ * Separar as tabelas fecha a família inteira por construção.
+ *
+ * ## O desenho da sessão, e por que é o OPOSTO do access token
+ *
+ *   titular  JWT de 15 min, sem estado, IRREVOGÁVEL até expirar.
+ *   admin    256 bits aleatórios, guardados como hash, 8 h, REVOGÁVEIS agora.
+ *
+ * O access token é sem estado porque ele é conferido em toda requisição de todo
+ * cliente, e tocar o banco ali custaria caro. A credencial de admin é conferida
+ * num punhado de requisições por dia e abre a base inteira: aqui a propriedade
+ * que importa não é velocidade, é conseguir cortar uma sessão no instante em que
+ * se descobre que ela vazou.
+ *
+ * ⚠️ Ela NÃO vai em cookie, e é decisão. Cookie viaja sozinho, e sozinho é o que
+ * torna CSRF possível; a interface de admin guarda o token em MEMÓRIA e o manda
+ * no `Authorization`. O custo é ter de entrar de novo ao recarregar a página, e
+ * para um console de operador isso é preço, não defeito.
+ */
+import crypto from 'node:crypto';
+import { transacao } from '../core/db.mjs';
+import { agoraISO } from '../core/datas.mjs';
+import { derivar, lerParams, ROTULO_PARAMS, validarSenha } from './auth.mjs';
+
+/**
+ * O erro deste módulo.
+ *
+ * Classificado em `ERROS_DO_CLIENTE` (ver `http/rotas.mjs`), e o nome do
+ * conjunto engana: o critério do ADR-0048 §1 é o DESTINATÁRIO da mensagem, não
+ * quem é o cliente. Nenhuma mensagem daqui fala de disco, banco ou configuração
+ * — todas falam do pedido que o operador acabou de fazer, e são a interface
+ * dele. Um erro de `fs` que apareça no caminho de admin continua sendo do
+ * operador de infraestrutura e continua saindo genérico, porque ele não é desta
+ * classe.
+ */
+export class ErroDeAdmin extends Error {
+  constructor(mensagem, { status = 400, campo = null } = {}) {
+    super(mensagem);
+    this.name = 'ErroDeAdmin';
+    this.status = status;
+    this.campo = campo;
+  }
+}
+
+/** Oito horas: um turno. Mais que isso é uma credencial esquecida aberta. */
+export const SESSAO_HORAS = 8;
+
+const MAX_FALHAS = 5;
+const BLOQUEIO_MINUTOS = 15;
+
+const normalizarEmail = (e) => String(e ?? '').trim().toLowerCase();
+
+function validarEmail(email) {
+  const limpo = normalizarEmail(email);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(limpo)) {
+    throw new ErroDeAdmin('e-mail inválido', { campo: 'email' });
+  }
+  return limpo;
+}
+
+/**
+ * O que sai numa resposta. NUNCA `senha_hash`, `senha_sal` ou `senha_params`.
+ *
+ * Existe pelo mesmo motivo do `publico` de `auth.mjs`: um `SELECT *` que vaze
+ * para o JSON entrega o material de um ataque offline, e a diferença entre os
+ * dois módulos é o alcance — aqui o hash é o da conta que abre a base inteira.
+ */
+export const publico = (a) => (a ? {
+  admin_id: a.admin_id,
+  email: a.email,
+  nome: a.nome,
+  ativo: a.ativo,
+  ultimo_acesso_em: a.ultimo_acesso_em,
+  criado_em: a.criado_em,
+} : null);
+
+// ---------------------------------------------------------------------------
+// O hash da senha, e o formato que viaja em variável de ambiente
+// ---------------------------------------------------------------------------
+
+/**
+ * `params$sal$hash` — as três partes que conferir uma senha exige, numa string.
+ *
+ * ⛔ É o formato de `ADMIN_SENHA_HASH`, e é POR ISSO que ele existe: o bootstrap
+ * precisa carregar a credencial do primeiro operador por ambiente, e uma senha
+ * em texto puro ali estaria no painel da plataforma, no histórico do shell de
+ * quem a declarou e em qualquer `docker inspect`. O hash não abre nada — quem o
+ * lê tem de quebrar `scrypt` para chegar à senha.
+ *
+ * `$` como separador porque nenhuma das três partes pode contê-lo: as duas
+ * últimas são hexadecimal, e a primeira é `scrypt:N:r:p:keylen`.
+ */
+export function formatarHash(senha) {
+  validarSenha(senha);
+  const sal = crypto.randomBytes(16).toString('hex');
+  return `${ROTULO_PARAMS}$${sal}$${derivar(senha, sal)}`;
+}
+
+export function lerHash(texto) {
+  const partes = String(texto ?? '').trim().split('$');
+  if (partes.length !== 3 || !partes.every(Boolean)) {
+    throw new ErroDeAdmin(
+      'hash de senha fora do formato `params$sal$hash` (gere com `npm run admin:senha`)',
+      { status: 500, campo: 'senha_hash' },
+    );
+  }
+  const [params, sal, hash] = partes;
+  if (!/^scrypt:\d+:\d+:\d+:\d+$/.test(params)) {
+    throw new ErroDeAdmin('hash de senha com parâmetros desconhecidos', { status: 500, campo: 'senha_hash' });
+  }
+  if (!/^[0-9a-f]+$/.test(sal) || !/^[0-9a-f]+$/.test(hash)) {
+    throw new ErroDeAdmin('hash de senha não é hexadecimal', { status: 500, campo: 'senha_hash' });
+  }
+  return { params, sal, hash };
+}
+
+// ---------------------------------------------------------------------------
+// Leitura
+// ---------------------------------------------------------------------------
+
+export function quantos(db) {
+  return db.prepare('SELECT count(*) AS n FROM admins').get().n;
+}
+
+export function porEmail(db, email) {
+  return db.prepare('SELECT * FROM admins WHERE email = ?').get(normalizarEmail(email)) ?? null;
+}
+
+export function porId(db, id) {
+  return db.prepare('SELECT * FROM admins WHERE admin_id = ?').get(Number(id)) ?? null;
+}
+
+export function listar(db) {
+  return db.prepare('SELECT * FROM admins ORDER BY admin_id').all().map(publico);
+}
+
+// ---------------------------------------------------------------------------
+// Escrita
+// ---------------------------------------------------------------------------
+
+/**
+ * Cria um operador a partir de um HASH pronto, nunca de uma senha crua.
+ *
+ * A senha crua entra por `formatarHash`, na ferramenta de linha de comando, e
+ * morre no processo dela. Aceitar senha aqui daria à rota HTTP — e ao log de
+ * qualquer intermediário — a chance de ver a senha de um operador em trânsito
+ * dentro de um corpo JSON.
+ */
+export function criar(db, { email, senhaHash, nome = '' }) {
+  const limpo = validarEmail(email);
+  const { params, sal, hash } = lerHash(senhaHash);
+  const agora = agoraISO();
+
+  return transacao(db, () => {
+    if (porEmail(db, limpo)) {
+      throw new ErroDeAdmin('já existe administrador com este e-mail', { status: 409, campo: 'email' });
+    }
+    const r = db.prepare(
+      `INSERT INTO admins (email, nome, senha_hash, senha_sal, senha_params, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(limpo, String(nome ?? '').trim(), hash, sal, params, agora, agora);
+    return publico(porId(db, Number(r.lastInsertRowid)));
+  });
+}
+
+/**
+ * ⛔ O BOOTSTRAP DO PRIMEIRO OPERADOR, e o único caminho que cria um sem já ter
+ * um.
+ *
+ * Ele roda na SUBIDA e é idempotente das duas pontas: sem as variáveis não faz
+ * nada, e com um administrador já cadastrado também não faz nada. As duas metades
+ * importam.
+ *
+ *   · sem as variáveis → o painel simplesmente não abre para ninguém. Falha
+ *     FECHADO: não existe "primeiro acesso cria o admin", que é o desenho que
+ *     entrega a plataforma a quem chegar primeiro (o mesmo raciocínio que fez
+ *     `rotas.mjs` fechar a janela de provisionamento do modo hospedado);
+ *   · com admin existente → a variável deixa de ter efeito. Sem isso, trocar a
+ *     senha pelo painel seria desfeito no próximo deploy, e ninguém entenderia
+ *     por que a senha antiga voltou a valer.
+ *
+ * ⚠️ Ele NÃO promove, NÃO reativa e NÃO reescreve senha de admin existente. Quem
+ * perdeu a senha do único operador tem o caminho manual (apagar a linha no
+ * registro e reiniciar), e ele está em `docs/admin.md`. Um bootstrap que
+ * sobrescreve é uma porta dos fundos permanente para quem controla o ambiente.
+ */
+export function garantirAdminInicial(db, env = process.env) {
+  const email = normalizarEmail(env.ADMIN_EMAIL);
+  const hash = String(env.ADMIN_SENHA_HASH ?? '').trim();
+
+  if (!email && !hash) return { criado: false, motivo: 'ADMIN_EMAIL e ADMIN_SENHA_HASH ausentes' };
+  if (!email || !hash) {
+    // Uma só das duas é erro de configuração, e não "quase configurado":
+    // silenciar aqui deixaria alguém convencido de que o painel está protegido
+    // por uma senha que nunca chegou a existir.
+    throw new ErroDeAdmin(
+      'ADMIN_EMAIL e ADMIN_SENHA_HASH têm de ser declaradas JUNTAS (ver docs/admin.md)',
+      { status: 500 },
+    );
+  }
+  if (quantos(db) > 0) return { criado: false, motivo: 'já existe administrador cadastrado' };
+
+  const a = criar(db, { email, senhaHash: hash, nome: 'Administrador' });
+  return { criado: true, admin_id: a.admin_id };
+}
+
+/**
+ * Confere e-mail e senha do operador.
+ *
+ * Gasta um `scrypt` contra um sal descartável quando o e-mail não existe, pelo
+ * mesmo motivo de `auth.mjs`: sem isso, "não é admin" responde em 1 ms e "senha
+ * errada" em 100 ms, e a diferença diz a um estranho qual e-mail é o do
+ * operador da plataforma.
+ */
+export function autenticar(db, { email, senha }) {
+  const a = porEmail(db, email);
+
+  if (!a) {
+    derivar(String(senha ?? ''), 'sal-inexistente-para-igualar-o-tempo');
+    throw new ErroDeAdmin('e-mail ou senha incorretos', { status: 401 });
+  }
+
+  if (a.bloqueado_ate && a.bloqueado_ate > agoraISO()) {
+    throw new ErroDeAdmin('muitas tentativas; tente de novo em alguns minutos', { status: 429 });
+  }
+  if (!a.ativo) throw new ErroDeAdmin('este administrador está desativado', { status: 403 });
+
+  const calculado = derivar(senha, a.senha_sal, lerParams(a.senha_params));
+  const x = Buffer.from(calculado, 'hex');
+  const y = Buffer.from(a.senha_hash, 'hex');
+  const confere = x.length === y.length && crypto.timingSafeEqual(x, y);
+
+  if (!confere) {
+    const falhas = a.falhas_seguidas + 1;
+    const bloqueio = falhas >= MAX_FALHAS
+      ? new Date(Date.now() + BLOQUEIO_MINUTOS * 60_000).toISOString()
+      : null;
+    db.prepare('UPDATE admins SET falhas_seguidas = ?, bloqueado_ate = ?, atualizado_em = ? WHERE admin_id = ?')
+      .run(falhas, bloqueio, agoraISO(), a.admin_id);
+    throw new ErroDeAdmin('e-mail ou senha incorretos', { status: 401 });
+  }
+
+  db.prepare(
+    'UPDATE admins SET falhas_seguidas = 0, bloqueado_ate = NULL, ultimo_acesso_em = ?, atualizado_em = ? WHERE admin_id = ?',
+  ).run(agoraISO(), agoraISO(), a.admin_id);
+
+  return a;
+}
+
+// ---------------------------------------------------------------------------
+// Sessão
+// ---------------------------------------------------------------------------
+
+const hashDoToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
+
+export function abrirSessao(db, admin, { userAgent = '', ip = '' } = {}) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const expira = new Date(Date.now() + SESSAO_HORAS * 3600_000).toISOString();
+  db.prepare(
+    `INSERT INTO admin_sessoes (admin_id, token_hash, criado_em, expira_em, user_agent, ip)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(
+    admin.admin_id, hashDoToken(token), agoraISO(), expira,
+    String(userAgent).slice(0, 300), String(ip).slice(0, 60),
+  );
+  return { admin: publico(admin), token, expira_em: expira };
+}
+
+/**
+ * Devolve o administrador da sessão, ou `null`. É o coração do middleware.
+ *
+ * ⛔ FALHA FECHADO em tudo: token ausente, token de forma errada, sessão
+ * inexistente, revogada, expirada, administrador apagado ou desativado. Nenhum
+ * desses ramos distingue a causa no retorno — quem chama responde 401 e pronto.
+ * Dizer "sessão expirada" versus "sessão inexistente" a quem tenta adivinhar
+ * tokens é dizer se ele acertou o formato.
+ *
+ * ⚠️ A busca é pelo HASH, e a comparação é o `=` do SQLite sobre um índice
+ * único. Não há comparação em tempo constante aqui, e isso é correto: o que se
+ * compara é o SHA-256 de 256 bits aleatórios, não um segredo curto. Um oráculo
+ * de tempo sobre o índice não ajuda a construir um token — seria preciso já ter
+ * o hash, e quem tem o hash não tem o token.
+ */
+export function verificarSessao(db, token) {
+  if (typeof token !== 'string' || token.length < 20) return null;
+
+  const s = db.prepare('SELECT * FROM admin_sessoes WHERE token_hash = ?').get(hashDoToken(token));
+  if (!s) return null;
+  if (s.revogada_em) return null;
+  if (s.expira_em <= agoraISO()) return null;
+
+  const a = porId(db, s.admin_id);
+  if (!a || !a.ativo) return null;
+
+  return { admin: a, sessao_id: s.sessao_id, expira_em: s.expira_em };
+}
+
+export function encerrarSessao(db, token) {
+  if (typeof token !== 'string' || !token) return { encerradas: 0 };
+  const r = db.prepare(
+    "UPDATE admin_sessoes SET revogada_em = ?, motivo = 'logout' WHERE token_hash = ? AND revogada_em IS NULL",
+  ).run(agoraISO(), hashDoToken(token));
+  return { encerradas: Number(r.changes) };
+}
+
+export function revogarTudo(db, adminId, motivo = 'revogação manual') {
+  return Number(db.prepare(
+    'UPDATE admin_sessoes SET revogada_em = ?, motivo = ? WHERE admin_id = ? AND revogada_em IS NULL',
+  ).run(agoraISO(), motivo, Number(adminId)).changes);
+}
+
+/** Higiene: some com o que já não vale. Chamado na subida, como em `auth.mjs`. */
+export function limparSessoes(db) {
+  const r = db.prepare('DELETE FROM admin_sessoes WHERE expira_em <= ? OR revogada_em IS NOT NULL')
+    .run(agoraISO());
+  return { removidas: Number(r.changes) };
+}

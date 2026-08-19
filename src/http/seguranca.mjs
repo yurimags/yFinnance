@@ -88,6 +88,27 @@ export function hostsPermitidosHospedado(hosts, porta) {
  * `mutacaoConhecida` indica que o caminho existe, mas só como rota de mutação;
  * acessá-lo por GET tem de dar 405, não 404 (secao 10, testes de segurança).
  */
+/**
+ * O token de sessão de ADMIN, lido do `Authorization: Bearer`.
+ *
+ * ⛔ Do MESMO cabeçalho que o access token do titular, e isso é seguro por uma
+ * razão estrutural, não por sorte: os dois nunca são conferidos no mesmo
+ * caminho. `rotas.mjs` pula `identificar()` inteiro nas rotas `/api/admin/`, e
+ * nenhuma outra rota chama esta função. Um token de titular apresentado aqui não
+ * casa com nenhuma linha de `admin_sessoes` (o formato é outro, e o conteúdo
+ * também), e um token de admin apresentado numa rota de dados não tem assinatura
+ * HMAC — `verificarAccess` o recusa antes de olhar o conteúdo.
+ *
+ * ⚠️ NÃO existe fallback para cookie, e a ausência é a decisão: cookie viaja
+ * sozinho em toda requisição para a origem, e é isso que torna CSRF possível. O
+ * painel guarda o token em memória e o manda à mão. Ver o cabeçalho de
+ * `dominio/admin.mjs`.
+ */
+export function tokenDeAdmin(req) {
+  const m = /^Bearer\s+(.+)$/i.exec(String(req?.headers?.authorization ?? '').trim());
+  return m ? m[1].trim() : null;
+}
+
 /** Lê um cookie do header, sem dependência. */
 export function lerCookie(req, nome) {
   const bruto = req.headers.cookie;

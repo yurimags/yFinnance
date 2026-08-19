@@ -193,6 +193,15 @@ test('DoD — nenhuma URL externa no código, fora das três saídas declaradas'
   assert.deepEqual(infracoes, [], `URL externa fora do permitido:\n${infracoes.join('\n')}`);
 });
 
+/**
+ * Os arquivos do frontend que podem chamar `fetch`. Fechada, e nomeada.
+ *
+ * Cada um é o cliente HTTP de UMA interface, e cada um fala só com a própria
+ * origem por caminho relativo — o que o caso mais abaixo afirma, arquivo a
+ * arquivo, em vez de confiar na intenção.
+ */
+const CLIENTES_DO_FRONTEND = new Set(['src/web/app.js', 'src/web/admin.js']);
+
 test('DoD — só os módulos de integração chamam a rede', () => {
   // `src/app.mjs` usa `node:http` para CRIAR o servidor e para o healthcheck
   // contra o próprio loopback. É o oposto de sair para a rede.
@@ -213,9 +222,22 @@ test('DoD — só os módulos de integração chamam a rede', () => {
     if (podemSair.has(nome)) continue;
     const conteudo = semComentarios(fs.readFileSync(arquivo, 'utf8'));
 
-    // `fetch(` no frontend é a chamada à PRÓPRIA API, em caminho relativo —
-    // `app.js` é o único lugar onde ela existe, e é o cliente do app.
-    if (nome !== 'src/web/app.js' && /\bfetch\s*\(/.test(conteudo)) infracoes.push(`${nome}: fetch(`);
+    /**
+     * `fetch(` no frontend é a chamada à PRÓPRIA API, em caminho relativo. Os
+     * clientes do frontend são NOMEADOS, e são dois desde o painel de
+     * administração (ADR-0057): `app.js` para o titular, `admin.js` para o
+     * operador.
+     *
+     * ⚠️ Era um nome só, e virar um conjunto NÃO afrouxa o portão — a lista
+     * continua fechada, e um terceiro arquivo com `fetch` reprova. O que a
+     * mudança admite é que existem duas interfaces, e elas não podem
+     * compartilhar cliente HTTP: `app.js` renova access token de titular por
+     * cookie de refresh, `admin.js` manda uma sessão de operador que vive só em
+     * memória. Um cliente comum aos dois faria a credencial de um caber no
+     * caminho do outro, que é exatamente o que a separação de identidades
+     * existe para impedir. O caso de origem própria passou a cobrir os dois.
+     */
+    if (!CLIENTES_DO_FRONTEND.has(nome) && /\bfetch\s*\(/.test(conteudo)) infracoes.push(`${nome}: fetch(`);
 
     /**
      * ⛔ FURO MEDIDO, e a medição está no ADR-0042 §7.
@@ -241,14 +263,22 @@ test('DoD — só os módulos de integração chamam a rede', () => {
   assert.deepEqual(infracoes, [], `chamada de rede fora dos módulos de integração:\n${infracoes.join('\n')}`);
 });
 
-test('DoD — o app.js só fala com a própria origem, por caminho relativo', () => {
-  const conteudo = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'app.js'), 'utf8');
-  const chamadas = conteudo.match(/fetch\s*\([^)]*/g) ?? [];
-  assert.equal(chamadas.length, 1, 'só existe um ponto de saída HTTP no frontend');
-  assert.match(chamadas[0], /fetch\(url/, 'e ele usa a URL montada a partir de caminho relativo');
-  assert.ok(!/fetch\(\s*['"`]https?:/.test(conteudo), 'nenhuma URL absoluta');
-  // `url` começa como o `caminho` recebido, e todo chamador passa "/api/...".
-  assert.match(conteudo, /let url = caminho;/);
+test('DoD — cada cliente do frontend só fala com a própria origem, por caminho relativo', () => {
+  /**
+   * ⚠️ O denominador é afirmado: o laço percorre `CLIENTES_DO_FRONTEND`, e um
+   * conjunto vazio passaria sem medir nada (armadilha 1).
+   */
+  assert.equal(CLIENTES_DO_FRONTEND.size, 2, 'a lista de clientes do frontend mudou');
+
+  for (const nome of CLIENTES_DO_FRONTEND) {
+    const conteudo = fs.readFileSync(path.join(RAIZ, ...nome.split('/')), 'utf8');
+    const chamadas = conteudo.match(/fetch\s*\([^)]*/g) ?? [];
+    assert.equal(chamadas.length, 1, `${nome}: um cliente HTTP tem UM ponto de saída, achei ${chamadas.length}`);
+    assert.match(chamadas[0], /fetch\(url/, `${nome}: a chamada não usa a URL montada a partir de caminho relativo`);
+    assert.ok(!/fetch\(\s*['"`]https?:/.test(conteudo), `${nome}: URL absoluta no fetch`);
+    // `url` começa como o `caminho` recebido, e todo chamador passa "/api/...".
+    assert.match(conteudo, /let url = caminho;/, `${nome}: a URL não nasce do caminho relativo recebido`);
+  }
 });
 
 // ===========================================================================
