@@ -3435,3 +3435,152 @@ duas vezes, e infla o denominador sem cobrir nada.**
 Nenhum dos dois teve o orçamento gasto tentando contorná-lo — mesma régua
 do ADR-0050 §4 e do ADR-0051 §5: o custo de forçar supera o valor de um
 item `[P2]` cujo pior desfecho já conhecido é "continua sem número".
+
+---
+
+## ADR-0053 — três contagens erradas ao mesmo tempo, um complemento correto que as escondia, e o piso que por desenho não acusa
+
+**Contexto.** O `PROMPT-SAAS-FASE-K.md` chegou com quatro `[P2]` e nenhum
+`[P1]`: as 16 rotas de mutação restantes (§5.1), o número de descritores em
+Linux (§5.2), o vazamento sob condição de erro (§5.3) e dinheiro vindo do
+Stripe (§5.4). A §8.1 item 4 mandava reconferir todo número do documento
+**antes** de implementar contra ele — inclusive "qualquer lista de exclusões
+com motivo por categoria" (armadilha 45). Essa reconferência foi feita
+primeiro, e é ela que produziu o trabalho desta fase: nenhum dos quatro `[P2]`
+foi tocado, porque a verificação prévia achou defeito no que já estava
+commitado.
+
+### 1. Duas contagens em prosa, erradas, com o complemento certo
+
+`node infra/medir-caminhos-resposta.mjs` reporta 34 rotas de mutação cobertas.
+Comparando os rótulos de `chamar()` contra o inventário não-GET de `ROTAS`,
+rota a rota:
+
+```
+inventário não-GET: 50 | POST+PUT: 40 | DELETE: 10
+COBERTAS: 34 | POST+PUT: 26 | DELETE: 8
+FORA:     16 | POST+PUT: 14 | DELETE: 2
+```
+
+Duas afirmações commitadas contradizem isso:
+
+- **`PROMPT-SAAS-FASE-K.md` §1.2 e §4.1**: *"fabrica E mede 34 das 40 rotas
+  `POST`/`PUT` em hospedado (33 em local), mais 8 das 10 `DELETE`"*. Isso
+  somaria 42 rotas cobertas num conjunto que tem 34. O **34 é o total
+  não-GET**; a fatia `POST`/`PUT` é **26**. O número certo foi atribuído ao
+  subconjunto errado, e a soma resultante excede o próprio total;
+- **o cabeçalho de `varrerMutacoes`**: *"O que a Fase J acrescentou (14
+  rotas...)"*. `git show d76a148` mede a Fase I em 21 rótulos distintos, e o
+  bloco logo abaixo enumera 13 acréscimos — 21 + 13 = 34. O **14** era
+  contaminação do outro 14 que aparece poucas linhas adiante ("as 14 rotas
+  restantes"): dois papéis diferentes, o mesmo número, e nenhum dos dois
+  derivado de nada.
+
+A mesma prosa ainda dizia "os MESMOS quatro motivos" sobre uma lista de
+**seis** marcadores, e chamava de "14 rotas restantes" uma enumeração que
+cobre **16** (14 `POST`/`PUT` + 2 `DELETE`).
+
+**O que fez os três sobreviverem a duas revisões foi o COMPLEMENTO estar
+certo.** "14 fora, 2 `DELETE` fora, 16 no total" bate exatamente com a saída
+da ferramenta, e bateu em todas as leituras. Um complemento correto dá à
+atribuição do total uma aparência de verificada que ela não tem: conferir que
+`total − cobertas = fora` não testa se `cobertas` foi atribuído ao
+subconjunto certo, porque o mesmo 16 sai de "26 de 40 mais 8 de 10" e de "34
+de 40 mais 8 de 10" quando quem soma já acredita no total. **Verificar o
+complemento não é verificar a decomposição** (armadilha 47).
+
+### 2. O sufixo decorativo, e o 34 que estava certo por coincidência
+
+O terceiro defeito só ficou visível depois de a contagem passar a ser
+derivada, e é o mais sério dos três.
+
+A Fase J corrigiu a armadilha 46 — rótulo novo para rota já contada infla o
+denominador — reaproveitando um rótulo único por rota, mas escreveu esse
+rótulo como `'POST /api/contas (mutação)'`. O sufixo é decoração: **ele faz o
+rótulo deixar de casar com qualquer rota de `ROTAS`**. Cinco rótulos ficaram
+assim, e a comparação automática contra o inventário os classifica como
+fantasmas.
+
+O total 34 estava correto **por coincidência**: cada um dos cinco rótulos
+sufixados era o único rótulo daquelas cinco rotas, então `Set.size` calhava de
+valer o número de rotas distintas. Bastava alguém acrescentar depois uma
+chamada sem sufixo à mesma rota — `'POST /api/contas'` — para o `Set` passar a
+dizer 35 cobrindo 34. Isto é a armadilha 46 reaberta **pela própria correção
+da armadilha 46**: a correção trocou "dois rótulos descritivos para uma rota"
+por "um rótulo que não é o nome da rota", e o segundo é pior, porque nenhuma
+verificação automática consegue comparar um rótulo decorado com um inventário.
+
+**A identidade de uma rota numa lista de cobertura tem de ser o próprio
+`MÉTODO /caminho`, comparável por igualdade contra o inventário. Qualquer
+anotação anexada à identidade transforma um portão verificável numa string
+que só um humano consegue conferir** (armadilha 48).
+
+### 3. O piso não acusa, por desenho
+
+Os três defeitos passaram por `npm test` verde durante duas fases, e não por
+descuido de quem revisou: `assert.ok(new Set(visitadas).size >= 34)` afirma um
+PISO. Um piso pega o desaparecimento de cobertura e é cego a todo o resto —
+inflação de rótulo, sufixo decorativo, e rota contada duas vezes. A Fase J já
+tinha registrado esse limite em prosa (armadilha 46: *"um teste que só afirma
+piso não acusa a inflação"*) e mesmo assim deixou o piso no lugar, porque o
+achado daquela fase tinha sido corrigido à mão antes do commit e o portão
+parecia acessório.
+
+Medido, com a sabotagem aplicada e conferida no arquivo (armadilha 37) — uma
+segunda chamada a `POST /api/backup` sob rótulo novo:
+
+```
+hospedado | Set.size = 35 | portao ANTIGO (>= 34) => PASSA (cego)
+local     | Set.size = 34 | portao ANTIGO (>= 33) => PASSA (cego)
+```
+
+Contra o portão desta fase, as duas asserções reprovam nomeando o rótulo:
+`rótulo que não casa com rota real de ROTAS — inflaria a contagem: POST
+/api/backup (segunda vez)`.
+
+**Um achado corrigido à mão antes do commit não está fechado enquanto o portão
+que o pegaria continuar sendo um piso.** A correção manual resolve a instância;
+o piso deixa a classe aberta.
+
+### 4. Decisão
+
+- `coberturaMutacoes(visitadas, rotas = ROTAS)` deriva a cobertura comparando
+  rótulos contra o inventário não-GET, e devolve **a fatia por método** —
+  `escritaCobertas/escritaTotal` e `exclusaoCobertas/exclusaoTotal` — além do
+  total. A fatia existe porque o total sozinho foi exatamente o que permitiu a
+  má atribuição do §1;
+- os rótulos perdem o sufixo `(mutação)`. Identidade de rota é
+  `MÉTODO /caminho`, e nada mais;
+- a ferramenta imprime a fatia e **a lista nominal** do que fica de fora, em
+  vez de só a contagem. Uma lista nominal não pode ser mal atribuída;
+- o portão de `tests/vazamento-caminho.test.mjs` troca os dois pisos por
+  afirmação **exata** (34/50, 26/40, 8/10 em hospedado; 33/50, 26/40, 7/10 em
+  local) e por `fantasmas` vazio;
+- `total` é afirmado em 50 com mensagem própria, para que uma rota nova em
+  `ROTAS` reprove pedindo recontagem, em vez de deslocar as outras asserções
+  em silêncio.
+
+### 5. O que esta fase NÃO fez
+
+Os quatro `[P2]` do `PROMPT-SAAS-FASE-K.md` seguem intactos, e é decisão, não
+esquecimento: a verificação prévia que a §8.1 item 4 exigia achou defeito em
+código commitado, e a regra 6 do método ("um defeito = um commit; achado novo
+vira backlog") mandava fechar isto antes de abrir escopo novo.
+
+- **§5.1** — as 16 rotas de mutação restantes (14 `POST`/`PUT`, 2 `DELETE`).
+  Seguem fora, pelos seis motivos que o comentário de `varrerMutacoes` nomeia,
+  agora conferidos item a item contra `coberturaMutacoes().fora` e sem buraco
+  sem nome;
+- **§5.2** — descritores por assinante em Linux. **Quinta fase seguida sem
+  ambiente**: `docker ps` falha com *"failed to connect to the docker API at
+  npipe:////./pipe/dockerDesktopLinuxEngine"*. Não verificado, de novo;
+- **§5.3** — vazamento sob condição de erro, sistemático. Segue com **um** caso
+  coberto (`POST /api/exportar`, por coincidência) de 75 chamadas;
+- **§5.4** — dinheiro vindo do Stripe. Nenhum valor monetário do Stripe é lido
+  pelo app, e `paraCentavos` continua recusando `number`. Nada mudou, nada foi
+  buscado.
+
+Nenhum dos sete conjuntos de rota/erro mudou de tamanho, pelo oitavo documento
+seguido para os cinco de rota e pelo quinto para os dois de erro. Nenhuma
+migration criada — sétima fase seguida. Nenhum arquivo de teste novo, logo a
+tabela de suítes do README segue com bijeção intacta.
