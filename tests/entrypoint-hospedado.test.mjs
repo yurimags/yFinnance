@@ -52,12 +52,41 @@ const temporarios = [];
 const processos = [];
 
 after(async () => {
-  for (const p of processos) {
-    try { p.kill('SIGKILL'); } catch { /* já morreu */ }
+  /**
+   * ⛔ ESPERAR O PROCESSO MORRER, e não um número mágico de milissegundos.
+   *
+   * Aqui havia `kill('SIGKILL')` seguido de `setTimeout(400)`. O `kill` só
+   * ENTREGA o sinal — ele não espera nada —, e no Windows os descritores que o
+   * SQLite mantém abertos só são soltos quando o processo de fato sai. Com a
+   * máquina ociosa, 400 ms sobravam; com a suíte inteira concorrendo, às vezes
+   * não, e o `rmSync` batia num diretório ainda travado:
+   *
+   *   Error: EPERM, Permission denied: '…\financas-entry-XXXXXX'
+   *
+   * Medido em 3 de 8 rodadas completas sob carga (M-BL-04).
+   *
+   * A espera agora é pelo evento `exit`, que é o fato que interessa, e por isso
+   * não tem número para calibrar: ela dura o que precisar durar. O teto de 5 s
+   * existe só para que um filho travado reprove a suíte em vez de pendurá-la.
+   */
+  await Promise.all(processos.map((p) => new Promise((resolve) => {
+    if (p.exitCode !== null || p.signalCode !== null) return resolve();
+    const pronto = setTimeout(resolve, 5000);
+    pronto.unref?.();
+    p.once('exit', () => { clearTimeout(pronto); resolve(); });
+    try { p.kill('SIGKILL'); } catch { clearTimeout(pronto); resolve(); }
+  })));
+
+  /**
+   * ⚠️ E, mesmo com o processo morto, o antivírus e o indexador do Windows
+   * abrem o arquivo por conta própria por alguns milissegundos depois do
+   * fechamento. `maxRetries`/`retryDelay` existem no Node exatamente para isso
+   * — é a segunda cinta, não a primeira: sem a espera acima ela mascararia a
+   * corrida de verdade em vez de removê-la.
+   */
+  for (const d of temporarios) {
+    fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
-  // Solta os descritores do SQLite antes de apagar a árvore no Windows.
-  await new Promise((r) => setTimeout(r, 400));
-  for (const d of temporarios) fs.rmSync(d, { recursive: true, force: true });
 });
 
 /** Uma porta livre de verdade: pede 0 ao SO, lê qual saiu, e devolve. */

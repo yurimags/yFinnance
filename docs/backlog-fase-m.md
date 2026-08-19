@@ -112,3 +112,45 @@ original do piso deixa de existir, e o `engines.node` passa a ser sobre outra
 coisa (o runtime do Vercel, que hoje é Node 24 LTS). **Revisar na M.8**, junto
 com o resto da documentação — e a decisão certa ali é declarar a faixa que se
 testa, não deixá-la aberta para cima por inércia.
+
+---
+
+## M-BL-04 — o teardown do entrypoint hospedado esperava 400 ms ✅ FECHADO (N.1, 19/08/2026)
+
+**Achado durante o conserto do M-BL-02**, e pela mesma razão: com o portão do
+413 estável, esta segunda intermitência ficou visível sozinha, em 3 de 8 rodadas
+completas sob carga.
+
+**Reproduz** (a mesma receita do M-BL-02):
+
+```bash
+for j in $(seq 10); do node -e "const t=Date.now();while(Date.now()-t<300000){}" & done
+npm test 2>&1 | sed -n '/✖ failing tests/,$p' | head -5
+```
+
+```
+test at tests\entrypoint-hospedado.test.mjs:54:1
+  Error: EPERM, Permission denied: '…\AppData\Local\Temp\financas-entry-S2BJgq'
+      at Object.rmSync (node:fs:1283:18)
+```
+
+**A causa.** O `after()` fazia `kill('SIGKILL')` e dormia 400 ms antes do
+`rmSync`. `kill` só ENTREGA o sinal; no Windows os descritores que o SQLite
+mantém abertos só são soltos quando o processo de fato SAI. Ocioso, 400 ms
+sobravam; sob carga, não — e o `rmSync` batia num diretório ainda travado.
+
+⚠️ **É a mesma classe do M-BL-02**: um número mágico no lugar do fato que
+interessa. Lá era a ordem entre responder e fechar; aqui, entre matar e apagar.
+
+**O conserto.** A espera passa a ser pelo evento `exit` de cada filho — dura o
+que precisar durar, e não tem constante para calibrar. O teto de 5 s existe só
+para um filho travado reprovar a suíte em vez de pendurá-la. `maxRetries`/
+`retryDelay` no `rmSync` entram como SEGUNDA cinta, para o intervalo em que o
+antivírus e o indexador do Windows abrem o arquivo por conta própria.
+
+**A prova:**
+
+```
+12 rodadas completas sob carga (10 processos de CPU), depois do conserto:
+  0 falhas   (antes: 3 em 8)
+```
