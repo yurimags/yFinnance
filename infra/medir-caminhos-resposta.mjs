@@ -51,6 +51,7 @@ import { ROTAS } from '../src/http/api.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import { fechar } from '../src/core/db.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -220,7 +221,8 @@ async function varrerParametricas({ porta, host, modo, credenciais, comParametro
 
 /**
  * As rotas de MUTAÇÃO que esta varredura cobre — a extensão da Fase I
- * (`PROMPT-SAAS-FASE-I.md §5.1`).
+ * (`PROMPT-SAAS-FASE-I.md §5.1`), ela mesma estendida pela Fase J
+ * (`PROMPT-SAAS-FASE-J.md §5.1`).
  *
  * ⚠️ O documento da Fase I chegou com uma contagem não medida: "as 47 não
  * destrutivas... 3 são destrutivas". Medido antes de escrever esta função —
@@ -229,32 +231,73 @@ async function varrerParametricas({ porta, host, modo, credenciais, comParametro
  * `rotasVarridas().naoGet`). "47 não destrutivas" e "3 destrutivas" nunca
  * foram verdade; ver ADR-0051 §1 e a armadilha 43.
  *
- * Das 40 `POST`/`PUT`, esta varredura cobre as que dão para exercitar com um
- * corpo sintético simples e sem side effect fora do banco do próprio
- * assinante. Cada rota fora daqui está aqui porque teria de:
+ * ## O que a Fase J acrescentou (14 rotas: 34 hospedado, 33 local)
+ *
+ * A Fase I tinha excluído TODA rota `PUT` de registro comum
+ * (`contas/:id`, `transacoes/:id`, `parcelamentos/:id`, `assinaturas/:id`),
+ * `POST /api/parcelamentos` e as 10 `DELETE` inteiras — sem que o comentário
+ * daquela versão desse um motivo específico para as quatro `PUT` nem para
+ * `POST /api/parcelamentos`: elas simplesmente não tinham entrado. A Fase J
+ * mediu isso rodando `varrerMutacoes` e contando por padrão contra a lista de
+ * 40 (armadilha 44 aplicada à própria função, não só ao prompt) — e cobre
+ * agora:
+ *
+ *   - as 4 `PUT` de registro comum, e `POST /api/parcelamentos`, com o mesmo
+ *     padrão que as demais rotas de CRIAÇÃO já usavam;
+ *   - 6 das 10 `DELETE` (`contas/:id`, `categorias/:id`, `transacoes/:id`,
+ *     `parcelamentos/:id`, `assinaturas/:id`, `orcamentos/:id`) — cada uma
+ *     sobre uma entidade DESCARTÁVEL, criada só para isto, nunca sobre as
+ *     entidades que o resto da função reaproveita (armadilha 43: excluir a
+ *     conta que `cartaoPagamento` ainda referencia quebraria tudo depois);
+ *   - `DELETE /api/faturas/:id/pagamento`, desfazendo o mesmo pagamento que
+ *     `POST /api/faturas/:id/pagamento` acabou de registrar — reaproveita a
+ *     fixture existente, sem estado novo;
+ *   - `DELETE /api/assinante`, só em modo HOSPEDADO, como a ÚLTIMA chamada
+ *     da função: ela derruba o assinante inteiro (rule 7 — é uma das quatro
+ *     operações irreversíveis), e só é segura aqui porque roda por último,
+ *     sobre um assinante criado só para esta medição, dentro do mesmo
+ *     diretório temporário que a varredura destrói ao final. O mecanismo
+ *     (`ctx.resolvedor.fecharTenant` antes do `rmSync`) já está PROVADO por
+ *     `tests/exclusao.test.mjs` neste SO — ver `ADR-0051` e o comentário da
+ *     própria rota em `src/http/api.mjs`.
+ *
+ * As 14 rotas restantes ficam fora pelos MESMOS quatro motivos que a Fase I
+ * já tinha nomeado — nenhum motivo mudou:
  *
  *   - **chamar serviço externo de verdade** — `POST /api/stripe/webhook`
  *     (exige assinatura HMAC válida) e `POST /api/cobranca/portal` (chama
- *     `buscarStripe`; a regra 2.6 proíbe qualquer chamada real à conta LIVE);
+ *     `buscarStripe`; a regra 2.6 proíbe qualquer chamada real à conta LIVE).
+ *     A Fase J conferiu se `criarServidor({ buscarStripe })` tornaria isto
+ *     viável aqui: tornaria — mas `cobranca/portal` também exige
+ *     `ctx.assinante.stripe_customer_id`, que só o webhook grava, e fabricar
+ *     esse campo por fora seria medir a fixture, não a rota (armadilha 19);
+ *     backlog, não implementado nesta fase;
  *   - **invalidar a própria sessão que a varredura usa** — `auth/login`,
- *     `auth/refresh`, `auth/logout`, `auth/senha`, `auth/revogar` trocam ou
- *     derrubam o token com que o resto da varredura autentica; rodá-las
- *     mediria a ORDEM DE EXECUÇÃO, não a rota (armadilha 18);
+ *     `auth/refresh`, `auth/logout`, `auth/senha`, `auth/revogar`, e também
+ *     `auth/registrar` (cria um SEGUNDO dono, mudando o que está autenticado
+ *     no meio da varredura); rodá-las mediria a ORDEM DE EXECUÇÃO, não a
+ *     rota (armadilha 18);
  *   - **exigir bytes de arquivo reais** — `importar/inspecionar`,
  *     `importar/previa`, `importar/confirmar` recebem conteúdo de extrato;
  *     fabricar um around não muda o que se está medindo (vazamento de
  *     caminho), só o risco de a fixture ser o próprio achado (armadilha 19);
- *   - **ser mantença interna, não ação de titular** — `assinaturas/provisionar`
- *     roda pelo cron, não por um cliente; sem um estado de assinatura
- *     vencida fabricado, chamá-la não exercitaria nada além do caminho vazio;
- *   - **ser uma das 10 `DELETE`** — fora de escopo por decisão explícita da
- *     Fase I (§5.1: "sem apagar"), não porque sejam as únicas destrutivas.
+ *   - **ser mantença interna, ou depender de estado que a varredura não
+ *     cria** — `assinaturas/provisionar` roda pelo cron e precisa de
+ *     assinatura vencida; `entrada/confirmar/:id` e `entrada/descartar/:id`
+ *     precisam de uma ENTRADA PENDENTE que `POST /api/entrada/texto` só cria
+ *     quando o texto não casa com nada — sem essa fixture, chamá-las não
+ *     exercitaria nada além do caminho vazio;
+ *   - **depender de um lote de importação confirmado** — `DELETE
+ *     /api/importar/lotes/:id` só faz sentido depois de `importar/confirmar`,
+ *     que já está fora por exigir bytes de arquivo reais;
+ *   - **depender de um termo aprendido** — `DELETE
+ *     /api/entrada/aprendido/:termo` precisa do fluxo de aprendizado do
+ *     assistente de entrada, que a varredura não fabrica.
  *
- * As **21** rotas distintas que ficam (26 chamadas — `POST /api/contas`,
- * `POST /api/transacoes` e `POST /api/reconciliacoes` se repetem para
- * fabricar estado dependente) são criadas e descartadas dentro do mesmo
- * diretório temporário que a varredura já destrói ao final — do mesmo jeito
- * que `fabricarFixturasParametricas` já descarta o que cria.
+ * As **34** rotas distintas que ficam em modo hospedado (33 em LOCAL — ver
+ * abaixo) são criadas e descartadas dentro do mesmo diretório temporário que
+ * a varredura já destrói ao final — do mesmo jeito que
+ * `fabricarFixturasParametricas` já descarta o que cria.
  */
 async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
   const origin = modo === HOSPEDADO ? `https://${host}` : `http://${host}`;
@@ -314,6 +357,8 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
   await chamar('POST /api/faturas/:id/pagamento', `/api/faturas/${faturas[0].fatura_id}/pagamento`, {
     conta_origem_id: contaCorrente.conta_id, data: '2026-01-27', metodo: 'boleto',
   });
+  // Desfaz o mesmo pagamento — reaproveita a fixture, sem estado novo (Fase J).
+  await chamar('DELETE /api/faturas/:id/pagamento', `/api/faturas/${faturas[0].fatura_id}/pagamento`, undefined, 'DELETE');
 
   const compraParcelavel = await chamar('POST /api/transacoes (mutação)', '/api/transacoes', {
     conta_id: cartaoParcelar.conta_id, data: '2026-01-05', descricao: 'Compra parcelável', valor_centavos: -3000,
@@ -357,6 +402,79 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz }) {
 
   await chamar('POST /api/backup', '/api/backup');
   await chamar('POST /api/exportar', '/api/exportar');
+
+  /**
+   * ⛔ Extensão da Fase J (`PROMPT-SAAS-FASE-J.md §5.1`): as 4 `PUT` de
+   * registro comum, `POST /api/parcelamentos`, e 6 das 10 `DELETE` — todas
+   * sobre entidades DESCARTÁVEIS, criadas só para isto. Nunca sobre
+   * `contaCorrente`, `cartaoPagamento`, `cartaoParcelar` ou `categoria`: essas
+   * são reaproveitadas por chamadas ANTERIORES nesta mesma função, e excluí-
+   * -las agora quebraria a varredura, não mediria ela (armadilha 43).
+   */
+  const contaDescartavel = await chamar('POST /api/contas (mutação)', '/api/contas', {
+    nome: 'Conta descartável da varredura', tipo: 'conta_corrente',
+    data_saldo_inicial: '2026-01-01', saldo_inicial_centavos: 500,
+  });
+  await chamar('PUT /api/contas/:id', `/api/contas/${contaDescartavel.conta_id}`, {
+    nome: 'Conta descartável da varredura (editada)', tipo: 'conta_corrente',
+    data_saldo_inicial: '2026-01-01', saldo_inicial_centavos: 500,
+  }, 'PUT');
+
+  const transacaoDescartavel = await chamar('POST /api/transacoes (mutação)', '/api/transacoes', {
+    conta_id: contaDescartavel.conta_id, data: '2026-01-08', descricao: 'Lançamento descartável', valor_centavos: -200,
+  });
+  await chamar('PUT /api/transacoes/:id', `/api/transacoes/${transacaoDescartavel.transacao_id}`, {
+    conta_id: contaDescartavel.conta_id, data: '2026-01-08', descricao: 'Lançamento descartável (editado)', valor_centavos: -200,
+  }, 'PUT');
+  // Excluída ANTES da conta: `contas.excluir` recusa conta com lançamento.
+  await chamar('DELETE /api/transacoes/:id', `/api/transacoes/${transacaoDescartavel.transacao_id}`, undefined, 'DELETE');
+
+  const assinaturaDescartavel = await chamar('POST /api/assinaturas (mutação)', '/api/assinaturas', {
+    nome: 'Assinatura descartável da varredura', conta_id: contaDescartavel.conta_id, valor_centavos: 500,
+    periodicidade: 'mensal', dia_cobranca: 5, data_inicio: '2026-01-05',
+  });
+  await chamar('PUT /api/assinaturas/:id', `/api/assinaturas/${assinaturaDescartavel.assinatura_id}`, {
+    nome: 'Assinatura descartável da varredura (editada)', conta_id: contaDescartavel.conta_id, valor_centavos: 500,
+    periodicidade: 'mensal', dia_cobranca: 5, data_inicio: '2026-01-05',
+  }, 'PUT');
+  await chamar('DELETE /api/assinaturas/:id', `/api/assinaturas/${assinaturaDescartavel.assinatura_id}`, undefined, 'DELETE');
+
+  const parcelamentoDescartavel = await chamar('POST /api/parcelamentos', '/api/parcelamentos', {
+    descricao: 'Parcelamento descartável da varredura', valor_total_centavos: 9000, numero_parcelas: 3,
+    data_primeira_parcela: '2026-01-20', conta_id: contaDescartavel.conta_id,
+  });
+  await chamar('PUT /api/parcelamentos/:id', `/api/parcelamentos/${parcelamentoDescartavel.parcelamento_id}`,
+    { descricao: 'Parcelamento descartável da varredura (editado)' }, 'PUT');
+  // `parcelamentos.excluir` também apaga as transações das parcelas — a conta
+  // fica de novo sem lançamento nenhum, e pode ser excluída ao final.
+  await chamar('DELETE /api/parcelamentos/:id', `/api/parcelamentos/${parcelamentoDescartavel.parcelamento_id}`, undefined, 'DELETE');
+
+  // Conta descartável sem lançamento nenhum: agora sim pode ser excluída.
+  await chamar('DELETE /api/contas/:id', `/api/contas/${contaDescartavel.conta_id}`, undefined, 'DELETE');
+
+  const categoriaDescartavel = await chamar('POST /api/categorias', '/api/categorias', {
+    nome: 'Categoria descartável da varredura', tipo: 'despesa',
+  });
+  // Reaproveita o padrão de `PUT /api/orcamentos` (já contado) para conseguir
+  // o `orcamento_id` a excluir — `orcamentos.excluir` exige categoria de
+  // despesa VÁLIDA, então o orçamento tem de sair ANTES da categoria.
+  const orcamentoDescartavel = await chamar('PUT /api/orcamentos', '/api/orcamentos',
+    { mes: '2026-03', categoria_id: categoriaDescartavel.categoria_id, valor_centavos: 10000 }, 'PUT');
+  await chamar('DELETE /api/orcamentos/:id', `/api/orcamentos/${orcamentoDescartavel.orcamento_id}`, undefined, 'DELETE');
+  await chamar('DELETE /api/categorias/:id', `/api/categorias/${categoriaDescartavel.categoria_id}`, undefined, 'DELETE');
+
+  /**
+   * `DELETE /api/assinante` — só em modo HOSPEDADO (a rota exige
+   * `ctx.registro`/`ctx.assinante`, que não existem em LOCAL), e por ÚLTIMO:
+   * ela derruba o assinante inteiro, e nenhuma chamada depois dela usaria um
+   * token ainda válido. É uma das quatro operações irreversíveis da regra 7,
+   * seguro aqui só porque o assinante inteiro é descartável — criado só para
+   * esta medição, dentro do `dirTemp` que a varredura já destrói ao final.
+   */
+  if (modo === HOSPEDADO) {
+    await chamar('DELETE /api/assinante', '/api/assinante',
+      { confirmacao: CONFIRMACAO_EXCLUSAO, tenant: host.split('.')[0] }, 'DELETE');
+  }
 
   return { visitadas, vazam, respostas };
 }

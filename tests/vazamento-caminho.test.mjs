@@ -166,10 +166,13 @@ test('VARREDURA: no modo HOSPEDADO, NENHUMA resposta 2xx carrega a raiz do volum
     'rota paramétrica sem fixture — fabricarFixturasParametricas precisa cobri-la',
   );
 
-  // §5.1 da Fase I: 21 rotas de mutação distintas, com corpo sintético.
+  // §5.1 da Fase J: 34 rotas de mutação distintas em hospedado (as 21 da Fase
+  // I mais 13: 4 PUT de registro, POST /api/parcelamentos, 6 DELETE de
+  // registro comum, o desfazimento de pagamento de fatura, e DELETE
+  // /api/assinante — só alcançável hospedado, ver o teste LOCAL abaixo.
   assert.deepEqual(r.mutacoes.vazam, [], `mutações vazando: ${r.mutacoes.vazam.join(', ')}`);
   const rotasUnicasMutacao = new Set(r.mutacoes.visitadas).size;
-  assert.ok(rotasUnicasMutacao >= 21, `varreu só ${rotasUnicasMutacao} rotas de mutação distintas`);
+  assert.ok(rotasUnicasMutacao >= 34, `varreu só ${rotasUnicasMutacao} rotas de mutação distintas`);
 });
 
 test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, não apaga', async () => {
@@ -183,10 +186,12 @@ test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, 
   assert.deepEqual(r.parametricas.vazam, [], `paramétricas vazando em LOCAL: ${r.parametricas.vazam.join(', ')}`);
   assert.ok(r.parametricas.visitadas.length >= 7, `varreu só ${r.parametricas.visitadas.length} paramétricas`);
 
-  // §5.1 da Fase I — mesmo recíproco, do lado LOCAL.
+  // §5.1 da Fase J — mesmo recíproco, do lado LOCAL, mas com 33: DELETE
+  // /api/assinante exige `ctx.registro`/`ctx.assinante`, que só existem
+  // hospedado (ADR-0041 §7.3) — não é lacuna, é a mesma rota indisponível.
   assert.deepEqual(r.mutacoes.vazam, [], `mutações vazando em LOCAL: ${r.mutacoes.vazam.join(', ')}`);
   const rotasUnicasMutacao = new Set(r.mutacoes.visitadas).size;
-  assert.ok(rotasUnicasMutacao >= 21, `varreu só ${rotasUnicasMutacao} rotas de mutação distintas em LOCAL`);
+  assert.ok(rotasUnicasMutacao >= 33, `varreu só ${rotasUnicasMutacao} rotas de mutação distintas em LOCAL`);
 });
 
 // ---------------------------------------------------------------------------
