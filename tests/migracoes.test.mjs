@@ -48,8 +48,24 @@ test('as migrations reais do projeto aplicam num banco novo', () => {
 
   const config = db.prepare('SELECT COUNT(*) AS n FROM configuracoes').get().n;
   assert.ok(config >= 7, 'a 002 semeia as configurações padrão');
-  assert.equal(db.prepare("SELECT valor FROM configuracoes WHERE chave='pluggy_ativo'").get().valor, '0',
-    'Pluggy DESLIGADA por padrão (secao 9)');
+  // O RECÍPROCO da 014: a Pluggy sai do schema, e nada dela sobrevive a uma
+  // migração completa. Este caso afirmava `pluggy_ativo = '0'` ("desligada por
+  // padrão"); afirmar "desligada" pressupõe que existe algo para ligar, e a
+  // Fase L decidiu que não existe. A asserção vira ausência — e ela mede a
+  // 002 e a 009 rodando ANTES da 014, porque `migrar` aplica todas em ordem:
+  // se a 014 parasse de apagar, estas três chaves voltariam e o teste cairia.
+  for (const chave of ['pluggy_ativo', 'pluggy_ultima_sincronizacao', 'pluggy_dias_janela']) {
+    assert.equal(
+      db.prepare('SELECT valor FROM configuracoes WHERE chave = ?').get(chave), undefined,
+      `${chave} não pode sobreviver à migration 014 — a Pluggy saiu do produto`,
+    );
+  }
+  for (const tabela of ['pluggy_staging', 'pluggy_sincronizacoes', 'pluggy_contas']) {
+    assert.equal(
+      db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tabela), undefined,
+      `a tabela ${tabela} não pode sobreviver à migration 014`,
+    );
+  }
 
   fechar(db);
   fs.rmSync(dir, { recursive: true, force: true });

@@ -1,6 +1,6 @@
 # Schema do banco
 
-Arquivo: `dados/financas.db` · SQLite via `node:sqlite` · versão atual: **v13**
+Arquivo: `dados/financas.db` · SQLite via `node:sqlite` · versão atual: **v14**
 
 Este documento acompanha as migrations. Ao criar uma migration nova, atualize
 aqui na mesma leva — schema e documentação divergentes é como um número errado
@@ -64,6 +64,7 @@ recusa 30/02 e 29/02 em ano não bissexto.
 | 011 | `entrada-lancamento-excluivel.sql` | remove o CHECK da 010 que impedia **excluir** lançamento vindo do assistente |
 | 012 | `autenticacao.sql` | `usuarios` e `sessoes`: senha com scrypt, refresh token rotativo com detecção de reuso |
 | 013 | `renda-recorrente.sql` | `assinaturas.tipo` (despesa/renda) e `lancar_automatico`: salário recorrente |
+| 014 | `remover-pluggy.sql` | derruba as 3 tabelas da 009 e as 3 chaves de `configuracoes`: a Pluggy sai do produto |
 
 ---
 
@@ -354,25 +355,23 @@ somado na hora.
 
 ---
 
-## Fase 5 — Pluggy (migration 009)
+## Fase 5 — Pluggy: REMOVIDA (migrations 009 e 014)
 
-> ⚠️ Ativar a Pluggy faz os dados financeiros **transitarem e ficarem
-> armazenados** na infraestrutura da Pluggy. Isso contraria o requisito de
-> "tudo local". A integração é opt-in e nasce desligada (`pluggy_ativo = '0'`).
+A migration 009 criou `pluggy_contas`, `pluggy_sincronizacoes` e
+`pluggy_staging`, mais três chaves de `configuracoes`. **A migration 014
+derrubou as três tabelas e apagou as três chaves.** Não há integração com a
+Pluggy neste app, e não haverá — ver ADR-0054.
 
-| Tabela | Para quê |
-|---|---|
-| `pluggy_contas` | mapeamento conta remota → conta local. **É meu, e é obrigatório** |
-| `pluggy_sincronizacoes` | uma linha por tentativa, com janela, contagens e o erro quando falha |
-| `pluggy_staging` | as transações como vieram, antes de virarem lançamento |
+O cliente que falaria com `api.pluggy.ai` saiu antes, na Fase 7, junto com as
+rotas e com o que `GET /api/estado` expunha. O que a 014 removeu era schema
+sem leitor: zero linhas nas três tabelas e zero transações com
+`origem = 'pluggy'`, medidos antes do DROP.
 
-`pluggy_staging` guarda `status_anterior` e `valor_anterior_centavos`: quando
-uma `PENDING` vira `POSTED` mudando de valor, o que ela era **não some**
-(ADR-0025). `bruto` guarda o JSON como veio — quando o formato mudar, é aí que
-dá para conferir o que foi recebido de verdade.
-
-O caminho é `Pluggy → staging → prévia + dedupe → confirmação minha →
-transacoes`. **Nada escreve direto em `transacoes`.**
+⚠️ **O CHECK de `transacoes.origem` ainda aceita `'pluggy'`**, porque mudar um
+CHECK em SQLite exige recriar a tabela central do app — mesma decisão que a
+migration 010 já tinha registrado. O piso do banco tem sete valores; o teto de
+`ORIGENS` em `src/dominio/transacoes.mjs` tem seis, e é ele que `transacoes.criar`
+consulta. O app recusa antes de o banco ter chance de aceitar.
 
 ---
 
