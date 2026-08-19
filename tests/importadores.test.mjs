@@ -635,3 +635,69 @@ test('importar deixa saldo correto e não conta transferência à toa', () => {
   fs.rmSync(dir, { recursive: true, force: true });
   fecharBanco(db);
 });
+
+// ---------------------------------------------------------------------------
+// Interrupção no meio da importação em massa (Fase L, §5.5)
+// ---------------------------------------------------------------------------
+
+/**
+ * ⛔ O QUE ACONTECE SE A IMPORTAÇÃO MORRER NO MEIO.
+ *
+ * `importacao.confirmar` grava o lote e as transações dentro de UMA transação
+ * de banco, e o comentário dela diz "falhou no meio, não sobra nada". Isso
+ * nunca tinha sido medido — era leitura de código, e leitura de código não vê
+ * `BEGIN` que não foi emitido nem `rollback` que não rodou.
+ *
+ * O estado PARCIAL é o desfecho caro num app de dinheiro: um lote gravado com
+ * metade dos lançamentos parece importação bem-sucedida na tela, e a pessoa
+ * reimporta o arquivo achando que faltou — e aí a metade que entrou duplica.
+ * O desfecho certo é falhar inteiro e não deixar rastro.
+ *
+ * ⚠️ A morte aqui é REAL, e vem do banco: dois itens com o mesmo
+ * `hash_dedupe` na mesma conta violam o `UNIQUE (conta_id, hash_dedupe)` da
+ * migration 003 no SEGUNDO insert. Não é exceção fabricada em JavaScript — é a
+ * mesma rede final que o schema usa para deduplicar, e ela dispara depois de o
+ * lote e o primeiro lançamento já terem sido inseridos. Sem transação, o banco
+ * ficaria exatamente com o lote órfão e uma transação solta.
+ */
+test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e7amento pela metade', () => {
+  const db = bancoMigrado();
+  const conta = contaCorrente(db);
+
+  const item = (i, hash) => ({
+    indice: i, situacao: 'nova', motivo: null, conflito: null,
+    hash_dedupe: hash,
+    data: '2026-02-1' + i, data_caixa: null, valor_centavos: -1000 - i,
+    descricao_original: 'COMPRA ' + i, descricao_normalizada: 'compra ' + i,
+    contraparte: '', metodo: null, origem: 'csv_conta', fitid: null,
+  });
+
+  // O terceiro repete o hash do primeiro: o lote e os dois primeiros j\u00e1 entraram
+  // quando o banco recusa.
+  const itens = [item(0, 'hash-a'), item(1, 'hash-b'), item(2, 'hash-a')];
+
+  assert.throws(() => importacao.confirmar(db, {
+    arquivo: 'extrato-interrompido.csv', formato: 'csv_conta', contaId: conta.conta_id,
+    bytes: 123, hashArquivo: 'h'.repeat(16),
+    itens,
+    hashesAceitos: itens.map((i) => i.hash_dedupe),
+  }), 'a importa\u00e7\u00e3o com hash repetido tinha de falhar');
+
+  // ⛔ O ponto do teste: nem lote, nem transa\u00e7\u00e3o, nem meia importa\u00e7\u00e3o.
+  assert.equal(db.prepare('SELECT count(*) n FROM lotes_importacao').get().n, 0,
+    'sobrou lote \u00f3rf\u00e3o depois da falha');
+  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0,
+    'sobrou lan\u00e7amento de uma importa\u00e7\u00e3o que falhou');
+
+  // E o banco continua utiliz\u00e1vel: a falha n\u00e3o deixou transa\u00e7\u00e3o aberta pendurada,
+  // que \u00e9 como um `rollback` que n\u00e3o rodou se manifesta na chamada SEGUINTE.
+  const ok = importacao.confirmar(db, {
+    arquivo: 'extrato-bom.csv', formato: 'csv_conta', contaId: conta.conta_id,
+    bytes: 123, hashArquivo: 'i'.repeat(16),
+    itens: [item(0, 'hash-c')], hashesAceitos: ['hash-c'],
+  });
+  assert.ok(ok.lote_id > 0, 'o banco n\u00e3o aceitou uma importa\u00e7\u00e3o boa depois da falha');
+  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 1);
+
+  fecharBanco(db);
+});
