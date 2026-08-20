@@ -167,7 +167,9 @@ ls tests/*.test.mjs | wc -l     # 53
 | `assistente.test.mjs` | caixa de entrada, dedupe, categorização aprendida |
 | `auth-http.test.mjs` | as 7 rotas de autenticação, pelo HTTP de verdade |
 | `auth.test.mjs` | contas, senha, sessões, rotação e reuso de refresh |
+| `await-esquecido.test.mjs` | o portão da armadilha 58: nenhuma `Promise` usada como se fosse o valor |
 | `backup.test.mjs` | fidelidade da cópia, **restauração real**, rotação, JSON |
+| `banco.test.mjs` | a camada de dados sobre Postgres: transação, SAVEPOINT, `search_path` local |
 | `camadas.test.mjs` | nenhum módulo de camada importa a raiz de `src/` (ADR-0048 §2) |
 | `cartao.test.mjs` | **regras 3, 4, 5 e 10**, projeção, invariantes |
 | `cobranca.test.mjs` | idempotência do evento e entitlement **derivado** |

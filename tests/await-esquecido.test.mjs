@@ -1,0 +1,286 @@
+/**
+ * await-esquecido.test.mjs — o portão da armadilha 58 (O.2b).
+ *
+ * ## Por que ele nasce ANTES das 284 conversões, e não depois
+ *
+ * A O.3 troca 284 chamadas síncronas por chamadas `async`. O defeito mais
+ * provável dessa troca é também o mais silencioso: um `await` esquecido não
+ * quebra nada — devolve uma `Promise`, que é um objeto, que é sempre
+ * VERDADEIRO. `if (await achar(id))` esquecido vira `if (Promise)`, que entra
+ * no ramo errado toda vez, sem erro, sem log e sem teste vermelho.
+ *
+ * ## ⛔ O QUE ESTE PORTÃO MEDE, e o que ele NÃO mede (método 13)
+ *
+ * MEDE quatro formas em que a `Promise` é usada como se fosse o valor:
+ *   1. a chamada como INSTRUÇÃO solta (`fazer(x);` numa linha só) — o
+ *      dispara-e-esquece, que perde a rejeição junto;
+ *   2. a chamada como CONDIÇÃO (`if (achar(id))`, `!achar(id)`) — o caso do
+ *      parágrafo acima, e o que mais dói;
+ *   3. acesso a MEMBRO do resultado (`listar().length`, `achar(id).nome`) —
+ *      `undefined` silencioso;
+ *   4. iteração do resultado (`for (… of listar())`, spread) — este pelo menos
+ *      lança, mas lança longe da causa.
+ *
+ * NÃO MEDE: promessa guardada em variável e aguardada depois
+ * (`const p = fazer(); … await p`), promessa passada adiante
+ * (`Promise.all([f(), g()])`), nem função `async` alcançada por REEXPORTAÇÃO
+ * (`export * from`) ou por namespace (`import * as m`). Um portão que tentasse
+ * isso por regex viraria fábrica de falso positivo, e portão que grita errado é
+ * portão que alguém desliga.
+ *
+ * ## ⛔ A resolução é POR IMPORT, e a primeira versão deste arquivo provou por quê
+ *
+ * A versão por TEXTO — "toda chamada a `fechar(` é suspeita porque existe um
+ * `fechar` async em algum lugar" — acusou 14 linhas na primeira rodada, e as 14
+ * eram legítimas: `fechar` é síncrono em `core/db.mjs` (SQLite) e assíncrono em
+ * `core/banco.mjs` (Postgres), e durante a O.3 os dois convivem. Silenciá-las
+ * com anotação seria ensinar a desligar o portão justamente na fase em que ele
+ * serve para alguma coisa.
+ *
+ * Agora cada arquivo resolve os próprios nomes: o que ele declara `async`, mais
+ * o que ele IMPORTA de um módulo onde o nome é `async`. `app.mjs` importa
+ * `fechar` de `./core/db.mjs`, que é síncrono — e some do relatório sozinho, no
+ * minuto em que passar a importar de `./core/banco.mjs`.
+ *
+ * A escotilha de escape existe e é por linha: anotar `await-ok` num comentário
+ * da linha. Deve ser rara, e cada uso pede a razão escrita ao lado.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const relativo = (p) => path.relative(RAIZ, p).replace(/\\/g, '/');
+
+function arquivosDeSrc() {
+  const encontrados = [];
+  const percorrer = (dir) => {
+    for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
+      const completo = path.join(dir, entrada.name);
+      if (entrada.isDirectory()) { percorrer(completo); continue; }
+      if (entrada.name.endsWith('.mjs')) encontrados.push(completo);
+    }
+  };
+  percorrer(path.join(RAIZ, 'src'));
+  return encontrados.sort();
+}
+
+/**
+ * Os nomes declarados `async` NESTE arquivo.
+ *
+ * Cobre as quatro formas que o projeto usa: declaração, expressão em `const`,
+ * método de classe e propriedade de objeto literal.
+ */
+export function declaradosAsync(conteudo) {
+  const nomes = new Set();
+  const padroes = [
+    /\basync\s+function\s*\*?\s*([A-Za-z_$][\w$]*)/g,
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*async\b/g,
+    /(?:^|[{;}])\s*(?:static\s+)?async\s+(?!function\b)([A-Za-z_$][\w$]*)\s*\(/gm,
+    /\b([A-Za-z_$][\w$]*)\s*:\s*async\b/g,
+  ];
+  for (const padrao of padroes) {
+    for (const m of conteudo.matchAll(padrao)) nomes.add(m[1]);
+  }
+  nomes.delete('constructor');
+  return nomes;
+}
+
+/**
+ * Os imports nomeados: `nome local` → `{ origem, nomeExportado }`.
+ *
+ * Ignora `import * as m` e `export * from` de propósito — os dois estão na
+ * lista do "não mede" do cabeçalho.
+ */
+export function importsNomeados(conteudo, arquivo) {
+  const mapa = new Map();
+  const padrao = /import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g;
+  for (const m of conteudo.matchAll(padrao)) {
+    const origem = m[2];
+    if (!origem.startsWith('.')) continue; // node:*, pacote: não é nosso código
+    const alvo = path.resolve(path.dirname(arquivo), origem);
+    for (const pedaco of m[1].split(',')) {
+      const texto = pedaco.trim();
+      if (!texto) continue;
+      const [exportado, local] = texto.split(/\s+as\s+/).map((s) => s.trim());
+      mapa.set(local ?? exportado, { origem: alvo, exportado });
+    }
+  }
+  return mapa;
+}
+
+/** O índice do parêntese que fecha o aberto em `inicio`. `-1` se a linha acaba antes. */
+function fimDaChamada(texto, inicio) {
+  let nivel = 0;
+  for (let i = inicio; i < texto.length; i++) {
+    if (texto[i] === '(') nivel += 1;
+    else if (texto[i] === ')') {
+      nivel -= 1;
+      if (nivel === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * As linhas de `conteudo` que usam o resultado de uma chamada `async` como se
+ * já fosse o valor.
+ */
+export function suspeitas(conteudo, nomes) {
+  const achados = [];
+  // `\r?\n` e não `\n`: há arquivo com fim de linha MISTO no repositório
+  // (armadilha 71), e dividir por `\n` deixaria um `\r` colado na linha.
+  const linhas = conteudo.split(/\r?\n/);
+
+  for (let i = 0; i < linhas.length; i++) {
+    const linha = linhas[i];
+    if (/await-ok/.test(linha)) continue;
+    const semComentario = linha.replace(/\/\/.*$/, '');
+    if (/^\s*(export\s+)?(async\s+)?function\b/.test(semComentario)) continue;
+
+    for (const nome of nomes) {
+      const escapado = nome.replace(/[$]/g, '\\$');
+      const chamada = new RegExp(`(^|[^\\w$.])${escapado}\\s*\\(`, 'g');
+      for (const m of semComentario.matchAll(chamada)) {
+        const antes = semComentario.slice(0, m.index + m[1].length).trimEnd();
+        const depois = semComentario.slice(m.index + m[0].length);
+
+        // Já aguardada, devolvida, encadeada ou explicitamente descartada.
+        if (/\b(await|return|void|yield|typeof|new)$/.test(antes)) continue;
+        if (/\)\s*\.\s*(then|catch|finally)\b/.test(depois)) continue;
+        if (/(function|class)\s*$/.test(antes)) continue;
+
+        const fecha = fimDaChamada(semComentario, m.index + m[0].length - 1);
+        const cauda = fecha === -1 ? '' : semComentario.slice(fecha + 1);
+
+        if (/^\s*\.\s*[A-Za-z_$]/.test(cauda) || /^\s*\[/.test(cauda)) {
+          achados.push({ linha: i + 1, nome, motivo: 'membro do resultado', texto: linha.trim() });
+          continue;
+        }
+        if (/\b(if|while|switch)\s*\($/.test(antes)) {
+          achados.push({ linha: i + 1, nome, motivo: 'condição', texto: linha.trim() });
+          continue;
+        }
+        if (/\bof\s*$/.test(antes) || /\.\.\.$/.test(antes)) {
+          achados.push({ linha: i + 1, nome, motivo: 'iteração do resultado', texto: linha.trim() });
+          continue;
+        }
+        if (/!\s*$/.test(antes)) {
+          achados.push({ linha: i + 1, nome, motivo: 'negação do resultado', texto: linha.trim() });
+          continue;
+        }
+        if (antes === '' && /^\s*;?\s*$/.test(cauda)) {
+          achados.push({ linha: i + 1, nome, motivo: 'chamada solta', texto: linha.trim() });
+        }
+      }
+    }
+  }
+  return achados;
+}
+
+/**
+ * O conjunto de nomes assíncronos VISÍVEIS de dentro de `arquivo`: os que ele
+ * declara, mais os que ele importa de um módulo onde são `async`.
+ */
+export function nomesAssincronosVisiveis(arquivo, fontes) {
+  const conteudo = fontes.get(arquivo);
+  const visiveis = new Set(declaradosAsync(conteudo));
+  for (const [local, { origem, exportado }] of importsNomeados(conteudo, arquivo)) {
+    const alvo = fontes.has(origem) ? origem : null;
+    if (!alvo) continue;
+    if (declaradosAsync(fontes.get(alvo)).has(exportado)) visiveis.add(local);
+  }
+  return visiveis;
+}
+
+// ---------------------------------------------------------------------------
+// O portão em si.
+// ---------------------------------------------------------------------------
+
+test('DoD — nenhuma Promise usada como se fosse o valor em src/ (armadilha 58)', () => {
+  const arquivos = arquivosDeSrc();
+  const fontes = new Map(arquivos.map((a) => [a, fs.readFileSync(a, 'utf8')]));
+
+  const infracoes = [];
+  for (const arquivo of arquivos) {
+    const nomes = nomesAssincronosVisiveis(arquivo, fontes);
+    for (const s of suspeitas(fontes.get(arquivo), nomes)) {
+      infracoes.push(`${relativo(arquivo)}:${s.linha} — ${s.motivo} de ${s.nome}(): ${s.texto}`);
+    }
+  }
+
+  assert.deepEqual(infracoes, [], `await esquecido (ou anote "await-ok" na linha, com a razão):\n${infracoes.join('\n')}`);
+});
+
+// ---------------------------------------------------------------------------
+// O portão do portão.
+//
+// ⛔ Um portão que não sabe reprovar é decoração. Estes casos são o controle
+// POSITIVO da armadilha 69: eles provam que o `deepEqual` acima está vazio
+// porque `src/` está limpo, e não porque a varredura devolve vazio sempre.
+// ---------------------------------------------------------------------------
+
+const NOMES_DE_TESTE = new Set(['achar', 'listar']);
+
+test('o portão reprova de verdade — os cinco motivos, um a um', () => {
+  const casos = [
+    ['if (achar(id)) return 1;', 'condição'],
+    ['if (!achar(id)) return 1;', 'negação do resultado'],
+    ['const n = listar().length;', 'membro do resultado'],
+    ['for (const x of listar()) {}', 'iteração do resultado'],
+    ['  achar(id);', 'chamada solta'],
+  ];
+  for (const [codigo, motivo] of casos) {
+    const achados = suspeitas(codigo, NOMES_DE_TESTE);
+    assert.equal(achados.length, 1, `esperava 1 achado em ${JSON.stringify(codigo)}, veio ${achados.length}`);
+    assert.equal(achados[0].motivo, motivo, `motivo errado para ${JSON.stringify(codigo)}`);
+  }
+});
+
+test('o portão NÃO reprova o que é legítimo — e é isso que o mantém ligado', () => {
+  const limpos = [
+    'if (await achar(id)) return 1;',
+    'const n = (await listar()).length;',
+    'for (const x of await listar()) {}',
+    'await achar(id);',
+    'return achar(id);',
+    'const p = achar(id);',
+    'await Promise.all([achar(1), achar(2)]);',
+    'achar(id).then((r) => r);',
+    'void achar(id);',
+    'achar(id); // await-ok: dispara e esquece de propósito',
+    'export async function achar(id) {',
+    'obj.achar(id);',
+  ];
+  for (const codigo of limpos) {
+    assert.deepEqual(suspeitas(codigo, NOMES_DE_TESTE), [], `falso positivo em ${JSON.stringify(codigo)}`);
+  }
+});
+
+test('declaradosAsync — as quatro formas de declarar, e nenhuma síncrona junto', () => {
+  const fonte = [
+    'export async function a() {}',
+    'const b = async () => {};',
+    'class C { async c() {} }',
+    'const o = { d: async () => {} };',
+    'export function sincrona() {}',
+    'const naoAsync = () => {};',
+  ].join('\n');
+  assert.deepEqual([...declaradosAsync(fonte)].sort(), ['a', 'b', 'c', 'd']);
+});
+
+test('a resolução é por IMPORT — o mesmo nome, síncrono num módulo e async noutro', () => {
+  const dirA = path.join(RAIZ, 'src', 'x.mjs');
+  const fontes = new Map([
+    [path.join(RAIZ, 'src', 'sincrono.mjs'), 'export function fechar(db) {}'],
+    [path.join(RAIZ, 'src', 'assincrono.mjs'), 'export async function fechar(db) {}'],
+    [dirA, "import { fechar } from './sincrono.mjs';\nfechar(db);"],
+  ]);
+  assert.deepEqual([...nomesAssincronosVisiveis(dirA, fontes)], [], 'importou o síncrono: nada a vigiar');
+
+  fontes.set(dirA, "import { fechar } from './assincrono.mjs';\nfechar(db);");
+  assert.deepEqual([...nomesAssincronosVisiveis(dirA, fontes)], ['fechar']);
+  assert.equal(suspeitas(fontes.get(dirA), new Set(['fechar'])).length, 1);
+});

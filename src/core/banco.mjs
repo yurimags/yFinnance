@@ -1,0 +1,365 @@
+/**
+ * banco.mjs — a camada de dados sobre Postgres (ADR-0060).
+ *
+ * Substitui `core/db.mjs` (SQLite) mantendo os MESMOS NOMES de export e a mesma
+ * semântica, agora assíncrona. Os dois convivem durante a O.3, e `db.mjs` morre
+ * quando o último dos 30 arquivos migrar para cá.
+ *
+ * ## O que mudou de significado, e não só de dialeto
+ *
+ * `abrir()` não recebe mais um CAMINHO — recebe um SCHEMA. É o ADR-0041 dito em
+ * Postgres: um assinante é `tenant_<slug>`, o registro é `registro`, e não
+ * existe `tenant_id` em lugar nenhum (regra 18). O handle devolvido não é uma
+ * conexão: é um par (schema, pool), e a conexão é tomada emprestada por unidade
+ * de trabalho.
+ *
+ * `verificarPragmas` e `verificarIntegridade` não têm equivalente em Postgres —
+ * não há PRAGMA, e `integrity_check` é um problema do ARQUIVO, que deixou de
+ * existir. O que os substitui é o §4.B B2 do plano: três fatos conferíveis —
+ * conectividade, versão do schema aplicado, ausência de migration pendente.
+ *
+ * ## ⛔ Por que TODA consulta roda dentro de uma transação
+ *
+ * `search_path` é estado de SESSÃO. O pooler do Supabase opera em modo
+ * TRANSAÇÃO: a conexão de servidor é reatribuída a cada transação, e um `SET`
+ * solto vazaria o `search_path` de um assinante para a requisição do próximo —
+ * o colapso exato que o ADR-0041 existe para impedir, e sem erro nenhum para
+ * denunciá-lo.
+ *
+ * `set_config(..., true)` é LOCAL à transação, e por isso a transação não é
+ * opcional aqui: é o que torna o vazamento impossível por construção.
+ *
+ * ⚠️ O preço é medido e conhecido: uma consulta avulsa custa quatro idas de rede
+ * (`begin`, `set_config`, a consulta, `commit`) em vez de uma. É por isso que
+ * `transacao()` deixa de ser só uma garantia de atomicidade e passa a ser também
+ * o caminho RÁPIDO — ela paga o `begin`/`set_config` uma vez para N consultas.
+ * Ver armadilha 59: um laço de 500 parcelas fora de `transacao()` são 2000
+ * viagens de rede.
+ *
+ * ⛔ E o `search_path` NUNCA é concatenado (regra 20): vai como parâmetro `$1`
+ * de `set_config`, e o schema é validado por forma antes de sair daqui.
+ */
+import { pool as poolPadrao } from './conexao.mjs';
+
+export class ErroDeBanco extends Error {
+  constructor(mensagem, causa) {
+    super(mensagem);
+    this.name = 'ErroDeBanco';
+    if (causa) this.cause = causa;
+  }
+}
+
+/**
+ * Os schemas da PLATAFORMA — os que não são de assinante nenhum.
+ *
+ * `public` não está aqui, e a ausência é a regra 17: nada do produto vive lá,
+ * porque o PostgREST publica `public` com a chave anônima.
+ */
+const ESQUEMAS_PLATAFORMA = new Set(['registro']);
+
+/**
+ * A forma de um schema de assinante.
+ *
+ * ⛔ Espelha `FORMA_TENANT` de `core/tenant.mjs` com o prefixo já aplicado, e o
+ * teto continua sendo o do Postgres: `length('tenant_')` + 56 = 63 bytes, o
+ * `max_identifier_length`. Alargar aqui sem alargar lá (e `util.slug_valido`)
+ * reabre a mina 1 por um lado só.
+ */
+const FORMA_SCHEMA_TENANT = /^tenant_[a-z0-9][a-z0-9-]{2,55}$/;
+
+/**
+ * O `search_path` de um schema, montado num lugar só.
+ *
+ * `util` entra porque `sem_acento` e `slug_valido` vivem lá; `extensions`
+ * porque `unaccent` vive lá. ⛔ `public` NÃO entra, e a omissão é deliberada:
+ * um objeto que só resolvesse por `public` estaria em `public`, o que a regra
+ * 17 proíbe — e o erro de "não existe" é o que denuncia isso.
+ */
+function caminhoDeBusca(schema) {
+  return `${schema}, util, extensions`;
+}
+
+function validarSchema(schema) {
+  const nome = String(schema ?? '').trim();
+  if (!nome) throw new ErroDeBanco('abrir() exige o schema; sem ele não há de quem é o banco');
+  if (ESQUEMAS_PLATAFORMA.has(nome)) return nome;
+  if (FORMA_SCHEMA_TENANT.test(nome)) return nome;
+  // O nome NÃO entra na mensagem: pode ter vindo do cliente, e ecoar entrada
+  // literal em erro é refletor de conteúdo (mesma regra de `ErroDeTenant`).
+  throw new ErroDeBanco('schema fora da forma');
+}
+
+const INTERNO = Symbol('banco.interno');
+
+/**
+ * Um handle de banco: um schema e o pool de onde se toma conexão emprestada.
+ *
+ * ⛔ NÃO é uma conexão. Guardar conexão por handle furaria a armadilha 64 — o
+ * pool existe justamente para que N handles compartilhem M conexões.
+ */
+class Banco {
+  #schema;
+  #pool;
+  /** O cliente EMPRESTADO enquanto há transação aberta. `null` fora dela. */
+  #cliente = null;
+  /** Profundidade de aninhamento, para os SAVEPOINTs. */
+  #profundidade = 0;
+
+  constructor(schema, pool) {
+    this.#schema = schema;
+    this.#pool = pool;
+  }
+
+  get schema() {
+    return this.#schema;
+  }
+
+  /**
+   * A superfície que `transacao()` e `fechar()` usam. Atrás de um Symbol para
+   * não virar API pública por acidente: nada fora deste módulo deve tocar o
+   * cliente emprestado.
+   */
+  get [INTERNO]() {
+    return {
+      pool: this.#pool,
+      cliente: this.#cliente,
+      profundidade: this.#profundidade,
+      caminhoDeBusca: () => caminhoDeBusca(this.#schema),
+      assumir: (cliente) => { this.#cliente = cliente; },
+      soltar: () => { this.#cliente = null; },
+      entrar: () => { this.#profundidade += 1; },
+      sair: () => { this.#profundidade -= 1; },
+    };
+  }
+
+  /**
+   * Roda `fn(cliente)` com o `search_path` correto.
+   *
+   * Dentro de transação, reusa o cliente emprestado — é a regra 21: uma
+   * transação, uma conexão. Fora dela, abre uma transação implícita, porque é
+   * ela que torna o `set_config` local (ver o cabeçalho).
+   */
+  async #comCliente(fn) {
+    if (this.#cliente) return fn(this.#cliente);
+
+    const cliente = await this.#pool.connect();
+    try {
+      await cliente.query('begin');
+      await cliente.query("select set_config('search_path', $1, true)", [caminhoDeBusca(this.#schema)]);
+      const resultado = await fn(cliente);
+      await cliente.query('commit');
+      return resultado;
+    } catch (e) {
+      try {
+        await cliente.query('rollback');
+      } catch (eRollback) {
+        // O erro original é o que importa; o do rollback vai anexado.
+        e.erroDeRollback = eRollback;
+      }
+      throw e;
+    } finally {
+      cliente.release();
+    }
+  }
+
+  /** Uma linha ou `null`. Substitui `.get()`. */
+  async um(sql, params = []) {
+    const r = await this.#comCliente((c) => c.query(sql, params));
+    return r.rows[0] ?? null;
+  }
+
+  /** Todas as linhas. Substitui `.all()`. */
+  async todos(sql, params = []) {
+    const r = await this.#comCliente((c) => c.query(sql, params));
+    return r.rows;
+  }
+
+  /**
+   * Executa e devolve `{ linhas, rows }`. Substitui `.run()`.
+   *
+   * ⛔ `linhas` é `rowCount`, e NÃO `.changes` (armadilha 56). `rows` vem junto
+   * porque em Postgres o id de um INSERT sai por `RETURNING` e não por
+   * `lastInsertRowid` (armadilha 55) — e um INSERT que perdeu o `RETURNING` na
+   * conversão devolve `rows: []`, não erro (armadilha 62). Quem precisa do id
+   * usa `um()` com `RETURNING`, que devolve `null` de forma visível.
+   */
+  async executar(sql, params = []) {
+    const r = await this.#comCliente((c) => c.query(sql, params));
+    return { linhas: r.rowCount ?? 0, rows: r.rows };
+  }
+}
+
+function interno(banco) {
+  const i = banco?.[INTERNO];
+  if (!i) throw new ErroDeBanco('esperava um handle de banco aberto por abrir()');
+  return i;
+}
+
+/**
+ * Abre um handle para um schema. NÃO conecta — a conexão vem por uso.
+ *
+ * ⛔ Não existe default de schema. Um default aqui serviria o banco de outra
+ * pessoa, que é a mesma razão pela qual `core/tenant.mjs` falha fechado.
+ */
+export function abrir(schema, { pool = null } = {}) {
+  return new Banco(validarSchema(schema), pool ?? poolPadrao());
+}
+
+/** O schema de um assinante, montado num lugar só. Espelha `util.schema_do_tenant`. */
+export function schemaDoTenant(slug) {
+  return validarSchema(`tenant_${String(slug ?? '').trim()}`);
+}
+
+/**
+ * Executa `fn` dentro de uma transação. Aninha com SAVEPOINT.
+ *
+ * ⛔ Toma UM cliente do pool e faz tudo nele (regra 21). `BEGIN` numa conexão e
+ * `COMMIT` noutra corrompe o raciocínio inteiro, e o `finally` que devolve o
+ * cliente é o que impede o pool de secar quando `fn` lança.
+ *
+ * ⛔ O cliente é devolvido DEPOIS do `COMMIT`, nunca antes (armadilha 60).
+ */
+export async function transacao(banco, fn) {
+  const i = interno(banco);
+
+  if (i.profundidade === 0) {
+    const cliente = await i.pool.connect();
+    i.assumir(cliente);
+    try {
+      await cliente.query('begin');
+      await cliente.query("select set_config('search_path', $1, true)", [i.caminhoDeBusca()]);
+      i.entrar();
+      let resultado;
+      try {
+        resultado = await fn(banco);
+      } catch (e) {
+        i.sair();
+        try {
+          await cliente.query('rollback');
+        } catch (eRollback) {
+          e.erroDeRollback = eRollback;
+        }
+        throw e;
+      }
+      i.sair();
+      await cliente.query('commit');
+      return resultado;
+    } finally {
+      i.soltar();
+      cliente.release();
+    }
+  }
+
+  const ponto = `sp_${i.profundidade}`;
+  const cliente = i.cliente;
+  await cliente.query(`savepoint ${ponto}`);
+  i.entrar();
+  let resultado;
+  try {
+    resultado = await fn(banco);
+  } catch (e) {
+    i.sair();
+    try {
+      await cliente.query(`rollback to ${ponto}`);
+      await cliente.query(`release ${ponto}`);
+    } catch (eRollback) {
+      e.erroDeRollback = eRollback;
+    }
+    throw e;
+  }
+  i.sair();
+  await cliente.query(`release ${ponto}`);
+  return resultado;
+}
+
+export function emTransacao(banco) {
+  return interno(banco).profundidade > 0;
+}
+
+/**
+ * Os três fatos que substituem `verificarPragmas`/`verificarIntegridade`
+ * (§4.B B2): conectividade, versão do schema aplicado, migration pendente.
+ *
+ * ⛔ NÃO é `integrity_check`, e a diferença importa: aquilo verificava o
+ * ARQUIVO, que deixou de existir. Isto verifica que o banco responde e que o
+ * schema que o código pressupõe é o que está lá.
+ *
+ * `pendentes` chega de fora porque quem sabe quais migrations EXISTEM é
+ * `core/migracoes.mjs`, e ele lê disco — este módulo não lê disco nenhum.
+ */
+export async function verificarIntegridade(banco, { pendentes = [] } = {}) {
+  const problemas = [];
+
+  let versaoSchema = null;
+  try {
+    const linha = await banco.um('select max(numero) as v from _migrations');
+    versaoSchema = linha?.v === null || linha?.v === undefined ? 0 : Number(linha.v);
+  } catch (e) {
+    problemas.push({ tipo: 'conectividade', detalhe: e.code ? `${e.code}: ${e.message}` : e.message });
+    return { ok: false, problemas, versaoSchema: null };
+  }
+
+  for (const nome of pendentes) {
+    problemas.push({ tipo: 'migracao_pendente', detalhe: String(nome) });
+  }
+
+  return { ok: problemas.length === 0, problemas, versaoSchema };
+}
+
+/**
+ * Nomes das tabelas do schema deste handle.
+ *
+ * ⛔ Filtra pelo schema do handle, e não por `current_schema()` (armadilha 65):
+ * `current_schema()` depende do `search_path`, e um `search_path` errado faria
+ * esta função descrever o banco de outra pessoa.
+ */
+export async function tabelasDeUsuario(banco) {
+  const linhas = await banco.todos(
+    `select table_name from information_schema.tables
+      where table_schema = $1 and table_type = 'BASE TABLE'
+      order by table_name`,
+    [banco.schema],
+  );
+  return linhas.map((r) => r.table_name);
+}
+
+/**
+ * O tamanho ocupado pelo schema, em bytes.
+ *
+ * ⚠️ `sum()` de `bigint` devolve `numeric`, que o `pg` entrega como STRING
+ * (armadilha 52). A conversão acontece AQUI, na borda, e recusa em vez de
+ * arredondar em silêncio se algum dia passar do inteiro seguro do JS.
+ */
+export async function tamanhoDoBancoBytes(banco) {
+  const linha = await banco.um(
+    `select coalesce(sum(pg_total_relation_size(c.oid)), 0)::text as bytes
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = $1 and c.relkind in ('r', 'm', 't')`,
+    [banco.schema],
+  );
+  const bytes = Number(linha?.bytes ?? 0);
+  if (!Number.isSafeInteger(bytes)) {
+    throw new ErroDeBanco(`tamanho do schema passou do inteiro seguro do JS: ${linha?.bytes}`);
+  }
+  return bytes;
+}
+
+/**
+ * Solta o que este handle estiver segurando. NÃO fecha o pool.
+ *
+ * ⛔ O pool é módulo-global e vive além de qualquer handle (armadilha 64) —
+ * quem o fecha é `conexao.fechar()`, no fim do processo. Fechar o pool aqui
+ * derrubaria a conexão de todos os outros assinantes servidos pela mesma
+ * instância.
+ */
+export async function fechar(banco) {
+  const i = banco?.[INTERNO];
+  if (!i?.cliente) return;
+  try {
+    await i.cliente.query('rollback');
+  } catch {
+    // Sem transação aberta, ou conexão já perdida: soltar o cliente é o que importa.
+  }
+  i.cliente.release();
+  i.soltar();
+}
