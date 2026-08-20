@@ -128,7 +128,23 @@ function fimDaChamada(texto, inicio) {
  * As linhas de `conteudo` que usam o resultado de uma chamada `async` como se
  * já fosse o valor.
  */
-export function suspeitas(conteudo, nomes) {
+/**
+ * ⛔ Os métodos ASSÍNCRONOS da camada de dados, vigiados pelo NOME em qualquer
+ * receptor (`banco.um(…)`, `db.executar(…)`, `b.todos(…)`).
+ *
+ * Existem separados porque a resolução por import NÃO os alcança: `um` não é
+ * importado de lugar nenhum, é método de `Banco` em `core/banco.mjs`. E são
+ * justamente eles que as 284 conversões da O.3 produzem — um portão que
+ * resolvesse só o que é importado ignoraria o caso mais comum de todos, que é
+ * exatamente o que este arquivo existe para pegar.
+ *
+ * ⚠️ O preço é o mesmo conservadorismo de antes, agora contido a três nomes
+ * curtos e distintivos: um `.um(` de qualquer outra coisa também seria acusado.
+ * Nenhum existe hoje, e a escotilha continua sendo anotar `await-ok` na linha.
+ */
+export const METODOS_DE_BANCO = new Set(['um', 'todos', 'executar']);
+
+export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO) {
   const achados = [];
   // `\r?\n` e não `\n`: há arquivo com fim de linha MISTO no repositório
   // (armadilha 71), e dividir por `\n` deixaria um `\r` colado na linha.
@@ -140,11 +156,21 @@ export function suspeitas(conteudo, nomes) {
     const semComentario = linha.replace(/\/\/.*$/, '');
     if (/^\s*(export\s+)?(async\s+)?function\b/.test(semComentario)) continue;
 
-    for (const nome of nomes) {
-      const escapado = nome.replace(/[$]/g, '\\$');
-      const chamada = new RegExp(`(^|[^\\w$.])${escapado}\\s*\\(`, 'g');
+    const alvos = [
+      ...[...nomes].map((n) => [n, `(^|[^\\w$.])${n.replace(/[$]/g, '\\$')}\\s*\\(`, false]),
+      ...[...metodos].map((n) => [n, `()\\.\\s*${n.replace(/[$]/g, '\\$')}\\s*\\(`, true]),
+    ];
+
+    for (const [nome, fonte, ehMetodo] of alvos) {
+      const chamada = new RegExp(fonte, 'g');
       for (const m of semComentario.matchAll(chamada)) {
-        const antes = semComentario.slice(0, m.index + m[1].length).trimEnd();
+        // Na forma de MÉTODO, o que vem antes do ponto é o receptor
+        // (`banco`, `this.#pool`, `ctx.db`) — e o que decide se a promessa foi
+        // aguardada está antes DELE. Sem descartar o receptor, `await banco.um()`
+        // pareceria terminar em "banco" e todo await legítimo viraria infração.
+        const antes = ehMetodo
+          ? semComentario.slice(0, m.index).replace(/[\w$#.]+$/, '').trimEnd()
+          : semComentario.slice(0, m.index + m[1].length).trimEnd();
         const depois = semComentario.slice(m.index + m[0].length);
 
         // Já aguardada, devolvida, encadeada ou explicitamente descartada.
@@ -231,6 +257,12 @@ test('o portão reprova de verdade — os cinco motivos, um a um', () => {
     ['const n = listar().length;', 'membro do resultado'],
     ['for (const x of listar()) {}', 'iteração do resultado'],
     ['  achar(id);', 'chamada solta'],
+    // A forma que a O.3 produz 284 vezes.
+    ['  banco.executar(sql, params);', 'chamada solta'],
+    ['if (banco.um(sql, [id])) return 1;', 'condição'],
+    ['const n = banco.todos(sql).length;', 'membro do resultado'],
+    ['for (const l of banco.todos(sql)) {}', 'iteração do resultado'],
+    ['if (!this.#db.um(sql)) return 1;', 'negação do resultado'],
   ];
   for (const [codigo, motivo] of casos) {
     const achados = suspeitas(codigo, NOMES_DE_TESTE);
@@ -253,6 +285,11 @@ test('o portão NÃO reprova o que é legítimo — e é isso que o mantém liga
     'achar(id); // await-ok: dispara e esquece de propósito',
     'export async function achar(id) {',
     'obj.achar(id);',
+    'const linha = await banco.um(sql, [id]);',
+    'return banco.todos(sql);',
+    'await this.#pool.executar(sql);',
+    'const nomes = (await banco.todos(sql)).map((r) => r.nome);',
+    'for (const l of await banco.todos(sql)) {}',
   ];
   for (const codigo of limpos) {
     assert.deepEqual(suspeitas(codigo, NOMES_DE_TESTE), [], `falso positivo em ${JSON.stringify(codigo)}`);
