@@ -13,9 +13,7 @@ import { abrir, verificarIntegridade, fechar } from './core/db.mjs';
 import { migrar, versaoDoSchema } from './core/migracoes.mjs';
 import { backupAutomatico, garantirDiretorio } from './core/backup.mjs';
 import { criarManipulador } from './http/rotas.mjs';
-import { gerarToken } from './http/seguranca.mjs';
 import { verificar as verificarInvariantes } from './dominio/invariantes.mjs';
-import { LOCAL, HOSPEDADO, ehHospedado } from './core/modo.mjs';
 import * as log from './core/log.mjs';
 
 export const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -129,9 +127,7 @@ export function prepararBanco({
 }
 
 export function criarServidor(preparado, {
-  token = gerarToken(),
   porta = 0,
-  modo = LOCAL,
   hosts = [],
   segredoProvisionamento = '',
   tenant = null,
@@ -198,49 +194,33 @@ export function criarServidor(preparado, {
     dirBackups: preparado.dirBackups,
     dirImportar: preparado.dirImportar,
     dirAnexos: preparado.dirAnexos,
-    // O modo e o que dele decorre. Default LOCAL em toda chamada que não pedir
-    // outra coisa — inclusive a suíte de testes, que sobe servidor de verdade.
-    modo,
     hosts,
     segredoProvisionamento,
-    // `Secure` no cookie de refresh acompanha o modo, e só ele: local é
-    // `http://127.0.0.1`, onde um cookie `Secure` não seria enviado de volta.
-    cookieSeguro: modo === HOSPEDADO,
+    // Sempre TLS de verdade em produção (Vercel termina o TLS); em teste, o
+    // atributo `Secure` no `Set-Cookie` não é aplicado pelo cliente HTTP cru.
+    cookieSeguro: true,
     // As invariantes de REGRA (soma de parcelas, pagamento fora do resultado,
     // fatura no mês certo). O `integrity_check` do SQLite cuida do arquivo;
     // estas cuidam do significado. Ver `dominio/invariantes.mjs`.
     invariantes: verificarInvariantes,
     ultimoBackupAutomatico: preparado.ultimoBackupAutomatico,
     iniciadoEm: new Date().toISOString(),
-    token,
     porta,
   };
   const servidor = http.createServer(criarManipulador(ctx));
   return { servidor, ctx };
 }
 
-/**
- * Restrição 2.2: no modo LOCAL escuta EXCLUSIVAMENTE em 127.0.0.1. Nunca IP de
- * rede local — é requisito de segurança e também evita o prompt de firewall do
- * Windows.
- */
+/** O loopback: onde o servidor de TESTE escuta (nunca precisa ser alcançável de fora). */
 export const ENDERECO = '127.0.0.1';
 
 /**
- * ⚠️ A ÚNICA ocorrência de endereço aberto em código no projeto inteiro, e o
+ * A ÚNICA ocorrência de endereço aberto em código no projeto inteiro, e o
  * portão `DoD — o endereço de escuta` existe para que continue sendo uma só.
- *
- * Ele NÃO é alcançável sem `YF_MODO=hospedado`: `enderecoDeEscuta()` falha
- * fechado no 127.0.0.1 (ver `core/modo.mjs`). Escrito por partes porque uma
- * literal de endereço aberto solta no código é exatamente o que a varredura do
- * portão procura — e ela tem de continuar procurando.
+ * `servidor-hospedado.mjs` liga aqui direto: sem modo local para gatear contra,
+ * não há mais opt-in — hospedado é o único modo (ADR-0060 §1).
  */
 export const ENDERECO_HOSPEDADO = ['0', '0', '0', '0'].join('.');
-
-/** Local por default. Só o opt-in explícito abre o servidor para fora. */
-export function enderecoDeEscuta(env = process.env) {
-  return ehHospedado(env) ? ENDERECO_HOSPEDADO : ENDERECO;
-}
 
 export function escutar(servidor, porta, endereco = ENDERECO) {
   return new Promise((resolve, reject) => {

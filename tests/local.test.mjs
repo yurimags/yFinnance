@@ -21,10 +21,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import {
-  LOCAL, HOSPEDADO, SEGREDO_MINIMO,
-  lerModo, configHospedado, origensHospedadas,
-} from '../src/core/modo.mjs';
+import { SEGREDO_MINIMO, configHospedado, origensHospedadas } from '../src/core/modo.mjs';
 import { CSP, cabecalhosBase } from '../src/http/seguranca.mjs';
 import { ORIGENS } from '../src/dominio/transacoes.mjs';
 
@@ -82,7 +79,7 @@ function arquivosDoApp() {
     }
   };
   percorrer(path.join(RAIZ, 'src'));
-  encontrados.push(path.join(RAIZ, 'servidor.mjs'));
+  encontrados.push(path.join(RAIZ, 'servidor-hospedado.mjs'));
   return encontrados;
 }
 
@@ -151,8 +148,6 @@ test('DoD — nenhuma URL externa no código, fora das três saídas declaradas'
   //    lista aqui é o que torna essa saída uma decisão registrada em vez de
   //    uma exceção que apareceu sozinha — se um terceiro host aparecer em
   //    qualquer arquivo, este teste reprova, e é para reprovar mesmo;
-  //  * `servidor.mjs` cita nodejs.org numa MENSAGEM de erro, para o usuário
-  //    saber onde baixar o Node — é texto, não requisição;
   //  * `favicon.svg` e `componentes.js` trazem o namespace XML do SVG, que é
   //    identificador de vocabulário e nunca é buscado — `createElementNS`
   //    exige a string literal.
@@ -168,7 +163,6 @@ test('DoD — nenhuma URL externa no código, fora das três saídas declaradas'
     // hospedado ela é o produto. Entra aqui como decisão registrada, e é por
     // isso que o portão reprovou antes desta linha existir.
     ['src/integracoes/stripe.mjs', /api\.stripe\.com/],
-    ['servidor.mjs', /nodejs\.org/],
     ['src/web/favicon.svg', /www\.w3\.org/],
     ['src/web/componentes.js', /www\.w3\.org\/2000\/svg/],
     // O grão do substrato é um `data:image/svg+xml` embutido, e SVG inline
@@ -205,7 +199,7 @@ const CLIENTES_DO_FRONTEND = new Set(['src/web/app.js', 'src/web/admin.js']);
 test('DoD — só os módulos de integração chamam a rede', () => {
   // `src/app.mjs` usa `node:http` para CRIAR o servidor e para o healthcheck
   // contra o próprio loopback. É o oposto de sair para a rede.
-  const servidorLocal = new Set(['src/app.mjs', 'servidor.mjs']);
+  const servidorLocal = new Set(['src/app.mjs']);
 
   // Os TRÊS módulos que podem sair para a rede, e nenhum outro. A lista mora
   // aqui, e não numa pasta inteira liberada, porque `src/integracoes/` poderia
@@ -286,23 +280,11 @@ test('DoD — cada cliente do frontend só fala com a própria origem, por camin
 // ===========================================================================
 
 /**
- * ⚠️ ESTE PORTÃO MUDOU DE FORMA, e a mudança precisa ser lida antes de confiar
- * nele (ADR-0040).
- *
- * Ele afirmava que o endereço de escuta "não é configurável". Isso deixou de
- * ser verdade: o modo hospedado escuta em endereço aberto, porque nenhuma
- * plataforma alcança um processo preso ao loopback. O que ele passa a garantir
- * é mais fraco em uma frase e igualmente forte na prática:
- *
- *   · o default continua sendo 127.0.0.1, em TODO caminho;
- *   · abrir para fora exige o opt-in explícito `YF_MODO=hospedado`;
- *   · existe UMA fonte para o endereço aberto, e ela é nomeada.
- *
- * A garantia velha — "é impossível abrir" — foi trocada por "abrir exige dizer
- * que quer, e o lugar onde isso acontece é um só". Escrever isso aqui é o
- * ponto: um portão que afrouxa sem registrar por que vira decoração.
+ * Hospedado é o único modo (ADR-0060 §1, Fase O): não há mais opt-in a
+ * conferir, só a garantia de que existe UMA fonte para o endereço aberto, e
+ * que nenhum outro arquivo carrega a literal.
  */
-test('DoD — o endereço de escuta é 127.0.0.1 por default, e abrir exige opt-in', () => {
+test('DoD — o endereço de escuta: ENDERECO é loopback, ENDERECO_HOSPEDADO é a única literal aberta', () => {
   const app = fs.readFileSync(path.join(RAIZ, 'src', 'app.mjs'), 'utf8');
   assert.match(app, /export const ENDERECO = '127\.0\.0\.1'/);
   assert.match(
@@ -311,9 +293,7 @@ test('DoD — o endereço de escuta é 127.0.0.1 por default, e abrir exige opt-
     'o parâmetro de endereço tem de ter ENDERECO como default; sem isso, um chamador esquecido abre o servidor',
   );
   assert.match(app, /servidor\.listen\(porta, endereco\)/);
-
-  // `enderecoDeEscuta` é o único que decide, e decide pelo modo.
-  assert.match(app, /return ehHospedado\(env\) \? ENDERECO_HOSPEDADO : ENDERECO;/);
+  assert.match(app, /export const ENDERECO_HOSPEDADO = /);
 
   // Nenhum arquivo do app carrega a literal do endereço aberto. `app.mjs` a
   // monta por partes, e é justamente para esta varredura continuar valendo.
@@ -330,29 +310,8 @@ test('DoD — o endereço de escuta é 127.0.0.1 por default, e abrir exige opt-
   }
 });
 
-test('MODO — falha fechado: qualquer coisa que não seja o opt-in exato é local', () => {
-  // ⚠️ `HOSPEDADO ` NÃO está mais nesta lista, e estar aqui foi descuido meu: o
-  // teste reprovou a si mesmo, porque a linha de baixo afirma o contrário para
-  // `  Hospedado  `. Espaço ao redor e caixa são normalizados DE PROPÓSITO —
-  // variável vinda de painel de plataforma quase sempre carrega espaço, e
-  // recusar por isso daria um servidor preso ao loopback com a configuração
-  // aparentemente correta, que é o modo de falhar mais difícil de diagnosticar.
-  // O que a normalização não faz é aceitar valor PARECIDO: é isso que a lista mede.
-  for (const valor of [
-    undefined, '', ' ', 'local', 'hospedada', 'hosted', '1', 'true',
-    'hospedado-sim', 'x hospedado', 'nao-hospedado',
-  ]) {
-    const env = valor === undefined ? {} : { YF_MODO: valor };
-    assert.equal(lerModo(env), LOCAL, `YF_MODO=${JSON.stringify(valor)} não podia virar modo hospedado`);
-  }
-  // E o opt-in funciona, senão o teste acima passaria com a função quebrada.
-  assert.equal(lerModo({ YF_MODO: 'hospedado' }), HOSPEDADO);
-  assert.equal(lerModo({ YF_MODO: '  Hospedado  ' }), HOSPEDADO, 'espaço e caixa não deviam derrubar o opt-in');
-});
-
 test('MODO — o modo hospedado RECUSA subir sem cada variável que o protege', () => {
   const completo = {
-    YF_MODO: 'hospedado',
     YF_HOSTS: 'exemplo.com',
     YF_DIR_DADOS: '/dados',
     YF_SEGREDO_PROVISIONAMENTO: 'a'.repeat(SEGREDO_MINIMO),

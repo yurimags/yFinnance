@@ -304,8 +304,8 @@ function marcarMenu(nome) {
 
 function telaDeErro(e) {
   const dica = e.status === 401
-    ? 'O token de sessão vale só para esta aba e é gerado a cada inicialização. Se você abriu de um favorito antigo, feche a aba e rode o iniciar.bat de novo.'
-    : 'Confira se a janela de console do iniciar.bat ainda está aberta — fechar o console encerra o app.';
+    ? 'Sua sessão expirou ou é inválida. Faça login novamente.'
+    : 'Se o problema continuar, tente recarregar a página.';
   return el('div', { class: 'secao' }, [
     el('div', { class: 'secao__indice', texto: '!!' }),
     el('div', { class: 'secao__corpo' }, [

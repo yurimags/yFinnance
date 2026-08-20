@@ -1,19 +1,17 @@
 # yFinnance
 
-Controle financeiro pessoal, uso individual, **local por padrão**. Windows, sem
-Docker e sem conta em serviço nenhum para usar do jeito de sempre.
+Controle financeiro pessoal, SaaS hospedado (ADR-0060). O modo local morreu na
+Fase O — o resto deste documento ainda descreve a fase anterior e será
+reescrito por inteiro na O.8.
 
 **Estado: Fases 0 a 7 concluídas.** **433 testes verdes** de 434 — o único
 vermelho é `DoD — zero dependência de NPM`, e é ambiente, não código: existe um
 `node_modules/` com `sharp` (29 MB) nesta máquina, e **nada no repositório o
 referencia**. `rm -rf node_modules` devolve o portão ao verde.
 
-> **"Local por padrão" e não mais "100% local"**, e a diferença é honesta: a
-> Fase 7 trouxe o **assistente do Telegram**, que é a primeira coisa deste app
-> capaz de falar com a internet. Ele nasce **desligado**, exige credencial no
-> `.env` e é o único caminho de saída — os portões de `local.test.mjs` medem
-> isso, e a lista de módulos que podem sair para a rede é **fechada** (três).
-> Sem ligar o assistente, o app é exatamente o que sempre foi.
+> ⛔ **O modo local não existe mais.** As linhas acima e abaixo ainda descrevem
+> a promessa antiga ("seus dados, nesta máquina") — ela saiu do produto na
+> Fase O (ADR-0060 §1) e a reescrita completa deste README é a O.8.
 
 > ⚠️ **E a linha "sem hospedagem, sem cloud" saiu daqui, porque deixou de ser
 > verdade** (ADR-0040). O app agora **pode** ser hospedado: a interface no

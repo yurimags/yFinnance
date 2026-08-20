@@ -103,52 +103,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HOSPEDADO, LOCAL, caminhoVisivel } from '../src/core/modo.mjs';
 import { varrer, contemCaminho, rotasVarridas, coberturaMutacoes } from '../infra/medir-caminhos-resposta.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/**
- * As rotas que hoje carregam o caminho no modo LOCAL.
- *
- * Escrita à mão de propósito, e é a ÚNICA lista à mão deste arquivo: ela é a
- * política PRETENDIDA — "estas três, e só estas, mostram o disco ao dono" —, e
- * não pode ser derivada do código sem virar o portão cego da armadilha 1. Rota
- * nova que passe a mostrar caminho reprova aqui, e essa reprovação é o portão
- * pedindo uma decisão de destinatário.
- */
-const MOSTRAM_O_DISCO_EM_LOCAL = ['/api/estado', '/api/importar/arquivos', '/api/assistente'];
-
 // ---------------------------------------------------------------------------
-// 1. O discriminante, isolado
+// 1. A varredura
+//
+// ⚠️ Rodava nos DOIS modos até a Fase O. O modo local morreu (ADR-0060 §1), e
+// com ele o discriminante `caminhoVisivel`: agora NENHUMA resposta carrega
+// caminho de disco, em rota nenhuma, e os três campos que revelavam ao dono
+// local (`/api/estado` ×2, `/api/importar/arquivos`, `/api/assistente`) saem
+// `null` cravado. O caso 2 abaixo é o recíproco estático disso.
 // ---------------------------------------------------------------------------
 
-test('MODO: `caminhoVisivel` só revela em LOCAL, e falha FECHADO no desconhecido', () => {
-  const c = '/vol/dados/tenants/abc/financas.db';
-  assert.equal(caminhoVisivel(LOCAL, c), c, 'o dono local tem o disco na mão');
-  assert.equal(caminhoVisivel(HOSPEDADO, c), null);
-
-  /**
-   * ⚠️ Qualquer coisa que não seja LOCAL esconde. É o oposto da leitura de
-   * `lerModo`, que falha fechado para LOCAL — e é de propósito: lá o risco é
-   * abrir a API para a internet, aqui o risco é mostrar o volume. Um `modo`
-   * ausente ou com erro de digitação num `ctx` montado à mão revelaria o
-   * caminho se a comparação fosse `!== HOSPEDADO`.
-   */
-  for (const m of [undefined, null, '', 'Local', 'hospedado ', 'qualquer']) {
-    assert.equal(caminhoVisivel(m, c), null, `modo ${JSON.stringify(m)} revelou o caminho`);
-  }
-
-  assert.equal(caminhoVisivel(LOCAL, null), null, 'nada a mostrar continua sendo `null`, não `undefined`');
-  assert.equal(caminhoVisivel(LOCAL, undefined), null);
-});
-
-// ---------------------------------------------------------------------------
-// 2. A varredura, nos dois modos
-// ---------------------------------------------------------------------------
-
-test('VARREDURA: no modo HOSPEDADO, NENHUMA resposta 2xx carrega a raiz do volume', async () => {
-  const r = await varrer({ modo: HOSPEDADO });
+test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
+  const r = await varrer();
   assert.deepEqual(r.vazam, [], `rotas vazando no modo hospedado: ${r.vazam.join(', ')}`);
 
   // O denominador, afirmado: uma varredura que visitasse zero rotas passaria
@@ -215,53 +185,8 @@ test('VARREDURA: no modo HOSPEDADO, NENHUMA resposta 2xx carrega a raiz do volum
   ], `o conjunto do que fica FORA da varredura mudou: ${cob.fora.join(", ")}`);
 });
 
-test('VARREDURA: no modo LOCAL o caminho CONTINUA saindo — a correção move, não apaga', async () => {
-  const r = await varrer({ modo: LOCAL });
-  assert.deepEqual(
-    [...r.vazam].sort(), [...MOSTRAM_O_DISCO_EM_LOCAL].sort(),
-    'o dono local perdeu (ou ganhou) informação de disco',
-  );
-
-  // §5.2 da Fase H — mesmo recíproco, do lado LOCAL.
-  assert.deepEqual(r.parametricas.vazam, [], `paramétricas vazando em LOCAL: ${r.parametricas.vazam.join(', ')}`);
-  assert.ok(r.parametricas.visitadas.length >= 7, `varreu só ${r.parametricas.visitadas.length} paramétricas`);
-
-  // §5.1 da Fase J — mesmo recíproco, do lado LOCAL, mas com 33: DELETE
-  // /api/assinante exige `ctx.registro`/`ctx.assinante`, que só existem
-  // hospedado (ADR-0041 §7.3) — não é lacuna, é a mesma rota indisponível.
-  assert.deepEqual(r.mutacoes.vazam, [], `mutações vazando em LOCAL: ${r.mutacoes.vazam.join(', ')}`);
-  const cob = coberturaMutacoes(r.mutacoes.visitadas);
-  assert.deepEqual(
-    cob.fantasmas, [],
-    `rótulo que não casa com rota real de ROTAS em LOCAL: ${cob.fantasmas.join(', ')}`,
-  );
-  assert.equal(cob.cobertas, 40, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET em LOCAL, não 40`);
-  // A fatia POST/PUT é a MESMA dos dois lados (26): a única rota que o modo
-  // local não alcança é `DELETE /api/assinante`, e ela é DELETE. Afirmar as
-  // duas fatias separadamente é o que torna essa assimetria visível — um
-  // total só diria "33 em vez de 34" sem dizer de que lado veio a diferença.
-  assert.equal(cob.escritaCobertas, 31, `cobriu ${cob.escritaCobertas} POST/PUT em LOCAL, não 31`);
-  assert.equal(cob.exclusaoCobertas, 9, `cobriu ${cob.exclusaoCobertas} DELETE em LOCAL, não 9`);
-
-  // A MESMA lista de 9 do modo hospedado, mais `DELETE /api/assinante`, que em
-  // LOCAL não existe por falta de `ctx.registro`/`ctx.assinante` (ADR-0041
-  // §7.3) — não é lacuna de cobertura, é a rota indisponível neste modo.
-  assert.deepEqual(cob.fora, [
-    'DELETE /api/assinante',
-    'POST /api/assinaturas/provisionar',
-    'POST /api/auth/login',
-    'POST /api/auth/logout',
-    'POST /api/auth/refresh',
-    'POST /api/auth/registrar',
-    'POST /api/auth/revogar',
-    'POST /api/auth/senha',
-    'POST /api/cobranca/portal',
-    'POST /api/stripe/webhook',
-  ], `o conjunto do que fica FORA da varredura em LOCAL mudou: ${cob.fora.join(", ")}`);
-});
-
 // ---------------------------------------------------------------------------
-// 3. O recíproco estático: nenhum campo de resposta recebe o caminho CRU
+// 2. O recíproco estático: nenhum campo de resposta recebe o caminho CRU
 // ---------------------------------------------------------------------------
 
 /**
@@ -284,20 +209,29 @@ test('ESTÁTICO: nenhum campo de objeto em api.mjs recebe `ctx.dir*` ou `ctx.cam
     .filter(({ linha }) => !/(\w+):\s*ctx\.\1\b/.test(linha.trim()));
   assert.deepEqual(
     crus.map(({ n, linha }) => `api.mjs:${n}: ${linha.trim()}`), [],
-    'campo de resposta recebendo caminho cru — passe por `caminhoVisivel(ctx.modo, …)`',
+    'campo de resposta recebendo caminho cru — o campo tem de sair `null` (ADR-0049 §1)',
   );
 });
 
-test('ESTÁTICO: `caminhoVisivel` é importado e usado em api.mjs', () => {
+/**
+ * O recíproco do de cima, e a herança direta do `caminhoVisivel` que morreu com
+ * o modo local: os QUATRO campos que revelavam disco ao dono local continuam
+ * existindo na resposta — some com o campo e a tela que o lê não distingue
+ * "não é para você ver" de "servidor antigo" — e agora saem `null` cravado.
+ */
+test('ESTÁTICO: os quatro campos de caminho saem `null`, não o caminho', () => {
   const texto = fs.readFileSync(path.join(RAIZ, 'src', 'http', 'api.mjs'), 'utf8');
-  assert.match(texto, /caminhoVisivel/, 'api.mjs não usa o discriminante');
-  const usos = texto.match(/caminhoVisivel\(ctx\.modo,/g) ?? [];
-  // Quatro CAMPOS em três rotas: `/api/estado` vaza duas vezes.
-  assert.ok(usos.length >= 4, `só ${usos.length} usos de caminhoVisivel — eram 4 em 17/08/2026`);
+  assert.ok(
+    !/caminhoVisivel/.test(texto),
+    'caminhoVisivel morreu com o modo local (ADR-0060 §1) — não deveria voltar',
+  );
+  for (const campo of ['caminho: null', 'diretorio: null', 'dirAnexos: null']) {
+    assert.ok(texto.includes(campo), `api.mjs não crava \`${campo}\``);
+  }
 });
 
 // ---------------------------------------------------------------------------
-// 4. A própria medição, conferida
+// 3. A própria medição, conferida
 // ---------------------------------------------------------------------------
 
 test('MEDIÇÃO: `contemCaminho` acha as duas formas da barra', () => {

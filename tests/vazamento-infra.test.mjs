@@ -33,42 +33,41 @@ import {
   marcadores,
   medirInfra,
 } from '../infra/medir-infra-resposta.mjs';
-import { HOSPEDADO, LOCAL } from '../src/core/modo.mjs';
-
 /**
- * ⚠️ Igualdade EXATA, não piso, e nos dois modos.
+ * ⚠️ Igualdade EXATA, não piso.
  *
  * Um `assert.ok(expoem.length <= 1)` pegaria o aparecimento de uma segunda rota
  * e seria cego a `/api/estado` deixar de ser a rota que expõe — e um
  * `assert.ok(expoem.length >= 1)` seria cego ao contrário. A Fase K mediu o que
  * um piso custa: três defeitos atravessaram duas fases por essa porta
  * (armadilha 49, ADR-0053 §3). Aqui o portão afirma o conjunto inteiro.
+ *
+ * ⚠️ Rodava nos DOIS modos até a Fase O; hospedado é o único que restou
+ * (ADR-0060 §1).
  */
-for (const modo of [HOSPEDADO, LOCAL]) {
-  test(`VARREDURA (${modo}): só as rotas DECLARADAS expõem infraestrutura do host`, async () => {
-    const r = await medirInfra({ modo });
+test('VARREDURA: só as rotas DECLARADAS expõem infraestrutura do host', async () => {
+  const r = await medirInfra();
 
-    assert.ok(r.respostas2xx > 50, `poucas respostas 2xx observadas (${r.respostas2xx}) — a travessia encolheu`);
+  assert.ok(r.respostas2xx > 50, `poucas respostas 2xx observadas (${r.respostas2xx}) — a travessia encolheu`);
 
-    assert.deepEqual(
-      r.inesperadas,
-      [],
-      `rota NÃO declarada expondo infraestrutura: ${r.inesperadas
-        .map((x) => `${x} (${[...(r.porRota.get(x) ?? [])].join(', ')})`)
-        .join(' | ')}`,
-    );
-    assert.deepEqual(
-      r.ausentes,
-      [],
-      `rota declarada em EXPOEM_INFRAESTRUTURA que já não expõe nada: ${r.ausentes.join(', ')}`,
-    );
-    assert.deepEqual(
-      r.expoem,
-      [...EXPOEM_INFRAESTRUTURA].sort(),
-      'o conjunto medido tem de ser EXATAMENTE o declarado',
-    );
-  });
-}
+  assert.deepEqual(
+    r.inesperadas,
+    [],
+    `rota NÃO declarada expondo infraestrutura: ${r.inesperadas
+      .map((x) => `${x} (${[...(r.porRota.get(x) ?? [])].join(', ')})`)
+      .join(' | ')}`,
+  );
+  assert.deepEqual(
+    r.ausentes,
+    [],
+    `rota declarada em EXPOEM_INFRAESTRUTURA que já não expõe nada: ${r.ausentes.join(', ')}`,
+  );
+  assert.deepEqual(
+    r.expoem,
+    [...EXPOEM_INFRAESTRUTURA].sort(),
+    'o conjunto medido tem de ser EXATAMENTE o declarado',
+  );
+});
 
 /**
  * O recíproco do portão acima: ele só vale se os marcadores realmente casarem

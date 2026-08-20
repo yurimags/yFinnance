@@ -26,9 +26,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
-import { SEM_TOKEN, PROVISIONAMENTO } from '../src/http/rotas.mjs';
+import { SEM_TOKEN, PROVISIONAMENTO, ehRotaDeAdmin } from '../src/http/rotas.mjs';
 import { ROTAS } from '../src/http/api.mjs';
 import { METODOS_DE_MUTACAO } from '../src/http/seguranca.mjs';
+
+const HOST = 'allowlist-teste.invalid';
 
 let servidor;
 let ctx;
@@ -44,7 +46,7 @@ before(async () => {
     comBackupAutomatico: false,
     silencioso: true,
   });
-  const criado = criarServidor(preparado);
+  const criado = criarServidor(preparado, { hosts: [HOST] });
   servidor = criado.servidor;
   ctx = criado.ctx;
   porta = await escutar(servidor, 0);
@@ -58,7 +60,7 @@ after(async () => {
 
 function pedir({ caminho, metodo = 'GET', origin }) {
   return new Promise((resolve, reject) => {
-    const headers = { Host: `127.0.0.1:${porta}` };
+    const headers = { Host: HOST };
     if (origin) headers.Origin = origin;
     const req = http.request({ host: ENDERECO, port: porta, path: caminho, method: metodo, headers }, (res) => {
       let corpo = '';
@@ -161,7 +163,7 @@ test('ALLOWLIST: todo caminho liberado EXISTE como rota declarada', () => {
 // ---------------------------------------------------------------------------
 
 test('RECÍPROCO: toda rota fora da allowlist recusa quem não tem credencial', async () => {
-  const origem = `http://127.0.0.1:${porta}`;
+  const origem = `https://${HOST}`;
   // Derivado da política PRETENDIDA, não de `SEM_TOKEN` — ver o comentário de
   // `PUBLICAS_PRETENDIDAS`. É isto que faz a sabotagem reprovar aqui também.
   const publicas = new Set(PUBLICAS_PRETENDIDAS);
@@ -179,14 +181,25 @@ test('RECÍPROCO: toda rota fora da allowlist recusa quem não tem credencial', 
   const vazaram = [];
   for (const rota of fora) {
     const metodo = rota.metodo;
+    const caminho = caminhoConcreto(rota);
     const resposta = await pedir({
-      caminho: caminhoConcreto(rota),
+      caminho,
       metodo,
       // Mutação sem `Origin` para 403 na camada 5, ANTES da checagem de token.
       // Sem isto o teste mediria a camada errada e passaria por engano.
       origin: METODOS_DE_MUTACAO.has(metodo) ? origem : undefined,
     });
-    if (resposta.status !== 401) vazaram.push(`${metodo} ${caminhoConcreto(rota)} -> ${resposta.status}`);
+    /**
+     * ⚠️ 404 é recusa LEGÍTIMA, e só para `/api/admin/`. Este servidor não tem
+     * registro de assinantes, e `rotas.mjs` responde 404 em vez de 401 de
+     * propósito: 401 confirmaria que o painel existe a quem só tem a URL.
+     *
+     * Até a Fase O elas davam 401, e não por decisão — o token de inicialização
+     * as barrava antes de a checagem de registro ser alcançada. Sem ele, a
+     * requisição chega à checagem, que é a recusa mais estreita das duas.
+     */
+    const esperado = ehRotaDeAdmin(caminho) ? [401, 404] : [401];
+    if (!esperado.includes(resposta.status)) vazaram.push(`${metodo} ${caminho} -> ${resposta.status}`);
   }
 
   assert.deepEqual(vazaram, [], `rotas que responderam sem exigir credencial:\n${vazaram.join('\n')}`);

@@ -359,10 +359,16 @@ test('SUPERFÍCIE: o webhook tem limite PRÓPRIO, muito menor que os 32 MB', asy
   assert.notEqual(r.status, 200, 'um corpo acima do limite foi processado');
 });
 
-test('LOCAL: sem registro de assinantes, o webhook simplesmente NÃO EXISTE', async () => {
-  // 404 é a resposta honesta: um app local não tem cobrança, e uma rota de
-  // cobrança que responde algo diferente de "não existe" convida a procurar.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-wh-local-'));
+/**
+ * ⚠️ Este caso se chamava `LOCAL:` e media um servidor de modo local. O modo
+ * morreu (ADR-0060 §1), mas a PROPRIEDADE que ele mede sobreviveu inteira e
+ * continua valendo: um processo sem registro de assinantes — o servidor de UM
+ * assinante do ADR-0040 — não tem cobrança, e a rota de webhook não existe
+ * para ele. 404 é a resposta honesta; qualquer outra coisa convida a procurar.
+ */
+test('SEM REGISTRO de assinantes, o webhook simplesmente NÃO EXISTE', async () => {
+  const HOST_SEM_REGISTRO = 'sem-registro.invalid';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-wh-sem-reg-'));
   const p = prepararBanco({
     caminhoBanco: ':memory:',
     dirBackups: path.join(dir, 'backups'),
@@ -371,7 +377,7 @@ test('LOCAL: sem registro de assinantes, o webhook simplesmente NÃO EXISTE', as
     comBackupAutomatico: false,
     silencioso: true,
   });
-  const { servidor: s, ctx: c } = criarServidor(p);
+  const { servidor: s, ctx: c } = criarServidor(p, { hosts: [HOST_SEM_REGISTRO] });
   const portaLocal = await escutar(s, 0);
   c.porta = portaLocal;
 
@@ -383,10 +389,10 @@ test('LOCAL: sem registro de assinantes, o webhook simplesmente NÃO EXISTE', as
       path: CAMINHO,
       method: 'POST',
       headers: {
-        Host: `127.0.0.1:${portaLocal}`,
+        Host: HOST_SEM_REGISTRO,
         'Content-Length': corpo.length,
         'Stripe-Signature': assinatura,
-        Origin: `http://127.0.0.1:${portaLocal}`,
+        Origin: `https://${HOST_SEM_REGISTRO}`,
       },
     }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
     req.on('error', reject);

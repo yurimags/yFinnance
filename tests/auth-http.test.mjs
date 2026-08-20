@@ -26,6 +26,8 @@ let dirTemp;
 
 const EMAIL = 'dono@exemplo.invalido';
 const SENHA = 'uma-senha-bem-comprida-9';
+const HOST = 'auth-http-teste.invalid';
+const SEGREDO_PROV = 'a'.repeat(32);
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-authhttp-'));
@@ -35,7 +37,7 @@ before(async () => {
     comBackupAutomatico: false,
     silencioso: true,
   });
-  const criado = criarServidor(preparado);
+  const criado = criarServidor(preparado, { hosts: [HOST], segredoProvisionamento: SEGREDO_PROV });
   servidor = criado.servidor;
   ctx = criado.ctx;
   porta = await escutar(servidor, 0);
@@ -49,11 +51,14 @@ after(async () => {
 
 function pedir({ caminho, metodo = 'GET', corpo, bearer, cookie }) {
   return new Promise((resolve, reject) => {
-    const headers = { Host: `127.0.0.1:${porta}` };
+    const headers = { Host: HOST };
     const ehMutacao = metodo !== 'GET' && metodo !== 'HEAD';
-    if (ehMutacao) headers.Origin = `http://127.0.0.1:${porta}`;
+    if (ehMutacao) headers.Origin = `https://${HOST}`;
     if (bearer) headers.Authorization = `Bearer ${bearer}`;
     if (cookie) headers.Cookie = `yf_refresh=${encodeURIComponent(cookie)}`;
+    // Sem resolvedor, o cadastro do dono exige o segredo de provisionamento
+    // (ADR-0040). Vai em toda chamada: as outras rotas o ignoram.
+    headers['X-Provisionamento'] = SEGREDO_PROV;
 
     let dados = null;
     if (corpo !== undefined) {
@@ -357,8 +362,8 @@ test('HTTP: corpo que não é JSON vira 400, não 500', async () => {
       path: '/api/auth/login',
       method: 'POST',
       headers: {
-        Host: `127.0.0.1:${porta}`,
-        Origin: `http://127.0.0.1:${porta}`,
+        Host: HOST,
+        Origin: `https://${HOST}`,
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(dados),
       },

@@ -16,17 +16,9 @@
  * ## ⚠️ O QUE ESTE PORTÃO NÃO PEGA — leia antes de confiar nele
  *
  * Ele varre o TEXTO da chamada de log e procura NOMES. Um valor sensível atrás
- * de uma variável de nome inocente é invisível para ele. Há um caso assim, e
- * ele é legítimo e conhecido:
- *
- *     servidor.mjs:  log.info('app', `abra manualmente: ${url}`)
- *
- * e `url` contém o token de inicialização. É de propósito: no modo LOCAL o
- * token é entregue exatamente assim, o servidor só escuta em 127.0.0.1, e o
- * token vai no FRAGMENTO da URL, que não é enviado ao servidor nem entra em log
- * de acesso. Um portão que se declara completo aqui estaria mentindo — este diz
- * qual defeito não pega, que é a única forma honesta de um portão parcial
- * existir.
+ * de uma variável de nome inocente é invisível para ele. Um portão que se
+ * declara completo aqui estaria mentindo — este diz qual defeito não pega, que
+ * é a única forma honesta de um portão parcial existir.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,7 +48,7 @@ function arquivosDeCodigo() {
       else if (e.name.endsWith('.mjs')) achados.push(p);
     }
   }(path.join(RAIZ, 'src')));
-  for (const nome of ['servidor.mjs', 'servidor-hospedado.mjs']) achados.push(path.join(RAIZ, nome));
+  achados.push(path.join(RAIZ, 'servidor-hospedado.mjs'));
   return achados;
 }
 

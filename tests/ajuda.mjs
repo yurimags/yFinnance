@@ -79,14 +79,28 @@ export function lancar(db, contaId, data, descricao, valor, extra = {}) {
 }
 
 /**
+ * O domínio sintético que os testes usam como `Host`. Hospedado é o único
+ * modo (ADR-0060 §1): toda mutação exige `Origin: https://<host da allowlist>`,
+ * mesmo a conexão real sendo HTTP puro em loopback — o header é só texto, e o
+ * `http.request` cru não confere que ele bate com o esquema da conexão.
+ */
+export const HOST_DE_TESTE = 'financas-teste.invalid';
+
+const SEGREDO_PROV_PADRAO = 'p'.repeat(32);
+const EMAIL_DE_TESTE = 'titular@financas-teste.invalid';
+const SENHA_DE_TESTE = 'uma senha sintetica de teste 123';
+
+/**
  * Sobe o app de verdade numa porta efêmera e devolve um cliente que já manda
- * o token e o Host certos.
+ * o Host certo e, por padrão, a sessão de um titular recém-criado — hospedado
+ * é o único modo, e toda rota de dados exige conta (§0.4 mina fechada em
+ * `rotas.mjs`: banco sem dono responde 401 fora de saúde/estado/cadastro).
  *
  * Existe porque um módulo de domínio "ligado à API" só está provado ligado se
  * alguém bater na rota. É a lição da Fase 3: código correto que ninguém chama
  * nunca foi provado correto.
  */
-export async function servidorDeTeste() {
+export async function servidorDeTeste({ comConta = true } = {}) {
   const dir = tempDir('financas-http-');
   const preparado = prepararBanco({
     caminhoBanco: ':memory:',
@@ -94,16 +108,22 @@ export async function servidorDeTeste() {
     comBackupAutomatico: false,
     silencioso: true,
   });
-  const { servidor, ctx } = criarServidor(preparado);
+  const { servidor, ctx } = criarServidor(preparado, {
+    hosts: [HOST_DE_TESTE],
+    segredoProvisionamento: SEGREDO_PROV_PADRAO,
+  });
   const porta = await escutar(servidor, 0);
   ctx.porta = porta;
 
-  const pedir = (caminho, { metodo = 'GET', corpo = null } = {}) => new Promise((resolve, reject) => {
-    const headers = { Host: `127.0.0.1:${porta}`, 'X-Token': ctx.token, Accept: 'application/json' };
+  let access = null;
+
+  const pedir = (caminho, { metodo = 'GET', corpo = null, semAuth = false } = {}) => new Promise((resolve, reject) => {
+    const headers = { Host: HOST_DE_TESTE, Accept: 'application/json' };
     // Origin vai em TODA mutação, com ou sem corpo. Um DELETE sem corpo
-    // também é mutação, e a camada 5 recusa com 403 se ele vier sem Origin —
+    // também é mutação, e a camada recusa com 403 se ele vier sem Origin —
     // como deve.
-    if (METODOS_DE_MUTACAO.has(metodo)) headers.Origin = `http://127.0.0.1:${porta}`;
+    if (METODOS_DE_MUTACAO.has(metodo)) headers.Origin = `https://${HOST_DE_TESTE}`;
+    if (access && !semAuth) headers.Authorization = `Bearer ${access}`;
     let dados = null;
     if (corpo !== null) {
       dados = Buffer.from(JSON.stringify(corpo), 'utf8');
@@ -124,6 +144,30 @@ export async function servidorDeTeste() {
     if (dados) req.write(dados);
     req.end();
   });
+
+  if (comConta) {
+    const r = await new Promise((resolve, reject) => {
+      const headers = {
+        Host: HOST_DE_TESTE,
+        Origin: `https://${HOST_DE_TESTE}`,
+        'Content-Type': 'application/json',
+        'X-Provisionamento': SEGREDO_PROV_PADRAO,
+      };
+      const dados = Buffer.from(JSON.stringify({ email: EMAIL_DE_TESTE, senha: SENHA_DE_TESTE, nome: 'Titular de Teste' }), 'utf8');
+      headers['Content-Length'] = String(dados.length);
+      const req = http.request({ host: ENDERECO, port: porta, path: '/api/auth/registrar', method: 'POST', headers }, (res) => {
+        let texto = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => { texto += c; });
+        res.on('end', () => resolve({ status: res.statusCode, corpo: JSON.parse(texto) }));
+      });
+      req.on('error', reject);
+      req.write(dados);
+      req.end();
+    });
+    if (r.status !== 201) throw new Error(`servidorDeTeste: não consegui criar a conta padrão: ${r.status} ${JSON.stringify(r.corpo)}`);
+    access = r.corpo.access;
+  }
 
   return {
     db: preparado.db,

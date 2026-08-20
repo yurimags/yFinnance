@@ -46,7 +46,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
-import { HOSPEDADO, LOCAL, SEGREDO_MINIMO } from '../src/core/modo.mjs';
+import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { ROTAS } from '../src/http/api.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import { fechar } from '../src/core/db.mjs';
@@ -681,59 +681,8 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
  * (ADR-0049 §1). Uma medição que só olhasse o modo hospedado não conseguiria
  * distinguir "foi corrigido" de "foi removido de todo mundo".
  */
-export async function varrer({ modo = HOSPEDADO, sonda } = {}) {
-  return modo === HOSPEDADO ? varrerHospedado(sonda) : varrerLocal(sonda);
-}
-
-/**
- * A varredura do modo LOCAL, que é OUTRO servidor — e tem de ser.
- *
- * A primeira versão deste arquivo tentou variar só o `modo` sobre a mesma
- * fixture hospedada, e o modo local respondeu **403 `header Host não permitido`**
- * em tudo: multi-assinante só existe hospedado (`ADR-0041 §7.3`), e a camada 3
- * de `seguranca.mjs` recusa o subdomínio antes de qualquer rota. Não é
- * inconveniência de fixture — é a arquitetura dizendo que os dois modos não
- * compartilham a mesma porta de entrada. Aqui: sem registro, sem resolvedor,
- * `Host` de loopback, e o token de inicialização no lugar do access token.
- */
-async function varrerLocal(sonda) {
-  const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-caminhos-local-'));
-  const preparado = prepararBanco({
-    caminhoBanco: path.join(dirTemp, 'financas.db'),
-    dirBackups: path.join(dirTemp, 'backups'),
-    dirImportar: path.join(dirTemp, 'importar'),
-    dirAnexos: path.join(dirTemp, 'anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
-  const criado = criarServidor(preparado);
-  const porta = await escutar(criado.servidor, 0);
-  criado.ctx.porta = porta;
-  const host = `${ENDERECO}:${porta}`;
-  try {
-    const { visitadas, comParametro, naoGet } = rotasVarridas();
-    const vazam = [];
-    const respostas = [];
-    for (const caminho of visitadas) {
-      const r = await pedir({ porta, caminho, host, token: criado.ctx.token });
-      respostas.push({ caminho, status: r.status });
-      sonda?.({ rotulo: `GET ${caminho}`, status: r.status, corpo: r.corpo });
-      if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, dirTemp)) vazam.push(caminho);
-    }
-    const parametricas = await varrerParametricas({
-      porta, host, modo: LOCAL, credenciais: { token: criado.ctx.token }, comParametro, raiz: dirTemp, sonda,
-    });
-    const mutacoes = await varrerMutacoes({
-      porta, host, modo: LOCAL, credenciais: { token: criado.ctx.token }, raiz: dirTemp, sonda,
-      dirImportar: preparado.dirImportar,
-    });
-    return {
-      modo: LOCAL, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas, mutacoes,
-    };
-  } finally {
-    await fecharTudo(criado.servidor, preparado.db);
-    fs.rmSync(dirTemp, { recursive: true, force: true });
-  }
+export async function varrer({ sonda } = {}) {
+  return varrerHospedado(sonda);
 }
 
 async function varrerHospedado(sonda) {
@@ -810,10 +759,9 @@ async function varrerHospedado(sonda) {
 }
 
 async function principal() {
-  for (const modo of [HOSPEDADO, LOCAL]) {
-    const r = await varrer({ modo });
+  {
+    const r = await varrer();
     const ok2xx = r.respostas.filter((x) => x.status >= 200 && x.status < 300).length;
-    console.log(`\n=== modo ${modo} ===`);
     console.log(`rotas declaradas em api.mjs: ${ROTAS.length}`);
     console.log(`  GET sem parâmetro (VARRIDAS): ${r.visitadas.length}`);
     console.log(`  GET com :parâmetro (VARRIDAS com id fabricado): ${r.parametricas.visitadas.length}`);

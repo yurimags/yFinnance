@@ -1,26 +1,16 @@
 /**
- * modo.mjs — local ou hospedado, decidido em UM lugar só.
+ * modo.mjs — configuração do único modo que resta: hospedado (Fase O, ADR-0061).
  *
- * O app nasceu 100% local, e as cinco camadas de `seguranca.mjs` foram
- * desenhadas contra um modelo de ameaça específico: "qualquer página aberta no
- * meu navegador", não "qualquer pessoa na internet". Hospedar troca o modelo
- * inteiro, e três das cinco camadas deixam de fazer sentido literal:
+ * O app nasceu local; a Fase O matou esse modo (ADR-0060 §1). O que sobra
+ * aqui é só a validação da config obrigatória — as cinco camadas de
+ * `seguranca.mjs` continuam de pé, agora com um modelo de ameaça só: "qualquer
+ * pessoa na internet", nunca mais "qualquer aba aberta no meu navegador".
  *
- *   1. bind em 127.0.0.1        → 0.0.0.0:$PORT, senão a plataforma não alcança
- *   2. guarda de loopback       → recusaria 100% do tráfego real
- *   3. allowlist do header Host → o host passa a ser o domínio de verdade
- *   4. token por inicialização  → é entregue abrindo o navegador com `#token=`,
- *                                 e não há navegador para abrir do outro lado
- *   5. Origin + método          → continua valendo, com a origem real
- *
- * ⚠️ ESTE ARQUIVO FALHA FECHADO. Qualquer coisa que não seja o opt-in explícito
- * `YF_MODO=hospedado` é lida como LOCAL. Um erro de digitação na variável, um
- * `.env` não carregado, uma plataforma que não propagou o ambiente — todos caem
- * no modo restrito, que recusa tráfego não-loopback. O contrário (assumir
- * hospedado por engano) abriria a API para a internet em silêncio.
+ * `HOSPEDADO` sobrevive como CONSTANTE — não há mais `LOCAL` para comparar
+ * contra, e nenhum código ramifica mais nele. Existe só para os lugares que
+ * ainda rotulam a config com o nome do modo (ex.: `ctx.modo` em testes).
  */
 
-export const LOCAL = 'local';
 export const HOSPEDADO = 'hospedado';
 
 export class ErroDeConfiguracao extends Error {
@@ -28,41 +18,6 @@ export class ErroDeConfiguracao extends Error {
     super(mensagem);
     this.name = 'ErroDeConfiguracao';
   }
-}
-
-/** O opt-in é EXATO: só a palavra inteira liga o modo hospedado. */
-export function lerModo(env = process.env) {
-  return String(env.YF_MODO ?? '').trim().toLowerCase() === HOSPEDADO ? HOSPEDADO : LOCAL;
-}
-
-export function ehHospedado(env = process.env) {
-  return lerModo(env) === HOSPEDADO;
-}
-
-/**
- * O caminho absoluto do volume: informação para o dono LOCAL, mapa do volume
- * para quem lê num serviço hospedado (ADR-0049 §1).
- *
- * A decisão é de DESTINATÁRIO, exatamente como a de `corpoDoErro` (ADR-0048 §1).
- * Em modo local quem lê é a pessoa que tem o disco na mão: a tela de importação
- * manda ela pôr arquivos naquela pasta, e a de diagnóstico existe para dizer
- * onde o banco está — esconder ali não protege ninguém e quebra o produto. Em
- * modo hospedado quem lê não tem acesso ao disco, e o caminho só serve para
- * mapear a estrutura do volume de um serviço multi-assinante.
- *
- * ⚠️ FALHA FECHADO PARA O LADO OPOSTO ao de `lerModo`, e é de propósito. Ali o
- * risco de errar é abrir a API para a internet, então tudo que não é o opt-in
- * exato vira LOCAL. Aqui o risco de errar é mostrar o volume, então tudo que não
- * é `LOCAL` exato esconde. Escrever `modo !== HOSPEDADO` revelaria o caminho
- * para um `ctx` montado à mão sem `modo`, e o `ctx` de `criarServidor` tem
- * default — mas quem monta um à mão num teste ou numa ferramenta não tem.
- *
- * Devolve sempre `null` no lugar de sumir com o campo: uma tela que lê
- * `info.banco.caminho` distingue `null` (não é para você ver) de `undefined`
- * (servidor antigo, ou eu li o campo errado).
- */
-export function caminhoVisivel(modo, caminho) {
-  return modo === LOCAL ? (caminho ?? null) : null;
 }
 
 /**
@@ -193,7 +148,7 @@ export function configHospedado(env = process.env) {
 
   if (faltando.length > 0) {
     throw new ErroDeConfiguracao(
-      ['YF_MODO=hospedado exige variáveis que não estão definidas:', '', ...faltando.map((f) => `  · ${f}`)].join('\n'),
+      ['o app exige variáveis que não estão definidas:', '', ...faltando.map((f) => `  · ${f}`)].join('\n'),
     );
   }
 

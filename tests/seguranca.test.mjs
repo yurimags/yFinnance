@@ -5,11 +5,22 @@
  * batem nele com http.request. Um mock aqui não provaria nada — o que se está
  * verificando é justamente o comportamento da pilha HTTP real.
  *
+ * ⚠️ ESTE ARQUIVO MUDOU DE CREDENCIAL NA FASE O, e a mudança precisa ser lida
+ * antes de confiar nele. Ele media o **token de inicialização** (a camada 4 do
+ * modo local): um UUID por processo, entregue abrindo o navegador em `#token=`,
+ * mandado em `X-Token`. Esse token morreu com o modo local (ADR-0060 §1) —
+ * não há navegador para abrir do outro lado.
+ *
+ * Quem ocupa o lugar dele é o **access token** de `dominio/auth.mjs`, em
+ * `Authorization: Bearer`. Os casos continuam medindo a mesma propriedade
+ * ("rota de dados exige credencial, e a credencial errada não entra"); o que
+ * mudou é QUAL credencial. Um caso que passasse a aceitar `X-Token` de novo
+ * seria a ressurreição de uma porta que o produto fechou.
+ *
  * Critérios da secao 10 e 11:
  *   - Host forjado -> 403
- *   - sem token -> 401
+ *   - sem credencial -> 401
  *   - mutação via GET -> 405
- *   - bind apenas em 127.0.0.1
  */
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,11 +33,17 @@ import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO, DIR_MIGRAT
 import { listarArquivos } from '../src/core/migracoes.mjs';
 import { CSP, tokensIguais, gerarToken } from '../src/http/seguranca.mjs';
 
+const HOST = 'seguranca-teste.invalid';
+const SEGREDO_PROV = 's'.repeat(32);
+const EMAIL = 'dono@exemplo.invalido';
+const SENHA = 'uma-senha-bem-comprida-9';
+
 let servidor;
 let ctx;
 let porta;
 let preparado;
 let dirTemp;
+let access;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-seg-'));
@@ -36,11 +53,18 @@ before(async () => {
     comBackupAutomatico: false,
     silencioso: true,
   });
-  const criado = criarServidor(preparado);
+  const criado = criarServidor(preparado, { hosts: [HOST], segredoProvisionamento: SEGREDO_PROV });
   servidor = criado.servidor;
   ctx = criado.ctx;
   porta = await escutar(servidor, 0);
   ctx.porta = porta;
+
+  const r = await pedir({
+    caminho: '/api/auth/registrar', metodo: 'POST', origin: `https://${HOST}`,
+    corpo: { email: EMAIL, senha: SENHA, nome: 'Dono' }, provisionamento: SEGREDO_PROV,
+  });
+  assert.equal(r.status, 201, r.corpo);
+  access = JSON.parse(r.corpo).access;
 });
 
 after(async () => {
@@ -48,29 +72,50 @@ after(async () => {
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
-function pedir({ caminho = '/api/estado', metodo = 'GET', host, origin, token, fetchSite } = {}) {
+function pedir({ caminho = '/api/estado', metodo = 'GET', host, origin, token, fetchSite, corpo, provisionamento } = {}) {
   return new Promise((resolve, reject) => {
-    const headers = { Host: host ?? `127.0.0.1:${porta}` };
+    const headers = { Host: host ?? HOST };
     if (origin) headers.Origin = origin;
-    if (token) headers['X-Token'] = token;
+    if (token) headers.Authorization = `Bearer ${token}`;
     if (fetchSite) headers['Sec-Fetch-Site'] = fetchSite;
+    if (provisionamento) headers['X-Provisionamento'] = provisionamento;
+    let dados = null;
+    if (corpo !== undefined) {
+      dados = JSON.stringify(corpo);
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(dados);
+    }
 
     const req = http.request({ host: ENDERECO, port: porta, path: caminho, method: metodo, headers }, (res) => {
-      let corpo = '';
+      let texto = '';
       res.setEncoding('utf8');
-      res.on('data', (c) => { corpo += c; });
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, corpo }));
+      res.on('data', (c) => { texto += c; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, corpo: texto }));
     });
     req.on('error', reject);
+    if (dados) req.write(dados);
     req.end();
   });
 }
 
-const comToken = (extra = {}) => pedir({ token: ctx.token, ...extra });
+const comToken = (extra = {}) => pedir({ token: access, ...extra });
 
 // ---------------------------------------------------------------------------
 
-test('BIND: o servidor escuta exclusivamente em 127.0.0.1', () => {
+/**
+ * ⚠️ O que este caso mede ENCOLHEU na Fase O, e dizer isso importa.
+ *
+ * Ele afirmava a camada 1 do modo local: o app inteiro escutava só em
+ * 127.0.0.1, e isso era garantia de produto. Hospedado, o servidor escuta em
+ * todas as interfaces por necessidade (`ENDERECO_HOSPEDADO`), e a garantia
+ * passou a ser das outras camadas — Host, credencial, Origin.
+ *
+ * O que sobra aqui é honesto e menor: `escutar()` sem endereço explícito
+ * continua caindo no loopback, que é o default que impede um chamador
+ * distraído de abrir o servidor. Quem confere a fonte única do endereço aberto
+ * é `tests/local.test.mjs`.
+ */
+test('BIND: `escutar()` sem endereço explícito continua no loopback', () => {
   const endereco = servidor.address();
   assert.equal(endereco.address, '127.0.0.1');
   assert.notEqual(endereco.address, '0.0.0.0');
@@ -84,28 +129,52 @@ test('healthcheck responde sem token e não revela nada', async () => {
   assert.deepEqual(corpo, { ok: true }, 'o healthcheck não pode vazar informação');
 });
 
-test('SEM TOKEN -> 401', async () => {
+test('SEM CREDENCIAL -> 401', async () => {
   const r = await pedir({ caminho: '/api/estado' });
   assert.equal(r.status, 401);
-  assert.match(JSON.parse(r.corpo).erro, /token/i);
+  assert.match(JSON.parse(r.corpo).erro, /login|sessão/i);
 });
 
-test('TOKEN ERRADO -> 401', async () => {
+test('ACCESS TOKEN ERRADO -> 401', async () => {
   const r = await pedir({ caminho: '/api/estado', token: gerarToken() });
   assert.equal(r.status, 401);
 });
 
-test('token de comprimento diferente também é 401 (sem estourar timingSafeEqual)', async () => {
+test('token de comprimento diferente também é 401 (sem estourar a verificação)', async () => {
   const r = await pedir({ caminho: '/api/estado', token: 'curto' });
   assert.equal(r.status, 401);
 });
 
-test('token correto -> 200 e estado completo', async () => {
+/**
+ * ⛔ O RECÍPROCO DA FASE O: o token de inicialização não pode ressuscitar.
+ *
+ * Ele era um UUID por processo em `X-Token`, e abria toda rota de dados
+ * enquanto não houvesse conta. Se alguém reintroduzir aquela camada, este caso
+ * é o que acusa — um `X-Token` qualquer tem de continuar não valendo nada.
+ */
+test('X-Token não abre nada: a camada 4 morreu com o modo local', async () => {
+  const r = await new Promise((resolve, reject) => {
+    const req = http.request({
+      host: ENDERECO, port: porta, path: '/api/estado', method: 'GET',
+      headers: { Host: HOST, 'X-Token': gerarToken() },
+    }, (res) => {
+      let texto = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { texto += c; });
+      res.on('end', () => resolve({ status: res.statusCode, corpo: texto }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(r.status, 401, 'X-Token voltou a abrir rota de dados');
+});
+
+test('access token correto -> 200 e estado completo', async () => {
   const r = await comToken({ caminho: '/api/estado' });
   assert.equal(r.status, 200);
   const e = JSON.parse(r.corpo);
-  assert.equal(e.rede.endereco, '127.0.0.1');
-  assert.equal(e.rede.somenteLoopback, true);
+  assert.equal(e.rede.endereco, 'todas as interfaces');
+  assert.equal(e.rede.somenteLoopback, false);
   assert.equal(e.banco.versao_schema, listarArquivos(DIR_MIGRATIONS).length, 'a versao do schema segue a quantidade de migrations');
   assert.equal(e.integridade.ok, true);
   // A Pluggy saiu do app na Fase 7: o estado não expõe mais nada dela. E na
@@ -115,9 +184,9 @@ test('token correto -> 200 e estado completo', async () => {
   assert.equal(e.assistente, undefined, 'e o estado geral não fala do assistente; ele tem rota própria');
 });
 
-test('o estado NUNCA serializa o token para o navegador (restrição 2.3)', async () => {
+test('o estado NUNCA serializa o segredo de provisionamento (restrição 2.3)', async () => {
   const r = await comToken({ caminho: '/api/estado' });
-  assert.ok(!r.corpo.includes(ctx.token), 'o token não pode aparecer no corpo da resposta');
+  assert.ok(!r.corpo.includes(SEGREDO_PROV), 'o segredo não pode aparecer no corpo da resposta');
 });
 
 test('HOST FORJADO -> 403 (anti DNS rebinding)', async () => {
@@ -129,8 +198,9 @@ test('HOST FORJADO -> 403 (anti DNS rebinding)', async () => {
     `localhost:${porta + 1}`,
     `127.0.0.1:${porta + 1}`,
     `127.0.0.1.evil.com:${porta}`,
+    `${HOST}.evil.com`,
   ]) {
-    const r = await pedir({ caminho: '/api/estado', token: ctx.token, host });
+    const r = await pedir({ caminho: '/api/estado', token: access, host });
     assert.equal(r.status, 403, `Host "${host}" deveria dar 403`);
     assert.match(JSON.parse(r.corpo).erro, /Host/);
   }
@@ -141,7 +211,7 @@ test('HOST AUSENTE -> 403 (requisição HTTP/1.0 crua)', async () => {
   // alcançável escrevendo a requisição byte a byte no socket.
   const bruto = await new Promise((resolve, reject) => {
     const s = net.connect(porta, ENDERECO, () => {
-      s.write(`GET /api/estado HTTP/1.0\r\nX-Token: ${ctx.token}\r\n\r\n`);
+      s.write(`GET /api/estado HTTP/1.0\r\nAuthorization: Bearer ${access}\r\n\r\n`);
     });
     let dados = '';
     s.setEncoding('utf8');
@@ -152,9 +222,14 @@ test('HOST AUSENTE -> 403 (requisição HTTP/1.0 crua)', async () => {
   assert.match(bruto.split('\r\n')[0], /^HTTP\/1\.\d 403 /, `esperava 403, veio: ${bruto.split('\r\n')[0]}`);
 });
 
-test('Host permitido: 127.0.0.1 e localhost na porta certa', async () => {
-  for (const host of [`127.0.0.1:${porta}`, `localhost:${porta}`, `LOCALHOST:${porta}`]) {
-    const r = await pedir({ caminho: '/api/estado', token: ctx.token, host });
+/**
+ * O loopback continua aceito, e é necessidade, não descuido: o healthcheck da
+ * subida e o do orquestrador batem no container por 127.0.0.1. Ver
+ * `hostsPermitidosHospedado`. O domínio configurado passa com e sem `:443`.
+ */
+test('Host permitido: o domínio da allowlist, e o loopback do healthcheck', async () => {
+  for (const host of [HOST, `${HOST}:443`, `127.0.0.1:${porta}`, `localhost:${porta}`, `LOCALHOST:${porta}`]) {
+    const r = await pedir({ caminho: '/api/estado', token: access, host });
     assert.equal(r.status, 200, `Host "${host}" deveria passar`);
   }
 });
@@ -173,28 +248,37 @@ test('mutação sem Origin -> 403 (anti CSRF)', async () => {
 });
 
 test('mutação com Origin de outro site -> 403', async () => {
-  for (const origin of ['http://evil.com', `http://evil.com:${porta}`, `https://127.0.0.1:${porta}`, `http://127.0.0.1:${porta + 1}`]) {
+  for (const origin of [
+    'http://evil.com',
+    `http://evil.com:${porta}`,
+    // ⛔ O MESMO domínio da allowlist, em texto claro: continua 403.
+    // `origensHospedadas` só monta origem HTTPS, e aceitar `http://` deixaria
+    // passar um proxy mal configurado ou um `Origin` forjado fora do navegador.
+    `http://${HOST}`,
+    `https://${HOST}.evil.com`,
+    `https://evil.com`,
+  ]) {
     const r = await comToken({ caminho: '/api/backup', metodo: 'POST', origin });
     assert.equal(r.status, 403, `Origin "${origin}" deveria dar 403`);
   }
 });
 
-test('Sec-Fetch-Site cross-site -> 403 mesmo com token e Origin certos', async () => {
+test('Sec-Fetch-Site cross-site -> 403 mesmo com credencial e Origin certos', async () => {
   const r = await comToken({
     caminho: '/api/backup',
     metodo: 'POST',
-    origin: `http://127.0.0.1:${porta}`,
+    origin: `https://${HOST}`,
     fetchSite: 'cross-site',
   });
   assert.equal(r.status, 403);
   assert.match(JSON.parse(r.corpo).erro, /Sec-Fetch-Site/);
 });
 
-test('mutação legítima passa: token + Origin + POST', async () => {
+test('mutação legítima passa: access token + Origin + POST', async () => {
   const r = await comToken({
     caminho: '/api/backup',
     metodo: 'POST',
-    origin: `http://127.0.0.1:${porta}`,
+    origin: `https://${HOST}`,
     fetchSite: 'same-origin',
   });
   assert.equal(r.status, 201);
@@ -203,17 +287,17 @@ test('mutação legítima passa: token + Origin + POST', async () => {
   assert.ok(fs.existsSync(path.join(dirTemp, 'backups', corpo.criado)));
 });
 
-test('mutação sem token -> 401, mesmo com Origin correto', async () => {
+test('mutação sem credencial -> 401, mesmo com Origin correto', async () => {
   const r = await pedir({
     caminho: '/api/backup',
     metodo: 'POST',
-    origin: `http://127.0.0.1:${porta}`,
+    origin: `https://${HOST}`,
   });
   assert.equal(r.status, 401);
 });
 
 test('POST em rota estática -> 405', async () => {
-  const r = await pedir({ caminho: '/', metodo: 'POST', origin: `http://127.0.0.1:${porta}`, token: ctx.token });
+  const r = await pedir({ caminho: '/', metodo: 'POST', origin: `https://${HOST}`, token: access });
   assert.equal(r.status, 405);
 });
 

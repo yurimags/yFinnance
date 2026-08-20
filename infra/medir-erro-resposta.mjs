@@ -48,7 +48,7 @@ import path from 'node:path';
 
 import * as assinantes from '../src/core/assinantes.mjs';
 import { fechar } from '../src/core/db.mjs';
-import { HOSPEDADO, LOCAL } from '../src/core/modo.mjs';
+import { HOSPEDADO } from '../src/core/modo.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import { criarServidor, escutar, fecharTudo, prepararBanco, ENDERECO } from '../src/app.mjs';
 import { alcanceFs } from './medir-alcance-fs.mjs';
@@ -207,42 +207,8 @@ async function varrerErros({ porta, host, credenciais, raiz, dirs, ctxPedido, or
   return { alcancaveis, respostas, vazam };
 }
 
-export async function medirErros({ modo = HOSPEDADO } = {}) {
-  return modo === HOSPEDADO ? hospedado() : local();
-}
-
-async function local() {
-  const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-erro-local-'));
-  const dirBackups = path.join(dirTemp, 'backups');
-  const dirImportar = path.join(dirTemp, 'importar');
-  const dirAnexos = path.join(dirTemp, 'anexos');
-  const preparado = prepararBanco({
-    caminhoBanco: path.join(dirTemp, 'financas.db'),
-    dirBackups, dirImportar, dirAnexos,
-    comBackupAutomatico: false, silencioso: true,
-  });
-  const criado = criarServidor(preparado);
-  const porta = await escutar(criado.servidor, 0);
-  criado.ctx.porta = porta;
-  const host = `${ENDERECO}:${porta}`;
-  const credenciais = { token: criado.ctx.token };
-  try {
-    // Fixture ANTES de quebrar o disco: com o disco quebrado nada é criado.
-    const conta = await pedir({
-      porta, host, caminho: '/api/contas', metodo: 'POST', ...credenciais,
-      corpo: { nome: 'Conta da varredura de erro', tipo: 'conta_corrente', data_saldo_inicial: '2026-01-01' },
-    });
-    const contaId = JSON.parse(conta.corpo)?.conta_id;
-    const r = await varrerErros({
-      porta, host, credenciais, raiz: dirTemp,
-      dirs: [dirBackups, dirImportar, dirAnexos],
-      ctxPedido: { contaId },
-    });
-    return { modo: LOCAL, raiz: dirTemp, ...r };
-  } finally {
-    await fecharTudo(criado.servidor, preparado.db);
-    fs.rmSync(dirTemp, { recursive: true, force: true });
-  }
+export async function medirErros() {
+  return hospedado();
 }
 
 async function hospedado() {
@@ -303,18 +269,15 @@ async function hospedado() {
 }
 
 async function principal() {
-  for (const modo of [HOSPEDADO, LOCAL]) {
-    const r = await medirErros({ modo });
-    const comErro = r.respostas.filter((x) => x.erro);
-    console.log(`\n=== modo ${modo} ===`);
-    console.log(`rotas que ALCANÇAM fs (denominador honesto): ${r.alcancaveis.length}`);
-    console.log(`  chamadas com o disco quebrado: ${r.respostas.length}`);
-    console.log(`  das quais responderam ERRO (>=400): ${comErro.length}`);
-    const ok = r.respostas.filter((x) => !x.erro).map((x) => x.rotulo);
-    if (ok.length > 0) console.log(`  responderam 2xx mesmo com o disco quebrado: ${ok.join(', ')}`);
-    console.log(`rotas cujo corpo de ERRO carrega caminho, código de fs ou estrutura: ${r.vazam.length}`);
-    for (const v of r.vazam) console.log(`  - ${v.rotulo}: ${v.achados.join(', ')}\n      ${v.corpo}`);
-  }
+  const r = await medirErros();
+  const comErro = r.respostas.filter((x) => x.erro);
+  console.log(`rotas que ALCANÇAM fs (denominador honesto): ${r.alcancaveis.length}`);
+  console.log(`  chamadas com o disco quebrado: ${r.respostas.length}`);
+  console.log(`  das quais responderam ERRO (>=400): ${comErro.length}`);
+  const ok = r.respostas.filter((x) => !x.erro).map((x) => x.rotulo);
+  if (ok.length > 0) console.log(`  responderam 2xx mesmo com o disco quebrado: ${ok.join(', ')}`);
+  console.log(`rotas cujo corpo de ERRO carrega caminho, código de fs ou estrutura: ${r.vazam.length}`);
+  for (const v of r.vazam) console.log(`  - ${v.rotulo}: ${v.achados.join(', ')}\n      ${v.corpo}`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('medir-erro-resposta.mjs')) {

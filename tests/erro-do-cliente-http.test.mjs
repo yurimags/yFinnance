@@ -35,6 +35,8 @@ import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../
 
 const EMAIL = 'dono@exemplo.invalido';
 const SENHA = 'uma-senha-bem-comprida-9';
+const HOST = 'erro-cliente-teste.invalid';
+const SEGREDO_PROV = 'e'.repeat(32);
 
 let servidor;
 let preparado;
@@ -57,7 +59,7 @@ before(async () => {
     comBackupAutomatico: false,
     silencioso: true,
   });
-  const criado = criarServidor(preparado);
+  const criado = criarServidor(preparado, { hosts: [HOST], segredoProvisionamento: SEGREDO_PROV });
   servidor = criado.servidor;
   porta = await escutar(servidor, 0);
   criado.ctx.porta = porta;
@@ -78,8 +80,8 @@ after(async () => {
 
 function pedir({ caminho, metodo = 'GET', corpo, bearer }) {
   return new Promise((resolve, reject) => {
-    const headers = { Host: `127.0.0.1:${porta}` };
-    if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `http://127.0.0.1:${porta}`;
+    const headers = { Host: HOST, 'X-Provisionamento': SEGREDO_PROV };
+    if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `https://${HOST}`;
     if (bearer) headers.Authorization = `Bearer ${bearer}`;
     let dados = null;
     if (corpo !== undefined) {
@@ -319,8 +321,8 @@ test('413 — o cliente que ainda está ESCREVENDO recebe o 413, não um RST', a
     const req = http.request({
       host: ENDERECO, port: porta, path: '/api/transacoes', method: 'POST',
       headers: {
-        Host: `127.0.0.1:${porta}`,
-        Origin: `http://127.0.0.1:${porta}`,
+        Host: HOST,
+        Origin: `https://${HOST}`,
         Authorization: `Bearer ${access}`,
         'Content-Type': 'application/json',
         'Content-Length': PEDACO * PEDACOS,
@@ -372,8 +374,8 @@ test('413 — RECÍPROCO: corpo absurdo NÃO é drenado até o fim, e nunca vira
     const req = http.request({
       host: ENDERECO, port: porta, path: '/api/transacoes', method: 'POST',
       headers: {
-        Host: `127.0.0.1:${porta}`,
-        Origin: `http://127.0.0.1:${porta}`,
+        Host: HOST,
+        Origin: `https://${HOST}`,
         Authorization: `Bearer ${access}`,
         'Content-Type': 'application/json',
         'Content-Length': PEDACO * 400, // 400 MB prometidos, e nunca entregues

@@ -1,19 +1,17 @@
 /**
- * seguranca.mjs — endurecimento do servidor local (secao 3.2).
+ * seguranca.mjs — endurecimento do servidor hospedado (secao 3.2, Fase O).
  *
- * O modelo de ameaça aqui NÃO é "alguém na internet". É "qualquer página web
- * aberta no meu navegador". Um servidor em localhost sem cuidado pode ser
- * alcançado por JavaScript de qualquer aba, e por DNS rebinding até de fora.
- * As cinco camadas abaixo são independentes: cada uma sozinha barra o ataque.
+ * O modo local morreu (ADR-0060 §1). O modelo de ameaça agora é só "qualquer
+ * pessoa na internet" — as camadas que existiam para "qualquer aba aberta no
+ * meu navegador" (bind em loopback, guarda de socket, token por inicialização)
+ * saíram com ele. Restam as três que continuam fazendo sentido:
  *
- *   1. bind explícito em 127.0.0.1        (em servidor.mjs)
- *   2. guarda de loopback no socket
- *   3. allowlist do header Host           (anti DNS rebinding)
- *   4. token de sessão por inicialização
- *   5. Origin + método em toda mutação    (anti CSRF)
+ *   1. allowlist do header Host           (anti DNS rebinding)
+ *   2. autenticação por sessão            (`identificar`, `dominio/auth.mjs`)
+ *   3. Origin + método em toda mutação    (anti CSRF)
  */
 import crypto from 'node:crypto';
-import { LOCAL, HOSPEDADO, origensHospedadas } from '../core/modo.mjs';
+import { origensHospedadas } from '../core/modo.mjs';
 import { aceitaHost, subdominioDe } from './tenants.mjs';
 
 export const METODOS_DE_MUTACAO = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -22,13 +20,11 @@ export const METODOS_DE_MUTACAO = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  * Compara o segredo de provisionamento em tempo constante.
  *
  * Existe separado de `tokensIguais` só para o nome dizer o que guarda: a
- * criação da PRIMEIRA conta no modo hospedado. Ver `rotas.mjs` e o ADR-0040.
+ * criação da PRIMEIRA conta. Ver `rotas.mjs` e o ADR-0040.
  */
 export function segredoConfere(enviado, esperado) {
   return tokensIguais(String(enviado ?? ''), String(esperado ?? ''));
 }
-
-const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 export function gerarToken() {
   return crypto.randomUUID();
@@ -41,18 +37,6 @@ export function tokensIguais(a, b) {
   const bb = Buffer.from(b, 'utf8');
   if (ba.length !== bb.length) return false;
   return crypto.timingSafeEqual(ba, bb);
-}
-
-export function ehLoopback(req) {
-  return LOOPBACK.has(req.socket?.remoteAddress ?? '');
-}
-
-export function hostsPermitidos(porta) {
-  return new Set([`127.0.0.1:${porta}`, `localhost:${porta}`, `[::1]:${porta}`]);
-}
-
-export function origensPermitidas(porta) {
-  return new Set([`http://127.0.0.1:${porta}`, `http://localhost:${porta}`, `http://[::1]:${porta}`]);
 }
 
 /**
@@ -180,9 +164,8 @@ export function cookieApagado({ seguro = false } = {}) {
  * seguro continua obrigatório — aceitar texto claro deixaria passar uma origem
  * sem TLS, que é o que `origensHospedadas` recusa desde o ADR-0040.
  */
-export function origemPermitida(origem, { hospedado, hosts = [], porta, dominio = null }) {
+export function origemPermitida(origem, { hosts = [], dominio = null }) {
   const alvo = String(origem ?? '').toLowerCase();
-  if (!hospedado) return origensPermitidas(porta).has(alvo);
   if (origensHospedadas(hosts).has(alvo)) return true;
   if (dominio === null) return false;
   if (!alvo.startsWith('https://')) return false;
@@ -190,7 +173,7 @@ export function origemPermitida(origem, { hospedado, hosts = [], porta, dominio 
 }
 
 export function avaliar(req, {
-  porta, token, exigeToken, mutacaoConhecida = false, modo = LOCAL, hosts = null,
+  porta, mutacaoConhecida = false, hosts = [],
   /**
    * ⛔ A ÚNICA exceção à camada 5, e ela é ESTREITA de propósito.
    *
@@ -229,23 +212,12 @@ export function avaliar(req, {
    */
   dominioAssinantes = null,
 }) {
-  const hospedado = modo === HOSPEDADO;
-
-  // Camada 2 — só local. Hospedado, o socket vem sempre do proxy da plataforma,
-  // nunca do loopback, e manter a guarda recusaria 100% do tráfego legítimo.
-  // O que a substitui não é uma checagem mais fraca aqui: é a autenticação de
-  // `auth.mjs`, que hospedado passa a ser OBRIGATÓRIA (ver `rotas.mjs`).
-  if (!hospedado && !ehLoopback(req)) {
-    return { status: 403, motivo: 'origem fora do loopback' };
-  }
-
-  // Camada 3 — vale nos dois modos; muda a lista.
+  // Camada 1 (allowlist do header Host). A guarda de loopback e o bind em
+  // 127.0.0.1 saíram com o modo local (ADR-0060 §1) — quem os substitui é a
+  // autenticação de `auth.mjs`, obrigatória em toda rota que não seja pública.
   const host = (req.headers.host ?? '').toLowerCase();
-  const permitidos = hospedado ? hostsPermitidosHospedado(hosts ?? [], porta) : hostsPermitidos(porta);
-  // O domínio dos assinantes só alarga a lista no modo hospedado: local não tem
-  // assinante, e aceitar a forma ali seria superfície de graça.
-  const dominio = hospedado ? dominioAssinantes : null;
-  if (!aceitaHost(host, { hosts: hosts ?? [], dominio, permitidos })) {
+  const permitidos = hostsPermitidosHospedado(hosts, porta);
+  if (!aceitaHost(host, { hosts, dominio: dominioAssinantes, permitidos })) {
     return { status: 403, motivo: `header Host não permitido: ${host || '(ausente)'}` };
   }
 
@@ -263,7 +235,7 @@ export function avaliar(req, {
     return { status: 403, motivo: `Sec-Fetch-Site inesperado: ${fetchSite}` };
   }
 
-  // Camada 5 — vale nos dois modos; hospedado, só HTTPS entra na lista.
+  // Camada 2 (Origin + método, anti-CSRF). Só HTTPS entra na lista.
   if (METODOS_DE_MUTACAO.has(metodo)) {
     const origem = req.headers.origin;
     if (!origem) {
@@ -271,16 +243,10 @@ export function avaliar(req, {
     } else {
       // Presente, é conferido SEMPRE — inclusive nas rotas dispensadas da
       // exigência. Ver o comentário de `exigeOrigem`.
-      if (!origemPermitida(origem, { hospedado, hosts: hosts ?? [], porta, dominio })) {
+      if (!origemPermitida(origem, { hosts, dominio: dominioAssinantes })) {
         return { status: 403, motivo: `Origin não permitido: ${origem}` };
       }
     }
-  }
-
-  if (exigeToken) {
-    const enviado = req.headers['x-token'];
-    if (!enviado) return { status: 401, motivo: 'token de sessão ausente' };
-    if (!tokensIguais(String(enviado), token)) return { status: 401, motivo: 'token de sessão inválido' };
   }
 
   return null;
@@ -291,13 +257,11 @@ export function avaliar(req, {
  *
  * A precedência é o ponto:
  *
- *   · **sem nenhuma conta**, o token de inicialização vale — é o app local
- *     de sempre, e é o que permite abrir o programa e usar antes de criar
- *     login;
- *   · **com conta criada**, o token de inicialização DEIXA DE VALER para tudo
- *     que não seja `/api/auth/*`, e só o access token identifica. Criar uma
- *     senha fecha a porta que existia antes dela — se a porta velha continuasse
- *     aberta, a senha seria decoração.
+ *   · **sem nenhuma conta**, a rota trata a requisição como anônima — é o
+ *     estado de um assinante recém-provisionado, antes de criar a primeira
+ *     conta de usuário;
+ *   · **com conta criada**, só o access token identifica. Criar a primeira
+ *     conta fecha a porta anônima para tudo que não seja `/api/auth/*`.
  *
  * Devolve `{ ok }` ou `{ status, motivo }`.
  */

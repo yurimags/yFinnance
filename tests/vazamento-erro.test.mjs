@@ -54,7 +54,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { ERROS_DO_CLIENTE, ERROS_DO_OPERADOR, statusDoErro } from '../src/http/rotas.mjs';
-import { HOSPEDADO, LOCAL } from '../src/core/modo.mjs';
+import { HOSPEDADO } from '../src/core/modo.mjs';
 import { medirErros } from '../infra/medir-erro-resposta.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -62,6 +62,8 @@ const SRC = path.join(RAIZ, 'src');
 
 const EMAIL = 'dono@exemplo.invalido';
 const SENHA = 'uma-senha-bem-comprida-9';
+const HOST = 'vazamento-erro.invalid';
+const SEGREDO_PROV = 'v'.repeat(32);
 
 let servidor;
 let preparado;
@@ -86,7 +88,7 @@ before(async () => {
     comBackupAutomatico: false,
     silencioso: true,
   });
-  const criado = criarServidor(preparado);
+  const criado = criarServidor(preparado, { hosts: [HOST], segredoProvisionamento: SEGREDO_PROV });
   servidor = criado.servidor;
   porta = await escutar(servidor, 0);
   criado.ctx.porta = porta;
@@ -94,6 +96,7 @@ before(async () => {
   const r = await pedir({
     caminho: '/api/auth/registrar', metodo: 'POST',
     corpo: { email: EMAIL, senha: SENHA, nome: 'Dono' },
+    provisionamento: SEGREDO_PROV,
   });
   assert.equal(r.status, 201, r.texto);
   access = r.json.access;
@@ -105,11 +108,12 @@ after(async () => {
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
-function pedir({ caminho, metodo = 'GET', corpo, bearer }) {
+function pedir({ caminho, metodo = 'GET', corpo, bearer, provisionamento }) {
   return new Promise((resolve, reject) => {
-    const headers = { Host: `127.0.0.1:${porta}` };
-    if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `http://127.0.0.1:${porta}`;
+    const headers = { Host: HOST };
+    if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `https://${HOST}`;
     if (bearer) headers.Authorization = `Bearer ${bearer}`;
+    if (provisionamento) headers['X-Provisionamento'] = provisionamento;
     let dados = null;
     if (corpo !== undefined) {
       dados = JSON.stringify(corpo);
@@ -216,18 +220,12 @@ const NAO_ERRAM_COM_DISCO_QUEBRADO = {
   'POST /api/auth/revogar',
   'POST /api/importar/perfis',
   ],
-  [LOCAL]: [
-  'GET /api/assistente',
-  'GET /api/importar/lotes',
-  'GET /api/importar/perfis',
-  'GET /api/retencao/exportar',
-  'POST /api/importar/perfis',
-  ],
 };
 
-for (const modo of [HOSPEDADO, LOCAL]) {
+// ⚠️ Rodava nos DOIS modos até a Fase O; hospedado é o único que restou.
+for (const modo of [HOSPEDADO]) {
   test(`VARREDURA (${modo}): com o disco quebrado, NENHUM corpo de erro carrega o volume`, async () => {
-    const r = await medirErros({ modo });
+    const r = await medirErros();
 
     assert.deepEqual(
       r.vazam.map((v) => `${v.rotulo}: ${v.achados.join(", ")}`), [],

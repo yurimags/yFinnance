@@ -125,9 +125,9 @@ export function emitirAccess(usuario, { agora = Date.now(), tenant = null } = {}
     sub: usuario.usuario_id,
     email: usuario.email,
     papel: usuario.papel,
-    // Ausente no modo LOCAL, onde não há assinante e um campo nulo só criaria
-    // um valor a mais para alguém comparar errado. `verificarAccess` exige que
-    // a ausência case com a ausência.
+    // Ausente no servidor de UM assinante (ADR-0040), onde não há tenant e um
+    // campo nulo só criaria um valor a mais para alguém comparar errado.
+    // `verificarAccess` exige que a ausência case com a ausência.
     ...(tenant === null ? {} : { ten: validarTenant(tenant) }),
     iat: Math.floor(agora / 1000),
     exp: expira,

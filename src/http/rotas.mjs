@@ -17,7 +17,6 @@ import { ROTAS, compilarRotas } from './api.mjs';
 import { quantosUsuarios, verificarAccess } from '../dominio/auth.mjs';
 import { verificarSessao } from '../dominio/admin.mjs';
 import { temAcesso, retencaoVencida, RETENCAO_DIAS, limitesDoPlano } from '../core/assinantes.mjs';
-import { HOSPEDADO } from '../core/modo.mjs';
 import * as log from '../core/log.mjs';
 
 compilarRotas();
@@ -314,9 +313,8 @@ export const ehRotaDeAdmin = (caminho) => caminho.startsWith(ADMIN_PREFIXO);
 /**
  * A ÚNICA rota de admin que não exige sessão de admin: aquela que a cria.
  *
- * Ela não é pública — não está em `SEM_TOKEN`, então no modo local ainda exige o
- * token de inicialização, e em qualquer modo exige `Origin` e senha. O freio de
- * cinco tentativas é de `dominio/admin.mjs`, o mesmo de `auth.mjs`.
+ * Ela não é pública — exige `Origin` e senha. O freio de cinco tentativas é de
+ * `dominio/admin.mjs`, o mesmo de `auth.mjs`.
  */
 export const ADMIN_SEM_SESSAO = new Set(['/api/admin/login']);
 
@@ -553,16 +551,11 @@ export function criarManipulador(ctx) {
      * existe para impedir.
      */
     const deAdmin = ehApi && ehRotaDeAdmin(caminho);
-    const hospedado = ctx.modo === HOSPEDADO;
 
     /**
      * ⚠️ Com resolvedor, `temUsuarios` NÃO pode ser lido antes de saber de quem
      * é o banco — `ctx.db` é o banco base, e a resposta viria do lugar errado.
-     *
-     * Isso é seguro porque `exigeToken` já é sempre falso no modo hospedado (o
-     * token de inicialização é entregue abrindo o navegador em `#token=`, e não
-     * há navegador do outro lado), e multi-assinante só existe hospedado. A
-     * pergunta de verdade é feita mais abaixo, contra o banco JÁ RESOLVIDO.
+     * A pergunta de verdade é feita mais abaixo, contra o banco JÁ RESOLVIDO.
      */
     const temUsuarios = ehApi && !dePlataforma && !ctx.resolvedor
       ? quantosUsuarios(ctx.db) > 0
@@ -570,17 +563,7 @@ export function criarManipulador(ctx) {
 
     const recusa = avaliar(req, {
       porta: ctx.porta,
-      token: ctx.token,
-      // Sem conta, o token de inicialização é a única barreira e continua
-      // valendo. Com conta, quem manda é o access token, conferido logo abaixo.
-      //
-      // ⚠️ Hospedado ele NUNCA vale, e não por relaxamento: ele é entregue
-      // abrindo o navegador em `#token=…`, e não existe navegador para abrir do
-      // outro lado. Exigi-lo tornaria a API inalcançável; aceitá-lo como
-      // opcional seria pior. Quem ocupa o lugar dele é o bloco logo abaixo.
-      exigeToken: ehApi && !SEM_TOKEN.has(caminho) && !temUsuarios && !hospedado,
       mutacaoConhecida,
-      modo: ctx.modo,
       hosts: ctx.hosts,
       exigeOrigem: !SEM_ORIGEM.has(caminho),
       dominioAssinantes: ctx.resolvedor?.dominio ?? null,
@@ -795,7 +778,7 @@ export function criarManipulador(ctx) {
     // painel responderia 401 "este servidor ainda não tem dono cadastrado"
     // para sempre, que é a mesma armadilha do aviso de subida em
     // `servidor-hospedado.mjs`.
-    if (hospedado && !dePlataforma && !deAdmin && !temUsuariosDoTenant && !PROVISIONAMENTO.has(caminho)) {
+    if (!dePlataforma && !deAdmin && !temUsuariosDoTenant && !PROVISIONAMENTO.has(caminho)) {
       const motivo = 'este servidor ainda não tem dono cadastrado';
       log.aviso('http', `${metodo} ${caminho} -> 401 (${motivo})`);
       return responder(res, 401, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
@@ -824,7 +807,7 @@ export function criarManipulador(ctx) {
      *     cadastro seja o do assinante. Exigir o segredo AQUI tambem tornaria o
      *     autoatendimento impossivel: nenhum cliente pode conhece-lo.
      */
-    if (hospedado && !ctx.resolvedor && caminho === '/api/auth/registrar') {
+    if (!ctx.resolvedor && caminho === '/api/auth/registrar') {
       if (!segredoConfere(req.headers['x-provisionamento'], ctx.segredoProvisionamento)) {
         const motivo = 'segredo de provisionamento ausente ou inválido';
         log.aviso('http', `${metodo} ${caminho} -> 403 (${motivo})`);

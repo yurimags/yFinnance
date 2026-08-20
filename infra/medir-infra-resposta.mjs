@@ -37,7 +37,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { varrer } from './medir-caminhos-resposta.mjs';
-import { HOSPEDADO, LOCAL } from '../src/core/modo.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 
@@ -107,12 +106,11 @@ export function acharMarcadores(corpo, marcas) {
  * marcadores saíram no corpo — considerando apenas respostas 2xx, porque o que
  * se mede é o que o app entrega quando dá CERTO.
  */
-export async function medirInfra({ modo = HOSPEDADO } = {}) {
+export async function medirInfra() {
   const marcas = marcadores();
   const porRota = new Map();
   let respostas2xx = 0;
   await varrer({
-    modo,
     sonda: ({ rotulo, status, corpo }) => {
       if (status < 200 || status >= 300) return;
       respostas2xx += 1;
@@ -124,7 +122,6 @@ export async function medirInfra({ modo = HOSPEDADO } = {}) {
   });
   const expoem = [...porRota.keys()].sort();
   return {
-    modo,
     marcas,
     respostas2xx,
     porRota,
@@ -135,18 +132,15 @@ export async function medirInfra({ modo = HOSPEDADO } = {}) {
 }
 
 async function principal() {
-  for (const modo of [HOSPEDADO, LOCAL]) {
-    const r = await medirInfra({ modo });
-    console.log(`\n=== modo ${modo} ===`);
-    console.log(`respostas 2xx observadas: ${r.respostas2xx}`);
-    console.log(`marcadores procurados: ${Object.keys(r.marcas).length}`);
-    console.log(`rotas que expõem infraestrutura: ${r.expoem.length}`);
-    for (const rota of r.expoem) {
-      console.log(`  - ${rota}: ${[...r.porRota.get(rota)].sort().join(', ')}`);
-    }
-    if (r.inesperadas.length > 0) console.log(`  ⚠️ NÃO declaradas: ${r.inesperadas.join(', ')}`);
-    if (r.ausentes.length > 0) console.log(`  ⚠️ declaradas e não medidas: ${r.ausentes.join(', ')}`);
+  const r = await medirInfra();
+  console.log(`respostas 2xx observadas: ${r.respostas2xx}`);
+  console.log(`marcadores procurados: ${Object.keys(r.marcas).length}`);
+  console.log(`rotas que expõem infraestrutura: ${r.expoem.length}`);
+  for (const rota of r.expoem) {
+    console.log(`  - ${rota}: ${[...r.porRota.get(rota)].sort().join(', ')}`);
   }
+  if (r.inesperadas.length > 0) console.log(`  ⚠️ NÃO declaradas: ${r.inesperadas.join(', ')}`);
+  if (r.ausentes.length > 0) console.log(`  ⚠️ declaradas e não medidas: ${r.ausentes.join(', ')}`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('medir-infra-resposta.mjs')) {

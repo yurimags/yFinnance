@@ -34,7 +34,7 @@ import {
 import { ErroDeMigracao } from './src/core/migracoes.mjs';
 import { fechar } from './src/core/db.mjs';
 import { carregarEnv } from './src/core/env.mjs';
-import { configHospedado, ErroDeConfiguracao, HOSPEDADO, lerModo } from './src/core/modo.mjs';
+import { configHospedado, ErroDeConfiguracao } from './src/core/modo.mjs';
 import { provisionar } from './src/dominio/assinaturas.mjs';
 import { abrirRegistro } from './src/core/assinantes.mjs';
 import { garantirAdminInicial, limparSessoes as limparSessoesDeAdmin, quantos as quantosAdmins } from './src/dominio/admin.mjs';
@@ -57,25 +57,6 @@ function exigirNode() {
 async function principal() {
   exigirNode();
   carregarEnv();
-
-  /**
-   * ⚠️ A checagem que impede o pior erro possível deste arquivo.
-   *
-   * Se `YF_MODO` não estiver definida, `modo.mjs` responde LOCAL — e aí este
-   * entrypoint subiria um servidor em 0.0.0.0 com as regras de LOOPBACK: a
-   * guarda de socket recusaria todo tráfego real, e o container ficaria de pé
-   * respondendo 403 para tudo, parecendo problema de rede. Melhor recusar a
-   * subir e dizer o motivo.
-   */
-  if (lerModo() !== HOSPEDADO) {
-    log.fatal('Este entrypoint exige YF_MODO=hospedado', [
-      `Veio: ${process.env.YF_MODO ?? '(ausente)'}`,
-      '',
-      'Para rodar localmente use `npm run iniciar` (servidor.mjs), que escuta',
-      'só em 127.0.0.1 e abre o navegador.',
-    ]);
-    process.exit(7);
-  }
 
   let config;
   try {
@@ -175,7 +156,6 @@ async function principal() {
 
   const { servidor, ctx } = criarServidor(preparado, {
     porta: config.porta,
-    modo: HOSPEDADO,
     hosts: config.hosts,
     segredoProvisionamento: config.segredo,
     registro,
