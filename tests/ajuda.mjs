@@ -87,6 +87,53 @@ export function slugDeTeste() {
 }
 
 /**
+ * Os schemas que ESTE processo criou e ainda não derrubou.
+ *
+ * ## ⛔ Por que uma rede de segurança, se todo teste já tem `after`
+ *
+ * Porque `after` não roda quando o `before` estoura, quando o processo morre no
+ * meio, ou quando o teardown é que falha. Medido em 21/08/2026: uma única
+ * rodada da suíte inteira deixou **389 schemas** para trás.
+ *
+ * ⚠️ E o custo disso não é desarrumação. Cada schema são ~83 objetos de
+ * catálogo; algumas rodadas levaram o Postgres de desenvolvimento a 1220 MB e o
+ * plano gratuito o pôs em SOMENTE-LEITURA — que se manifesta como testes
+ * falhando em massa, sem nenhuma pista apontando para disco. Duas medições
+ * inteiras da suíte foram perdidas antes de a causa aparecer.
+ *
+ * ⛔ O gancho é `beforeExit` e não `exit`: `exit` é síncrono e não espera
+ * Promise nenhuma, então um `drop schema` disparado ali simplesmente não
+ * acontece. `beforeExit` roda com o laço de eventos ainda vivo.
+ *
+ * ⚠️ Isto NÃO substitui o `fecharBanco` de cada suíte, e a diferença importa:
+ * o `after` derruba o schema NA HORA, e este gancho só no fim do processo. Uma
+ * suíte que crie schema por teste e confie só nesta rede acumula todos eles
+ * vivos ao mesmo tempo.
+ */
+const CRIADOS = new Set();
+let ganchoPosto = false;
+
+function vigiar(slug) {
+  CRIADOS.add(slug);
+  if (ganchoPosto) return;
+  ganchoPosto = true;
+  process.on('beforeExit', async () => {
+    if (CRIADOS.size === 0) return;
+    const sobraram = [...CRIADOS];
+    CRIADOS.clear();
+    for (const s of sobraram) {
+      try {
+        await dropSchema(s);
+      } catch {
+        // O processo está morrendo; um schema que resiste vira trabalho do
+        // `npm run banco:limpar-testes`, e não motivo para mascarar a falha
+        // que trouxe o teste até aqui.
+      }
+    }
+  });
+}
+
+/**
  * Cria um schema temporário e aplica as migrations de ASSINANTE nele.
  *
  * Devolve o handle de `core/banco.mjs`, com o slug pendurado em `__slug` para
@@ -95,6 +142,7 @@ export function slugDeTeste() {
 export async function bancoMigrado() {
   const slug = slugDeTeste();
   await criarSchema(slug);
+  vigiar(slug);
   const banco = abrir(schemaDoTenant(slug));
   try {
     await migrar(banco, DIR_MIGRATIONS);
@@ -121,6 +169,7 @@ export async function bancoMigrado() {
 export async function registroMigrado() {
   const slug = slugDeTeste();
   await criarSchema(slug);
+  vigiar(slug);
   const banco = abrir(schemaDoTenant(slug));
   try {
     await migrar(banco, DIR_MIGRATIONS_REGISTRO);
@@ -150,6 +199,7 @@ export async function fecharBanco(banco) {
   }
   if (slug) {
     banco.__slug = null;
+    CRIADOS.delete(slug);
     try {
       await dropSchema(slug);
     } catch {
