@@ -1,27 +1,35 @@
 #!/usr/bin/env node
 /**
- * servidor-hospedado.mjs — entrypoint do modo hospedado.
+ * servidor-hospedado.mjs — o app como PROCESSO, num container.
  *
- * Existe SEPARADO de `servidor.mjs` em vez de virar uma bifurcação dentro dele,
- * e a separação é o ponto: o bootstrap local abre navegador, varre a faixa de
- * portas 8734–8743 e imprime instruções de Windows. Nada disso faz sentido num
- * container, e um `if (hospedado)` em volta de cada um desses trechos deixaria
- * os dois caminhos entrelaçados justamente no arquivo que decide quem escuta
- * onde.
+ * ## ⚠️ ELE NÃO É MAIS O CAMINHO PRINCIPAL, e continua existindo de propósito
  *
- * O que muda em relação ao local, e só isso:
+ * Desde a O.5 o alvo de produção é a função do Vercel (`api/proxy.mjs`), que
+ * monta o mesmo contexto e chama o mesmo roteador. Este arquivo permanece como
+ * o segundo alvo, e não como legado a apagar, por duas razões concretas:
  *
- *   · escuta em 0.0.0.0 na porta que a plataforma injeta, em vez da faixa fixa
- *   · não abre navegador, não imprime URL com `#token=`
- *   · o banco vem do VOLUME (`YF_DIR_DADOS`), não de `<raiz>/dados`
- *   · encerra em SIGTERM, que é como orquestrador pede para parar
+ *   1. **desenvolvimento com HTTP de verdade.** Uma função só existe dentro da
+ *      plataforma; um processo que escuta numa porta é o que se aponta um
+ *      `curl` e um navegador sem deploy nenhum;
+ *   2. **saída sem reescrita.** Se o serverless mostrar um limite que não se
+ *      contorna — corpo grande na importação é o candidato conhecido —, este
+ *      arquivo é o plano B pronto, e não um projeto novo.
  *
- * Tudo o mais — migrations, integridade, backup automático, invariantes — é a
- * mesma `prepararBanco()` do modo local, de propósito.
+ * ⛔ Os dois compartilham TUDO abaixo de `criarContexto`. Se você se pegar
+ * escrevendo lógica de produto aqui, ela está no lugar errado: o que é daqui é
+ * escutar numa porta, responder a SIGTERM e imprimir o que subiu.
+ *
+ * ## O que a Fase O mudou
+ *
+ * `YF_DIR_DADOS` morreu com o volume: não há disco a persistir, e o banco é o
+ * `DATABASE_URL`. Com isso morreu também "um processo por volume"
+ * (ADR-0056 §1) — duas réplicas deste container contra o mesmo Postgres é
+ * agora um desenho válido, e era corrupção garantida antes.
  */
 import process from 'node:process';
 import {
   prepararBanco,
+  prepararTenant,
   criarServidor,
   escutar,
   verificarSaude,
@@ -29,26 +37,27 @@ import {
   lerVersaoDoPacote,
   ErroDeIntegridade,
   ENDERECO_HOSPEDADO,
-  DIR_DADOS,
+  DIR_MIGRATIONS_REGISTRO,
 } from './src/app.mjs';
 import { ErroDeMigracao } from './src/core/migracoes.mjs';
-import { fechar } from './src/core/db.mjs';
+import { SCHEMA_REGISTRO } from './src/core/esquemas.mjs';
+import { fechar as fecharPool } from './src/core/conexao.mjs';
 import { carregarEnv } from './src/core/env.mjs';
 import { configHospedado, ErroDeConfiguracao } from './src/core/modo.mjs';
 import { provisionar } from './src/dominio/assinaturas.mjs';
-import { abrirRegistro } from './src/core/assinantes.mjs';
-import { garantirAdminInicial, limparSessoes as limparSessoesDeAdmin, quantos as quantosAdmins } from './src/dominio/admin.mjs';
 import { criarResolvedor } from './src/http/tenants.mjs';
+import { garantirAdminInicial, limparSessoes as limparSessoesDeAdmin, quantos as quantosAdmins } from './src/dominio/admin.mjs';
 import * as log from './src/core/log.mjs';
 
 const NODE_MINIMO = 22;
+const PORTA_PADRAO = 8734;
 
 function exigirNode() {
   const maior = Number(process.versions.node.split('.')[0]);
   if (maior < NODE_MINIMO) {
     log.fatal('Node.js muito antigo', [
       `Instalado: v${process.versions.node}`,
-      `Necessário: v${NODE_MINIMO}.0.0 ou superior (node:sqlite)`,
+      `Necessário: v${NODE_MINIMO}.0.0 ou superior`,
     ]);
     process.exit(1);
   }
@@ -63,27 +72,45 @@ async function principal() {
     config = configHospedado();
   } catch (e) {
     if (e instanceof ErroDeConfiguracao) {
-      log.fatal('Configuração do modo hospedado incompleta', String(e.message).split('\n'));
+      log.fatal('Configuração incompleta', String(e.message).split('\n'));
       process.exit(8);
     }
     throw e;
   }
 
-  log.info('app', `yFinnance v${lerVersaoDoPacote()} — modo HOSPEDADO`);
+  log.info('app', `yFinnance v${lerVersaoDoPacote()} — processo`);
   log.info('app', `Node ${process.version} · ${process.platform} ${process.arch}`);
   log.info('app', `hosts aceitos: ${config.hosts.join(', ')}`);
 
-  let preparado;
+  /**
+   * ⛔ AQUI as migrations SÃO aplicadas, e na função do Vercel não são.
+   *
+   * A diferença não é inconsistência: é a contagem de subidas. Este processo
+   * sobe UMA vez, e migrar na subida serializa naturalmente. A função sobe N
+   * vezes em paralelo, e N migrações concorrentes colidem na chave primária de
+   * `_migrations` — ver o cabeçalho de `prepararBanco`.
+   *
+   * ⚠️ Duas réplicas DESTE container sobem duas vezes, e a colisão volta. Se
+   * você for rodar mais de uma, rode `npm run banco:preparar` antes e ponha
+   * `YF_NAO_MIGRAR=1` — sem isso, a segunda réplica pode morrer na subida.
+   */
+  const migrarNaSubida = String(process.env.YF_NAO_MIGRAR ?? '').trim() !== '1';
+
+  let registroPreparado;
   try {
-    preparado = prepararBanco();
+    registroPreparado = await prepararBanco({
+      schema: SCHEMA_REGISTRO,
+      dirMigrations: DIR_MIGRATIONS_REGISTRO,
+      aplicarMigrations: migrarNaSubida,
+    });
   } catch (e) {
     if (e instanceof ErroDeIntegridade) {
-      log.fatal('O banco falhou na verificação de integridade', [
+      log.fatal('O banco falhou na verificação', [
         'O app NÃO sobe com banco suspeito.',
         '',
         ...e.problemas.map((p) => `${p.tipo}: ${p.detalhe}`),
         '',
-        `Restaure a partir de ${DIR_DADOS}/backups/ e reinicie.`,
+        'Se a lista acima é de migration pendente, rode `npm run banco:preparar`.',
       ]);
       process.exit(2);
     }
@@ -95,18 +122,12 @@ async function principal() {
     process.exit(4);
   }
 
-  log.info('banco', preparado.caminhoBanco);
-  log.info('banco', `schema v${preparado.versaoSchema}`
-    + (preparado.migracoesAplicadas.length ? ` (${preparado.migracoesAplicadas.length} migration(s) nesta abertura)` : ''));
-
-  /**
-   * O registro de assinantes e, se declarado, o resolvedor por subdomínio.
-   *
-   * ⚠️ O registro é aberto SEMPRE, mesmo sem multi-assinante: é ele que o
-   * webhook do Stripe escreve, e a cobrança existe nos dois modos. O que
-   * `YF_DOMINIO_ASSINANTES` liga é a resolução por `Host`, não a cobrança.
-   */
-  const registro = abrirRegistro(config.dirDados);
+  const registro = registroPreparado.db;
+  // ⛔ O schema sai no log; a `DATABASE_URL` NUNCA. Ela carrega a senha embutida.
+  log.info('banco', `schema ${registroPreparado.schema} v${registroPreparado.versaoSchema}`
+    + (registroPreparado.migracoesAplicadas.length
+      ? ` (${registroPreparado.migracoesAplicadas.length} migration(s) nesta subida)`
+      : ''));
 
   /**
    * ⛔ O BOOTSTRAP DO PAINEL, na subida e antes de escutar.
@@ -116,16 +137,15 @@ async function principal() {
    * primeira tentativa de login seria descobrir num momento em que a mensagem
    * já não chega a quem configurou.
    *
-   * ⚠️ A ausência das duas variáveis NÃO impede a subida, e não é inconsistência
-   * com o parágrafo acima: sem elas o painel simplesmente não abre para ninguém,
-   * que é o estado seguro. O que não se admite é uma configuração PELA METADE —
-   * ela promete uma porta protegida que não existe. Ver `garantirAdminInicial`.
+   * ⚠️ A ausência das duas variáveis NÃO impede a subida: sem elas o painel não
+   * abre para ninguém, que é o estado seguro. O que não se admite é uma
+   * configuração PELA METADE — ela promete uma porta protegida que não existe.
    */
   try {
-    const boot = garantirAdminInicial(registro);
-    if (boot.criado) log.aviso('admin', `administrador inicial criado: #${boot.admin_id}`);
-    limparSessoesDeAdmin(registro);
-    if (quantosAdmins(registro) === 0) {
+    const boot = await garantirAdminInicial(registro);
+    if (boot?.criado) log.aviso('admin', `administrador inicial criado: #${boot.admin_id}`);
+    await limparSessoesDeAdmin(registro);
+    if ((await quantosAdmins(registro)) === 0) {
       log.aviso('admin', 'NENHUM ADMINISTRADOR CADASTRADO — o painel /admin não abre para ninguém.');
       log.aviso('admin', 'Declare ADMIN_EMAIL e ADMIN_SENHA_HASH (ver docs/admin.md) e reinicie.');
     }
@@ -137,25 +157,23 @@ async function principal() {
   let resolvedor = null;
   if (config.dominioAssinantes) {
     resolvedor = criarResolvedor({
-      dirDados: config.dirDados,
       dominio: config.dominioAssinantes,
       registro,
-      // O banco de cada assinante nasce por ESTA função, e não por uma cópia:
-      // duas versões de "como nasce um banco de assinante" divergiriam na
-      // primeira migration nova.
-      preparar: (opcoes) => prepararBanco(opcoes),
+      preparar: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso }),
     });
     log.info('app', `MULTI-ASSINANTE ligado: <assinante>.${config.dominioAssinantes}`);
   } else {
     // Um modo que se escolhe em silêncio é um modo que ninguém sabe em qual
-    // está. Sem `YF_DOMINIO_ASSINANTES`, este é o servidor de UM dono só do
-    // ADR-0040, e o segredo de provisionamento continua sendo a barreira.
+    // está. Sem `YF_DOMINIO_ASSINANTES`, este processo serve UM dono, e o
+    // segredo de provisionamento continua sendo a barreira.
     log.info('app', 'multi-assinante DESLIGADO (YF_DOMINIO_ASSINANTES não declarada) —');
     log.info('app', 'este processo serve UM assinante, e o cadastro exige X-Provisionamento.');
   }
 
-  const { servidor, ctx } = criarServidor(preparado, {
-    porta: config.porta,
+  const porta = config.porta || PORTA_PADRAO;
+
+  const { servidor, ctx } = criarServidor(registroPreparado, {
+    porta,
     hosts: config.hosts,
     segredoProvisionamento: config.segredo,
     registro,
@@ -164,59 +182,57 @@ async function principal() {
   });
 
   try {
-    await escutar(servidor, config.porta, ENDERECO_HOSPEDADO);
+    await escutar(servidor, porta, ENDERECO_HOSPEDADO);
   } catch (e) {
-    log.fatal('Não foi possível escutar', [`porta ${config.porta}: ${e.message}`]);
+    log.fatal('Não foi possível escutar', [`porta ${porta}: ${e.message}`]);
     process.exit(5);
   }
-  log.info('rede', `escutando em ${ENDERECO_HOSPEDADO}:${config.porta}`);
+  log.info('rede', `escutando em ${ENDERECO_HOSPEDADO}:${porta}`);
 
   try {
-    await verificarSaude(config.porta);
+    await verificarSaude(porta);
   } catch (e) {
     log.fatal('O servidor subiu mas não respondeu ao healthcheck', [e.message]);
-    await fecharTudo(servidor, preparado.db);
+    await fecharTudo(servidor, registroPreparado.db);
     process.exit(6);
   }
   log.info('rede', 'healthcheck ok');
 
-  // Idempotente, e um erro aqui não pode impedir o app de servir.
-  try {
-    const p = provisionar(preparado.db);
-    if (p?.criadas) log.info('recorrencia', `${p.criadas} lançamento(s) provisionado(s)`);
-  } catch (e) {
-    log.aviso('recorrencia', `provisionamento falhou: ${e.message}`);
-  }
-
-  // ⚠️ Só faz sentido sem multi-assinante. Com resolvedor, o banco base NÃO é
-  // de ninguém e nunca terá conta — o aviso apareceria em toda subida, para
-  // sempre, e um aviso que sempre aparece deixa de ser lido.
-  if (!resolvedor && !ctx.db.prepare('SELECT count(*) AS n FROM usuarios').get().n) {
-    log.aviso('auth', 'NENHUMA CONTA CADASTRADA — só /api/saude, /api/auth/estado e');
-    log.aviso('auth', '/api/auth/registrar respondem, e o cadastro exige o header');
-    log.aviso('auth', 'X-Provisionamento com o valor de YF_SEGREDO_PROVISIONAMENTO.');
+  // ⚠️ Só faz sentido sem multi-assinante. Com resolvedor, o schema base NÃO é
+  // de ninguém e nunca terá lançamento — o provisionamento de recorrência
+  // rodaria sobre o registro, onde não há transação nenhuma.
+  if (!resolvedor) {
+    try {
+      const p = await provisionar(ctx.db);
+      if (p?.criadas) log.info('recorrencia', `${p.criadas} lançamento(s) provisionado(s)`);
+    } catch (e) {
+      // Idempotente, e um erro aqui não pode impedir o app de servir.
+      log.aviso('recorrencia', `provisionamento falhou: ${e.message}`);
+    }
   }
 
   /**
    * Encerramento por sinal.
    *
-   * `fecharTudo` faz `wal_checkpoint(TRUNCATE)` antes de soltar a conexão. Sem
-   * isto, um SIGTERM no meio de um deploy deixaria o `-wal` para trás — o
-   * SQLite se recupera disso, mas a próxima subida gastaria a recuperação, e
-   * num volume compartilhado é onde mora a corrupção.
+   * ⚠️ O QUE ELE FAZ MUDOU. Em SQLite, `fecharTudo` fazia
+   * `wal_checkpoint(TRUNCATE)` e deixar um `-wal` para trás era onde morava a
+   * corrupção. Não há `-wal`: o que se solta agora são os clientes emprestados
+   * do pool e, por último, o pool.
+   *
+   * ⛔ O POOL SAI POR ÚLTIMO. Fechá-lo antes dos handles derrubaria a conexão
+   * debaixo de uma transação em curso, e o cliente veria a requisição morrer
+   * sem resposta em vez de terminar.
    */
   let encerrando = false;
   for (const sinal of ['SIGTERM', 'SIGINT']) {
-    process.on(sinal, () => {
+    process.on(sinal, async () => {
       if (encerrando) return;
       encerrando = true;
       log.info('app', `${sinal} recebido; encerrando`);
-      // Os bancos dos assinantes saem ANTES: `fecharTudo` faz
-      // `wal_checkpoint(TRUNCATE)` no banco base, e deixar N `-wal` de
-      // assinante para trás é onde mora a corrupção num volume compartilhado.
-      try { resolvedor?.fecharTudo(); } catch { /* já fechados */ }
-      try { fechar(registro); } catch { /* já fechado */ }
-      fecharTudo(servidor, preparado.db).then(() => process.exit(0));
+      try { await resolvedor?.fecharTudo(); } catch { /* já soltos */ }
+      try { await fecharTudo(servidor, registroPreparado.db); } catch { /* já fechado */ }
+      try { await fecharPool(); } catch { /* já fechado */ }
+      process.exit(0);
     });
   }
 }

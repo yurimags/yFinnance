@@ -32,6 +32,19 @@
  *     nenhuma. O caso `LIMITE` mede o de `contas`, que é o aplicado, e o caso
  *     `LIMITE: o inventário do que é aplicado` crava a lista para que o dia em
  *     que o segundo entrar seja um dia em que alguém decidiu.
+ *
+ * ## ⛔ O que a migração para Postgres mudou nesta suíte (O.3)
+ *
+ * `admins`, `admin_sessoes` e `admin_auditoria` vivem no schema `registro`, e
+ * não no schema de assinante nenhum — por isso o fixture é `registroMigrado()`
+ * e **nunca** `bancoMigrado()`. Os dois criam schema temporário; o que muda é
+ * qual diretório de migration foi aplicado, e aplicar o errado deixaria a suíte
+ * procurando `admins` num schema que só tem `transacoes`.
+ *
+ * ⚠️ E os schemas dos ASSINANTES criados aqui nascem de verdade, pela primeira
+ * requisição de cada um. Eles não somem com o handle: o `after` os derruba um a
+ * um, porque um `drop schema` que não roda deixa lixo no banco compartilhado de
+ * desenvolvimento (ver o cabeçalho de `tests/ajuda.mjs`).
  */
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,12 +53,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
-import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
+import { prepararTenant, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { ADMIN_PREFIXO, ADMIN_SEM_SESSAO, LIMITES_POR_ROTA, SEM_TOKEN, SEM_ASSINATURA, PLATAFORMA } from '../src/http/rotas.mjs';
 import { ROTAS } from '../src/http/api.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
-import { fechar } from '../src/core/db.mjs';
+import { criarSchema, dropSchema, schemaExiste } from '../src/core/esquemas.mjs';
+import { bancoMigrado, registroMigrado, fecharBanco } from './ajuda.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as admins from '../src/dominio/admin.mjs';
 

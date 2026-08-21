@@ -3,124 +3,149 @@
  *
  * Toda escrita em entidade de negócio passa por aqui. Sem isso, um saldo
  * diferente do esperado vira arqueologia.
+ *
+ * ## ⚠️ Duas coisas mudaram com o Postgres, e as duas quebram em silêncio
+ *
+ * 1. **`antes` e `depois` continuam `text` com JSON dentro, não `jsonb`.** As
+ *    funções abaixo fazem `JSON.stringify` na escrita e `JSON.parse` na leitura,
+ *    e é esse par que define o formato. Com `jsonb`, o `pg` devolveria o objeto
+ *    já montado e o `JSON.parse` lançaria `SyntaxError: "[object Object]" is not
+ *    valid JSON` — em toda leitura da trilha. O schema foi corrigido para `text`
+ *    justamente por isto; ver `src/migrations-pg/registro/001-inicial.sql` §2 (c).
+ *
+ * 2. **Os placeholders são POSICIONAIS.** `$1` é o primeiro valor do array, e
+ *    não "o próximo `?`". Montar a lista de condições fora de ordem não dá erro
+ *    de sintaxe: compara a coluna errada com o valor errado, calado. Por isso as
+ *    duas funções de listagem fazem `params.push` ANTES de montar a condição, e
+ *    derivam o índice de `params.length`.
  */
 
-export function registrar(db, { entidade, entidadeId = null, acao, antes = null, depois = null, contexto = '' }) {
-  db.prepare(
-    `INSERT INTO audit_log (timestamp, entidade, entidade_id, acao, antes, depois, contexto)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    new Date().toISOString(),
-    entidade,
-    entidadeId,
-    acao,
-    antes === null ? null : JSON.stringify(antes),
-    depois === null ? null : JSON.stringify(depois),
-    contexto,
+export async function registrar(db, { entidade, entidadeId = null, acao, antes = null, depois = null, contexto = '' }) {
+  await db.executar(
+    `insert into audit_log (timestamp, entidade, entidade_id, acao, antes, depois, contexto)
+     values ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      new Date().toISOString(),
+      entidade,
+      entidadeId,
+      acao,
+      antes === null ? null : JSON.stringify(antes),
+      depois === null ? null : JSON.stringify(depois),
+      contexto,
+    ],
   );
 }
 
-export function listar(db, { entidade = null, entidadeId = null, limite = 200, desde = null } = {}) {
+export async function listar(db, { entidade = null, entidadeId = null, limite = 200, desde = null } = {}) {
   const cond = [];
   const params = [];
   if (entidade) {
-    cond.push('entidade = ?');
     params.push(entidade);
+    cond.push(`entidade = $${params.length}`);
   }
   if (entidadeId !== null) {
-    cond.push('entidade_id = ?');
     params.push(entidadeId);
+    cond.push(`entidade_id = $${params.length}`);
   }
   if (desde) {
-    cond.push('timestamp >= ?');
     params.push(desde);
+    cond.push(`timestamp >= $${params.length}`);
   }
-  const where = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
+  const where = cond.length ? `where ${cond.join(' and ')}` : '';
   params.push(limite);
 
-  return db
-    .prepare(`SELECT * FROM audit_log ${where} ORDER BY audit_id DESC LIMIT ?`)
-    .all(...params)
-    .map((r) => ({
-      ...r,
-      antes: r.antes ? JSON.parse(r.antes) : null,
-      depois: r.depois ? JSON.parse(r.depois) : null,
-    }));
+  const linhas = await db.todos(
+    `select * from audit_log ${where} order by audit_id desc limit $${params.length}`,
+    params,
+  );
+  return linhas.map((r) => ({
+    ...r,
+    antes: r.antes ? JSON.parse(r.antes) : null,
+    depois: r.depois ? JSON.parse(r.depois) : null,
+  }));
 }
 
 // ---------------------------------------------------------------------------
-// A trilha do OPERADOR — outro banco, outra tabela, mesma disciplina
+// A trilha do OPERADOR — outro schema, outra tabela, mesma disciplina
 // ---------------------------------------------------------------------------
 
 /**
  * ⛔ POR QUE NÃO É A MESMA TABELA.
  *
- * `audit_log` vive no `financas.db` de CADA assinante, e responde "por que este
- * saldo mudou?". A trilha de admin vive no REGISTRO, e responde "quem, daqui de
- * dentro, mexeu na conta de um cliente?". Gravar a segunda dentro do banco do
+ * `audit_log` vive no SCHEMA de CADA assinante, e responde "por que este saldo
+ * mudou?". A trilha de admin vive no REGISTRO, e responde "quem, daqui de
+ * dentro, mexeu na conta de um cliente?". Gravar a segunda dentro do schema do
  * cliente teria dois defeitos ao mesmo tempo: entraria na exportação JSON e no
- * backup dele (regra 11 do README), e uma ação sobre um assinante cujo banco
+ * backup dele (regra 11 do README), e uma ação sobre um assinante cujo schema
  * ainda não nasceu — trocar o plano de quem pagou e nunca entrou — não teria
  * onde ser gravada. A trilha da plataforma não pode depender de o cliente já
- * existir em disco.
+ * ter schema.
  *
  * As duas funções abaixo são gêmeas de `registrar` e `listar` de propósito:
- * mesmo formato de `antes`/`depois` (JSON), mesma ordem decrescente, mesmo teto
- * de `limite`. `diferenca()` serve às duas sem alteração.
+ * mesmo formato de `antes`/`depois` (JSON em texto), mesma ordem decrescente,
+ * mesmo teto de `limite`. `diferenca()` serve às duas sem alteração.
  *
  * ⚠️ NÃO existe `atualizarAdmin` nem `excluirAdmin`, e a ausência é a
  * propriedade: a trilha é append-only por não haver código que a altere.
- * `tests/admin.test.mjs` afirma isso por varredura estática, porque o SQLite não
- * sabe declarar append-only.
+ * `tests/admin.test.mjs` afirma isso por varredura estática.
+ *
+ * ⛔ E agora há uma SEGUNDA cinta, que o SQLite não tinha: um trigger
+ * `before truncate` na tabela. `before delete for each row` NÃO dispara em
+ * `TRUNCATE`, e uma trilha que se esvazia com um comando não é trilha.
  */
-export function registrarAdmin(registro, {
+export async function registrarAdmin(registro, {
   adminId = null, adminEmail, acao, alvoTenant = null, antes = null, depois = null, contexto = '',
 }) {
-  registro.prepare(
-    `INSERT INTO admin_auditoria (timestamp, admin_id, admin_email, acao, alvo_tenant, antes, depois, contexto)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    new Date().toISOString(),
-    adminId === null ? null : Number(adminId),
-    String(adminEmail),
-    String(acao),
-    alvoTenant === null ? null : String(alvoTenant),
-    antes === null ? null : JSON.stringify(antes),
-    depois === null ? null : JSON.stringify(depois),
-    String(contexto ?? ''),
+  await registro.executar(
+    `insert into admin_auditoria (timestamp, admin_id, admin_email, acao, alvo_tenant, antes, depois, contexto)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      new Date().toISOString(),
+      // ⚠️ `admin_id` é `bigint` e volta como STRING das leituras; aqui ele vai
+      // de VOLTA, e o `Number()` continua certo — a coluna aceita o número, e o
+      // teto de 2^53 não é alcançável por uma tabela de operadores.
+      adminId === null ? null : Number(adminId),
+      String(adminEmail),
+      String(acao),
+      alvoTenant === null ? null : String(alvoTenant),
+      antes === null ? null : JSON.stringify(antes),
+      depois === null ? null : JSON.stringify(depois),
+      String(contexto ?? ''),
+    ],
   );
 }
 
-export function listarAdmin(registro, { acao = null, alvoTenant = null, adminId = null, limite = 200, desde = null } = {}) {
+export async function listarAdmin(registro, { acao = null, alvoTenant = null, adminId = null, limite = 200, desde = null } = {}) {
   const cond = [];
   const params = [];
   if (acao) {
-    cond.push('acao = ?');
     params.push(acao);
+    cond.push(`acao = $${params.length}`);
   }
   if (alvoTenant) {
-    cond.push('alvo_tenant = ?');
     params.push(alvoTenant);
+    cond.push(`alvo_tenant = $${params.length}`);
   }
   if (adminId !== null && adminId !== undefined) {
-    cond.push('admin_id = ?');
     params.push(Number(adminId));
+    cond.push(`admin_id = $${params.length}`);
   }
   if (desde) {
-    cond.push('timestamp >= ?');
     params.push(desde);
+    cond.push(`timestamp >= $${params.length}`);
   }
-  const where = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
+  const where = cond.length ? `where ${cond.join(' and ')}` : '';
   params.push(Math.min(Math.max(Number(limite) || 200, 1), 500));
 
-  return registro
-    .prepare(`SELECT * FROM admin_auditoria ${where} ORDER BY auditoria_id DESC LIMIT ?`)
-    .all(...params)
-    .map((r) => ({
-      ...r,
-      antes: r.antes ? JSON.parse(r.antes) : null,
-      depois: r.depois ? JSON.parse(r.depois) : null,
-    }));
+  const linhas = await registro.todos(
+    `select * from admin_auditoria ${where} order by auditoria_id desc limit $${params.length}`,
+    params,
+  );
+  return linhas.map((r) => ({
+    ...r,
+    antes: r.antes ? JSON.parse(r.antes) : null,
+    depois: r.depois ? JSON.parse(r.depois) : null,
+  }));
 }
 
 /** Diferença campo a campo, para o log não guardar a linha inteira à toa. */

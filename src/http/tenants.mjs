@@ -17,21 +17,29 @@
  * token diz *se pode*. Confundir as duas coisas seria repetir o defeito que a
  * `B.1b` corrigiu, um andar acima.
  *
- * ## Por que o banco nasce aqui, e não no webhook
+ * ## Por que o schema nasce aqui, e não no webhook
  *
- * O webhook cria só o REGISTRO. O diretório e o `financas.db` nascem na primeira
- * requisição do assinante — preguiçosamente, e só para tenant que **já está no
+ * O webhook cria só o REGISTRO. O SCHEMA do assinante nasce na primeira
+ * requisição dele — preguiçosamente, e só para tenant que **já está no
  * registro**. As duas razões:
  *
- *   1. provisionar disco a partir do webhook faria o volume crescer com quem
- *      pagou e nunca usou, e faria a entrega do evento depender de I/O de disco,
- *      que é o oposto de *"responda rápido"*;
- *   2. um caminho só. Criar em dois lugares daria duas versões de "como nasce um
- *      banco de assinante", e elas divergiriam na primeira migration nova.
+ *   1. provisionar a partir do webhook faria o banco crescer com quem pagou e
+ *      nunca usou, e faria a entrega do evento depender de DDL, que é o oposto
+ *      de *"responda rápido"*;
+ *   2. um caminho só. Criar em dois lugares daria duas versões de "como nasce o
+ *      banco de um assinante", e elas divergiriam na primeira migration nova.
+ *
+ * ## ⚠️ O que a migração para Postgres mudou aqui, e é MUITO
+ *
+ * Um assinante era um DIRETÓRIO com um arquivo `.db` dentro; passou a ser um
+ * SCHEMA. Sumiram `dirDados`, `raiz` e `caminhosDoTenant` — não há caminho.
+ *
+ * ⛔ E o `resolver` virou **async**: ele consulta o registro no banco e, na
+ * primeira vez, cria e migra o schema. Quem chama precisa de `await`.
  */
 import { HOSPEDADO } from '../core/modo.mjs';
-import { caminhosDoTenant, raizDosTenants, validarTenant, FORMA_TENANT, ErroDeTenant } from '../core/tenant.mjs';
-import { fechar } from '../core/db.mjs';
+import { validarTenant, FORMA_TENANT, ErroDeTenant } from '../core/tenant.mjs';
+import { fechar } from '../core/banco.mjs';
 import * as assinantes from '../core/assinantes.mjs';
 
 export class ErroDeAssinante extends Error {
@@ -114,39 +122,39 @@ export function aceitaHost(host, { hosts = [], dominio = null, permitidos = null
 /**
  * O resolvedor: `Host` → `{ tenant, assinante, preparado }`.
  *
- * Mantém um cache de bancos abertos por tenant. O cache não é otimização
- * gratuita: `prepararBanco` roda migrations e `integrity_check`, e fazer isso a
- * cada requisição transformaria toda leitura numa abertura de arquivo.
+ * Mantém um cache de handles por tenant. O cache não é otimização gratuita:
+ * `prepararTenant` consulta o histórico de migrations, e fazer isso a cada
+ * requisição custaria uma ida de rede a mais em toda leitura.
  *
- * ⚠️ Ele NÃO tem despejo por tempo nem teto de tamanho, e isso é uma limitação
- * DECLARADA, não um esquecimento: com N assinantes ativos, são N descritores de
- * arquivo abertos. É item da Fase D (`§6.7`, desempenho com N tenants), e o
- * número em que isso dói ainda **não foi medido**.
+ * ## ⚠️ O TETO DO CACHE DEIXOU DE SER UM PROBLEMA, e vale registrar por quê
+ *
+ * Em SQLite, cada entrada deste cache era um DESCRITOR DE ARQUIVO aberto, e o
+ * cache sem despejo tinha um limite real e não medido: `ulimit -n` do container.
+ * O `docs/promocao-live.md §7` mandava medir isso em Linux antes de decidir uma
+ * política de despejo, e a medição nunca aconteceu.
+ *
+ * ⛔ Em Postgres, uma entrada é um par (schema, pool) — **não é conexão**. O
+ * cabeçalho de `core/banco.mjs` diz isso no próprio desenho: o pool existe
+ * justamente para que N handles compartilhem M conexões. Mil assinantes no
+ * cache são mil objetos pequenos e o MESMO punhado de conexões, limitado por
+ * `YF_PG_POOL_MAX`.
+ *
+ * ⚠️ O que passa a ser o teto real é `max_connections` do Postgres, e ele já é
+ * governado pelo pool — não por este cache. A política de despejo por pressão
+ * (ADR-0045 §4) fica sem motivo para existir, e o item da §7 do checklist de
+ * promoção sai com ela.
  */
-export function criarResolvedor({ dirDados, dominio, registro, preparar }) {
-  if (!dirDados) throw new ErroDeAssinante('o resolvedor exige o diretório de dados', { status: 500 });
+export function criarResolvedor({ dominio, registro, preparar }) {
   if (!dominio) throw new ErroDeAssinante('o resolvedor exige o domínio dos assinantes', { status: 500 });
   if (!registro) throw new ErroDeAssinante('o resolvedor exige o registro de assinantes', { status: 500 });
   if (typeof preparar !== 'function') throw new ErroDeAssinante('o resolvedor exige `preparar`', { status: 500 });
 
-  const raiz = raizDosTenants(dirDados);
   const abertos = new Map();
 
   return {
     dominio,
-    raiz,
-    /**
-     * O diretório de dados de onde `raiz` foi derivada.
-     *
-     * Exposto na Fase E porque a exclusão a pedido do titular precisa dele:
-     * `excluirAssinante` recebe `dirDados` e deriva a raiz por si, e reconstruí-lo
-     * a partir de `raiz` (um `path.dirname`, ou pior, um `replace`) seria a
-     * segunda implementação de `raizDosTenants` — invertida, e errada na primeira
-     * vez que aquela função mudasse.
-     */
-    dirDados,
 
-    /** Quantos bancos de assinante estão abertos agora. Para teste e diagnóstico. */
+    /** Quantos handles de assinante estão em cache agora. Para teste e diagnóstico. */
     get abertos() {
       return abertos.size;
     },
@@ -164,16 +172,16 @@ export function criarResolvedor({ dirDados, dominio, registro, preparar }) {
      * de assinante e não é de ninguém é ou erro de DNS, ou tentativa — e as
      * duas merecem 404, não o banco de outra pessoa.
      */
-    resolver(host) {
+    async resolver(host) {
       const tenant = subdominioDe(host, dominio);
       if (tenant === null) return null;
 
       // Segunda conferência da forma, depois de já ter passado pelo regex.
-      // Redundância deliberada, no ponto em que o erro custa caro — mesma
-      // disciplina do confinamento em `caminhosDoTenant`.
+      // Redundância deliberada, no ponto em que o erro custa caro — a terceira
+      // é `util.slug_valido`, no banco.
       validarTenant(tenant);
 
-      const assinante = assinantes.porTenant(registro, tenant);
+      const assinante = await assinantes.porTenant(registro, tenant);
       if (!assinante) {
         // ⛔ Sem fallback. O erro NÃO ecoa o identificador: ele vem do cliente,
         // e devolvê-lo seria refletor de conteúdo (mesma regra de `ErroDeTenant`).
@@ -182,58 +190,63 @@ export function criarResolvedor({ dirDados, dominio, registro, preparar }) {
 
       let preparado = abertos.get(tenant);
       if (!preparado) {
-        const caminhos = caminhosDoTenant(tenant, raiz);
-        preparado = preparar({
-          caminhoBanco: caminhos.caminhoBanco,
-          dirBackups: caminhos.dirBackups,
-          dirImportar: caminhos.dirImportar,
-          dirAnexos: caminhos.dirAnexos,
-          silencioso: true,
-        });
+        /**
+         * ⛔ A PROMESSA vai para o cache, não o resultado.
+         *
+         * Numa função serverless, duas requisições do MESMO assinante chegam
+         * concorrentes na primeira vez. Guardando só o resultado, as duas veriam
+         * o cache vazio e as duas chamariam `preparar` — que cria schema. A
+         * segunda receberia `duplicate_schema` e viraria 500 para um cliente que
+         * não fez nada de errado.
+         *
+         * ⚠️ E se `preparar` falhar, a promessa sai do cache: um erro
+         * transitório não pode fixar o assinante em erro até a instância morrer.
+         */
+        preparado = preparar({ tenant, silencioso: true });
         abertos.set(tenant, preparado);
+        preparado.catch?.(() => abertos.delete(tenant));
       }
 
-      return { tenant, assinante, preparado };
+      return { tenant, assinante, preparado: await preparado };
     },
 
     /**
      * Fecha e DESPEJA do cache o banco de UM assinante. Devolve se havia algo.
      *
-     * ⛔ Existe porque a exclusão a pedido do titular (Fase E §5.2) apaga o
-     * diretório de quem está fazendo a requisição — e o banco dele está aberto
-     * neste cache, aberto por esta mesma requisição. Sem o despejo:
+     * ⛔ Existe porque a exclusão a pedido do titular (Fase E §5.2) derruba o
+     * SCHEMA de quem está fazendo a requisição — e o handle dele está neste
+     * cache, posto aqui por esta mesma requisição.
      *
-     *   1. no Windows o `rmSync` falha com `EBUSY`/`EPERM`, porque o arquivo tem
-     *      handle aberto. O sintoma seria uma exclusão que responde erro depois
-     *      de já ter apagado parte do diretório;
-     *   2. em Linux o `rmSync` passa, e sobra uma conexão viva apontando para um
-     *      inode sem nome. A próxima escrita dela não dá erro nenhum e não
-     *      persiste em lugar nenhum — pior que falhar.
+     * ⚠️ O SINTOMA MUDOU com o Postgres, e ficou mais traiçoeiro. Em SQLite, um
+     * handle sobrevivente segurava um arquivo: no Windows o `rmSync` falhava com
+     * `EBUSY` e o erro aparecia. Agora um handle sobrevivente é só um par
+     * (schema, pool), e o schema já não existe — a próxima consulta dele falha
+     * com `relation … does not exist`, um erro genérico de SQL, LONGE da causa.
+     * O despejo é o que impede esse erro de existir.
      *
-     * ⚠️ NÃO é o despejo por pressão de memória do ADR-0045 §4, que continua não
-     * existindo. Este é dirigido por evento — "este assinante deixou de existir"
-     * —, e não por tamanho: nunca fecha um banco que alguém esteja usando, porque
-     * quem o chama acabou de destruir o dono dele.
+     * ⚠️ NÃO é o despejo por pressão do ADR-0045 §4 — que deixou de fazer
+     * sentido, ver o cabeçalho de `criarResolvedor`. Este é dirigido por evento:
+     * "este assinante deixou de existir".
      */
-    fecharTenant(tenant) {
+    async fecharTenant(tenant) {
       const preparado = abertos.get(tenant);
       if (!preparado) return false;
       abertos.delete(tenant);
       try {
-        fechar(preparado.db);
+        await fechar((await preparado).db);
       } catch {
-        // já fechado — o despejo do cache é o que importa, e ele já aconteceu
+        // já solto — o despejo do cache é o que importa, e ele já aconteceu
       }
       return true;
     },
 
-    /** Fecha todos os bancos abertos. Chamado no encerramento por sinal. */
-    fecharTudo() {
+    /** Solta todos os handles. Chamado no encerramento por sinal. */
+    async fecharTudo() {
       for (const [tenant, preparado] of abertos) {
         try {
-          fechar(preparado.db);
+          await fechar((await preparado).db);
         } catch {
-          // já fechado
+          // já solto
         }
         abertos.delete(tenant);
       }

@@ -20,7 +20,7 @@
  * refresh, que sobrevive porque está no banco. O usuário não vê nada.
  */
 import crypto from 'node:crypto';
-import { transacao } from '../core/db.mjs';
+import { transacao } from '../core/banco.mjs';
 import { agoraISO } from '../core/datas.mjs';
 import { validarTenant } from '../core/tenant.mjs';
 import { ErroDeDominio } from './contas.mjs';
@@ -117,6 +117,21 @@ function assinar(dados) {
  * ⚠️ Hoje o defeito está DORMENTE, porque existe um assinante só. Ele acorda
  * exatamente no commit que provisiona o segundo — que é o próximo passo do
  * ADR-0041 §4. Corrigir antes é o que torna a ordem daquele parágrafo real.
+ *
+ * ⛔ O `sub` É UM `bigint`, E O POSTGRES O ENTREGA COMO STRING (armadilha 52).
+ *
+ * `usuario.usuario_id` chega aqui vindo de uma linha de `usuarios`, e `bigint`
+ * volta do driver como `"1"`, não `1`. Um `sub` textual não estoura em lugar
+ * nenhum — ele apenas para de casar: `verificarAccess(t).sub === u.usuario_id`
+ * fica dependendo de QUAL das duas pontas leu o valor, porque quem leu a linha
+ * compara `"1"` e quem o recebeu de volta pelo JSON compara `1`. O token
+ * deixaria de reconhecer o próprio dono — e, no dia em que alguém "consertasse"
+ * isso trocando `===` por `==`, passaria a reconhecer quem não devia.
+ *
+ * Por isso este arquivo NORMALIZA o id na borda, uma vez, em `comIds()`: tudo
+ * que sai daqui já tem `usuario_id` e `sessao_id` em número, exatamente como
+ * saía do SQLite. `emitirAccess` não precisa converter nada — mas precisa
+ * receber uma linha que passou por lá, e é por isso que este parágrafo existe.
  */
 export function emitirAccess(usuario, { agora = Date.now(), tenant = null } = {}) {
   const cabecalho = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
@@ -184,21 +199,87 @@ export function verificarAccess(token, { tenant = null } = {}) {
 // Usuários
 // ---------------------------------------------------------------------------
 
+/**
+ * ⛔ A BORDA ONDE O `bigint` VIRA NÚMERO — e por que ela é UMA só.
+ *
+ * `usuarios.usuario_id` e `sessoes.sessao_id` são `bigint`, e o driver os
+ * entrega como TEXTO para não perder precisão além do inteiro seguro do JS
+ * (armadilha 52). Nada neste app compara ids com `==`, então um id textual não
+ * dá erro: ele apenas deixa de casar, em silêncio, em toda comparação estrita
+ * contra o mesmo id vindo de um JSON. Ver o parágrafo do `emitirAccess`.
+ *
+ * A conversão acontece AQUI, na saída de toda leitura de `usuarios` e de
+ * `sessoes`, e em lugar NENHUM além. Espalhar `Number(...)` por cada chamador
+ * seria a mesma decisão escrita doze vezes, e o décimo terceiro chamador
+ * nasceria sem ela.
+ *
+ * ⛔ Só toca as chaves que EXISTEM na linha: `listarSessoes` não seleciona
+ * `usuario_id`, e inventá-la como `null` mudaria a forma do JSON que a API já
+ * devolve.
+ */
+const CAMPOS_DE_ID = ['usuario_id', 'sessao_id'];
+
+function idDaLinha(valor) {
+  const n = Number(valor);
+  // Recusa em vez de arredondar em silêncio: um id além de 2^53 lido como
+  // Number vira OUTRO id, e o estrago apareceria como "a sessão de outra
+  // pessoa" — a última forma em que alguém quer descobrir isto.
+  if (!Number.isSafeInteger(n)) {
+    throw new ErroDeDominio(`id fora do inteiro seguro do JS: ${valor}`, { status: 500 });
+  }
+  return n;
+}
+
+function comIds(linha) {
+  if (!linha) return null;
+  const saida = { ...linha };
+  for (const campo of CAMPOS_DE_ID) {
+    if (campo in saida) saida[campo] = idDaLinha(saida[campo]);
+  }
+  return saida;
+}
+
+/**
+ * O id que veio de FORA: argumento de função, `sub` de token, corpo de request.
+ *
+ * Fora da forma vira `null`, e `where usuario_id = $1` com NULL não casa com
+ * ninguém — que é exatamente o que `Number('abc')` fazia no SQLite, e portanto
+ * o comportamento que já estava aqui. Deixar o `NaN` chegar ao Postgres
+ * trocaria um "não encontrado" honesto por um erro de sintaxe (22P02) subindo
+ * até o cliente.
+ */
+const idDeEntrada = (valor) => {
+  const n = Number(valor);
+  return Number.isSafeInteger(n) ? n : null;
+};
+
 const publico = (u) => (u ? {
   usuario_id: u.usuario_id, email: u.email, nome: u.nome, papel: u.papel,
   ativo: u.ativo, ultimo_acesso_em: u.ultimo_acesso_em, criado_em: u.criado_em,
 } : null);
 
-export function quantosUsuarios(db) {
-  return db.prepare('SELECT count(*) AS n FROM usuarios').get().n;
+/**
+ * ⛔ `count(*)::int`, e NÃO `count(*)`.
+ *
+ * `count()` devolve `bigint`, e `bigint` volta como string. Sem o `::int` esta
+ * função devolveria `"0"`, e os dois usos que existem hoje leriam o contrário
+ * do que perguntaram: `quantosUsuarios(db) === 0` seria FALSO num banco vazio
+ * (`"0" === 0`), e a barreira da conta única — o que impede um estranho de
+ * criar conta dentro do schema de um cliente pagante — deixaria de existir sem
+ * um erro sequer para denunciá-la.
+ */
+export async function quantosUsuarios(db) {
+  const linha = await db.um('select count(*)::int as n from usuarios');
+  return linha.n;
 }
 
-export function porEmail(db, email) {
-  return db.prepare('SELECT * FROM usuarios WHERE email = ?').get(String(email ?? '').trim().toLowerCase()) ?? null;
+export async function porEmail(db, email) {
+  const alvo = String(email ?? '').trim().toLowerCase();
+  return comIds(await db.um('select * from usuarios where email = $1', [alvo]));
 }
 
-export function porId(db, id) {
-  return db.prepare('SELECT * FROM usuarios WHERE usuario_id = ?').get(Number(id)) ?? null;
+export async function porId(db, id) {
+  return comIds(await db.um('select * from usuarios where usuario_id = $1', [idDeEntrada(id)]));
 }
 
 /**
@@ -210,14 +291,15 @@ export function porId(db, id) {
  * código, e some junto com a fase de isolamento — e não numa anotação que
  * alguém leria depois do estrago.
  */
-export function registrar_(db, { email, senha, nome = '' }) {
+export async function registrar_(db, { email, senha, nome = '' }) {
   const limpo = String(email ?? '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(limpo)) {
     throw new ErroDeDominio('e-mail inválido', { campo: 'email' });
   }
   validarSenha(senha);
 
-  if (quantosUsuarios(db) > 0) {
+  const existentes = await quantosUsuarios(db);
+  if (existentes > 0) {
     throw new ErroDeDominio(
       'já existe uma conta neste app; múltiplos usuários exigem separar os dados por dono, que ainda não foi feito',
       { status: 409, campo: 'email' },
@@ -226,13 +308,25 @@ export function registrar_(db, { email, senha, nome = '' }) {
 
   const sal = crypto.randomBytes(16).toString('hex');
   const agora = agoraISO();
-  const r = db.prepare(
-    `INSERT INTO usuarios (email, nome, senha_hash, senha_sal, senha_params, papel, criado_em, atualizado_em)
-     VALUES (?, ?, ?, ?, ?, 'dono', ?, ?)`,
-  ).run(limpo, String(nome).trim(), derivar(senha, sal), sal, ROTULO_PARAMS, agora, agora);
+  /**
+   * ⛔ `um()` com `returning`, e nunca `executar()` (armadilha 62).
+   *
+   * Não há `lastInsertRowid` em Postgres. Um insert que perdesse o `returning`
+   * na conversão devolveria `rows: []` — sem erro nenhum — e a linha seguinte
+   * buscaria o usuário `undefined`. Com `um()`, a perda vira `null` e estoura
+   * aqui, uma linha depois da causa.
+   *
+   * `criado_em` e `atualizado_em` são o MESMO valor, e por isso o mesmo `$6`.
+   */
+  const r = await db.um(
+    `insert into usuarios (email, nome, senha_hash, senha_sal, senha_params, papel, criado_em, atualizado_em)
+     values ($1, $2, $3, $4, $5, 'dono', $6, $6)
+     returning usuario_id`,
+    [limpo, String(nome).trim(), derivar(senha, sal), sal, ROTULO_PARAMS, agora],
+  );
 
-  const u = porId(db, Number(r.lastInsertRowid));
-  registrar(db, { entidade: 'usuario', entidadeId: u.usuario_id, acao: 'criar', depois: publico(u), contexto: 'cadastro do dono' });
+  const u = await porId(db, r.usuario_id);
+  await registrar(db, { entidade: 'usuario', entidadeId: u.usuario_id, acao: 'criar', depois: publico(u), contexto: 'cadastro do dono' });
   return publico(u);
 }
 
@@ -243,15 +337,33 @@ export function registrar_(db, { email, senha, nome = '' }) {
  * um sal descartável. Sem isso, "e-mail não cadastrado" responde em 1 ms e
  * "senha errada" em 100 ms — e a diferença é um oráculo que diz quais e-mails
  * têm conta aqui.
+ *
+ * ⛔ A ORDEM DAS CHECAGENS É DE SEGURANÇA, E NÃO DE ESTILO — bloqueio, depois
+ * senha, depois `ativo`, e a contagem de falhas por último. A conversão para
+ * `async` não mexeu em nenhuma delas, nem no `derivar` descartável do ramo do
+ * usuário inexistente, que é a defesa contra o oráculo de tempo e continua
+ * SÍNCRONO de propósito: `scryptSync` é o que de fato gasta o tempo, e trocá-lo
+ * por uma versão assíncrona devolveria a diferença de latência que ele existe
+ * para apagar.
+ *
+ * ⚠️ `u.falhas_seguidas` é `integer` no schema, e não `bigint` — volta como
+ * NÚMERO. `falhas + 1` continua sendo soma, e não concatenação. Se algum dia a
+ * coluna virar `bigint`, esta linha passa a produzir `"01"` sem erro nenhum, e
+ * o bloqueio por força bruta deixa de acontecer.
+ *
+ * ⚠️ `u.ativo` é `smallint` 0/1, que também volta como número: `!u.ativo`
+ * continua exato. ⛔ Não vire booleano (decisão no cabeçalho de 001-inicial.sql).
  */
-export function autenticar(db, { email, senha }) {
-  const u = porEmail(db, email);
+export async function autenticar(db, { email, senha }) {
+  const u = await porEmail(db, email);
 
   if (!u) {
     derivar(String(senha ?? ''), 'sal-inexistente-para-igualar-o-tempo');
     throw new ErroDeDominio('e-mail ou senha incorretos', { status: 401 });
   }
 
+  // Comparação de TEXTO ISO-8601 UTC, e é exata: nesta forma a ordem
+  // lexicográfica é a ordem cronológica. ⛔ Não vire `timestamptz`.
   if (u.bloqueado_ate && u.bloqueado_ate > agoraISO()) {
     throw new ErroDeDominio('muitas tentativas; tente de novo em alguns minutos', { status: 429 });
   }
@@ -267,31 +379,43 @@ export function autenticar(db, { email, senha }) {
     const bloqueio = falhas >= MAX_FALHAS
       ? new Date(Date.now() + BLOQUEIO_MINUTOS * 60_000).toISOString()
       : null;
-    db.prepare('UPDATE usuarios SET falhas_seguidas = ?, bloqueado_ate = ?, atualizado_em = ? WHERE usuario_id = ?')
-      .run(falhas, bloqueio, agoraISO(), u.usuario_id);
+    await db.executar(
+      'update usuarios set falhas_seguidas = $1, bloqueado_ate = $2, atualizado_em = $3 where usuario_id = $4',
+      [falhas, bloqueio, agoraISO(), u.usuario_id],
+    );
     throw new ErroDeDominio('e-mail ou senha incorretos', { status: 401 });
   }
 
-  db.prepare('UPDATE usuarios SET falhas_seguidas = 0, bloqueado_ate = NULL, ultimo_acesso_em = ?, atualizado_em = ? WHERE usuario_id = ?')
-    .run(agoraISO(), agoraISO(), u.usuario_id);
+  // Um `agoraISO()` só para os dois campos, reusado como `$1`: antes eram duas
+  // chamadas ao relógio que apenas por acidente davam o mesmo instante.
+  const agora = agoraISO();
+  await db.executar(
+    'update usuarios set falhas_seguidas = 0, bloqueado_ate = null, ultimo_acesso_em = $1, atualizado_em = $1 where usuario_id = $2',
+    [agora, u.usuario_id],
+  );
   return u;
 }
 
-export function trocarSenha(db, usuarioId, { atual, nova }) {
-  const u = porId(db, usuarioId);
+export async function trocarSenha(db, usuarioId, { atual, nova }) {
+  const u = await porId(db, usuarioId);
   if (!u) throw new ErroDeDominio('usuário não encontrado', { status: 404 });
 
-  autenticar(db, { email: u.email, senha: atual });
+  await autenticar(db, { email: u.email, senha: atual });
   validarSenha(nova);
 
   const sal = crypto.randomBytes(16).toString('hex');
-  return transacao(db, () => {
-    db.prepare('UPDATE usuarios SET senha_hash = ?, senha_sal = ?, senha_params = ?, atualizado_em = ? WHERE usuario_id = ?')
-      .run(derivar(nova, sal), sal, ROTULO_PARAMS, agoraISO(), usuarioId);
+  return transacao(db, async () => {
+    // `u.usuario_id` e não `usuarioId`: é a MESMA conta — `porId` acabou de a
+    // encontrar por ela —, mas este já passou pela borda e é número garantido,
+    // enquanto o argumento pode ter chegado como o `sub` textual de um token.
+    await db.executar(
+      'update usuarios set senha_hash = $1, senha_sal = $2, senha_params = $3, atualizado_em = $4 where usuario_id = $5',
+      [derivar(nova, sal), sal, ROTULO_PARAMS, agoraISO(), u.usuario_id],
+    );
     // Trocar a senha derruba TODAS as sessões, inclusive esta. É o que torna a
     // troca uma resposta útil a "acho que alguém entrou na minha conta".
-    const n = revogarTudo(db, usuarioId, 'senha trocada');
-    registrar(db, { entidade: 'usuario', entidadeId: usuarioId, acao: 'atualizar', depois: { senha: 'trocada' }, contexto: 'troca de senha' });
+    const n = await revogarTudo(db, u.usuario_id, 'senha trocada');
+    await registrar(db, { entidade: 'usuario', entidadeId: u.usuario_id, acao: 'atualizar', depois: { senha: 'trocada' }, contexto: 'troca de senha' });
     return { ok: true, sessoes_revogadas: n };
   });
 }
@@ -302,19 +426,20 @@ export function trocarSenha(db, usuarioId, { atual, nova }) {
 
 const hashDoToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 
-function novoRefresh(db, { usuarioId, familia, userAgent = '', ip = '' }) {
+async function novoRefresh(db, { usuarioId, familia, userAgent = '', ip = '' }) {
   const token = crypto.randomBytes(32).toString('base64url');
   const expira = new Date(Date.now() + REFRESH_DIAS * 86400_000).toISOString();
-  db.prepare(
-    `INSERT INTO sessoes (usuario_id, familia, token_hash, criado_em, expira_em, user_agent, ip)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(usuarioId, familia, hashDoToken(token), agoraISO(), expira, String(userAgent).slice(0, 300), String(ip).slice(0, 60));
+  await db.executar(
+    `insert into sessoes (usuario_id, familia, token_hash, criado_em, expira_em, user_agent, ip)
+     values ($1, $2, $3, $4, $5, $6, $7)`,
+    [idDeEntrada(usuarioId), familia, hashDoToken(token), agoraISO(), expira, String(userAgent).slice(0, 300), String(ip).slice(0, 60)],
+  );
   return { token, expira_em: expira };
 }
 
-export function abrirSessao(db, usuario, { userAgent = '', ip = '', tenant = null } = {}) {
+export async function abrirSessao(db, usuario, { userAgent = '', ip = '', tenant = null } = {}) {
   const familia = crypto.randomUUID();
-  const refresh = novoRefresh(db, { usuarioId: usuario.usuario_id, familia, userAgent, ip });
+  const refresh = await novoRefresh(db, { usuarioId: usuario.usuario_id, familia, userAgent, ip });
   // O refresh NÃO precisa carregar o assinante: ele é uma linha na tabela
   // `sessoes` do banco DAQUELE assinante, então já é fisicamente isolado. Quem
   // precisa do vínculo é o access, que é sem estado e não toca banco nenhum.
@@ -330,9 +455,9 @@ export function abrirSessao(db, usuario, { userAgent = '', ip = '', tenant = nul
  * o acesso, e o dono é obrigado a fazer login de novo, o que é o pior caso
  * aceitável.
  */
-export function renovar(db, tokenBruto, { userAgent = '', ip = '', tenant = null } = {}) {
+export async function renovar(db, tokenBruto, { userAgent = '', ip = '', tenant = null } = {}) {
   const hash = hashDoToken(tokenBruto);
-  const s = db.prepare('SELECT * FROM sessoes WHERE token_hash = ?').get(hash);
+  const s = comIds(await db.um('select * from sessoes where token_hash = $1', [hash]));
   if (!s) throw new ErroDeDominio('sessão inválida', { status: 401 });
 
   // ⚠️ A revogação por reuso acontece FORA da transação, e isto é o ponto
@@ -343,11 +468,18 @@ export function renovar(db, tokenBruto, { userAgent = '', ip = '', tenant = null
   // tentativa.
   //
   // Escrever primeiro e só então levantar é o que torna a detecção efetiva.
+  //
+  // ⛔ Continua FORA no Postgres, e o motivo ficou mais literal: aqui
+  // `transacao()` abre um `begin` de verdade, e o `rollback` do `throw`
+  // desfaria a revogação no servidor, não só na cabeça de quem lê o código.
   if (s.usado_em || s.revogada_em) {
-    const n = db.prepare(
-      "UPDATE sessoes SET revogada_em = ?, motivo = 'reuso de refresh token detectado' WHERE familia = ? AND revogada_em IS NULL",
-    ).run(agoraISO(), s.familia).changes;
-    registrar(db, {
+    const r = await db.executar(
+      `update sessoes set revogada_em = $1, motivo = 'reuso de refresh token detectado'
+        where familia = $2 and revogada_em is null`,
+      [agoraISO(), s.familia],
+    );
+    const n = r.linhas;
+    await registrar(db, {
       entidade: 'sessao', entidadeId: s.sessao_id, acao: 'excluir',
       depois: { familia: s.familia, revogadas: n },
       contexto: 'reuso de refresh token: família revogada',
@@ -355,40 +487,53 @@ export function renovar(db, tokenBruto, { userAgent = '', ip = '', tenant = null
     throw new ErroDeDominio('sessão encerrada por segurança; entre de novo', { status: 401 });
   }
 
-  return transacao(db, () => {
+  return transacao(db, async () => {
     if (s.expira_em <= agoraISO()) throw new ErroDeDominio('sessão expirada', { status: 401 });
 
-    const u = porId(db, s.usuario_id);
+    const u = await porId(db, s.usuario_id);
     if (!u || !u.ativo) throw new ErroDeDominio('conta indisponível', { status: 403 });
 
-    db.prepare('UPDATE sessoes SET usado_em = ? WHERE sessao_id = ?').run(agoraISO(), s.sessao_id);
-    const refresh = novoRefresh(db, { usuarioId: u.usuario_id, familia: s.familia, userAgent, ip });
+    await db.executar('update sessoes set usado_em = $1 where sessao_id = $2', [agoraISO(), s.sessao_id]);
+    const refresh = await novoRefresh(db, { usuarioId: u.usuario_id, familia: s.familia, userAgent, ip });
     return { usuario: publico(u), refresh, access: emitirAccess(u, { tenant }) };
   });
 }
 
-export function encerrarSessao(db, tokenBruto) {
-  const r = db.prepare("UPDATE sessoes SET revogada_em = ?, motivo = 'logout' WHERE token_hash = ? AND revogada_em IS NULL")
-    .run(agoraISO(), hashDoToken(tokenBruto));
-  return { encerradas: Number(r.changes) };
+export async function encerrarSessao(db, tokenBruto) {
+  const r = await db.executar(
+    `update sessoes set revogada_em = $1, motivo = 'logout'
+      where token_hash = $2 and revogada_em is null`,
+    [agoraISO(), hashDoToken(tokenBruto)],
+  );
+  // `linhas` é o `rowCount` do pg, que já é número — o `.changes` do SQLite era
+  // quem precisava do `Number()` em volta (armadilha 56).
+  return { encerradas: r.linhas };
 }
 
-export function revogarTudo(db, usuarioId, motivo = 'revogação manual') {
-  return Number(db.prepare('UPDATE sessoes SET revogada_em = ?, motivo = ? WHERE usuario_id = ? AND revogada_em IS NULL')
-    .run(agoraISO(), motivo, Number(usuarioId)).changes);
+export async function revogarTudo(db, usuarioId, motivo = 'revogação manual') {
+  const r = await db.executar(
+    'update sessoes set revogada_em = $1, motivo = $2 where usuario_id = $3 and revogada_em is null',
+    [agoraISO(), motivo, idDeEntrada(usuarioId)],
+  );
+  return r.linhas;
 }
 
-export function listarSessoes(db, usuarioId) {
-  return db.prepare(
-    `SELECT sessao_id, familia, criado_em, expira_em, usado_em, revogada_em, motivo, user_agent, ip
-       FROM sessoes WHERE usuario_id = ? ORDER BY criado_em DESC LIMIT 50`,
-  ).all(Number(usuarioId));
+export async function listarSessoes(db, usuarioId) {
+  const linhas = await db.todos(
+    `select sessao_id, familia, criado_em, expira_em, usado_em, revogada_em, motivo, user_agent, ip
+       from sessoes where usuario_id = $1 order by criado_em desc limit 50`,
+    [idDeEntrada(usuarioId)],
+  );
+  return linhas.map(comIds);
 }
 
 /** Higiene: some com o que já não vale. Chamado na subida. */
-export function limparSessoes(db) {
-  const r = db.prepare('DELETE FROM sessoes WHERE expira_em <= ? OR revogada_em IS NOT NULL').run(agoraISO());
-  return { removidas: Number(r.changes) };
+export async function limparSessoes(db) {
+  const r = await db.executar(
+    'delete from sessoes where expira_em <= $1 or revogada_em is not null',
+    [agoraISO()],
+  );
+  return { removidas: r.linhas };
 }
 
 export { publico };

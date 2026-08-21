@@ -42,8 +42,25 @@ export function configHospedado(env = process.env) {
     .filter(Boolean);
   if (hosts.length === 0) faltando.push('YF_HOSTS (domínios que podem aparecer no header Host, separados por vírgula)');
 
-  const dirDados = String(env.YF_DIR_DADOS ?? '').trim();
-  if (!dirDados) faltando.push('YF_DIR_DADOS (caminho do volume persistente — sem ele o banco morre no próximo deploy)');
+  /**
+   * ⛔ `YF_DIR_DADOS` MORREU AQUI, e `DATABASE_URL` tomou o lugar dela.
+   *
+   * A variável antiga apontava para o volume persistente, e a mensagem de erro
+   * dela dizia a verdade daquele desenho: "sem ele o banco morre no próximo
+   * deploy". Com Postgres não há volume — e a mesma frase vale, palavra por
+   * palavra, para `DATABASE_URL`: sem ela a função sobe e não fala com banco
+   * nenhum.
+   *
+   * ⚠️ Só a PRESENÇA é conferida aqui. Se a URL está certa é `conexao.mjs` quem
+   * descobre, na primeira conexão — e o erro dele é `ErroDeConexao`,
+   * classificado como do OPERADOR em `rotas.mjs`. Tentar validar a forma da URL
+   * aqui daria uma segunda opinião sobre o que é um DSN válido, e a que valeria
+   * seria a do driver de qualquer jeito.
+   */
+  const bancoUrl = String(env.DATABASE_URL ?? '').trim();
+  if (!bancoUrl) {
+    faltando.push('DATABASE_URL (a conexão com o Postgres — sem ela a função sobe e não fala com banco nenhum)');
+  }
 
   const segredo = String(env.YF_SEGREDO_PROVISIONAMENTO ?? '').trim();
   if (!segredo) {
@@ -52,9 +69,24 @@ export function configHospedado(env = process.env) {
     faltando.push(`YF_SEGREDO_PROVISIONAMENTO tem ${segredo.length} caracteres; o mínimo é ${SEGREDO_MINIMO}`);
   }
 
-  const porta = Number(env.PORT ?? 0);
-  if (!Number.isInteger(porta) || porta <= 0 || porta > 65535) {
-    faltando.push(`PORT (a plataforma normalmente a injeta; veio "${env.PORT ?? '(ausente)'}")`);
+  /**
+   * ⚠️ `PORT` deixou de ser OBRIGATÓRIA, e a mudança é da Fase O.
+   *
+   * Ela só faz sentido para um processo que ESCUTA. Uma função do Vercel não
+   * escuta: a plataforma entrega `Request` e recebe `Response`, e não há socket
+   * para ligar. Exigi-la faria a função recusar subir por falta de uma variável
+   * que ninguém deveria definir ali.
+   *
+   * ⛔ Presente e inválida continua sendo erro. "Ausente" é decisão de
+   * arquitetura; "PORT=abacaxi" é engano, e engano silencioso é o que este
+   * arquivo inteiro existe para impedir.
+   */
+  let porta = 0;
+  if (env.PORT !== undefined && String(env.PORT).trim() !== '') {
+    porta = Number(env.PORT);
+    if (!Number.isInteger(porta) || porta <= 0 || porta > 65535) {
+      faltando.push(`PORT veio "${env.PORT}", que não é porta válida`);
+    }
   }
 
   /**
@@ -152,7 +184,12 @@ export function configHospedado(env = process.env) {
     );
   }
 
-  return { hosts, dirDados, segredo, porta, stripe, dominioAssinantes: dominioAssinantes || null };
+  // ⛔ `DATABASE_URL` NÃO SAI DAQUI. Ela carrega a senha do banco embutida: é
+  // segredo inteiro, não "uma URL" (regra 15). Quem precisa dela lê de
+  // `process.env` dentro de `core/conexao.mjs`, num lugar só. Devolvê-la num
+  // objeto de config a faria aparecer no primeiro `JSON.stringify(config)` que
+  // alguém puser num log.
+  return { hosts, segredo, porta, stripe, dominioAssinantes: dominioAssinantes || null };
 }
 
 /**

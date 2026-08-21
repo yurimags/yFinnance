@@ -1,7 +1,7 @@
 {
   "name": "yfinnance",
   "version": "0.2.0",
-  "description": "yFinnance — controle financeiro pessoal, local. Node 22 + node:sqlite, sem dependência de terceiro. A única saída de rede é o assistente do Telegram, e ele é opcional.",
+  "description": "yFinnance — controle financeiro, SaaS hospedado sobre Postgres (ADR-0060). Uma dependência: pg. As saídas de rede são quatro: Postgres, Claude, Stripe e Telegram.",
   "private": true,
   "type": "module",
   "license": "UNLICENSED",
@@ -9,6 +9,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
+    "banco:preparar": "node --disable-warning=ExperimentalWarning src/ferramentas/preparar-banco.mjs",
     "iniciar:hospedado": "node --disable-warning=ExperimentalWarning servidor-hospedado.mjs",
     "backup": "node --disable-warning=ExperimentalWarning src/ferramentas/backup-agora.mjs",
     "migrar:frota": "node --disable-warning=ExperimentalWarning src/ferramentas/migrar-frota.mjs",

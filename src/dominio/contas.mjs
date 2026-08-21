@@ -5,7 +5,7 @@
  * `transacoes`. Um saldo denormalizado é um número que pode divergir, e
  * divergir em silêncio é o que este app recusa.
  */
-import { transacao } from '../core/db.mjs';
+import { transacao } from '../core/banco.mjs';
 import { exigirDataISO, hojeISO } from '../core/datas.mjs';
 import { ehCentavosValidos, TETO_BRL } from '../core/money.mjs';
 import { registrar, diferenca } from './auditoria.mjs';
@@ -196,61 +196,121 @@ function validar(entrada, { parcial = false } = {}) {
   return c;
 }
 
-export function criar(db, entrada) {
+/**
+ * ⛔ A BORDA ONDE `bigint` DEIXA DE SER STRING (armadilha 52).
+ *
+ * O driver `pg` devolve `bigint` como STRING, e isso é deliberado: converter em
+ * massa com `pg.types.setTypeParser` reintroduziria a perda de precisão acima de
+ * 2^53 que a regra 1 existe para impedir. A conversão acontece AQUI, num lugar
+ * só, e recusa alto em vez de arredondar em silêncio.
+ *
+ * ⚠️ Sem esta borda o defeito não seria um erro, seria um NÚMERO ERRADO:
+ * `0 + "10000"` é `"010000"`, e `consolidado()` devolveria uma string plausível
+ * onde deveria haver centavos. Foi por isso que ela virou o primeiro passo de
+ * toda leitura deste módulo, e não um `Number()` espalhado por chamador.
+ *
+ * Os flags (`arquivada`) e os dias de cartão são `smallint`/`int2` e já voltam
+ * como NÚMERO — por isso não estão na lista, e `a.arquivada === 1` segue valendo.
+ */
+const COLUNAS_INTEIRAS = [
+  'conta_id',
+  'saldo_inicial_centavos',
+  'limite_total_centavos',
+  'saldo_centavos',
+  'usado_do_limite_centavos',
+  'qtd_transacoes',
+];
+
+function paraInteiro(valor, coluna) {
+  if (valor === null || valor === undefined) return null;
+  const n = Number(valor);
+  if (!Number.isSafeInteger(n)) {
+    throw new ErroDeDominio(
+      `${coluna} passou do inteiro seguro do JS: ${valor}`,
+      { status: 500, campo: coluna },
+    );
+  }
+  return n;
+}
+
+/** Uma linha de `contas`/`v_saldos` com os `bigint` já em número. `null` passa reto. */
+function normalizar(linha) {
+  if (!linha) return null;
+  const saida = { ...linha };
+  for (const coluna of COLUNAS_INTEIRAS) {
+    if (coluna in saida) saida[coluna] = paraInteiro(saida[coluna], coluna);
+  }
+  return saida;
+}
+
+/**
+ * ⛔ A violação de unicidade é reconhecida por CÓDIGO, não por mensagem.
+ *
+ * O SQLite dizia "UNIQUE constraint failed"; o Postgres diz "duplicate key value
+ * violates unique constraint". O `/UNIQUE/i` de antes casava com o primeiro e
+ * NÃO casa com o segundo — o 409 viraria 500, e só em produção. `23505` é o
+ * `unique_violation` do padrão SQLSTATE e não depende de idioma nem de versão.
+ */
+const UNIQUE_VIOLATION = '23505';
+
+export async function criar(db, entrada) {
   const c = validar(entrada);
   const agora = new Date().toISOString();
 
-  return transacao(db, () => {
+  return transacao(db, async () => {
     let id;
     try {
-      const r = db
-        .prepare(
-          `INSERT INTO contas (nome, tipo, instituicao, saldo_inicial_centavos, data_saldo_inicial,
-                               moeda, arquivada, dia_fechamento, dia_vencimento, limite_total_centavos,
-                               cor, criado_em, atualizado_em)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
+      // `criado_em` e `atualizado_em` são o MESMO valor: um `$13` a mais seria
+      // uma segunda oportunidade de os dois divergirem na próxima edição.
+      const r = await db.um(
+        `insert into contas (nome, tipo, instituicao, saldo_inicial_centavos, data_saldo_inicial,
+                             moeda, arquivada, dia_fechamento, dia_vencimento, limite_total_centavos,
+                             cor, criado_em, atualizado_em)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+         returning conta_id`,
+        [
           c.nome, c.tipo, c.instituicao ?? '', c.saldo_inicial_centavos ?? 0, c.data_saldo_inicial,
           c.moeda ?? 'BRL', c.arquivada ?? 0, c.dia_fechamento ?? null, c.dia_vencimento ?? null,
-          c.limite_total_centavos ?? null, c.cor ?? '', agora, agora,
-        );
-      id = Number(r.lastInsertRowid);
+          c.limite_total_centavos ?? null, c.cor ?? '', agora,
+        ],
+      );
+      id = Number(r.conta_id);
     } catch (e) {
-      if (/UNIQUE/i.test(e.message)) throw new ErroDeDominio(`já existe uma conta chamada "${c.nome}"`, { status: 409, campo: 'nome' });
+      if (e.code === UNIQUE_VIOLATION) throw new ErroDeDominio(`já existe uma conta chamada "${c.nome}"`, { status: 409, campo: 'nome' });
       throw e;
     }
-    const criada = porId(db, id);
-    registrar(db, { entidade: 'conta', entidadeId: id, acao: 'criar', depois: criada });
+    const criada = await porId(db, id);
+    await registrar(db, { entidade: 'conta', entidadeId: id, acao: 'criar', depois: criada });
     return criada;
   });
 }
 
-export function atualizar(db, id, entrada) {
-  const antes = porId(db, id);
+export async function atualizar(db, id, entrada) {
+  const antes = await porId(db, id);
   if (!antes) throw new ErroDeDominio('conta não encontrada', { status: 404 });
 
   const c = validar({ ...antes, ...entrada }, { parcial: false });
   const agora = new Date().toISOString();
 
-  return transacao(db, () => {
+  return transacao(db, async () => {
     try {
-      db.prepare(
-        `UPDATE contas SET nome = ?, tipo = ?, instituicao = ?, saldo_inicial_centavos = ?,
-                           data_saldo_inicial = ?, moeda = ?, arquivada = ?, dia_fechamento = ?,
-                           dia_vencimento = ?, limite_total_centavos = ?, cor = ?, atualizado_em = ?
-          WHERE conta_id = ?`,
-      ).run(
-        c.nome, c.tipo, c.instituicao ?? '', c.saldo_inicial_centavos ?? 0, c.data_saldo_inicial,
-        c.moeda ?? 'BRL', c.arquivada ?? 0, c.dia_fechamento ?? null, c.dia_vencimento ?? null,
-        c.limite_total_centavos ?? null, c.cor ?? '', agora, id,
+      await db.executar(
+        `update contas set nome = $1, tipo = $2, instituicao = $3, saldo_inicial_centavos = $4,
+                           data_saldo_inicial = $5, moeda = $6, arquivada = $7, dia_fechamento = $8,
+                           dia_vencimento = $9, limite_total_centavos = $10, cor = $11, atualizado_em = $12
+          where conta_id = $13`,
+        [
+          c.nome, c.tipo, c.instituicao ?? '', c.saldo_inicial_centavos ?? 0, c.data_saldo_inicial,
+          c.moeda ?? 'BRL', c.arquivada ?? 0, c.dia_fechamento ?? null, c.dia_vencimento ?? null,
+          c.limite_total_centavos ?? null, c.cor ?? '', agora, id,
+        ],
       );
     } catch (e) {
-      if (/UNIQUE/i.test(e.message)) throw new ErroDeDominio(`já existe uma conta chamada "${c.nome}"`, { status: 409, campo: 'nome' });
+      if (e.code === UNIQUE_VIOLATION) throw new ErroDeDominio(`já existe uma conta chamada "${c.nome}"`, { status: 409, campo: 'nome' });
       throw e;
     }
-    const depois = porId(db, id);
-    registrar(db, { entidade: 'conta', entidadeId: id, acao: 'atualizar', antes: diferenca(antes, depois), depois });
+    const depois = await porId(db, id);
+    await registrar(db, { entidade: 'conta', entidadeId: id, acao: 'atualizar', antes: diferenca(antes, depois), depois });
     return depois;
   });
 }
@@ -259,11 +319,15 @@ export function atualizar(db, id, entrada) {
  * Exclusão. Regra 4.2: conta com transação NÃO é excluída — a operação falha
  * e o app sugere arquivar. Apagar histórico financeiro por engano não tem volta.
  */
-export function excluir(db, id) {
-  const antes = porId(db, id);
+export async function excluir(db, id) {
+  const antes = await porId(db, id);
   if (!antes) throw new ErroDeDominio('conta não encontrada', { status: 404 });
 
-  const qtd = db.prepare('SELECT count(*) AS n FROM transacoes WHERE conta_id = ?').get(id).n;
+  // `count(*)` é `bigint` e voltaria como STRING: `"0" > 0` é `false`, mas
+  // `"12" > 0` é `true` por coerção — o acerto seria por sorte. `::int` resolve
+  // no lado do banco, que é onde a contagem já cabe em 32 bits com folga.
+  const linha = await db.um('select count(*)::int as n from transacoes where conta_id = $1', [id]);
+  const qtd = linha.n;
   if (qtd > 0) {
     throw new ErroDeDominio(
       `a conta "${antes.nome}" tem ${qtd} lançamento(s) e não pode ser excluída. Arquive-a em vez disso.`,
@@ -271,25 +335,26 @@ export function excluir(db, id) {
     );
   }
 
-  return transacao(db, () => {
-    db.prepare('DELETE FROM contas WHERE conta_id = ?').run(id);
-    registrar(db, { entidade: 'conta', entidadeId: id, acao: 'excluir', antes });
+  return transacao(db, async () => {
+    await db.executar('delete from contas where conta_id = $1', [id]);
+    await registrar(db, { entidade: 'conta', entidadeId: id, acao: 'excluir', antes });
     return { excluida: true, conta: antes };
   });
 }
 
-export function porId(db, id) {
-  return db.prepare('SELECT * FROM contas WHERE conta_id = ?').get(id) ?? null;
+export async function porId(db, id) {
+  return normalizar(await db.um('select * from contas where conta_id = $1', [id]));
 }
 
-export function listar(db, { incluirArquivadas = false } = {}) {
-  const filtro = incluirArquivadas ? '' : 'WHERE arquivada = 0';
-  return db.prepare(`SELECT * FROM v_saldos ${filtro} ORDER BY arquivada, tipo, nome`).all();
+export async function listar(db, { incluirArquivadas = false } = {}) {
+  const filtro = incluirArquivadas ? '' : 'where arquivada = 0';
+  const linhas = await db.todos(`select * from v_saldos ${filtro} order by arquivada, tipo, nome`);
+  return linhas.map(normalizar);
 }
 
 /** Saldo consolidado por moeda. Somar moedas diferentes seria inventar câmbio. */
-export function consolidado(db, { incluirArquivadas = false } = {}) {
-  const contas = listar(db, { incluirArquivadas });
+export async function consolidado(db, { incluirArquivadas = false } = {}) {
+  const contas = await listar(db, { incluirArquivadas });
   const porMoeda = {};
   for (const c of contas) {
     porMoeda[c.moeda] ??= { total_centavos: 0, contas: 0, por_tipo: {} };

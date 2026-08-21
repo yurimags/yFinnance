@@ -339,7 +339,10 @@ export const ADMIN_SEM_SESSAO = new Set(['/api/admin/login']);
 export const LIMITES_POR_ROTA = new Map([
   ['POST /api/contas', {
     limite: 'contas',
-    contar: (db) => db.prepare('SELECT count(*) AS n FROM contas').get().n,
+    // ⚠️ `count(*)` volta STRING no Postgres (é `bigint`). O `::int` na
+    // consulta é o que mantém a comparação numérica desta linha honesta —
+    // sem ele, `'12' >= 10` seria comparação de string e daria falso.
+    contar: async (db) => (await db.um('select count(*)::int as n from contas')).n,
     substantivo: 'contas',
   }],
 ]);
@@ -507,7 +510,20 @@ function casar(caminho) {
 }
 
 export function criarManipulador(ctx) {
-  return function manipular(req, res) {
+  /**
+   * ⛔ O MANIPULADOR VIROU `async` NA FASE O, e a razão é uma só: a resolução de
+   * assinante passou a ir ao banco (`resolvedor.resolver`), porque um assinante
+   * deixou de ser um diretório e virou uma linha em `registro.assinantes` mais
+   * um schema.
+   *
+   * ⚠️ Ele é embrulhado logo abaixo por uma função SÍNCRONA com `catch`. Isso
+   * não é cerimônia: `http.createServer` ignora o valor devolvido pelo
+   * manipulador, então uma rejeição aqui viraria `unhandledRejection` — o
+   * processo morre e o cliente fica sem resposta nenhuma. A cadeia
+   * `.then/.catch/.finally` do fim deste arquivo cobre o DESPACHO da rota; o
+   * embrulho cobre tudo o que acontece antes dela.
+   */
+  const interno = async function manipular(req, res) {
     const inicio = process.hrtime.bigint();
     let url;
     try {
@@ -558,7 +574,7 @@ export function criarManipulador(ctx) {
      * A pergunta de verdade é feita mais abaixo, contra o banco JÁ RESOLVIDO.
      */
     const temUsuarios = ehApi && !dePlataforma && !ctx.resolvedor
-      ? quantosUsuarios(ctx.db) > 0
+      ? (await quantosUsuarios(ctx.db)) > 0
       : false;
 
     const recusa = avaliar(req, {
@@ -593,7 +609,7 @@ export function criarManipulador(ctx) {
     if (ctx.resolvedor && !dePlataforma) {
       let resolvido;
       try {
-        resolvido = ctx.resolvedor.resolver(req.headers.host ?? '');
+        resolvido = await ctx.resolvedor.resolver(req.headers.host ?? '');
       } catch (e) {
         /**
          * ⛔ 404 é o PADRÃO do erro do cliente, e não o padrão de tudo.
@@ -738,7 +754,7 @@ export function criarManipulador(ctx) {
       if (regraDeLimite && resolvido.assinante) {
         const teto = limitesDoPlano(resolvido.assinante.plano)[regraDeLimite.limite];
         if (teto !== null && teto !== undefined) {
-          const atual = regraDeLimite.contar(ativo.db);
+          const atual = await regraDeLimite.contar(ativo.db);
           if (atual >= teto) {
             const motivo = `o plano ${resolvido.assinante.plano} permite ${teto} ${regraDeLimite.substantivo}`;
             log.aviso('http', `${metodo} ${caminho} -> 402 (limite de plano: ${atual}/${teto})`);
@@ -756,7 +772,7 @@ export function criarManipulador(ctx) {
 
     // Agora sim, contra o banco de QUEM É. Ver o comentário lá em cima.
     const temUsuariosDoTenant = ctx.resolvedor && !dePlataforma
-      ? quantosUsuarios(ativo.db) > 0
+      ? (await quantosUsuarios(ativo.db)) > 0
       : temUsuarios;
 
     /**
@@ -873,7 +889,7 @@ export function criarManipulador(ctx) {
         return responder(res, 404, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
       }
 
-      const sessao = verificarSessao(ativo.registro, tokenDeAdmin(req));
+      const sessao = await verificarSessao(ativo.registro, tokenDeAdmin(req));
       if (!sessao) {
         const motivo = 'sessão de administrador ausente ou expirada';
         log.aviso('http', `${metodo} ${caminho} -> 401 (${motivo})`);
@@ -975,6 +991,17 @@ export function criarManipulador(ctx) {
         const ms = Number((process.hrtime.bigint() - inicio) / 1000000n);
         log.info('http', `${metodo} ${caminho} -> ${res.statusCode} (${ms}ms)`);
       });
+  };
+
+  return function manipular(req, res) {
+    return interno(req, res).catch((e) => {
+      // ⛔ A mensagem vai para o LOG e não para o corpo. Este catch pega o que
+      // escapou de todos os outros, e o que escapa é justamente o erro que
+      // ninguém classificou — o mais provável de carregar caminho, host ou
+      // detalhe de driver. Ver `tests/vazamento-erro.test.mjs`.
+      log.erro('http', `exceção não tratada no roteador: ${e?.stack ?? e}`);
+      responder(res, 500, cabecalhosDeDados(), JSON.stringify({ erro: 'erro interno' }));
+    });
   };
 }
 

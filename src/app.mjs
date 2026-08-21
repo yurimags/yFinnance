@@ -87,6 +87,24 @@ export class ErroDeIntegridade extends Error {
  * negligência: schema novo não tem o que resguardar, e schema povoado faz o
  * executor lançar em vez de migrar sem cópia. Quem migra frota povoada injeta
  * o `pg_dump` (O.7).
+ *
+ * ## ⛔ `aplicarMigrations: false` — e por que ele EXISTE
+ *
+ * Em servidor de processo único, migrar na subida era seguro: havia UMA subida.
+ * Numa função do Vercel não há: N instâncias sobem ao mesmo tempo num pico de
+ * tráfego, e todas elas tentariam aplicar a mesma migration pendente. O
+ * executor põe cada migration numa transação, então o `insert into _migrations`
+ * de duas delas colide na chave primária — a que perde recebe erro, e a
+ * requisição do cliente vira 500 por uma corrida que não é dele.
+ *
+ * ⛔ Por isso a função do Vercel passa `false`: ela **verifica** a versão e
+ * **recusa servir** se houver pendência, em vez de tentar consertar. Quem migra
+ * é um passo de deploy, serializado, à mão — `npm run banco:preparar` e
+ * `npm run migrar:frota`.
+ *
+ * ⚠️ O provisionamento de um assinante NOVO continua migrando, e não é exceção
+ * à regra: ali o schema acabou de ser criado por aquela requisição, e não há
+ * segunda instância disputando um schema que ainda não existia.
  */
 export async function prepararBanco({
   schema = SCHEMA_REGISTRO,
@@ -94,17 +112,20 @@ export async function prepararBanco({
   dirImportar = DIR_IMPORTAR_PADRAO,
   dirAnexos = DIR_ANEXOS_PADRAO,
   antesDeAplicar = null,
+  aplicarMigrations = true,
   pool = null,
   silencioso = false,
 } = {}) {
   const banco = abrir(schema, { pool });
 
-  const resultadoMigracao = await migrar(banco, dirMigrations, {
-    antesDeAplicar,
-    aoAplicar: (nome, ms) => {
-      if (!silencioso) log.info('migracoes', `aplicada ${nome} (${ms}ms)`);
-    },
-  });
+  const resultadoMigracao = aplicarMigrations
+    ? await migrar(banco, dirMigrations, {
+      antesDeAplicar,
+      aoAplicar: (nome, ms) => {
+        if (!silencioso) log.info('migracoes', `aplicada ${nome} (${ms}ms)`);
+      },
+    })
+    : { aplicadas: [], backup: null };
 
   const integridade = await verificarIntegridade(banco, {
     pendentes: await migracoesPendentes(banco, dirMigrations),
@@ -150,7 +171,16 @@ export function prepararRegistro(opcoes = {}) {
   return prepararBanco({ ...opcoes, schema: SCHEMA_REGISTRO, dirMigrations: DIR_MIGRATIONS_REGISTRO });
 }
 
-export function criarServidor(preparado, {
+/**
+ * O CONTEXTO da aplicação, separado do servidor HTTP.
+ *
+ * ⛔ A separação nasceu na O.5 e não é cosmética: a função do Vercel não tem
+ * servidor. Ela recebe `Request` e devolve `Response`, e o que ela precisa é
+ * exatamente isto — o `ctx` que `criarManipulador` consome. Enquanto os dois
+ * vinham juntos, usar o roteador fora de um `http.Server` exigia construir um
+ * servidor que nunca escutaria, só para jogar fora.
+ */
+export function criarContexto(preparado, {
   porta = 0,
   hosts = [],
   segredoProvisionamento = '',
@@ -236,6 +266,15 @@ export function criarServidor(preparado, {
     iniciadoEm: new Date().toISOString(),
     porta,
   };
+  return ctx;
+}
+
+/**
+ * O contexto MAIS um `http.Server` em volta. É o que o teste usa, porque ele
+ * precisa de uma porta de verdade para bater com `http.request`.
+ */
+export function criarServidor(preparado, opcoes = {}) {
+  const ctx = criarContexto(preparado, opcoes);
   const servidor = http.createServer(criarManipulador(ctx));
   return { servidor, ctx };
 }

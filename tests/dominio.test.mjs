@@ -18,88 +18,115 @@ import { paraCentavos } from '../src/core/money.mjs';
 // Contas
 // ---------------------------------------------------------------------------
 
-test('conta: criar, ler, atualizar', () => {
-  const db = bancoMigrado();
-  const c = contaCorrente(db, 'Conta Principal');
+/**
+ * ⛔ `t.after(() => fecharBanco(db))` E NÃO UMA CHAMADA NO FIM DO TESTE.
+ *
+ * Cada teste daqui cria um SCHEMA no Postgres de desenvolvimento. Um
+ * `fecharBanco(db)` na última linha só roda no caminho FELIZ: a primeira
+ * asserção que falhar aborta o teste antes dele e deixa o schema de pé, no banco
+ * compartilhado, para sempre. `t.after` roda com o teste verde ou vermelho, que
+ * é a exigência do §6 da receita — e o `node:test` espera a promessa que ele
+ * devolve, então o `drop schema` termina antes do teste seguinte começar.
+ */
+
+test('conta: criar, ler, atualizar', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const c = await contaCorrente(db, 'Conta Principal');
   assert.equal(c.nome, 'Conta Principal');
   assert.equal(c.moeda, 'BRL');
   assert.equal(c.arquivada, 0);
 
-  const alterada = contas.atualizar(db, c.conta_id, { instituicao: 'Outro Banco' });
+  const alterada = await contas.atualizar(db, c.conta_id, { instituicao: 'Outro Banco' });
   assert.equal(alterada.instituicao, 'Outro Banco');
   assert.equal(alterada.nome, 'Conta Principal', 'campo não informado não pode ser perdido');
-  fecharBanco(db);
 });
 
-test('conta: nome duplicado dá 409', () => {
-  const db = bancoMigrado();
-  contaCorrente(db, 'Igual');
-  assert.throws(() => contaCorrente(db, 'Igual'), (e) => e instanceof ErroDeDominio && e.status === 409);
-  fecharBanco(db);
+test('conta: nome duplicado dá 409', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  await contaCorrente(db, 'Igual');
+  await assert.rejects(() => contaCorrente(db, 'Igual'), (e) => e instanceof ErroDeDominio && e.status === 409);
 });
 
-test('conta: cartão SEM dia de fechamento é recusado', () => {
-  const db = bancoMigrado();
-  assert.throws(
+test('conta: cartão SEM dia de fechamento é recusado', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  await assert.rejects(
     () => contas.criar(db, { nome: 'C', tipo: 'cartao_credito', data_saldo_inicial: '2026-01-01' }),
     /dia_fechamento/,
   );
-  fecharBanco(db);
 });
 
-test('conta: tipo não-cartão não guarda campo de cartão', () => {
-  const db = bancoMigrado();
-  const c = contaCorrente(db, 'CC', { dia_fechamento: 10, dia_vencimento: 20 });
+test('conta: tipo não-cartão não guarda campo de cartão', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const c = await contaCorrente(db, 'CC', { dia_fechamento: 10, dia_vencimento: 20 });
   assert.equal(c.dia_fechamento, null, 'conta corrente não tem fatura');
-  fecharBanco(db);
 });
 
-test('REGRA 4.2 — conta com lançamento NÃO pode ser excluída', () => {
-  const db = bancoMigrado();
-  const c = contaCorrente(db);
-  lancar(db, c.conta_id, '2026-01-15', 'Mercado', '-123,45');
-  assert.throws(() => contas.excluir(db, c.conta_id), (e) => e.status === 409 && /arquive/i.test(e.message));
-  assert.equal(contas.porId(db, c.conta_id).nome, 'Conta Corrente', 'a conta segue lá');
-  fecharBanco(db);
+test('REGRA 4.2 — conta com lançamento NÃO pode ser excluída', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const c = await contaCorrente(db);
+  await lancar(db, c.conta_id, '2026-01-15', 'Mercado', '-123,45');
+  await assert.rejects(() => contas.excluir(db, c.conta_id), (e) => e.status === 409 && /arquive/i.test(e.message));
+  assert.equal((await contas.porId(db, c.conta_id)).nome, 'Conta Corrente', 'a conta segue lá');
 });
 
-test('REGRA 4.5 — saldo é calculado, nunca guardado', () => {
-  const db = bancoMigrado();
-  const c = contaCorrente(db, 'Saldo', { saldo_inicial_centavos: paraCentavos('1.000,00') });
-  lancar(db, c.conta_id, '2026-01-10', 'Mercado', '-250,50');
-  lancar(db, c.conta_id, '2026-01-20', 'Salário', '3.000,00');
+test('REGRA 4.5 — saldo é calculado, nunca guardado', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const c = await contaCorrente(db, 'Saldo', { saldo_inicial_centavos: paraCentavos('1.000,00') });
+  await lancar(db, c.conta_id, '2026-01-10', 'Mercado', '-250,50');
+  await lancar(db, c.conta_id, '2026-01-20', 'Salário', '3.000,00');
 
-  const lista = contas.listar(db);
+  const lista = await contas.listar(db);
   const conta = lista.find((x) => x.conta_id === c.conta_id);
   assert.equal(conta.saldo_centavos, paraCentavos('3.749,50'));
   assert.equal(conta.qtd_transacoes, 2);
 
   // Não existe coluna de saldo na tabela — é isso que a regra exige.
-  const colunas = db.prepare('PRAGMA table_info(contas)').all().map((r) => r.name);
+  //
+  // ⚠️ `PRAGMA table_info` não existe em Postgres, e o catálogo que o substitui
+  // é filtrado pelo SCHEMA DESTE handle. Sem o `table_schema = $1` a consulta
+  // enxergaria a tabela `contas` de qualquer outro assinante do mesmo banco, e
+  // a asserção passaria a falar do banco de outra pessoa.
+  const linhas = await db.todos(
+    `select column_name from information_schema.columns
+      where table_schema = $1 and table_name = 'contas'`,
+    [db.schema],
+  );
+  const colunas = linhas.map((r) => r.column_name);
+  assert.ok(colunas.includes('saldo_inicial_centavos'), 'a consulta tem de estar olhando a tabela certa');
   assert.ok(!colunas.includes('saldo_centavos'), 'saldo NÃO pode ser coluna');
   assert.ok(!colunas.includes('saldo_atual'), 'saldo NÃO pode ser coluna');
-  fecharBanco(db);
 });
 
-test('consolidado separa por moeda em vez de inventar câmbio', () => {
-  const db = bancoMigrado();
-  const brl = contaCorrente(db, 'BRL', { saldo_inicial_centavos: paraCentavos('100,00') });
-  contas.criar(db, { nome: 'USD', tipo: 'outro', moeda: 'USD', saldo_inicial_centavos: 5000, data_saldo_inicial: '2026-01-01' });
-  const cons = contas.consolidado(db);
+test('consolidado separa por moeda em vez de inventar câmbio', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const brl = await contaCorrente(db, 'BRL', { saldo_inicial_centavos: paraCentavos('100,00') });
+  await contas.criar(db, { nome: 'USD', tipo: 'outro', moeda: 'USD', saldo_inicial_centavos: 5000, data_saldo_inicial: '2026-01-01' });
+  const cons = await contas.consolidado(db);
+  // ⛔ `equal` estrito, e é ele que pega a armadilha 52: `bigint` volta como
+  // string, e `0 + "10000"` é `"010000"` — que não é `10000` nem por coerção.
   assert.equal(cons.BRL.total_centavos, 10000);
   assert.equal(cons.USD.total_centavos, 5000);
   assert.ok(!('total_geral' in cons), 'somar moedas diferentes seria inventar cotação');
   assert.ok(brl.conta_id);
-  fecharBanco(db);
 });
 
 // ---------------------------------------------------------------------------
 // Categorias
 // ---------------------------------------------------------------------------
 
-test('plano de contas inicial existe e tem categorias de sistema', () => {
-  const db = bancoMigrado();
-  const todas = categorias.listar(db);
+test('plano de contas inicial existe e tem categorias de sistema', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const todas = await categorias.listar(db);
+  // ⚠️ São 62, semeadas por `002-semear.sql` com ids EXPLÍCITOS — o piso de 50
+  // continua sendo o que a regra promete, e fica como está.
   assert.ok(todas.length >= 50, `esperava plano de contas semeado, veio ${todas.length}`);
 
   const sistema = todas.filter((c) => c.sistema === 1).map((c) => c.nome);
@@ -108,40 +135,44 @@ test('plano de contas inicial existe e tem categorias de sistema', () => {
   assert.ok(sistema.includes('Não categorizado'));
 
   // A árvore tem dois níveis e nada mais.
-  const arv = categorias.arvore(db);
+  //
+  // ⛔ Esta asserção é também o portão da armadilha 52 sobre a HIERARQUIA:
+  // `categoria_pai_id` é `bigint`, e se ele chegasse como string o `===` que
+  // casa filha com pai daria falso em todas as 62 — `filhas` viria vazio em
+  // toda raiz, sem erro nenhum, e a tela mostraria um plano de contas plano.
+  const arv = await categorias.arvore(db);
   assert.ok(arv.some((r) => r.filhas.length > 0));
-  fecharBanco(db);
 });
 
-test('categoria de sistema não pode ser excluída nem mudar de tipo', () => {
-  const db = bancoMigrado();
-  const transf = categoriaPorNome(db, 'Transferência entre contas');
-  assert.throws(() => categorias.excluir(db, transf.categoria_id), /sistema/);
-  assert.throws(() => categorias.atualizar(db, transf.categoria_id, { tipo: 'despesa' }), /tipo não pode mudar/);
+test('categoria de sistema não pode ser excluída nem mudar de tipo', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const transf = await categoriaPorNome(db, 'Transferência entre contas');
+  await assert.rejects(() => categorias.excluir(db, transf.categoria_id), /sistema/);
+  await assert.rejects(() => categorias.atualizar(db, transf.categoria_id, { tipo: 'despesa' }), /tipo não pode mudar/);
   // Mas o nome, sim: o código a referencia por ID.
-  const renomeada = categorias.atualizar(db, transf.categoria_id, { nome: 'Transferências' });
+  const renomeada = await categorias.atualizar(db, transf.categoria_id, { nome: 'Transferências' });
   assert.equal(renomeada.nome, 'Transferências');
   assert.equal(renomeada.tipo, 'transferencia');
-  fecharBanco(db);
 });
 
-test('hierarquia tem no máximo dois níveis', () => {
-  const db = bancoMigrado();
-  const mercado = categoriaPorNome(db, 'Mercado');
-  assert.throws(
+test('hierarquia tem no máximo dois níveis', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const mercado = await categoriaPorNome(db, 'Mercado');
+  await assert.rejects(
     () => categorias.criar(db, { nome: 'Hortifruti', tipo: 'despesa', categoria_pai_id: mercado.categoria_id }),
     /dois níveis/,
   );
-  fecharBanco(db);
 });
 
-test('categoria em uso não pode ser excluída', () => {
-  const db = bancoMigrado();
-  const c = contaCorrente(db);
-  const cat = categoriaPorNome(db, 'Mercado');
-  lancar(db, c.conta_id, '2026-01-15', 'Compra', '-100,00', { categoria_id: cat.categoria_id });
-  assert.throws(() => categorias.excluir(db, cat.categoria_id), /lançamento/);
-  fecharBanco(db);
+test('categoria em uso não pode ser excluída', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const c = await contaCorrente(db);
+  const cat = await categoriaPorNome(db, 'Mercado');
+  await lancar(db, c.conta_id, '2026-01-15', 'Compra', '-100,00', { categoria_id: cat.categoria_id });
+  await assert.rejects(() => categorias.excluir(db, cat.categoria_id), /lançamento/);
 });
 
 // ---------------------------------------------------------------------------

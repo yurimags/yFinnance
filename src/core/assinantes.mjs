@@ -1,16 +1,34 @@
 /**
  * assinantes.mjs — o registro de quem paga, e o direito de acesso que decorre.
  *
- * ⛔ Vive FORA do banco financeiro do cliente (`<YF_DIR_DADOS>/assinantes.db`),
- * e essa não é preferência de organização: é a regra 11 do README. A assinatura
- * do app não é transação do usuário, e dinheiro registrado na conta errada não
- * dá erro — dá relatório errado. Ver o cabeçalho de `001-assinantes.sql`.
+ * ⛔ Vive FORA do banco financeiro do cliente: no schema `registro`, nunca num
+ * `tenant_<slug>`. Isso não é preferência de organização — é a regra 11 do
+ * README. A assinatura do app não é transação do usuário, e dinheiro registrado
+ * na conta errada não dá erro: dá relatório errado. Ver o cabeçalho de
+ * `src/migrations-pg/registro/001-inicial.sql`.
  *
- * ## O que é puro e o que toca disco
+ * ⚠️ A separação era um ARQUIVO ao lado da raiz dos tenants
+ * (`<YF_DIR_DADOS>/assinantes.db`) e passou a ser um SCHEMA (ADR-0060). Ela
+ * ficou mais forte, e não mais fraca: `registro` e `tenant_*` nunca estão no
+ * mesmo `search_path`, e nada os liga — nenhuma FK, nenhum JOIN (regra 19).
+ * Antes, a garantia dependia de ninguém abrir o arquivo errado.
  *
- * `temAcesso` é FUNÇÃO PURA e recebe `agora` por parâmetro (ADR-0014). Sem
- * isso, o teste da expiração da graça seria refém do calendário da máquina:
- * passaria hoje e reprovaria em três dias, e a reprovação pareceria flake.
+ * ## O que é puro e o que toca o banco
+ *
+ * `temAcesso` e `retencaoVencida` são FUNÇÕES PURAS e recebem `agora` por
+ * parâmetro (ADR-0014). Sem isso, o teste da expiração da graça seria refém do
+ * calendário da máquina: passaria hoje e reprovaria em três dias, e a reprovação
+ * pareceria flake.
+ *
+ * ⛔ Todo o resto é `async` (O.3). Quem chama espera — uma Promise não aguardada
+ * é um objeto, e objeto é sempre verdadeiro; `if (porTenant(db, t))` sem `await`
+ * entra no ramo errado toda vez, sem erro e sem log. O portão é
+ * `tests/await-esquecido.test.mjs`.
+ *
+ * ⚠️ `assinante_id` é `bigint`, e `bigint` volta do `pg` como STRING (armadilha
+ * 52). Ninguém aqui o compara com número, e quem for compará-lo do lado de fora
+ * converte na borda, uma vez — `a.assinante_id === 1` é falso mesmo para a
+ * linha 1.
  *
  * ## O que este módulo NÃO faz
  *
@@ -20,11 +38,8 @@
  * para o daqui acontece na borda, na Fase C, e é de propósito que ela não
  * esteja aqui: o vocabulário de um fornecedor não deve vazar para o núcleo.
  */
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { abrir, transacao } from './db.mjs';
-import { migrar } from './migracoes.mjs';
-import { garantirDiretorio } from './backup.mjs';
+import { abrir, transacao } from './banco.mjs';
+import { SCHEMA_REGISTRO } from './esquemas.mjs';
 import { agoraISO } from './datas.mjs';
 import { validarTenant, novoIdDeTenant } from './tenant.mjs';
 
@@ -71,10 +86,10 @@ export const RETENCAO_DIAS = 90;
  * e ter duas grafias para a mesma coisa faria a interface comparar a errada.
  *
  * ⚠️ Preço NÃO mora aqui, e a ausência é decisão — é a mesma do cabeçalho de
- * `001-assinantes.sql`. O preço é do Stripe; copiá-lo criaria uma segunda fonte
- * que envelhece na primeira alteração de tabela e passa a mentir na tela do
- * operador. O que este mapa guarda é o que o APP precisa saber para aplicar o
- * plano, e nada mais.
+ * `registro/001-inicial.sql`. O preço é do Stripe; copiá-lo criaria uma segunda
+ * fonte que envelhece na primeira alteração de tabela e passa a mentir na tela
+ * do operador. O que este mapa guarda é o que o APP precisa saber para aplicar
+ * o plano, e nada mais.
  */
 export const PLANOS = Object.freeze({
   essencial: Object.freeze({
@@ -91,7 +106,7 @@ export const PLANOS = Object.freeze({
   }),
 });
 
-/** O plano de quem nunca teve um. Espelha o `DEFAULT` da migration 003. */
+/** O plano de quem nunca teve um. Espelha o `default` da coluna `plano`. */
 export const PLANO_PADRAO = 'essencial';
 
 export const ehPlano = (p) => Object.prototype.hasOwnProperty.call(PLANOS, String(p ?? ''));
@@ -99,11 +114,12 @@ export const ehPlano = (p) => Object.prototype.hasOwnProperty.call(PLANOS, Strin
 /**
  * Os limites de um assinante, a partir do plano gravado na linha dele.
  *
- * ⛔ FALHA no plano desconhecido, e não cai no padrão. O `ADD COLUMN` da
- * migration 003 não conseguiu levar um `CHECK` junto (o motivo está no cabeçalho
- * dela), então esta função é a única barreira que sobrou — e uma barreira que
- * responde "essencial" para lixo transformaria um erro de escrita num
- * downgrade silencioso de um cliente pagante.
+ * ⛔ FALHA no plano desconhecido, e não cai no padrão. A coluna `plano` NÃO tem
+ * `CHECK` — o motivo está no cabeçalho de `registro/001-inicial.sql`: um CHECK
+ * ali faria lançar um plano novo virar migration. Esta função é, portanto, a
+ * única barreira que existe, e uma barreira que responde "essencial" para lixo
+ * transformaria um erro de escrita num downgrade silencioso de um cliente
+ * pagante.
  */
 export function limitesDoPlano(plano) {
   const nome = String(plano ?? '');
@@ -115,44 +131,43 @@ export function limitesDoPlano(plano) {
 
 const DIAS_MS = 86_400_000;
 
-/** O nome do arquivo, ao lado da raiz dos tenants e nunca dentro dela. */
-export const NOME_ARQUIVO = 'assinantes.db';
+/**
+ * ⛔ NÃO EXISTEM MAIS `NOME_ARQUIVO`, `caminhoDoRegistro` NEM
+ * `DIR_MIGRATIONS_ASSINANTES`, e as três ausências são a mesma (ADR-0060).
+ *
+ * As duas primeiras eram caminho de ARQUIVO, e não há arquivo: o registro é um
+ * schema de nome fixo. Um `caminhoDoRegistro` que devolvesse qualquer string
+ * hoje estaria mentindo, e a mentira sairia em `GET /api/estado` — que é
+ * justamente o vazamento de caminho que a O.2a fechou.
+ *
+ * A terceira apontava para `src/migrations-assinantes/` (SQLite). As migrations
+ * do registro em Postgres são `DIR_MIGRATIONS_REGISTRO`, e quem as conhece é
+ * `app.mjs` — ver `abrirRegistro` logo abaixo.
+ */
 
 /**
- * O diretório de migrations DO REGISTRO — separado do do cliente.
+ * Abre o registro da plataforma: um handle para o schema `registro`.
  *
- * Via `fileURLToPath`, como `app.mjs`, e não desmontando `import.meta.url` à
- * mão: no Windows a URL vem `file:///C:/…`, e o `pathname` cru começa com uma
- * barra sobrando. Um `replace` para corrigir isso é a segunda implementação de
- * uma conversão que a stdlib já faz certo nos três sistemas.
- */
-export const DIR_MIGRATIONS_ASSINANTES = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..',
-  'migrations-assinantes',
-);
-
-export function caminhoDoRegistro(dirDados) {
-  const raiz = String(dirDados ?? '').trim();
-  if (!raiz) throw new ErroDeAssinatura('o registro de assinantes exige o diretório de dados', { status: 500 });
-  return path.join(raiz, NOME_ARQUIVO);
-}
-
-/**
- * Abre (criando, se preciso) o registro e aplica as migrations dele.
+ * ⛔ NÃO recebe mais `dirDados`, e não teria o que fazer com ele: o schema tem
+ * nome fixo e é único por banco. Um parâmetro aqui seria a porta por onde o
+ * registro de outra instalação entraria — a mesma família de defeito que
+ * `core/tenant.mjs` fecha recusando identificador vindo de fora.
  *
- * Reusa `migrar` com um DIRETÓRIO PRÓPRIO de migrations. As migrations do
- * cliente e as do registro não podem compartilhar sequência: são dois bancos
- * com ciclos de vida diferentes, e um `_migrations` comum faria a numeração de
- * um bloquear a do outro.
+ * ⛔ E ela NÃO MIGRA MAIS. Quem abre, migra e verifica é `prepararRegistro()`,
+ * em `app.mjs`, o único lugar que conhece `DIR_MIGRATIONS_REGISTRO`. Migrar aqui
+ * daria DOIS donos para a mesma decisão, e dois donos divergem — e custaria duas
+ * viagens de rede em toda abertura de um handle que `abrir()` entrega sem tocar
+ * no banco.
+ *
+ * ⚠️ É `async` sem aguardar nada, e é deliberado: depois da O.3 toda função que
+ * toca banco é `async` — a regra não tem exceção justamente para que ninguém
+ * precise lembrar de qual é qual — e no dia em que esta precisar de uma ida ao
+ * banco, nenhum chamador muda.
  */
-export function abrirRegistro(dirDados, { silencioso = true } = {}) {
-  const caminho = caminhoDoRegistro(dirDados);
-  garantirDiretorio(path.dirname(caminho));
-  const db = abrir(caminho);
-  migrar(db, DIR_MIGRATIONS_ASSINANTES, { dirBackups: null });
-  if (!silencioso) process.stdout.write(`registro de assinantes: ${caminho}\n`);
-  return db;
+export async function abrirRegistro({ silencioso = true } = {}) {
+  const registro = abrir(SCHEMA_REGISTRO);
+  if (!silencioso) process.stdout.write(`registro de assinantes: schema ${SCHEMA_REGISTRO}\n`);
+  return registro;
 }
 
 const normalizarEmail = (e) => String(e ?? '').trim().toLowerCase();
@@ -169,34 +184,40 @@ function validarEmail(email) {
 // Leitura
 // ---------------------------------------------------------------------------
 
-export function porEmail(db, email) {
-  return db.prepare('SELECT * FROM assinantes WHERE email = ?').get(normalizarEmail(email)) ?? null;
+export async function porEmail(db, email) {
+  return db.um('select * from assinantes where email = $1', [normalizarEmail(email)]);
 }
 
-export function porTenant(db, tenant) {
-  return db.prepare('SELECT * FROM assinantes WHERE tenant = ?').get(String(tenant ?? '')) ?? null;
+export async function porTenant(db, tenant) {
+  return db.um('select * from assinantes where tenant = $1', [String(tenant ?? '')]);
 }
 
-export function porCustomerStripe(db, customerId) {
+export async function porCustomerStripe(db, customerId) {
   if (!customerId) return null;
-  return db.prepare('SELECT * FROM assinantes WHERE stripe_customer_id = ?').get(String(customerId)) ?? null;
+  return db.um('select * from assinantes where stripe_customer_id = $1', [String(customerId)]);
 }
 
-export function listar(db) {
-  return db.prepare('SELECT * FROM assinantes ORDER BY assinante_id').all();
+export async function listar(db) {
+  return db.todos('select * from assinantes order by assinante_id');
 }
 
 /**
  * A listagem do painel: busca, filtros e paginação, em UMA consulta por página.
  *
  * ⚠️ Devolve `{ itens, total, pagina, tamanho }`, e o `total` é contado com o
- * MESMO `WHERE` da página — não com um `count(*)` da tabela inteira. Um total
+ * MESMO `where` da página — não com um `count(*)` da tabela inteira. Um total
  * que ignora o filtro faz a paginação prometer páginas que não existem, e o
  * operador conclui que "sumiram assinantes".
  *
- * A busca casa e-mail OU tenant, com `LIKE` e curinga dos dois lados. `LIKE` do
- * SQLite já é insensível a caixa para ASCII, e os dois campos são minúsculos por
- * `CHECK` — então não há segunda normalização aqui, que é o que faria dois
+ * ⚠️ `count(*)` devolve `bigint`, que o `pg` entrega como STRING (armadilha 52).
+ * `Math.ceil(total / t)` ainda funcionaria por coerção, mas o `total` sairia
+ * como TEXTO no JSON da resposta, e a interface compararia string com número. O
+ * `::int` resolve na consulta, que é o lugar em que se resolve uma vez só.
+ *
+ * A busca casa e-mail OU tenant, com `like` e curinga dos dois lados. ⚠️ O
+ * `like` do Postgres é sensível à caixa — o do SQLite não era —, e mesmo assim
+ * não há segunda normalização aqui: o termo já chega em minúsculas e as duas
+ * colunas são minúsculas por `CHECK`. Normalizar de novo é o que faz dois
  * caminhos discordarem sobre o que é "o mesmo e-mail".
  *
  * ⛔ O teto de `tamanho` não é cortesia de desempenho: sem ele, `?tamanho=1e9`
@@ -204,44 +225,51 @@ export function listar(db) {
  */
 export const TAMANHO_PAGINA_MAXIMO = 200;
 
-export function buscar(db, { busca = '', estado = null, plano = null, pagina = 1, tamanho = 25 } = {}) {
+export async function buscar(db, { busca = '', estado = null, plano = null, pagina = 1, tamanho = 25 } = {}) {
   const cond = [];
   const params = [];
 
   const termo = String(busca ?? '').trim().toLowerCase();
   if (termo) {
-    cond.push("(email LIKE ? ESCAPE '\\' OR tenant LIKE ? ESCAPE '\\')");
     // `%` e `_` do termo são escapados: um operador que digite `_` esperando o
     // caractere receberia "qualquer caractere", e a lista mentiria em silêncio.
-    const alvo = `%${termo.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    params.push(alvo, alvo);
+    params.push(`%${termo.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    // O MESMO `$n` nos dois lados do OR: é um valor só, e gastar um `$2` para
+    // repeti-lo empurraria o mesmo texto duas vezes pela rede.
+    const alvo = `$${params.length}`;
+    cond.push(`(email like ${alvo} escape '\\' or tenant like ${alvo} escape '\\')`);
   }
   if (estado) {
     if (!ESTADOS.includes(estado)) throw new ErroDeAssinatura(`estado desconhecido: ${estado}`, { campo: 'estado' });
-    cond.push('estado = ?');
     params.push(estado);
+    cond.push(`estado = $${params.length}`);
   }
   if (plano) {
     if (!ehPlano(plano)) throw new ErroDeAssinatura(`plano desconhecido: ${plano}`, { campo: 'plano' });
-    cond.push('plano = ?');
     params.push(plano);
+    cond.push(`plano = $${params.length}`);
   }
 
-  const filtro = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
+  const filtro = cond.length ? `where ${cond.join(' and ')}` : '';
 
   const p = Math.max(1, Math.floor(Number(pagina) || 1));
   const t = Math.min(TAMANHO_PAGINA_MAXIMO, Math.max(1, Math.floor(Number(tamanho) || 25)));
 
-  const total = db.prepare(`SELECT count(*) AS n FROM assinantes ${filtro}`).get(...params).n;
-  const itens = db.prepare(
-    `SELECT * FROM assinantes ${filtro} ORDER BY criado_em DESC, assinante_id DESC LIMIT ? OFFSET ?`,
-  ).all(...params, t, (p - 1) * t);
+  const linha = await db.um(`select count(*)::int as n from assinantes ${filtro}`, params);
+  const total = linha.n;
+  const itens = await db.todos(
+    `select * from assinantes ${filtro}
+      order by criado_em desc, assinante_id desc
+      limit $${params.length + 1} offset $${params.length + 2}`,
+    [...params, t, (p - 1) * t],
+  );
 
   return { itens, total, pagina: p, tamanho: t, paginas: Math.max(1, Math.ceil(total / t)) };
 }
 
-export function quantos(db) {
-  return db.prepare('SELECT count(*) AS n FROM assinantes').get().n;
+export async function quantos(db) {
+  const linha = await db.um('select count(*)::int as n from assinantes');
+  return linha.n;
 }
 
 // ---------------------------------------------------------------------------
@@ -253,27 +281,36 @@ export function quantos(db) {
  *
  * O identificador não é parâmetro de propósito: quem chama não escolhe onde o
  * banco de um cliente vai parar. Isso fecha, por construção, a família inteira
- * de defeitos em que uma entrada de fora acaba virando caminho de arquivo.
+ * de defeitos em que uma entrada de fora acaba virando nome de schema.
  *
- * Não cria diretório nem banco — quem faz isso é o provisionamento. Aqui é só o
+ * Não cria schema nem migra — quem faz isso é o provisionamento. Aqui é só o
  * registro, e a ordem importa: registrar primeiro e provisionar depois deixa,
- * no pior caso, uma linha sem diretório (visível, corrigível); a ordem inversa
- * deixaria um diretório sem dono, que é dado de cliente órfão.
+ * no pior caso, uma linha sem schema (visível, corrigível); a ordem inversa
+ * deixaria um schema sem dono, que é dado de cliente órfão.
  */
-export function criar(db, { email, tenant = null, estado = 'pendente' } = {}) {
+export async function criar(db, { email, tenant = null, estado = 'pendente' } = {}) {
   const limpo = validarEmail(email);
   const id = tenant === null ? novoIdDeTenant() : validarTenant(tenant);
   if (!ESTADOS.includes(estado)) throw new ErroDeAssinatura(`estado desconhecido: ${estado}`, { campo: 'estado' });
 
   const agora = agoraISO();
-  return transacao(db, () => {
-    if (porEmail(db, limpo)) {
+  return transacao(db, async (b) => {
+    if (await porEmail(b, limpo)) {
       throw new ErroDeAssinatura('já existe assinante com este e-mail', { status: 409, campo: 'email' });
     }
-    db.prepare(
-      'INSERT INTO assinantes (email, tenant, estado, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?)',
-    ).run(limpo, id, estado, agora, agora);
-    return porEmail(db, limpo);
+    // ⛔ `um()` com `returning`, e nunca `executar()`: um insert que perdesse o
+    // `returning` numa edição futura devolveria `rows: []` e NÃO erro (armadilha
+    // 62). Assim ele devolve `null`, e quem usar o retorno estoura à vista.
+    //
+    // `criado_em` e `atualizado_em` são o MESMO instante, e por isso o mesmo
+    // `$4`: dois parâmetros com o mesmo valor abririam a chance de um deles
+    // mudar sozinho numa edição distraída.
+    return b.um(
+      `insert into assinantes (email, tenant, estado, criado_em, atualizado_em)
+            values ($1, $2, $3, $4, $4)
+         returning *`,
+      [limpo, id, estado, agora],
+    );
   });
 }
 
@@ -285,11 +322,11 @@ export function criar(db, { email, tenant = null, estado = 'pendente' } = {}) {
  * IGNORADOS, porque fora de ordem é o caso normal e um `updated` antigo
  * chegando depois de um `deleted` não pode ressuscitar a assinatura.
  */
-export function definirEstado(db, tenant, estado, { agora = new Date(), eventoEm = null, stripe = {} } = {}) {
+export async function definirEstado(db, tenant, estado, { agora = new Date(), eventoEm = null, stripe = {} } = {}) {
   if (!ESTADOS.includes(estado)) throw new ErroDeAssinatura(`estado desconhecido: ${estado}`, { campo: 'estado' });
 
-  return transacao(db, () => {
-    const a = porTenant(db, tenant);
+  return transacao(db, async (b) => {
+    const a = await porTenant(b, tenant);
     if (!a) throw new ErroDeAssinatura('assinante não encontrado', { status: 404 });
 
     if (eventoEm && a.ultimo_evento_em && String(eventoEm) <= a.ultimo_evento_em) {
@@ -305,21 +342,24 @@ export function definirEstado(db, tenant, estado, { agora = new Date(), eventoEm
     const graca = estado === 'inadimplente' ? (a.graca_ate ?? emDias(GRACA_DIAS)) : null;
     const retencao = estado === 'cancelada' ? (a.retencao_ate ?? emDias(RETENCAO_DIAS)) : null;
 
-    db.prepare(
-      `UPDATE assinantes
-          SET estado = ?, graca_ate = ?, retencao_ate = ?,
-              stripe_customer_id = COALESCE(?, stripe_customer_id),
-              stripe_subscription_id = COALESCE(?, stripe_subscription_id),
-              ultimo_evento_em = COALESCE(?, ultimo_evento_em),
-              atualizado_em = ?
-        WHERE tenant = ?`,
-    ).run(
-      estado, graca, retencao,
-      stripe.customerId ?? null, stripe.subscriptionId ?? null,
-      eventoEm ?? null, iso, a.tenant,
+    // `returning *` em vez de reler com `porTenant`: é a mesma linha, na mesma
+    // transação, e a releitura seria uma ida de rede para perguntar ao banco o
+    // que ele acabou de dizer.
+    return b.um(
+      `update assinantes
+          set estado = $1, graca_ate = $2, retencao_ate = $3,
+              stripe_customer_id = coalesce($4, stripe_customer_id),
+              stripe_subscription_id = coalesce($5, stripe_subscription_id),
+              ultimo_evento_em = coalesce($6, ultimo_evento_em),
+              atualizado_em = $7
+        where tenant = $8
+       returning *`,
+      [
+        estado, graca, retencao,
+        stripe.customerId ?? null, stripe.subscriptionId ?? null,
+        eventoEm ?? null, iso, a.tenant,
+      ],
     );
-
-    return porTenant(db, a.tenant);
   });
 }
 
@@ -345,22 +385,30 @@ export function definirEstado(db, tenant, estado, { agora = new Date(), eventoEm
  * obrigaria cada chamador a ler a linha antes por conta própria. Um chamador
  * que esquecesse produziria uma linha de trilha sem "de", que é a metade que
  * responde "o que foi que mudou?".
+ *
+ * ⚠️ `aplicar` recebe o handle DA TRANSAÇÃO (`b`), e não o de fora. Os dois são
+ * o mesmo objeto hoje, e o parâmetro existe para que continuem sendo: ler com um
+ * handle e escrever com outro é o defeito que `transacao()` existe para tornar
+ * impossível de escrever por acidente.
  */
-function alterar(db, tenant, aplicar) {
-  return transacao(db, () => {
-    const antes = porTenant(db, tenant);
+async function alterar(db, tenant, aplicar) {
+  return transacao(db, async (b) => {
+    const antes = await porTenant(b, tenant);
     if (!antes) throw new ErroDeAssinatura('assinante não encontrado', { status: 404 });
-    aplicar(antes);
-    db.prepare('UPDATE assinantes SET atualizado_em = ? WHERE tenant = ?').run(agoraISO(), antes.tenant);
-    return { antes, depois: porTenant(db, antes.tenant) };
+    await aplicar(b, antes);
+    const depois = await b.um(
+      'update assinantes set atualizado_em = $1 where tenant = $2 returning *',
+      [agoraISO(), antes.tenant],
+    );
+    return { antes, depois };
   });
 }
 
-export function definirPlano(db, tenant, plano) {
+export async function definirPlano(db, tenant, plano) {
   const nome = String(plano ?? '');
   if (!ehPlano(nome)) throw new ErroDeAssinatura(`plano desconhecido: ${nome || '(vazio)'}`, { campo: 'plano' });
-  return alterar(db, tenant, (a) => {
-    db.prepare('UPDATE assinantes SET plano = ? WHERE tenant = ?').run(nome, a.tenant);
+  return alterar(db, tenant, async (b, a) => {
+    await b.executar('update assinantes set plano = $1 where tenant = $2', [nome, a.tenant]);
   });
 }
 
@@ -368,7 +416,7 @@ export function definirPlano(db, tenant, plano) {
  * A VIGÊNCIA concedida à mão: estender, renovar ou revogar.
  *
  * As três são a mesma escrita com aritmética diferente, e por isso são um
- * parâmetro e não três funções — três funções com um `UPDATE` cada dariam três
+ * parâmetro e não três funções — três funções com um `update` cada dariam três
  * lugares para a regra de "início nasce agora quando não havia" divergir.
  *
  *   · `estender` soma dias ao fim ATUAL, ou a agora se já venceu (ou nunca
@@ -382,7 +430,7 @@ export function definirPlano(db, tenant, plano) {
  */
 export const ACOES_DE_LICENCA = Object.freeze(['estender', 'renovar', 'revogar']);
 
-export function definirLicenca(db, tenant, { acao, dias = 0, agora = new Date() } = {}) {
+export async function definirLicenca(db, tenant, { acao, dias = 0, agora = new Date() } = {}) {
   if (!ACOES_DE_LICENCA.includes(acao)) {
     throw new ErroDeAssinatura(`ação de licença desconhecida: ${acao ?? '(vazia)'}`, { campo: 'acao' });
   }
@@ -395,7 +443,7 @@ export function definirLicenca(db, tenant, { acao, dias = 0, agora = new Date() 
   const agoraMs = new Date(agora).getTime();
   const iso = new Date(agoraMs).toISOString();
 
-  return alterar(db, tenant, (a) => {
+  return alterar(db, tenant, async (b, a) => {
     let fim;
     if (acao === 'revogar') {
       fim = iso;
@@ -408,27 +456,34 @@ export function definirLicenca(db, tenant, { acao, dias = 0, agora = new Date() 
     // resposta a "desde quando este cliente tem licença nossa?", e reescrevê-lo
     // a cada renovação apagaria justamente essa resposta.
     const inicio = a.licenca_inicio ?? (acao === 'revogar' ? null : iso);
-    db.prepare('UPDATE assinantes SET licenca_inicio = ?, licenca_fim = ? WHERE tenant = ?')
-      .run(inicio, fim, a.tenant);
+    await b.executar(
+      'update assinantes set licenca_inicio = $1, licenca_fim = $2 where tenant = $3',
+      [inicio, fim, a.tenant],
+    );
   });
 }
 
-export function suspender(db, tenant, { motivo = '', agora = new Date() } = {}) {
+export async function suspender(db, tenant, { motivo = '', agora = new Date() } = {}) {
   const texto = String(motivo ?? '').trim();
   if (!texto) throw new ErroDeAssinatura('a suspensão exige um motivo', { campo: 'motivo' });
-  return alterar(db, tenant, (a) => {
+  return alterar(db, tenant, async (b, a) => {
     // Idempotente por construção: suspender quem já está suspenso mantém a data
     // ORIGINAL. Sem isso, um clique repetido moveria o início da suspensão e a
     // trilha passaria a contar a história errada.
     const quando = a.suspenso_em ?? new Date(agora).toISOString();
-    db.prepare('UPDATE assinantes SET suspenso_em = ?, suspensao_motivo = ? WHERE tenant = ?')
-      .run(quando, texto.slice(0, 300), a.tenant);
+    await b.executar(
+      'update assinantes set suspenso_em = $1, suspensao_motivo = $2 where tenant = $3',
+      [quando, texto.slice(0, 300), a.tenant],
+    );
   });
 }
 
-export function reativar(db, tenant) {
-  return alterar(db, tenant, (a) => {
-    db.prepare('UPDATE assinantes SET suspenso_em = NULL, suspensao_motivo = NULL WHERE tenant = ?').run(a.tenant);
+export async function reativar(db, tenant) {
+  return alterar(db, tenant, async (b, a) => {
+    await b.executar(
+      'update assinantes set suspenso_em = null, suspensao_motivo = null where tenant = $1',
+      [a.tenant],
+    );
   });
 }
 
@@ -457,10 +512,10 @@ export function temAcesso(assinante, { agora = new Date() } = {}) {
    * função de suspender seria decoração. Antes dele, a suspensão vence a
    * assinatura paga — que é o que "suspender" significa.
    *
-   * `licenca_fim` NULL é "sem prazo concedido", e não "prazo vencido": a
-   * migration 003 acrescenta a coluna vazia em toda a base, e um `NULL` que
-   * fechasse a porta derrubaria todos os clientes no deploy que a aplicasse.
-   * Data ilegível, por outro lado, FECHA — mesma disciplina do `graca_ate`.
+   * `licenca_fim` NULL é "sem prazo concedido", e não "prazo vencido": a coluna
+   * nasce vazia para toda a base, e um `NULL` que fechasse a porta derrubaria
+   * todos os clientes no deploy que a criasse. Data ilegível, por outro lado,
+   * FECHA — mesma disciplina do `graca_ate`.
    */
   if (assinante.suspenso_em) return false;
 
@@ -494,7 +549,7 @@ export function temAcesso(assinante, { agora = new Date() } = {}) {
   }
 }
 
-/** Já passou a retenção? Só então o diretório do tenant pode ser apagado. */
+/** Já passou a retenção? Só então o schema do assinante pode ser apagado. */
 export function retencaoVencida(assinante, { agora = new Date() } = {}) {
   if (!assinante || assinante.estado !== 'cancelada') return false;
   const t = Date.parse(assinante.retencao_ate ?? '');
