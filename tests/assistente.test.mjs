@@ -37,8 +37,8 @@ async function comBanco(fn) {
   }
 }
 
-const categoriaPorNome = (db, nome) =>
-  db.prepare('SELECT categoria_id FROM categorias WHERE nome = ?').get(nome)?.categoria_id ?? null;
+const categoriaPorNome = async (db, nome) =>
+  (await db.um('SELECT categoria_id FROM categorias WHERE nome = $1', [nome]))?.categoria_id ?? null;
 
 // ---------------------------------------------------------------------------
 // Recebimento
@@ -53,7 +53,7 @@ test('mensagem vira pendência com os campos interpretados', () => comBanco(asyn
   assert.equal(r.data_sugerida, HOJE);
   assert.equal(r.conta_id, conta.conta_id, 'conta única é escolhida sozinha');
   assert.equal(r.transacao_id, null, 'pendente ainda não é lançamento');
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 0);
 }));
 
 test('a mensagem CRUA é guardada, não a interpretação dela', () => comBanco(async (db) => {
@@ -70,7 +70,7 @@ test('reentrega da mesma mensagem NÃO cria uma segunda pendência', () => comBa
 
   assert.equal(b.duplicada, true, 'quem chama precisa saber para não responder duas vezes no chat');
   assert.equal(a.entrada_id, b.entrada_id);
-  assert.equal(db.prepare('SELECT count(*) n FROM entrada_mensagens').get().n, 1);
+  assert.equal((await db.um('SELECT count(*) n FROM entrada_mensagens')).n, 1);
 }));
 
 test('duas mensagens iguais de chats diferentes não colidem', () => comBanco(async (db) => {
@@ -79,7 +79,7 @@ test('duas mensagens iguais de chats diferentes não colidem', () => comBanco(as
   // de dedupe fosse só ele, o segundo lançamento sumiria em silêncio.
   await entrada.receber(db, { origemMsgId: '111:7', texto: 'uber 23', hoje: HOJE });
   await entrada.receber(db, { origemMsgId: '222:7', texto: 'uber 23', hoje: HOJE });
-  assert.equal(db.prepare('SELECT count(*) n FROM entrada_mensagens').get().n, 2);
+  assert.equal((await db.um('SELECT count(*) n FROM entrada_mensagens')).n, 2);
 }));
 
 test('mensagem sem valor vira pendência, nunca lançamento de zero', () => comBanco(async (db) => {
@@ -87,7 +87,7 @@ test('mensagem sem valor vira pendência, nunca lançamento de zero', () => comB
   const r = await entrada.receber(db, { origemMsgId: '1:3', texto: 'não esquecer do condomínio', hoje: HOJE });
   assert.equal(r.valor_centavos, null);
   assert.equal(r.situacao, 'pendente');
-  assert.throws(() => entrada.confirmar(db, r.entrada_id), /sem valor/);
+  await assert.rejects(() => entrada.confirmar(db, r.entrada_id), /sem valor/);
 }));
 
 // ---------------------------------------------------------------------------
@@ -127,9 +127,10 @@ test('confirmar cria o lançamento pela porta normal e liga os dois', () => comB
   assert.equal(t.origem, 'manual');
 
   // O log de auditoria é onde a procedência fica registrada.
-  const auditoria = db.prepare(
-    "SELECT contexto FROM audit_log WHERE entidade = 'transacao' AND entidade_id = ?",
-  ).get(c.transacao_id);
+  const auditoria = await db.um(
+    "select contexto from audit_log where entidade = 'transacao' and entidade_id = $1",
+    [c.transacao_id],
+  );
   assert.match(auditoria.contexto, /assistente/);
 }));
 
@@ -144,7 +145,7 @@ test('a mensagem NÃO é apagada ao virar lançamento', () => comBanco(async (db
 test('o que eu corrijo na tela manda sobre o que o parser entendeu', () => comBanco(async (db) => {
   const conta = await contaCorrente(db);
   const outra = await contaCorrente(db, 'Outra');
-  const alimentacao = categoriaPorNome(db, 'Mercado');
+  const alimentacao = await categoriaPorNome(db, 'Mercado');
 
   const r = await entrada.receber(db, { origemMsgId: '1:8', texto: 'mercadinho 20', hoje: HOJE });
   const c = await entrada.confirmar(db, r.entrada_id, {
@@ -167,8 +168,8 @@ test('confirmar duas vezes não lança duas vezes', () => comBanco(async (db) =>
   await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:10', texto: 'uber 23', hoje: HOJE });
   await entrada.confirmar(db, r.entrada_id);
-  assert.throws(() => entrada.confirmar(db, r.entrada_id), /já virou lançamento/);
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 1);
+  await assert.rejects(() => entrada.confirmar(db, r.entrada_id), /já virou lançamento/);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 1);
 }));
 
 test('parcelas viram parcelamento, e a soma fecha exata', () => comBanco(async (db) => {
@@ -180,9 +181,9 @@ test('parcelas viram parcelamento, e a soma fecha exata', () => comBanco(async (
 
   await entrada.confirmar(db, r.entrada_id, { conta_id: c.conta_id });
 
-  const parcelas = db.prepare(
-    'SELECT valor_centavos FROM transacoes WHERE parcelamento_id IS NOT NULL',
-  ).all();
+  const parcelas = await db.todos(
+    'select valor_centavos from transacoes where parcelamento_id is not null',
+  );
   assert.equal(parcelas.length, 3);
   assert.equal(parcelas.reduce((a, b) => a + b.valor_centavos, 0), -100000, 'regra 1: o rateio fecha exato');
 }));
@@ -200,7 +201,7 @@ test('o lançamento vindo do assistente pode ser EXCLUÍDO depois', () => comBan
 
   await transacoes.excluir(db, c.transacao_id);
 
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 0);
   const depois = await entrada.porId(db, r.entrada_id);
   assert.equal(depois.situacao, 'lancada', 'o fato histórico continua verdadeiro');
   assert.equal(depois.transacao_id, null, 'e o vínculo some, que é o registro de que foi excluído');
@@ -212,14 +213,14 @@ test('descartar tira da fila sem criar lançamento', () => comBanco(async (db) =
   const r = await entrada.receber(db, { origemMsgId: '1:12', texto: 'uber 23', hoje: HOJE });
   const d = await entrada.descartar(db, r.entrada_id);
   assert.equal(d.situacao, 'descartada');
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 0);
 }));
 
 test('mensagem já lançada não pode ser descartada', () => comBanco(async (db) => {
   await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:13', texto: 'uber 23', hoje: HOJE });
   await entrada.confirmar(db, r.entrada_id);
-  assert.throws(() => entrada.descartar(db, r.entrada_id), /já virou lançamento/);
+  await assert.rejects(() => entrada.descartar(db, r.entrada_id), /já virou lançamento/);
 }));
 
 // ---------------------------------------------------------------------------
@@ -228,7 +229,7 @@ test('mensagem já lançada não pode ser descartada', () => comBanco(async (db)
 
 test('palavra-chave acha a categoria pelo NOME, não por id cravado', () => comBanco(async (db) => {
   const r = await categorizar(db, { termo: 'uber trip', sentido: 'saida' });
-  assert.equal(r.categoriaId, categoriaPorNome(db, 'Aplicativo de transporte'));
+  assert.equal(r.categoriaId, await categoriaPorNome(db, 'Aplicativo de transporte'));
   assert.equal(r.motivo, 'palavra-chave');
 }));
 
@@ -243,7 +244,7 @@ test('o histórico casa PALAVRA, não pedaço de palavra', () => comBanco(async 
   // Caso observado em dado real: com casamento por substring, "mercado 45,90"
   // herdava a categoria de `MERCADOLIVRE*4PRODUTO` — plausível, e errada.
   const conta = await contaCorrente(db);
-  const comprasOnline = categoriaPorNome(db, 'Compras online');
+  const comprasOnline = await categoriaPorNome(db, 'Compras online');
   for (let i = 0; i < 3; i++) {
     await transacoes.criar(db, {
       conta_id: conta.conta_id,
@@ -256,23 +257,23 @@ test('o histórico casa PALAVRA, não pedaço de palavra', () => comBanco(async 
 
   const r = await categorizar(db, { termo: 'mercado', sentido: 'saida' });
   assert.notEqual(r?.categoriaId, comprasOnline, 'mercadolivre não é o supermercado da esquina');
-  assert.equal(r.categoriaId, categoriaPorNome(db, 'Mercado'), 'cai na palavra-chave, que é a fonte certa aqui');
+  assert.equal(r.categoriaId, await categoriaPorNome(db, 'Mercado'), 'cai na palavra-chave, que é a fonte certa aqui');
 
   // E a flexão continua casando: "mercados" ainda é o mesmo lugar.
   await transacoes.criar(db, {
     conta_id: conta.conta_id, data: '2026-07-10', descricao: 'PADARIAS UNIDAS',
-    valor_centavos: -1000, categoria_id: categoriaPorNome(db, 'Padaria / Feira'),
+    valor_centavos: -1000, categoria_id: await categoriaPorNome(db, 'Padaria / Feira'),
   });
   await transacoes.criar(db, {
     conta_id: conta.conta_id, data: '2026-07-11', descricao: 'PADARIAS UNIDAS',
-    valor_centavos: -1000, categoria_id: categoriaPorNome(db, 'Padaria / Feira'),
+    valor_centavos: -1000, categoria_id: await categoriaPorNome(db, 'Padaria / Feira'),
   });
   const p = await categorizar(db, { termo: 'padaria', sentido: 'saida' });
-  assert.equal(p.categoriaId, categoriaPorNome(db, 'Padaria / Feira'));
+  assert.equal(p.categoriaId, await categoriaPorNome(db, 'Padaria / Feira'));
 }));
 
 test('o que eu corrijo vira regra, e ganha da palavra-chave', () => comBanco(async (db) => {
-  const farmacia = categoriaPorNome(db, 'Farmácia');
+  const farmacia = await categoriaPorNome(db, 'Farmácia');
   await aprender(db, { termo: 'uber trip', categoriaId: farmacia });
 
   const r = await categorizar(db, { termo: 'uber trip', sentido: 'saida' });
@@ -281,8 +282,8 @@ test('o que eu corrijo vira regra, e ganha da palavra-chave', () => comBanco(asy
 }));
 
 test('no casamento por contido, o termo mais longo ganha', () => comBanco(async (db) => {
-  const bar = categoriaPorNome(db, 'Bar');
-  const cuidados = categoriaPorNome(db, 'Cuidados pessoais');
+  const bar = await categoriaPorNome(db, 'Bar');
+  const cuidados = await categoriaPorNome(db, 'Cuidados pessoais');
   await aprender(db, { termo: 'bar', categoriaId: bar });
   await aprender(db, { termo: 'barbearia', categoriaId: cuidados });
 
@@ -292,8 +293,8 @@ test('no casamento por contido, o termo mais longo ganha', () => comBanco(async 
 }));
 
 test('trocar de categoria zera a contagem de acertos', () => comBanco(async (db) => {
-  const mercado = categoriaPorNome(db, 'Mercado');
-  const padaria = categoriaPorNome(db, 'Padaria / Feira');
+  const mercado = await categoriaPorNome(db, 'Mercado');
+  const padaria = await categoriaPorNome(db, 'Padaria / Feira');
 
   await aprender(db, { termo: 'quitanda', categoriaId: mercado });
   await aprender(db, { termo: 'quitanda', categoriaId: mercado });
@@ -309,7 +310,7 @@ test('trocar de categoria zera a contagem de acertos', () => comBanco(async (db)
 
 test('confirmar com categoria ensina o assistente', () => comBanco(async (db) => {
   await contaCorrente(db);
-  const alvo = categoriaPorNome(db, 'Streaming');
+  const alvo = await categoriaPorNome(db, 'Streaming');
 
   const a = await entrada.receber(db, { origemMsgId: '1:20', texto: 'assinatura xyzstream 29,90', hoje: HOJE });
   await entrada.confirmar(db, a.entrada_id, { categoria_id: alvo, descricao: 'Xyzstream' });
@@ -324,7 +325,7 @@ test('confirmar com categoria ensina o assistente', () => comBanco(async (db) =>
 
 test('lançamento automático é opt-in e exige tudo resolvido', () => comBanco(async (db) => {
   await contaCorrente(db);
-  db.prepare("UPDATE configuracoes SET valor = '1' WHERE chave = 'assistente_lancar_direto'").run();
+  await db.executar("UPDATE configuracoes SET valor = '1' WHERE chave = 'assistente_lancar_direto'");
 
   // Falta categoria: mesmo com a opção ligada, isto espera.
   const semCategoria = await entrada.receber(db, { origemMsgId: '1:30', texto: 'coisa aleatoria 15', hoje: HOJE });
@@ -372,7 +373,7 @@ test('tocar em Lançar cria a transação e reescreve a mensagem', async () => c
 
   assert.match(out.texto, /Lançado/);
   assert.equal(out.botoes, null, 'os botões somem: a decisão já foi tomada');
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 1);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 1);
 }));
 
 test('tocar em Lançar duas vezes não lança duas vezes', async () => comBanco(async (db) => {
@@ -384,12 +385,12 @@ test('tocar em Lançar duas vezes não lança duas vezes', async () => comBanco(
   const segundo = await processarToque(db, { dados: `ok:${r.entrada_id}` });
 
   assert.match(segundo.texto, /Já estava lançado/);
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 1);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 1);
 }));
 
 test('tocar em Categoria oferece as mais usadas do tipo certo', async () => comBanco(async (db) => {
   const conta = await contaCorrente(db);
-  const mercado = categoriaPorNome(db, 'Mercado');
+  const mercado = await categoriaPorNome(db, 'Mercado');
   for (let i = 0; i < 3; i++) {
     await transacoes.criar(db, {
       conta_id: conta.conta_id, data: `2026-07-0${i + 1}`, descricao: 'Compra',
@@ -407,7 +408,7 @@ test('tocar em Categoria oferece as mais usadas do tipo certo', async () => comB
 
 test('escolher a categoria pelo botão lança e ensina', async () => comBanco(async (db) => {
   await contaCorrente(db);
-  const streaming = categoriaPorNome(db, 'Streaming');
+  const streaming = await categoriaPorNome(db, 'Streaming');
   const r = await entrada.receber(db, { origemMsgId: '1:65', texto: 'xyzstream 29,90', hoje: HOJE });
 
   const out = await processarToque(db, { dados: `set:${r.entrada_id}:${streaming}` });
@@ -433,7 +434,7 @@ test('com duas contas, o bot PERGUNTA qual em vez de escolher', async () => comB
 
   // Escolher a conta NÃO lança: devolve a proposta para conferir.
   const out = await processarToque(db, { dados: `cta:${r.entrada_id}:${a.conta_id}` });
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 0);
   assert.ok(out.botoes.flat().some((b) => b.callback_data === `ok:${r.entrada_id}`));
 }));
 
@@ -444,7 +445,7 @@ test('tocar em Descartar não cria lançamento', async () => comBanco(async (db)
 
   assert.match(out.texto, /Descartado/);
   assert.equal(await entrada.porId(db, r.entrada_id).situacao, 'descartada');
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 0);
 }));
 
 test('resumo conta o que espera decisão', () => comBanco(async (db) => {

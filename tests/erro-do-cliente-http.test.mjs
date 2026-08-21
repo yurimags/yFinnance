@@ -361,7 +361,7 @@ test('413 — o cliente que ainda está ESCREVENDO recebe o 413, não um RST', a
  * que nunca pode acontecer é a transação entrar.
  */
 test('413 — RECÍPROCO: corpo absurdo NÃO é drenado até o fim, e nunca vira transação', async () => {
-  const antes = preparado.db.prepare('select count(*) as n from transacoes').get().n;
+  const antes = (await preparado.db.um('select count(*) as n from transacoes')).n;
 
   const PEDACO = 1024 * 1024;
   const resultado = await new Promise((resolve) => {
@@ -398,7 +398,7 @@ test('413 — RECÍPROCO: corpo absurdo NÃO é drenado até o fim, e nunca vira
     `corpo de 400 MB terminou em ${JSON.stringify(resultado)}`,
   );
 
-  const depois = preparado.db.prepare('select count(*) as n from transacoes').get().n;
+  const depois = (await preparado.db.um('select count(*) as n from transacoes')).n;
   assert.equal(depois, antes, 'um corpo acima do limite gravou transação');
 });
 

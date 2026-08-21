@@ -159,7 +159,7 @@ test('WEBHOOK: reentrega do MESMO evento responde 200 e não dobra nada', async 
   assert.equal((await pedirWebhook({ corpo, assinatura })).status, 200);
   assert.equal((await pedirWebhook({ corpo, assinatura })).status, 200, 'reenvio tem de ser 200, senão o Stripe martela');
 
-  const quantos = registro.prepare('SELECT count(*) n FROM assinantes WHERE email = ?').get('repetido@pagou.com').n;
+  const quantos = (await registro.um('SELECT count(*) n FROM assinantes WHERE email = $1', ['repetido@pagou.com'])).n;
   assert.equal(quantos, 1);
 });
 

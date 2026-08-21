@@ -393,8 +393,8 @@ test('NADA entra no banco só por pré-visualizar', async () => {
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
 
   await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0);
-  assert.equal(db.prepare('SELECT count(*) n FROM lotes_importacao').get().n, 0);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 0);
+  assert.equal((await db.um('SELECT count(*) n FROM lotes_importacao')).n, 0);
 
   fs.rmSync(dir, { recursive: true, force: true });
   await fecharBanco(db);
@@ -411,7 +411,7 @@ test('REIMPORTAR O MESMO ARQUIVO -> ZERO NOVAS (critério da secao 11)', async (
     arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p1.itens,
     hashesAceitos: p1.itens.map((i) => i.hash_dedupe), hashArquivo: p1.hash_arquivo,
   });
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 4);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 4);
 
   const p2 = await importacao.previsualizar(db, base);
   assert.equal(p2.resumo.novas, 0, 'reimportar o mesmo arquivo não pode gerar nenhuma nova');
@@ -452,7 +452,7 @@ test('OVERLAP PARCIAL: só as linhas novas entram', async () => {
     arquivo: 'setembro.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p2.itens,
     hashesAceitos: p2.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe),
   });
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 6);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 6);
 
   fs.rmSync(dir, { recursive: true, force: true });
   await fecharBanco(db);
@@ -488,7 +488,7 @@ test('só entra o que eu marquei', async () => {
     hashesAceitos: [p.itens[0].hash_dedupe, p.itens[2].hash_dedupe],
   });
   assert.equal(r.gravadas, 2);
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 2);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 2);
 
   fs.rmSync(dir, { recursive: true, force: true });
   await fecharBanco(db);
@@ -508,8 +508,8 @@ test('ATOMICIDADE: falha no meio do lote não deixa NADA no banco', async () => 
     hashesAceitos: itens.map((i) => i.hash_dedupe),
   }), /já existe nesta conta/);
 
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0, 'nem as 3 primeiras podem ter ficado');
-  assert.equal(db.prepare('SELECT count(*) n FROM lotes_importacao').get().n, 0, 'nem o lote');
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 0, 'nem as 3 primeiras podem ter ficado');
+  assert.equal((await db.um('SELECT count(*) n FROM lotes_importacao')).n, 0, 'nem o lote');
 
   fs.rmSync(dir, { recursive: true, force: true });
   await fecharBanco(db);
@@ -526,7 +526,7 @@ test('DESFAZER LOTE remove os lançamentos e preserva os que eu editei', async (
   });
 
   // Eu edito um deles depois de importar.
-  const primeira = db.prepare('SELECT * FROM transacoes ORDER BY transacao_id LIMIT 1').get();
+  const primeira = await db.um('SELECT * FROM transacoes ORDER BY transacao_id LIMIT 1');
   await transacoes.atualizar(db, primeira.transacao_id, { descricao: 'Mercado (renomeado por mim)' });
 
   const desfeito = await importacao.desfazer(db, r.lote_id);
@@ -534,7 +534,7 @@ test('DESFAZER LOTE remove os lançamentos e preserva os que eu editei', async (
   assert.equal(desfeito.preservadas.length, 1, 'o que eu editei não pode ser apagado');
   assert.match(desfeito.aviso, /mantidos porque você os editou/);
 
-  const restante = db.prepare('SELECT * FROM transacoes').all();
+  const restante = await db.todos('SELECT * FROM transacoes');
   assert.equal(restante.length, 1);
   assert.equal(restante[0].descricao, 'Mercado (renomeado por mim)');
   assert.equal(restante[0].lote_importacao_id, null, 'perde o vínculo com o lote');
@@ -584,7 +584,7 @@ test('importação de CSV de fatura em conta de cartão, com sinal invertido', a
     arquivo: 'fatura.csv', formato: 'csv_fatura', contaId: c.conta_id, itens: p.itens,
     hashesAceitos: p.itens.map((i) => i.hash_dedupe),
   });
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes WHERE origem = ?').get('csv_fatura').n, 3);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes WHERE origem = $1', ['csv_fatura'])).n, 3);
 
   fs.rmSync(dir, { recursive: true, force: true });
   await fecharBanco(db);
@@ -625,7 +625,7 @@ test('importar deixa saldo correto e não conta transferência à toa', async ()
     hashesAceitos: p.itens.map((i) => i.hash_dedupe),
   });
 
-  const saldo = db.prepare('SELECT saldo_centavos FROM v_saldos WHERE conta_id = ?').get(conta.conta_id).saldo_centavos;
+  const saldo = (await db.um('SELECT saldo_centavos FROM v_saldos WHERE conta_id = $1', [conta.conta_id])).saldo_centavos;
   // 1000,00 - 89,90 + 5000,00 - 150,55 - 12,00
   assert.equal(saldo, paraCentavos('5.747,55'));
 
@@ -684,9 +684,9 @@ test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e
   }), 'a importa\u00e7\u00e3o com hash repetido tinha de falhar');
 
   // ⛔ O ponto do teste: nem lote, nem transa\u00e7\u00e3o, nem meia importa\u00e7\u00e3o.
-  assert.equal(db.prepare('SELECT count(*) n FROM lotes_importacao').get().n, 0,
+  assert.equal((await db.um('SELECT count(*) n FROM lotes_importacao')).n, 0,
     'sobrou lote \u00f3rf\u00e3o depois da falha');
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0,
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 0,
     'sobrou lan\u00e7amento de uma importa\u00e7\u00e3o que falhou');
 
   // E o banco continua utiliz\u00e1vel: a falha n\u00e3o deixou transa\u00e7\u00e3o aberta pendurada,
@@ -697,7 +697,7 @@ test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e
     itens: [item(0, 'hash-c')], hashesAceitos: ['hash-c'],
   });
   assert.ok(ok.lote_id > 0, 'o banco n\u00e3o aceitou uma importa\u00e7\u00e3o boa depois da falha');
-  assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 1);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 1);
 
   await fecharBanco(db);
 });

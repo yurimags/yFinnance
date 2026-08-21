@@ -86,7 +86,7 @@ const abrirTenant = (tenant) => abrir(caminhosDoTenant(tenant, raizDosTenants(di
 async function temTabela(tenant, tabela) {
   const db = abrirTenant(tenant);
   try {
-    return db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name = ?").get(tabela).n === 1;
+    return (await db.um("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name = $1", [tabela])).n === 1;
   } finally {
     await fecharBanco(db);
   }
@@ -228,10 +228,10 @@ test('RESTAURAR: o banco volta ao conteúdo do backup, e o estado atual é guard
 
   // Estado A: uma conta chamada ANTES.
   let db = abrirTenant(alvo);
-  db.prepare("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('ANTES', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')").run();
+  await db.executar("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('ANTES', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')");
   const backup = await criarBackup(db, caminhos.dirBackups, { prefixo: 'financas' });
   // Estado B: outra conta, que a restauração tem de desfazer.
-  db.prepare("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('DEPOIS', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')").run();
+  await db.executar("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('DEPOIS', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')");
   await fecharBanco(db);
 
   const r = await restaurarTenant(dirTemp, alvo, backup);
@@ -240,7 +240,7 @@ test('RESTAURAR: o banco volta ao conteúdo do backup, e o estado atual é guard
   assert.ok(fs.existsSync(r.seguranca));
 
   db = abrirTenant(alvo);
-  const nomes = db.prepare('SELECT nome FROM contas ORDER BY nome').all().map((l) => l.nome);
+  const nomes = (await db.todos('SELECT nome FROM contas ORDER BY nome')).map((l) => l.nome);
   await fecharBanco(db);
   assert.ok(nomes.includes('ANTES'));
   assert.ok(!nomes.includes('DEPOIS'), 'a restauração não desfez o estado posterior ao backup');
@@ -257,7 +257,7 @@ test('RESTAURAR: backup CORROMPIDO é recusado ANTES de encostar no banco vivo',
   const caminhos = caminhosDoTenant(alvo, raiz);
 
   let db = abrirTenant(alvo);
-  db.prepare("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('INTOCADA', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')").run();
+  await db.executar("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('INTOCADA', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')");
   await fecharBanco(db);
 
   const ruim = path.join(caminhos.dirBackups, 'financas-20200101-000000.db');
@@ -267,7 +267,7 @@ test('RESTAURAR: backup CORROMPIDO é recusado ANTES de encostar no banco vivo',
 
   db = abrirTenant(alvo);
   const ok = await verificarIntegridade(db);
-  const achou = db.prepare("SELECT count(*) AS n FROM contas WHERE nome = 'INTOCADA'").get().n;
+  const achou = (await db.um("SELECT count(*) AS n FROM contas WHERE nome = 'INTOCADA'")).n;
   await fecharBanco(db);
   assert.equal(ok.ok, true, 'o banco vivo foi corrompido por um backup ruim');
   assert.equal(achou, 1, 'o banco vivo perdeu dado por causa de um backup ruim');

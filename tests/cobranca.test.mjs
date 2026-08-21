@@ -124,7 +124,7 @@ test('REENVIO: o MESMO event_id não produz efeito duas vezes', async () => {
   assert.equal(segunda.aplicado, false);
 
   assert.equal(await assinantes.quantos(db), 1, 'reenvio criou um SEGUNDO assinante');
-  assert.equal(db.prepare('SELECT count(*) n FROM stripe_eventos').get().n, 1);
+  assert.equal((await db.um('SELECT count(*) n FROM stripe_eventos')).n, 1);
 
   fim();
 });
@@ -133,7 +133,7 @@ test('REENVIO: dez entregas do mesmo evento deixam UMA linha', async () => {
   const { db, fim } = await abrir();
   const evento = checkoutPago('quem@pagou.com');
   for (let i = 0; i < 10; i += 1) aplicarEvento(db, evento, { agora: T0 });
-  assert.equal(db.prepare('SELECT count(*) n FROM stripe_eventos').get().n, 1);
+  assert.equal((await db.um('SELECT count(*) n FROM stripe_eventos')).n, 1);
   assert.equal(await assinantes.quantos(db), 1);
   fim();
 });
@@ -179,20 +179,35 @@ test('CORRIDA: a garantia está no SCHEMA — `event_id` é CHAVE PRIMÁRIA', as
    */
   const { db, fim } = await abrir();
 
-  const colunas = db.prepare('SELECT name, pk, "notnull" FROM pragma_table_info(?)').all('stripe_eventos');
-  const chave = colunas.filter((c) => c.pk > 0).map((c) => c.name);
+  // ⚠️ `pragma_table_info` não existe em Postgres. A chave primária se lê pelo
+  // catálogo: a constraint do tipo `PRIMARY KEY` e as colunas que ela cobre.
+  const chave = (await db.todos(
+    `select kcu.column_name
+       from information_schema.table_constraints tc
+       join information_schema.key_column_usage kcu
+         on kcu.constraint_name = tc.constraint_name
+        and kcu.table_schema = tc.table_schema
+      where tc.table_schema = current_schema()
+        and tc.table_name = 'stripe_eventos'
+        and tc.constraint_type = 'PRIMARY KEY'
+      order by kcu.ordinal_position`,
+  )).map((c) => c.column_name);
   assert.deepEqual(chave, ['event_id'], 'a idempotência é a PK; sem ela, duas entregas simultâneas passam as duas');
 
   // E ela recusa o duplicado no nível do banco, sem código nenhum no meio.
-  const inserir = () => db.prepare(
-    `INSERT INTO stripe_eventos (event_id, tipo, evento_em, tenant, aplicado, motivo, processado_em)
-     VALUES ('evt_0000duplicado', 'x', ?, NULL, 0, NULL, ?)`,
-  ).run(T0.toISOString(), T0.toISOString());
+  const inserir = () => db.executar(
+    `insert into stripe_eventos (event_id, tipo, evento_em, tenant, aplicado, motivo, processado_em)
+     values ('evt_0000duplicado', 'x', $1, null, 0, null, $2)`,
+    [T0.toISOString(), T0.toISOString()],
+  );
 
-  inserir();
-  const e = (() => { try { inserir(); return null; } catch (x) { return x; } })();
+  await inserir();
+  const e = await inserir().then(() => null, (x) => x);
   assert.ok(e, 'o banco aceitou o mesmo evento duas vezes');
-  assert.equal(e.errcode, 1555, 'o código numérico 1555 é o que `cobranca.mjs` reconhece');
+  // ⛔ `23505` é o SQLSTATE de violação de unicidade, e é EXATAMENTE o que
+  // `src/cobranca.mjs` reconhece. O `1555` do `node:sqlite` morreu com ele —
+  // e o cabeçalho de lá explica por que a troca não foi só de número.
+  assert.equal(e.code, '23505', 'o SQLSTATE 23505 é o que `cobranca.mjs` reconhece');
 
   fim();
 });
@@ -217,7 +232,7 @@ test('ATOMICIDADE: efeito que falha não deixa o evento marcado como processado'
   assert.throws(() => aplicarEvento(db, evento, { agora: T0 }), /falha simulada/);
   db.prepare = original;
 
-  assert.equal(db.prepare('SELECT count(*) n FROM stripe_eventos').get().n, 0,
+  assert.equal((await db.um('SELECT count(*) n FROM stripe_eventos')).n, 0,
     'o evento ficou registrado sem o efeito — a janela permanente');
   assert.equal(await assinantes.quantos(db), 0);
 
@@ -420,7 +435,10 @@ test('AUDITORIA: a tabela de eventos NÃO guarda o corpo cru', async () => {
   // O corpo traz e-mail, id de cliente e, conforme o tipo, os quatro últimos
   // dígitos do cartão. Guardá-lo faria disto um depósito de PII sem pedido.
   const { db, fim } = await abrir();
-  const colunas = db.prepare('SELECT name FROM pragma_table_info(?)').all('stripe_eventos').map((c) => c.name).sort();
+  const colunas = (await db.todos(
+    `select column_name from information_schema.columns
+      where table_schema = current_schema() and table_name = 'stripe_eventos'`,
+  )).map((c) => c.column_name).sort();
   assert.deepEqual(colunas, ['aplicado', 'evento_em', 'event_id', 'motivo', 'processado_em', 'tenant', 'tipo'].sort());
   for (const proibida of ['payload', 'corpo', 'body', 'json', 'email', 'raw']) {
     assert.ok(!colunas.includes(proibida), `stripe_eventos ganhou a coluna "${proibida}"`);

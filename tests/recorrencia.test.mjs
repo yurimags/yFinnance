@@ -101,12 +101,12 @@ test('REGRA 7.5 — criar assinatura não cria lançamento nem muda total nenhum
   await lancar(db, cc.conta_id, '2026-02-03', 'Mercado', '-200,00');
 
   const antes = await transacoes.totais(db, { mes: '2026-02' });
-  const qtdAntes = db.prepare('SELECT count(*) AS n FROM transacoes').get().n;
+  const qtdAntes = (await db.um('SELECT count(*) AS n FROM transacoes')).n;
 
   await assinaturas.criar(db, assinaturaBase(cc.conta_id));
 
   const depois = await transacoes.totais(db, { mes: '2026-02' });
-  assert.equal(db.prepare('SELECT count(*) AS n FROM transacoes').get().n, qtdAntes, 'zero lançamento criado');
+  assert.equal((await db.um('SELECT count(*) AS n FROM transacoes')).n, qtdAntes, 'zero lançamento criado');
   assert.deepEqual(depois, antes, 'nenhum total mudou');
   await fecharBanco(db);
 });
@@ -657,7 +657,7 @@ test('invariantes: cobrança vinculada em conta errada é detectada', async () =
 
   // O domínio recusaria; escrevo direto no banco para provar que a invariante
   // pega o estado, e não só o caminho feliz do código.
-  db.prepare('UPDATE transacoes SET assinatura_id = ? WHERE transacao_id = ?').run(a.assinatura_id, noCartao.transacao_id);
+  await db.executar('UPDATE transacoes SET assinatura_id = $1 WHERE transacao_id = $2', [a.assinatura_id, noCartao.transacao_id]);
 
   const r = await invariantes.verificar(db);
   assert.equal(r.ok, false);

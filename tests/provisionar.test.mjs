@@ -78,7 +78,7 @@ test('o PRÓXIMO assinante nasce sem tocar em registrar_', async () => {
   // Cada um é dono do próprio banco, e de mais nenhum.
   for (const x of [a, b, c]) {
     const db = abrir(x.caminhos.caminhoBanco);
-    const usuarios = db.prepare('SELECT email FROM usuarios').all().map((u) => u.email);
+    const usuarios = (await db.todos('SELECT email FROM usuarios')).map((u) => u.email);
     assert.deepEqual(usuarios, [x.assinante.email]);
     await fecharBanco(db);
   }

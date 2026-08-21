@@ -78,32 +78,49 @@ async function provisionar(raiz, id, perfil) {
   return { ...c, db: preparado.db, soma: perfil.valores.reduce((s, v) => s + v, 0) };
 }
 
-/** Lê TODA coluna de texto de TODA tabela de usuário e procura a marca alheia. */
-function procuraEmTodoLugar(db, marca) {
-  const tabelas = db.prepare(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
-  ).all().map((r) => r.name);
+/**
+ * Lê TODA coluna de TODA tabela do schema do assinante e procura a marca alheia.
+ *
+ * ⚠️ O inventário vem de `information_schema` limitado a `current_schema()`, e
+ * essa limitação é o ponto: `sqlite_master` enxergava um ARQUIVO, que era o
+ * assinante inteiro. Aqui o que delimita o assinante é o `search_path`, e uma
+ * varredura que esquecesse o `current_schema()` percorreria o banco de todo
+ * mundo — e passaria, porque acharia a marca em algum lugar.
+ *
+ * O nome de tabela e de coluna sai do catálogo e entra no SQL por `quote_ident`
+ * no lado do banco: identificador não tem placeholder, e concatenar aqui seria
+ * a mesma porta que a regra 20 fecha.
+ */
+async function procuraEmTodoLugar(db, marca) {
+  const colunas = await db.todos(
+    `select c.table_name, c.column_name
+       from information_schema.columns c
+       join information_schema.tables t
+         on t.table_schema = c.table_schema and t.table_name = c.table_name
+      where c.table_schema = current_schema()
+        and t.table_type = 'BASE TABLE'
+      order by c.table_name, c.ordinal_position`,
+  );
 
   const achados = [];
-  for (const t of tabelas) {
-    let colunas;
+  for (const { table_name: tabela, column_name: coluna } of colunas) {
     try {
-      colunas = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+      // `format` monta o SQL DENTRO do banco, com `%I` citando o identificador.
+      // Identificador não tem placeholder, e concatenar aqui seria abrir a
+      // mesma porta que a regra 20 fecha.
+      const montado = await db.um(
+        'select format($1, $2, $3) as sql',
+        ['select count(*) as n from %I where cast(%I as text) like $1', tabela, coluna],
+      );
+      const r = await db.um(montado.sql, [`%${marca}%`]);
+      if (r && Number(r.n) > 0) achados.push(`${tabela}.${coluna} (${r.n})`);
     } catch {
-      continue; // tabela virtual do FTS que não aceita table_info
-    }
-    for (const col of colunas) {
-      try {
-        const n = db.prepare(`SELECT count(*) AS n FROM "${t}" WHERE CAST("${col}" AS TEXT) LIKE ?`)
-          .get(`%${marca}%`).n;
-        if (n > 0) achados.push(`${t}.${col} (${n})`);
-      } catch {
-        // coluna que não aceita CAST/LIKE — irrelevante para texto de descrição
-      }
+      // coluna que não aceita cast/like — irrelevante para texto de descrição
     }
   }
   return achados;
 }
+
 
 // ---------------------------------------------------------------------------
 
@@ -137,8 +154,8 @@ test('DOIS assinantes reais: nenhum dado de um aparece em NENHUMA consulta do ou
   assert.deepEqual(await contas.listar(b.db).map((c) => c.nome), [FIXTURE.bruno.conta]);
 
   // E a varredura completa: nenhuma coluna de nenhuma tabela tem a marca alheia.
-  assert.deepEqual(procuraEmTodoLugar(a.db, MARCA_B), [], 'marca do Bruno apareceu no banco da Alice');
-  assert.deepEqual(procuraEmTodoLugar(b.db, MARCA_A), [], 'marca da Alice apareceu no banco do Bruno');
+  assert.deepEqual(await procuraEmTodoLugar(a.db, MARCA_B), [], 'marca do Bruno apareceu no banco da Alice');
+  assert.deepEqual(await procuraEmTodoLugar(b.db, MARCA_A), [], 'marca da Alice apareceu no banco do Bruno');
 
   await fechar(a.db);
   await fechar(b.db);
@@ -181,7 +198,7 @@ test('BACKUP de um assinante não contém linha do outro, e não cai no diretór
   const copia = abrir(destino, { somenteLeitura: true });
   assert.equal(await verificarIntegridade(copia).ok, true);
   assert.equal(await transacoes.listar(copia, {}).linhas.length, 3);
-  assert.deepEqual(procuraEmTodoLugar(copia, MARCA_B), [], 'o backup da Alice contém dado do Bruno');
+  assert.deepEqual(await procuraEmTodoLugar(copia, MARCA_B), [], 'o backup da Alice contém dado do Bruno');
   await fechar(copia);
 
   await fechar(a.db);

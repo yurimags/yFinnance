@@ -33,7 +33,7 @@ const criarDono = async (db) => {
 
 test('a senha NUNCA é guardada, nem em pedaço', () => comBanco(async (db) => {
   await criarDono(db);
-  const linha = db.prepare('SELECT * FROM usuarios WHERE email = ?').get(EMAIL);
+  const linha = await db.um('SELECT * FROM usuarios WHERE email = $1', [EMAIL]);
   const tudo = JSON.stringify(linha);
 
   assert.ok(!tudo.includes(SENHA), 'a senha em claro não pode aparecer em nenhuma coluna');
@@ -46,12 +46,12 @@ test('dois usuários com a MESMA senha têm hashes diferentes', () => comBanco(a
   // É o que o sal por linha garante. Sem ele, hashes iguais denunciam senhas
   // iguais e uma tabela pré-computada serve para todos de uma vez.
   await criarDono(db);
-  const a = db.prepare('SELECT senha_hash, senha_sal FROM usuarios WHERE email = ?').get(EMAIL);
+  const a = await db.um('SELECT senha_hash, senha_sal FROM usuarios WHERE email = $1', [EMAIL]);
 
   const db2 = await bancoMigrado();
   try {
     await auth.registrar_(db2, { email: 'outro@exemplo.com', senha: SENHA });
-    const b = db2.prepare('SELECT senha_hash, senha_sal FROM usuarios WHERE email = ?').get('outro@exemplo.com');
+    const b = await db2.um('SELECT senha_hash, senha_sal FROM usuarios WHERE email = $1', ['outro@exemplo.com']);
     assert.notEqual(a.senha_sal, b.senha_sal);
     assert.notEqual(a.senha_hash, b.senha_hash);
   } finally {
@@ -98,7 +98,7 @@ test('login certo zera o contador de falhas', () => comBanco(async (db) => {
   await criarDono(db);
   assert.throws(() => auth.autenticar(db, { email: EMAIL, senha: 'errada mas longa' }));
   await auth.autenticar(db, { email: EMAIL, senha: SENHA });
-  assert.equal(db.prepare('SELECT falhas_seguidas FROM usuarios WHERE email = ?').get(EMAIL).falhas_seguidas, 0);
+  assert.equal((await db.um('SELECT falhas_seguidas FROM usuarios WHERE email = $1', [EMAIL])).falhas_seguidas, 0);
 }));
 
 test('a segunda conta é RECUSADA enquanto os dados não forem separados por dono', () => comBanco(async (db) => {
@@ -147,7 +147,7 @@ test('token expirado é recusado', () => comBanco(async (db) => {
 test('o refresh token é guardado como HASH, nunca em claro', () => comBanco(async (db) => {
   const u = await criarDono(db);
   const s = await auth.abrirSessao(db, u);
-  const linha = db.prepare('SELECT * FROM sessoes').get();
+  const linha = await db.um('SELECT * FROM sessoes');
 
   assert.ok(!JSON.stringify(linha).includes(s.refresh.token), 'o token em claro não pode estar no banco');
   assert.match(linha.token_hash, /^[0-9a-f]{64}$/);
@@ -160,7 +160,7 @@ test('renovar emite um token novo e queima o anterior', () => comBanco(async (db
 
   assert.notEqual(s2.refresh.token, s1.refresh.token);
   assert.ok(s2.access.token);
-  assert.equal(db.prepare('SELECT count(*) n FROM sessoes').get().n, 2, 'a linha antiga fica, marcada como usada');
+  assert.equal((await db.um('SELECT count(*) n FROM sessoes')).n, 2, 'a linha antiga fica, marcada como usada');
 }));
 
 test('REUSO de refresh derruba a família inteira', () => comBanco(async (db) => {
@@ -175,7 +175,7 @@ test('REUSO de refresh derruba a família inteira', () => comBanco(async (db) =>
   // duas cópias é a boa, então as duas morrem. É o pior caso aceitável.
   assert.throws(() => auth.renovar(db, s2.refresh.token), /sessão/);
 
-  const vivas = db.prepare('SELECT count(*) n FROM sessoes WHERE revogada_em IS NULL').get().n;
+  const vivas = (await db.um('SELECT count(*) n FROM sessoes WHERE revogada_em IS NULL')).n;
   assert.equal(vivas, 0, 'nenhuma sessão da família sobrevive');
 }));
 
@@ -189,7 +189,7 @@ test('logout encerra a sessão e ela não renova mais', () => comBanco(async (db
 test('refresh expirado não renova', () => comBanco(async (db) => {
   const u = await criarDono(db);
   const s = await auth.abrirSessao(db, u);
-  db.prepare("UPDATE sessoes SET expira_em = '2020-01-01T00:00:00Z'").run();
+  await db.executar("UPDATE sessoes SET expira_em = '2020-01-01T00:00:00Z'");
   assert.throws(() => auth.renovar(db, s.refresh.token), /expirada/);
 }));
 

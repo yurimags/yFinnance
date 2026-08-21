@@ -83,7 +83,7 @@ function pedir({ caminho = '/api/estado', metodo = 'GET', host, origin, provisio
 // ===========================================================================
 
 test('sem dono cadastrado, NENHUMA rota de dados responde', async () => {
-  assert.equal(preparado.db.prepare('SELECT count(*) AS n FROM usuarios').get().n, 0, 'pré-condição do teste');
+  assert.equal((await preparado.db.um('SELECT count(*) AS n FROM usuarios')).n, 0, 'pré-condição do teste');
 
   for (const caminho of ['/api/estado', '/api/contas', '/api/categorias', '/api/transacoes', '/api/integridade']) {
     const r = await pedir({ caminho });

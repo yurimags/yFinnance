@@ -1,19 +1,41 @@
 /**
- * Portão 3a — migrations (secao 4.3).
+ * Portão 3a — migrations (secao 4.3), agora contra Postgres.
  *
- * Critérios da secao 10:
+ * Critérios da secao 10, que não mudaram com o banco:
  *   - aplicar em sequência produz o mesmo schema que aplicar num banco novo;
- *   - checksum alterado aborta.
+ *   - checksum alterado aborta;
+ *   - migration que falha não deixa resíduo nem conta como aplicada.
+ *
+ * ## ⛔ O que mudou de forma, e por quê
+ *
+ * `abrir(':memory:')` não existe mais: `abrir` recebe um SCHEMA, não um
+ * caminho, e não há banco em memória num Postgres remoto. Cada caso cria um
+ * schema temporário de teste (`teste-…`) e o derruba no fim — a mesma disciplina
+ * de `tests/ajuda.mjs`, e pela mesma razão medida na Fase P: schema esquecido
+ * incha o catálogo até o projeto virar somente-leitura.
+ *
+ * `dirBackups` virou `antesDeAplicar`, uma FUNÇÃO injetada. O resguardo em
+ * Postgres é `pg_dump --schema`, que é processo externo, e `core/migracoes.mjs`
+ * não executa processo (está dito no cabeçalho dele). Aqui o resguardo é uma
+ * função de teste que registra a chamada — o que o portão afirma é que ele é
+ * EXIGIDO e CHAMADO, e isso independe de quem faz o dump.
+ *
+ * `sqlite_master` virou `information_schema`, limitado a `current_schema()`.
+ * Sem esse limite a varredura enxergaria o banco inteiro, e passaria por
+ * acidente.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { abrir, fechar } from '../src/core/banco.mjs';
-import { migrar, planejar, listarArquivos, listarAplicadas, versaoDoSchema, checksum, ErroDeMigracao } from '../src/core/migracoes.mjs';
-import { listarBackupsPreMigracao } from '../src/core/backup.mjs';
+import { abrir, fechar, schemaDoTenant } from '../src/core/banco.mjs';
+import { criarSchema, dropSchema } from '../src/core/esquemas.mjs';
+import {
+  migrar, planejar, listarArquivos, listarAplicadas, versaoDoSchema, checksum, ErroDeMigracao,
+} from '../src/core/migracoes.mjs';
 import { DIR_MIGRATIONS } from '../src/app.mjs';
+import { slugDeTeste } from './ajuda.mjs';
 
 function temp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'financas-mig-'));
@@ -23,238 +45,294 @@ function escrever(dir, nome, sql) {
   fs.writeFileSync(path.join(dir, nome), sql, 'utf8');
 }
 
-/** Assinatura do schema: nome + SQL de cada objeto, para comparar dois bancos. */
-function assinaturaDoSchema(db) {
-  return db
-    .prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")
-    .all()
-    .map((r) => `${r.type}:${r.name}:${(r.sql ?? '').replace(/\s+/g, ' ').trim()}`)
+/** Um schema vazio, com o handle já aberto sobre ele. */
+async function schemaVazio() {
+  const slug = slugDeTeste();
+  await criarSchema(slug);
+  const banco = abrir(schemaDoTenant(slug));
+  banco.__slug = slug;
+  return banco;
+}
+
+async function derrubar(banco) {
+  await fechar(banco).catch(() => {});
+  if (banco?.__slug) await dropSchema(banco.__slug).catch(() => {});
+}
+
+/**
+ * Um resguardo de mentira, que só anota que foi chamado.
+ *
+ * O que o portão afirma é a EXIGÊNCIA — migrar schema com histórico sem
+ * resguardo é recusado —, e não como o dump é feito. Um resguardo real aqui
+ * arrastaria `pg_dump` para dentro da suíte, que é dependência de sistema.
+ */
+function resguardoFalso() {
+  const chamadas = [];
+  const fn = async (banco, primeiraPendente) => {
+    chamadas.push({ schema: banco.schema, migration: primeiraPendente.nome });
+    return `resguardo:${primeiraPendente.nome}`;
+  };
+  fn.chamadas = chamadas;
+  return fn;
+}
+
+/**
+ * Assinatura estrutural do schema: tabela, coluna, tipo, nulidade e default,
+ * em ordem — para comparar dois schemas sem olhar duas telas e achar parecido.
+ */
+async function assinaturaDoSchema(banco) {
+  const linhas = await banco.todos(
+    `select table_name, column_name, data_type, is_nullable, column_default
+       from information_schema.columns
+      where table_schema = current_schema()
+      order by table_name, column_name`,
+  );
+  return linhas
+    .map((r) => `${r.table_name}.${r.column_name}:${r.data_type}:${r.is_nullable}:${r.column_default ?? ''}`)
     .join('\n');
+}
+
+/** As tabelas de usuário do schema — as que não começam com `_`. */
+async function tabelasDeUsuario(banco) {
+  const linhas = await banco.todos(
+    `select table_name
+       from information_schema.tables
+      where table_schema = current_schema()
+        and table_type = 'BASE TABLE'
+        and left(table_name, 1) <> '_'
+      order by table_name`,
+  );
+  return linhas.map((r) => r.table_name);
 }
 
 // ---------------------------------------------------------------------------
 
-test('as migrations reais do projeto aplicam num banco novo', () => {
-  const dir = temp();
-  const db = abrir(':memory:');
-  const r = migrar(db, DIR_MIGRATIONS, { dirBackups: dir });
+test('as migrations reais do projeto aplicam num schema novo', async () => {
+  const db = await schemaVazio();
+  try {
+    const r = await migrar(db, DIR_MIGRATIONS);
 
-  // Derivado dos arquivos, nunca cravado: acrescentar uma migration não pode
-  // fazer este teste reprovar por um número que envelheceu.
-  const esperado = listarArquivos(DIR_MIGRATIONS).length;
-  assert.equal(r.aplicadas.length, esperado);
-  assert.equal(versaoDoSchema(db), esperado);
-  assert.equal(r.backup, null, 'banco novo não precisa de backup pré-migração');
+    // Derivado dos arquivos, nunca cravado: acrescentar uma migration não pode
+    // fazer este teste reprovar por um número que envelheceu.
+    const esperado = listarArquivos(DIR_MIGRATIONS).length;
+    assert.equal(r.aplicadas.length, esperado);
+    assert.equal(await versaoDoSchema(db), esperado);
+    assert.equal(r.backup, null, 'schema novo não precisa de resguardo');
 
-  const config = db.prepare('SELECT COUNT(*) AS n FROM configuracoes').get().n;
-  assert.ok(config >= 7, 'a 002 semeia as configurações padrão');
-  // O RECÍPROCO da 014: a Pluggy sai do schema, e nada dela sobrevive a uma
-  // migração completa. Este caso afirmava `pluggy_ativo = '0'` ("desligada por
-  // padrão"); afirmar "desligada" pressupõe que existe algo para ligar, e a
-  // Fase L decidiu que não existe. A asserção vira ausência — e ela mede a
-  // 002 e a 009 rodando ANTES da 014, porque `migrar` aplica todas em ordem:
-  // se a 014 parasse de apagar, estas três chaves voltariam e o teste cairia.
-  for (const chave of ['pluggy_ativo', 'pluggy_ultima_sincronizacao', 'pluggy_dias_janela']) {
-    assert.equal(
-      db.prepare('SELECT valor FROM configuracoes WHERE chave = ?').get(chave), undefined,
-      `${chave} não pode sobreviver à migration 014 — a Pluggy saiu do produto`,
-    );
+    const config = (await db.um('select count(*) as n from configuracoes')).n;
+    assert.ok(config >= 7, 'a semeadura põe as configurações padrão');
+
+    // O RECÍPROCO da saída da Pluggy: nada dela sobrevive a uma migração
+    // completa. Afirmar a AUSÊNCIA mede a ordem das migrations — se a que
+    // apaga parasse de apagar, estas chaves voltariam e o teste cairia.
+    for (const chave of ['pluggy_ativo', 'pluggy_ultima_sincronizacao', 'pluggy_dias_janela']) {
+      assert.equal(
+        await db.um('select valor from configuracoes where chave = $1', [chave]), null,
+        `${chave} não pode existir — a Pluggy saiu do produto`,
+      );
+    }
+    for (const tabela of ['pluggy_staging', 'pluggy_sincronizacoes', 'pluggy_contas']) {
+      assert.equal(
+        await db.um(
+          `select 1 from information_schema.tables
+            where table_schema = current_schema() and table_name = $1`,
+          [tabela],
+        ),
+        null,
+        `a tabela ${tabela} não pode existir`,
+      );
+    }
+  } finally {
+    await derrubar(db);
   }
-  for (const tabela of ['pluggy_staging', 'pluggy_sincronizacoes', 'pluggy_contas']) {
-    assert.equal(
-      db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tabela), undefined,
-      `a tabela ${tabela} não pode sobreviver à migration 014`,
-    );
-  }
-
-  fechar(db);
-  fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('rodar de novo é no-op', () => {
-  const dir = temp();
-  const db = abrir(':memory:');
-  migrar(db, DIR_MIGRATIONS, { dirBackups: dir });
-  const segunda = migrar(db, DIR_MIGRATIONS, { dirBackups: dir });
-  assert.equal(segunda.aplicadas.length, 0);
-  assert.equal(segunda.jaAplicadas, listarArquivos(DIR_MIGRATIONS).length);
-  fechar(db);
-  fs.rmSync(dir, { recursive: true, force: true });
+test('rodar de novo é no-op', async () => {
+  const db = await schemaVazio();
+  try {
+    await migrar(db, DIR_MIGRATIONS);
+    const segunda = await migrar(db, DIR_MIGRATIONS);
+    assert.equal(segunda.aplicadas.length, 0);
+    assert.equal(segunda.jaAplicadas, listarArquivos(DIR_MIGRATIONS).length);
+  } finally {
+    await derrubar(db);
+  }
 });
 
-test('SEQUÊNCIA == BANCO NOVO: aplicar uma a uma dá o mesmo schema que aplicar todas de uma vez', () => {
-  const dirBk = temp();
+test('SEQUÊNCIA == SCHEMA NOVO: aplicar uma a uma dá o mesmo schema que aplicar todas de uma vez', async () => {
   const dirParcial = temp();
   const arquivos = listarArquivos(DIR_MIGRATIONS);
+  const a = await schemaVazio();
+  const b = await schemaVazio();
+  try {
+    // Schema A: recebe as migrations UMA A UMA, como um assinante que foi
+    // acompanhando as versões do app ao longo do tempo. A partir da segunda ele
+    // já tem histórico, e aí o resguardo passa a ser obrigatório.
+    const resguardo = resguardoFalso();
+    for (const [i, arq] of arquivos.entries()) {
+      fs.copyFileSync(path.join(DIR_MIGRATIONS, arq.nome), path.join(dirParcial, arq.nome));
+      await migrar(a, dirParcial, { antesDeAplicar: resguardo });
+      assert.equal(await versaoDoSchema(a), i + 1);
+    }
+    assert.equal(resguardo.chamadas.length, arquivos.length - 1,
+      'o resguardo é exigido em toda migração sobre schema com histórico, e só nelas');
 
-  // Banco A: recebe as migrations UMA A UMA, como um banco que foi
-  // acompanhando as versões do app ao longo do tempo.
-  const a = abrir(':memory:');
-  arquivos.forEach((arq, i) => {
-    fs.copyFileSync(path.join(DIR_MIGRATIONS, arq.nome), path.join(dirParcial, arq.nome));
-    migrar(a, dirParcial, { dirBackups: dirBk });
-    assert.equal(versaoDoSchema(a), i + 1);
-  });
+    // Schema B: nasce já com todas.
+    await migrar(b, DIR_MIGRATIONS);
 
-  // Banco B: nasce já com todas.
-  const b = abrir(':memory:');
-  migrar(b, DIR_MIGRATIONS, { dirBackups: dirBk });
-
-  assert.equal(assinaturaDoSchema(a), assinaturaDoSchema(b));
-  assert.equal(versaoDoSchema(a), versaoDoSchema(b));
-
-  fechar(a);
-  fechar(b);
-  fs.rmSync(dirBk, { recursive: true, force: true });
-  fs.rmSync(dirParcial, { recursive: true, force: true });
+    assert.equal(await assinaturaDoSchema(a), await assinaturaDoSchema(b));
+    assert.equal(await versaoDoSchema(a), await versaoDoSchema(b));
+  } finally {
+    await derrubar(a);
+    await derrubar(b);
+    fs.rmSync(dirParcial, { recursive: true, force: true });
+  }
 });
 
-test('CHECKSUM ALTERADO ABORTA — migration aplicada é imutável', () => {
+test('CHECKSUM ALTERADO ABORTA — migration aplicada é imutável', async () => {
   const dirMig = temp();
-  const dirBk = temp();
-  escrever(dirMig, '001-inicial.sql', 'CREATE TABLE a (id INTEGER PRIMARY KEY) STRICT;');
+  const db = await schemaVazio();
+  try {
+    escrever(dirMig, '001-inicial.sql', 'create table a (id integer primary key);');
+    await migrar(db, dirMig);
 
-  const db = abrir(':memory:');
-  migrar(db, dirMig, { dirBackups: dirBk });
+    // Alguém edita a migration já aplicada.
+    escrever(dirMig, '001-inicial.sql', 'create table a (id integer primary key, extra text);');
 
-  // Alguém edita a migration já aplicada.
-  escrever(dirMig, '001-inicial.sql', 'CREATE TABLE a (id INTEGER PRIMARY KEY, extra TEXT) STRICT;');
-
-  assert.throws(() => planejar(db, dirMig), (e) => {
-    assert.ok(e instanceof ErroDeMigracao);
-    assert.match(e.message, /editada depois de aplicada/);
-    return true;
-  });
-  assert.throws(() => migrar(db, dirMig, { dirBackups: dirBk }), ErroDeMigracao);
-
-  fechar(db);
-  fs.rmSync(dirMig, { recursive: true, force: true });
-  fs.rmSync(dirBk, { recursive: true, force: true });
+    await assert.rejects(() => planejar(db, dirMig), (e) => {
+      assert.ok(e instanceof ErroDeMigracao);
+      assert.match(e.message, /editada depois de aplicada/);
+      return true;
+    });
+    await assert.rejects(() => migrar(db, dirMig, { antesDeAplicar: resguardoFalso() }), ErroDeMigracao);
+  } finally {
+    await derrubar(db);
+    fs.rmSync(dirMig, { recursive: true, force: true });
+  }
 });
 
 test('checksum ignora CRLF — o git no Windows não pode travar o app', () => {
-  const comLf = 'CREATE TABLE a (id INTEGER);\nCREATE TABLE b (id INTEGER);\n';
+  const comLf = 'create table a (id integer);\ncreate table b (id integer);\n';
   const comCrlf = comLf.replace(/\n/g, '\r\n');
   assert.equal(checksum(comLf), checksum(comCrlf));
-  assert.notEqual(checksum(comLf), checksum(comLf + '-- comentário\n'));
+  assert.notEqual(checksum(comLf), checksum(`${comLf}-- comentário\n`));
 });
 
-test('migration sumida do disco aborta', () => {
+test('migration sumida do disco aborta', async () => {
   const dirMig = temp();
-  const dirBk = temp();
-  escrever(dirMig, '001-inicial.sql', 'CREATE TABLE a (id INTEGER PRIMARY KEY) STRICT;');
-  const db = abrir(':memory:');
-  migrar(db, dirMig, { dirBackups: dirBk });
+  const db = await schemaVazio();
+  try {
+    escrever(dirMig, '001-inicial.sql', 'create table a (id integer primary key);');
+    await migrar(db, dirMig);
 
-  fs.rmSync(path.join(dirMig, '001-inicial.sql'));
-  assert.throws(() => planejar(db, dirMig), /o arquivo sumiu/);
-
-  fechar(db);
-  fs.rmSync(dirMig, { recursive: true, force: true });
-  fs.rmSync(dirBk, { recursive: true, force: true });
+    fs.rmSync(path.join(dirMig, '001-inicial.sql'));
+    await assert.rejects(() => planejar(db, dirMig), /o arquivo sumiu/);
+  } finally {
+    await derrubar(db);
+    fs.rmSync(dirMig, { recursive: true, force: true });
+  }
 });
 
 test('nome fora do padrão e lacuna na numeração abortam', () => {
   const dir = temp();
-  escrever(dir, '001-inicial.sql', 'SELECT 1;');
-  escrever(dir, 'dois.sql', 'SELECT 1;');
+  escrever(dir, '001-inicial.sql', 'select 1;');
+  escrever(dir, 'dois.sql', 'select 1;');
   assert.throws(() => listarArquivos(dir), /nome de migration inválido/);
   fs.rmSync(path.join(dir, 'dois.sql'));
 
-  escrever(dir, '003-pulei-a-dois.sql', 'SELECT 1;');
+  escrever(dir, '003-pulei-a-dois.sql', 'select 1;');
   assert.throws(() => listarArquivos(dir), /lacuna/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('lacuna no histórico aplicado aborta', () => {
+test('lacuna no histórico aplicado aborta', async () => {
   const dirMig = temp();
-  const dirBk = temp();
-  escrever(dirMig, '001-a.sql', 'CREATE TABLE a (id INTEGER PRIMARY KEY) STRICT;');
-  escrever(dirMig, '002-b.sql', 'CREATE TABLE b (id INTEGER PRIMARY KEY) STRICT;');
-  const db = abrir(':memory:');
-  migrar(db, dirMig, { dirBackups: dirBk });
+  const db = await schemaVazio();
+  try {
+    escrever(dirMig, '001-a.sql', 'create table a (id integer primary key);');
+    escrever(dirMig, '002-b.sql', 'create table b (id integer primary key);');
+    await migrar(db, dirMig, { antesDeAplicar: resguardoFalso() });
 
-  // Apaga o registro da 001 mas mantém o da 002: histórico com buraco.
-  db.prepare("DELETE FROM _migrations WHERE nome = '001-a.sql'").run();
-  assert.throws(() => planejar(db, dirMig), /lacuna no histórico/);
-
-  fechar(db);
-  fs.rmSync(dirMig, { recursive: true, force: true });
-  fs.rmSync(dirBk, { recursive: true, force: true });
+    // Apaga o registro da 001 mas mantém o da 002: histórico com buraco.
+    await db.executar("delete from _migrations where nome = '001-a.sql'");
+    await assert.rejects(() => planejar(db, dirMig), /lacuna no histórico/);
+  } finally {
+    await derrubar(db);
+    fs.rmSync(dirMig, { recursive: true, force: true });
+  }
 });
 
-test('MIGRATION QUE FALHA reverte e não conta como aplicada', () => {
+test('MIGRATION QUE FALHA reverte e não conta como aplicada', async () => {
   const dirMig = temp();
-  const dirBk = temp();
-  escrever(dirMig, '001-ok.sql', 'CREATE TABLE a (id INTEGER PRIMARY KEY) STRICT;');
-  escrever(
-    dirMig,
-    '002-ruim.sql',
-    'CREATE TABLE b (id INTEGER PRIMARY KEY) STRICT;\nESTA LINHA NAO E SQL;',
-  );
+  const db = await schemaVazio();
+  try {
+    escrever(dirMig, '001-ok.sql', 'create table a (id integer primary key);');
+    escrever(
+      dirMig,
+      '002-ruim.sql',
+      'create table b (id integer primary key);\nESTA LINHA NAO E SQL;',
+    );
 
-  const db = abrir(':memory:');
-  assert.throws(() => migrar(db, dirMig, { dirBackups: dirBk }), (e) => {
-    assert.ok(e instanceof ErroDeMigracao);
-    assert.match(e.message, /falha ao aplicar "002-ruim\.sql"/);
-    return true;
-  });
+    await assert.rejects(
+      () => migrar(db, dirMig, { antesDeAplicar: resguardoFalso() }),
+      (e) => {
+        assert.ok(e instanceof ErroDeMigracao);
+        assert.match(e.message, /falha ao aplicar "002-ruim\.sql"/);
+        return true;
+      },
+    );
 
-  // A 001 permanece; a 002 não deixou resíduo nenhum.
-  assert.equal(versaoDoSchema(db), 1);
-  assert.deepEqual(listarAplicadas(db).map((m) => m.nome), ['001-ok.sql']);
-  const tabelas = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND substr(name, 1, 1) <> '_'").all().map((r) => r.name);
-  assert.deepEqual(tabelas, ['a'], 'a tabela b da migration que falhou NÃO pode existir');
-
-  fechar(db);
-  fs.rmSync(dirMig, { recursive: true, force: true });
-  fs.rmSync(dirBk, { recursive: true, force: true });
+    // A 001 permanece; a 002 não deixou resíduo nenhum. O Postgres reverte DDL
+    // num rollback igual ao SQLite, e é isso que este caso afirma.
+    assert.equal(await versaoDoSchema(db), 1);
+    assert.deepEqual((await listarAplicadas(db)).map((m) => m.nome), ['001-ok.sql']);
+    assert.deepEqual(await tabelasDeUsuario(db), ['a'],
+      'a tabela b da migration que falhou NÃO pode existir');
+  } finally {
+    await derrubar(db);
+    fs.rmSync(dirMig, { recursive: true, force: true });
+  }
 });
 
-test('BACKUP PRÉ-MIGRAÇÃO obrigatório em banco já migrado', () => {
+test('RESGUARDO obrigatório em schema já migrado, e dispensado no vazio', async () => {
   const dirMig = temp();
-  const dirBk = temp();
-  const dirDados = temp();
-  escrever(dirMig, '001-a.sql', 'CREATE TABLE a (id INTEGER PRIMARY KEY) STRICT;');
+  const db = await schemaVazio();
+  try {
+    escrever(dirMig, '001-a.sql', 'create table a (id integer primary key);');
 
-  const caminho = path.join(dirDados, 'financas.db');
-  const db = abrir(caminho);
-  const primeira = migrar(db, dirMig, { dirBackups: dirBk });
-  assert.equal(primeira.backup, null, 'banco vazio não gera backup pré-migração');
-  assert.equal(listarBackupsPreMigracao(dirBk).length, 0);
+    const resguardo = resguardoFalso();
+    const primeira = await migrar(db, dirMig, { antesDeAplicar: resguardo });
+    assert.equal(primeira.backup, null, 'schema vazio não gera resguardo');
+    assert.equal(resguardo.chamadas.length, 0);
 
-  // Agora chega uma migration nova num banco que já tem histórico.
-  escrever(dirMig, '002-b.sql', 'CREATE TABLE b (id INTEGER PRIMARY KEY) STRICT;');
-  const segunda = migrar(db, dirMig, { dirBackups: dirBk });
+    // Agora chega uma migration nova num schema que já tem histórico.
+    escrever(dirMig, '002-b.sql', 'create table b (id integer primary key);');
+    const segunda = await migrar(db, dirMig, { antesDeAplicar: resguardo });
 
-  assert.ok(segunda.backup, 'tinha de ter gerado backup antes de migrar');
-  assert.match(path.basename(segunda.backup), /^pre-migracao-002-\d{8}-\d{6}/);
-  assert.equal(listarBackupsPreMigracao(dirBk).length, 1);
-  assert.ok(fs.statSync(segunda.backup).size > 0);
-
-  // E o backup é um banco válido no estado ANTERIOR (só com a tabela a).
-  const doBackup = abrir(segunda.backup, { somenteLeitura: true });
-  const tabelas = doBackup.prepare("SELECT name FROM sqlite_master WHERE type='table' AND substr(name, 1, 1) <> '_'").all().map((r) => r.name);
-  assert.deepEqual(tabelas, ['a']);
-  fechar(doBackup);
-
-  fechar(db);
-  fs.rmSync(dirMig, { recursive: true, force: true });
-  fs.rmSync(dirBk, { recursive: true, force: true });
-  fs.rmSync(dirDados, { recursive: true, force: true });
+    assert.equal(segunda.backup, 'resguardo:002-b.sql', 'o rótulo do resguardo volta ao chamador');
+    assert.deepEqual(resguardo.chamadas, [{ schema: db.schema, migration: '002-b.sql' }]);
+    assert.deepEqual(await tabelasDeUsuario(db), ['a', 'b']);
+  } finally {
+    await derrubar(db);
+    fs.rmSync(dirMig, { recursive: true, force: true });
+  }
 });
 
-test('migration pendente sem diretório de backup é recusada', () => {
+test('migration pendente sem resguardo é recusada', async () => {
   const dirMig = temp();
-  const dirBk = temp();
-  escrever(dirMig, '001-a.sql', 'CREATE TABLE a (id INTEGER PRIMARY KEY) STRICT;');
-  const db = abrir(':memory:');
-  migrar(db, dirMig, { dirBackups: dirBk });
+  const db = await schemaVazio();
+  try {
+    escrever(dirMig, '001-a.sql', 'create table a (id integer primary key);');
+    await migrar(db, dirMig);
 
-  escrever(dirMig, '002-b.sql', 'CREATE TABLE b (id INTEGER PRIMARY KEY) STRICT;');
-  assert.throws(() => migrar(db, dirMig, { dirBackups: null }), /exige backup antes de aplicar/);
-
-  fechar(db);
-  fs.rmSync(dirMig, { recursive: true, force: true });
-  fs.rmSync(dirBk, { recursive: true, force: true });
+    escrever(dirMig, '002-b.sql', 'create table b (id integer primary key);');
+    await assert.rejects(
+      () => migrar(db, dirMig, { antesDeAplicar: null }),
+      /nenhum resguardo foi informado/,
+    );
+    assert.deepEqual(await tabelasDeUsuario(db), ['a'], 'a recusa é ANTES de tocar no schema');
+  } finally {
+    await derrubar(db);
+    fs.rmSync(dirMig, { recursive: true, force: true });
+  }
 });

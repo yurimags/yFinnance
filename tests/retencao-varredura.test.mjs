@@ -73,7 +73,7 @@ async function montar() {
   // O vencido é envelhecido no registro, e não por relógio de teste: `agora`
   // entra por parâmetro em `varrerRetencao`, mas mover `agora` 91 dias à frente
   // moveria os DOIS cancelados junto e a fixture perderia o contraste.
-  registro.prepare('UPDATE assinantes SET retencao_ate = ? WHERE tenant = ?').run(VENCIDO_EM, mapa.vencido);
+  await registro.executar('UPDATE assinantes SET retencao_ate = $1 WHERE tenant = $2', [VENCIDO_EM, mapa.vencido]);
   await fecharBanco(registro);
 
   return { dir, mapa };

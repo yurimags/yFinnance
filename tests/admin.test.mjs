@@ -792,7 +792,7 @@ test('BOOTSTRAP: senha em TEXTO PURO nunca vira credencial, e o hash é recusado
     // E nenhuma coluna do banco guarda a senha: o que existe é hash, sal e
     // parâmetros — o mesmo esquema de `012-autenticacao.sql`.
     admins.criar(reg, { email: 'y@exemplo.com', senhaHash: admins.formatarHash('mais uma senha longa') });
-    const linha = reg.prepare('SELECT * FROM admins WHERE email = ?').get('y@exemplo.com');
+    const linha = await reg.um('SELECT * FROM admins WHERE email = $1', ['y@exemplo.com']);
     assert.ok(!Object.values(linha).includes('mais uma senha longa'), 'a senha foi gravada em texto puro');
     assert.match(linha.senha_params, /^scrypt:/);
     assert.match(linha.senha_hash, /^[0-9a-f]{128}$/);

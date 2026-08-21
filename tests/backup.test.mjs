@@ -1,15 +1,39 @@
 /**
- * Portão 3b — backup, rotação e RESTAURAÇÃO (secao 4.4).
+ * Portão 3b — backup, rotação e RESTAURAÇÃO (secao 4.4), agora sobre Postgres.
  *
- * O critério da secao 11 é explícito: "restauração testada de verdade". Um
- * backup que nunca foi restaurado é uma suposição, não uma garantia.
+ * O critério da secao 11 não mudou e é explícito: "restauração testada de
+ * verdade". Um backup que nunca foi restaurado é uma suposição, não uma
+ * garantia.
+ *
+ * ## ⛔ O que a mudança de banco fez com este portão
+ *
+ * O backup deixou de ser um ARQUIVO copiado e virou um DUMP LÓGICO: texto SQL
+ * com os `insert`s, escrito pelo próprio `pg` (o cabeçalho de `core/backup.mjs`
+ * diz por que não é `pg_dump`). Três consequências mudam o que dá para afirmar
+ * aqui, e é melhor dizê-las do que descobrir na restauração de um cliente:
+ *
+ *   1. **o dump não leva DDL.** Restaurar é criar o schema, aplicar o DDL e só
+ *      então rodar o dump por cima — e é exatamente isso que o caso de
+ *      restauração faz, em vez de copiar arquivo por cima;
+ *   2. **não existe `integrity_check`.** Aquilo verificava o ARQUIVO, que não
+ *      existe mais. O que o substitui é o que sempre importou de verdade: ler
+ *      de volta o que se gravou, num schema diferente;
+ *   3. **o caso do WAL morreu com o SQLite.** Ele existia para provar que
+ *      `VACUUM INTO` via a escrita que o `fs.copyFile` não via. Em Postgres o
+ *      dump é uma consulta dentro de transação — o que ele vê é o que estava
+ *      commitado. O caso continua aqui, com esse sentido: **o que acabou de ser
+ *      commitado entra no dump.**
+ *
+ * A rotação de ARQUIVOS não mudou nada — ela governa nomes num diretório do
+ * operador e nunca dependeu do banco. Só a extensão saiu de `.db` para `.sql`.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { abrir, fechar, verificarIntegridade } from '../src/core/banco.mjs';
+import { abrir, fechar, schemaDoTenant } from '../src/core/banco.mjs';
+import { criarSchema, dropSchema } from '../src/core/esquemas.mjs';
 import {
   criarBackup,
   listarBackups,
@@ -19,108 +43,150 @@ import {
   backupAutomatico,
   exportarJson,
 } from '../src/core/backup.mjs';
+import { slugDeTeste } from './ajuda.mjs';
 
 function temp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'financas-bk-'));
 }
 
-function bancoComDados(caminho) {
-  const db = abrir(caminho);
-  db.exec('CREATE TABLE lancamentos (id INTEGER PRIMARY KEY, descricao TEXT NOT NULL, valor_centavos INTEGER NOT NULL) STRICT;');
-  const ins = db.prepare('INSERT INTO lancamentos (descricao, valor_centavos) VALUES (?, ?)');
-  ins.run('Mercado', -12345);
-  ins.run('Salário', 500000);
-  ins.run('Assinatura', -2990);
+/**
+ * O DDL do cenário, guardado numa constante e não repetido.
+ *
+ * Ele é aplicado DUAS vezes — no schema original e no schema de restauração —
+ * e é o que torna a restauração honesta: o dump não traz DDL, então o schema
+ * de destino precisa nascer com a mesma forma. Duas cópias do texto
+ * divergiriam, e o teste passaria a provar outra coisa.
+ */
+const DDL = `
+  create table lancamentos (
+    id bigint generated always as identity primary key,
+    descricao text not null,
+    valor_centavos bigint not null
+  );
+`;
+
+/** Um schema temporário com o DDL aplicado, e nada dentro. */
+async function schemaVazio() {
+  const slug = slugDeTeste();
+  await criarSchema(slug);
+  const db = abrir(schemaDoTenant(slug));
+  db.__slug = slug;
+  await db.exec(DDL);
   return db;
 }
 
-test('criarBackup gera arquivo válido com os mesmos dados', async () => {
+/** O mesmo, com as três linhas do cenário. */
+async function bancoComDados() {
+  const db = await schemaVazio();
+  for (const [descricao, valor] of [['Mercado', -12345], ['Salário', 500000], ['Assinatura', -2990]]) {
+    await db.executar('insert into lancamentos (descricao, valor_centavos) values ($1, $2)', [descricao, valor]);
+  }
+  return db;
+}
+
+async function derrubar(db) {
+  await fechar(db).catch(() => {});
+  if (db?.__slug) await dropSchema(db.__slug).catch(() => {});
+}
+
+test('criarBackup gera um dump com os mesmos dados', async () => {
   const dir = temp();
-  const db = bancoComDados(path.join(dir, 'financas.db'));
+  const db = await bancoComDados();
+  try {
+    const destino = await criarBackup(db, path.join(dir, 'backups'));
+    assert.ok(fs.existsSync(destino));
+    assert.ok(fs.statSync(destino).size > 0);
+    assert.match(path.basename(destino), /^financas-\d{8}-\d{6}\.sql$/);
 
-  const destino = await criarBackup(db, path.join(dir, 'backups'));
-  assert.ok(fs.existsSync(destino));
-  assert.ok(fs.statSync(destino).size > 0);
-  assert.match(path.basename(destino), /^financas-\d{8}-\d{6}\.db$/);
+    const sql = fs.readFileSync(destino, 'utf8');
+    assert.match(sql, /begin;/);
+    assert.match(sql, /commit;/);
+    assert.equal((sql.match(/insert into "lancamentos"/g) ?? []).length, 3);
+    assert.match(sql, /-12345/);
+    assert.match(sql, /'Salário'/, 'acento sobrevive ao dump');
 
-  const copia = abrir(destino, { somenteLeitura: true });
-  assert.equal(await verificarIntegridade(copia).ok, true, 'a cópia tem de passar no integrity_check');
-  const linhas = copia.prepare('SELECT descricao, valor_centavos FROM lancamentos ORDER BY id').all();
-  assert.equal(linhas.length, 3);
-  assert.equal(linhas[0].valor_centavos, -12345);
-  assert.equal(linhas[1].descricao, 'Salário');
-  await fechar(copia);
-
-  await fechar(db);
-  fs.rmSync(dir, { recursive: true, force: true });
+    // ⛔ `_migrations` fica de fora de propósito — um schema restaurado não pode
+    // alegar uma versão que o DDL dele talvez não tenha.
+    assert.doesNotMatch(sql, /insert into "_migrations"/);
+  } finally {
+    await derrubar(db);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
-test('backup captura escrita que ainda está no WAL', async () => {
-  // Este é o motivo de usar VACUUM INTO e não fs.copyFile: com WAL, a página
-  // nova pode não estar no .db principal ainda.
+test('o dump enxerga a escrita que acabou de ser commitada', async () => {
   const dir = temp();
-  const db = bancoComDados(path.join(dir, 'financas.db'));
-  db.prepare('INSERT INTO lancamentos (descricao, valor_centavos) VALUES (?, ?)').run('Recém-gravado', -1);
+  const db = await bancoComDados();
+  try {
+    await db.executar('insert into lancamentos (descricao, valor_centavos) values ($1, $2)', ['Recém-gravado', -1]);
 
-  const destino = await criarBackup(db, path.join(dir, 'backups'));
-  const copia = abrir(destino, { somenteLeitura: true });
-  const n = copia.prepare("SELECT COUNT(*) AS n FROM lancamentos WHERE descricao = 'Recém-gravado'").get().n;
-  assert.equal(n, 1, 'a linha recém-gravada tem de estar no backup');
-  await fechar(copia);
-
-  await fechar(db);
-  fs.rmSync(dir, { recursive: true, force: true });
+    const destino = await criarBackup(db, path.join(dir, 'backups'));
+    const sql = fs.readFileSync(destino, 'utf8');
+    assert.match(sql, /'Recém-gravado'/, 'a linha recém-commitada tem de estar no dump');
+  } finally {
+    await derrubar(db);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
-test('RESTAURAÇÃO DE VERDADE: apagar o banco e voltar do backup', async () => {
+test('RESTAURAÇÃO DE VERDADE: derrubar o schema e voltar do dump', async () => {
   const dir = temp();
-  const caminho = path.join(dir, 'financas.db');
   const dirBk = path.join(dir, 'backups');
+  const db = await bancoComDados();
+  let destino = null;
+  try {
+    destino = await criarBackup(db, dirBk);
 
-  const db = bancoComDados(caminho);
-  const destino = await criarBackup(db, dirBk);
+    // O titular segue usando, e o schema depois se perde.
+    await db.executar('insert into lancamentos (descricao, valor_centavos) values ($1, $2)', ['Depois do backup', -999]);
+  } finally {
+    await derrubar(db);
+  }
 
-  // O usuário segue usando e o banco depois se perde.
-  db.prepare('INSERT INTO lancamentos (descricao, valor_centavos) VALUES (?, ?)').run('Depois do backup', -999);
-  await fechar(db);
+  // Restauração: schema NOVO, DDL por cima, e só então o dump. É a sequência
+  // que `npm run restaurar:tenant` executa, e a razão de o dump não bastar
+  // sozinho.
+  const restaurado = await schemaVazio();
+  try {
+    await restaurado.exec(fs.readFileSync(destino, 'utf8'));
 
-  fs.rmSync(caminho, { force: true });
-  fs.rmSync(`${caminho}-wal`, { force: true });
-  fs.rmSync(`${caminho}-shm`, { force: true });
-  assert.equal(fs.existsSync(caminho), false);
+    const linhas = (await restaurado.todos('select descricao from lancamentos order by id')).map((r) => r.descricao);
+    assert.deepEqual(linhas, ['Mercado', 'Salário', 'Assinatura']);
+    assert.ok(!linhas.includes('Depois do backup'), 'o dump é do estado ANTERIOR, como esperado');
 
-  // Restauração: é literalmente copiar o arquivo por cima.
-  fs.copyFileSync(destino, caminho);
-
-  const restaurado = abrir(caminho);
-  assert.equal(await verificarIntegridade(restaurado).ok, true);
-  const linhas = restaurado.prepare('SELECT descricao FROM lancamentos ORDER BY id').all().map((r) => r.descricao);
-  assert.deepEqual(linhas, ['Mercado', 'Salário', 'Assinatura']);
-  assert.ok(!linhas.includes('Depois do backup'), 'o backup é do estado ANTERIOR, como esperado');
-
-  // E o banco restaurado é gravável.
-  restaurado.prepare('INSERT INTO lancamentos (descricao, valor_centavos) VALUES (?, ?)').run('Depois de restaurar', -1);
-  assert.equal(restaurado.prepare('SELECT COUNT(*) AS n FROM lancamentos').get().n, 4);
-  await fechar(restaurado);
-
-  fs.rmSync(dir, { recursive: true, force: true });
+    // ⚠️ E o schema restaurado é GRAVÁVEL. O dump usa `overriding system value`
+    // para preservar os ids, o que deixa a sequência de identidade para trás —
+    // quem restaura de verdade refaz o `setval`, e é por isso que este insert
+    // sem id explícito é a asserção que denunciaria o esquecimento.
+    await restaurado.executar(
+      'select setval(pg_get_serial_sequence($1, $2), coalesce((select max(id) from lancamentos), 1))',
+      [`${restaurado.schema}.lancamentos`, 'id'],
+    );
+    await restaurado.executar('insert into lancamentos (descricao, valor_centavos) values ($1, $2)', ['Depois de restaurar', -1]);
+    assert.equal((await restaurado.um('select count(*) as n from lancamentos')).n, 4);
+  } finally {
+    await derrubar(restaurado);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('dois backups no mesmo segundo não se sobrescrevem', async () => {
   const dir = temp();
   const dirBk = path.join(dir, 'backups');
-  const db = bancoComDados(path.join(dir, 'financas.db'));
-  const instante = new Date('2026-01-15T12:00:00Z');
+  const db = await bancoComDados();
+  try {
+    const instante = new Date('2026-01-15T12:00:00Z');
 
-  const a = await criarBackup(db, dirBk, { agora: instante });
-  const b = await criarBackup(db, dirBk, { agora: instante });
-  assert.notEqual(a, b);
-  assert.equal(fs.existsSync(a), true);
-  assert.equal(fs.existsSync(b), true);
-  assert.equal(listarBackups(dirBk).length, 2);
-
-  await fechar(db);
-  fs.rmSync(dir, { recursive: true, force: true });
+    const a = await criarBackup(db, dirBk, { agora: instante });
+    const b = await criarBackup(db, dirBk, { agora: instante });
+    assert.notEqual(a, b);
+    assert.equal(fs.existsSync(a), true);
+    assert.equal(fs.existsSync(b), true);
+    assert.equal(listarBackups(dirBk).length, 2);
+  } finally {
+    await derrubar(db);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -142,7 +208,7 @@ test('rotação mantém 30 recentes e 12 mensais, e NUNCA apaga o mais novo', ()
     const ano = 2025 + Math.floor(m / 12);
     const mes = String((m % 12) + 1).padStart(2, '0');
     for (const dia of ['05', '15', '25']) {
-      nomes.push(`financas-${ano}${mes}${dia}-120000.db`);
+      nomes.push(`financas-${ano}${mes}${dia}-120000.sql`);
     }
   }
   semear(dirBk, nomes);
@@ -171,9 +237,9 @@ test('rotação não mexe em backup pré-migração', () => {
   const dir = temp();
   const dirBk = path.join(dir, 'backups');
   const nomes = [];
-  for (let i = 1; i <= 40; i++) nomes.push(`financas-202601${String(i % 28 + 1).padStart(2, '0')}-1200${String(i).padStart(2, '0')}.db`);
-  nomes.push('pre-migracao-003-20260101-120000.db');
-  nomes.push('pre-migracao-004-20260102-120000.db');
+  for (let i = 1; i <= 40; i++) nomes.push(`financas-202601${String(i % 28 + 1).padStart(2, '0')}-1200${String(i).padStart(2, '0')}.sql`);
+  nomes.push('pre-migracao-003-20260101-120000.sql');
+  nomes.push('pre-migracao-004-20260102-120000.sql');
   semear(dirBk, nomes);
 
   rotacionar(dirBk);
@@ -185,7 +251,7 @@ test('rotação não mexe em backup pré-migração', () => {
 test('rotação com poucos arquivos não remove nada', () => {
   const dir = temp();
   const dirBk = path.join(dir, 'backups');
-  semear(dirBk, ['financas-20260101-120000.db', 'financas-20260102-120000.db']);
+  semear(dirBk, ['financas-20260101-120000.sql', 'financas-20260102-120000.sql']);
   const r = rotacionar(dirBk);
   assert.deepEqual(r.removidos, []);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -205,28 +271,29 @@ test('rotação em diretório vazio ou inexistente não quebra', () => {
 test('backup automático: gera se não há nenhum, pula se é recente', async () => {
   const dir = temp();
   const dirBk = path.join(dir, 'backups');
-  const db = bancoComDados(path.join(dir, 'financas.db'));
+  const db = await bancoComDados();
+  try {
+    assert.equal(horasDesdeUltimoBackup(dirBk), null);
 
-  assert.equal(horasDesdeUltimoBackup(dirBk), null);
+    const primeiro = await backupAutomatico(db, dirBk);
+    assert.equal(primeiro.criado, true);
+    assert.match(primeiro.motivo, /nenhum backup existente/);
 
-  const primeiro = await backupAutomatico(db, dirBk);
-  assert.equal(primeiro.criado, true);
-  assert.match(primeiro.motivo, /nenhum backup existente/);
+    const segundo = await backupAutomatico(db, dirBk);
+    assert.equal(segundo.criado, false, 'não gera dois backups na mesma abertura');
 
-  const segundo = await backupAutomatico(db, dirBk);
-  assert.equal(segundo.criado, false, 'não gera dois backups na mesma abertura');
+    // Envelhece o arquivo em 25 h e tenta de novo.
+    const alvo = listarBackups(dirBk)[0].caminho;
+    const velho = new Date(Date.now() - 25 * 3600 * 1000);
+    fs.utimesSync(alvo, velho, velho);
+    assert.ok(horasDesdeUltimoBackup(dirBk) > 24);
 
-  // Envelhece o arquivo em 25 h e tenta de novo.
-  const alvo = listarBackups(dirBk)[0].caminho;
-  const velho = new Date(Date.now() - 25 * 3600 * 1000);
-  fs.utimesSync(alvo, velho, velho);
-  assert.ok(horasDesdeUltimoBackup(dirBk) > 24);
-
-  const terceiro = await backupAutomatico(db, dirBk);
-  assert.equal(terceiro.criado, true, 'passou de 24 h: tem de gerar');
-
-  await fechar(db);
-  fs.rmSync(dir, { recursive: true, force: true });
+    const terceiro = await backupAutomatico(db, dirBk);
+    assert.equal(terceiro.criado, true, 'passou de 24 h: tem de gerar');
+  } finally {
+    await derrubar(db);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -235,20 +302,22 @@ test('backup automático: gera se não há nenhum, pula se é recente', async ()
 
 test('exportação JSON é legível e completa', async () => {
   const dir = temp();
-  const db = bancoComDados(path.join(dir, 'financas.db'));
-  const destino = path.join(dir, 'export.json');
+  const db = await bancoComDados();
+  try {
+    const destino = path.join(dir, 'export.json');
 
-  const r = await exportarJson(db, destino);
-  assert.equal(r.tabelas.lancamentos, 3);
+    const r = await exportarJson(db, destino);
+    assert.equal(r.tabelas.lancamentos, 3);
 
-  const conteudo = JSON.parse(fs.readFileSync(destino, 'utf8'));
-  assert.equal(conteudo.formato, 'financas-export-v1');
-  assert.equal(conteudo.dados.lancamentos.length, 3);
-  assert.equal(conteudo.dados.lancamentos[0].valor_centavos, -12345);
-  assert.equal(typeof conteudo.dados.lancamentos[0].valor_centavos, 'number');
-  assert.ok(Number.isInteger(conteudo.dados.lancamentos[0].valor_centavos), 'centavos seguem inteiros no JSON');
-  assert.equal(conteudo.dados.lancamentos[1].descricao, 'Salário', 'acento sobrevive ao round-trip');
-
-  await fechar(db);
-  fs.rmSync(dir, { recursive: true, force: true });
+    const conteudo = JSON.parse(fs.readFileSync(destino, 'utf8'));
+    assert.equal(conteudo.formato, 'financas-export-v1');
+    assert.equal(conteudo.dados.lancamentos.length, 3);
+    assert.equal(conteudo.dados.lancamentos[0].valor_centavos, -12345);
+    assert.equal(typeof conteudo.dados.lancamentos[0].valor_centavos, 'number');
+    assert.ok(Number.isInteger(conteudo.dados.lancamentos[0].valor_centavos), 'centavos seguem inteiros no JSON');
+    assert.equal(conteudo.dados.lancamentos[1].descricao, 'Salário', 'acento sobrevive ao round-trip');
+  } finally {
+    await derrubar(db);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

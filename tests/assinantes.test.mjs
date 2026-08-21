@@ -20,6 +20,8 @@ import { prepararBanco } from '../src/app.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import { tabelasDeUsuario } from '../src/core/banco.mjs';
 import { caminhosDoTenant, raizDosTenants, FORMA_TENANT } from '../src/core/tenant.mjs';
+import { SCHEMA_REGISTRO } from '../src/core/esquemas.mjs';
+import { schemaDoTenant } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import {
   prepararDeTeste, fecharBanco, registroMigrado,
@@ -37,23 +39,36 @@ const maisDias = (d) => new Date(T0.getTime() + d * 86_400_000);
 // Onde ele vive
 // ---------------------------------------------------------------------------
 
-test('o registro vive FORA da raiz dos tenants, e é um arquivo só', async () => {
-  const dir = temp();
-  const db = await registroMigrado();
+/**
+ * ⛔ O QUE ESTES DOIS CASOS AFIRMAVAM, e como isso se diz em Postgres.
+ *
+ * Antes: "o registro é um ARQUIVO, e ele vive FORA da raiz onde ficam os
+ * arquivos dos assinantes". A separação era de diretório, e `caminhoDoRegistro`
+ * era quem a garantia — falhando fechado sem diretório de dados.
+ *
+ * Agora não há arquivo nenhum. A separação virou de SCHEMA: o registro mora em
+ * `registro`, nome fixo e único por banco, e o assinante mora em
+ * `tenant_<slug>`. O que continua sendo verdade — e é o que importa — é que
+ * nenhum dos dois pode ser o outro: um registro com nome de tenant seria
+ * varrido pela limpeza de schemas de teste, e um tenant chamado `registro`
+ * atropelaria a plataforma.
+ */
+test('o registro vive num SCHEMA próprio, que não tem forma de assinante', async () => {
+  assert.equal(SCHEMA_REGISTRO, 'registro');
+  assert.ok(!SCHEMA_REGISTRO.startsWith('tenant_'), 'o registro caiu no espaço de nomes dos assinantes');
 
-  const caminho = assinantes.caminhoDoRegistro(dir);
-  const raiz = raizDosTenants(dir);
-  assert.equal(fs.existsSync(caminho), true);
-  assert.ok(!caminho.startsWith(path.resolve(raiz) + path.sep), 'o registro caiu DENTRO da raiz dos tenants');
-  assert.equal(path.dirname(path.resolve(caminho)), path.resolve(dir));
-
-  await fecharBanco(db);
-  fs.rmSync(dir, { recursive: true, force: true });
+  // E o inverso: todo assinante nasce com prefixo, então nenhum pode colidir
+  // com o registro por acidente.
+  assert.ok(schemaDoTenant('cliente-um').startsWith('tenant_'));
+  assert.notEqual(schemaDoTenant('registro'), SCHEMA_REGISTRO);
 });
 
-test('caminhoDoRegistro FALHA FECHADO sem diretório de dados', () => {
-  for (const vazio of [undefined, null, '', '  ']) {
-    assert.throws(() => assinantes.caminhoDoRegistro(vazio), /diretório de dados/);
+test('abrirRegistro aponta para o schema do registro, e não para um tenant', async () => {
+  const reg = await assinantes.abrirRegistro();
+  try {
+    assert.equal(reg.schema, SCHEMA_REGISTRO);
+  } finally {
+    await fecharBanco(reg);
   }
 });
 
@@ -69,9 +84,11 @@ test('o banco do CLIENTE não conhece o Stripe — nenhuma tabela, nenhuma colun
 
   // Derivado do banco, e não de uma lista escrita à mão: uma lista curada mede
   // o que quem a escreveu lembrou de olhar, e envelhece na próxima migration.
-  const tabelas = db.prepare(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
-  ).all().map((r) => r.name);
+  const tabelas = (await db.todos(
+    `select table_name from information_schema.tables
+      where table_schema = current_schema() and table_type = 'BASE TABLE'
+      order by table_name`,
+  )).map((r) => r.table_name);
   assert.ok(tabelas.length > 5, 'sanidade: o banco do cliente tem de estar migrado de verdade');
 
   const proibidos = ['stripe', 'assinante', 'subscription', 'customer', 'invoice', 'webhook'];
@@ -80,7 +97,12 @@ test('o banco do CLIENTE não conhece o Stripe — nenhuma tabela, nenhuma colun
     for (const p of proibidos) {
       if (t.toLowerCase().includes(p)) achados.push(`tabela ${t}`);
     }
-    for (const col of db.prepare(`PRAGMA table_info("${t}")`).all().map((x) => x.name)) {
+    const colunas = (await db.todos(
+      `select column_name from information_schema.columns
+        where table_schema = current_schema() and table_name = $1`,
+      [t],
+    )).map((x) => x.column_name);
+    for (const col of colunas) {
       for (const p of proibidos) {
         if (col.toLowerCase().includes(p)) achados.push(`${t}.${col}`);
       }
@@ -91,7 +113,7 @@ test('o banco do CLIENTE não conhece o Stripe — nenhuma tabela, nenhuma colun
   // E o inverso: `assinaturas` é do DOMÍNIO do usuário (Netflix, academia) e
   // tem de continuar existindo. Sem esta linha, o teste acima passaria também
   // num banco que perdeu a tabela por acidente.
-  assert.ok(await tabelasDeUsuario(db).includes('assinaturas'), 'a tabela de assinaturas DO USUÁRIO sumiu');
+  assert.ok((await tabelasDeUsuario(db)).includes('assinaturas'), 'a tabela de assinaturas DO USUÁRIO sumiu');
 
   await fecharBanco(db);
   fs.rmSync(dirDados, { recursive: true, force: true });
@@ -100,7 +122,10 @@ test('o banco do CLIENTE não conhece o Stripe — nenhuma tabela, nenhuma colun
 test('o registro NÃO guarda dado de cartão — não há coluna para ele', async () => {
   const dir = temp();
   const db = await registroMigrado();
-  const colunas = db.prepare('PRAGMA table_info(assinantes)').all().map((c) => c.name.toLowerCase());
+  const colunas = (await db.todos(
+    `select column_name from information_schema.columns
+      where table_schema = current_schema() and table_name = 'assinantes'`,
+  )).map((c) => c.column_name.toLowerCase());
 
   for (const proibida of ['cartao', 'card', 'cvv', 'numero', 'validade', 'pan', 'senha', 'token']) {
     assert.ok(!colunas.some((c) => c.includes(proibida)), `o registro tem coluna com "${proibida}"`);
@@ -326,8 +351,8 @@ test('estado desconhecido é recusado pelo código E pelo banco', async () => {
 
   assert.throws(() => assinantes.definirEstado(db, a.tenant, 'trialing', { agora: T0 }), /estado desconhecido/);
   assert.throws(() => assinantes.criar(db, { email: 'c@e.com', estado: 'active' }), /estado desconhecido/);
-  assert.throws(
-    () => db.prepare('UPDATE assinantes SET estado = ? WHERE tenant = ?').run('active', a.tenant),
+  await assert.rejects(
+    async () => await db.executar('UPDATE assinantes SET estado = $1 WHERE tenant = $2', ['active', a.tenant]),
     /CHECK|constraint/i,
   );
   assert.throws(() => assinantes.definirEstado(db, 'tenant-que-nao-existe', 'ativa', { agora: T0 }), (e) => e.status === 404);

@@ -201,8 +201,8 @@ test('descricao_original é IMUTÁVEL — o trigger recusa', async () => {
   assert.equal(editada.descricao, 'Mercado (limpo)');
   assert.equal(editada.descricao_original, 'TEXTO DO BANCO', 'a original não muda');
 
-  assert.throws(
-    () => db.prepare('UPDATE transacoes SET descricao_original = ? WHERE transacao_id = ?').run('adulterada', t.transacao_id),
+  await assert.rejects(
+    async () => await db.executar('UPDATE transacoes SET descricao_original = $1 WHERE transacao_id = $2', ['adulterada', t.transacao_id]),
     /imutavel/,
   );
   await fecharBanco(db);
@@ -363,7 +363,7 @@ test('REGRA 6.7 — estorno REDUZ a despesa, não vira receita', async () => {
 
   const compra = await lancar(db, c.conta_id, '2026-01-10', 'Compra errada', '-200,00', { categoria_id: mercado.categoria_id });
   const estorno = await lancar(db, c.conta_id, '2026-01-12', 'Estorno da compra', '200,00', { categoria_id: mercado.categoria_id });
-  db.prepare('UPDATE transacoes SET estorno_de_id = ? WHERE transacao_id = ?').run(compra.transacao_id, estorno.transacao_id);
+  await db.executar('UPDATE transacoes SET estorno_de_id = $1 WHERE transacao_id = $2', [compra.transacao_id, estorno.transacao_id]);
 
   const t = await transacoes.totais(db, { mes: '2026-01' });
   assert.equal(t.despesas_categorizadas, 0, 'a despesa líquida na categoria é zero');
@@ -398,8 +398,8 @@ test('REGRA 6.2 — transferência interna NÃO entra no resultado (as 4 formas)
   // Forma 1: par de transferência explícito.
   const saida = await lancar(db, origem.conta_id, '2026-03-10', 'Para a poupança', '-500,00');
   const entrada = await lancar(db, destino.conta_id, '2026-03-10', 'Da conta corrente', '500,00');
-  db.prepare('UPDATE transacoes SET transferencia_par_id = ? WHERE transacao_id = ?').run(entrada.transacao_id, saida.transacao_id);
-  db.prepare('UPDATE transacoes SET transferencia_par_id = ? WHERE transacao_id = ?').run(saida.transacao_id, entrada.transacao_id);
+  await db.executar('UPDATE transacoes SET transferencia_par_id = $1 WHERE transacao_id = $2', [entrada.transacao_id, saida.transacao_id]);
+  await db.executar('UPDATE transacoes SET transferencia_par_id = $1 WHERE transacao_id = $2', [saida.transacao_id, entrada.transacao_id]);
 
   // Forma 2: método `transferencia_interna`, sem par.
   await lancar(db, origem.conta_id, '2026-03-11', 'Saque interno', '-300,00', { metodo: 'transferencia_interna' });
@@ -422,7 +422,7 @@ test('REGRA 6.2 — transferência interna NÃO entra no resultado (as 4 formas)
 test('REGRA 6.2 — categoria do tipo `transferencia` também sai do resultado', async () => {
   const db = await bancoMigrado();
   const c = await contaCorrente(db);
-  const transf = db.prepare("SELECT * FROM categorias WHERE tipo = 'transferencia' LIMIT 1").get();
+  const transf = await db.um("SELECT * FROM categorias WHERE tipo = 'transferencia' LIMIT 1");
   assert.ok(transf, 'o plano de contas precisa ter categoria do tipo transferencia');
 
   await lancar(db, c.conta_id, '2026-04-10', 'Movimentação entre contas', '-250,00', { categoria_id: transf.categoria_id });
@@ -633,11 +633,24 @@ test('excluir transação não deixa par de transferência órfão', async () =>
   const b = await contaCorrente(db, 'B');
   const t1 = await lancar(db, a.conta_id, '2026-01-10', 'Saída', '-100,00');
   const t2 = await lancar(db, b.conta_id, '2026-01-10', 'Entrada', '100,00');
-  db.prepare('UPDATE transacoes SET transferencia_par_id = ? WHERE transacao_id = ?').run(t2.transacao_id, t1.transacao_id);
-  db.prepare('UPDATE transacoes SET transferencia_par_id = ? WHERE transacao_id = ?').run(t1.transacao_id, t2.transacao_id);
+  await db.executar('UPDATE transacoes SET transferencia_par_id = $1 WHERE transacao_id = $2', [t2.transacao_id, t1.transacao_id]);
+  await db.executar('UPDATE transacoes SET transferencia_par_id = $1 WHERE transacao_id = $2', [t1.transacao_id, t2.transacao_id]);
 
   await transacoes.excluir(db, t2.transacao_id);
-  assert.equal(await transacoes.porId(db, t1.transacao_id).transferencia_par_id, null);
-  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length, 0);
+  assert.equal((await transacoes.porId(db, t1.transacao_id)).transferencia_par_id, null);
+
+  // ⛔ `PRAGMA foreign_key_check` não tem equivalente em Postgres, e não precisa
+  // ter: no SQLite as chaves estrangeiras eram OPCIONAIS (`PRAGMA foreign_keys`
+  // desligado por padrão), então varrer o banco atrás de órfão era a única
+  // forma de saber. Em Postgres a constraint é sempre exigida — um órfão não
+  // chega a existir. O que sobra para afirmar é o que este teste sempre quis
+  // dizer: nenhum lançamento aponta para um par que não existe mais.
+  const orfaos = await db.todos(
+    `select t.transacao_id
+       from transacoes t
+      where t.transferencia_par_id is not null
+        and not exists (select 1 from transacoes p where p.transacao_id = t.transferencia_par_id)`,
+  );
+  assert.deepEqual(orfaos, [], 'sobrou lançamento apontando para um par excluído');
   await fecharBanco(db);
 });

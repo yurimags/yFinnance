@@ -68,7 +68,7 @@ async function bancoGrande() {
   const db = await bancoMigrado();
   const cc = await contaCorrente(db, 'Conta Corrente', { saldo_inicial_centavos: 500000 });
   const cartaoDeCredito = await cartao(db, 'Cartão Sintético');
-  const categorias = db.prepare("SELECT categoria_id FROM categorias WHERE tipo = 'despesa' AND sistema = 0").all();
+  const categorias = await db.todos("SELECT categoria_id FROM categorias WHERE tipo = 'despesa' AND sistema = 0");
   const agora = new Date().toISOString();
 
   const inserir = db.prepare(
@@ -106,7 +106,7 @@ test('DESEMPENHO — 50.000 lançamentos: leitura, totais, busca e relatórios',
   const { db } = carga.r;
 
   try {
-    assert.equal(db.prepare('SELECT count(*) AS n FROM transacoes').get().n, N);
+    assert.equal((await db.um('SELECT count(*) AS n FROM transacoes')).n, N);
 
     // --- 1. Primeira página -------------------------------------------------
     const primeira = medir('primeira página (400 linhas)', () => transacoes.listar(db, { limite: 400 }));
