@@ -32,7 +32,7 @@ import { migrarTenants, restaurarTenant } from '../src/manutencao.mjs';
 import { provisionarAssinante } from '../src/provisionar.mjs';
 import { DIR_MIGRATIONS } from '../src/app.mjs';
 import { raizDosTenants, caminhosDoTenant } from '../src/core/tenant.mjs';
-import { abrir, fechar, verificarIntegridade } from '../src/core/db.mjs';
+import { abrir, fechar, verificarIntegridade } from '../src/core/banco.mjs';
 import { criarBackup, listarBackups } from '../src/core/backup.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 

@@ -24,7 +24,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bancoMigrado, fecharBanco, contaCorrente, cartao } from './ajuda.mjs';
-import { transacao } from '../src/core/db.mjs';
+import { transacao } from '../src/core/banco.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
 import * as relatorios from '../src/dominio/relatorios.mjs';
 import * as fluxo from '../src/dominio/fluxo.mjs';

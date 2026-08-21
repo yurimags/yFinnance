@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fechar } from '../src/core/db.mjs';
+import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import { aplicarEvento, eventoProcessado } from '../src/cobranca.mjs';
 

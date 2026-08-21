@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { abrir, fechar, verificarIntegridade } from '../src/core/db.mjs';
+import { abrir, fechar, verificarIntegridade } from '../src/core/banco.mjs';
 import {
   criarBackup,
   listarBackups,

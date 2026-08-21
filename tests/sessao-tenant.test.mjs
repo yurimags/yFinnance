@@ -34,7 +34,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { prepararBanco } from '../src/app.mjs';
-import { fechar } from '../src/core/db.mjs';
+import { fechar } from '../src/core/banco.mjs';
 import { caminhosDoTenant, raizDosTenants, novoIdDeTenant } from '../src/core/tenant.mjs';
 import * as auth from '../src/dominio/auth.mjs';
 

@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fechar, abrir, verificarIntegridade } from '../src/core/db.mjs';
+import { fechar, abrir, verificarIntegridade } from '../src/core/banco.mjs';
 import { raizDosTenants, listarTenants, caminhosDoTenant, FORMA_TENANT } from '../src/core/tenant.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as auth from '../src/dominio/auth.mjs';

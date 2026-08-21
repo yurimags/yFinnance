@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { abrir, fechar } from '../src/core/db.mjs';
+import { abrir, fechar } from '../src/core/banco.mjs';
 import { migrar, planejar, listarArquivos, listarAplicadas, versaoDoSchema, checksum, ErroDeMigracao } from '../src/core/migracoes.mjs';
 import { listarBackupsPreMigracao } from '../src/core/backup.mjs';
 import { DIR_MIGRATIONS } from '../src/app.mjs';

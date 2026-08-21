@@ -27,7 +27,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { prepararBanco } from '../src/app.mjs';
-import { fechar } from '../src/core/db.mjs';
+import { fechar } from '../src/core/banco.mjs';
 import { ErroDeDominio, LIMITES_DE_TEXTO, limitarTexto } from '../src/dominio/contas.mjs';
 import * as contas from '../src/dominio/contas.mjs';
 import * as categorias from '../src/dominio/categorias.mjs';

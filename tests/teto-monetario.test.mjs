@@ -28,7 +28,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { prepararBanco } from '../src/app.mjs';
-import { fechar } from '../src/core/db.mjs';
+import { fechar } from '../src/core/banco.mjs';
 import { ehCentavosValidos, TETO_CENTAVOS, TETO_BRL } from '../src/core/money.mjs';
 import { ErroDeDominio } from '../src/dominio/contas.mjs';
 import * as contas from '../src/dominio/contas.mjs';

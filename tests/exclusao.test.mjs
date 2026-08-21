@@ -35,7 +35,7 @@ import { ROTAS } from '../src/http/api.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
 import { caminhosDoTenant, raizDosTenants } from '../src/core/tenant.mjs';
-import { fechar } from '../src/core/db.mjs';
+import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';

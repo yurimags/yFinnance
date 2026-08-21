@@ -133,12 +133,39 @@ async function garantirTabela(banco) {
       duracao_ms  integer not null
     )
   `);
+  /**
+   * ⛔ `alvo` — QUAL CONJUNTO de migrations produziu este schema.
+   *
+   * Ela nasceu de um diagnóstico ERRADO que o executor dava, e o erro errado é
+   * pior que o erro. `_migrations` é chaveada por NOME DE ARQUIVO, e os dois
+   * conjuntos têm o mesmo primeiro nome: `tenant/001-inicial.sql` e
+   * `registro/001-inicial.sql`. Apontar o diretório errado para um schema já
+   * migrado fazia o checksum divergir, e a mensagem era:
+   *
+   *     a migration "001-inicial.sql" foi editada depois de aplicada.
+   *     Migration aplicada é imutável. Crie uma migration nova em vez de editar.
+   *
+   * Nada disso aconteceu. Ninguém editou nada. A mensagem manda procurar por um
+   * culpado que não existe, e some do rastro a única coisa que importa: o
+   * chamador passou o CONJUNTO errado — e o próximo passo dele seria aplicar o
+   * schema de assinante por cima do registro da plataforma.
+   *
+   * ⚠️ `add column if not exists` e não uma migration: esta tabela é do
+   * EXECUTOR, e não do produto. Versioná-la exigiria um executor para migrar o
+   * histórico do executor.
+   */
+  await banco.exec('alter table _migrations add column if not exists alvo text');
+}
+
+/** O nome do conjunto, tirado do último trecho do caminho: `tenant`, `registro`. */
+function nomeDoAlvo(dirMigrations) {
+  return path.basename(String(dirMigrations ?? '')).toLowerCase();
 }
 
 export async function listarAplicadas(banco) {
   await garantirTabela(banco);
   return banco.todos(
-    'select nome, numero, checksum, aplicada_em, duracao_ms from _migrations order by numero',
+    'select nome, numero, checksum, aplicada_em, duracao_ms, alvo from _migrations order by numero',
   );
 }
 
@@ -150,6 +177,29 @@ export async function planejar(banco, dirMigrations) {
   const arquivos = listarArquivos(dirMigrations);
   const aplicadas = await listarAplicadas(banco);
   const porNome = new Map(aplicadas.map((a) => [a.nome, a]));
+  const alvo = nomeDoAlvo(dirMigrations);
+
+  /**
+   * ⛔ O CONJUNTO ERRADO É DETECTADO ANTES DO CHECKSUM, e a ordem é o ponto.
+   *
+   * Se esta conferência viesse depois, a divergência de checksum falaria
+   * primeiro — e ela acusa "alguém editou uma migration aplicada", que é falso e
+   * manda procurar um culpado inexistente. Ver o comentário de `garantirTabela`.
+   *
+   * ⚠️ `alvo` nulo é histórico ANTIGO, gravado antes de a coluna existir. Ele
+   * passa: recusá-lo transformaria a correção de um diagnóstico numa quebra de
+   * todo schema já migrado.
+   */
+  const doOutroConjunto = aplicadas.find((a) => a.alvo && a.alvo !== alvo);
+  if (doOutroConjunto) {
+    throw new ErroDeMigracao(
+      `este schema foi migrado com o conjunto "${doOutroConjunto.alvo}", e você apontou "${alvo}".\n`
+        + `  schema: ${banco.schema}\n`
+        + '  Os conjuntos têm nomes de arquivo iguais (001-inicial.sql em cada um), então\n'
+        + '  seguir daqui aplicaria o schema de um sobre o do outro.',
+      { schema: banco.schema, esperado: doOutroConjunto.alvo, encontrado: alvo },
+    );
+  }
 
   for (const a of aplicadas) {
     const arquivo = arquivos.find((f) => f.nome === a.nome);
@@ -227,8 +277,9 @@ export async function migrar(banco, dirMigrations, { antesDeAplicar = null, aoAp
       await transacao(banco, async (b) => {
         await b.exec(m.sql);
         await b.executar(
-          'insert into _migrations (nome, numero, checksum, aplicada_em, duracao_ms) values ($1, $2, $3, $4, $5)',
-          [m.nome, m.numero, m.checksum, new Date().toISOString(), 0],
+          `insert into _migrations (nome, numero, checksum, aplicada_em, duracao_ms, alvo)
+           values ($1, $2, $3, $4, $5, $6)`,
+          [m.nome, m.numero, m.checksum, new Date().toISOString(), 0, nomeDoAlvo(dirMigrations)],
         );
       });
     } catch (e) {

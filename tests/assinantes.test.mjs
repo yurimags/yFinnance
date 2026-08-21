@@ -17,8 +17,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { prepararBanco } from '../src/app.mjs';
-import { fechar } from '../src/core/db.mjs';
-import { tabelasDeUsuario } from '../src/core/db.mjs';
+import { fechar } from '../src/core/banco.mjs';
+import { tabelasDeUsuario } from '../src/core/banco.mjs';
 import { caminhosDoTenant, raizDosTenants, FORMA_TENANT } from '../src/core/tenant.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 

@@ -30,7 +30,7 @@ import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { PLATAFORMA, SEM_ORIGEM, SEM_TOKEN, LIMITE_CORPO_WEBHOOK } from '../src/http/rotas.mjs';
 import { ROTAS } from '../src/http/api.mjs';
 import { METODOS_DE_MUTACAO } from '../src/http/seguranca.mjs';
-import { fechar } from '../src/core/db.mjs';
+import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import { assinar } from '../src/integracoes/stripe.mjs';
 

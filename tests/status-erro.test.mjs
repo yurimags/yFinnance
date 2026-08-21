@@ -48,7 +48,7 @@ import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { statusDoErro, ERROS_DO_CLIENTE, ERROS_DO_OPERADOR, PLATAFORMA, SEM_TOKEN } from '../src/http/rotas.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
-import { fechar, ErroDeBanco } from '../src/core/db.mjs';
+import { fechar, ErroDeBanco } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';

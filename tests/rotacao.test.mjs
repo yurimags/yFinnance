@@ -29,7 +29,7 @@ import path from 'node:path';
 import { configHospedado, HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { assinar, verificarAssinatura, ErroDeStripe } from '../src/integracoes/stripe.mjs';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
-import { fechar } from '../src/core/db.mjs';
+import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 
 const ANTIGO = 'whsec_o_antigo_que_nunca_e_uma_chave_real';

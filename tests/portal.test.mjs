@@ -31,7 +31,7 @@ import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { SEM_ASSINATURA, SEM_TOKEN } from '../src/http/rotas.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
-import { fechar } from '../src/core/db.mjs';
+import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as stripe from '../src/integracoes/stripe.mjs';
 

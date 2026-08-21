@@ -33,7 +33,7 @@ import path from 'node:path';
 import { varrerRetencao, contarAssinantes } from '../src/manutencao.mjs';
 import { provisionarAssinante, excluirAssinante } from '../src/provisionar.mjs';
 import { raizDosTenants, caminhosDoTenant } from '../src/core/tenant.mjs';
-import { fechar } from '../src/core/db.mjs';
+import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 
 const SENHA = 'uma senha bem longa 123';

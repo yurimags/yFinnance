@@ -40,7 +40,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CONFIRMACAO_EXCLUSAO, CONFIRMACAO_EXCLUSAO_OPERADOR, descreverExclusao } from '../src/core/exclusao.mjs';
 import { caminhosDoTenant, raizDosTenants } from '../src/core/tenant.mjs';
-import { fechar } from '../src/core/db.mjs';
+import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');

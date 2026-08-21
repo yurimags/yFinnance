@@ -31,7 +31,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { prepararBanco } from '../src/app.mjs';
-import { abrir, fechar, verificarIntegridade } from '../src/core/db.mjs';
+import { abrir, fechar, verificarIntegridade } from '../src/core/banco.mjs';
 import { criarBackup, listarBackups } from '../src/core/backup.mjs';
 import { caminhosDoTenant, raizDosTenants, novoIdDeTenant, ErroDeTenant } from '../src/core/tenant.mjs';
 import * as contas from '../src/dominio/contas.mjs';
