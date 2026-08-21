@@ -15,6 +15,36 @@
 import pg from 'pg';
 import process from 'node:process';
 
+/**
+ * ⛔ `int8` (OID 20) volta como STRING, e é isso que quebra o dinheiro.
+ *
+ * O `pg` desserializa `bigint` em string por padrão, e a razão dele é boa: o
+ * intervalo de `int8` não cabe no `Number` do JS. O preço, aqui, é que
+ * `valor_centavos` — que o ADR do dinheiro obriga a ser INTEIRO DE CENTAVOS —
+ * chega como `'-14590'`, e aí `'-14590' !== -14590` reprova a asserção, ou
+ * pior: `soma + valor` concatena em vez de somar, e o defeito sai como um
+ * número plausível num relatório.
+ *
+ * Medido em 21/08/2026: 19 falhas de `strictEqual` e 11 de "contaId precisa ser
+ * inteiro" tinham esta única causa.
+ *
+ * A conversão é feita **com guarda**. Um `int8` fora de `Number.MAX_SAFE_INTEGER`
+ * perde precisão silenciosamente, que é exatamente o defeito que o padrão do
+ * `pg` existe para evitar — então esse caso continua saindo como string, e quem
+ * receber uma string onde esperava número vai ver isso na hora. Um teto de
+ * centavos que estoure 9 quatrilhões não é dinheiro: é defeito, e tem de doer.
+ *
+ * ⚠️ É global ao processo, por construção — `pg.types` não tem escopo por pool.
+ * Fica aqui porque este é o único módulo que configura o `pg`, e porque toda
+ * consulta do app passa por este pool.
+ */
+const OID_INT8 = 20;
+pg.types.setTypeParser(OID_INT8, (texto) => {
+  if (texto === null) return null;
+  const n = Number(texto);
+  return Number.isSafeInteger(n) ? n : texto;
+});
+
 export class ErroDeConexao extends Error {
   constructor(mensagem, causa) {
     super(mensagem);
