@@ -96,29 +96,29 @@ test('recorrência: a próxima cobrança respeita periodicidade e término', () 
 // A assinatura NÃO lança
 // ===========================================================================
 
-test('REGRA 7.5 — criar assinatura não cria lançamento nem muda total nenhum', () => {
+test('REGRA 7.5 — criar assinatura não cria lançamento nem muda total nenhum', async () => {
   const { db, cc } = cenario();
   lancar(db, cc.conta_id, '2026-02-03', 'Mercado', '-200,00');
 
-  const antes = transacoes.totais(db, { mes: '2026-02' });
+  const antes = await transacoes.totais(db, { mes: '2026-02' });
   const qtdAntes = db.prepare('SELECT count(*) AS n FROM transacoes').get().n;
 
-  assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  await assinaturas.criar(db, assinaturaBase(cc.conta_id));
 
-  const depois = transacoes.totais(db, { mes: '2026-02' });
+  const depois = await transacoes.totais(db, { mes: '2026-02' });
   assert.equal(db.prepare('SELECT count(*) AS n FROM transacoes').get().n, qtdAntes, 'zero lançamento criado');
   assert.deepEqual(depois, antes, 'nenhum total mudou');
   fecharBanco(db);
 });
 
-test('REGRA 7.5 — o valor é normalizado para despesa, mesmo informado positivo', () => {
+test('REGRA 7.5 — o valor é normalizado para despesa, mesmo informado positivo', async () => {
   const { db, cc } = cenario();
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id, { valor_centavos: paraCentavos('39,90') }));
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id, { valor_centavos: paraCentavos('39,90') }));
   assert.equal(a.valor_centavos, paraCentavos('-39,90'));
   fecharBanco(db);
 });
 
-test('assinatura: entrada inválida é recusada com o campo nomeado', () => {
+test('assinatura: entrada inválida é recusada com o campo nomeado', async () => {
   const { db, cc } = cenario();
   const base = assinaturaBase(cc.conta_id);
   assert.throws(() => assinaturas.criar(db, { ...base, periodicidade: 'quinzenal' }), /periodicidade inválida/);
@@ -128,7 +128,7 @@ test('assinatura: entrada inválida é recusada com o campo nomeado', () => {
   assert.throws(() => assinaturas.criar(db, { ...base, data_fim: '2025-12-01' }), /anterior à de início/);
   assert.throws(() => assinaturas.criar(db, { ...base, conta_id: 9999 }), /conta não encontrada/);
 
-  assinaturas.criar(db, base);
+  await assinaturas.criar(db, base);
   assert.throws(
     () => assinaturas.criar(db, base),
     (e) => e instanceof ErroDeDominio && e.status === 409,
@@ -136,16 +136,16 @@ test('assinatura: entrada inválida é recusada com o campo nomeado', () => {
   fecharBanco(db);
 });
 
-test('assinatura: excluir preserva as cobranças observadas e só desfaz o vínculo', () => {
+test('assinatura: excluir preserva as cobranças observadas e só desfaz o vínculo', async () => {
   const { db, cc } = cenario();
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id));
   const t = lancar(db, cc.conta_id, '2026-01-15', 'Streaming', '-39,90');
-  assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
+  await assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
 
-  const r = assinaturas.excluir(db, a.assinatura_id);
+  const r = await assinaturas.excluir(db, a.assinatura_id);
   assert.equal(r.cobrancas_desvinculadas, 1);
 
-  const depois = transacoes.porId(db, t.transacao_id);
+  const depois = await transacoes.porId(db, t.transacao_id);
   assert.ok(depois, 'o gasto aconteceu; ele não some junto com a assinatura');
   assert.equal(depois.assinatura_id, null);
   fecharBanco(db);
@@ -155,29 +155,29 @@ test('assinatura: excluir preserva as cobranças observadas e só desfaz o vínc
 // Vínculo e histórico de preço
 // ===========================================================================
 
-test('assinatura: vínculo em conta errada é recusado', () => {
+test('assinatura: vínculo em conta errada é recusado', async () => {
   const { db, cc, cartao: c } = cenario();
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id));
   const noCartao = lancar(db, c.conta_id, '2026-01-15', 'Streaming', '-39,90', { metodo: 'credito' });
 
   assert.throws(() => assinaturas.vincular(db, noCartao.transacao_id, a.assinatura_id), /outra conta/);
   fecharBanco(db);
 });
 
-test('assinatura: o histórico de preço são as cobranças observadas, em ordem', () => {
+test('assinatura: o histórico de preço são as cobranças observadas, em ordem', async () => {
   const { db, cc } = cenario();
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id));
 
   for (const [data, valor] of [['2026-01-15', '-39,90'], ['2026-02-15', '-39,90'], ['2026-03-15', '-44,90']]) {
     const t = lancar(db, cc.conta_id, data, 'Streaming', valor);
-    assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
+    await assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
   }
 
-  const h = assinaturas.historico(db, a.assinatura_id);
+  const h = await assinaturas.historico(db, a.assinatura_id);
   assert.equal(h.length, 3);
   assert.deepEqual(h.map((x) => x.valor_centavos), [-3990, -3990, -4490]);
 
-  const depois = assinaturas.porId(db, a.assinatura_id);
+  const depois = await assinaturas.porId(db, a.assinatura_id);
   assert.equal(depois.cobrancas_observadas, 3);
   assert.equal(depois.ultima_cobranca, '2026-03-15');
   assert.equal(depois.ultimo_valor_centavos, paraCentavos('-44,90'));
@@ -185,28 +185,28 @@ test('assinatura: o histórico de preço são as cobranças observadas, em ordem
   fecharBanco(db);
 });
 
-test('assinatura: candidatas a vincular respeitam valor e proximidade da data', () => {
+test('assinatura: candidatas a vincular respeitam valor e proximidade da data', async () => {
   const { db, cc } = cenario();
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id));
 
   lancar(db, cc.conta_id, '2026-02-16', 'STREAMING SA', '-39,90');   // certa
   lancar(db, cc.conta_id, '2026-02-15', 'Mercado', '-350,00');       // valor longe
   lancar(db, cc.conta_id, '2026-02-02', 'STREAMING SA', '-39,90');   // data longe
 
-  const c = assinaturas.candidatasAVincular(db, a.assinatura_id);
+  const c = await assinaturas.candidatasAVincular(db, a.assinatura_id);
   assert.equal(c.length, 1);
   assert.equal(c[0].data, '2026-02-16');
   fecharBanco(db);
 });
 
-test('assinatura: gasto repetido em 3 meses vira candidata a cadastro', () => {
+test('assinatura: gasto repetido em 3 meses vira candidata a cadastro', async () => {
   const { db, cc } = cenario();
   for (const data of ['2026-01-08', '2026-02-08', '2026-03-08']) {
     lancar(db, cc.conta_id, data, 'ACADEMIA XYZ', '-119,00');
   }
   lancar(db, cc.conta_id, '2026-01-20', 'Padaria', '-12,00');
 
-  const r = assinaturas.detectarNaoCadastradas(db, { hoje: '2026-03-20' });
+  const r = await assinaturas.detectarNaoCadastradas(db, { hoje: '2026-03-20' });
   assert.equal(r.length, 1);
   assert.equal(r[0].descricao, 'ACADEMIA XYZ');
   assert.equal(r[0].meses, 3);
@@ -217,24 +217,24 @@ test('assinatura: gasto repetido em 3 meses vira candidata a cadastro', () => {
 // Alertas
 // ===========================================================================
 
-test('ALERTA de aumento: dispara só quando estoura as DUAS tolerâncias', () => {
+test('ALERTA de aumento: dispara só quando estoura as DUAS tolerâncias', async () => {
   const { db, cc } = cenario();
   // Tolerância padrão: R$ 1,00 absoluta e 5%. Em R$ 39,90, 5% é R$ 2,00.
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id));
 
-  const cobrar = (data, valor) => {
+  const cobrar = async (data, valor) => {
     const t = lancar(db, cc.conta_id, data, 'Streaming', valor);
-    assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
+    await assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
     return t;
   };
 
-  const pequeno = cobrar('2026-01-15', '-41,40'); // +1,50: passa de 1,00 mas não de 2,00
-  assert.equal(assinaturas.alertas(db, { hoje: HOJE }).aumentos.length, 0, 'reajuste dentro da tolerância não vira alarme');
+  const pequeno = await cobrar('2026-01-15', '-41,40'); // +1,50: passa de 1,00 mas não de 2,00
+  assert.equal(await assinaturas.alertas(db, { hoje: HOJE }).aumentos.length, 0, 'reajuste dentro da tolerância não vira alarme');
 
-  transacoes.excluir(db, pequeno.transacao_id);
-  cobrar('2026-01-15', '-44,90'); // +5,00: estoura as duas
+  await transacoes.excluir(db, pequeno.transacao_id);
+  await cobrar('2026-01-15', '-44,90'); // +5,00: estoura as duas
 
-  const alerta = assinaturas.alertas(db, { hoje: HOJE });
+  const alerta = await assinaturas.alertas(db, { hoje: HOJE });
   assert.equal(alerta.aumentos.length, 1);
   assert.equal(alerta.aumentos[0].nome, 'Streaming');
   assert.equal(alerta.aumentos[0].diferenca_centavos, paraCentavos('-5,00'));
@@ -243,29 +243,29 @@ test('ALERTA de aumento: dispara só quando estoura as DUAS tolerâncias', () =>
   fecharBanco(db);
 });
 
-test('ALERTA de aumento: redução também é divergência, e é nomeada como tal', () => {
+test('ALERTA de aumento: redução também é divergência, e é nomeada como tal', async () => {
   const { db, cc } = cenario();
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id));
   const t = lancar(db, cc.conta_id, '2026-01-15', 'Streaming', '-19,90');
-  assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
+  await assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
 
-  const r = assinaturas.alertas(db, { hoje: HOJE });
+  const r = await assinaturas.alertas(db, { hoje: HOJE });
   assert.equal(r.aumentos.length, 1);
   assert.equal(r.aumentos[0].sentido, 'reducao');
   fecharBanco(db);
 });
 
-test('ALERTA zumbi: assinatura ativa cuja cobrança não apareceu no ciclo', () => {
+test('ALERTA zumbi: assinatura ativa cuja cobrança não apareceu no ciclo', async () => {
   const { db, cc } = cenario();
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id));
   const t = lancar(db, cc.conta_id, '2026-01-15', 'Streaming', '-39,90');
-  assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
+  await assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
 
   // Em 20/02 a cobrança de 15/02 está 5 dias atrasada — dentro da folga de 10.
-  assert.equal(assinaturas.alertas(db, { hoje: '2026-02-20' }).zumbis.length, 0);
+  assert.equal(await assinaturas.alertas(db, { hoje: '2026-02-20' }).zumbis.length, 0);
 
   // Em 01/03 são 14 dias. Passou da folga.
-  const r = assinaturas.alertas(db, { hoje: '2026-03-01' });
+  const r = await assinaturas.alertas(db, { hoje: '2026-03-01' });
   assert.equal(r.zumbis.length, 1);
   assert.equal(r.zumbis[0].esperada_em, '2026-02-15');
   assert.equal(r.zumbis[0].atraso_dias, 14);
@@ -273,14 +273,14 @@ test('ALERTA zumbi: assinatura ativa cuja cobrança não apareceu no ciclo', () 
   fecharBanco(db);
 });
 
-test('ALERTA zumbi: assinatura desativada ou encerrada não é zumbi', () => {
+test('ALERTA zumbi: assinatura desativada ou encerrada não é zumbi', async () => {
   const { db, cc } = cenario();
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id));
-  assinaturas.atualizar(db, a.assinatura_id, { ativa: 0 });
-  assert.equal(assinaturas.alertas(db, { hoje: '2026-06-01' }).zumbis.length, 0);
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  await assinaturas.atualizar(db, a.assinatura_id, { ativa: 0 });
+  assert.equal(await assinaturas.alertas(db, { hoje: '2026-06-01' }).zumbis.length, 0);
 
-  assinaturas.atualizar(db, a.assinatura_id, { ativa: 1, data_fim: '2026-01-31' });
-  assert.equal(assinaturas.alertas(db, { hoje: '2026-06-01' }).zumbis.length, 0, 'encerrada não cobra mais');
+  await assinaturas.atualizar(db, a.assinatura_id, { ativa: 1, data_fim: '2026-01-31' });
+  assert.equal(await assinaturas.alertas(db, { hoje: '2026-06-01' }).zumbis.length, 0, 'encerrada não cobra mais');
   fecharBanco(db);
 });
 
@@ -288,13 +288,13 @@ test('ALERTA zumbi: assinatura desativada ou encerrada não é zumbi', () => {
 // Projeção de assinaturas
 // ===========================================================================
 
-test('projeção: cobrança JÁ observada não é projetada de novo', () => {
+test('projeção: cobrança JÁ observada não é projetada de novo', async () => {
   const { db, cc } = cenario();
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id));
   const t = lancar(db, cc.conta_id, '2026-02-15', 'Streaming', '-39,90');
-  assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
+  await assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
 
-  const r = assinaturas.projetar(db, { meses: 3, hoje: HOJE });
+  const r = await assinaturas.projetar(db, { meses: 3, hoje: HOJE });
   const fev = r.projecoes.find((p) => p.mes_referencia === '2026-02');
   const mar = r.projecoes.find((p) => p.mes_referencia === '2026-03');
 
@@ -303,22 +303,22 @@ test('projeção: cobrança JÁ observada não é projetada de novo', () => {
   fecharBanco(db);
 });
 
-test('projeção: semanal projeta o mês inteiro, não uma cobrança', () => {
+test('projeção: semanal projeta o mês inteiro, não uma cobrança', async () => {
   const { db, cc } = cenario();
-  assinaturas.criar(db, assinaturaBase(cc.conta_id, {
+  await assinaturas.criar(db, assinaturaBase(cc.conta_id, {
     nome: 'Semanal', periodicidade: 'semanal', valor_centavos: paraCentavos('10,00'), data_inicio: '2026-01-01',
   }));
-  const r = assinaturas.projetar(db, { meses: 1, hoje: '2026-02-01' });
+  const r = await assinaturas.projetar(db, { meses: 1, hoje: '2026-02-01' });
   assert.equal(r.projecoes[0].total_centavos, paraCentavos('-40,00'), 'fevereiro tem 4 semanas');
   assert.equal(r.projecoes[0].itens[0].vezes, 4);
   fecharBanco(db);
 });
 
-test('projeção de fatura: assinatura no cartão entra como ESTIMADO, não como agendado', () => {
+test('projeção de fatura: assinatura no cartão entra como ESTIMADO, não como agendado', async () => {
   const { db, cartao: c } = cenario();
-  assinaturas.criar(db, assinaturaBase(c.conta_id, { data_inicio: '2026-01-15', dia_cobranca: 15 }));
+  await assinaturas.criar(db, assinaturaBase(c.conta_id, { data_inicio: '2026-01-15', dia_cobranca: 15 }));
 
-  const r = faturas.projetar(db, c.conta_id, { meses: 3, hoje: HOJE });
+  const r = await faturas.projetar(db, c.conta_id, { meses: 3, hoje: HOJE });
   const marco = r.projecoes.find((p) => p.mes_referencia === '2026-03');
 
   assert.equal(marco.agendado_centavos, 0);
@@ -342,14 +342,14 @@ test('orçamento: só existe em categoria de despesa', () => {
   fecharBanco(db);
 });
 
-test('orçamento: definir é upsert e o valor precisa ser positivo', () => {
+test('orçamento: definir é upsert e o valor precisa ser positivo', async () => {
   const { db } = cenario();
   const cat = categoriaPorNome(db, 'Restaurante');
 
-  orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('400,00') });
-  orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('500,00') });
+  await orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('400,00') });
+  await orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('500,00') });
 
-  const lista = orcamentos.listar(db, { mes: '2026-02' });
+  const lista = await orcamentos.listar(db, { mes: '2026-02' });
   assert.equal(lista.length, 1, 'o segundo definir atualiza, não duplica');
   assert.equal(lista[0].valor_centavos, paraCentavos('500,00'));
 
@@ -358,7 +358,7 @@ test('orçamento: definir é upsert e o valor precisa ser positivo', () => {
   fecharBanco(db);
 });
 
-test('orçamento: o gasto inclui as subcategorias', () => {
+test('orçamento: o gasto inclui as subcategorias', async () => {
   const { db, cc } = cenario();
   const pai = categoriaPorNome(db, 'Alimentação');
   const filha = categoriaPorNome(db, 'Restaurante');
@@ -367,64 +367,64 @@ test('orçamento: o gasto inclui as subcategorias', () => {
   lancar(db, cc.conta_id, '2026-02-05', 'Almoço', '-60,00', { categoria_id: filha.categoria_id });
   lancar(db, cc.conta_id, '2026-02-06', 'Feira', '-140,00', { categoria_id: pai.categoria_id });
 
-  orcamentos.definir(db, { categoria_id: pai.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('800,00') });
-  const s = orcamentos.situacao(db, '2026-02', { hoje: HOJE });
+  await orcamentos.definir(db, { categoria_id: pai.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('800,00') });
+  const s = await orcamentos.situacao(db, '2026-02', { hoje: HOJE });
 
   assert.equal(s.itens[0].gasto_centavos, paraCentavos('200,00'), 'orçar o pai cobre a filha');
   assert.equal(s.itens[0].restante_centavos, paraCentavos('600,00'));
   fecharBanco(db);
 });
 
-test('REGRA 6.3 no orçamento — pagamento de fatura não estoura orçamento nenhum', () => {
+test('REGRA 6.3 no orçamento — pagamento de fatura não estoura orçamento nenhum', async () => {
   const { db, cc, cartao: c } = cenario();
   const cat = categoriaPorNome(db, 'Restaurante');
   lancar(db, c.conta_id, '2026-01-05', 'Jantar', '-100,00', { categoria_id: cat.categoria_id, metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
-  orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-01', valor_centavos: paraCentavos('300,00') });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  await orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-01', valor_centavos: paraCentavos('300,00') });
 
-  const antes = orcamentos.situacao(db, '2026-01', { hoje: HOJE }).itens[0].gasto_centavos;
-  const f = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
-  faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
-  const depois = orcamentos.situacao(db, '2026-01', { hoje: HOJE }).itens[0].gasto_centavos;
+  const antes = await orcamentos.situacao(db, '2026-01', { hoje: HOJE }).itens[0].gasto_centavos;
+  const f = await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
+  await faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
+  const depois = await orcamentos.situacao(db, '2026-01', { hoje: HOJE }).itens[0].gasto_centavos;
 
   assert.equal(depois, antes);
   assert.equal(depois, paraCentavos('100,00'));
   fecharBanco(db);
 });
 
-test('ALERTA de ritmo: 70% do orçamento com 40% do mês decorrido', () => {
+test('ALERTA de ritmo: 70% do orçamento com 40% do mês decorrido', async () => {
   const { db, cc } = cenario();
   const cat = categoriaPorNome(db, 'Restaurante');
-  orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('1.000,00') });
+  await orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('1.000,00') });
   lancar(db, cc.conta_id, '2026-02-05', 'Jantares', '-700,00', { categoria_id: cat.categoria_id });
 
   // Dia 11 de fevereiro: 11/28 do mês = 39,3%.
-  const s = orcamentos.situacao(db, '2026-02', { hoje: '2026-02-11' });
+  const s = await orcamentos.situacao(db, '2026-02', { hoje: '2026-02-11' });
   assert.equal(s.itens[0].fracao_gasta, 0.7);
   assert.equal(s.fracao_do_mes, 0.393);
   assert.equal(s.itens[0].situacao, 'acelerado');
 
   // No fim do mês, 70% gastos com 100% decorridos é ritmo normal.
-  assert.equal(orcamentos.situacao(db, '2026-02', { hoje: '2026-02-28' }).itens[0].situacao, 'no_ritmo');
+  assert.equal(await orcamentos.situacao(db, '2026-02', { hoje: '2026-02-28' }).itens[0].situacao, 'no_ritmo');
   fecharBanco(db);
 });
 
-test('ALERTA de ritmo: estourado ignora a fração do mês', () => {
+test('ALERTA de ritmo: estourado ignora a fração do mês', async () => {
   const { db, cc } = cenario();
   const cat = categoriaPorNome(db, 'Restaurante');
-  orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('100,00') });
+  await orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('100,00') });
   lancar(db, cc.conta_id, '2026-02-01', 'Jantar', '-150,00', { categoria_id: cat.categoria_id });
 
-  const s = orcamentos.situacao(db, '2026-02', { hoje: '2026-02-02' });
+  const s = await orcamentos.situacao(db, '2026-02', { hoje: '2026-02-02' });
   assert.equal(s.itens[0].situacao, 'estourado');
   assert.equal(s.itens[0].restante_centavos, paraCentavos('-50,00'));
 
-  const a = orcamentos.alertas(db, { hoje: '2026-02-02' });
+  const a = await orcamentos.alertas(db, { hoje: '2026-02-02' });
   assert.equal(a.estourados.length, 1);
   fecharBanco(db);
 });
 
-test('orçamento: rollover carrega a sobra, e o estouro também', () => {
+test('orçamento: rollover carrega a sobra, e o estouro também', async () => {
   const { db, cc } = cenario();
   const cat = categoriaPorNome(db, 'Restaurante');
   const definir = (mes) => orcamentos.definir(db, {
@@ -436,74 +436,74 @@ test('orçamento: rollover carrega a sobra, e o estouro também', () => {
 
   // Janeiro: gastou 200 de 300 → sobra 100.
   lancar(db, cc.conta_id, '2026-01-10', 'Jantar', '-200,00', { categoria_id: cat.categoria_id });
-  const fev = orcamentos.situacao(db, '2026-02', { hoje: '2026-02-01' }).itens[0];
+  const fev = await orcamentos.situacao(db, '2026-02', { hoje: '2026-02-01' }).itens[0];
   assert.equal(fev.rollover_centavos, paraCentavos('100,00'));
   assert.equal(fev.disponivel_centavos, paraCentavos('400,00'));
 
   // Fevereiro: gastou 500 de 400 → estouro de 100, carregado para março.
   lancar(db, cc.conta_id, '2026-02-10', 'Jantar', '-500,00', { categoria_id: cat.categoria_id });
-  const mar = orcamentos.situacao(db, '2026-03', { hoje: '2026-03-01' }).itens[0];
+  const mar = await orcamentos.situacao(db, '2026-03', { hoje: '2026-03-01' }).itens[0];
   assert.equal(mar.rollover_centavos, paraCentavos('-100,00'), 'estouro também rola');
   assert.equal(mar.disponivel_centavos, paraCentavos('200,00'));
   fecharBanco(db);
 });
 
-test('orçamento: sem rollover, cada mês começa do zero', () => {
+test('orçamento: sem rollover, cada mês começa do zero', async () => {
   const { db, cc } = cenario();
   const cat = categoriaPorNome(db, 'Restaurante');
   for (const mes of ['2026-01', '2026-02']) {
-    orcamentos.definir(db, { categoria_id: cat.categoria_id, mes, valor_centavos: paraCentavos('300,00'), rollover: 0 });
+    await orcamentos.definir(db, { categoria_id: cat.categoria_id, mes, valor_centavos: paraCentavos('300,00'), rollover: 0 });
   }
   lancar(db, cc.conta_id, '2026-01-10', 'Jantar', '-50,00', { categoria_id: cat.categoria_id });
 
-  const fev = orcamentos.situacao(db, '2026-02', { hoje: '2026-02-01' }).itens[0];
+  const fev = await orcamentos.situacao(db, '2026-02', { hoje: '2026-02-01' }).itens[0];
   assert.equal(fev.rollover_centavos, 0);
   assert.equal(fev.disponivel_centavos, paraCentavos('300,00'));
   fecharBanco(db);
 });
 
-test('orçamento: um mês sem orçamento quebra a cadeia do rollover', () => {
+test('orçamento: um mês sem orçamento quebra a cadeia do rollover', async () => {
   const { db, cc } = cenario();
   const cat = categoriaPorNome(db, 'Restaurante');
-  orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-01', valor_centavos: paraCentavos('300,00'), rollover: 1 });
+  await orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-01', valor_centavos: paraCentavos('300,00'), rollover: 1 });
   // Fevereiro fica SEM orçamento; março volta a ter.
-  orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-03', valor_centavos: paraCentavos('300,00'), rollover: 1 });
+  await orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-03', valor_centavos: paraCentavos('300,00'), rollover: 1 });
   lancar(db, cc.conta_id, '2026-01-10', 'Jantar', '-50,00', { categoria_id: cat.categoria_id });
 
-  const mar = orcamentos.situacao(db, '2026-03', { hoje: '2026-03-01' }).itens[0];
+  const mar = await orcamentos.situacao(db, '2026-03', { hoje: '2026-03-01' }).itens[0];
   assert.equal(mar.rollover_centavos, 0, 'não orcei fevereiro: não há sobra de fevereiro para carregar');
   fecharBanco(db);
 });
 
-test('orçamento: o gasto fora de qualquer orçamento é reportado', () => {
+test('orçamento: o gasto fora de qualquer orçamento é reportado', async () => {
   const { db, cc } = cenario();
   const cat = categoriaPorNome(db, 'Restaurante');
   const outra = categoriaPorNome(db, 'Farmácia');
-  orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('300,00') });
+  await orcamentos.definir(db, { categoria_id: cat.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('300,00') });
 
   lancar(db, cc.conta_id, '2026-02-05', 'Jantar', '-100,00', { categoria_id: cat.categoria_id });
   lancar(db, cc.conta_id, '2026-02-06', 'Remédio', '-80,00', { categoria_id: outra.categoria_id });
   lancar(db, cc.conta_id, '2026-02-07', 'Sem categoria', '-20,00');
 
-  const s = orcamentos.situacao(db, '2026-02', { hoje: HOJE });
+  const s = await orcamentos.situacao(db, '2026-02', { hoje: HOJE });
   assert.equal(s.total_gasto_centavos, paraCentavos('100,00'));
   assert.equal(s.gasto_sem_orcamento_centavos, paraCentavos('100,00'), 'um mês "dentro do orçamento" pode estourar por fora dele');
   fecharBanco(db);
 });
 
-test('orçamento: copiar mês não sobrescreve o que já existe', () => {
+test('orçamento: copiar mês não sobrescreve o que já existe', async () => {
   const { db } = cenario();
   const a = categoriaPorNome(db, 'Restaurante');
   const b = categoriaPorNome(db, 'Farmácia');
-  orcamentos.definir(db, { categoria_id: a.categoria_id, mes: '2026-01', valor_centavos: paraCentavos('300,00') });
-  orcamentos.definir(db, { categoria_id: b.categoria_id, mes: '2026-01', valor_centavos: paraCentavos('100,00') });
-  orcamentos.definir(db, { categoria_id: a.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('999,00') });
+  await orcamentos.definir(db, { categoria_id: a.categoria_id, mes: '2026-01', valor_centavos: paraCentavos('300,00') });
+  await orcamentos.definir(db, { categoria_id: b.categoria_id, mes: '2026-01', valor_centavos: paraCentavos('100,00') });
+  await orcamentos.definir(db, { categoria_id: a.categoria_id, mes: '2026-02', valor_centavos: paraCentavos('999,00') });
 
-  const r = orcamentos.copiarMes(db, { de: '2026-01', para: '2026-02' });
+  const r = await orcamentos.copiarMes(db, { de: '2026-01', para: '2026-02' });
   assert.equal(r.copiados, 1);
   assert.equal(r.ignorados, 1);
 
-  const fev = orcamentos.listar(db, { mes: '2026-02' });
+  const fev = await orcamentos.listar(db, { mes: '2026-02' });
   assert.equal(fev.find((x) => x.categoria_id === a.categoria_id).valor_centavos, paraCentavos('999,00'), 'o existente foi preservado');
   fecharBanco(db);
 });
@@ -512,13 +512,13 @@ test('orçamento: copiar mês não sobrescreve o que já existe', () => {
 // FLUXO DE CAIXA
 // ===========================================================================
 
-test('FLUXO — a compra no cartão entra UMA vez, no vencimento da fatura', () => {
+test('FLUXO — a compra no cartão entra UMA vez, no vencimento da fatura', async () => {
   const { db, cc, cartao: c } = cenario();
   // Compra em 05/03 (futuro): fecha 20/03, vence 27/03.
   lancar(db, c.conta_id, '2026-03-05', 'Compra futura', '-500,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
 
-  const r = fluxo.projetar(db, { meses: 4, hoje: HOJE });
+  const r = await fluxo.projetar(db, { meses: 4, hoje: HOJE });
   assert.equal(r.saldo_inicial_centavos, paraCentavos('5.000,00'), 'o cartão não entra no caixa: o saldo dele é dívida');
 
   const fev = r.projecoes.find((p) => p.mes_referencia === '2026-02');
@@ -532,15 +532,15 @@ test('FLUXO — a compra no cartão entra UMA vez, no vencimento da fatura', () 
   fecharBanco(db);
 });
 
-test('FLUXO — registrar o pagamento da fatura NÃO muda o fluxo', () => {
+test('FLUXO — registrar o pagamento da fatura NÃO muda o fluxo', async () => {
   const { db, cc, cartao: c } = cenario();
   lancar(db, c.conta_id, '2026-03-05', 'Compra futura', '-500,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
 
-  const antes = fluxo.projetar(db, { meses: 6, hoje: HOJE });
-  const f = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }).find((x) => x.mes_referencia === '2026-03');
-  faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, data: '2026-03-27', hoje: HOJE });
-  const depois = fluxo.projetar(db, { meses: 6, hoje: HOJE });
+  const antes = await fluxo.projetar(db, { meses: 6, hoje: HOJE });
+  const f = await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }).find((x) => x.mes_referencia === '2026-03');
+  await faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, data: '2026-03-27', hoje: HOJE });
+  const depois = await fluxo.projetar(db, { meses: 6, hoje: HOJE });
 
   assert.equal(
     depois.projecoes.at(-1).saldo_final_centavos,
@@ -550,9 +550,9 @@ test('FLUXO — registrar o pagamento da fatura NÃO muda o fluxo', () => {
   fecharBanco(db);
 });
 
-test('FLUXO — parcelamento aparece mês a mês, e a soma fecha com o total', () => {
+test('FLUXO — parcelamento aparece mês a mês, e a soma fecha com o total', async () => {
   const { db, cartao: c } = cenario();
-  parcelamentos.criar(db, {
+  await parcelamentos.criar(db, {
     descricao: 'Geladeira',
     valor_total_centavos: paraCentavos('1.200,00'),
     numero_parcelas: 12,
@@ -560,19 +560,19 @@ test('FLUXO — parcelamento aparece mês a mês, e a soma fecha com o total', (
     conta_id: c.conta_id,
   }, { hoje: HOJE });
 
-  const r = fluxo.projetar(db, { meses: 15, hoje: HOJE });
+  const r = await fluxo.projetar(db, { meses: 15, hoje: HOJE });
   const saidas = r.projecoes.reduce((s, p) => s + p.saidas_agendadas_centavos, 0);
   assert.equal(saidas, paraCentavos('-1.200,00'), 'as 12 parcelas, uma vez cada');
   assert.equal(r.projecoes.at(-1).saldo_final_centavos, paraCentavos('3.800,00'));
   fecharBanco(db);
 });
 
-test('FLUXO — assinatura no cartão sai do caixa no vencimento da fatura, não na cobrança', () => {
+test('FLUXO — assinatura no cartão sai do caixa no vencimento da fatura, não na cobrança', async () => {
   const { db, cartao: c } = cenario();
   // Cobrança dia 25: depois do fechamento (20), cai na fatura do mês seguinte.
-  assinaturas.criar(db, assinaturaBase(c.conta_id, { dia_cobranca: 25, data_inicio: '2026-03-25' }));
+  await assinaturas.criar(db, assinaturaBase(c.conta_id, { dia_cobranca: 25, data_inicio: '2026-03-25' }));
 
-  const r = fluxo.projetar(db, { meses: 4, hoje: HOJE });
+  const r = await fluxo.projetar(db, { meses: 4, hoje: HOJE });
   const mar = r.projecoes.find((p) => p.mes_referencia === '2026-03');
   const abr = r.projecoes.find((p) => p.mes_referencia === '2026-04');
 
@@ -582,21 +582,21 @@ test('FLUXO — assinatura no cartão sai do caixa no vencimento da fatura, não
   fecharBanco(db);
 });
 
-test('FLUXO — assinatura em conta corrente sai no dia da cobrança', () => {
+test('FLUXO — assinatura em conta corrente sai no dia da cobrança', async () => {
   const { db, cc } = cenario();
-  assinaturas.criar(db, assinaturaBase(cc.conta_id, { dia_cobranca: 25, data_inicio: '2026-03-25' }));
-  const r = fluxo.projetar(db, { meses: 3, hoje: HOJE });
+  await assinaturas.criar(db, assinaturaBase(cc.conta_id, { dia_cobranca: 25, data_inicio: '2026-03-25' }));
+  const r = await fluxo.projetar(db, { meses: 3, hoje: HOJE });
   assert.equal(r.projecoes.find((p) => p.mes_referencia === '2026-03').estimado_centavos, paraCentavos('-39,90'));
   fecharBanco(db);
 });
 
-test('FLUXO — fatura vencida e não paga entra como atrasada, não some', () => {
+test('FLUXO — fatura vencida e não paga entra como atrasada, não some', async () => {
   const { db, cartao: c } = cenario();
   lancar(db, c.conta_id, '2026-01-05', 'Compra antiga', '-800,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
 
   // A fatura de janeiro venceu em 27/01 e não foi paga. Hoje é 10/02.
-  const r = fluxo.projetar(db, { meses: 3, hoje: HOJE });
+  const r = await fluxo.projetar(db, { meses: 3, hoje: HOJE });
   assert.equal(r.atrasado_centavos, paraCentavos('-800,00'));
   assert.equal(r.faturas_vencidas.length, 1);
   assert.equal(r.projecoes[0].atrasado_centavos, paraCentavos('-800,00'));
@@ -605,23 +605,23 @@ test('FLUXO — fatura vencida e não paga entra como atrasada, não some', () =
   fecharBanco(db);
 });
 
-test('FLUXO — o primeiro mês negativo é nomeado', () => {
+test('FLUXO — o primeiro mês negativo é nomeado', async () => {
   const { db, cc } = cenario();
   lancar(db, cc.conta_id, '2026-04-10', 'Gasto grande', '-6.000,00');
 
-  const r = fluxo.projetar(db, { meses: 6, hoje: HOJE });
+  const r = await fluxo.projetar(db, { meses: 6, hoje: HOJE });
   assert.equal(r.primeiro_mes_negativo, '2026-04');
   assert.equal(r.menor_saldo_centavos, paraCentavos('-1.000,00'));
   assert.equal(r.projecoes.find((p) => p.mes_referencia === '2026-04').negativo, true);
   fecharBanco(db);
 });
 
-test('FLUXO — o que já aconteceu está no saldo de partida, e não é somado de novo', () => {
+test('FLUXO — o que já aconteceu está no saldo de partida, e não é somado de novo', async () => {
   const { db, cc } = cenario();
   lancar(db, cc.conta_id, '2026-02-03', 'Já pago', '-300,00'); // antes de HOJE
   lancar(db, cc.conta_id, '2026-02-20', 'Ainda vai sair', '-100,00');
 
-  const r = fluxo.projetar(db, { meses: 2, hoje: HOJE });
+  const r = await fluxo.projetar(db, { meses: 2, hoje: HOJE });
   assert.equal(r.saldo_inicial_centavos, paraCentavos('4.700,00'), 'os 300 já saíram');
   assert.equal(r.projecoes[0].saidas_agendadas_centavos, paraCentavos('-100,00'));
   assert.equal(r.projecoes[0].saldo_final_centavos, paraCentavos('4.600,00'));
@@ -632,34 +632,34 @@ test('FLUXO — o que já aconteceu está no saldo de partida, e não é somado 
 // Invariantes da Fase 4
 // ===========================================================================
 
-test('invariantes: um banco com assinatura e orçamento está consistente', () => {
+test('invariantes: um banco com assinatura e orçamento está consistente', async () => {
   const { db, cc } = cenario();
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id));
   const t = lancar(db, cc.conta_id, '2026-01-15', 'Streaming', '-39,90');
-  assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
-  orcamentos.definir(db, {
+  await assinaturas.vincular(db, t.transacao_id, a.assinatura_id);
+  await orcamentos.definir(db, {
     categoria_id: categoriaPorNome(db, 'Restaurante').categoria_id,
     mes: '2026-02',
     valor_centavos: paraCentavos('300,00'),
   });
 
-  const r = invariantes.verificar(db);
+  const r = await invariantes.verificar(db);
   assert.equal(r.ok, true, JSON.stringify(r.problemas, null, 2));
   assert.ok(r.verificadas.includes('assinatura_conta_errada'));
   assert.ok(r.verificadas.includes('orcamento_em_categoria_nao_despesa'));
   fecharBanco(db);
 });
 
-test('invariantes: cobrança vinculada em conta errada é detectada', () => {
+test('invariantes: cobrança vinculada em conta errada é detectada', async () => {
   const { db, cc, cartao: c } = cenario();
-  const a = assinaturas.criar(db, assinaturaBase(cc.conta_id));
+  const a = await assinaturas.criar(db, assinaturaBase(cc.conta_id));
   const noCartao = lancar(db, c.conta_id, '2026-01-15', 'Streaming', '-39,90', { metodo: 'credito' });
 
   // O domínio recusaria; escrevo direto no banco para provar que a invariante
   // pega o estado, e não só o caminho feliz do código.
   db.prepare('UPDATE transacoes SET assinatura_id = ? WHERE transacao_id = ?').run(a.assinatura_id, noCartao.transacao_id);
 
-  const r = invariantes.verificar(db);
+  const r = await invariantes.verificar(db);
   assert.equal(r.ok, false);
   assert.ok(r.problemas.find((x) => x.nome === 'assinatura_conta_errada'));
   fecharBanco(db);

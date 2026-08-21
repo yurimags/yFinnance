@@ -54,7 +54,7 @@ before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-faixas-'));
   const preparado = await prepararDeTeste();
   db = preparado.db;
-  contaId = contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' }).conta_id;
+  contaId = await contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' }).conta_id;
 });
 
 after(async () => {
@@ -118,10 +118,10 @@ test('PARCELA: as CINCO combinações do QA são recusadas com 400 legível, nã
   }
 });
 
-test('PARCELA: pela porta de FORA também — `parcelar` de um lançamento de −1 centavo', () => {
+test('PARCELA: pela porta de FORA também — `parcelar` de um lançamento de −1 centavo', async () => {
   // `parcelar` chama `criar`; este caso é o que prova que a guarda está no
   // funil e não numa das duas portas. Era por esta que o QA entrou.
-  const t = transacoes.criar(db, {
+  const t = await transacoes.criar(db, {
     conta_id: contaId, data: '2026-08-19', descricao: 'compra de um centavo', valor_centavos: -1,
   });
   const e = capturar(
@@ -135,13 +135,13 @@ test('PARCELA: pela porta de FORA também — `parcelar` de um lançamento de �
   // e cria as parcelas dentro de uma transação. Se a guarda tivesse ficado
   // depois da exclusão, o titular perderia a linha e não ganharia parcela
   // nenhuma — um 400 correto sobre um dado que sumiu.
-  assert.ok(transacoes.porId(db, t.transacao_id), 'o lançamento original desapareceu no erro');
+  assert.ok(await transacoes.porId(db, t.transacao_id), 'o lançamento original desapareceu no erro');
 });
 
-test('PARCELA — RECÍPROCO: o caso EXATO no piso (|total| = n) continua entrando', () => {
+test('PARCELA — RECÍPROCO: o caso EXATO no piso (|total| = n) continua entrando', async () => {
   // Sem este caso, `throw` incondicional em `criar` ficaria verde acima e o app
   // pararia de parcelar qualquer coisa. É a armadilha 33.
-  const p = parcelamentos.criar(db, {
+  const p = await parcelamentos.criar(db, {
     conta_id: contaId, descricao: 'três centavos em três', valor_total_centavos: -3,
     numero_parcelas: 3, data_primeira_parcela: '2026-08-19',
   });
@@ -150,8 +150,8 @@ test('PARCELA — RECÍPROCO: o caso EXATO no piso (|total| = n) continua entran
   assert.equal(p.soma_parcelas, -3, 'a soma das partes deixou de ser o total (regra 6.1)');
 });
 
-test('PARCELA — RECÍPROCO: R$ 100,00 em 3× continua fechando exato', () => {
-  const p = parcelamentos.criar(db, {
+test('PARCELA — RECÍPROCO: R$ 100,00 em 3× continua fechando exato', async () => {
+  const p = await parcelamentos.criar(db, {
     conta_id: contaId, descricao: 'compra normal', valor_total_centavos: -10000,
     numero_parcelas: 3, data_primeira_parcela: '2026-08-19',
   });
@@ -182,11 +182,11 @@ test('DATA: as datas fora da faixa são RECUSADAS na escrita de um lançamento',
   }
 });
 
-test('DATA — RECÍPROCO: as duas pontas da faixa continuam entrando', () => {
+test('DATA — RECÍPROCO: as duas pontas da faixa continuam entrando', async () => {
   // O piso e o teto são INCLUSIVOS. Sem este caso, um `<`/`<=` trocado passaria
   // despercebido — e o recíproco é o único lugar onde isso aparece.
   for (const data of [`${ANO_MINIMO}-01-01`, `${ANO_MAXIMO}-12-31`, '2026-08-19']) {
-    const t = transacoes.criar(db, { conta_id: contaId, data, descricao: 'ponta da faixa', valor_centavos: -100 });
+    const t = await transacoes.criar(db, { conta_id: contaId, data, descricao: 'ponta da faixa', valor_centavos: -100 });
     assert.equal(t.data, data, `${data} foi recusada, e está DENTRO da faixa`);
   }
 });
@@ -285,14 +285,14 @@ test('CONTROLE: a porta HTTP de OUTRO módulo também recusa — conta e categor
   assert.equal(e.status, 400);
 });
 
-test('CONTROLE — RECÍPROCO: emoji, acento e prosa de várias linhas continuam entrando', () => {
+test('CONTROLE — RECÍPROCO: emoji, acento e prosa de várias linhas continuam entrando', async () => {
   /**
    * ⚠️ A metade que o QA disse estar CERTA não pode ter sido quebrada pela
    * correção. E `\n`, `\t` e `\r` ficam de fora da recusa de propósito: a
    * `observacao` existe para o titular escrever prosa, e prosa tem parágrafo —
    * recusá-los trocaria um risco de terceiros por uma perda de função.
    */
-  const t = transacoes.criar(db, {
+  const t = await transacoes.criar(db, {
     conta_id: contaId, data: '2026-08-19', valor_centavos: -100,
     descricao: 'café ☕ na padaria — açaí 😀',
     observacao: 'primeira linha\nsegunda linha\tcom tabulação\r\nterceira',

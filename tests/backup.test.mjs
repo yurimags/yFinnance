@@ -34,55 +34,55 @@ function bancoComDados(caminho) {
   return db;
 }
 
-test('criarBackup gera arquivo válido com os mesmos dados', () => {
+test('criarBackup gera arquivo válido com os mesmos dados', async () => {
   const dir = temp();
   const db = bancoComDados(path.join(dir, 'financas.db'));
 
-  const destino = criarBackup(db, path.join(dir, 'backups'));
+  const destino = await criarBackup(db, path.join(dir, 'backups'));
   assert.ok(fs.existsSync(destino));
   assert.ok(fs.statSync(destino).size > 0);
   assert.match(path.basename(destino), /^financas-\d{8}-\d{6}\.db$/);
 
   const copia = abrir(destino, { somenteLeitura: true });
-  assert.equal(verificarIntegridade(copia).ok, true, 'a cópia tem de passar no integrity_check');
+  assert.equal(await verificarIntegridade(copia).ok, true, 'a cópia tem de passar no integrity_check');
   const linhas = copia.prepare('SELECT descricao, valor_centavos FROM lancamentos ORDER BY id').all();
   assert.equal(linhas.length, 3);
   assert.equal(linhas[0].valor_centavos, -12345);
   assert.equal(linhas[1].descricao, 'Salário');
-  fechar(copia);
+  await fechar(copia);
 
-  fechar(db);
+  await fechar(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('backup captura escrita que ainda está no WAL', () => {
+test('backup captura escrita que ainda está no WAL', async () => {
   // Este é o motivo de usar VACUUM INTO e não fs.copyFile: com WAL, a página
   // nova pode não estar no .db principal ainda.
   const dir = temp();
   const db = bancoComDados(path.join(dir, 'financas.db'));
   db.prepare('INSERT INTO lancamentos (descricao, valor_centavos) VALUES (?, ?)').run('Recém-gravado', -1);
 
-  const destino = criarBackup(db, path.join(dir, 'backups'));
+  const destino = await criarBackup(db, path.join(dir, 'backups'));
   const copia = abrir(destino, { somenteLeitura: true });
   const n = copia.prepare("SELECT COUNT(*) AS n FROM lancamentos WHERE descricao = 'Recém-gravado'").get().n;
   assert.equal(n, 1, 'a linha recém-gravada tem de estar no backup');
-  fechar(copia);
+  await fechar(copia);
 
-  fechar(db);
+  await fechar(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('RESTAURAÇÃO DE VERDADE: apagar o banco e voltar do backup', () => {
+test('RESTAURAÇÃO DE VERDADE: apagar o banco e voltar do backup', async () => {
   const dir = temp();
   const caminho = path.join(dir, 'financas.db');
   const dirBk = path.join(dir, 'backups');
 
   const db = bancoComDados(caminho);
-  const destino = criarBackup(db, dirBk);
+  const destino = await criarBackup(db, dirBk);
 
   // O usuário segue usando e o banco depois se perde.
   db.prepare('INSERT INTO lancamentos (descricao, valor_centavos) VALUES (?, ?)').run('Depois do backup', -999);
-  fechar(db);
+  await fechar(db);
 
   fs.rmSync(caminho, { force: true });
   fs.rmSync(`${caminho}-wal`, { force: true });
@@ -93,7 +93,7 @@ test('RESTAURAÇÃO DE VERDADE: apagar o banco e voltar do backup', () => {
   fs.copyFileSync(destino, caminho);
 
   const restaurado = abrir(caminho);
-  assert.equal(verificarIntegridade(restaurado).ok, true);
+  assert.equal(await verificarIntegridade(restaurado).ok, true);
   const linhas = restaurado.prepare('SELECT descricao FROM lancamentos ORDER BY id').all().map((r) => r.descricao);
   assert.deepEqual(linhas, ['Mercado', 'Salário', 'Assinatura']);
   assert.ok(!linhas.includes('Depois do backup'), 'o backup é do estado ANTERIOR, como esperado');
@@ -101,25 +101,25 @@ test('RESTAURAÇÃO DE VERDADE: apagar o banco e voltar do backup', () => {
   // E o banco restaurado é gravável.
   restaurado.prepare('INSERT INTO lancamentos (descricao, valor_centavos) VALUES (?, ?)').run('Depois de restaurar', -1);
   assert.equal(restaurado.prepare('SELECT COUNT(*) AS n FROM lancamentos').get().n, 4);
-  fechar(restaurado);
+  await fechar(restaurado);
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('dois backups no mesmo segundo não se sobrescrevem', () => {
+test('dois backups no mesmo segundo não se sobrescrevem', async () => {
   const dir = temp();
   const dirBk = path.join(dir, 'backups');
   const db = bancoComDados(path.join(dir, 'financas.db'));
   const instante = new Date('2026-01-15T12:00:00Z');
 
-  const a = criarBackup(db, dirBk, { agora: instante });
-  const b = criarBackup(db, dirBk, { agora: instante });
+  const a = await criarBackup(db, dirBk, { agora: instante });
+  const b = await criarBackup(db, dirBk, { agora: instante });
   assert.notEqual(a, b);
   assert.equal(fs.existsSync(a), true);
   assert.equal(fs.existsSync(b), true);
   assert.equal(listarBackups(dirBk).length, 2);
 
-  fechar(db);
+  await fechar(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -202,18 +202,18 @@ test('rotação em diretório vazio ou inexistente não quebra', () => {
 // Backup automático de 24 h
 // ---------------------------------------------------------------------------
 
-test('backup automático: gera se não há nenhum, pula se é recente', () => {
+test('backup automático: gera se não há nenhum, pula se é recente', async () => {
   const dir = temp();
   const dirBk = path.join(dir, 'backups');
   const db = bancoComDados(path.join(dir, 'financas.db'));
 
   assert.equal(horasDesdeUltimoBackup(dirBk), null);
 
-  const primeiro = backupAutomatico(db, dirBk);
+  const primeiro = await backupAutomatico(db, dirBk);
   assert.equal(primeiro.criado, true);
   assert.match(primeiro.motivo, /nenhum backup existente/);
 
-  const segundo = backupAutomatico(db, dirBk);
+  const segundo = await backupAutomatico(db, dirBk);
   assert.equal(segundo.criado, false, 'não gera dois backups na mesma abertura');
 
   // Envelhece o arquivo em 25 h e tenta de novo.
@@ -222,10 +222,10 @@ test('backup automático: gera se não há nenhum, pula se é recente', () => {
   fs.utimesSync(alvo, velho, velho);
   assert.ok(horasDesdeUltimoBackup(dirBk) > 24);
 
-  const terceiro = backupAutomatico(db, dirBk);
+  const terceiro = await backupAutomatico(db, dirBk);
   assert.equal(terceiro.criado, true, 'passou de 24 h: tem de gerar');
 
-  fechar(db);
+  await fechar(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -233,12 +233,12 @@ test('backup automático: gera se não há nenhum, pula se é recente', () => {
 // Exportação JSON — garantia contra lock-in
 // ---------------------------------------------------------------------------
 
-test('exportação JSON é legível e completa', () => {
+test('exportação JSON é legível e completa', async () => {
   const dir = temp();
   const db = bancoComDados(path.join(dir, 'financas.db'));
   const destino = path.join(dir, 'export.json');
 
-  const r = exportarJson(db, destino);
+  const r = await exportarJson(db, destino);
   assert.equal(r.tabelas.lancamentos, 3);
 
   const conteudo = JSON.parse(fs.readFileSync(destino, 'utf8'));
@@ -249,6 +249,6 @@ test('exportação JSON é legível e completa', () => {
   assert.ok(Number.isInteger(conteudo.dados.lancamentos[0].valor_centavos), 'centavos seguem inteiros no JSON');
   assert.equal(conteudo.dados.lancamentos[1].descricao, 'Salário', 'acento sobrevive ao round-trip');
 
-  fechar(db);
+  await fechar(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });

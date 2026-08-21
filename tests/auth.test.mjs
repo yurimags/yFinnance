@@ -22,8 +22,8 @@ async function comBanco(fn) {
   }
 }
 
-const criarDono = (db) => {
-  auth.registrar_(db, { email: EMAIL, senha: SENHA, nome: 'Dono' });
+const criarDono = async (db) => {
+  await auth.registrar_(db, { email: EMAIL, senha: SENHA, nome: 'Dono' });
   return auth.porEmail(db, EMAIL);
 };
 
@@ -31,8 +31,8 @@ const criarDono = (db) => {
 // Senha
 // ---------------------------------------------------------------------------
 
-test('a senha NUNCA é guardada, nem em pedaço', () => comBanco((db) => {
-  criarDono(db);
+test('a senha NUNCA é guardada, nem em pedaço', () => comBanco(async (db) => {
+  await criarDono(db);
   const linha = db.prepare('SELECT * FROM usuarios WHERE email = ?').get(EMAIL);
   const tudo = JSON.stringify(linha);
 
@@ -42,15 +42,15 @@ test('a senha NUNCA é guardada, nem em pedaço', () => comBanco((db) => {
   assert.ok(linha.senha_sal.length >= 32, 'e tem sal próprio');
 }));
 
-test('dois usuários com a MESMA senha têm hashes diferentes', () => comBanco((db) => {
+test('dois usuários com a MESMA senha têm hashes diferentes', () => comBanco(async (db) => {
   // É o que o sal por linha garante. Sem ele, hashes iguais denunciam senhas
   // iguais e uma tabela pré-computada serve para todos de uma vez.
-  criarDono(db);
+  await criarDono(db);
   const a = db.prepare('SELECT senha_hash, senha_sal FROM usuarios WHERE email = ?').get(EMAIL);
 
   const db2 = bancoMigrado();
   try {
-    auth.registrar_(db2, { email: 'outro@exemplo.com', senha: SENHA });
+    await auth.registrar_(db2, { email: 'outro@exemplo.com', senha: SENHA });
     const b = db2.prepare('SELECT senha_hash, senha_sal FROM usuarios WHERE email = ?').get('outro@exemplo.com');
     assert.notEqual(a.senha_sal, b.senha_sal);
     assert.notEqual(a.senha_hash, b.senha_hash);
@@ -63,18 +63,18 @@ test('senha curta é recusada, e o motivo diz o que fazer', () => comBanco((db) 
   assert.throws(() => auth.registrar_(db, { email: 'a@b.com', senha: 'curta' }), /pelo menos 10/);
 }));
 
-test('e-mail é normalizado para minúsculas', () => comBanco((db) => {
-  auth.registrar_(db, { email: '  DONO@Exemplo.COM ', senha: SENHA });
-  assert.ok(auth.porEmail(db, 'dono@exemplo.com'), 'acha em minúsculas');
-  assert.ok(auth.porEmail(db, 'DONO@EXEMPLO.COM'), 'e a busca também normaliza');
+test('e-mail é normalizado para minúsculas', () => comBanco(async (db) => {
+  await auth.registrar_(db, { email: '  DONO@Exemplo.COM ', senha: SENHA });
+  assert.ok(await auth.porEmail(db, 'dono@exemplo.com'), 'acha em minúsculas');
+  assert.ok(await auth.porEmail(db, 'DONO@EXEMPLO.COM'), 'e a busca também normaliza');
 }));
 
 // ---------------------------------------------------------------------------
 // Login
 // ---------------------------------------------------------------------------
 
-test('senha errada e e-mail inexistente dão a MESMA resposta', () => comBanco((db) => {
-  criarDono(db);
+test('senha errada e e-mail inexistente dão a MESMA resposta', () => comBanco(async (db) => {
+  await criarDono(db);
   // Mensagens diferentes viram um oráculo de "quem tem conta aqui".
   const a = (() => { try { auth.autenticar(db, { email: EMAIL, senha: 'errada mas longa' }); } catch (e) { return e; } })();
   const b = (() => { try { auth.autenticar(db, { email: 'ninguem@x.com', senha: 'errada mas longa' }); } catch (e) { return e; } })();
@@ -83,8 +83,8 @@ test('senha errada e e-mail inexistente dão a MESMA resposta', () => comBanco((
   assert.equal(a.status, b.status, 401);
 }));
 
-test('cinco erros seguidos bloqueiam a conta por um tempo', () => comBanco((db) => {
-  criarDono(db);
+test('cinco erros seguidos bloqueiam a conta por um tempo', () => comBanco(async (db) => {
+  await criarDono(db);
   for (let i = 0; i < 5; i++) {
     assert.throws(() => auth.autenticar(db, { email: EMAIL, senha: 'errada mas longa' }));
   }
@@ -94,15 +94,15 @@ test('cinco erros seguidos bloqueiam a conta por um tempo', () => comBanco((db) 
   assert.equal(e.status, 429);
 }));
 
-test('login certo zera o contador de falhas', () => comBanco((db) => {
-  criarDono(db);
+test('login certo zera o contador de falhas', () => comBanco(async (db) => {
+  await criarDono(db);
   assert.throws(() => auth.autenticar(db, { email: EMAIL, senha: 'errada mas longa' }));
-  auth.autenticar(db, { email: EMAIL, senha: SENHA });
+  await auth.autenticar(db, { email: EMAIL, senha: SENHA });
   assert.equal(db.prepare('SELECT falhas_seguidas FROM usuarios WHERE email = ?').get(EMAIL).falhas_seguidas, 0);
 }));
 
-test('a segunda conta é RECUSADA enquanto os dados não forem separados por dono', () => comBanco((db) => {
-  criarDono(db);
+test('a segunda conta é RECUSADA enquanto os dados não forem separados por dono', () => comBanco(async (db) => {
+  await criarDono(db);
   // Enquanto nenhuma tabela de domínio tem `usuario_id`, um segundo usuário
   // enxergaria os lançamentos do primeiro. A barreira é código, não anotação.
   assert.throws(() => auth.registrar_(db, { email: 'outro@x.com', senha: SENHA }), /múltiplos usuários/);
@@ -112,8 +112,8 @@ test('a segunda conta é RECUSADA enquanto os dados não forem separados por don
 // Access token
 // ---------------------------------------------------------------------------
 
-test('o access token é verificado, e adulterá-lo o invalida', () => comBanco((db) => {
-  const u = criarDono(db);
+test('o access token é verificado, e adulterá-lo o invalida', () => comBanco(async (db) => {
+  const u = await criarDono(db);
   const { token } = auth.emitirAccess(u);
 
   assert.equal(auth.verificarAccess(token).sub, u.usuario_id);
@@ -124,9 +124,9 @@ test('o access token é verificado, e adulterá-lo o invalida', () => comBanco((
   assert.equal(auth.verificarAccess(`${cab}.${corpo}.${assinatura}x`), null, 'mexer na assinatura invalida');
 }));
 
-test('"alg: none" não é aceito', () => comBanco((db) => {
+test('"alg: none" não é aceito', () => comBanco(async (db) => {
   // A falha clássica de JWT: aceitar o algoritmo que o próprio token declara.
-  const u = criarDono(db);
+  const u = await criarDono(db);
   const cab = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
   const corpo = Buffer.from(JSON.stringify({ sub: u.usuario_id, exp: Math.floor(Date.now() / 1000) + 999 })).toString('base64url');
 
@@ -134,8 +134,8 @@ test('"alg: none" não é aceito', () => comBanco((db) => {
   assert.equal(auth.verificarAccess(`${cab}.${corpo}`), null);
 }));
 
-test('token expirado é recusado', () => comBanco((db) => {
-  const u = criarDono(db);
+test('token expirado é recusado', () => comBanco(async (db) => {
+  const u = await criarDono(db);
   const { token } = auth.emitirAccess(u, { agora: Date.now() - (auth.ACCESS_SEGUNDOS + 60) * 1000 });
   assert.equal(auth.verificarAccess(token), null);
 }));
@@ -144,29 +144,29 @@ test('token expirado é recusado', () => comBanco((db) => {
 // Refresh: rotação e detecção de reuso
 // ---------------------------------------------------------------------------
 
-test('o refresh token é guardado como HASH, nunca em claro', () => comBanco((db) => {
-  const u = criarDono(db);
-  const s = auth.abrirSessao(db, u);
+test('o refresh token é guardado como HASH, nunca em claro', () => comBanco(async (db) => {
+  const u = await criarDono(db);
+  const s = await auth.abrirSessao(db, u);
   const linha = db.prepare('SELECT * FROM sessoes').get();
 
   assert.ok(!JSON.stringify(linha).includes(s.refresh.token), 'o token em claro não pode estar no banco');
   assert.match(linha.token_hash, /^[0-9a-f]{64}$/);
 }));
 
-test('renovar emite um token novo e queima o anterior', () => comBanco((db) => {
-  const u = criarDono(db);
-  const s1 = auth.abrirSessao(db, u);
-  const s2 = auth.renovar(db, s1.refresh.token);
+test('renovar emite um token novo e queima o anterior', () => comBanco(async (db) => {
+  const u = await criarDono(db);
+  const s1 = await auth.abrirSessao(db, u);
+  const s2 = await auth.renovar(db, s1.refresh.token);
 
   assert.notEqual(s2.refresh.token, s1.refresh.token);
   assert.ok(s2.access.token);
   assert.equal(db.prepare('SELECT count(*) n FROM sessoes').get().n, 2, 'a linha antiga fica, marcada como usada');
 }));
 
-test('REUSO de refresh derruba a família inteira', () => comBanco((db) => {
-  const u = criarDono(db);
-  const s1 = auth.abrirSessao(db, u);
-  const s2 = auth.renovar(db, s1.refresh.token);
+test('REUSO de refresh derruba a família inteira', () => comBanco(async (db) => {
+  const u = await criarDono(db);
+  const s1 = await auth.abrirSessao(db, u);
+  const s2 = await auth.renovar(db, s1.refresh.token);
 
   // O atacante usa a cópia velha que roubou.
   assert.throws(() => auth.renovar(db, s1.refresh.token), /por segurança/);
@@ -179,22 +179,22 @@ test('REUSO de refresh derruba a família inteira', () => comBanco((db) => {
   assert.equal(vivas, 0, 'nenhuma sessão da família sobrevive');
 }));
 
-test('logout encerra a sessão e ela não renova mais', () => comBanco((db) => {
-  const u = criarDono(db);
-  const s = auth.abrirSessao(db, u);
-  assert.equal(auth.encerrarSessao(db, s.refresh.token).encerradas, 1);
+test('logout encerra a sessão e ela não renova mais', () => comBanco(async (db) => {
+  const u = await criarDono(db);
+  const s = await auth.abrirSessao(db, u);
+  assert.equal(await auth.encerrarSessao(db, s.refresh.token).encerradas, 1);
   assert.throws(() => auth.renovar(db, s.refresh.token), /sessão/);
 }));
 
-test('refresh expirado não renova', () => comBanco((db) => {
-  const u = criarDono(db);
-  const s = auth.abrirSessao(db, u);
+test('refresh expirado não renova', () => comBanco(async (db) => {
+  const u = await criarDono(db);
+  const s = await auth.abrirSessao(db, u);
   db.prepare("UPDATE sessoes SET expira_em = '2020-01-01T00:00:00Z'").run();
   assert.throws(() => auth.renovar(db, s.refresh.token), /expirada/);
 }));
 
-test('token inventado não vira sessão', () => comBanco((db) => {
-  criarDono(db);
+test('token inventado não vira sessão', () => comBanco(async (db) => {
+  await criarDono(db);
   assert.throws(() => auth.renovar(db, 'nao-existe-esse-token'), /inválida/);
 }));
 
@@ -202,22 +202,22 @@ test('token inventado não vira sessão', () => comBanco((db) => {
 // Troca de senha
 // ---------------------------------------------------------------------------
 
-test('trocar a senha derruba TODAS as sessões', () => comBanco((db) => {
-  const u = criarDono(db);
-  const a = auth.abrirSessao(db, u);
-  const b = auth.abrirSessao(db, u);
+test('trocar a senha derruba TODAS as sessões', () => comBanco(async (db) => {
+  const u = await criarDono(db);
+  const a = await auth.abrirSessao(db, u);
+  const b = await auth.abrirSessao(db, u);
 
-  const r = auth.trocarSenha(db, u.usuario_id, { atual: SENHA, nova: 'outra senha bem longa' });
+  const r = await auth.trocarSenha(db, u.usuario_id, { atual: SENHA, nova: 'outra senha bem longa' });
   assert.equal(r.sessoes_revogadas, 2, 'é o que torna a troca uma resposta a "invadiram minha conta"');
 
   assert.throws(() => auth.renovar(db, a.refresh.token), /sessão/);
   assert.throws(() => auth.renovar(db, b.refresh.token), /sessão/);
-  auth.autenticar(db, { email: EMAIL, senha: 'outra senha bem longa' });
+  await auth.autenticar(db, { email: EMAIL, senha: 'outra senha bem longa' });
 }));
 
-test('trocar a senha exige a senha atual', () => comBanco((db) => {
-  const u = criarDono(db);
+test('trocar a senha exige a senha atual', () => comBanco(async (db) => {
+  const u = await criarDono(db);
   assert.throws(() => auth.trocarSenha(db, u.usuario_id, { atual: 'errada mas longa', nova: 'outra senha bem longa' }));
   // E a senha antiga continua valendo: a tentativa falha inteira, sem meio-termo.
-  auth.autenticar(db, { email: EMAIL, senha: SENHA });
+  await auth.autenticar(db, { email: EMAIL, senha: SENHA });
 }));

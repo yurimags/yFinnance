@@ -31,6 +31,7 @@ import { ROTAS } from '../src/http/api.mjs';
 import { criarResolvedor, subdominioDe, hostSemPorta, aceitaHost } from '../src/http/tenants.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { registroMigrado, fecharBanco } from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -48,10 +49,10 @@ let bruno;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-multi-'));
-  registro = assinantes.abrirRegistro(dirTemp);
+  registro = await registroMigrado();
 
-  alice = assinantes.criar(registro, { email: 'alice@exemplo.com' });
-  bruno = assinantes.criar(registro, { email: 'bruno@exemplo.com' });
+  alice = await assinantes.criar(registro, { email: 'alice@exemplo.com' });
+  bruno = await assinantes.criar(registro, { email: 'bruno@exemplo.com' });
   for (const a of [alice, bruno]) assinantes.definirEstado(registro, a.tenant, 'ativa');
 
   resolvedor = criarResolvedor({
@@ -63,7 +64,7 @@ before(async () => {
 
   // O banco BASE. Ele existe e não é de ninguém — e é justamente o que não pode
   // ser servido por engano quando o `Host` não traz subdomínio.
-  base = prepararBanco({
+  base = await prepararBanco({
     caminhoBanco: ':memory:',
     dirBackups: path.join(dirTemp, 'base-backups'),
     dirImportar: path.join(dirTemp, 'base-importar'),
@@ -265,13 +266,13 @@ test('DOMÍNIO RAIZ: sem subdomínio, a API de dados NÃO serve o banco base', a
 // ---------------------------------------------------------------------------
 
 test('ENTITLEMENT: assinatura CANCELADA fecha a porta, com 402 e o motivo', async () => {
-  const carla = assinantes.criar(registro, { email: 'carla@exemplo.com' });
-  assinantes.definirEstado(registro, carla.tenant, 'ativa');
+  const carla = await assinantes.criar(registro, { email: 'carla@exemplo.com' });
+  await assinantes.definirEstado(registro, carla.tenant, 'ativa');
   const token = await virarDono(carla);
 
   assert.equal((await pedir({ caminho: '/api/contas', host: hostDe(carla.tenant), access: token })).status, 200);
 
-  assinantes.definirEstado(registro, carla.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
+  await assinantes.definirEstado(registro, carla.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
   const depois = await pedir({ caminho: '/api/contas', host: hostDe(carla.tenant), access: token });
 
   // 402 e não 403: o significado é "pague", e a interface precisa distinguir
@@ -282,12 +283,12 @@ test('ENTITLEMENT: assinatura CANCELADA fecha a porta, com 402 e o motivo', asyn
 });
 
 test('ENTITLEMENT: dentro da GRAÇA o acesso continua; fora dela, cai', async () => {
-  const davi = assinantes.criar(registro, { email: 'davi@exemplo.com' });
-  assinantes.definirEstado(registro, davi.tenant, 'ativa');
+  const davi = await assinantes.criar(registro, { email: 'davi@exemplo.com' });
+  await assinantes.definirEstado(registro, davi.tenant, 'ativa');
   const token = await virarDono(davi);
 
   // Inadimplente com graça no futuro: continua entrando.
-  assinantes.definirEstado(registro, davi.tenant, 'inadimplente', { eventoEm: '2030-01-01T00:00:00.000Z' });
+  await assinantes.definirEstado(registro, davi.tenant, 'inadimplente', { eventoEm: '2030-01-01T00:00:00.000Z' });
   assert.equal((await pedir({ caminho: '/api/contas', host: hostDe(davi.tenant), access: token })).status, 200);
 
   // A graça no passado: a porta fecha. Escrito direto porque `definirEstado`
@@ -306,10 +307,10 @@ test('ENTITLEMENT: sem assinatura, o LOGIN continua funcionando', async () => {
    * e a pessoa não teria como pagar. É por isso que `login`, `refresh`,
    * `logout` e `/api/auth/eu` estão em `SEM_ASSINATURA`.
    */
-  const elisa = assinantes.criar(registro, { email: 'elisa@exemplo.com' });
-  assinantes.definirEstado(registro, elisa.tenant, 'ativa');
+  const elisa = await assinantes.criar(registro, { email: 'elisa@exemplo.com' });
+  await assinantes.definirEstado(registro, elisa.tenant, 'ativa');
   await virarDono(elisa);
-  assinantes.definirEstado(registro, elisa.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
+  await assinantes.definirEstado(registro, elisa.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
 
   const entrada = await pedir({
     caminho: '/api/auth/login', metodo: 'POST', host: hostDe(elisa.tenant),
@@ -354,10 +355,10 @@ test('ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 7 caminhos', () => {
 });
 
 test('ENTITLEMENT: toda rota de dados exige assinatura — recíproco derivado de ROTAS', async () => {
-  const fabio = assinantes.criar(registro, { email: 'fabio@exemplo.com' });
-  assinantes.definirEstado(registro, fabio.tenant, 'ativa');
+  const fabio = await assinantes.criar(registro, { email: 'fabio@exemplo.com' });
+  await assinantes.definirEstado(registro, fabio.tenant, 'ativa');
   const token = await virarDono(fabio);
-  assinantes.definirEstado(registro, fabio.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
+  await assinantes.definirEstado(registro, fabio.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
 
   /**
    * ⚠️ `RETENCAO` entrou nesta exclusão na Fase D, e a exclusão é uma DECISÃO —
@@ -398,8 +399,8 @@ test('ENTITLEMENT: toda rota de dados exige assinatura — recíproco derivado d
 test('CADASTRO: o dono se cadastra SEM o segredo de provisionamento', async () => {
   // ⛔ §4.3: os dois caminhos não ficam abertos ao mesmo tempo. Com resolvedor,
   // quem autoriza é a assinatura — nenhum cliente pode conhecer o segredo.
-  const gil = assinantes.criar(registro, { email: 'gil@exemplo.com' });
-  assinantes.definirEstado(registro, gil.tenant, 'ativa');
+  const gil = await assinantes.criar(registro, { email: 'gil@exemplo.com' });
+  await assinantes.definirEstado(registro, gil.tenant, 'ativa');
 
   const r = await pedir({
     caminho: '/api/auth/registrar', metodo: 'POST', host: hostDe(gil.tenant),
@@ -414,8 +415,8 @@ test('CADASTRO: com OUTRO e-mail é 403 — o endereço vaza, a titularidade nã
    * e-mail, fica no histórico, aparece num print. Quem o obtivesse antes de o
    * dono cadastrar a senha viraria o dono para sempre.
    */
-  const helo = assinantes.criar(registro, { email: 'helo@exemplo.com' });
-  assinantes.definirEstado(registro, helo.tenant, 'ativa');
+  const helo = await assinantes.criar(registro, { email: 'helo@exemplo.com' });
+  await assinantes.definirEstado(registro, helo.tenant, 'ativa');
 
   const r = await pedir({
     caminho: '/api/auth/registrar', metodo: 'POST', host: hostDe(helo.tenant),
@@ -435,7 +436,7 @@ test('CADASTRO: com OUTRO e-mail é 403 — o endereço vaza, a titularidade nã
 });
 
 test('CADASTRO: assinatura PENDENTE não cria dono nenhum', async () => {
-  const ivo = assinantes.criar(registro, { email: 'ivo@exemplo.com' }); // nasce `pendente`
+  const ivo = await assinantes.criar(registro, { email: 'ivo@exemplo.com' }); // nasce `pendente`
   const r = await pedir({
     caminho: '/api/auth/registrar', metodo: 'POST', host: hostDe(ivo.tenant),
     corpo: { email: ivo.email, senha: SENHA },
@@ -449,8 +450,8 @@ test('CADASTRO: assinatura PENDENTE não cria dono nenhum', async () => {
 // ---------------------------------------------------------------------------
 
 test('DISCO: o diretório do assinante nasce na PRIMEIRA requisição, não no webhook', async () => {
-  const joana = assinantes.criar(registro, { email: 'joana@exemplo.com' });
-  assinantes.definirEstado(registro, joana.tenant, 'ativa');
+  const joana = await assinantes.criar(registro, { email: 'joana@exemplo.com' });
+  await assinantes.definirEstado(registro, joana.tenant, 'ativa');
 
   const dir = path.join(dirTemp, 'tenants', joana.tenant);
   assert.equal(fs.existsSync(dir), false, 'o disco nasceu antes de a pessoa aparecer');

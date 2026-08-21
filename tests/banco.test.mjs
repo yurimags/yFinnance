@@ -164,7 +164,7 @@ test('transacao — commit persiste; erro desfaz TUDO', async (t) => {
     assert.ok(await banco.um('select 1 as x from itens where nome = $1', ['commitado']));
 
     await assert.rejects(
-      transacao(banco, async (b) => {
+      await transacao(banco, async (b) => {
         await b.executar('insert into itens (nome) values ($1)', ['descartado']);
         throw new Error('boom');
       }),
@@ -183,7 +183,7 @@ test('transacao — SAVEPOINT: o aninhado falha, o de fora sobrevive inteiro', a
     await transacao(banco, async (b) => {
       await b.executar('insert into itens (nome) values ($1)', ['externo']);
       await assert.rejects(
-        transacao(b, async (b2) => {
+        await transacao(b, async (b2) => {
           await b2.executar('insert into itens (nome) values ($1)', ['interno']);
           throw new Error('interno falhou');
         }),
@@ -208,7 +208,7 @@ test('armadilha 60 — o cliente volta ao pool só DEPOIS do commit: transação
     // acabariam na mesma conexão e o ROLLBACK de uma apagaria a outra.
     const outro = abrir(schema);
 
-    const boa = transacao(banco, async (b) => {
+    const boa = await transacao(banco, async (b) => {
       await b.executar('insert into itens (nome) values ($1)', ['sobrevivente']);
       // Segura a transação aberta enquanto a outra falha, para que as duas se
       // sobreponham de verdade — sem isso o teste passaria por acidente.
@@ -217,7 +217,7 @@ test('armadilha 60 — o cliente volta ao pool só DEPOIS do commit: transação
     });
 
     const ruim = assert.rejects(
-      transacao(outro, async (b) => {
+      await transacao(outro, async (b) => {
         await b.executar('insert into itens (nome) values ($1)', ['perdida']);
         throw new Error('a outra falhou');
       }),

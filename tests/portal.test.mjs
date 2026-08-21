@@ -34,6 +34,7 @@ import { criarResolvedor } from '../src/http/tenants.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as stripe from '../src/integracoes/stripe.mjs';
+import { registroMigrado, fecharBanco } from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -50,7 +51,7 @@ let chamadas;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-portal-'));
-  registro = assinantes.abrirRegistro(dirTemp);
+  registro = await registroMigrado();
   chamadas = [];
 
   resolvedor = criarResolvedor({
@@ -60,7 +61,7 @@ before(async () => {
     preparar: (opcoes) => prepararBanco({ ...opcoes, comBackupAutomatico: false }),
   });
 
-  base = prepararBanco({
+  base = await prepararBanco({
     caminhoBanco: ':memory:',
     dirBackups: path.join(dirTemp, 'base-backups'),
     dirImportar: path.join(dirTemp, 'base-importar'),
@@ -131,8 +132,8 @@ function pedir({ caminho = CAMINHO, metodo = 'POST', host, access, corpo } = {})
 
 /** Um assinante ATIVO com dono, `customer` do Stripe, e o token dele. */
 async function comCustomer(email, customerId) {
-  const a = assinantes.criar(registro, { email });
-  assinantes.definirEstado(registro, a.tenant, 'ativa', {
+  const a = await assinantes.criar(registro, { email });
+  await assinantes.definirEstado(registro, a.tenant, 'ativa', {
     stripe: customerId ? { customerId } : {},
   });
   const r = await pedir({
@@ -140,7 +141,7 @@ async function comCustomer(email, customerId) {
     corpo: { email: a.email, senha: SENHA, nome: 'Dono' },
   });
   assert.equal(r.status, 201, r.corpo);
-  return { assinante: assinantes.porTenant(registro, a.tenant), access: r.json.access };
+  return { assinante: await assinantes.porTenant(registro, a.tenant), access: r.json.access };
 }
 
 // ---------------------------------------------------------------------------
@@ -173,13 +174,13 @@ test('PORTAL: o INADIMPLENTE e o CANCELADO abrem — é a porta de volta deles',
    */
   const { assinante: a, access } = await comCustomer('parada@exemplo.com', 'cus_parada');
 
-  assinantes.definirEstado(registro, a.tenant, 'inadimplente', { eventoEm: '2030-01-01T00:00:00.000Z' });
+  await assinantes.definirEstado(registro, a.tenant, 'inadimplente', { eventoEm: '2030-01-01T00:00:00.000Z' });
   registro.prepare('UPDATE assinantes SET graca_ate = ? WHERE tenant = ?')
     .run('2020-01-01T00:00:00.000Z', a.tenant); // fora da graça: sem acesso nenhum
   assert.equal((await pedir({ caminho: '/api/contas', metodo: 'GET', host: hostDe(a.tenant), access })).status, 402);
   assert.equal((await pedir({ host: hostDe(a.tenant), access })).status, 201, 'o inadimplente ficou sem portal');
 
-  assinantes.definirEstado(registro, a.tenant, 'cancelada', { eventoEm: '2030-01-02T00:00:00.000Z' });
+  await assinantes.definirEstado(registro, a.tenant, 'cancelada', { eventoEm: '2030-01-02T00:00:00.000Z' });
   assert.equal((await pedir({ host: hostDe(a.tenant), access })).status, 201, 'o cancelado ficou sem portal');
 });
 

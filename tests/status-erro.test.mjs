@@ -50,6 +50,7 @@ import { statusDoErro, ERROS_DO_CLIENTE, ERROS_DO_OPERADOR, PLATAFORMA, SEM_TOKE
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import { fechar, ErroDeBanco } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { registroMigrado, fecharBanco } from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -126,9 +127,9 @@ let falharAoPreparar = null;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-status-'));
-  registro = assinantes.abrirRegistro(dirTemp);
-  assinante = assinantes.criar(registro, { email: 'status@exemplo.com' });
-  assinantes.definirEstado(registro, assinante.tenant, 'ativa');
+  registro = await registroMigrado();
+  assinante = await assinantes.criar(registro, { email: 'status@exemplo.com' });
+  await assinantes.definirEstado(registro, assinante.tenant, 'ativa');
 
   resolvedor = criarResolvedor({
     dirDados: dirTemp,
@@ -140,7 +141,7 @@ before(async () => {
     },
   });
 
-  base = prepararBanco({
+  base = await prepararBanco({
     caminhoBanco: ':memory:',
     dirBackups: path.join(dirTemp, 'base-backups'),
     comBackupAutomatico: false,

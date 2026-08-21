@@ -45,7 +45,7 @@ before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-teto-'));
   preparado = await prepararDeTeste();
   db = preparado.db;
-  contaId = contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' }).conta_id;
+  contaId = await contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' }).conta_id;
 });
 
 after(async () => {
@@ -57,10 +57,10 @@ after(async () => {
 // 1. ⛔ O VALOR QUE TIJOLAVA A CONTA É RECUSADO
 // ---------------------------------------------------------------------------
 
-test('TETO: MAX_SAFE_INTEGER é RECUSADO como valor de lançamento', () => {
+test('TETO: MAX_SAFE_INTEGER é RECUSADO como valor de lançamento', async () => {
   let erro = null;
   try {
-    transacoes.criar(db, { conta_id: contaId, data: '2026-08-19', descricao: 'absurdo', valor_centavos: Number.MAX_SAFE_INTEGER });
+    await transacoes.criar(db, { conta_id: contaId, data: '2026-08-19', descricao: 'absurdo', valor_centavos: Number.MAX_SAFE_INTEGER });
   } catch (e) {
     erro = e;
   }
@@ -98,18 +98,18 @@ test('TETO: vale para TODO campo monetário, não só o de transações', () => 
 // 2. ⛔ O RECÍPROCO — sem ele, "recusar tudo" ficaria verde
 // ---------------------------------------------------------------------------
 
-test('TETO: o valor EXATAMENTE no teto entra, e três deles somam sem estourar a leitura', () => {
+test('TETO: o valor EXATAMENTE no teto entra, e três deles somam sem estourar a leitura', async () => {
   for (let i = 0; i < 3; i++) {
-    const t = transacoes.criar(db, {
+    const t = await transacoes.criar(db, {
       conta_id: contaId, data: '2026-08-19', descricao: `no teto ${i}`, valor_centavos: TETO_CENTAVOS,
     });
     assert.equal(t.valor_centavos, TETO_CENTAVOS);
   }
 
   // A LEITURA é o que quebrava. Se o `SUM` estourasse, esta linha lançaria.
-  const listadas = contas.listar(db);
-  const consolidado = contas.consolidado(db);
-  const total = transacoes.totais(db, {});
+  const listadas = await contas.listar(db);
+  const consolidado = await contas.consolidado(db);
+  const total = await transacoes.totais(db, {});
   assert.ok(listadas.length > 0);
   assert.ok(Number.isSafeInteger(total.entradas), `entradas ilegíveis: ${total.entradas}`);
   assert.ok(Number.isSafeInteger(total.resultado), `resultado ilegível: ${total.resultado}`);
@@ -136,7 +136,7 @@ test('TETO: a aritmética que o justifica é MEDIDA, não prometida em prosa', (
 // 3. ⛔ A BASE JÁ CONTAMINADA: /api/integridade PASSA A ACUSAR
 // ---------------------------------------------------------------------------
 
-test('INTEGRIDADE: uma base já contaminada deixa de responder ok e NOMEIA as linhas', () => {
+test('INTEGRIDADE: uma base já contaminada deixa de responder ok e NOMEIA as linhas', async () => {
   // A escrita é DIRETA e por fora da API de propósito: a validação corrigida
   // torna esta linha inalcançável pelo produto, e o que este caso mede é o
   // estado que já existe no disco de quem foi mordido antes da correção.
@@ -146,7 +146,7 @@ test('INTEGRIDADE: uma base já contaminada deixa de responder ok e NOMEIA as li
      VALUES (?, ?, ?, ?, ?, 'manual', ?, ?, ?)`,
   ).run(contaId, '2026-08-19', 'herança', 'herança', Number.MAX_SAFE_INTEGER, 'heranca-contaminada', agora, agora);
 
-  const r = verificar(db);
+  const r = await verificar(db);
   assert.ok(r.verificadas.includes('valor_acima_do_teto'), 'a verificação nem rodou');
   assert.equal(r.ok, false, 'o relatório continuou dizendo que está tudo bem numa conta que não abre');
 
@@ -164,15 +164,15 @@ test('INTEGRIDADE: e ela NÃO acusa uma base sadia — o recíproco', async () =
   // reprovaria toda base do mundo. É a armadilha 33.
   const limpo = await prepararDeTeste();
   try {
-    const c = contas.criar(limpo.db, { nome: 'Sadia', tipo: 'conta_corrente' }).conta_id;
-    transacoes.criar(limpo.db, { conta_id: c, data: '2026-08-19', descricao: 'café', valor_centavos: -800 });
-    transacoes.criar(limpo.db, { conta_id: c, data: '2026-08-19', descricao: 'no teto', valor_centavos: TETO_CENTAVOS });
+    const c = await contas.criar(limpo.db, { nome: 'Sadia', tipo: 'conta_corrente' }).conta_id;
+    await transacoes.criar(limpo.db, { conta_id: c, data: '2026-08-19', descricao: 'café', valor_centavos: -800 });
+    await transacoes.criar(limpo.db, { conta_id: c, data: '2026-08-19', descricao: 'no teto', valor_centavos: TETO_CENTAVOS });
 
-    const r = verificar(limpo.db);
+    const r = await verificar(limpo.db);
     assert.ok(r.verificadas.includes('valor_acima_do_teto'));
     assert.equal(r.problemas.find((p) => p.nome === 'valor_acima_do_teto'), undefined,
       'o valor NO teto foi acusado — a verificação usa `>` e não `>=`, e o teto é inclusivo');
   } finally {
-    fechar(limpo.db);
+    await fechar(limpo.db);
   }
 });

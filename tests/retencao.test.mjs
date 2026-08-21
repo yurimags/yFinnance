@@ -27,6 +27,7 @@ import { ROTAS } from '../src/http/api.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { registroMigrado, fecharBanco } from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -42,7 +43,7 @@ let dirTemp;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-retencao-'));
-  registro = assinantes.abrirRegistro(dirTemp);
+  registro = await registroMigrado();
 
   resolvedor = criarResolvedor({
     dirDados: dirTemp,

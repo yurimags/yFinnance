@@ -45,10 +45,10 @@ function cenario() {
 // Regras transversais
 // ===========================================================================
 
-test('relatórios: todos declaram o regime e o período que usaram', () => {
+test('relatórios: todos declaram o regime e o período que usaram', async () => {
   const { db } = cenario();
   for (const nome of relatorios.RELATORIOS) {
-    const r = relatorios.gerar(db, nome, { ...JANEIRO, regime: 'caixa' });
+    const r = await relatorios.gerar(db, nome, { ...JANEIRO, regime: 'caixa' });
     assert.equal(r.regime, 'caixa', `${nome} não declarou o regime`);
     assert.equal(r.periodo.inicio, JANEIRO.de, `${nome} não declarou o período`);
     assert.equal(r.periodo.fim, JANEIRO.ate);
@@ -65,15 +65,15 @@ test('relatório desconhecido é recusado com o campo nomeado', () => {
   fecharBanco(db);
 });
 
-test('REGRA 6.3 nos relatórios — pagar a fatura não vira a maior despesa do mês', () => {
+test('REGRA 6.3 nos relatórios — pagar a fatura não vira a maior despesa do mês', async () => {
   const { db, cc, cartao: c, cat } = cenario();
   lancar(db, c.conta_id, '2026-01-08', 'Compra no cartão', '-900,00', { categoria_id: cat('Hobbies'), metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
-  const f = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  const f = await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
 
-  const antes = relatorios.porCategoria(db, JANEIRO);
-  faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, data: '2026-01-27', hoje: HOJE });
-  const depois = relatorios.porCategoria(db, JANEIRO);
+  const antes = await relatorios.porCategoria(db, JANEIRO);
+  await faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, data: '2026-01-27', hoje: HOJE });
+  const depois = await relatorios.porCategoria(db, JANEIRO);
 
   assert.equal(depois.total_gasto_centavos, antes.total_gasto_centavos, 'o total não pode mudar');
   assert.ok(
@@ -87,9 +87,9 @@ test('REGRA 6.3 nos relatórios — pagar a fatura não vira a maior despesa do 
 // 1. Por categoria
 // ===========================================================================
 
-test('por categoria: as filhas somam no pai, e as participações fecham 100%', () => {
+test('por categoria: as filhas somam no pai, e as participações fecham 100%', async () => {
   const { db } = cenario();
-  const r = relatorios.porCategoria(db, JANEIRO);
+  const r = await relatorios.porCategoria(db, JANEIRO);
 
   assert.equal(r.total_gasto_centavos, paraCentavos('1.480,00'));
 
@@ -106,9 +106,9 @@ test('por categoria: as filhas somam no pai, e as participações fecham 100%', 
   fecharBanco(db);
 });
 
-test('por categoria: categoria de RECEITA não aparece no relatório de gasto', () => {
+test('por categoria: categoria de RECEITA não aparece no relatório de gasto', async () => {
   const { db } = cenario();
-  const r = relatorios.porCategoria(db, JANEIRO);
+  const r = await relatorios.porCategoria(db, JANEIRO);
 
   // A fixture tem 7.000 de salário. "Receitas — R$ 0,00" numa lista de gasto
   // é ruído que ainda por cima parece defeito.
@@ -118,25 +118,25 @@ test('por categoria: categoria de RECEITA não aparece no relatório de gasto', 
   fecharBanco(db);
 });
 
-test('por categoria: "Sem categoria" é linha própria, não é escondida', () => {
+test('por categoria: "Sem categoria" é linha própria, não é escondida', async () => {
   const { db, cc } = cenario();
   lancar(db, cc.conta_id, '2026-01-20', 'Não sei o que foi', '-77,00');
 
-  const r = relatorios.porCategoria(db, JANEIRO);
+  const r = await relatorios.porCategoria(db, JANEIRO);
   const sem = r.itens.find((i) => i.categoria === 'Sem categoria');
   assert.ok(sem, 'esconder faria as participações somarem menos que 100% sem explicação');
   assert.equal(sem.gasto_centavos, paraCentavos('77,00'));
   fecharBanco(db);
 });
 
-test('por categoria: o regime muda o número, e os dois estão certos', () => {
+test('por categoria: o regime muda o número, e os dois estão certos', async () => {
   const { db, cartao: c, cat } = cenario();
   // Compra em 28/01, cartão fecha dia 20: cai na fatura de fevereiro.
   lancar(db, c.conta_id, '2026-01-28', 'Compra tardia', '-500,00', { categoria_id: cat('Hobbies'), metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
 
-  const competencia = relatorios.porCategoria(db, { ...JANEIRO, regime: 'competencia' });
-  const caixa = relatorios.porCategoria(db, { ...JANEIRO, regime: 'caixa' });
+  const competencia = await relatorios.porCategoria(db, { ...JANEIRO, regime: 'competencia' });
+  const caixa = await relatorios.porCategoria(db, { ...JANEIRO, regime: 'caixa' });
 
   assert.equal(competencia.total_gasto_centavos, paraCentavos('1.980,00'), 'gastei em janeiro');
   assert.equal(caixa.total_gasto_centavos, paraCentavos('1.480,00'), 'o dinheiro só sai em fevereiro');
@@ -147,9 +147,9 @@ test('por categoria: o regime muda o número, e os dois estão certos', () => {
 // 2. Receita → categoria
 // ===========================================================================
 
-test('receita para categoria: taxa de poupança e a ressalva de que é proporção', () => {
+test('receita para categoria: taxa de poupança e a ressalva de que é proporção', async () => {
   const { db } = cenario();
-  const r = relatorios.receitaParaCategoria(db, JANEIRO);
+  const r = await relatorios.receitaParaCategoria(db, JANEIRO);
 
   assert.equal(r.total_receita_centavos, paraCentavos('7.000,00'));
   assert.equal(r.total_gasto_centavos, paraCentavos('1.480,00'));
@@ -163,11 +163,11 @@ test('receita para categoria: taxa de poupança e a ressalva de que é proporç�
   fecharBanco(db);
 });
 
-test('receita para categoria: sem receita no período, a taxa é null e não Infinity', () => {
+test('receita para categoria: sem receita no período, a taxa é null e não Infinity', async () => {
   const db = bancoMigrado();
   const cc = contaCorrente(db, 'CC');
   lancar(db, cc.conta_id, '2026-01-10', 'Gasto', '-50,00');
-  const r = relatorios.receitaParaCategoria(db, JANEIRO);
+  const r = await relatorios.receitaParaCategoria(db, JANEIRO);
   assert.equal(r.taxa_de_poupanca, null);
   assert.equal(r.gastos[0].fracao_da_receita, null);
   fecharBanco(db);
@@ -177,12 +177,12 @@ test('receita para categoria: sem receita no período, a taxa é null e não Inf
 // 3. Série temporal
 // ===========================================================================
 
-test('série temporal: agrupa por mês e traz média móvel de 3 pontos', () => {
+test('série temporal: agrupa por mês e traz média móvel de 3 pontos', async () => {
   const { db, cc } = cenario();
   lancar(db, cc.conta_id, '2026-02-10', 'Fevereiro', '-200,00');
   lancar(db, cc.conta_id, '2026-03-10', 'Março', '-500,00');
 
-  const r = relatorios.serieTemporal(db, { de: '2026-01-01', ate: '2026-03-31' });
+  const r = await relatorios.serieTemporal(db, { de: '2026-01-01', ate: '2026-03-31' });
   assert.equal(r.granularidade, 'mes');
   assert.equal(r.pontos.length, 3);
   assert.deepEqual(r.pontos.map((p) => p.periodo), ['2026-01', '2026-02', '2026-03']);
@@ -196,9 +196,9 @@ test('série temporal: agrupa por mês e traz média móvel de 3 pontos', () => 
   fecharBanco(db);
 });
 
-test('série temporal: granularidade diária agrupa por data', () => {
+test('série temporal: granularidade diária agrupa por data', async () => {
   const { db } = cenario();
-  const r = relatorios.serieTemporal(db, { ...JANEIRO, granularidade: 'dia' });
+  const r = await relatorios.serieTemporal(db, { ...JANEIRO, granularidade: 'dia' });
   assert.equal(r.granularidade, 'dia');
   assert.ok(r.pontos.every((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.periodo)));
   fecharBanco(db);
@@ -208,11 +208,11 @@ test('série temporal: granularidade diária agrupa por data', () => {
 // 4. Essencial vs. discricionário
 // ===========================================================================
 
-test('essencial vs discricionário: sem categoria não é nem um nem outro', () => {
+test('essencial vs discricionário: sem categoria não é nem um nem outro', async () => {
   const { db, cc } = cenario();
   lancar(db, cc.conta_id, '2026-01-20', 'Não classificado', '-100,00');
 
-  const r = relatorios.essencialDiscricionario(db, JANEIRO);
+  const r = await relatorios.essencialDiscricionario(db, JANEIRO);
 
   assert.equal(r.nao_classificado_centavos, paraCentavos('100,00'));
   assert.equal(
@@ -227,9 +227,9 @@ test('essencial vs discricionário: sem categoria não é nem um nem outro', () 
   fecharBanco(db);
 });
 
-test('essencial vs discricionário: cobertura do essencial pela receita', () => {
+test('essencial vs discricionário: cobertura do essencial pela receita', async () => {
   const { db } = cenario();
-  const r = relatorios.essencialDiscricionario(db, JANEIRO);
+  const r = await relatorios.essencialDiscricionario(db, JANEIRO);
   assert.equal(r.receita_centavos, paraCentavos('7.000,00'));
   assert.ok(r.essencial_centavos > 0, 'aluguel e supermercado são essenciais na fixture');
   assert.equal(r.cobertura_do_essencial, Math.round((700000 / r.essencial_centavos) * 100) / 100);
@@ -246,13 +246,13 @@ test('comparativo: mês cheio compara com o mês cheio anterior', () => {
   assert.deepEqual(relatorios.periodoAnterior('2026-03-01', '2026-03-31'), { de: '2026-02-01', ate: '2026-02-28' });
 });
 
-test('comparativo: variação, categoria nova e categoria que sumiu', () => {
+test('comparativo: variação, categoria nova e categoria que sumiu', async () => {
   const { db, cc, cat } = cenario();
   // Fevereiro: aluguel sobe, restaurante some, aparece uma categoria nova.
   lancar(db, cc.conta_id, '2026-02-10', 'Aluguel', '-1.000,00', { categoria_id: cat('Aluguel') });
   lancar(db, cc.conta_id, '2026-02-12', 'Farmácia', '-60,00', { categoria_id: cat('Farmácia') });
 
-  const r = relatorios.gerar(db, 'comparativo', { de: '2026-02-01', ate: '2026-02-28' });
+  const r = await relatorios.gerar(db, 'comparativo', { de: '2026-02-01', ate: '2026-02-28' });
 
   assert.deepEqual(r.periodo_anterior, { inicio: '2026-01-01', fim: '2026-01-31' });
 
@@ -273,9 +273,9 @@ test('comparativo: variação, categoria nova e categoria que sumiu', () => {
 // 6. Contrapartes
 // ===========================================================================
 
-test('contrapartes: agrupa o mesmo lugar e ordena pelo maior total', () => {
+test('contrapartes: agrupa o mesmo lugar e ordena pelo maior total', async () => {
   const { db } = cenario();
-  const r = relatorios.contrapartes(db, JANEIRO);
+  const r = await relatorios.contrapartes(db, JANEIRO);
 
   assert.equal(r.itens[0].quem, 'Imobiliária', 'contraparte tem precedência sobre a descrição');
   assert.equal(r.itens[0].total_centavos, paraCentavos('800,00'));
@@ -296,9 +296,9 @@ test('contrapartes: agrupa o mesmo lugar e ordena pelo maior total', () => {
 // 7. Dia da semana
 // ===========================================================================
 
-test('dia da semana: a semana começa no domingo e a média é por ocorrência', () => {
+test('dia da semana: a semana começa no domingo e a média é por ocorrência', async () => {
   const { db, cc } = cenario();
-  const r = relatorios.diaDaSemanaRelatorio(db, JANEIRO);
+  const r = await relatorios.diaDaSemanaRelatorio(db, JANEIRO);
 
   assert.equal(r.itens.length, 7);
   assert.equal(r.itens[0].dia, 'domingo', 'a semana começa domingo (secao 8)');
@@ -323,13 +323,13 @@ test('dia da semana: a semana começa no domingo e a média é por ocorrência',
   fecharBanco(db);
 });
 
-test('dia da semana: o dia sai de datas.mjs, não de strftime — sem armadilha de fuso', () => {
+test('dia da semana: o dia sai de datas.mjs, não de strftime — sem armadilha de fuso', async () => {
   const db = bancoMigrado();
   const cc = contaCorrente(db, 'CC');
   // 2026-01-01 é uma quinta-feira. `strftime('%w')` leria como UTC e, em
   // America/Sao_Paulo, poderia devolver o dia anterior.
   lancar(db, cc.conta_id, '2026-01-01', 'Ano novo', '-10,00');
-  const r = relatorios.diaDaSemanaRelatorio(db, JANEIRO);
+  const r = await relatorios.diaDaSemanaRelatorio(db, JANEIRO);
   assert.equal(r.itens.find((i) => i.total_centavos > 0).dia, 'quinta');
   fecharBanco(db);
 });
@@ -377,14 +377,14 @@ test('API: os sete relatórios respondem e declaram o regime', async () => {
 // plausível que soma outro número. Estes testes travam o casamento dos dois.
 // ===========================================================================
 
-test('detalhe de "por categoria": o filtro do pai soma exatamente o total do pai', () => {
+test('detalhe de "por categoria": o filtro do pai soma exatamente o total do pai', async () => {
   const { db } = cenario();
-  const r = relatorios.porCategoria(db, JANEIRO);
+  const r = await relatorios.porCategoria(db, JANEIRO);
   const alimentacao = r.itens.find((i) => i.categoria === 'Alimentação');
 
   // A tela do pai NÃO usa `categoria_exata`, porque a linha do pai já soma as
   // filhas. É este casamento que se está medindo.
-  const detalhe = transacoes.listar(db, {
+  const detalhe = await transacoes.listar(db, {
     ...JANEIRO, categoria_id: alimentacao.categoria_id, sentido: 'saida', apenas_resultado: '1', limite: 2000,
   });
   const soma = detalhe.linhas.reduce((s, t) => s + Math.abs(t.valor_centavos), 0);
@@ -393,21 +393,21 @@ test('detalhe de "por categoria": o filtro do pai soma exatamente o total do pai
   assert.equal(detalhe.linhas.length, 4, 'mercado 2 + restaurante 2');
 });
 
-test('detalhe de "por categoria": a linha-filha usa categoria_exata e não puxa as irmãs', () => {
+test('detalhe de "por categoria": a linha-filha usa categoria_exata e não puxa as irmãs', async () => {
   const { db } = cenario();
-  const r = relatorios.porCategoria(db, JANEIRO);
+  const r = await relatorios.porCategoria(db, JANEIRO);
   const mercado = r.itens.find((i) => i.categoria === 'Alimentação').filhas.find((f) => f.categoria === 'Mercado');
 
-  const exato = transacoes.listar(db, {
+  const exato = await transacoes.listar(db, {
     ...JANEIRO, categoria_id: mercado.categoria_id, categoria_exata: '1', sentido: 'saida', apenas_resultado: '1',
   });
   assert.equal(exato.linhas.reduce((s, t) => s + Math.abs(t.valor_centavos), 0), mercado.gasto_centavos);
   assert.equal(exato.linhas.length, 2);
 });
 
-test('receita para categoria devolve categoria_id — nome não é chave', () => {
+test('receita para categoria devolve categoria_id — nome não é chave', async () => {
   const { db } = cenario();
-  const r = relatorios.receitaParaCategoria(db, JANEIRO);
+  const r = await relatorios.receitaParaCategoria(db, JANEIRO);
 
   // Sem `categoria_id` na resposta, a tela só teria o NOME para achar os
   // lançamentos da linha. Duas categorias podem ter o mesmo nome sob pais
@@ -416,12 +416,12 @@ test('receita para categoria devolve categoria_id — nome não é chave', () =>
   assert.ok(r.gastos.every((x) => 'categoria_id' in x), 'todo destino precisa de chave');
 });
 
-test('detalhe de "receita para categoria": exata, porque a linha NÃO soma as filhas', () => {
+test('detalhe de "receita para categoria": exata, porque a linha NÃO soma as filhas', async () => {
   const { db } = cenario();
-  const r = relatorios.receitaParaCategoria(db, JANEIRO);
+  const r = await relatorios.receitaParaCategoria(db, JANEIRO);
   const mercado = r.gastos.find((g) => g.categoria === 'Mercado');
 
-  const exato = transacoes.listar(db, {
+  const exato = await transacoes.listar(db, {
     ...JANEIRO, categoria_id: mercado.categoria_id, categoria_exata: '1', sentido: 'saida', apenas_resultado: '1',
   });
   assert.equal(exato.linhas.reduce((s, t) => s + Math.abs(t.valor_centavos), 0), mercado.total_centavos);
@@ -429,14 +429,14 @@ test('detalhe de "receita para categoria": exata, porque a linha NÃO soma as fi
 
   // E a prova de que `categoria_exata` não é enfeite: sem ele, a mesma linha
   // traria as irmãs junto e o detalhe somaria mais do que a linha declara.
-  const largo = transacoes.listar(db, {
+  const largo = await transacoes.listar(db, {
     ...JANEIRO, categoria_id: mercado.categoria_id, sentido: 'saida', apenas_resultado: '1',
   });
   assert.equal(largo.linhas.length, exato.linhas.length, 'Mercado é folha: sem filhas, os dois coincidem');
 
   const alimentacao = categoriaPorNome(db, 'Alimentação').categoria_id;
-  const paiExato = transacoes.listar(db, { ...JANEIRO, categoria_id: alimentacao, categoria_exata: '1', sentido: 'saida' });
-  const paiLargo = transacoes.listar(db, { ...JANEIRO, categoria_id: alimentacao, sentido: 'saida' });
+  const paiExato = await transacoes.listar(db, { ...JANEIRO, categoria_id: alimentacao, categoria_exata: '1', sentido: 'saida' });
+  const paiLargo = await transacoes.listar(db, { ...JANEIRO, categoria_id: alimentacao, sentido: 'saida' });
   assert.equal(paiExato.linhas.length, 0, 'nada é lançado no pai diretamente nesta fixture');
   assert.equal(paiLargo.linhas.length, 4, 'sem categoria_exata, o pai puxa as 4 das filhas');
 });

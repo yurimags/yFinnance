@@ -56,10 +56,10 @@ before(async () => {
 
   preparado = await prepararDeTeste();
 
-  auth.registrar_(preparado.db, { email: 'alice@exemplo.com', senha: SENHA });
-  const dono = auth.porEmail(preparado.db, 'alice@exemplo.com');
+  await auth.registrar_(preparado.db, { email: 'alice@exemplo.com', senha: SENHA });
+  const dono = await auth.porEmail(preparado.db, 'alice@exemplo.com');
 
-  tokenDaCasa = auth.abrirSessao(preparado.db, dono, { tenant: tenantDaCasa }).access.token;
+  tokenDaCasa = await auth.abrirSessao(preparado.db, dono, { tenant: tenantDaCasa }).access.token;
   // O token do vizinho é assinado pelo MESMO processo — é essa a armadilha.
   // Mesmo `SEGREDO`, mesmo `sub: 1`, e antes da correção da B.1b ele abriria
   // esta casa inteira.
@@ -155,7 +155,7 @@ test('o token de outro assinante é 401, e não 500 nem 403 — é falta de sess
  * assinante, e o teste acima continuaria verde.
  */
 test('token SEM vínculo de assinante é recusado onde há assinante', async () => {
-  const dono = auth.porEmail(preparado.db, 'alice@exemplo.com');
+  const dono = await auth.porEmail(preparado.db, 'alice@exemplo.com');
   const semVinculo = auth.emitirAccess(dono).token;
 
   for (const caminho of ['/api/contas', '/api/transacoes']) {

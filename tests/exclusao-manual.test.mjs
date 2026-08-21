@@ -42,7 +42,9 @@ import { CONFIRMACAO_EXCLUSAO, CONFIRMACAO_EXCLUSAO_OPERADOR, descreverExclusao 
 import { caminhosDoTenant, raizDosTenants } from '../src/core/tenant.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
+import {
+  prepararDeTeste, fecharBanco, registroMigrado,
+} from './ajuda.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COMANDO = path.join(RAIZ, 'src', 'ferramentas', 'excluir-assinante.mjs');
@@ -50,9 +52,9 @@ const COMANDO = path.join(RAIZ, 'src', 'ferramentas', 'excluir-assinante.mjs');
 let dirTemp;
 let registro;
 
-before(() => {
+before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-exclmanual-'));
-  registro = assinantes.abrirRegistro(dirTemp);
+  registro = await registroMigrado();
 });
 
 after(async () => {
@@ -61,9 +63,9 @@ after(async () => {
 });
 
 /** Um assinante no registro, com diretório de verdade no disco. */
-function assinante(email, estado = 'ativa') {
-  const a = assinantes.criar(registro, { email });
-  assinantes.definirEstado(registro, a.tenant, estado);
+async function assinante(email, estado = 'ativa') {
+  const a = await assinantes.criar(registro, { email });
+  await assinantes.definirEstado(registro, a.tenant, estado);
   const { dir } = caminhosDoTenant(a.tenant, raizDosTenants(dirTemp));
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'financas.db'), 'banco de mentira');
@@ -72,9 +74,9 @@ function assinante(email, estado = 'ativa') {
 
 const existeNoDisco = (t) => fs.existsSync(caminhosDoTenant(t, raizDosTenants(dirTemp)).dir);
 
-function noRegistro(t) {
-  const r = assinantes.abrirRegistro(dirTemp);
-  try { return Boolean(assinantes.porTenant(r, t)); } finally { fechar(r); }
+async function noRegistro(t) {
+  const r = await registroMigrado();
+  try { return Boolean(await assinantes.porTenant(r, t)); } finally { fechar(r); }
 }
 
 /** Roda a ferramenta e devolve `{ codigo, saida, json }`. Nunca lança. */
@@ -100,49 +102,49 @@ function tentarJson(texto) {
 // 1. As recusas — e o disco depois de cada uma
 // ---------------------------------------------------------------------------
 
-test('sem tenant: recusa com saída 4 e não toca em ninguém', () => {
-  const t = assinante('sem-alvo@exemplo.invalido');
+test('sem tenant: recusa com saída 4 e não toca em ninguém', async () => {
+  const t = await assinante('sem-alvo@exemplo.invalido');
   const r = rodar([]);
 
   assert.equal(r.codigo, 4, r.saida);
   assert.ok(/falta o assinante/i.test(r.saida), r.saida);
   assert.ok(existeNoDisco(t), 'apagou o diretório de alguém sem alvo nomeado');
-  assert.ok(noRegistro(t));
+  assert.ok(await noRegistro(t));
 });
 
-test('o DEFAULT é seco: com o tenant e mais nada, sai 2 e nada é apagado', () => {
-  const t = assinante('seco@exemplo.invalido');
+test('o DEFAULT é seco: com o tenant e mais nada, sai 2 e nada é apagado', async () => {
+  const t = await assinante('seco@exemplo.invalido');
   const r = rodar([t]);
 
   assert.equal(r.codigo, 2, r.saida);
   assert.ok(/SECO/.test(r.saida), r.saida);
   assert.ok(existeNoDisco(t), 'o modo SECO apagou o diretório');
-  assert.ok(noRegistro(t), 'o modo SECO apagou a linha do registro');
+  assert.ok(await noRegistro(t), 'o modo SECO apagou a linha do registro');
 });
 
-test('`--aplicar` SEM confirmação: sai 4 e nada é apagado', () => {
-  const t = assinante('sem-frase@exemplo.invalido');
+test('`--aplicar` SEM confirmação: sai 4 e nada é apagado', async () => {
+  const t = await assinante('sem-frase@exemplo.invalido');
   const r = rodar([t, '--aplicar']);
 
   assert.equal(r.codigo, 4, r.saida);
   assert.ok(existeNoDisco(t), 'apagou sem a frase de confirmação');
-  assert.ok(noRegistro(t));
+  assert.ok(await noRegistro(t));
 });
 
-test('`--aplicar` com a frase do TITULAR: sai 4 e nada é apagado', () => {
+test('`--aplicar` com a frase do TITULAR: sai 4 e nada é apagado', async () => {
   // ⛔ Este é o caso que justifica as duas frases existirem. A do titular está
   // na documentação da rota e circula em chamados; se ela servisse aqui, a
   // barreira do comando dependeria de um texto público.
-  const t = assinante('frase-errada@exemplo.invalido');
+  const t = await assinante('frase-errada@exemplo.invalido');
   const r = rodar([t, '--aplicar', `--confirmar=${CONFIRMACAO_EXCLUSAO}`]);
 
   assert.equal(r.codigo, 4, r.saida);
   assert.ok(existeNoDisco(t), 'a frase do titular apagou pela linha de comando');
-  assert.ok(noRegistro(t));
+  assert.ok(await noRegistro(t));
 });
 
-test('confirmação com caixa trocada não serve', () => {
-  const t = assinante('caixa@exemplo.invalido');
+test('confirmação com caixa trocada não serve', async () => {
+  const t = await assinante('caixa@exemplo.invalido');
   const r = rodar([t, '--aplicar', `--confirmar=${CONFIRMACAO_EXCLUSAO_OPERADOR.toLowerCase()}`]);
 
   assert.equal(r.codigo, 4, r.saida);
@@ -158,23 +160,23 @@ test('tenant que não está no registro: sai 3, e não é confundido com sucesso
 // 2. O caminho que apaga
 // ---------------------------------------------------------------------------
 
-test('com alvo, --aplicar e a frase do operador: apaga disco E registro', () => {
-  const t = assinante('vai@exemplo.invalido');
+test('com alvo, --aplicar e a frase do operador: apaga disco E registro', async () => {
+  const t = await assinante('vai@exemplo.invalido');
   assert.ok(existeNoDisco(t));
 
   const r = rodar([t, '--aplicar', `--confirmar=${CONFIRMACAO_EXCLUSAO_OPERADOR}`]);
 
   assert.equal(r.codigo, 0, r.saida);
   assert.equal(existeNoDisco(t), false, 'o diretório sobreviveu à exclusão');
-  assert.equal(noRegistro(t), false, 'a linha do registro sobreviveu à exclusão');
+  assert.equal(await noRegistro(t), false, 'a linha do registro sobreviveu à exclusão');
 });
 
-test('apaga quem está ATIVO — é a exclusão a pedido, não a da retenção', () => {
+test('apaga quem está ATIVO — é a exclusão a pedido, não a da retenção', async () => {
   // A rota HTTP exige `temAcesso`; `retencao:varrer` exige prazo vencido. Esta
   // ferramenta existe para o caso que nenhuma das duas cobre (ADR-0047 §3), e
   // um `forcar` que respeitasse o prazo não serviria para nada.
-  const t = assinante('ativo@exemplo.invalido', 'ativa');
-  const plano = descreverExclusao(dirTemp, t);
+  const t = await assinante('ativo@exemplo.invalido', 'ativa');
+  const plano = await descreverExclusao(dirTemp, t);
   assert.equal(plano.retencaoVencida, false, 'a fixture não montou o caso: este assinante já venceu');
 
   const r = rodar([t, '--aplicar', `--confirmar=${CONFIRMACAO_EXCLUSAO_OPERADOR}`]);
@@ -182,8 +184,8 @@ test('apaga quem está ATIVO — é a exclusão a pedido, não a da retenção',
   assert.equal(existeNoDisco(t), false);
 });
 
-test('assinante no registro sem diretório no disco: avisa, e ainda assim apaga a linha', () => {
-  const a = assinantes.criar(registro, { email: 'sem-dir@exemplo.invalido' });
+test('assinante no registro sem diretório no disco: avisa, e ainda assim apaga a linha', async () => {
+  const a = await assinantes.criar(registro, { email: 'sem-dir@exemplo.invalido' });
   assert.equal(existeNoDisco(a.tenant), false, 'a fixture criou diretório e não devia');
 
   const seco = rodar([a.tenant]);
@@ -192,20 +194,20 @@ test('assinante no registro sem diretório no disco: avisa, e ainda assim apaga 
 
   const r = rodar([a.tenant, '--aplicar', `--confirmar=${CONFIRMACAO_EXCLUSAO_OPERADOR}`]);
   assert.equal(r.codigo, 0, r.saida);
-  assert.equal(noRegistro(a.tenant), false);
+  assert.equal(await noRegistro(a.tenant), false);
 });
 
 // ---------------------------------------------------------------------------
 // 3. O que a saída NÃO pode conter
 // ---------------------------------------------------------------------------
 
-test('nem o modo seco nem a exclusão imprimem o e-mail do titular', () => {
+test('nem o modo seco nem a exclusão imprimem o e-mail do titular', async () => {
   // A `D.7` tirou o e-mail do dono do log. `excluirAssinante` DEVOLVE `email`,
   // então bastava um `log.info` com o retorno inteiro para a regressão voltar
   // por esta porta nova — e `tests/observabilidade.test.mjs` varre chamadas de
   // log em `src/`, não a saída de um comando.
   const email = 'nao-pode-vazar@exemplo.invalido';
-  const t = assinante(email);
+  const t = await assinante(email);
 
   const seco = rodar([t]);
   assert.ok(!seco.saida.includes(email), `o modo seco imprimiu o e-mail: ${seco.saida}`);
@@ -215,9 +217,9 @@ test('nem o modo seco nem a exclusão imprimem o e-mail do titular', () => {
   assert.ok(!aplicado.saida.includes(email), `a exclusão imprimiu o e-mail: ${aplicado.saida}`);
 });
 
-test('--json também não traz e-mail, e diz se aplicou', () => {
+test('--json também não traz e-mail, e diz se aplicou', async () => {
   const email = 'json@exemplo.invalido';
-  const t = assinante(email);
+  const t = await assinante(email);
 
   const seco = rodar([t, '--json']);
   assert.equal(seco.codigo, 2, seco.saida);

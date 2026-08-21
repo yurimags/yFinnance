@@ -21,7 +21,9 @@ import { fechar } from '../src/core/banco.mjs';
 import { tabelasDeUsuario } from '../src/core/banco.mjs';
 import { caminhosDoTenant, raizDosTenants, FORMA_TENANT } from '../src/core/tenant.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
+import {
+  prepararDeTeste, fecharBanco, registroMigrado,
+} from './ajuda.mjs';
 
 function temp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'financas-asn-'));
@@ -37,7 +39,7 @@ const maisDias = (d) => new Date(T0.getTime() + d * 86_400_000);
 
 test('o registro vive FORA da raiz dos tenants, e é um arquivo só', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
+  const db = await registroMigrado();
 
   const caminho = assinantes.caminhoDoRegistro(dir);
   const raiz = raizDosTenants(dir);
@@ -89,7 +91,7 @@ test('o banco do CLIENTE não conhece o Stripe — nenhuma tabela, nenhuma colun
   // E o inverso: `assinaturas` é do DOMÍNIO do usuário (Netflix, academia) e
   // tem de continuar existindo. Sem esta linha, o teste acima passaria também
   // num banco que perdeu a tabela por acidente.
-  assert.ok(tabelasDeUsuario(db).includes('assinaturas'), 'a tabela de assinaturas DO USUÁRIO sumiu');
+  assert.ok(await tabelasDeUsuario(db).includes('assinaturas'), 'a tabela de assinaturas DO USUÁRIO sumiu');
 
   await fecharBanco(db);
   fs.rmSync(dirDados, { recursive: true, force: true });
@@ -97,7 +99,7 @@ test('o banco do CLIENTE não conhece o Stripe — nenhuma tabela, nenhuma colun
 
 test('o registro NÃO guarda dado de cartão — não há coluna para ele', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
+  const db = await registroMigrado();
   const colunas = db.prepare('PRAGMA table_info(assinantes)').all().map((c) => c.name.toLowerCase());
 
   for (const proibida of ['cartao', 'card', 'cvv', 'numero', 'validade', 'pan', 'senha', 'token']) {
@@ -113,22 +115,22 @@ test('o registro NÃO guarda dado de cartão — não há coluna para ele', asyn
 
 test('criar sorteia o tenant, normaliza o e-mail e recusa o duplicado', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
+  const db = await registroMigrado();
 
-  const a = assinantes.criar(db, { email: '  Alice@Exemplo.COM ' });
+  const a = await assinantes.criar(db, { email: '  Alice@Exemplo.COM ' });
   assert.equal(a.email, 'alice@exemplo.com');
   assert.match(a.tenant, FORMA_TENANT);
   assert.equal(a.estado, 'pendente');
   assert.equal(a.stripe_customer_id, null);
   assert.equal(a.graca_ate, null);
 
-  const b = assinantes.criar(db, { email: 'bruno@exemplo.com' });
+  const b = await assinantes.criar(db, { email: 'bruno@exemplo.com' });
   assert.notEqual(a.tenant, b.tenant, 'dois assinantes não podem dividir tenant');
 
   // Mesmo e-mail em outra caixa é o MESMO assinante, e é recusado. Aceitar
   // criaria um segundo tenant, um segundo banco, e o dinheiro num deles só.
   assert.throws(() => assinantes.criar(db, { email: 'ALICE@exemplo.com' }), (e) => e.status === 409);
-  assert.equal(assinantes.quantos(db), 2);
+  assert.equal(await assinantes.quantos(db), 2);
 
   await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -136,18 +138,18 @@ test('criar sorteia o tenant, normaliza o e-mail e recusa o duplicado', async ()
 
 test('o e-mail inválido é recusado antes de qualquer escrita', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
+  const db = await registroMigrado();
   for (const ruim of ['', 'sem-arroba', 'a@b', '@b.com', 'a b@c.com', null]) {
     assert.throws(() => assinantes.criar(db, { email: ruim }), /e-mail/i);
   }
-  assert.equal(assinantes.quantos(db), 0);
+  assert.equal(await assinantes.quantos(db), 0);
   await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('o BANCO recusa tenant fora da forma, mesmo se o código deixar passar', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
+  const db = await registroMigrado();
   // Escrita crua, contornando `validarTenant` de propósito: a constraint é a
   // última linha de defesa, e uma constraint que confia no código acima não é
   // constraint.
@@ -180,13 +182,13 @@ test('temAcesso FALHA FECHADO: ausente, desconhecido, pendente e cancelada não 
 
 test('inadimplente tem exatamente os 3 dias de graça do ADR-0041 §5', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
-  const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
+  const db = await registroMigrado();
+  const a = await assinantes.criar(db, { email: 'alice@exemplo.com' });
 
-  assinantes.definirEstado(db, a.tenant, 'ativa', { agora: T0 });
-  assert.equal(assinantes.temAcesso(assinantes.porTenant(db, a.tenant), { agora: T0 }), true);
+  await assinantes.definirEstado(db, a.tenant, 'ativa', { agora: T0 });
+  assert.equal(assinantes.temAcesso(await assinantes.porTenant(db, a.tenant), { agora: T0 }), true);
 
-  const inad = assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: T0 });
+  const inad = await assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: T0 });
   assert.equal(inad.estado, 'inadimplente');
   assert.equal(inad.graca_ate, maisDias(assinantes.GRACA_DIAS).toISOString());
 
@@ -209,11 +211,11 @@ test('inadimplente tem exatamente os 3 dias de graça do ADR-0041 §5', async ()
  */
 test('reaplicar inadimplente NÃO estende a graça', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
-  const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
+  const db = await registroMigrado();
+  const a = await assinantes.criar(db, { email: 'alice@exemplo.com' });
 
-  const um = assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: T0 });
-  const dois = assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: maisDias(2) });
+  const um = await assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: T0 });
+  const dois = await assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: maisDias(2) });
   assert.equal(dois.graca_ate, um.graca_ate, 'o reenvio esticou a graça');
   assert.equal(assinantes.temAcesso(dois, { agora: maisDias(3.5) }), false);
 
@@ -223,15 +225,15 @@ test('reaplicar inadimplente NÃO estende a graça', async () => {
 
 test('voltar a ativa LIMPA a graça — ela não fica de tocaia para a próxima falha', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
-  const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
+  const db = await registroMigrado();
+  const a = await assinantes.criar(db, { email: 'alice@exemplo.com' });
 
-  assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: T0 });
-  const ativa = assinantes.definirEstado(db, a.tenant, 'ativa', { agora: maisDias(1) });
+  await assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: T0 });
+  const ativa = await assinantes.definirEstado(db, a.tenant, 'ativa', { agora: maisDias(1) });
   assert.equal(ativa.graca_ate, null);
 
   // Nova falha, muito depois: a graça é contada de agora, não da antiga.
-  const denovo = assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: maisDias(30) });
+  const denovo = await assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: maisDias(30) });
   assert.equal(denovo.graca_ate, maisDias(33).toISOString());
 
   await fecharBanco(db);
@@ -240,11 +242,11 @@ test('voltar a ativa LIMPA a graça — ela não fica de tocaia para a próxima 
 
 test('cancelada: sem acesso, com 90 dias de retenção', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
-  const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
+  const db = await registroMigrado();
+  const a = await assinantes.criar(db, { email: 'alice@exemplo.com' });
 
-  assinantes.definirEstado(db, a.tenant, 'ativa', { agora: T0 });
-  const canc = assinantes.definirEstado(db, a.tenant, 'cancelada', { agora: T0 });
+  await assinantes.definirEstado(db, a.tenant, 'ativa', { agora: T0 });
+  const canc = await assinantes.definirEstado(db, a.tenant, 'cancelada', { agora: T0 });
 
   assert.equal(canc.retencao_ate, maisDias(assinantes.RETENCAO_DIAS).toISOString());
   assert.equal(assinantes.temAcesso(canc, { agora: T0 }), false, 'cancelada não dá acesso');
@@ -269,23 +271,23 @@ test('cancelada: sem acesso, com 90 dias de retenção', async () => {
  */
 test('evento mais VELHO que o último aplicado é ignorado — não ressuscita assinatura', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
-  const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
+  const db = await registroMigrado();
+  const a = await assinantes.criar(db, { email: 'alice@exemplo.com' });
 
-  assinantes.definirEstado(db, a.tenant, 'cancelada', { agora: T0, eventoEm: '2026-08-16T12:00:00.000Z' });
-  assert.equal(assinantes.porTenant(db, a.tenant).estado, 'cancelada');
+  await assinantes.definirEstado(db, a.tenant, 'cancelada', { agora: T0, eventoEm: '2026-08-16T12:00:00.000Z' });
+  assert.equal(await assinantes.porTenant(db, a.tenant).estado, 'cancelada');
 
   // O `updated` velho chega atrasado.
-  const r = assinantes.definirEstado(db, a.tenant, 'ativa', {
+  const r = await assinantes.definirEstado(db, a.tenant, 'ativa', {
     agora: maisDias(1), eventoEm: '2026-08-16T11:00:00.000Z',
   });
   assert.equal(r.ignorado, true);
-  assert.equal(assinantes.porTenant(db, a.tenant).estado, 'cancelada');
-  assert.equal(assinantes.temAcesso(assinantes.porTenant(db, a.tenant), { agora: maisDias(1) }), false);
+  assert.equal(await assinantes.porTenant(db, a.tenant).estado, 'cancelada');
+  assert.equal(assinantes.temAcesso(await assinantes.porTenant(db, a.tenant), { agora: maisDias(1) }), false);
 
   // Um evento NOVO passa normalmente.
-  assinantes.definirEstado(db, a.tenant, 'ativa', { agora: maisDias(2), eventoEm: '2026-08-18T00:00:00.000Z' });
-  assert.equal(assinantes.porTenant(db, a.tenant).estado, 'ativa');
+  await assinantes.definirEstado(db, a.tenant, 'ativa', { agora: maisDias(2), eventoEm: '2026-08-18T00:00:00.000Z' });
+  assert.equal(await assinantes.porTenant(db, a.tenant).estado, 'ativa');
 
   await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -293,19 +295,19 @@ test('evento mais VELHO que o último aplicado é ignorado — não ressuscita a
 
 test('os ids do Stripe são gravados, únicos, e nunca sobrescritos por nulo', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
-  const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
-  const b = assinantes.criar(db, { email: 'bruno@exemplo.com' });
+  const db = await registroMigrado();
+  const a = await assinantes.criar(db, { email: 'alice@exemplo.com' });
+  const b = await assinantes.criar(db, { email: 'bruno@exemplo.com' });
 
-  assinantes.definirEstado(db, a.tenant, 'ativa', {
+  await assinantes.definirEstado(db, a.tenant, 'ativa', {
     agora: T0, stripe: { customerId: 'cus_teste_A', subscriptionId: 'sub_teste_A' },
   });
-  assert.equal(assinantes.porTenant(db, a.tenant).stripe_customer_id, 'cus_teste_A');
-  assert.equal(assinantes.porCustomerStripe(db, 'cus_teste_A').tenant, a.tenant);
+  assert.equal(await assinantes.porTenant(db, a.tenant).stripe_customer_id, 'cus_teste_A');
+  assert.equal(await assinantes.porCustomerStripe(db, 'cus_teste_A').tenant, a.tenant);
 
   // Uma transição posterior sem ids não apaga os que já existem.
-  assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: maisDias(1) });
-  assert.equal(assinantes.porTenant(db, a.tenant).stripe_customer_id, 'cus_teste_A');
+  await assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: maisDias(1) });
+  assert.equal(await assinantes.porTenant(db, a.tenant).stripe_customer_id, 'cus_teste_A');
 
   // O mesmo customer não pode pertencer a dois assinantes.
   assert.throws(
@@ -319,8 +321,8 @@ test('os ids do Stripe são gravados, únicos, e nunca sobrescritos por nulo', a
 
 test('estado desconhecido é recusado pelo código E pelo banco', async () => {
   const dir = temp();
-  const db = assinantes.abrirRegistro(dir);
-  const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
+  const db = await registroMigrado();
+  const a = await assinantes.criar(db, { email: 'alice@exemplo.com' });
 
   assert.throws(() => assinantes.definirEstado(db, a.tenant, 'trialing', { agora: T0 }), /estado desconhecido/);
   assert.throws(() => assinantes.criar(db, { email: 'c@e.com', estado: 'active' }), /estado desconhecido/);

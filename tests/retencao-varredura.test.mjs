@@ -35,7 +35,9 @@ import { provisionarAssinante, excluirAssinante } from '../src/provisionar.mjs';
 import { raizDosTenants, caminhosDoTenant } from '../src/core/tenant.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
+import {
+  prepararDeTeste, fecharBanco, registroMigrado,
+} from './ajuda.mjs';
 
 const SENHA = 'uma senha bem longa 123';
 const VENCIDO_EM = '2020-01-01T00:00:00.000Z';
@@ -57,7 +59,7 @@ async function montar() {
     provisionarAssinante(dir, { email, senha: SENHA, nome: 'Dono' });
   }
 
-  const registro = assinantes.abrirRegistro(dir);
+  const registro = await registroMigrado();
   const tenantDe = (email) => assinantes.porEmail(registro, email).tenant;
   const mapa = {
     vencido: tenantDe('vencido@exemplo.com'),
@@ -150,7 +152,7 @@ test('VARREDURA: com --aplicar o VENCIDO sai, e o de DENTRO do prazo e o ATIVO f
 
     // …e a linha do registro saiu junto. Diretório sem linha é dado de cliente
     // que nenhuma listagem por assinante encontra (ver `diretoriosOrfaos`).
-    const registro = assinantes.abrirRegistro(dir);
+    const registro = await registroMigrado();
     try {
       assert.equal(assinantes.porTenant(registro, mapa.vencido), null);
       assert.ok(assinantes.porTenant(registro, mapa.dentro));

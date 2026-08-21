@@ -50,9 +50,9 @@ async function assinanteComDono(raiz, email) {
   const id = novoIdDeTenant();
   const c = caminhosDoTenant(id, raiz);
   const { db } = await prepararDeTeste();
-  auth.registrar_(db, { email, senha: SENHA });
-  const usuario = auth.porEmail(db, email);
-  const sessao = auth.abrirSessao(db, usuario, { tenant: id });
+  await auth.registrar_(db, { email, senha: SENHA });
+  const usuario = await auth.porEmail(db, email);
+  const sessao = await auth.abrirSessao(db, usuario, { tenant: id });
   return { id, db, usuario, access: sessao.access.token };
 }
 
@@ -65,28 +65,28 @@ async function assinanteComDono(raiz, email) {
  * reprova e o comentário acima passa a estar errado — que é o que se quer de
  * uma premissa escrita em teste.
  */
-test('a premissa: o dono de CADA assinante recebe usuario_id = 1', () => {
+test('a premissa: o dono de CADA assinante recebe usuario_id = 1', async () => {
   const dirDados = raizTemp();
   const raiz = raizDosTenants(dirDados);
-  const a = assinanteComDono(raiz, 'alice@exemplo.com');
-  const b = assinanteComDono(raiz, 'bruno@exemplo.com');
+  const a = await assinanteComDono(raiz, 'alice@exemplo.com');
+  const b = await assinanteComDono(raiz, 'bruno@exemplo.com');
 
   assert.equal(a.usuario.usuario_id, 1);
   assert.equal(b.usuario.usuario_id, 1);
   assert.notEqual(a.id, b.id);
   assert.notEqual(a.usuario.email, b.usuario.email);
 
-  fechar(a.db);
-  fechar(b.db);
+  await fechar(a.db);
+  await fechar(b.db);
   fs.rmSync(dirDados, { recursive: true, force: true });
 });
 
 /** ⛔ O caso que vale: o token de um NÃO abre o outro. */
-test('o access token de um assinante NÃO verifica no outro', () => {
+test('o access token de um assinante NÃO verifica no outro', async () => {
   const dirDados = raizTemp();
   const raiz = raizDosTenants(dirDados);
-  const a = assinanteComDono(raiz, 'alice@exemplo.com');
-  const b = assinanteComDono(raiz, 'bruno@exemplo.com');
+  const a = await assinanteComDono(raiz, 'alice@exemplo.com');
+  const b = await assinanteComDono(raiz, 'bruno@exemplo.com');
 
   // No dono dele, funciona.
   const naCasa = auth.verificarAccess(a.access, { tenant: a.id });
@@ -106,8 +106,8 @@ test('o access token de um assinante NÃO verifica no outro', () => {
     'o token do Bruno foi aceito no assinante da Alice',
   );
 
-  fechar(a.db);
-  fechar(b.db);
+  await fechar(a.db);
+  await fechar(b.db);
   fs.rmSync(dirDados, { recursive: true, force: true });
 });
 
@@ -165,20 +165,20 @@ test('emitir com tenant fora da forma LANÇA — não emite token frouxo', () =>
  * o assinante. Sem isto, o login funcionaria e a renovação devolveria um token
  * global — defeito que só apareceria 15 minutos depois de entrar.
  */
-test('abrirSessao e renovar emitem token JÁ vinculado ao assinante', () => {
+test('abrirSessao e renovar emitem token JÁ vinculado ao assinante', async () => {
   const dirDados = raizTemp();
   const raiz = raizDosTenants(dirDados);
-  const a = assinanteComDono(raiz, 'alice@exemplo.com');
+  const a = await assinanteComDono(raiz, 'alice@exemplo.com');
   const outro = novoIdDeTenant();
 
   assert.ok(auth.verificarAccess(a.access, { tenant: a.id }), 'abrirSessao');
   assert.equal(auth.verificarAccess(a.access, { tenant: outro }), null);
 
-  const s = auth.abrirSessao(a.db, a.usuario, { tenant: a.id });
-  const renovada = auth.renovar(a.db, s.refresh.token, { tenant: a.id });
+  const s = await auth.abrirSessao(a.db, a.usuario, { tenant: a.id });
+  const renovada = await auth.renovar(a.db, s.refresh.token, { tenant: a.id });
   assert.ok(auth.verificarAccess(renovada.access.token, { tenant: a.id }), 'renovar');
   assert.equal(auth.verificarAccess(renovada.access.token, { tenant: outro }), null);
 
-  fechar(a.db);
+  await fechar(a.db);
   fs.rmSync(dirDados, { recursive: true, force: true });
 });

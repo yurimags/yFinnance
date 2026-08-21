@@ -33,7 +33,9 @@ import { METODOS_DE_MUTACAO } from '../src/http/seguranca.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import { assinar } from '../src/integracoes/stripe.mjs';
-import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
+import {
+  prepararDeTeste, fecharBanco, registroMigrado,
+} from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -51,7 +53,7 @@ let dirTemp;
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-wh-'));
   preparado = await prepararDeTeste();
-  registro = assinantes.abrirRegistro(dirTemp);
+  registro = await registroMigrado();
 
   const criado = criarServidor(preparado, {
     modo: HOSPEDADO,
@@ -133,7 +135,7 @@ test('WEBHOOK: um POST na forma do Stripe — SEM Origin — é aceito e tem efe
   const r = await pedirWebhook({ corpo, assinatura });
 
   assert.equal(r.status, 200, `o webhook foi recusado: ${r.corpo}`);
-  const a = assinantes.porEmail(registro, 'primeiro@pagou.com');
+  const a = await assinantes.porEmail(registro, 'primeiro@pagou.com');
   assert.ok(a, 'o assinante não nasceu');
   assert.equal(a.estado, 'ativa');
 });
@@ -174,14 +176,14 @@ test('WEBHOOK: um byte alterado no corpo dá 400 — e o Stripe DESISTE', async 
 
   const r = await pedirWebhook({ corpo: outro, assinatura });
   assert.equal(r.status, 400);
-  assert.equal(assinantes.porEmail(registro, 'adulterado@x.com'), null, 'corpo adulterado teve efeito');
+  assert.equal(await assinantes.porEmail(registro, 'adulterado@x.com'), null, 'corpo adulterado teve efeito');
 });
 
 test('WEBHOOK: sem `Stripe-Signature` é 400, não 500', async () => {
   const { corpo } = eventoAssinado({ email: 'sem-assinatura@x.com' });
   const r = await pedirWebhook({ corpo, assinatura: undefined });
   assert.equal(r.status, 400);
-  assert.equal(assinantes.porEmail(registro, 'sem-assinatura@x.com'), null);
+  assert.equal(await assinantes.porEmail(registro, 'sem-assinatura@x.com'), null);
 });
 
 test('WEBHOOK: carimbo de dez minutos atrás é recusado (replay)', async () => {
@@ -191,14 +193,14 @@ test('WEBHOOK: carimbo de dez minutos atrás é recusado (replay)', async () => 
   const r = await pedirWebhook({ corpo, assinatura: velha });
   assert.equal(r.status, 400);
   assert.match(JSON.parse(r.corpo).erro, /tolerância/);
-  assert.equal(assinantes.porEmail(registro, 'replay@x.com'), null);
+  assert.equal(await assinantes.porEmail(registro, 'replay@x.com'), null);
 });
 
 test('WEBHOOK: assinatura de OUTRO segredo não passa', async () => {
   const { corpo } = eventoAssinado({ email: 'segredo-errado@x.com' });
   const r = await pedirWebhook({ corpo, assinatura: assinar(corpo, 'whsec_outro_qualquer') });
   assert.equal(r.status, 400);
-  assert.equal(assinantes.porEmail(registro, 'segredo-errado@x.com'), null);
+  assert.equal(await assinantes.porEmail(registro, 'segredo-errado@x.com'), null);
 });
 
 // ---------------------------------------------------------------------------
@@ -311,7 +313,7 @@ test('EXCEÇÃO: no webhook, `Origin` PRESENTE e estranho continua sendo 403', a
 
   assert.equal(r.status, 403);
   assert.match(JSON.parse(r.corpo).erro, /Origin não permitido/);
-  assert.equal(assinantes.porEmail(registro, 'csrf@x.com'), null);
+  assert.equal(await assinantes.porEmail(registro, 'csrf@x.com'), null);
 });
 
 test('EXCEÇÃO: `Sec-Fetch-Site` inesperado continua barrando o webhook', async () => {

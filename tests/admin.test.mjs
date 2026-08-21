@@ -83,10 +83,10 @@ let sessaoAdmin;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-admin-'));
-  registro = assinantes.abrirRegistro(dirTemp);
+  registro = await assinantes.abrirRegistro(dirTemp);
 
-  alice = assinantes.criar(registro, { email: 'alice@exemplo.com' });
-  bruno = assinantes.criar(registro, { email: 'bruno@exemplo.com' });
+  alice = await assinantes.criar(registro, { email: 'alice@exemplo.com' });
+  bruno = await assinantes.criar(registro, { email: 'bruno@exemplo.com' });
   for (const a of [alice, bruno]) assinantes.definirEstado(registro, a.tenant, 'ativa');
 
   // O operador nasce pelo MESMO caminho do bootstrap: hash pronto, nunca senha.
@@ -377,7 +377,7 @@ test('FICHA: o detalhe traz plano, licença, uso e último acesso — e nenhum c
 
   // Quem nunca abriu o app não tem banco, e a ficha diz isso em vez de mentir
   // zero — zero seria indistinguível de "entrou e não usou".
-  const carla = assinantes.criar(registro, { email: 'carla@exemplo.com' });
+  const carla = await assinantes.criar(registro, { email: 'carla@exemplo.com' });
   const nova = await comoAdmin({ caminho: `/api/admin/assinantes/${carla.tenant}` });
   assert.equal(nova.json.uso.disponivel, false);
   assert.match(nova.json.uso.motivo, /ainda não abriu/i);
@@ -428,8 +428,8 @@ test('PLANO: a troca vale, aparece na ficha e diz que o Stripe NÃO foi tocado',
  * É a armadilha 4 — a regra que existe, tem teste, e nenhum consumidor.
  */
 test('LIMITE: o downgrade barra a criação de conta na requisição SEGUINTE', async () => {
-  const dinah = assinantes.criar(registro, { email: 'dinah@exemplo.com' });
-  assinantes.definirEstado(registro, dinah.tenant, 'ativa');
+  const dinah = await assinantes.criar(registro, { email: 'dinah@exemplo.com' });
+  await assinantes.definirEstado(registro, dinah.tenant, 'ativa');
   await comoAdmin({
     caminho: `/api/admin/assinantes/${dinah.tenant}/plano`, metodo: 'PUT', corpo: { plano: 'ilimitado' },
   });
@@ -486,8 +486,8 @@ test('LIMITE: o inventário do que é REALMENTE aplicado tem exatamente esta ent
 });
 
 test('LICENÇA: estender soma, renovar reconta, revogar FECHA a porta do titular', async () => {
-  const elias = assinantes.criar(registro, { email: 'elias@exemplo.com' });
-  assinantes.definirEstado(registro, elias.tenant, 'ativa');
+  const elias = await assinantes.criar(registro, { email: 'elias@exemplo.com' });
+  await assinantes.definirEstado(registro, elias.tenant, 'ativa');
   const token = await virarDono(elias);
 
   assert.equal((await pedir({ caminho: '/api/estado', host: hostDe(elias.tenant), bearer: token })).status, 200);
@@ -548,8 +548,8 @@ test('LICENÇA: estender soma, renovar reconta, revogar FECHA a porta do titular
 });
 
 test('SUSPENSÃO: suspender fecha, reativar reabre, e o webhook não desfaz nem um nem outro', async () => {
-  const fabio = assinantes.criar(registro, { email: 'fabio@exemplo.com' });
-  assinantes.definirEstado(registro, fabio.tenant, 'ativa');
+  const fabio = await assinantes.criar(registro, { email: 'fabio@exemplo.com' });
+  await assinantes.definirEstado(registro, fabio.tenant, 'ativa');
   const token = await virarDono(fabio);
   assert.equal((await pedir({ caminho: '/api/estado', host: hostDe(fabio.tenant), bearer: token })).status, 200);
 
@@ -577,7 +577,7 @@ test('SUSPENSÃO: suspender fecha, reativar reabre, e o webhook não desfaz nem 
    * `retencao_ate`. Se a suspensão morasse ali, ela seria desfeita — em
    * silêncio, por um evento que ninguém dispara à mão. Aqui ela sobrevive.
    */
-  assinantes.definirEstado(registro, fabio.tenant, 'ativa', { eventoEm: '2031-01-01T00:00:00.000Z' });
+  await assinantes.definirEstado(registro, fabio.tenant, 'ativa', { eventoEm: '2031-01-01T00:00:00.000Z' });
   const aindaFechado = await pedir({ caminho: '/api/estado', host: hostDe(fabio.tenant), bearer: token });
   assert.equal(aindaFechado.status, 402, 'um evento do Stripe desfez a suspensão');
 
@@ -592,8 +592,8 @@ test('SUSPENSÃO: suspender fecha, reativar reabre, e o webhook não desfaz nem 
 });
 
 test('EXCLUSÃO: exige a frase do OPERADOR, o tenant ecoado, e respeita a retenção', async () => {
-  const gina = assinantes.criar(registro, { email: 'gina@exemplo.com' });
-  assinantes.definirEstado(registro, gina.tenant, 'cancelada');
+  const gina = await assinantes.criar(registro, { email: 'gina@exemplo.com' });
+  await assinantes.definirEstado(registro, gina.tenant, 'cancelada');
 
   const semFrase = await comoAdmin({
     caminho: `/api/admin/assinantes/${gina.tenant}`, metodo: 'DELETE', corpo: { tenant: gina.tenant },
@@ -627,7 +627,7 @@ test('EXCLUSÃO: exige a frase do OPERADOR, o tenant ecoado, e respeita a reten�
   });
   assert.equal(cedoDemais.status, 409, `a retenção foi ignorada: ${cedoDemais.corpo}`);
   assert.match(cedoDemais.json.erro, /reten[çc][ãa]o/i);
-  assert.ok(assinantes.porTenant(registro, gina.tenant), 'o assinante foi apagado dentro da retenção');
+  assert.ok(await assinantes.porTenant(registro, gina.tenant), 'o assinante foi apagado dentro da retenção');
 
   // Com a retenção vencida, a exclusão acontece — e some do registro.
   registro.prepare('UPDATE assinantes SET retencao_ate = ? WHERE tenant = ?')
@@ -640,7 +640,7 @@ test('EXCLUSÃO: exige a frase do OPERADOR, o tenant ecoado, e respeita a reten�
   assert.equal(apagado.status, 200, apagado.corpo);
   assert.equal(apagado.json.excluido, true);
   assert.equal(apagado.json.reversivel, false);
-  assert.equal(assinantes.porTenant(registro, gina.tenant), null, 'a linha do registro ficou para trás');
+  assert.equal(await assinantes.porTenant(registro, gina.tenant), null, 'a linha do registro ficou para trás');
 });
 
 // ---------------------------------------------------------------------------
@@ -648,8 +648,8 @@ test('EXCLUSÃO: exige a frase do OPERADOR, o tenant ecoado, e respeita a reten�
 // ---------------------------------------------------------------------------
 
 test('TRILHA: toda ação grava quem, o quê, sobre quem, quando e o de→para', async () => {
-  const helio = assinantes.criar(registro, { email: 'helio@exemplo.com' });
-  assinantes.definirEstado(registro, helio.tenant, 'ativa');
+  const helio = await assinantes.criar(registro, { email: 'helio@exemplo.com' });
+  await assinantes.definirEstado(registro, helio.tenant, 'ativa');
 
   await comoAdmin({
     caminho: `/api/admin/assinantes/${helio.tenant}/plano`, metodo: 'PUT',
@@ -684,8 +684,8 @@ test('TRILHA: toda ação grava quem, o quê, sobre quem, quando e o de→para',
 });
 
 test('TRILHA: a exclusão fica registrada mesmo com a linha do assinante apagada', async () => {
-  const ivo = assinantes.criar(registro, { email: 'ivo@exemplo.com' });
-  assinantes.definirEstado(registro, ivo.tenant, 'cancelada');
+  const ivo = await assinantes.criar(registro, { email: 'ivo@exemplo.com' });
+  await assinantes.definirEstado(registro, ivo.tenant, 'cancelada');
   registro.prepare('UPDATE assinantes SET retencao_ate = ? WHERE tenant = ?')
     .run('2020-01-01T00:00:00.000Z', ivo.tenant);
 
@@ -733,9 +733,9 @@ test('TRILHA: nada em src/ altera ou apaga `admin_auditoria` — ela é append-o
 // 5. Bootstrap
 // ---------------------------------------------------------------------------
 
-test('BOOTSTRAP: cria o PRIMEIRO admin por ambiente, e nunca o segundo', () => {
+test('BOOTSTRAP: cria o PRIMEIRO admin por ambiente, e nunca o segundo', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-boot-'));
-  const reg = assinantes.abrirRegistro(dir);
+  const reg = await assinantes.abrirRegistro(dir);
 
   try {
     const env = {
@@ -743,9 +743,9 @@ test('BOOTSTRAP: cria o PRIMEIRO admin por ambiente, e nunca o segundo', () => {
       ADMIN_SENHA_HASH: admins.formatarHash('outra senha bem longa'),
     };
 
-    const primeiro = admins.garantirAdminInicial(reg, env);
+    const primeiro = await admins.garantirAdminInicial(reg, env);
     assert.equal(primeiro.criado, true);
-    assert.equal(admins.quantos(reg), 1);
+    assert.equal(await admins.quantos(reg), 1);
 
     /**
      * ⛔ A segunda chamada NÃO faz nada, e não é otimização: um bootstrap que
@@ -753,16 +753,16 @@ test('BOOTSTRAP: cria o PRIMEIRO admin por ambiente, e nunca o segundo', () => {
      * quem controla o ambiente, e desfaria em silêncio a troca de senha feita
      * pelo painel.
      */
-    const segundo = admins.garantirAdminInicial(reg, { ...env, ADMIN_SENHA_HASH: admins.formatarHash('senha diferente ainda') });
+    const segundo = await admins.garantirAdminInicial(reg, { ...env, ADMIN_SENHA_HASH: admins.formatarHash('senha diferente ainda') });
     assert.equal(segundo.criado, false);
-    assert.equal(admins.quantos(reg), 1);
+    assert.equal(await admins.quantos(reg), 1);
     // E a senha ORIGINAL continua sendo a que vale.
-    assert.ok(admins.autenticar(reg, { email: 'chefe@exemplo.com', senha: 'outra senha bem longa' }));
+    assert.ok(await admins.autenticar(reg, { email: 'chefe@exemplo.com', senha: 'outra senha bem longa' }));
 
     // Sem as duas variáveis: nada acontece, e o painel fica fechado.
-    const vazio = assinantes.abrirRegistro(fs.mkdtempSync(path.join(os.tmpdir(), 'financas-boot2-')));
-    assert.equal(admins.garantirAdminInicial(vazio, {}).criado, false);
-    assert.equal(admins.quantos(vazio), 0);
+    const vazio = await assinantes.abrirRegistro(fs.mkdtempSync(path.join(os.tmpdir(), 'financas-boot2-')));
+    assert.equal(await admins.garantirAdminInicial(vazio, {}).criado, false);
+    assert.equal(await admins.quantos(vazio), 0);
 
     // Com metade: erro de configuração, e não "quase configurado".
     assert.throws(
@@ -776,9 +776,9 @@ test('BOOTSTRAP: cria o PRIMEIRO admin por ambiente, e nunca o segundo', () => {
   }
 });
 
-test('BOOTSTRAP: senha em TEXTO PURO nunca vira credencial, e o hash é recusado se malformado', () => {
+test('BOOTSTRAP: senha em TEXTO PURO nunca vira credencial, e o hash é recusado se malformado', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-boot3-'));
-  const reg = assinantes.abrirRegistro(dir);
+  const reg = await assinantes.abrirRegistro(dir);
   try {
     // O que se passa por `ADMIN_SENHA_HASH` é HASH. Uma senha crua ali não tem a
     // forma `params$sal$hash` e é recusada — em vez de virar uma credencial que
@@ -787,7 +787,7 @@ test('BOOTSTRAP: senha em TEXTO PURO nunca vira credencial, e o hash é recusado
       () => admins.garantirAdminInicial(reg, { ADMIN_EMAIL: 'x@exemplo.com', ADMIN_SENHA_HASH: 'minha senha' }),
       /formato/,
     );
-    assert.equal(admins.quantos(reg), 0);
+    assert.equal(await admins.quantos(reg), 0);
 
     // E nenhuma coluna do banco guarda a senha: o que existe é hash, sal e
     // parâmetros — o mesmo esquema de `012-autenticacao.sql`.

@@ -192,12 +192,12 @@ test('transação: criar e ler com sinal correto', () => {
   fecharBanco(db);
 });
 
-test('descricao_original é IMUTÁVEL — o trigger recusa', () => {
+test('descricao_original é IMUTÁVEL — o trigger recusa', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   const t = lancar(db, c.conta_id, '2026-01-15', 'TEXTO DO BANCO', '-100,00');
 
-  const editada = transacoes.atualizar(db, t.transacao_id, { descricao: 'Mercado (limpo)' });
+  const editada = await transacoes.atualizar(db, t.transacao_id, { descricao: 'Mercado (limpo)' });
   assert.equal(editada.descricao, 'Mercado (limpo)');
   assert.equal(editada.descricao_original, 'TEXTO DO BANCO', 'a original não muda');
 
@@ -226,10 +226,10 @@ test('dois lançamentos manuais idênticos no mesmo dia SÃO permitidos', () => 
   fecharBanco(db);
 });
 
-test('mesmo hash de importação na mesma conta é recusado pelo BANCO', () => {
+test('mesmo hash de importação na mesma conta é recusado pelo BANCO', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
-  transacoes.criar(db, {
+  await transacoes.criar(db, {
     conta_id: c.conta_id, data: '2026-01-15', descricao: 'X', valor_centavos: -100,
     origem: 'ofx', hash_dedupe: 'hash-fixo',
   });
@@ -243,13 +243,13 @@ test('mesmo hash de importação na mesma conta é recusado pelo BANCO', () => {
   fecharBanco(db);
 });
 
-test('categorização manual marca categoria_manual', () => {
+test('categorização manual marca categoria_manual', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   const cat = categoriaPorNome(db, 'Mercado');
   const t = lancar(db, c.conta_id, '2026-01-15', 'Compra', '-100,00');
   assert.equal(t.categoria_manual, 0);
-  const cat2 = transacoes.atualizar(db, t.transacao_id, { categoria_id: cat.categoria_id });
+  const cat2 = await transacoes.atualizar(db, t.transacao_id, { categoria_id: cat.categoria_id });
   assert.equal(cat2.categoria_manual, 1, 'regra automática nunca poderá sobrescrever isto');
   fecharBanco(db);
 });
@@ -258,7 +258,7 @@ test('categorização manual marca categoria_manual', () => {
 // Totais — regra 6.9 e a propriedade da secao 10
 // ---------------------------------------------------------------------------
 
-test('PROPRIEDADE — receitas + despesas === resultado, sempre', () => {
+test('PROPRIEDADE — receitas + despesas === resultado, sempre', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   const salario = categoriaPorNome(db, 'Salário');
@@ -269,18 +269,18 @@ test('PROPRIEDADE — receitas + despesas === resultado, sempre', () => {
   lancar(db, c.conta_id, '2026-01-12', 'Mercado 2', '-89,90', { categoria_id: mercado.categoria_id });
   lancar(db, c.conta_id, '2026-01-20', 'Reembolso', '45,00');
 
-  const t = transacoes.totais(db, { mes: '2026-01' });
+  const t = await transacoes.totais(db, { mes: '2026-01' });
   assert.equal(t.entradas + t.saidas, t.resultado, 'entradas + saídas TEM de ser o resultado');
   assert.equal(t.resultado, paraCentavos('4.604,35'));
   assert.equal(t.quantidade, 4);
   fecharBanco(db);
 });
 
-test('PROPRIEDADE vale para qualquer recorte de filtro', () => {
+test('PROPRIEDADE vale para qualquer recorte de filtro', async () => {
   const db = bancoMigrado();
   const c1 = contaCorrente(db, 'A');
   const c2 = contaCorrente(db, 'B');
-  const cats = categorias.listar(db).filter((x) => x.tipo === 'despesa' && x.sistema === 0);
+  const cats = await categorias.listar(db).filter((x) => x.tipo === 'despesa' && x.sistema === 0);
 
   // 120 lançamentos sintéticos determinísticos.
   for (let i = 0; i < 120; i++) {
@@ -306,7 +306,7 @@ test('PROPRIEDADE vale para qualquer recorte de filtro', () => {
   ];
 
   for (const f of filtros) {
-    const t = transacoes.totais(db, f);
+    const t = await transacoes.totais(db, f);
     assert.equal(t.entradas + t.saidas, t.resultado, `falhou no filtro ${JSON.stringify(f)}`);
   }
   fecharBanco(db);
@@ -325,13 +325,13 @@ test('PROPRIEDADE vale para qualquer recorte de filtro', () => {
  * Quem pega a violação são os dois testes logo abaixo, que quebram a simetria
  * de propósito. Fixture equilibrada é cega a erro de sinal e de inclusão.
  */
-test('REGRA 6.2 — transferência interna fica FORA do resultado', () => {
+test('REGRA 6.2 — transferência interna fica FORA do resultado', async () => {
   const db = bancoMigrado();
   const a = contaCorrente(db, 'Origem', { saldo_inicial_centavos: paraCentavos('1.000,00') });
   const b = contaCorrente(db, 'Destino');
   const transf = categoriaPorNome(db, 'Transferência entre contas');
 
-  const antes = transacoes.totais(db, {});
+  const antes = await transacoes.totais(db, {});
   assert.equal(antes.resultado, 0);
 
   const saida = lancar(db, a.conta_id, '2026-01-15', 'Transferência para Destino', '-500,00', {
@@ -341,7 +341,7 @@ test('REGRA 6.2 — transferência interna fica FORA do resultado', () => {
     categoria_id: transf.categoria_id, metodo: 'transferencia_interna',
   });
 
-  const depois = transacoes.totais(db, {});
+  const depois = await transacoes.totais(db, {});
   assert.equal(depois.resultado, 0, 'transferência NÃO pode virar receita nem despesa');
   assert.equal(depois.entradas, 0);
   assert.equal(depois.saidas, 0);
@@ -349,14 +349,14 @@ test('REGRA 6.2 — transferência interna fica FORA do resultado', () => {
   assert.equal(depois.quantidade, 2, 'mas os dois lançamentos existem');
 
   // E o dinheiro efetivamente andou entre as contas.
-  const saldos = contas.listar(db);
+  const saldos = await contas.listar(db);
   assert.equal(saldos.find((x) => x.conta_id === a.conta_id).saldo_centavos, paraCentavos('500,00'));
   assert.equal(saldos.find((x) => x.conta_id === b.conta_id).saldo_centavos, paraCentavos('500,00'));
   assert.ok(saida.transacao_id && entrada.transacao_id);
   fecharBanco(db);
 });
 
-test('REGRA 6.7 — estorno REDUZ a despesa, não vira receita', () => {
+test('REGRA 6.7 — estorno REDUZ a despesa, não vira receita', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   const mercado = categoriaPorNome(db, 'Mercado');
@@ -365,7 +365,7 @@ test('REGRA 6.7 — estorno REDUZ a despesa, não vira receita', () => {
   const estorno = lancar(db, c.conta_id, '2026-01-12', 'Estorno da compra', '200,00', { categoria_id: mercado.categoria_id });
   db.prepare('UPDATE transacoes SET estorno_de_id = ? WHERE transacao_id = ?').run(compra.transacao_id, estorno.transacao_id);
 
-  const t = transacoes.totais(db, { mes: '2026-01' });
+  const t = await transacoes.totais(db, { mes: '2026-01' });
   assert.equal(t.despesas_categorizadas, 0, 'a despesa líquida na categoria é zero');
   assert.equal(t.receitas_categorizadas, 0, 'o estorno NÃO é receita');
   assert.equal(t.resultado, 0);
@@ -385,7 +385,7 @@ test('REGRA 6.7 — estorno REDUZ a despesa, não vira receita', () => {
  * diferente de a regra ser violada. O portão cobre as quatro: cobrir só uma
  * deixaria as outras três livres, que é como esta lacuna nasceu.
  */
-test('REGRA 6.2 — transferência interna NÃO entra no resultado (as 4 formas)', () => {
+test('REGRA 6.2 — transferência interna NÃO entra no resultado (as 4 formas)', async () => {
   const db = bancoMigrado();
   const origem = contaCorrente(db, 'Origem');
   const destino = contaCorrente(db, 'Destino');
@@ -404,7 +404,7 @@ test('REGRA 6.2 — transferência interna NÃO entra no resultado (as 4 formas)
   // Forma 2: método `transferencia_interna`, sem par.
   lancar(db, origem.conta_id, '2026-03-11', 'Saque interno', '-300,00', { metodo: 'transferencia_interna' });
 
-  const t = transacoes.totais(db, { mes: '2026-03' });
+  const t = await transacoes.totais(db, { mes: '2026-03' });
 
   assert.equal(t.resultado, paraCentavos('-100,00'), 'só a despesa real entra no resultado');
   assert.equal(t.entradas, 0, 'a perna de crédito da transferência não é receita');
@@ -419,7 +419,7 @@ test('REGRA 6.2 — transferência interna NÃO entra no resultado (as 4 formas)
   fecharBanco(db);
 });
 
-test('REGRA 6.2 — categoria do tipo `transferencia` também sai do resultado', () => {
+test('REGRA 6.2 — categoria do tipo `transferencia` também sai do resultado', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   const transf = db.prepare("SELECT * FROM categorias WHERE tipo = 'transferencia' LIMIT 1").get();
@@ -427,7 +427,7 @@ test('REGRA 6.2 — categoria do tipo `transferencia` também sai do resultado',
 
   lancar(db, c.conta_id, '2026-04-10', 'Movimentação entre contas', '-250,00', { categoria_id: transf.categoria_id });
 
-  const t = transacoes.totais(db, { mes: '2026-04' });
+  const t = await transacoes.totais(db, { mes: '2026-04' });
   assert.equal(t.resultado, 0, 'categoria de transferência não pode virar despesa');
   assert.equal(t.despesas_categorizadas, 0);
   assert.equal(t.transferencias, paraCentavos('-250,00'));
@@ -435,7 +435,7 @@ test('REGRA 6.2 — categoria do tipo `transferencia` também sai do resultado',
   fecharBanco(db);
 });
 
-test('essencial vs. discricionário separa corretamente', () => {
+test('essencial vs. discricionário separa corretamente', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   const mercado = categoriaPorNome(db, 'Mercado');      // essencial = 1
@@ -444,7 +444,7 @@ test('essencial vs. discricionário separa corretamente', () => {
   lancar(db, c.conta_id, '2026-01-10', 'Mercado', '-400,00', { categoria_id: mercado.categoria_id });
   lancar(db, c.conta_id, '2026-01-11', 'Jantar', '-150,00', { categoria_id: restaurante.categoria_id });
 
-  const t = transacoes.totais(db, { mes: '2026-01' });
+  const t = await transacoes.totais(db, { mes: '2026-01' });
   assert.equal(t.essenciais, paraCentavos('-400,00'));
   assert.equal(t.discricionarios, paraCentavos('-150,00'));
   assert.equal(t.essenciais + t.discricionarios, t.saidas);
@@ -455,7 +455,7 @@ test('essencial vs. discricionário separa corretamente', () => {
 // Filtro, busca e paginação
 // ---------------------------------------------------------------------------
 
-test('filtro por categoria pai inclui as filhas', () => {
+test('filtro por categoria pai inclui as filhas', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   const alimentacao = categoriaPorNome(db, 'Alimentação');
@@ -466,71 +466,71 @@ test('filtro por categoria pai inclui as filhas', () => {
   lancar(db, c.conta_id, '2026-01-11', 'B', '-20,00', { categoria_id: restaurante.categoria_id });
   lancar(db, c.conta_id, '2026-01-12', 'C', '-30,00');
 
-  const r = transacoes.listar(db, { categoria_id: alimentacao.categoria_id });
+  const r = await transacoes.listar(db, { categoria_id: alimentacao.categoria_id });
   assert.equal(r.total, 2, 'pai deve trazer as duas filhas');
   fecharBanco(db);
 });
 
-test('busca full-text acha sem acento e por prefixo', () => {
+test('busca full-text acha sem acento e por prefixo', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   lancar(db, c.conta_id, '2026-01-10', 'Açúcar e café', '-15,00');
   lancar(db, c.conta_id, '2026-01-11', 'Farmácia São João', '-80,00');
   lancar(db, c.conta_id, '2026-01-12', 'Posto de gasolina', '-200,00');
 
-  assert.equal(transacoes.listar(db, { busca: 'acucar' }).total, 1, 'sem acento tem de achar com acento');
-  assert.equal(transacoes.listar(db, { busca: 'farmacia' }).total, 1);
-  assert.equal(transacoes.listar(db, { busca: 'gaso' }).total, 1, 'prefixo');
-  assert.equal(transacoes.listar(db, { busca: 'inexistente' }).total, 0);
+  assert.equal(await transacoes.listar(db, { busca: 'acucar' }).total, 1, 'sem acento tem de achar com acento');
+  assert.equal(await transacoes.listar(db, { busca: 'farmacia' }).total, 1);
+  assert.equal(await transacoes.listar(db, { busca: 'gaso' }).total, 1, 'prefixo');
+  assert.equal(await transacoes.listar(db, { busca: 'inexistente' }).total, 0);
   // Sintaxe do FTS vinda da caixa de busca não pode explodir.
   assert.doesNotThrow(() => transacoes.listar(db, { busca: 'NEAR("a" b) OR *' }));
   fecharBanco(db);
 });
 
-test('FTS acompanha edição e exclusão, e ainda acha pelo texto do banco', () => {
+test('FTS acompanha edição e exclusão, e ainda acha pelo texto do banco', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   const t = lancar(db, c.conta_id, '2026-01-10', 'PADARIA XYZ LTDA', '-15,00');
-  assert.equal(transacoes.listar(db, { busca: 'padaria' }).total, 1);
+  assert.equal(await transacoes.listar(db, { busca: 'padaria' }).total, 1);
 
-  transacoes.atualizar(db, t.transacao_id, { descricao: 'Pão de manhã' });
-  assert.equal(transacoes.listar(db, { busca: 'pao' }).total, 1, 'o índice acompanha a descrição editada');
+  await transacoes.atualizar(db, t.transacao_id, { descricao: 'Pão de manhã' });
+  assert.equal(await transacoes.listar(db, { busca: 'pao' }).total, 1, 'o índice acompanha a descrição editada');
 
   // E buscar pelo texto ORIGINAL do banco continua achando — é intencional:
   // `descricao_original` é imutável e também está indexada. Quem lembra do
   // nome que apareceu no extrato acha o lançamento mesmo depois de renomear.
-  assert.equal(transacoes.listar(db, { busca: 'padaria' }).total, 1, 'o texto original segue buscável');
+  assert.equal(await transacoes.listar(db, { busca: 'padaria' }).total, 1, 'o texto original segue buscável');
 
-  transacoes.excluir(db, t.transacao_id);
-  assert.equal(transacoes.listar(db, { busca: 'pao' }).total, 0);
-  assert.equal(transacoes.listar(db, { busca: 'padaria' }).total, 0, 'excluir tira do índice');
+  await transacoes.excluir(db, t.transacao_id);
+  assert.equal(await transacoes.listar(db, { busca: 'pao' }).total, 0);
+  assert.equal(await transacoes.listar(db, { busca: 'padaria' }).total, 0, 'excluir tira do índice');
   fecharBanco(db);
 });
 
-test('FTS remove o termo antigo quando a descrição muda e não há original igual', () => {
+test('FTS remove o termo antigo quando a descrição muda e não há original igual', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   // descricao_original = "REF 993821" não contém nenhum dos dois termos.
-  const t = transacoes.criar(db, {
+  const t = await transacoes.criar(db, {
     conta_id: c.conta_id, data: '2026-01-10', descricao: 'Padaria',
     descricao_original: 'REF 993821', valor_centavos: -1500,
   });
-  assert.equal(transacoes.listar(db, { busca: 'padaria' }).total, 1);
-  transacoes.atualizar(db, t.transacao_id, { descricao: 'Livraria' });
-  assert.equal(transacoes.listar(db, { busca: 'padaria' }).total, 0, 'o termo antigo saiu do índice');
-  assert.equal(transacoes.listar(db, { busca: 'livraria' }).total, 1);
+  assert.equal(await transacoes.listar(db, { busca: 'padaria' }).total, 1);
+  await transacoes.atualizar(db, t.transacao_id, { descricao: 'Livraria' });
+  assert.equal(await transacoes.listar(db, { busca: 'padaria' }).total, 0, 'o termo antigo saiu do índice');
+  assert.equal(await transacoes.listar(db, { busca: 'livraria' }).total, 1);
   fecharBanco(db);
 });
 
-test('paginação acontece no banco e é estável', () => {
+test('paginação acontece no banco e é estável', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   for (let i = 0; i < 55; i++) {
     lancar(db, c.conta_id, `2026-01-${String((i % 28) + 1).padStart(2, '0')}`, `Item ${i}`, -(100 + i));
   }
-  const p1 = transacoes.listar(db, { limite: 20, deslocamento: 0 });
-  const p2 = transacoes.listar(db, { limite: 20, deslocamento: 20 });
-  const p3 = transacoes.listar(db, { limite: 20, deslocamento: 40 });
+  const p1 = await transacoes.listar(db, { limite: 20, deslocamento: 0 });
+  const p2 = await transacoes.listar(db, { limite: 20, deslocamento: 20 });
+  const p3 = await transacoes.listar(db, { limite: 20, deslocamento: 40 });
 
   assert.equal(p1.total, 55);
   assert.equal(p1.linhas.length, 20);
@@ -541,31 +541,31 @@ test('paginação acontece no banco e é estável', () => {
   fecharBanco(db);
 });
 
-test('ordenação por qualquer coluna', () => {
+test('ordenação por qualquer coluna', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   lancar(db, c.conta_id, '2026-01-10', 'B', '-300,00');
   lancar(db, c.conta_id, '2026-01-20', 'A', '-100,00');
   lancar(db, c.conta_id, '2026-01-15', 'C', '-200,00');
 
-  const porValor = transacoes.listar(db, { ordenar_por: 'valor', ordem: 'asc' });
+  const porValor = await transacoes.listar(db, { ordenar_por: 'valor', ordem: 'asc' });
   assert.deepEqual(porValor.linhas.map((l) => l.valor_centavos), [-30000, -20000, -10000]);
 
-  const porDescricao = transacoes.listar(db, { ordenar_por: 'descricao', ordem: 'asc' });
+  const porDescricao = await transacoes.listar(db, { ordenar_por: 'descricao', ordem: 'asc' });
   assert.deepEqual(porDescricao.linhas.map((l) => l.descricao), ['A', 'B', 'C']);
   fecharBanco(db);
 });
 
-test('regime caixa usa data_caixa quando existe', () => {
+test('regime caixa usa data_caixa quando existe', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   // Competência em janeiro, caixa em fevereiro.
   lancar(db, c.conta_id, '2026-01-28', 'Compra no cartão', '-100,00', { data_caixa: '2026-02-27' });
 
-  assert.equal(transacoes.listar(db, { mes: '2026-01', regime: 'competencia' }).total, 1);
-  assert.equal(transacoes.listar(db, { mes: '2026-02', regime: 'competencia' }).total, 0);
-  assert.equal(transacoes.listar(db, { mes: '2026-02', regime: 'caixa' }).total, 1);
-  assert.equal(transacoes.listar(db, { mes: '2026-01', regime: 'caixa' }).total, 0);
+  assert.equal(await transacoes.listar(db, { mes: '2026-01', regime: 'competencia' }).total, 1);
+  assert.equal(await transacoes.listar(db, { mes: '2026-02', regime: 'competencia' }).total, 0);
+  assert.equal(await transacoes.listar(db, { mes: '2026-02', regime: 'caixa' }).total, 1);
+  assert.equal(await transacoes.listar(db, { mes: '2026-01', regime: 'caixa' }).total, 0);
   fecharBanco(db);
 });
 
@@ -573,27 +573,27 @@ test('regime caixa usa data_caixa quando existe', () => {
 // Tags, lote e auditoria
 // ---------------------------------------------------------------------------
 
-test('tags são criadas sob demanda e reaproveitadas', () => {
+test('tags são criadas sob demanda e reaproveitadas', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
-  const t1 = transacoes.criar(db, {
+  const t1 = await transacoes.criar(db, {
     conta_id: c.conta_id, data: '2026-01-10', descricao: 'Viagem', valor_centavos: -50000,
     tags: ['viagem-2026', 'reembolsável'],
   });
   assert.equal(t1.tags.length, 2);
 
-  transacoes.criar(db, {
+  await transacoes.criar(db, {
     conta_id: c.conta_id, data: '2026-01-11', descricao: 'Hotel', valor_centavos: -80000, tags: ['viagem-2026'],
   });
-  const todas = transacoes.listarTags(db);
+  const todas = await transacoes.listarTags(db);
   assert.equal(todas.length, 2, 'a tag existente foi reaproveitada');
   assert.equal(todas.find((t) => t.nome === 'viagem-2026').usos, 2);
 
-  assert.equal(transacoes.listar(db, { tag_id: todas.find((t) => t.nome === 'viagem-2026').tag_id }).total, 2);
+  assert.equal(await transacoes.listar(db, { tag_id: todas.find((t) => t.nome === 'viagem-2026').tag_id }).total, 2);
   fecharBanco(db);
 });
 
-test('ação em lote é atômica: se uma falha, nenhuma passa', () => {
+test('ação em lote é atômica: se uma falha, nenhuma passa', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   const cat = categoriaPorNome(db, 'Mercado');
@@ -601,22 +601,22 @@ test('ação em lote é atômica: se uma falha, nenhuma passa', () => {
   const b = lancar(db, c.conta_id, '2026-01-11', 'B', '-20,00');
 
   assert.throws(() => transacoes.emLote(db, [a.transacao_id, b.transacao_id, 999999], { categoria_id: cat.categoria_id }));
-  assert.equal(transacoes.porId(db, a.transacao_id).categoria_id, null, 'o lote inteiro tem de ter sido revertido');
-  assert.equal(transacoes.porId(db, b.transacao_id).categoria_id, null);
+  assert.equal(await transacoes.porId(db, a.transacao_id).categoria_id, null, 'o lote inteiro tem de ter sido revertido');
+  assert.equal(await transacoes.porId(db, b.transacao_id).categoria_id, null);
 
-  const ok = transacoes.emLote(db, [a.transacao_id, b.transacao_id], { categoria_id: cat.categoria_id });
+  const ok = await transacoes.emLote(db, [a.transacao_id, b.transacao_id], { categoria_id: cat.categoria_id });
   assert.equal(ok.alteradas, 2);
-  assert.equal(transacoes.porId(db, a.transacao_id).categoria_id, cat.categoria_id);
+  assert.equal(await transacoes.porId(db, a.transacao_id).categoria_id, cat.categoria_id);
   fecharBanco(db);
 });
 
-test('audit_log é append-only e registra o que mudou', () => {
+test('audit_log é append-only e registra o que mudou', async () => {
   const db = bancoMigrado();
   const c = contaCorrente(db);
   const t = lancar(db, c.conta_id, '2026-01-10', 'Original', '-100,00');
-  transacoes.atualizar(db, t.transacao_id, { descricao: 'Editada' });
+  await transacoes.atualizar(db, t.transacao_id, { descricao: 'Editada' });
 
-  const reg = auditoria.listar(db, { entidade: 'transacao', entidadeId: t.transacao_id });
+  const reg = await auditoria.listar(db, { entidade: 'transacao', entidadeId: t.transacao_id });
   assert.equal(reg.length, 2);
   assert.equal(reg[0].acao, 'atualizar');
   assert.equal(reg[0].antes.descricao.de, 'Original');
@@ -627,7 +627,7 @@ test('audit_log é append-only e registra o que mudou', () => {
   fecharBanco(db);
 });
 
-test('excluir transação não deixa par de transferência órfão', () => {
+test('excluir transação não deixa par de transferência órfão', async () => {
   const db = bancoMigrado();
   const a = contaCorrente(db, 'A');
   const b = contaCorrente(db, 'B');
@@ -636,8 +636,8 @@ test('excluir transação não deixa par de transferência órfão', () => {
   db.prepare('UPDATE transacoes SET transferencia_par_id = ? WHERE transacao_id = ?').run(t2.transacao_id, t1.transacao_id);
   db.prepare('UPDATE transacoes SET transferencia_par_id = ? WHERE transacao_id = ?').run(t1.transacao_id, t2.transacao_id);
 
-  transacoes.excluir(db, t2.transacao_id);
-  assert.equal(transacoes.porId(db, t1.transacao_id).transferencia_par_id, null);
+  await transacoes.excluir(db, t2.transacao_id);
+  assert.equal(await transacoes.porId(db, t1.transacao_id).transferencia_par_id, null);
   assert.equal(db.prepare('PRAGMA foreign_key_check').all().length, 0);
   fecharBanco(db);
 });

@@ -35,7 +35,9 @@ import { raizDosTenants, caminhosDoTenant } from '../src/core/tenant.mjs';
 import { abrir, fechar, verificarIntegridade } from '../src/core/banco.mjs';
 import { criarBackup, listarBackups } from '../src/core/backup.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
+import {
+  prepararDeTeste, fecharBanco, registroMigrado,
+} from './ajuda.mjs';
 
 const SENHA = 'uma senha bem longa 123';
 
@@ -50,10 +52,10 @@ before(async () => {
     fs.copyFileSync(path.join(DIR_MIGRATIONS, nome), path.join(dirMig, nome));
   }
   for (const email of ['alice@exemplo.com', 'bruno@exemplo.com', 'carla@exemplo.com']) {
-    provisionarAssinante(dirTemp, { email, senha: SENHA, nome: 'Dono' });
+    await provisionarAssinante(dirTemp, { email, senha: SENHA, nome: 'Dono' });
   }
-  const registro = assinantes.abrirRegistro(dirTemp);
-  tenants = assinantes.listar(registro).map((a) => a.tenant).sort();
+  const registro = await registroMigrado();
+  tenants = await assinantes.listar(registro).map((a) => a.tenant).sort();
   await fecharBanco(registro);
   assert.equal(tenants.length, 3);
 });
@@ -94,10 +96,10 @@ async function temTabela(tenant, tabela) {
 // 1. A migração da frota
 // ---------------------------------------------------------------------------
 
-test('FROTA: a migration nova é aplicada em TODOS os assinantes, e o relatório nomeia cada um', () => {
+test('FROTA: a migration nova é aplicada em TODOS os assinantes, e o relatório nomeia cada um', async () => {
   const nova = acrescentarMigration('fase-d-um', 'CREATE TABLE teste_frota_um (id INTEGER PRIMARY KEY);\n');
 
-  const r = migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
+  const r = await migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
 
   assert.equal(r.vazio, false);
   assert.equal(r.ok, true, JSON.stringify(r.tenants, null, 2));
@@ -110,22 +112,22 @@ test('FROTA: a migration nova é aplicada em TODOS os assinantes, e o relatório
     assert.equal(linha.erro, null);
     assert.ok(Number.isFinite(linha.duracaoMs), 'a duração é parte do que torna a saída auditável');
   }
-  for (const t of tenants) assert.ok(temTabela(t, 'teste_frota_um'), `${t} ficou para trás`);
+  for (const t of tenants) assert.ok(await temTabela(t, 'teste_frota_um'), `${t} ficou para trás`);
 });
 
-test('FROTA: rodar de novo não aplica nada e continua verde — é idempotente', () => {
-  const r = migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
+test('FROTA: rodar de novo não aplica nada e continua verde — é idempotente', async () => {
+  const r = await migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
 
   assert.equal(r.ok, true);
   assert.equal(r.falharam, 0);
   for (const linha of r.tenants) assert.deepEqual(linha.aplicadas, []);
 });
 
-test('FROTA: o backup PRÉ-MIGRAÇÃO nasce no diretório DAQUELE assinante', () => {
+test('FROTA: o backup PRÉ-MIGRAÇÃO nasce no diretório DAQUELE assinante', async () => {
   acrescentarMigration('fase-d-dois', 'CREATE TABLE teste_frota_dois (id INTEGER PRIMARY KEY);\n');
   const raiz = raizDosTenants(dirTemp);
 
-  const r = migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
+  const r = await migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
   assert.equal(r.ok, true);
 
   for (const linha of r.tenants) {
@@ -152,7 +154,7 @@ test('FROTA: o backup PRÉ-MIGRAÇÃO nasce no diretório DAQUELE assinante', ()
   assert.equal(new Set(caminhos).size, 3, 'dois assinantes escreveram no MESMO arquivo de backup');
 });
 
-test('FROTA: um banco QUEBRADO no meio não impede os outros, e o relatório diz qual falhou', () => {
+test('FROTA: um banco QUEBRADO no meio não impede os outros, e o relatório diz qual falhou', async () => {
   /**
    * ⛔ O caso que dá nome ao arquivo. O quebrado é o do MEIO — com ele no fim,
    * "não abortou" e "falhou por último" seriam a mesma medição.
@@ -165,7 +167,7 @@ test('FROTA: um banco QUEBRADO no meio não impede os outros, e o relatório diz
 
   try {
     const nova = acrescentarMigration('fase-d-tres', 'CREATE TABLE teste_frota_tres (id INTEGER PRIMARY KEY);\n');
-    const r = migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
+    const r = await migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
 
     assert.equal(r.ok, false, 'a frota com um banco quebrado NÃO pode se declarar verde');
     assert.equal(r.total, 3);
@@ -179,14 +181,14 @@ test('FROTA: um banco QUEBRADO no meio não impede os outros, e o relatório diz
       const linha = r.tenants.find((l) => l.tenant === t);
       assert.equal(linha.erro, null, `${t} foi arrastado pela falha do vizinho: ${linha.erro}`);
       assert.deepEqual(linha.aplicadas, [nova]);
-      assert.ok(temTabela(t, 'teste_frota_tres'));
+      assert.ok(await temTabela(t, 'teste_frota_tres'));
     }
   } finally {
     fs.writeFileSync(caminho, original);
   }
 });
 
-test('FROTA: lista VAZIA não diz "tudo certo" — falha fechado', () => {
+test('FROTA: lista VAZIA não diz "tudo certo" — falha fechado', async () => {
   /**
    * ⛔ O motivo mais provável de a raiz dos tenants estar vazia em produção é
    * `YF_DIR_DADOS` apontando para o volume errado. Responder `ok: true` ali é
@@ -195,7 +197,7 @@ test('FROTA: lista VAZIA não diz "tudo certo" — falha fechado', () => {
    */
   const vazio = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-vazio-'));
   try {
-    const r = migrarTenants(vazio, { dirMigrations: DIR_MIGRATIONS, silencioso: true });
+    const r = await migrarTenants(vazio, { dirMigrations: DIR_MIGRATIONS, silencioso: true });
     assert.equal(r.total, 0);
     assert.equal(r.vazio, true);
     assert.equal(r.ok, false, 'lista vazia se declarou sucesso');
@@ -205,11 +207,11 @@ test('FROTA: lista VAZIA não diz "tudo certo" — falha fechado', () => {
   }
 });
 
-test('FROTA: o REGISTRO de assinantes também é migrado, e aparece separado no relatório', () => {
+test('FROTA: o REGISTRO de assinantes também é migrado, e aparece separado no relatório', async () => {
   // Ele não é um tenant e tem sequência própria de migrations (`migrations-assinantes`).
   // Sem esta linha, "migrei a frota" deixaria de fora justamente o banco que diz
   // quem é a frota.
-  const r = migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
+  const r = await migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
   assert.ok(r.registro, 'o registro não foi migrado nem reportado');
   assert.equal(r.registro.erro, null);
   assert.ok(Array.isArray(r.registro.aplicadas));
@@ -227,12 +229,12 @@ test('RESTAURAR: o banco volta ao conteúdo do backup, e o estado atual é guard
   // Estado A: uma conta chamada ANTES.
   let db = abrirTenant(alvo);
   db.prepare("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('ANTES', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')").run();
-  const backup = criarBackup(db, caminhos.dirBackups, { prefixo: 'financas' });
+  const backup = await criarBackup(db, caminhos.dirBackups, { prefixo: 'financas' });
   // Estado B: outra conta, que a restauração tem de desfazer.
   db.prepare("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('DEPOIS', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')").run();
   await fecharBanco(db);
 
-  const r = restaurarTenant(dirTemp, alvo, backup);
+  const r = await restaurarTenant(dirTemp, alvo, backup);
   assert.equal(r.tenant, alvo);
   assert.ok(r.seguranca, 'a restauração jogou fora o estado atual sem guardar cópia');
   assert.ok(fs.existsSync(r.seguranca));
@@ -264,7 +266,7 @@ test('RESTAURAR: backup CORROMPIDO é recusado ANTES de encostar no banco vivo',
   assert.throws(() => restaurarTenant(dirTemp, alvo, ruim), /backup/i);
 
   db = abrirTenant(alvo);
-  const ok = verificarIntegridade(db);
+  const ok = await verificarIntegridade(db);
   const achou = db.prepare("SELECT count(*) AS n FROM contas WHERE nome = 'INTOCADA'").get().n;
   await fecharBanco(db);
   assert.equal(ok.ok, true, 'o banco vivo foi corrompido por um backup ruim');
@@ -284,7 +286,7 @@ test('RESTAURAR: backup de OUTRO assinante é recusado pelo caminho, não pelo c
   const db = abrirTenant(c);
   let doOutro;
   try {
-    doOutro = criarBackup(db, caminhosDoTenant(c, raiz).dirBackups, { prefixo: 'financas' });
+    doOutro = await criarBackup(db, caminhosDoTenant(c, raiz).dirBackups, { prefixo: 'financas' });
   } finally {
     await fecharBanco(db);
   }

@@ -371,12 +371,12 @@ test('PATH TRAVERSAL é recusado pelo caminho seguro', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('prévia classifica novas, duplicadas e suspeitas', () => {
+test('prévia classifica novas, duplicadas e suspeitas', async () => {
   const db = bancoMigrado();
   const conta = contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
 
-  const p1 = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  const p1 = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
   assert.equal(p1.resumo.total, 4);
   assert.equal(p1.resumo.novas, 4);
   assert.equal(p1.resumo.duplicadas, 0);
@@ -387,12 +387,12 @@ test('prévia classifica novas, duplicadas e suspeitas', () => {
   fecharBanco(db);
 });
 
-test('NADA entra no banco só por pré-visualizar', () => {
+test('NADA entra no banco só por pré-visualizar', async () => {
   const db = bancoMigrado();
   const conta = contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
 
-  importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
   assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 0);
   assert.equal(db.prepare('SELECT count(*) n FROM lotes_importacao').get().n, 0);
 
@@ -400,20 +400,20 @@ test('NADA entra no banco só por pré-visualizar', () => {
   fecharBanco(db);
 });
 
-test('REIMPORTAR O MESMO ARQUIVO -> ZERO NOVAS (critério da secao 11)', () => {
+test('REIMPORTAR O MESMO ARQUIVO -> ZERO NOVAS (critério da secao 11)', async () => {
   const db = bancoMigrado();
   const conta = contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
   const base = { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' };
 
-  const p1 = importacao.previsualizar(db, base);
-  importacao.confirmar(db, {
+  const p1 = await importacao.previsualizar(db, base);
+  await importacao.confirmar(db, {
     arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p1.itens,
     hashesAceitos: p1.itens.map((i) => i.hash_dedupe), hashArquivo: p1.hash_arquivo,
   });
   assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 4);
 
-  const p2 = importacao.previsualizar(db, base);
+  const p2 = await importacao.previsualizar(db, base);
   assert.equal(p2.resumo.novas, 0, 'reimportar o mesmo arquivo não pode gerar nenhuma nova');
   assert.equal(p2.resumo.duplicadas, 4);
   assert.equal(p2.ja_importado.length, 1, 'o app avisa que este arquivo exato já entrou');
@@ -423,14 +423,14 @@ test('REIMPORTAR O MESMO ARQUIVO -> ZERO NOVAS (critério da secao 11)', () => {
   fecharBanco(db);
 });
 
-test('OVERLAP PARCIAL: só as linhas novas entram', () => {
+test('OVERLAP PARCIAL: só as linhas novas entram', async () => {
   const db = bancoMigrado();
   const conta = contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'agosto.ofx');
   const base = { dirImportar: dir, arquivo: 'agosto.ofx', contaId: conta.conta_id, formato: 'ofx' };
 
-  const p1 = importacao.previsualizar(db, base);
-  importacao.confirmar(db, {
+  const p1 = await importacao.previsualizar(db, base);
+  await importacao.confirmar(db, {
     arquivo: 'agosto.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p1.itens,
     hashesAceitos: p1.itens.map((i) => i.hash_dedupe),
   });
@@ -444,11 +444,11 @@ test('OVERLAP PARCIAL: só as linhas novas entram', () => {
 </BANKTRANLIST>`);
   fs.writeFileSync(path.join(dir, 'setembro.ofx'), segundo);
 
-  const p2 = importacao.previsualizar(db, { ...base, arquivo: 'setembro.ofx' });
+  const p2 = await importacao.previsualizar(db, { ...base, arquivo: 'setembro.ofx' });
   assert.equal(p2.resumo.duplicadas, 2, 'as duas repetidas são reconhecidas');
   assert.equal(p2.resumo.novas, 2, 'as duas novas passam');
 
-  importacao.confirmar(db, {
+  await importacao.confirmar(db, {
     arquivo: 'setembro.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p2.itens,
     hashesAceitos: p2.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe),
   });
@@ -458,7 +458,7 @@ test('OVERLAP PARCIAL: só as linhas novas entram', () => {
   fecharBanco(db);
 });
 
-test('lançamento parecido vira SUSPEITA, não é bloqueado', () => {
+test('lançamento parecido vira SUSPEITA, não é bloqueado', async () => {
   const db = bancoMigrado();
   const conta = contaCorrente(db);
   // Já existe uma compra parecida, 1 dia antes, mesmo valor, sem FITID.
@@ -466,7 +466,7 @@ test('lançamento parecido vira SUSPEITA, não é bloqueado', () => {
 
   const semFitid = OFX_SGML.replace(/<FITID>SINT000\d/g, '<FITID>');
   const dir = comArquivo(semFitid, 'extrato.ofx');
-  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  const p = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
 
   const suspeita = p.itens.find((i) => i.situacao === 'suspeita');
   assert.ok(suspeita, 'esperava ao menos uma suspeita');
@@ -477,13 +477,13 @@ test('lançamento parecido vira SUSPEITA, não é bloqueado', () => {
   fecharBanco(db);
 });
 
-test('só entra o que eu marquei', () => {
+test('só entra o que eu marquei', async () => {
   const db = bancoMigrado();
   const conta = contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
-  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  const p = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
 
-  const r = importacao.confirmar(db, {
+  const r = await importacao.confirmar(db, {
     arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p.itens,
     hashesAceitos: [p.itens[0].hash_dedupe, p.itens[2].hash_dedupe],
   });
@@ -494,11 +494,11 @@ test('só entra o que eu marquei', () => {
   fecharBanco(db);
 });
 
-test('ATOMICIDADE: falha no meio do lote não deixa NADA no banco', () => {
+test('ATOMICIDADE: falha no meio do lote não deixa NADA no banco', async () => {
   const db = bancoMigrado();
   const conta = contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
-  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  const p = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
 
   // Duplica o hash do 1º item no 4º: o INSERT vai violar UNIQUE no meio.
   const itens = p.itens.map((i, idx) => (idx === 3 ? { ...i, hash_dedupe: p.itens[0].hash_dedupe } : i));
@@ -515,21 +515,21 @@ test('ATOMICIDADE: falha no meio do lote não deixa NADA no banco', () => {
   fecharBanco(db);
 });
 
-test('DESFAZER LOTE remove os lançamentos e preserva os que eu editei', () => {
+test('DESFAZER LOTE remove os lançamentos e preserva os que eu editei', async () => {
   const db = bancoMigrado();
   const conta = contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
-  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
-  const r = importacao.confirmar(db, {
+  const p = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  const r = await importacao.confirmar(db, {
     arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p.itens,
     hashesAceitos: p.itens.map((i) => i.hash_dedupe),
   });
 
   // Eu edito um deles depois de importar.
   const primeira = db.prepare('SELECT * FROM transacoes ORDER BY transacao_id LIMIT 1').get();
-  transacoes.atualizar(db, primeira.transacao_id, { descricao: 'Mercado (renomeado por mim)' });
+  await transacoes.atualizar(db, primeira.transacao_id, { descricao: 'Mercado (renomeado por mim)' });
 
-  const desfeito = importacao.desfazer(db, r.lote_id);
+  const desfeito = await importacao.desfazer(db, r.lote_id);
   assert.equal(desfeito.removidas, 3);
   assert.equal(desfeito.preservadas.length, 1, 'o que eu editei não pode ser apagado');
   assert.match(desfeito.aviso, /mantidos porque você os editou/);
@@ -545,17 +545,17 @@ test('DESFAZER LOTE remove os lançamentos e preserva os que eu editei', () => {
   fecharBanco(db);
 });
 
-test('lote registrado guarda período e contagens, e aparece no histórico', () => {
+test('lote registrado guarda período e contagens, e aparece no histórico', async () => {
   const db = bancoMigrado();
   const conta = contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
-  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
-  importacao.confirmar(db, {
+  const p = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  await importacao.confirmar(db, {
     arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p.itens,
     hashesAceitos: p.itens.map((i) => i.hash_dedupe), bytes: 1234, hashArquivo: p.hash_arquivo,
   });
 
-  const [lote] = importacao.listarLotes(db);
+  const [lote] = await importacao.listarLotes(db);
   assert.equal(lote.arquivo, 'extrato.ofx');
   assert.equal(lote.qtd_novas, 4);
   assert.equal(lote.periodo_inicio, '2026-08-03');
@@ -567,12 +567,12 @@ test('lote registrado guarda período e contagens, e aparece no histórico', () 
   fecharBanco(db);
 });
 
-test('importação de CSV de fatura em conta de cartão, com sinal invertido', () => {
+test('importação de CSV de fatura em conta de cartão, com sinal invertido', async () => {
   const db = bancoMigrado();
   const c = cartao(db);
   const dir = comArquivo(CSV_FATURA, 'fatura.csv');
 
-  const p = importacao.previsualizar(db, {
+  const p = await importacao.previsualizar(db, {
     dirImportar: dir, arquivo: 'fatura.csv', contaId: c.conta_id, formato: 'csv_fatura', inverterSinal: true,
   });
   assert.equal(p.resumo.novas, 3);
@@ -580,7 +580,7 @@ test('importação de CSV de fatura em conta de cartão, com sinal invertido', (
   assert.equal(p.itens[2].valor_centavos, 4500, 'estorno vira entrada');
   assert.equal(p.itens[1].parcela_total, 6, 'parcela lida da descrição');
 
-  importacao.confirmar(db, {
+  await importacao.confirmar(db, {
     arquivo: 'fatura.csv', formato: 'csv_fatura', contaId: c.conta_id, itens: p.itens,
     hashesAceitos: p.itens.map((i) => i.hash_dedupe),
   });
@@ -590,37 +590,37 @@ test('importação de CSV de fatura em conta de cartão, com sinal invertido', (
   fecharBanco(db);
 });
 
-test('perfil de mapeamento é salvo e reencontrado pela assinatura', () => {
+test('perfil de mapeamento é salvo e reencontrado pela assinatura', async () => {
   const db = bancoMigrado();
   const lido = lerCsv(CSV_PT_BR);
-  importacao.salvarPerfil(db, {
+  await importacao.salvarPerfil(db, {
     nome: 'Extrato sintético', formato: 'csv_conta', delimitador: ';',
     mapeamento: { data: 0, descricao: 1, valor: 2 }, temCabecalho: true, assinatura: lido.assinatura,
   });
 
-  const achado = importacao.perfilPorAssinatura(db, lido.assinatura);
+  const achado = await importacao.perfilPorAssinatura(db, lido.assinatura);
   assert.ok(achado);
   assert.equal(achado.nome, 'Extrato sintético');
   assert.deepEqual(achado.mapeamento, { data: 0, descricao: 1, valor: 2 });
-  assert.equal(importacao.perfilPorAssinatura(db, 'outra-coisa'), null);
+  assert.equal(await importacao.perfilPorAssinatura(db, 'outra-coisa'), null);
 
   // Salvar de novo com o mesmo nome atualiza em vez de duplicar.
-  const r = importacao.salvarPerfil(db, {
+  const r = await importacao.salvarPerfil(db, {
     nome: 'Extrato sintético', formato: 'csv_conta', delimitador: ';',
     mapeamento: { data: 1, descricao: 0, valor: 2 }, temCabecalho: true, assinatura: lido.assinatura,
   });
   assert.equal(r.atualizado, true);
-  assert.equal(importacao.listarPerfis(db).length, 1);
+  assert.equal(await importacao.listarPerfis(db).length, 1);
 
   fecharBanco(db);
 });
 
-test('importar deixa saldo correto e não conta transferência à toa', () => {
+test('importar deixa saldo correto e não conta transferência à toa', async () => {
   const db = bancoMigrado();
   const conta = contaCorrente(db, 'Conta', { saldo_inicial_centavos: paraCentavos('1.000,00') });
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
-  const p = importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
-  importacao.confirmar(db, {
+  const p = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
+  await importacao.confirmar(db, {
     arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens: p.itens,
     hashesAceitos: p.itens.map((i) => i.hash_dedupe),
   });
@@ -629,7 +629,7 @@ test('importar deixa saldo correto e não conta transferência à toa', () => {
   // 1000,00 - 89,90 + 5000,00 - 150,55 - 12,00
   assert.equal(saldo, paraCentavos('5.747,55'));
 
-  const t = transacoes.totais(db, {});
+  const t = await transacoes.totais(db, {});
   assert.equal(t.entradas + t.saidas, t.resultado);
 
   fs.rmSync(dir, { recursive: true, force: true });
@@ -660,7 +660,7 @@ test('importar deixa saldo correto e não conta transferência à toa', () => {
  * lote e o primeiro lançamento já terem sido inseridos. Sem transação, o banco
  * ficaria exatamente com o lote órfão e uma transação solta.
  */
-test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e7amento pela metade', () => {
+test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e7amento pela metade', async () => {
   const db = bancoMigrado();
   const conta = contaCorrente(db);
 
@@ -691,7 +691,7 @@ test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e
 
   // E o banco continua utiliz\u00e1vel: a falha n\u00e3o deixou transa\u00e7\u00e3o aberta pendurada,
   // que \u00e9 como um `rollback` que n\u00e3o rodou se manifesta na chamada SEGUINTE.
-  const ok = importacao.confirmar(db, {
+  const ok = await importacao.confirmar(db, {
     arquivo: 'extrato-bom.csv', formato: 'csv_conta', contaId: conta.conta_id,
     bytes: 123, hashArquivo: 'i'.repeat(16),
     itens: [item(0, 'hash-c')], hashesAceitos: ['hash-c'],

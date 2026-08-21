@@ -37,6 +37,7 @@ import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
 import { caminhosDoTenant, raizDosTenants } from '../src/core/tenant.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { registroMigrado, fecharBanco } from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -52,7 +53,7 @@ let dirTemp;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-exclusao-'));
-  registro = assinantes.abrirRegistro(dirTemp);
+  registro = await registroMigrado();
 
   resolvedor = criarResolvedor({
     dirDados: dirTemp,
@@ -61,7 +62,7 @@ before(async () => {
     preparar: (opcoes) => prepararBanco({ ...opcoes, comBackupAutomatico: false }),
   });
 
-  base = prepararBanco({
+  base = await prepararBanco({
     caminhoBanco: ':memory:',
     dirBackups: path.join(dirTemp, 'base-backups'),
     dirImportar: path.join(dirTemp, 'base-importar'),
@@ -122,8 +123,8 @@ function pedir({ caminho = CAMINHO, metodo = 'DELETE', host, corpo, access } = {
 
 /** Um assinante ATIVO, com dono e uma conta bancária dentro — e o token dele. */
 async function assinanteAtivo(email, nomeDaConta) {
-  const a = assinantes.criar(registro, { email });
-  assinantes.definirEstado(registro, a.tenant, 'ativa');
+  const a = await assinantes.criar(registro, { email });
+  await assinantes.definirEstado(registro, a.tenant, 'ativa');
 
   const r = await pedir({
     caminho: '/api/auth/registrar', metodo: 'POST', host: hostDe(a.tenant),
@@ -159,7 +160,7 @@ test('EXCLUSÃO: o titular apaga a própria conta — o diretório sai, e a linh
 
   // ⛔ O DISCO, não o corpo da resposta.
   assert.equal(existeNoDisco(a.tenant), false, 'a rota respondeu 200 e o diretório continua no volume');
-  assert.equal(assinantes.porTenant(registro, a.tenant), null, 'a linha do registro sobreviveu — o diretório ficaria órfão');
+  assert.equal(await assinantes.porTenant(registro, a.tenant), null, 'a linha do registro sobreviveu — o diretório ficaria órfão');
 });
 
 test('EXCLUSÃO: o REENVIO não dá 500 — o subdomínio deixou de pertencer a alguém', async () => {
@@ -199,7 +200,7 @@ test('EXCLUSÃO: `DELETE` SEM corpo não apaga nada — 400, e o diretório fica
   assert.match(r.json.erro, new RegExp(CONFIRMACAO_EXCLUSAO), 'o erro não ensina o que enviar');
 
   assert.ok(existeNoDisco(a.tenant), 'um DELETE sem confirmação apagou o diretório');
-  assert.ok(assinantes.porTenant(registro, a.tenant), 'um DELETE sem confirmação apagou a linha do registro');
+  assert.ok(await assinantes.porTenant(registro, a.tenant), 'um DELETE sem confirmação apagou a linha do registro');
 });
 
 test('EXCLUSÃO: a frase de confirmação é LITERAL — caixa diferente não vale', async () => {
@@ -303,7 +304,7 @@ test('EXCLUSÃO: o CANCELADO leva 402 — ela não está em `SEM_ASSINATURA` nem
    * automático.
    */
   const { assinante: a, access } = await assinanteAtivo('cancelou@exemplo.com', 'Conta Q');
-  assinantes.definirEstado(registro, a.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
+  await assinantes.definirEstado(registro, a.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
 
   const r = await pedir({ host: hostDe(a.tenant), access, corpo: confirmacaoDe(a.tenant) });
   assert.equal(r.status, 402, r.corpo);

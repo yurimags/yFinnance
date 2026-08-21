@@ -31,7 +31,9 @@ import { assinar, verificarAssinatura, ErroDeStripe } from '../src/integracoes/s
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
+import {
+  prepararDeTeste, fecharBanco, registroMigrado,
+} from './ajuda.mjs';
 
 const ANTIGO = 'whsec_o_antigo_que_nunca_e_uma_chave_real';
 const NOVO = 'whsec_o_novo_que_tambem_nunca_e_real';
@@ -158,7 +160,7 @@ test('ROTAÇÃO: a ROTA do webhook aceita o segredo ANTIGO, ponta a ponta', asyn
    * linha antes da Fase E. A suíte de `stripe.test.mjs` ficaria verde inteira.
    */
   const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-rotacao-'));
-  const registro = assinantes.abrirRegistro(dirTemp);
+  const registro = await registroMigrado();
   const base = await prepararDeTeste();
 
   const criado = criarServidor(base, {

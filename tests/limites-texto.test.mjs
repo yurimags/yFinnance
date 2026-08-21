@@ -48,8 +48,8 @@ before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-texto-'));
   const preparado = await prepararDeTeste();
   db = preparado.db;
-  contaId = contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' }).conta_id;
-  cartaoId = contas.criar(db, {
+  contaId = await contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' }).conta_id;
+  cartaoId = await contas.criar(db, {
     nome: 'Cartão', tipo: 'cartao_credito', dia_fechamento: 1, dia_vencimento: 10,
   }).conta_id;
 });
@@ -112,10 +112,10 @@ test('ATAQUE: e as OUTRAS portas de escrita de texto, não só a de lançamentos
 // 2. ⛔ O RECÍPROCO — o teto não pode ter engolido o uso normal
 // ---------------------------------------------------------------------------
 
-test('RECÍPROCO: o texto do tamanho EXATO do teto continua entrando', () => {
+test('RECÍPROCO: o texto do tamanho EXATO do teto continua entrando', async () => {
   // Sem este caso, `throw` incondicional em `limitarTexto` ficaria verde acima e
   // o app pararia de aceitar descrição nenhuma. É a armadilha 33.
-  const t = transacoes.criar(db, {
+  const t = await transacoes.criar(db, {
     conta_id: contaId, data: '2026-08-19', valor_centavos: -100,
     descricao: 'd'.repeat(LIMITES_DE_TEXTO.descricao),
     contraparte: 'c'.repeat(LIMITES_DE_TEXTO.contraparte),
@@ -126,13 +126,13 @@ test('RECÍPROCO: o texto do tamanho EXATO do teto continua entrando', () => {
   assert.equal(t.observacao.length, LIMITES_DE_TEXTO.observacao);
 });
 
-test('RECÍPROCO: o memo real de um extrato — dezenas de caracteres — passa longe do teto', () => {
+test('RECÍPROCO: o memo real de um extrato — dezenas de caracteres — passa longe do teto', async () => {
   // O teto tem de ser folgado para o dado que os importadores produzem, ou a
   // correção trocaria um vetor de custo por uma importação que rejeita linhas.
   const memo = 'COMPRA CARTAO 1234 SUPERMERCADO EXEMPLO LTDA SAO PAULO BR 19/08 PARC 03/12';
   assert.ok(memo.length < LIMITES_DE_TEXTO.descricao / 2,
     `o teto (${LIMITES_DE_TEXTO.descricao}) está apertado demais para um memo de ${memo.length} caracteres`);
-  const t = transacoes.criar(db, { conta_id: contaId, data: '2026-08-19', valor_centavos: -100, descricao: memo });
+  const t = await transacoes.criar(db, { conta_id: contaId, data: '2026-08-19', valor_centavos: -100, descricao: memo });
   assert.equal(t.descricao, memo);
 });
 
@@ -170,11 +170,11 @@ test('COBERTURA: um campo SEM teto declarado é erro do OPERADOR, não 400 silen
   assert.equal(erro.status, 500, 'campo sem teto declarado tem de gritar, não passar');
 });
 
-test('COBERTURA: o teto de `nome` continua sendo os 80 que a Fase 1 escolheu', () => {
+test('COBERTURA: o teto de `nome` continua sendo os 80 que a Fase 1 escolheu', async () => {
   // O padrão que já existia não foi "harmonizado" para um número novo: ele é a
   // origem da faixa, e mudá-lo de carona seria mudar comportamento sem ADR.
   assert.equal(LIMITES_DE_TEXTO.nome, 80);
   recusa(() => contas.criar(db, { nome: 'n'.repeat(81), tipo: 'conta_corrente' }), 'contas.nome com 81');
-  const ok = contas.criar(db, { nome: 'n'.repeat(80), tipo: 'conta_corrente' });
+  const ok = await contas.criar(db, { nome: 'n'.repeat(80), tipo: 'conta_corrente' });
   assert.equal(ok.nome.length, 80);
 });

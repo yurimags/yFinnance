@@ -62,11 +62,11 @@ async function provisionar(raiz, id, perfil) {
   const c = caminhosDoTenant(id, raiz);
   const preparado = await prepararDeTeste();
 
-  const conta = contas.criar(preparado.db, {
+  const conta = await contas.criar(preparado.db, {
     nome: perfil.conta, tipo: 'conta_corrente', data_saldo_inicial: '2026-01-01',
   });
-  perfil.valores.forEach((v, i) => {
-    transacoes.criar(preparado.db, {
+  perfil.valores.forEach(async (v, i) => {
+    await transacoes.criar(preparado.db, {
       conta_id: conta.conta_id,
       data: `2026-02-${String(i + 1).padStart(2, '0')}`,
       descricao: `${perfil.marca} item ${i + 1}`,
@@ -107,18 +107,18 @@ function procuraEmTodoLugar(db, marca) {
 
 // ---------------------------------------------------------------------------
 
-test('DOIS assinantes reais: nenhum dado de um aparece em NENHUMA consulta do outro', () => {
+test('DOIS assinantes reais: nenhum dado de um aparece em NENHUMA consulta do outro', async () => {
   const dirDados = raizTemp();
   const raiz = raizDosTenants(dirDados);
-  const a = provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
-  const b = provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+  const a = await provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
+  const b = await provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
 
   // A fixture é assimétrica: se vazasse, os números seriam outros.
   assert.notEqual(a.soma, b.soma);
   assert.notEqual(FIXTURE.alice.valores.length, FIXTURE.bruno.valores.length);
 
-  const listaA = transacoes.listar(a.db, {}).linhas;
-  const listaB = transacoes.listar(b.db, {}).linhas;
+  const listaA = await transacoes.listar(a.db, {}).linhas;
+  const listaB = await transacoes.listar(b.db, {}).linhas;
   assert.equal(listaA.length, 3, 'Alice tem 3 transações, e só as dela');
   assert.equal(listaB.length, 5, 'Bruno tem 5 transações, e só as dele');
 
@@ -133,25 +133,25 @@ test('DOIS assinantes reais: nenhum dado de um aparece em NENHUMA consulta do ou
   assert.notEqual(somaA, a.soma + b.soma);
 
   // A conta do outro também não existe.
-  assert.deepEqual(contas.listar(a.db).map((c) => c.nome), [FIXTURE.alice.conta]);
-  assert.deepEqual(contas.listar(b.db).map((c) => c.nome), [FIXTURE.bruno.conta]);
+  assert.deepEqual(await contas.listar(a.db).map((c) => c.nome), [FIXTURE.alice.conta]);
+  assert.deepEqual(await contas.listar(b.db).map((c) => c.nome), [FIXTURE.bruno.conta]);
 
   // E a varredura completa: nenhuma coluna de nenhuma tabela tem a marca alheia.
   assert.deepEqual(procuraEmTodoLugar(a.db, MARCA_B), [], 'marca do Bruno apareceu no banco da Alice');
   assert.deepEqual(procuraEmTodoLugar(b.db, MARCA_A), [], 'marca da Alice apareceu no banco do Bruno');
 
-  fechar(a.db);
-  fechar(b.db);
+  await fechar(a.db);
+  await fechar(b.db);
   fs.rmSync(dirDados, { recursive: true, force: true });
 });
 
-test('são DOIS ARQUIVOS: o byte da marca de um não existe no arquivo do outro', () => {
+test('são DOIS ARQUIVOS: o byte da marca de um não existe no arquivo do outro', async () => {
   const dirDados = raizTemp();
   const raiz = raizDosTenants(dirDados);
-  const a = provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
-  const b = provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
-  fechar(a.db);
-  fechar(b.db);
+  const a = await provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
+  const b = await provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+  await fechar(a.db);
+  await fechar(b.db);
 
   assert.notEqual(a.caminhoBanco, b.caminhoBanco);
   const bytesA = fs.readFileSync(a.caminhoBanco);
@@ -165,13 +165,13 @@ test('são DOIS ARQUIVOS: o byte da marca de um não existe no arquivo do outro'
   fs.rmSync(dirDados, { recursive: true, force: true });
 });
 
-test('BACKUP de um assinante não contém linha do outro, e não cai no diretório do outro', () => {
+test('BACKUP de um assinante não contém linha do outro, e não cai no diretório do outro', async () => {
   const dirDados = raizTemp();
   const raiz = raizDosTenants(dirDados);
-  const a = provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
-  const b = provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+  const a = await provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
+  const b = await provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
 
-  const destino = criarBackup(a.db, a.dirBackups);
+  const destino = await criarBackup(a.db, a.dirBackups);
   assert.ok(destino.startsWith(a.dir + path.sep), 'o backup saiu do diretório da Alice');
 
   // O diretório de backup do Bruno continua vazio: nada é compartilhado.
@@ -179,23 +179,23 @@ test('BACKUP de um assinante não contém linha do outro, e não cai no diretór
   assert.equal(listarBackups(a.dirBackups).length, 1);
 
   const copia = abrir(destino, { somenteLeitura: true });
-  assert.equal(verificarIntegridade(copia).ok, true);
-  assert.equal(transacoes.listar(copia, {}).linhas.length, 3);
+  assert.equal(await verificarIntegridade(copia).ok, true);
+  assert.equal(await transacoes.listar(copia, {}).linhas.length, 3);
   assert.deepEqual(procuraEmTodoLugar(copia, MARCA_B), [], 'o backup da Alice contém dado do Bruno');
-  fechar(copia);
+  await fechar(copia);
 
-  fechar(a.db);
-  fechar(b.db);
+  await fechar(a.db);
+  await fechar(b.db);
   fs.rmSync(dirDados, { recursive: true, force: true });
 });
 
-test('EXCLUIR um assinante não toca o outro — e o outro continua íntegro', () => {
+test('EXCLUIR um assinante não toca o outro — e o outro continua íntegro', async () => {
   const dirDados = raizTemp();
   const raiz = raizDosTenants(dirDados);
-  const a = provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
-  const b = provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
-  fechar(a.db);
-  fechar(b.db);
+  const a = await provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
+  const b = await provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+  await fechar(a.db);
+  await fechar(b.db);
 
   // Exclusão a pedido do titular: apagar o diretório é a operação inteira.
   // É esta linha que o ADR-0041 compra ao escolher a arquitetura A.
@@ -207,19 +207,19 @@ test('EXCLUIR um assinante não toca o outro — e o outro continua íntegro', (
   assert.equal(fs.existsSync(b.caminhoBanco), true);
 
   const dbB = abrir(b.caminhoBanco);
-  assert.equal(verificarIntegridade(dbB).ok, true, 'o banco do Bruno tem de continuar íntegro');
-  assert.equal(transacoes.listar(dbB, {}).linhas.length, 5);
-  assert.equal(transacoes.listar(dbB, {}).linhas.reduce((s, t) => s + t.valor_centavos, 0), b.soma);
-  fechar(dbB);
+  assert.equal(await verificarIntegridade(dbB).ok, true, 'o banco do Bruno tem de continuar íntegro');
+  assert.equal(await transacoes.listar(dbB, {}).linhas.length, 5);
+  assert.equal(await transacoes.listar(dbB, {}).linhas.reduce((s, t) => s + t.valor_centavos, 0), b.soma);
+  await fechar(dbB);
 
   fs.rmSync(dirDados, { recursive: true, force: true });
 });
 
-test('IMPORTAR e ANEXOS também são por assinante — nada compartilhado', () => {
+test('IMPORTAR e ANEXOS também são por assinante — nada compartilhado', async () => {
   const dirDados = raizTemp();
   const raiz = raizDosTenants(dirDados);
-  const a = provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
-  const b = provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+  const a = await provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
+  const b = await provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
 
   fs.writeFileSync(path.join(a.dirImportar, 'extrato.ofx'), MARCA_A);
   fs.writeFileSync(path.join(a.dirAnexos, 'nota.jpg'), MARCA_A);
@@ -228,8 +228,8 @@ test('IMPORTAR e ANEXOS também são por assinante — nada compartilhado', () =
   assert.deepEqual(fs.readdirSync(b.dirAnexos), [], 'o anexo da Alice apareceu na pasta do Bruno');
   assert.deepEqual(fs.readdirSync(a.dirImportar), ['extrato.ofx']);
 
-  fechar(a.db);
-  fechar(b.db);
+  await fechar(a.db);
+  await fechar(b.db);
   fs.rmSync(dirDados, { recursive: true, force: true });
 });
 
