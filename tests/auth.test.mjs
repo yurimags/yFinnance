@@ -14,11 +14,11 @@ const EMAIL = 'dono@exemplo.com';
 const SENHA = 'uma senha longa o bastante';
 
 async function comBanco(fn) {
-  const db = bancoMigrado();
+  const db = await bancoMigrado();
   try {
     return await fn(db);
   } finally {
-    fecharBanco(db);
+    await fecharBanco(db);
   }
 }
 
@@ -48,14 +48,14 @@ test('dois usuários com a MESMA senha têm hashes diferentes', () => comBanco(a
   await criarDono(db);
   const a = db.prepare('SELECT senha_hash, senha_sal FROM usuarios WHERE email = ?').get(EMAIL);
 
-  const db2 = bancoMigrado();
+  const db2 = await bancoMigrado();
   try {
     await auth.registrar_(db2, { email: 'outro@exemplo.com', senha: SENHA });
     const b = db2.prepare('SELECT senha_hash, senha_sal FROM usuarios WHERE email = ?').get('outro@exemplo.com');
     assert.notEqual(a.senha_sal, b.senha_sal);
     assert.notEqual(a.senha_hash, b.senha_hash);
   } finally {
-    fecharBanco(db2);
+    await fecharBanco(db2);
   }
 }));
 

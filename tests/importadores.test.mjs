@@ -372,8 +372,8 @@ test('PATH TRAVERSAL é recusado pelo caminho seguro', () => {
 });
 
 test('prévia classifica novas, duplicadas e suspeitas', async () => {
-  const db = bancoMigrado();
-  const conta = contaCorrente(db);
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
 
   const p1 = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
@@ -384,12 +384,12 @@ test('prévia classifica novas, duplicadas e suspeitas', async () => {
   assert.deepEqual(p1.periodo, { inicio: '2026-08-03', fim: '2026-08-12' });
 
   fs.rmSync(dir, { recursive: true, force: true });
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 test('NADA entra no banco só por pré-visualizar', async () => {
-  const db = bancoMigrado();
-  const conta = contaCorrente(db);
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
 
   await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
@@ -397,12 +397,12 @@ test('NADA entra no banco só por pré-visualizar', async () => {
   assert.equal(db.prepare('SELECT count(*) n FROM lotes_importacao').get().n, 0);
 
   fs.rmSync(dir, { recursive: true, force: true });
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 test('REIMPORTAR O MESMO ARQUIVO -> ZERO NOVAS (critério da secao 11)', async () => {
-  const db = bancoMigrado();
-  const conta = contaCorrente(db);
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
   const base = { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' };
 
@@ -420,12 +420,12 @@ test('REIMPORTAR O MESMO ARQUIVO -> ZERO NOVAS (critério da secao 11)', async (
   assert.match(p2.itens[0].motivo, /FITID/);
 
   fs.rmSync(dir, { recursive: true, force: true });
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 test('OVERLAP PARCIAL: só as linhas novas entram', async () => {
-  const db = bancoMigrado();
-  const conta = contaCorrente(db);
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'agosto.ofx');
   const base = { dirImportar: dir, arquivo: 'agosto.ofx', contaId: conta.conta_id, formato: 'ofx' };
 
@@ -455,14 +455,14 @@ test('OVERLAP PARCIAL: só as linhas novas entram', async () => {
   assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 6);
 
   fs.rmSync(dir, { recursive: true, force: true });
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 test('lançamento parecido vira SUSPEITA, não é bloqueado', async () => {
-  const db = bancoMigrado();
-  const conta = contaCorrente(db);
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db);
   // Já existe uma compra parecida, 1 dia antes, mesmo valor, sem FITID.
-  lancar(db, conta.conta_id, '2026-08-02', 'MERCADO SINTETICO LTDA FILIAL', '-89,90');
+  await lancar(db, conta.conta_id, '2026-08-02', 'MERCADO SINTETICO LTDA FILIAL', '-89,90');
 
   const semFitid = OFX_SGML.replace(/<FITID>SINT000\d/g, '<FITID>');
   const dir = comArquivo(semFitid, 'extrato.ofx');
@@ -474,12 +474,12 @@ test('lançamento parecido vira SUSPEITA, não é bloqueado', async () => {
   assert.ok(suspeita.conflito.transacao_id);
 
   fs.rmSync(dir, { recursive: true, force: true });
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 test('só entra o que eu marquei', async () => {
-  const db = bancoMigrado();
-  const conta = contaCorrente(db);
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
   const p = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
 
@@ -491,12 +491,12 @@ test('só entra o que eu marquei', async () => {
   assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 2);
 
   fs.rmSync(dir, { recursive: true, force: true });
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 test('ATOMICIDADE: falha no meio do lote não deixa NADA no banco', async () => {
-  const db = bancoMigrado();
-  const conta = contaCorrente(db);
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
   const p = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
 
@@ -512,12 +512,12 @@ test('ATOMICIDADE: falha no meio do lote não deixa NADA no banco', async () => 
   assert.equal(db.prepare('SELECT count(*) n FROM lotes_importacao').get().n, 0, 'nem o lote');
 
   fs.rmSync(dir, { recursive: true, force: true });
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 test('DESFAZER LOTE remove os lançamentos e preserva os que eu editei', async () => {
-  const db = bancoMigrado();
-  const conta = contaCorrente(db);
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
   const p = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
   const r = await importacao.confirmar(db, {
@@ -542,12 +542,12 @@ test('DESFAZER LOTE remove os lançamentos e preserva os que eu editei', async (
   assert.throws(() => importacao.desfazer(db, r.lote_id), /já foi desfeito/);
 
   fs.rmSync(dir, { recursive: true, force: true });
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 test('lote registrado guarda período e contagens, e aparece no histórico', async () => {
-  const db = bancoMigrado();
-  const conta = contaCorrente(db);
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db);
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
   const p = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
   await importacao.confirmar(db, {
@@ -564,12 +564,12 @@ test('lote registrado guarda período e contagens, e aparece no histórico', asy
   assert.equal(lote.transacoes_atuais, 4);
 
   fs.rmSync(dir, { recursive: true, force: true });
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 test('importação de CSV de fatura em conta de cartão, com sinal invertido', async () => {
-  const db = bancoMigrado();
-  const c = cartao(db);
+  const db = await bancoMigrado();
+  const c = await cartao(db);
   const dir = comArquivo(CSV_FATURA, 'fatura.csv');
 
   const p = await importacao.previsualizar(db, {
@@ -587,11 +587,11 @@ test('importação de CSV de fatura em conta de cartão, com sinal invertido', a
   assert.equal(db.prepare('SELECT count(*) n FROM transacoes WHERE origem = ?').get('csv_fatura').n, 3);
 
   fs.rmSync(dir, { recursive: true, force: true });
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 test('perfil de mapeamento é salvo e reencontrado pela assinatura', async () => {
-  const db = bancoMigrado();
+  const db = await bancoMigrado();
   const lido = lerCsv(CSV_PT_BR);
   await importacao.salvarPerfil(db, {
     nome: 'Extrato sintético', formato: 'csv_conta', delimitador: ';',
@@ -612,12 +612,12 @@ test('perfil de mapeamento é salvo e reencontrado pela assinatura', async () =>
   assert.equal(r.atualizado, true);
   assert.equal(await importacao.listarPerfis(db).length, 1);
 
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 test('importar deixa saldo correto e não conta transferência à toa', async () => {
-  const db = bancoMigrado();
-  const conta = contaCorrente(db, 'Conta', { saldo_inicial_centavos: paraCentavos('1.000,00') });
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db, 'Conta', { saldo_inicial_centavos: paraCentavos('1.000,00') });
   const dir = comArquivo(OFX_SGML, 'extrato.ofx');
   const p = await importacao.previsualizar(db, { dirImportar: dir, arquivo: 'extrato.ofx', contaId: conta.conta_id, formato: 'ofx' });
   await importacao.confirmar(db, {
@@ -633,7 +633,7 @@ test('importar deixa saldo correto e não conta transferência à toa', async ()
   assert.equal(t.entradas + t.saidas, t.resultado);
 
   fs.rmSync(dir, { recursive: true, force: true });
-  fecharBanco(db);
+  await fecharBanco(db);
 });
 
 // ---------------------------------------------------------------------------
@@ -661,8 +661,8 @@ test('importar deixa saldo correto e não conta transferência à toa', async ()
  * ficaria exatamente com o lote órfão e uma transação solta.
  */
 test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e7amento pela metade', async () => {
-  const db = bancoMigrado();
-  const conta = contaCorrente(db);
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db);
 
   const item = (i, hash) => ({
     indice: i, situacao: 'nova', motivo: null, conflito: null,
@@ -699,5 +699,5 @@ test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e
   assert.ok(ok.lote_id > 0, 'o banco n\u00e3o aceitou uma importa\u00e7\u00e3o boa depois da falha');
   assert.equal(db.prepare('SELECT count(*) n FROM transacoes').get().n, 1);
 
-  fecharBanco(db);
+  await fecharBanco(db);
 });

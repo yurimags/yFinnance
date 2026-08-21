@@ -29,11 +29,11 @@ const HOJE = '2026-08-12';
  * ver com o que o teste afirma.
  */
 async function comBanco(fn) {
-  const db = bancoMigrado();
+  const db = await bancoMigrado();
   try {
     return await fn(db);
   } finally {
-    fecharBanco(db);
+    await fecharBanco(db);
   }
 }
 
@@ -45,7 +45,7 @@ const categoriaPorNome = (db, nome) =>
 // ---------------------------------------------------------------------------
 
 test('mensagem vira pendência com os campos interpretados', () => comBanco(async (db) => {
-  const conta = contaCorrente(db);
+  const conta = await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:1', texto: 'mercado 145,90', hoje: HOJE });
 
   assert.equal(r.situacao, 'pendente');
@@ -57,14 +57,14 @@ test('mensagem vira pendência com os campos interpretados', () => comBanco(asyn
 }));
 
 test('a mensagem CRUA é guardada, não a interpretação dela', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:2', texto: 'gastei 45 no mercado', hoje: HOJE });
   assert.equal(r.texto, 'gastei 45 no mercado', 'o original tem de sobreviver ao parser');
   assert.equal(r.descricao, 'Mercado');
 }));
 
 test('reentrega da mesma mensagem NÃO cria uma segunda pendência', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const a = await entrada.receber(db, { origemMsgId: '1:9', texto: 'uber 23', hoje: HOJE });
   const b = await entrada.receber(db, { origemMsgId: '1:9', texto: 'uber 23', hoje: HOJE });
 
@@ -74,7 +74,7 @@ test('reentrega da mesma mensagem NÃO cria uma segunda pendência', () => comBa
 }));
 
 test('duas mensagens iguais de chats diferentes não colidem', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   // O `message_id` do Telegram é único por CHAT, não globalmente. Se a chave
   // de dedupe fosse só ele, o segundo lançamento sumiria em silêncio.
   await entrada.receber(db, { origemMsgId: '111:7', texto: 'uber 23', hoje: HOJE });
@@ -83,7 +83,7 @@ test('duas mensagens iguais de chats diferentes não colidem', () => comBanco(as
 }));
 
 test('mensagem sem valor vira pendência, nunca lançamento de zero', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:3', texto: 'não esquecer do condomínio', hoje: HOJE });
   assert.equal(r.valor_centavos, null);
   assert.equal(r.situacao, 'pendente');
@@ -95,16 +95,16 @@ test('mensagem sem valor vira pendência, nunca lançamento de zero', () => comB
 // ---------------------------------------------------------------------------
 
 test('com várias contas e nenhuma pista, NÃO adivinha a conta', () => comBanco(async (db) => {
-  contaCorrente(db, 'Conta A');
-  contaCorrente(db, 'Conta B');
+  await contaCorrente(db, 'Conta A');
+  await contaCorrente(db, 'Conta B');
   const r = await entrada.receber(db, { origemMsgId: '1:4', texto: 'mercado 50', hoje: HOJE });
   assert.equal(r.conta_id, null, 'lançar na conta errada estraga o saldo das duas');
   assert.ok(r.confianca <= 40, 'e a confiança cai por causa do que falta');
 }));
 
 test('o nome da conta na mensagem escolhe a conta', () => comBanco(async (db) => {
-  contaCorrente(db, 'Conta A');
-  const nubank = contaCorrente(db, 'Nubank');
+  await contaCorrente(db, 'Conta A');
+  const nubank = await contaCorrente(db, 'Nubank');
   const r = await entrada.receber(db, { origemMsgId: '1:5', texto: 'mercado 50 no nubank', hoje: HOJE });
   assert.equal(r.conta_id, nubank.conta_id);
 }));
@@ -114,7 +114,7 @@ test('o nome da conta na mensagem escolhe a conta', () => comBanco(async (db) =>
 // ---------------------------------------------------------------------------
 
 test('confirmar cria o lançamento pela porta normal e liga os dois', () => comBanco(async (db) => {
-  const conta = contaCorrente(db);
+  const conta = await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:6', texto: 'padaria 12,50', hoje: HOJE });
   const c = await entrada.confirmar(db, r.entrada_id);
 
@@ -134,7 +134,7 @@ test('confirmar cria o lançamento pela porta normal e liga os dois', () => comB
 }));
 
 test('a mensagem NÃO é apagada ao virar lançamento', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:7', texto: 'café 8', hoje: HOJE });
   await entrada.confirmar(db, r.entrada_id);
   const guardada = await entrada.porId(db, r.entrada_id);
@@ -142,8 +142,8 @@ test('a mensagem NÃO é apagada ao virar lançamento', () => comBanco(async (db
 }));
 
 test('o que eu corrijo na tela manda sobre o que o parser entendeu', () => comBanco(async (db) => {
-  const conta = contaCorrente(db);
-  const outra = contaCorrente(db, 'Outra');
+  const conta = await contaCorrente(db);
+  const outra = await contaCorrente(db, 'Outra');
   const alimentacao = categoriaPorNome(db, 'Mercado');
 
   const r = await entrada.receber(db, { origemMsgId: '1:8', texto: 'mercadinho 20', hoje: HOJE });
@@ -164,7 +164,7 @@ test('o que eu corrijo na tela manda sobre o que o parser entendeu', () => comBa
 }));
 
 test('confirmar duas vezes não lança duas vezes', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:10', texto: 'uber 23', hoje: HOJE });
   await entrada.confirmar(db, r.entrada_id);
   assert.throws(() => entrada.confirmar(db, r.entrada_id), /já virou lançamento/);
@@ -172,7 +172,7 @@ test('confirmar duas vezes não lança duas vezes', () => comBanco(async (db) =>
 }));
 
 test('parcelas viram parcelamento, e a soma fecha exata', () => comBanco(async (db) => {
-  const c = cartao(db, 'Cartão');
+  const c = await cartao(db, 'Cartão');
   const r = await entrada.receber(db, {
     origemMsgId: '1:11', texto: 'tv 1000 em 3x no crédito no cartão', hoje: HOJE,
   });
@@ -194,7 +194,7 @@ test('o lançamento vindo do assistente pode ser EXCLUÍDO depois', () => comBan
   // reprovava — todo lançamento que entrasse pelo assistente ficava
   // PERMANENTE. Nenhum teste do caminho feliz pegaria: eles confirmam e
   // conferem o total, e nunca voltam atrás.
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:50', texto: 'uber 23', hoje: HOJE });
   const c = await entrada.confirmar(db, r.entrada_id);
 
@@ -208,7 +208,7 @@ test('o lançamento vindo do assistente pode ser EXCLUÍDO depois', () => comBan
 }));
 
 test('descartar tira da fila sem criar lançamento', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:12', texto: 'uber 23', hoje: HOJE });
   const d = await entrada.descartar(db, r.entrada_id);
   assert.equal(d.situacao, 'descartada');
@@ -216,7 +216,7 @@ test('descartar tira da fila sem criar lançamento', () => comBanco(async (db) =
 }));
 
 test('mensagem já lançada não pode ser descartada', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:13', texto: 'uber 23', hoje: HOJE });
   await entrada.confirmar(db, r.entrada_id);
   assert.throws(() => entrada.descartar(db, r.entrada_id), /já virou lançamento/);
@@ -242,7 +242,7 @@ test('categoria de receita não é usada em saída (nem o contrário)', () => co
 test('o histórico casa PALAVRA, não pedaço de palavra', () => comBanco(async (db) => {
   // Caso observado em dado real: com casamento por substring, "mercado 45,90"
   // herdava a categoria de `MERCADOLIVRE*4PRODUTO` — plausível, e errada.
-  const conta = contaCorrente(db);
+  const conta = await contaCorrente(db);
   const comprasOnline = categoriaPorNome(db, 'Compras online');
   for (let i = 0; i < 3; i++) {
     await transacoes.criar(db, {
@@ -308,7 +308,7 @@ test('trocar de categoria zera a contagem de acertos', () => comBanco(async (db)
 }));
 
 test('confirmar com categoria ensina o assistente', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const alvo = categoriaPorNome(db, 'Streaming');
 
   const a = await entrada.receber(db, { origemMsgId: '1:20', texto: 'assinatura xyzstream 29,90', hoje: HOJE });
@@ -323,7 +323,7 @@ test('confirmar com categoria ensina o assistente', () => comBanco(async (db) =>
 // ---------------------------------------------------------------------------
 
 test('lançamento automático é opt-in e exige tudo resolvido', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   db.prepare("UPDATE configuracoes SET valor = '1' WHERE chave = 'assistente_lancar_direto'").run();
 
   // Falta categoria: mesmo com a opção ligada, isto espera.
@@ -343,7 +343,7 @@ test('lançamento automático é opt-in e exige tudo resolvido', () => comBanco(
 // ---------------------------------------------------------------------------
 
 test('a proposta volta com botões de lançar, categoria e descartar', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:60', texto: 'uber 23', hoje: HOJE });
   const resposta = redigirResposta(r, { contas: [] });
 
@@ -358,14 +358,14 @@ test('a proposta volta com botões de lançar, categoria e descartar', () => com
 }));
 
 test('sem valor, não há o que confirmar — e nenhum botão aparece', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:61', texto: 'lembrar do condomínio', hoje: HOJE });
   const resposta = redigirResposta(r, { contas: [] });
   assert.equal(resposta.botoes, null);
 }));
 
 test('tocar em Lançar cria a transação e reescreve a mensagem', async () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:62', texto: 'padaria 12,50', hoje: HOJE });
 
   const out = await processarToque(db, { dados: `ok:${r.entrada_id}` });
@@ -376,7 +376,7 @@ test('tocar em Lançar cria a transação e reescreve a mensagem', async () => c
 }));
 
 test('tocar em Lançar duas vezes não lança duas vezes', async () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:63', texto: 'padaria 12,50', hoje: HOJE });
 
   await processarToque(db, { dados: `ok:${r.entrada_id}` });
@@ -388,7 +388,7 @@ test('tocar em Lançar duas vezes não lança duas vezes', async () => comBanco(
 }));
 
 test('tocar em Categoria oferece as mais usadas do tipo certo', async () => comBanco(async (db) => {
-  const conta = contaCorrente(db);
+  const conta = await contaCorrente(db);
   const mercado = categoriaPorNome(db, 'Mercado');
   for (let i = 0; i < 3; i++) {
     await transacoes.criar(db, {
@@ -406,7 +406,7 @@ test('tocar em Categoria oferece as mais usadas do tipo certo', async () => comB
 }));
 
 test('escolher a categoria pelo botão lança e ensina', async () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const streaming = categoriaPorNome(db, 'Streaming');
   const r = await entrada.receber(db, { origemMsgId: '1:65', texto: 'xyzstream 29,90', hoje: HOJE });
 
@@ -422,8 +422,8 @@ test('escolher a categoria pelo botão lança e ensina', async () => comBanco(as
 }));
 
 test('com duas contas, o bot PERGUNTA qual em vez de escolher', async () => comBanco(async (db) => {
-  const a = contaCorrente(db, 'Conta A');
-  contaCorrente(db, 'Conta B');
+  const a = await contaCorrente(db, 'Conta A');
+  await contaCorrente(db, 'Conta B');
   const r = await entrada.receber(db, { origemMsgId: '1:67', texto: 'mercado 50', hoje: HOJE });
   assert.equal(r.conta_id, null);
 
@@ -438,7 +438,7 @@ test('com duas contas, o bot PERGUNTA qual em vez de escolher', async () => comB
 }));
 
 test('tocar em Descartar não cria lançamento', async () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   const r = await entrada.receber(db, { origemMsgId: '1:68', texto: 'uber 23', hoje: HOJE });
   const out = await processarToque(db, { dados: `no:${r.entrada_id}` });
 
@@ -448,7 +448,7 @@ test('tocar em Descartar não cria lançamento', async () => comBanco(async (db)
 }));
 
 test('resumo conta o que espera decisão', () => comBanco(async (db) => {
-  contaCorrente(db);
+  await contaCorrente(db);
   await entrada.receber(db, { origemMsgId: '1:40', texto: 'uber 10', hoje: HOJE });
   const b = await entrada.receber(db, { origemMsgId: '1:41', texto: 'uber 20', hoje: HOJE });
   await entrada.confirmar(db, b.entrada_id);

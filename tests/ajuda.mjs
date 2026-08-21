@@ -247,7 +247,19 @@ export async function prepararDeTeste({ registro = false } = {}) {
   return preparado;
 }
 
-export function contaCorrente(db, nome = 'Conta Corrente', extra = {}) {
+/**
+ * ⛔ AS FIXTURES SÃO `async`, e a marca não é cosmética.
+ *
+ * Elas devolvem a promessa de `contas.criar`/`transacoes.criar`. Enquanto
+ * eram declaradas SÍNCRONAS, `declaradosAsync` não as reconhecia, o portão da
+ * armadilha 58 não exigia `await` de quem as chamasse, e o teste recebia uma
+ * Promise onde esperava a linha.
+ *
+ * ⚠️ O sintoma não dizia nada disso:
+ * `error: invalid input syntax for type bigint: "NaN"` — porque
+ * `Number(promessa.conta_id)` é `NaN`, e o `NaN` só estourava lá no banco.
+ */
+export async function contaCorrente(db, nome = 'Conta Corrente', extra = {}) {
   return contas.criar(db, {
     nome,
     tipo: 'conta_corrente',
@@ -258,7 +270,7 @@ export function contaCorrente(db, nome = 'Conta Corrente', extra = {}) {
   });
 }
 
-export function cartao(db, nome = 'Cartão', extra = {}) {
+export async function cartao(db, nome = 'Cartão', extra = {}) {
   return contas.criar(db, {
     nome,
     tipo: 'cartao_credito',
@@ -272,12 +284,12 @@ export function cartao(db, nome = 'Cartão', extra = {}) {
   });
 }
 
-export function categoriaPorNome(db, nome) {
+export async function categoriaPorNome(db, nome) {
   return db.um('select * from categorias where nome = $1', [nome]);
 }
 
 /** Lançamento sintético rápido. `valor` em texto pt-BR. */
-export function lancar(db, contaId, data, descricao, valor, extra = {}) {
+export async function lancar(db, contaId, data, descricao, valor, extra = {}) {
   return transacoes.criar(db, {
     conta_id: contaId,
     data,

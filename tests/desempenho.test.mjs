@@ -64,10 +64,10 @@ function conferir({ rotulo, ms }, limite) {
  * Banco com 50.000 lançamentos sintéticos espalhados por ~5 anos, em duas
  * contas e com categorias variadas. Nenhum dado real (restrição 2.8).
  */
-function bancoGrande() {
-  const db = bancoMigrado();
-  const cc = contaCorrente(db, 'Conta Corrente', { saldo_inicial_centavos: 500000 });
-  const cartaoDeCredito = cartao(db, 'Cartão Sintético');
+async function bancoGrande() {
+  const db = await bancoMigrado();
+  const cc = await contaCorrente(db, 'Conta Corrente', { saldo_inicial_centavos: 500000 });
+  const cartaoDeCredito = await cartao(db, 'Cartão Sintético');
   const categorias = db.prepare("SELECT categoria_id FROM categorias WHERE tipo = 'despesa' AND sistema = 0").all();
   const agora = new Date().toISOString();
 
@@ -78,7 +78,7 @@ function bancoGrande() {
      VALUES (?, ?, NULL, ?, ?, ?, ?, 0, ?, ?, 'ofx', ?, ?, '', ?, ?)`,
   );
 
-  transacao(db, () => {
+  await transacao(db, () => {
     for (let i = 0; i < N; i++) {
       const data = somarDias('2021-01-01', i % 1800);
       const contraparte = CONTRAPARTES[i % CONTRAPARTES.length];
@@ -101,7 +101,7 @@ function bancoGrande() {
   return { db, cc, cartao: cartaoDeCredito };
 }
 
-test('DESEMPENHO — 50.000 lançamentos: leitura, totais, busca e relatórios', () => {
+test('DESEMPENHO — 50.000 lançamentos: leitura, totais, busca e relatórios', async () => {
   const carga = medir('carga de 50.000 lançamentos', bancoGrande);
   const { db } = carga.r;
 
@@ -169,18 +169,18 @@ test('DESEMPENHO — 50.000 lançamentos: leitura, totais, busca e relatórios',
     assert.equal(inv.r.ok, true, JSON.stringify(inv.r.problemas?.slice(0, 2)));
     conferir(inv, LIMITE.invariantes);
   } finally {
-    fecharBanco(db);
+    await fecharBanco(db);
   }
 });
 
-test('DESEMPENHO — a página do meio devolve linhas distintas e ordenadas', () => {
-  const { db } = bancoGrande();
+test('DESEMPENHO — a página do meio devolve linhas distintas e ordenadas', async () => {
+  const { db } = await bancoGrande();
   try {
     // Ordenação estável: `data DESC, transacao_id DESC`. Sem o desempate por
     // id, duas páginas consecutivas poderiam repetir ou pular linhas — e num
     // banco onde 50.000 lançamentos dividem 1.800 datas, isso aconteceria.
-    const a = transacoes.listar(db, { limite: 200, deslocamento: 20000 });
-    const b = transacoes.listar(db, { limite: 200, deslocamento: 20200 });
+    const a = await transacoes.listar(db, { limite: 200, deslocamento: 20000 });
+    const b = await transacoes.listar(db, { limite: 200, deslocamento: 20200 });
 
     const idsA = new Set(a.linhas.map((l) => l.transacao_id));
     const idsB = new Set(b.linhas.map((l) => l.transacao_id));
@@ -193,6 +193,6 @@ test('DESEMPENHO — a página do meio devolve linhas distintas e ordenadas', ()
       assert.ok(a.linhas[i - 1].data >= a.linhas[i].data, 'a ordem por data tem de se manter dentro da página');
     }
   } finally {
-    fecharBanco(db);
+    await fecharBanco(db);
   }
 });
