@@ -118,9 +118,14 @@ export async function receber(db, {
   const lido = interpretar(paraLer, { hoje });
 
   const conta = await escolherConta(db, paraLer, { contaPadraoId: cfg.contaPadraoId });
+  // ⛔ O `await` é load-bearing e já custou caro: sem ele `cat` é uma Promise,
+  // que nunca é falsa — `if (!cat)` deixava de reduzir a confiança, `cat.motivo`
+  // saía `undefined`, e a consulta solta continuava rodando DEPOIS do teardown,
+  // contra um schema já derrubado. O sintoma não era este arquivo: era
+  // `relation "categorias" does not exist` num teste seguinte, sem relação.
   const cat = lido.valorCentavos === null
     ? null
-    : categorizar(db, { termo: lido.termo, sentido: lido.sentido });
+    : await categorizar(db, { termo: lido.termo, sentido: lido.sentido });
 
   // A confiança do parser é reduzida pelo que ainda falta para poder lançar.
   // Um valor lido com clareza mas sem conta continua sendo uma pendência.
