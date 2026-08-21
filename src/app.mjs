@@ -1,59 +1,68 @@
 /**
  * app.mjs — montagem da aplicação, sem nada de CLI.
  *
- * Existe separado de `servidor.mjs` porque tem dois consumidores reais: o
- * bootstrap de produção e a suíte de testes de segurança, que precisa subir um
- * servidor de verdade numa porta efêmera.
+ * Existe separado do entrypoint porque tem dois consumidores reais: o bootstrap
+ * de produção e a suíte de testes, que precisa subir um servidor de verdade
+ * numa porta efêmera.
+ *
+ * ## O que a migração para Postgres mudou aqui (ADR-0060)
+ *
+ * `prepararBanco` recebia um CAMINHO DE ARQUIVO e passa a receber um SCHEMA.
+ * É a mesma troca que `core/banco.mjs` descreve no cabeçalho dele, subida um
+ * nível: não há mais `dados/financas.db`, não há volume persistente, e não há
+ * "um processo por volume" (ADR-0056 §1) — o único ganho da migração inteira, e
+ * o que torna a função do Vercel possível.
+ *
+ * ⚠️ E ela virou `async`. Toda chamada precisa de `await`, e o portão da
+ * armadilha 58 (`tests/await-esquecido.test.mjs`) é o que impede que uma delas
+ * fique sem — uma Promise não-esperada aqui devolveria um servidor cujo `ctx.db`
+ * é uma Promise, e a primeira rota a usá-lo falharia com "b.um is not a
+ * function", longe da causa.
  */
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { abrir, verificarIntegridade, fechar } from './core/db.mjs';
-import { migrar, versaoDoSchema } from './core/migracoes.mjs';
-import { backupAutomatico, garantirDiretorio } from './core/backup.mjs';
+import { abrir, verificarIntegridade, fechar, schemaDoTenant } from './core/banco.mjs';
+import { migrar, versaoDoSchema, pendentes as migracoesPendentes } from './core/migracoes.mjs';
+import { SCHEMA_REGISTRO } from './core/esquemas.mjs';
 import { criarManipulador } from './http/rotas.mjs';
 import { verificar as verificarInvariantes } from './dominio/invariantes.mjs';
 import * as log from './core/log.mjs';
 
 export const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const DIR_MIGRATIONS = path.join(RAIZ, 'src', 'migrations');
 
 /**
- * Onde os dados vivem.
+ * Os três diretórios de migration, e por que são três.
  *
- * Local, é `<raiz>/dados` — o de sempre. Hospedado, `YF_DIR_DADOS` aponta para
- * o VOLUME PERSISTENTE do host, e isso não é preferência: sem volume, o
- * container recria o sistema de arquivos a cada deploy e o banco inteiro some
- * sem erro nenhum — o app subiria alegremente com um `financas.db` novo e
- * vazio.
+ * `tenant/` roda uma vez POR ASSINANTE; `registro/` uma vez por BANCO, no
+ * schema da plataforma; `bootstrap/` uma vez por banco, fora de schema nenhum
+ * (`extensions`, `util` e as três funções).
  *
- * ⚠️ Lido de `process.env` na CARGA DO MÓDULO, antes de `carregarEnv()`. Isso é
- * de propósito e tem consequência: `YF_DIR_DADOS` precisa ser variável de
- * ambiente DE VERDADE (Docker, painel da plataforma), e não uma linha do
- * `.env`. Pôr no `.env` seria lido tarde demais, e o app abriria o banco no
- * lugar errado.
+ * ⛔ `bootstrap/` NÃO passa pelo executor de migrations, e a diferença está no
+ * cabeçalho de `core/esquemas.mjs`: ele é idempotente por construção, e não há
+ * histórico a guardar de algo que se reaplica sem consequência.
  */
-const DIR_DADOS_EXTERNO = String(process.env.YF_DIR_DADOS ?? '').trim();
-export const DIR_DADOS = DIR_DADOS_EXTERNO || path.join(RAIZ, 'dados');
+export const DIR_MIGRATIONS = path.join(RAIZ, 'src', 'migrations-pg', 'tenant');
+export const DIR_MIGRATIONS_REGISTRO = path.join(RAIZ, 'src', 'migrations-pg', 'registro');
+export const DIR_MIGRATIONS_BOOTSTRAP = path.join(RAIZ, 'src', 'migrations-pg', 'bootstrap');
 
-export const CAMINHO_BANCO_PADRAO = path.join(DIR_DADOS, 'financas.db');
-export const DIR_BACKUPS_PADRAO = path.join(DIR_DADOS, 'backups');
 /**
- * A pasta em que se largam extratos para importar.
+ * ⛔ NÃO EXISTE MAIS `DIR_DADOS`, `CAMINHO_BANCO_PADRAO` NEM `DIR_BACKUPS_PADRAO`.
  *
- * Fica na raiz no modo local, porque é assim que o README manda usar e mexer
- * nisso quebraria o hábito de quem já usa. Com volume, vai para dentro dele: o
- * sistema de arquivos do container é somente-leitura fora do volume, e
- * `garantirDiretorio` na raiz falharia na subida.
+ * Eles morreram com o volume persistente. Um schema não tem caminho, e inventar
+ * um faria `GET /api/estado` voltar a ter o que vazar — o que a O.2a fechou e
+ * `tests/vazamento-caminho.test.mjs` afirma que não volta (invariante 23).
+ *
+ * ⚠️ `DIR_IMPORTAR_PADRAO` e `DIR_ANEXOS_PADRAO` continuam existindo, e
+ * continuam apontando para disco local, porque as duas features que dependem
+ * deles NÃO SOBREVIVEM AO SERVERLESS e ainda não foram decididas — é a O.8b, com
+ * ADR-0062 próprio. Deixá-los aqui, apontando para um disco que em produção é
+ * efêmero, é honesto enquanto a decisão não sai: o defeito fica visível em vez
+ * de disfarçado por um caminho que finge funcionar.
  */
-export const DIR_IMPORTAR_PADRAO = DIR_DADOS_EXTERNO
-  ? path.join(DIR_DADOS, 'importar')
-  : path.join(RAIZ, 'importar');
-// Fotos de comprovante que chegam pelo assistente. Ficam no disco, fora do
-// .db: o backup automático copia o banco inteiro a cada 24 h, e imagem dentro
-// dele multiplicaria o tamanho de cada cópia.
-export const DIR_ANEXOS_PADRAO = path.join(DIR_DADOS, 'anexos');
+export const DIR_IMPORTAR_PADRAO = path.join(RAIZ, 'importar');
+export const DIR_ANEXOS_PADRAO = path.join(RAIZ, 'dados', 'anexos');
 
 export class ErroDeIntegridade extends Error {
   constructor(problemas) {
@@ -64,66 +73,81 @@ export class ErroDeIntegridade extends Error {
 }
 
 /**
- * Abre o banco, verifica integridade, aplica migrations pendentes e faz o
- * backup automático de 24 h. Aborta em vez de seguir com banco suspeito.
+ * Abre o schema, verifica os três fatos do §4.B B2 e aplica migrations
+ * pendentes. Aborta em vez de seguir com banco suspeito.
+ *
+ * ⛔ A ORDEM É: migrar, DEPOIS verificar. Ela é o inverso da versão SQLite, e a
+ * inversão é obrigatória — lá `verificarIntegridade` conferia o ARQUIVO, que
+ * existe antes de qualquer migration. Aqui ela confere "não há migration
+ * pendente", que é falso por definição num schema recém-criado. Verificar antes
+ * faria todo provisionamento de assinante novo abortar na própria criação.
+ *
+ * ⚠️ `antesDeAplicar` é o resguardo do `core/migracoes.mjs`, e ele é
+ * OBRIGATÓRIO num schema que já tem histórico. Passar `null` aqui não é
+ * negligência: schema novo não tem o que resguardar, e schema povoado faz o
+ * executor lançar em vez de migrar sem cópia. Quem migra frota povoada injeta
+ * o `pg_dump` (O.7).
  */
-export function prepararBanco({
-  caminhoBanco = CAMINHO_BANCO_PADRAO,
-  dirBackups = DIR_BACKUPS_PADRAO,
+export async function prepararBanco({
+  schema = SCHEMA_REGISTRO,
   dirMigrations = DIR_MIGRATIONS,
   dirImportar = DIR_IMPORTAR_PADRAO,
   dirAnexos = DIR_ANEXOS_PADRAO,
-  comBackupAutomatico = true,
+  antesDeAplicar = null,
+  pool = null,
   silencioso = false,
 } = {}) {
-  const emMemoria = caminhoBanco === ':memory:';
-  if (!emMemoria) garantirDiretorio(path.dirname(caminhoBanco));
-  garantirDiretorio(dirBackups);
-  garantirDiretorio(dirImportar);
-  garantirDiretorio(dirAnexos);
+  const banco = abrir(schema, { pool });
 
-  const db = abrir(caminhoBanco);
-
-  // Secao 4.4: integridade ANTES de qualquer escrita. Falhou, não sobe.
-  const integridade = verificarIntegridade(db);
-  if (!integridade.ok) {
-    fechar(db);
-    throw new ErroDeIntegridade(integridade.problemas);
-  }
-
-  const resultadoMigracao = migrar(db, dirMigrations, {
-    dirBackups,
+  const resultadoMigracao = await migrar(banco, dirMigrations, {
+    antesDeAplicar,
     aoAplicar: (nome, ms) => {
       if (!silencioso) log.info('migracoes', `aplicada ${nome} (${ms}ms)`);
     },
   });
 
-  let backup = { criado: false, motivo: 'desativado' };
-  if (comBackupAutomatico && !emMemoria) {
-    backup = backupAutomatico(db, dirBackups);
-    if (!silencioso && backup.criado) {
-      log.info('backup', `automático: ${path.basename(backup.caminho)} (${backup.motivo})`);
-      if (backup.removidos?.length) log.info('backup', `rotação removeu ${backup.removidos.length} arquivo(s)`);
-    }
+  const integridade = await verificarIntegridade(banco, {
+    pendentes: await migracoesPendentes(banco, dirMigrations),
+  });
+  if (!integridade.ok) {
+    await fechar(banco);
+    throw new ErroDeIntegridade(integridade.problemas);
   }
 
+  // `_saude` não existe no schema da plataforma; só no do assinante.
   try {
-    db.prepare('UPDATE _saude SET ultima_abertura = ? WHERE id = 1').run(new Date().toISOString());
+    await banco.executar('update _saude set ultima_abertura = $1 where id = 1', [new Date().toISOString()]);
   } catch {
-    // Banco recém-criado por uma migration futura que ainda não tem _saude.
+    // Schema do registro, ou schema recém-criado por uma migration futura.
   }
 
   return {
-    db,
-    caminhoBanco,
-    dirBackups,
+    db: banco,
+    schema: banco.schema,
     dirImportar,
     dirAnexos,
-    versaoSchema: versaoDoSchema(db),
+    versaoSchema: await versaoDoSchema(banco),
     migracoesAplicadas: resultadoMigracao.aplicadas,
     backupPreMigracao: resultadoMigracao.backup,
-    ultimoBackupAutomatico: backup.criado ? path.basename(backup.caminho) : null,
+    /**
+     * ⛔ SEMPRE `null` até a O.7. O backup automático de 24 h era `VACUUM INTO`
+     * num arquivo; em Postgres é `pg_dump --schema`, que é processo externo e
+     * ainda não existe nesta máquina (P8). O campo fica para que a resposta de
+     * `/api/estado` não mude de forma, e `null` é a resposta honesta: não há
+     * backup automático hoje.
+     */
+    ultimoBackupAutomatico: null,
   };
+}
+
+/** Atalho: prepara o schema de um assinante a partir do slug. */
+export function prepararTenant(slug, opcoes = {}) {
+  return prepararBanco({ ...opcoes, schema: schemaDoTenant(slug), dirMigrations: DIR_MIGRATIONS });
+}
+
+/** Atalho: prepara o schema da plataforma. */
+export function prepararRegistro(opcoes = {}) {
+  return prepararBanco({ ...opcoes, schema: SCHEMA_REGISTRO, dirMigrations: DIR_MIGRATIONS_REGISTRO });
 }
 
 export function criarServidor(preparado, {
@@ -142,29 +166,33 @@ export function criarServidor(preparado, {
      * O resolvedor de assinante por subdomínio (`http/tenants.mjs`), ou `null`.
      *
      * ⚠️ `null` é o modo de UM assinante por processo — o do ADR-0040, e o que
-     * `servidor-hospedado.mjs` faz quando `YF_DOMINIO_ASSINANTES` não é
-     * declarada. A presença dele troca DUAS coisas ao mesmo tempo: de qual banco
-     * a requisição sai, e quem autoriza criar a primeira conta. As duas ficam em
+     * o entrypoint faz quando `YF_DOMINIO_ASSINANTES` não é declarada. A
+     * presença dele troca DUAS coisas ao mesmo tempo: de qual schema a
+     * requisição sai, e quem autoriza criar a primeira conta. As duas ficam em
      * `rotas.mjs`, e nenhuma outra parte do app olha para este campo.
      */
     resolvedor,
     /**
-     * O banco do REGISTRO de assinantes — `assinantes.db`, fora da raiz dos
-     * tenants. `null` no modo local, onde não há quem assine.
+     * O handle do schema `registro` — os assinantes, os admins e os eventos do
+     * Stripe. `null` quando não há quem assine.
      *
      * Fica separado de `db` de propósito, e a separação é a regra 11 do README:
      * é ele que o webhook do Stripe escreve, e nada de cobrança pode encostar
-     * no banco financeiro do cliente. Uma rota que confundir os dois grava a
+     * no schema financeiro do cliente. Uma rota que confundir os dois grava a
      * mensalidade do produto dentro do extrato de quem paga.
+     *
+     * ⛔ Em Postgres a separação ficou FÍSICA de um jeito que em SQLite era
+     * convenção: são dois schemas, nunca no mesmo `search_path`, sem FK e sem
+     * JOIN possível entre eles (regra 19).
      */
     registro,
     /**
      * A configuração do Stripe: `{ webhookSecret, chaveSecreta, priceId }`.
-     * `null` fora do modo hospedado.
+     * `null` quando a cobrança não está configurada.
      *
      * Guardada no contexto e não lida de `process.env` dentro da rota, pelo
-     * mesmo motivo de `segredoProvisionamento`: `configHospedado` valida tudo
-     * na SUBIDA e o app recusa iniciar sem. Ler tarde faria a falta de uma
+     * mesmo motivo de `segredoProvisionamento`: a configuração é validada na
+     * SUBIDA e o app recusa iniciar sem. Ler tarde faria a falta de uma
      * variável virar um 500 na primeira cobrança, e não um erro de boot.
      */
     stripe,
@@ -174,24 +202,25 @@ export function criarServidor(preparado, {
      * `null` significa "o de verdade" — `integracoes/stripe.mjs` tem
      * `globalThis.fetch` como default de parâmetro. Ele existe para que o teste
      * do portal exercite a ROTA inteira sem tocar a conta do Stripe, que é
-     * proibido (§2.6 do prompt: o conector deste ambiente está em LIVE).
-     *
-     * ⚠️ Injetado aqui, e não lido dentro da rota, pelo mesmo motivo de
-     * `stripe` e `segredoProvisionamento`: quem monta o servidor decide, e a
-     * rota não tem como escolher outra coisa.
+     * proibido: o conector deste ambiente está em LIVE.
      */
     buscarStripe,
     /**
-     * De QUEM é este banco. `null` no modo local, onde não há assinante.
+     * De QUEM é este schema. `null` quando não há assinante.
      *
      * Não é rótulo: é o que vincula o access token ao assinante. Sem ele, um
-     * token emitido para um cliente vale para todos os outros servidos pelo
-     * mesmo processo — ver `emitirAccess` em `dominio/auth.mjs`, que traz a
+     * token emitido para um cliente vale para todos os outros servidos pela
+     * mesma instância — ver `emitirAccess` em `dominio/auth.mjs`, que traz a
      * medição.
      */
     tenant,
-    caminhoBanco: preparado.caminhoBanco,
-    dirBackups: preparado.dirBackups,
+    /**
+     * ⛔ `caminhoBanco` e `dirBackups` NÃO existem mais no contexto. Ver o
+     * comentário de `DIR_IMPORTAR_PADRAO`: os campos de caminho que sobraram na
+     * RESPOSTA saem `null` cravado (invariante 23), e os que sumiram daqui
+     * sumiram porque o volume sumiu.
+     */
+    schema: preparado.schema,
     dirImportar: preparado.dirImportar,
     dirAnexos: preparado.dirAnexos,
     hosts,
@@ -200,8 +229,8 @@ export function criarServidor(preparado, {
     // atributo `Secure` no `Set-Cookie` não é aplicado pelo cliente HTTP cru.
     cookieSeguro: true,
     // As invariantes de REGRA (soma de parcelas, pagamento fora do resultado,
-    // fatura no mês certo). O `integrity_check` do SQLite cuida do arquivo;
-    // estas cuidam do significado. Ver `dominio/invariantes.mjs`.
+    // fatura no mês certo). Elas cuidam do SIGNIFICADO; o `integrity_check` que
+    // cuidava do arquivo morreu com o arquivo.
     invariantes: verificarInvariantes,
     ultimoBackupAutomatico: preparado.ultimoBackupAutomatico,
     iniciadoEm: new Date().toISOString(),
@@ -217,8 +246,6 @@ export const ENDERECO = '127.0.0.1';
 /**
  * A ÚNICA ocorrência de endereço aberto em código no projeto inteiro, e o
  * portão `DoD — o endereço de escuta` existe para que continue sendo uma só.
- * `servidor-hospedado.mjs` liga aqui direto: sem modo local para gatear contra,
- * não há mais opt-in — hospedado é o único modo (ADR-0060 §1).
  */
 export const ENDERECO_HOSPEDADO = ['0', '0', '0', '0'].join('.');
 
@@ -277,13 +304,20 @@ export function verificarSaude(porta, { tentativas = 40, intervaloMs = 100 } = {
   });
 }
 
-export function fecharTudo(servidor, db) {
+/**
+ * Fecha o servidor e solta o handle.
+ *
+ * ⛔ NÃO fecha o pool, e a diferença importa: o pool é módulo-global e vive
+ * além de qualquer servidor (armadilha 64). Quem o fecha é `conexao.fechar()`,
+ * no fim do PROCESSO. Fechá-lo aqui derrubaria a conexão de todo mundo.
+ */
+export function fecharTudo(servidor, banco) {
   return new Promise((resolve) => {
-    servidor.close(() => {
+    servidor.close(async () => {
       try {
-        fechar(db);
+        await fechar(banco);
       } catch {
-        // já fechado
+        // já solto
       }
       resolve();
     });

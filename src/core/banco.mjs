@@ -187,6 +187,31 @@ class Banco {
     const r = await this.#comCliente((c) => c.query(sql, params));
     return { linhas: r.rowCount ?? 0, rows: r.rows };
   }
+
+  /**
+   * SQL BRUTO, sem parâmetro, possivelmente com vários comandos. Substitui
+   * `.exec()`.
+   *
+   * ⛔ NÃO ACEITA PARÂMETRO, E A RECUSA É O PONTO. O protocolo simples do
+   * Postgres — o único que aceita mais de um comando por chamada — não tem
+   * onde vincular valor, então SQL montado por concatenação seria a única forma
+   * de usar esta função com dado variável. Ela existe para UM caso: aplicar um
+   * arquivo de migration, que é texto do repositório e nunca do cliente.
+   *
+   * ⛔ Se você chegou aqui querendo interpolar um valor, o que você quer é
+   * `executar(sql, params)`. Se o valor é um NOME DE OBJETO (schema, tabela),
+   * o que você quer é validar a forma e usar `quote_ident` no lado do banco —
+   * ver `util.schema_do_tenant`.
+   *
+   * ⚠️ Com mais de um comando o `pg` devolve um ARRAY de resultados, e não um
+   * resultado. `linhas` soma o `rowCount` de todos; um `create table` contribui
+   * com zero, o que é o esperado.
+   */
+  async exec(sql) {
+    const r = await this.#comCliente((c) => c.query(sql));
+    const lista = Array.isArray(r) ? r : [r];
+    return { linhas: lista.reduce((soma, x) => soma + (x?.rowCount ?? 0), 0) };
+  }
 }
 
 function interno(banco) {

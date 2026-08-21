@@ -1,19 +1,43 @@
 /**
  * migracoes.mjs — migrations SQL numeradas, imutáveis, com checksum.
  *
- * Secao 4.3:
- *   - arquivos numerados, aplicados em ordem, cada um em UMA transação;
- *   - tabela `_migrations` guarda nome, checksum e timestamp;
- *   - checksum divergente de migration já aplicada ABORTA. Migration aplicada
- *     é imutável — editar uma já rodada é a forma mais comum de dois bancos
- *     com o mesmo "número de versão" e schemas diferentes;
- *   - backup automático obrigatório ANTES de aplicar qualquer migration.
+ * O DESENHO É O MESMO da versão SQLite: arquivos numerados, aplicados em ordem,
+ * cada um em UMA transação; tabela `_migrations` com nome, checksum e
+ * timestamp; checksum divergente de migration já aplicada ABORTA, porque
+ * migration aplicada é imutável — editar uma já rodada é a forma mais comum de
+ * dois bancos com o mesmo "número de versão" e schemas diferentes.
+ *
+ * ## O que mudou com o Postgres, e o que NÃO mudou
+ *
+ * Mudou o alvo: `db` (uma conexão para um arquivo) virou `banco` (um par
+ * schema+pool de `core/banco.mjs`). `_migrations` mora DENTRO do schema — cada
+ * assinante tem a própria versão, e é isso que permite `migrar:frota` iterar
+ * schemas um a um sem que um assinante atrasado bloqueie os outros.
+ *
+ * ⛔ NÃO mudou a exigência de resguardo antes de migrar banco já povoado, e ela
+ * é a razão de `antesDeAplicar` existir. Em SQLite isso era `VACUUM INTO`, que
+ * este módulo chamava sozinho. Em Postgres o resguardo é `pg_dump --schema`, que
+ * é um PROCESSO EXTERNO — e este módulo não executa processo. Quem sabe fazer
+ * dump injeta a função; quem não injeta não migra banco povoado.
+ *
+ * ⚠️ A alternativa recusada foi deixar o resguardo opcional com default `null`.
+ * Ela transformaria "esqueci de configurar o backup" em "migrei sem backup e
+ * ninguém avisou" — que é exatamente a classe de falha silenciosa que o
+ * checksum acima existe para impedir. Falhar fechado custa uma linha de
+ * configuração; a outra escolha custa o banco de um cliente.
+ *
+ * ## ⚠️ Sobre DDL transacional
+ *
+ * O Postgres reverte DDL num `ROLLBACK`, e o SQLite também revertia — a
+ * migration que falha no meio não deixa schema pela metade nos dois. O
+ * resguardo NUNCA foi para esse caso: ele é para a migration que roda inteira,
+ * com sucesso, e estava errada.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { transacao } from './db.mjs';
-import { criarBackup } from './backup.mjs';
+import process from 'node:process';
+import { transacao } from './banco.mjs';
 
 export class ErroDeMigracao extends Error {
   constructor(mensagem, detalhes = {}) {
@@ -70,30 +94,41 @@ export function listarArquivos(dirMigrations) {
   return arquivos;
 }
 
-function garantirTabela(db) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS _migrations (
-      nome        TEXT    PRIMARY KEY,
-      numero      INTEGER NOT NULL,
-      checksum    TEXT    NOT NULL,
-      aplicada_em TEXT    NOT NULL,
-      duracao_ms  INTEGER NOT NULL
+/**
+ * Cria `_migrations` se ela não existir.
+ *
+ * ⛔ A tabela é criada AQUI e também pela 001 de cada alvo, as duas com
+ * `if not exists`, e a duplicação é deliberada: o executor precisa dela para
+ * PLANEJAR (antes de qualquer migration rodar), e o arquivo precisa dela para
+ * que o schema seja legível sem o executor na mão. Tirar de um dos dois lados
+ * quebra um dos dois usos.
+ */
+async function garantirTabela(banco) {
+  await banco.exec(`
+    create table if not exists _migrations (
+      nome        text    primary key,
+      numero      integer not null,
+      checksum    text    not null,
+      aplicada_em text    not null,
+      duracao_ms  integer not null
     )
   `);
 }
 
-export function listarAplicadas(db) {
-  garantirTabela(db);
-  return db.prepare('SELECT nome, numero, checksum, aplicada_em, duracao_ms FROM _migrations ORDER BY numero').all();
+export async function listarAplicadas(banco) {
+  await garantirTabela(banco);
+  return banco.todos(
+    'select nome, numero, checksum, aplicada_em, duracao_ms from _migrations order by numero',
+  );
 }
 
 /**
  * Confere o histórico contra os arquivos. Lança em qualquer divergência.
  * Devolve a lista de migrations pendentes.
  */
-export function planejar(db, dirMigrations) {
+export async function planejar(banco, dirMigrations) {
   const arquivos = listarArquivos(dirMigrations);
-  const aplicadas = listarAplicadas(db);
+  const aplicadas = await listarAplicadas(banco);
   const porNome = new Map(aplicadas.map((a) => [a.nome, a]));
 
   for (const a of aplicadas) {
@@ -136,46 +171,56 @@ export function planejar(db, dirMigrations) {
 /**
  * Aplica as pendentes. Cada uma em sua própria transação.
  *
- * `dirBackups` é obrigatório quando há pendentes e o banco não está vazio:
- * secao 4.3 exige backup antes de migrar.
+ * `antesDeAplicar(banco, primeiraPendente)` é o resguardo, e é OBRIGATÓRIO
+ * quando o schema já tem histórico. Devolve um rótulo (o caminho do dump, por
+ * exemplo) que sai em `{ backup }` para o chamador guardar.
+ *
+ * ⛔ Schema VAZIO dispensa o resguardo, e só ele: não há o que resguardar antes
+ * da primeira migration, e exigir dump de um schema recém-criado tornaria
+ * impossível provisionar um assinante novo.
  */
-export function migrar(db, dirMigrations, { dirBackups = null, agora = new Date(), aoAplicar = null } = {}) {
-  const { pendentes, aplicadas } = planejar(db, dirMigrations);
+export async function migrar(banco, dirMigrations, { antesDeAplicar = null, aoAplicar = null } = {}) {
+  const { pendentes, aplicadas } = await planejar(banco, dirMigrations);
   if (pendentes.length === 0) return { aplicadas: [], backup: null, jaAplicadas: aplicadas.length };
 
   let backup = null;
   const bancoJaTemHistorico = aplicadas.length > 0;
   if (bancoJaTemHistorico) {
-    if (!dirBackups) {
+    if (!antesDeAplicar) {
       throw new ErroDeMigracao(
-        'há migrations pendentes num banco já migrado, mas nenhum diretório de backup foi informado. '
-          + 'A secao 4.3 exige backup antes de aplicar migration.',
+        'há migrations pendentes num schema já migrado, mas nenhum resguardo foi informado. '
+          + 'Passe `antesDeAplicar` — migrar banco povoado sem cópia de segurança não é permitido.',
+        { schema: banco.schema, pendentes: pendentes.map((p) => p.nome) },
       );
     }
-    const numero = String(pendentes[0].numero).padStart(3, '0');
-    backup = criarBackup(db, dirBackups, { prefixo: `pre-migracao-${numero}`, agora });
+    backup = await antesDeAplicar(banco, pendentes[0]);
   }
 
   const feitas = [];
   for (const m of pendentes) {
     const inicio = process.hrtime.bigint();
     try {
-      transacao(db, () => {
-        db.exec(m.sql);
-        db.prepare(
-          'INSERT INTO _migrations (nome, numero, checksum, aplicada_em, duracao_ms) VALUES (?, ?, ?, ?, ?)',
-        ).run(m.nome, m.numero, m.checksum, new Date().toISOString(), 0);
+      // ⛔ O INSERT vai DENTRO da mesma transação da migration. Fora dela, uma
+      // migration bem-sucedida seguida de falha ao registrar deixaria o schema
+      // alterado e o histórico dizendo que não — e a próxima execução tentaria
+      // aplicá-la de novo, sobre um schema que já mudou.
+      await transacao(banco, async (b) => {
+        await b.exec(m.sql);
+        await b.executar(
+          'insert into _migrations (nome, numero, checksum, aplicada_em, duracao_ms) values ($1, $2, $3, $4, $5)',
+          [m.nome, m.numero, m.checksum, new Date().toISOString(), 0],
+        );
       });
     } catch (e) {
       throw new ErroDeMigracao(
         `falha ao aplicar "${m.nome}": ${e.message}\n`
-          + '  O banco foi revertido ao estado anterior a esta migration.'
-          + (backup ? `\n  Backup pré-migração: ${backup}` : ''),
+          + '  O schema foi revertido ao estado anterior a esta migration.'
+          + (backup ? `\n  Resguardo pré-migração: ${backup}` : ''),
         { migration: m.nome, cause: e },
       );
     }
     const ms = Number((process.hrtime.bigint() - inicio) / 1000000n);
-    db.prepare('UPDATE _migrations SET duracao_ms = ? WHERE nome = ?').run(ms, m.nome);
+    await banco.executar('update _migrations set duracao_ms = $1 where nome = $2', [ms, m.nome]);
     feitas.push({ nome: m.nome, duracao_ms: ms });
     if (aoAplicar) aoAplicar(m.nome, ms);
   }
@@ -183,8 +228,28 @@ export function migrar(db, dirMigrations, { dirBackups = null, agora = new Date(
   return { aplicadas: feitas, backup, jaAplicadas: aplicadas.length };
 }
 
-export function versaoDoSchema(db) {
-  garantirTabela(db);
-  const linha = db.prepare('SELECT MAX(numero) AS v FROM _migrations').get();
-  return linha?.v ?? 0;
+/**
+ * A versão do schema aplicado.
+ *
+ * ⚠️ `max(numero)` de uma coluna `integer` volta como número; se algum dia ela
+ * virar `bigint`, volta como STRING e esta função passaria a devolver texto sem
+ * avisar (armadilha 52). O `Number()` explícito é a cinta contra isso.
+ */
+export async function versaoDoSchema(banco) {
+  await garantirTabela(banco);
+  const linha = await banco.um('select max(numero) as v from _migrations');
+  const v = linha?.v;
+  return v === null || v === undefined ? 0 : Number(v);
+}
+
+/**
+ * As pendentes, só os nomes — o que `verificarIntegridade` de `core/banco.mjs`
+ * espera receber para afirmar o terceiro dos três fatos do §4.B B2.
+ *
+ * Existe separada porque `banco.mjs` não lê disco, de propósito, e quem sabe
+ * quais migrations EXISTEM é este módulo.
+ */
+export async function pendentes(banco, dirMigrations) {
+  const plano = await planejar(banco, dirMigrations);
+  return plano.pendentes.map((p) => p.nome);
 }

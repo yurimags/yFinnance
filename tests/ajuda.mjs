@@ -3,37 +3,143 @@
  *
  * Todas as fixtures aqui são 100% sintéticas (restrição 2.8). Nenhum valor,
  * descrição ou contraparte vem de extrato real.
+ *
+ * ## ⛔ O QUE MUDOU COM O POSTGRES, e o que isso exige de toda suíte
+ *
+ * Não existe mais `:memory:`. Cada suíte que toca banco cria um SCHEMA
+ * temporário no Postgres de DESENVOLVIMENTO, aplica as migrations nele, e o
+ * derruba no fim — **sempre**, inclusive quando o teste falha.
+ *
+ * ⛔ Um `drop schema` que não roda deixa lixo no banco compartilhado, e lixo
+ * suficiente esgota o `max_connections` da conta antes de esgotar o disco. Use
+ * `fecharBanco` em `after`/`finally`, nunca só no caminho feliz.
+ *
+ * ⚠️ E o schema temporário tem a FORMA DE ASSINANTE (`tenant_t<aleatório>`), de
+ * propósito: ele passa por `util.schema_do_tenant`, por `util.slug_valido` e por
+ * `validarSchema` — as mesmas três cintas do caminho de produção. A alternativa
+ * (um prefixo próprio de teste) exigiria afrouxar `core/banco.mjs` para
+ * acomodar a suíte, e está recusada no cabeçalho de `core/esquemas.mjs`.
+ *
+ * ## ⚠️ A suíte fala com a REDE agora
+ *
+ * Cada consulta é ida e volta até `sa-east-1`. Um laço de 500 inserções fora de
+ * `transacao()` são 2000 viagens (armadilha 59). Se uma suíte que rodava em
+ * milissegundos passar a levar dezenas de segundos, o defeito não é o Postgres:
+ * é um laço que perdeu a transação em volta.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { abrir, fechar } from '../src/core/db.mjs';
+import crypto from 'node:crypto';
+import { fechar, schemaDoTenant } from '../src/core/banco.mjs';
+import { criarSchema, dropSchema } from '../src/core/esquemas.mjs';
 import { migrar } from '../src/core/migracoes.mjs';
+import { abrir } from '../src/core/banco.mjs';
 import {
-  DIR_MIGRATIONS, prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO,
+  DIR_MIGRATIONS, DIR_MIGRATIONS_REGISTRO, criarServidor, escutar, fecharTudo, ENDERECO,
 } from '../src/app.mjs';
 import { METODOS_DE_MUTACAO } from '../src/http/seguranca.mjs';
 import * as contas from '../src/dominio/contas.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
 import { paraCentavos } from '../src/core/money.mjs';
+import { carregarEnv } from '../src/core/env.mjs';
+
+/**
+ * ⛔ O `.env` é carregado NA CARGA DESTE MÓDULO, e não em cada suíte.
+ *
+ * `DATABASE_URL` é o que decide se a suíte tem banco. Deixar cada arquivo
+ * lembrar de chamar `carregarEnv()` faria o esquecimento de um deles virar
+ * "essa suíte falha nesta máquina e passa na outra" — a classe de falha mais
+ * cara de diagnosticar que existe numa suíte.
+ */
+carregarEnv();
 
 export function tempDir(prefixo = 'financas-t-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefixo));
 }
 
-/** Banco em memória com todas as migrations aplicadas. */
-export function bancoMigrado() {
-  const dir = tempDir();
-  const db = abrir(':memory:');
-  migrar(db, DIR_MIGRATIONS, { dirBackups: dir });
-  db.__dirTemp = dir;
-  return db;
+/**
+ * Um slug de assinante para teste: `t` + 16 hex = 17 caracteres.
+ *
+ * ⛔ O `t` inicial não é enfeite. Ele é o que permite reconhecer, olhando o
+ * catálogo do banco de desenvolvimento, que um schema sobrou de uma suíte
+ * interrompida — e apagá-lo sem risco de estar apagando um assinante.
+ */
+export function slugDeTeste() {
+  return `t${crypto.randomBytes(8).toString('hex')}`;
 }
 
-export function fecharBanco(db) {
-  const dir = db.__dirTemp;
-  fechar(db);
+/**
+ * Cria um schema temporário e aplica as migrations de ASSINANTE nele.
+ *
+ * Devolve o handle de `core/banco.mjs`, com o slug pendurado em `__slug` para
+ * que `fecharBanco` saiba o que derrubar.
+ */
+export async function bancoMigrado() {
+  const slug = slugDeTeste();
+  await criarSchema(slug);
+  const banco = abrir(schemaDoTenant(slug));
+  try {
+    await migrar(banco, DIR_MIGRATIONS);
+  } catch (e) {
+    // Schema criado e migration falhou: derruba antes de propagar, senão a
+    // suíte deixa lixo justamente no caminho de erro.
+    await fechar(banco).catch(() => {});
+    await dropSchema(slug).catch(() => {});
+    throw e;
+  }
+  banco.__slug = slug;
+  return banco;
+}
+
+/**
+ * O mesmo, com as migrations do REGISTRO (a plataforma) em vez das do
+ * assinante.
+ *
+ * ⚠️ O schema continua tendo forma de assinante, e isso NÃO confunde os dois:
+ * o que decide o que existe lá dentro é qual diretório de migration foi
+ * aplicado. O schema `registro` de verdade tem nome fixo e é único por banco —
+ * um por suíte tornaria as suítes dependentes umas das outras.
+ */
+export async function registroMigrado() {
+  const slug = slugDeTeste();
+  await criarSchema(slug);
+  const banco = abrir(schemaDoTenant(slug));
+  try {
+    await migrar(banco, DIR_MIGRATIONS_REGISTRO);
+  } catch (e) {
+    await fechar(banco).catch(() => {});
+    await dropSchema(slug).catch(() => {});
+    throw e;
+  }
+  banco.__slug = slug;
+  return banco;
+}
+
+/**
+ * Solta o handle e DERRUBA o schema temporário.
+ *
+ * ⛔ Idempotente e tolerante: chamada duas vezes, ou sobre um handle cujo schema
+ * já sumiu, não lança. Um teardown que lança mascara a falha real do teste.
+ */
+export async function fecharBanco(banco) {
+  if (!banco) return;
+  const slug = banco.__slug;
+  const dir = banco.__dirTemp;
+  try {
+    await fechar(banco);
+  } catch {
+    // handle já solto
+  }
+  if (slug) {
+    banco.__slug = null;
+    try {
+      await dropSchema(slug);
+    } catch {
+      // schema já derrubado
+    }
+  }
   if (dir) fs.rmSync(dir, { recursive: true, force: true });
 }
 
@@ -63,7 +169,7 @@ export function cartao(db, nome = 'Cartão', extra = {}) {
 }
 
 export function categoriaPorNome(db, nome) {
-  return db.prepare('SELECT * FROM categorias WHERE nome = ?').get(nome);
+  return db.um('select * from categorias where nome = $1', [nome]);
 }
 
 /** Lançamento sintético rápido. `valor` em texto pt-BR. */
@@ -79,10 +185,10 @@ export function lancar(db, contaId, data, descricao, valor, extra = {}) {
 }
 
 /**
- * O domínio sintético que os testes usam como `Host`. Hospedado é o único
- * modo (ADR-0060 §1): toda mutação exige `Origin: https://<host da allowlist>`,
- * mesmo a conexão real sendo HTTP puro em loopback — o header é só texto, e o
- * `http.request` cru não confere que ele bate com o esquema da conexão.
+ * O domínio sintético que os testes usam como `Host`. Toda mutação exige
+ * `Origin: https://<host da allowlist>`, mesmo a conexão real sendo HTTP puro
+ * em loopback — o header é só texto, e o `http.request` cru não confere que ele
+ * bate com o esquema da conexão.
  */
 export const HOST_DE_TESTE = 'financas-teste.invalid';
 
@@ -92,25 +198,36 @@ const SENHA_DE_TESTE = 'uma senha sintetica de teste 123';
 
 /**
  * Sobe o app de verdade numa porta efêmera e devolve um cliente que já manda
- * o Host certo e, por padrão, a sessão de um titular recém-criado — hospedado
- * é o único modo, e toda rota de dados exige conta (§0.4 mina fechada em
- * `rotas.mjs`: banco sem dono responde 401 fora de saúde/estado/cadastro).
+ * o Host certo e, por padrão, a sessão de um titular recém-criado — toda rota
+ * de dados exige conta (banco sem dono responde 401 fora de saúde/estado/
+ * cadastro).
  *
  * Existe porque um módulo de domínio "ligado à API" só está provado ligado se
  * alguém bater na rota. É a lição da Fase 3: código correto que ninguém chama
  * nunca foi provado correto.
+ *
+ * ⛔ `fechar()` derruba o schema temporário. Chame-o em `after`/`finally`.
  */
-export async function servidorDeTeste({ comConta = true } = {}) {
+export async function servidorDeTeste({ comConta = true, comRegistro = false } = {}) {
   const dir = tempDir('financas-http-');
-  const preparado = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dir, 'backups'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  const banco = await bancoMigrado();
+  const registro = comRegistro ? await registroMigrado() : null;
+
+  const preparado = {
+    db: banco,
+    schema: banco.schema,
+    dirImportar: path.join(dir, 'importar'),
+    dirAnexos: path.join(dir, 'anexos'),
+    ultimoBackupAutomatico: null,
+  };
+  fs.mkdirSync(preparado.dirImportar, { recursive: true });
+  fs.mkdirSync(preparado.dirAnexos, { recursive: true });
+
   const { servidor, ctx } = criarServidor(preparado, {
     hosts: [HOST_DE_TESTE],
     segredoProvisionamento: SEGREDO_PROV_PADRAO,
+    registro,
+    tenant: banco.__slug,
   });
   const porta = await escutar(servidor, 0);
   ctx.porta = porta;
@@ -170,12 +287,15 @@ export async function servidorDeTeste({ comConta = true } = {}) {
   }
 
   return {
-    db: preparado.db,
+    db: banco,
+    registro,
     ctx,
     porta,
     pedir,
     async fechar() {
-      await fecharTudo(servidor, preparado.db);
+      await fecharTudo(servidor, banco);
+      await fecharBanco(banco);
+      if (registro) await fecharBanco(registro);
       fs.rmSync(dir, { recursive: true, force: true });
     },
   };

@@ -80,7 +80,7 @@
 -- CONTROLE
 -- ===========================================================================
 
-create table _migrations (
+create table if not exists _migrations (
   nome        text    primary key,
   numero      integer not null,
   checksum    text    not null,

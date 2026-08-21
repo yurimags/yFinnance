@@ -127,3 +127,79 @@ begin
   return 'tenant_' || slug;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- ⛔ CRIAR E APAGAR O SCHEMA DE UM ASSINANTE — por que isto é função de BANCO
+-- e não string montada em JS.
+--
+-- O Postgres não aceita parâmetro (`$1`) onde vai um IDENTIFICADOR. Isso é
+-- limitação do protocolo, e a saída errada — a que quase todo projeto toma — é
+-- montar `create schema tenant_${slug}` em JS. Aí o slug é a única coisa entre
+-- um cliente e um `create schema`, e a validação vira disciplina de quem
+-- escreveu aquela linha.
+--
+-- ⛔ E `DO $$ … $$` NÃO RESOLVE: um bloco anônimo não recebe parâmetro nenhum.
+-- Medido em 20/08/2026 — `bind message supplies 1 parameters, but prepared
+-- statement "" requires 0`. A tentativa de usar um bloco anônimo com `$1` foi
+-- feita e falhou; está escrito aqui para que ninguém a refaça.
+--
+-- Uma FUNÇÃO recebe parâmetro. O nome chega validado por `slug_valido`, citado
+-- por `%I`, e o `execute` acontece dentro do banco. É a terceira cinta; as
+-- outras duas são `FORMA_TENANT` em `src/core/tenant.mjs` e `validarSchema` em
+-- `src/core/banco.mjs`.
+-- ---------------------------------------------------------------------------
+create or replace function util.criar_schema_de_tenant(slug text)
+  returns text
+  language plpgsql
+as $$
+declare alvo text;
+begin
+  -- Levanta sozinha se o slug estiver fora da forma, e sem ecoar o slug.
+  alvo := util.schema_do_tenant(slug);
+
+  -- ⛔ Recusa se já existir. Um schema que já existe é o banco de alguém, e o
+  -- custo de errar aqui é destruir dado de cliente pagante. `if not exists`
+  -- seria a escolha cômoda e a errada: ela devolveria "criado" para um schema
+  -- que já tinha dono.
+  if exists (select 1 from pg_namespace where nspname = alvo) then
+    raise exception 'schema de assinante já existe'
+      using errcode = 'duplicate_schema';
+  end if;
+
+  execute format('create schema %I', alvo);
+  return alvo;
+end;
+$$;
+
+comment on function util.criar_schema_de_tenant(text) is
+  'Cria tenant_<slug>. Recusa slug fora da forma e schema já existente.';
+
+-- ---------------------------------------------------------------------------
+-- ⛔ A QUINTA OPERAÇÃO QUE DESTRÓI DADO DE CLIENTE SEM VOLTA (regra 6).
+--
+-- `cascade` apaga o financeiro inteiro de uma pessoa. Não há desfazer, não há
+-- lixeira, e o `pg_dump` que existir foi feito ANTES — nunca aqui.
+--
+-- ⚠️ Ela NÃO tem modo seco, de propósito. O modo seco é de quem chama
+-- (`descreverExclusao`, `varrerRetencao`), que é quem sabe se a retenção
+-- venceu. Uma função que apaga e também finge apagar é uma função em que um
+-- `if` errado vira perda de dado.
+--
+-- ⛔ E ela recusa QUALQUER nome que não passe por `schema_do_tenant`: `public`,
+-- `util`, `extensions` e `registro` não são slugs válidos, e por isso não têm
+-- como chegar aqui.
+-- ---------------------------------------------------------------------------
+create or replace function util.dropar_schema_de_tenant(slug text)
+  returns text
+  language plpgsql
+as $$
+declare alvo text;
+begin
+  alvo := util.schema_do_tenant(slug);
+  execute format('drop schema if exists %I cascade', alvo);
+  return alvo;
+end;
+$$;
+
+comment on function util.dropar_schema_de_tenant(text) is
+  '⛔ DESTRUTIVA. Apaga tenant_<slug> e tudo dentro. Sem volta, sem modo seco.';
