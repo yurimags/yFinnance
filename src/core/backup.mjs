@@ -84,8 +84,14 @@ export async function criarBackup(db, dirBackups, { prefixo = 'financas', agora 
 /**
  * Um literal SQL a partir de um valor devolvido pelo `pg`.
  *
- * ⚠️ `bigint` já chega como STRING, e é assim que ele tem de sair. Convertê-lo
- * para Number aqui reintroduziria a perda acima de 2^53 dentro do BACKUP, que
+ * ⚠️ `bigint` chega como NÚMERO quando cabe em `Number.MAX_SAFE_INTEGER`, e
+ * como STRING quando não cabe — é o parser de `core/conexao.mjs`, e a guarda
+ * dele existe exatamente por causa deste arquivo. Os dois casos saem certos: o
+ * número vira literal numérico, a string vira literal citado, e o Postgres
+ * aceita ambos numa coluna `bigint`.
+ *
+ * ⛔ O que NÃO pode acontecer é alguém "simplificar" convertendo a string para
+ * Number aqui. Isso reintroduziria a perda acima de 2^53 dentro do BACKUP, que
  * é o pior lugar possível para perder precisão: o dado original ainda existe
  * quando se faz a cópia, e já não existe quando se descobre.
  */
