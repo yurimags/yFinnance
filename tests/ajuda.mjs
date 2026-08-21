@@ -60,14 +60,30 @@ export function tempDir(prefixo = 'financas-t-') {
 }
 
 /**
- * Um slug de assinante para teste: `t` + 16 hex = 17 caracteres.
+ * A marca que torna um schema de teste RECONHECÍVEL sem chance de engano.
  *
- * ⛔ O `t` inicial não é enfeite. Ele é o que permite reconhecer, olhando o
- * catálogo do banco de desenvolvimento, que um schema sobrou de uma suíte
- * interrompida — e apagá-lo sem risco de estar apagando um assinante.
+ * ⛔ A primeira versão usava `t` + 16 hex, e ISSO ERA PERIGOSO. `novoIdDeTenant`
+ * produz `t` + **32** hex (`crypto.randomBytes(16)`), então os dois começam com
+ * `t` e a única diferença era o COMPRIMENTO — 17 contra 33. Uma limpeza de
+ * schemas de teste que errasse essa conta por um caractere apagaria o banco de
+ * um cliente pagante, e não haveria como desfazer.
+ *
+ * ⚠️ O HÍFEN é a distinção, e ela é ESTRUTURAL e não convencional:
+ * `novoIdDeTenant` emite hexadecimal, e hexadecimal não tem hífen. Nenhum slug
+ * de assinante real pode conter um, hoje ou depois — a menos que alguém mude
+ * `novoIdDeTenant`, e aí o portão desta constante é o que denuncia.
+ */
+export const MARCA_DE_TESTE = 'teste-';
+
+/**
+ * Um slug de assinante para teste: `teste-` + 16 hex = 22 caracteres.
+ *
+ * Cabe em `FORMA_TENANT` (`^[a-z0-9][a-z0-9-]{2,55}$`) e em `util.slug_valido`,
+ * então ele passa pelas mesmas três cintas do caminho de produção — que é a
+ * razão de o schema temporário ter forma de assinante, e não prefixo próprio.
  */
 export function slugDeTeste() {
-  return `t${crypto.randomBytes(8).toString('hex')}`;
+  return `${MARCA_DE_TESTE}${crypto.randomBytes(8).toString('hex')}`;
 }
 
 /**

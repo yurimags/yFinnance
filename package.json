@@ -19,7 +19,8 @@
     "assinante:excluir": "node src/ferramentas/excluir-assinante.mjs",
     "admin:senha": "node --disable-warning=ExperimentalWarning src/ferramentas/senha-admin.mjs",
     "test": "node --disable-warning=ExperimentalWarning --import=./tests/setup.mjs --test",
-    "test:verboso": "node --disable-warning=ExperimentalWarning --import=./tests/setup.mjs --test --test-reporter=spec"
+    "test:verboso": "node --disable-warning=ExperimentalWarning --import=./tests/setup.mjs --test --test-reporter=spec",
+    "banco:limpar-testes": "node --disable-warning=ExperimentalWarning src/ferramentas/limpar-schemas-de-teste.mjs"
   },
   "dependencies": {
     "pg": "8.23.0"
