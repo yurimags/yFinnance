@@ -300,7 +300,23 @@ export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO, qualifica
         // ensinaria a anotar `await-ok` no lugar mais legítimo que existe.
         // O teste recíproco deste arquivo crava esse caso.
         const dentroDeArray = (antes.match(/\[/g) || []).length > (antes.match(/\]/g) || []).length;
-        if (!dentroDeArray && /[(,]\s*$/.test(antes) && !/\b(await|return|void|yield|typeof|new)\s*[(,]\s*$/.test(antes)) {
+
+        /**
+         * ⛔ `assert.rejects(promessa, …)` RECEBE a promessa não aguardada, e
+         * acusá-la não é só ruído: é uma instrução para quebrar o teste.
+         *
+         * Aconteceu. Em 21/08/2026 o corretor automático leu esta regra, pôs
+         * `await` dentro de 3 `assert.rejects` de `tests/banco.test.mjs`, e os
+         * três testes de ROLLBACK passaram a falhar com o erro que eles existem
+         * para provar que acontece — `Error: boom` escapando porque a promessa
+         * rejeitou ANTES de o assert recebê-la. A suíte foi de 14/14 para 11/3.
+         *
+         * ⚠️ O `await` de FORA (`await assert.rejects(…)`) continua certo e
+         * continua sendo exigido: é ele que espera a asserção terminar.
+         */
+        const ehArgumentoDeRejects = /assert\s*\.\s*(rejects|doesNotReject)\s*\(\s*$/.test(antes);
+        if (!dentroDeArray && !ehArgumentoDeRejects
+          && /[(,]\s*$/.test(antes) && !/\b(await|return|void|yield|typeof|new)\s*[(,]\s*$/.test(antes)) {
           achados.push({ linha: i + 1, nome, motivo: 'argumento de outra chamada', texto: linha.trim() });
           continue;
         }
@@ -431,6 +447,10 @@ test('o portão NÃO reprova o que é legítimo — e é isso que o mantém liga
     // atribuição é o erro mais comum que existe, e foi a forma de toda a rota de
     // cadastro depois da O.3. A escotilha continua sendo anotar — com a razão.
     'const p = achar(id); // await-ok: a promessa é passada adiante sem ser lida',
+    // ⛔ Sem esta linha, o portão manda pôr `await` dentro do `assert.rejects` —
+    // e isso QUEBRA o teste: a promessa rejeita antes de o assert recebê-la.
+    // Já aconteceu, em 3 testes de rollback de `banco.test.mjs`.
+    'await assert.rejects(achar(id), /erro/);',
     'export async function achar(id) {',
     'obj.achar(id);',
     'const linha = await banco.um(sql, [id]);',

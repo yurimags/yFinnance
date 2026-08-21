@@ -164,7 +164,7 @@ test('transacao — commit persiste; erro desfaz TUDO', async (t) => {
     assert.ok(await banco.um('select 1 as x from itens where nome = $1', ['commitado']));
 
     await assert.rejects(
-      await transacao(banco, async (b) => {
+      transacao(banco, async (b) => {
         await b.executar('insert into itens (nome) values ($1)', ['descartado']);
         throw new Error('boom');
       }),
@@ -183,7 +183,7 @@ test('transacao — SAVEPOINT: o aninhado falha, o de fora sobrevive inteiro', a
     await transacao(banco, async (b) => {
       await b.executar('insert into itens (nome) values ($1)', ['externo']);
       await assert.rejects(
-        await transacao(b, async (b2) => {
+        transacao(b, async (b2) => {
           await b2.executar('insert into itens (nome) values ($1)', ['interno']);
           throw new Error('interno falhou');
         }),
@@ -217,7 +217,7 @@ test('armadilha 60 — o cliente volta ao pool só DEPOIS do commit: transação
     });
 
     const ruim = assert.rejects(
-      await transacao(outro, async (b) => {
+      transacao(outro, async (b) => {
         await b.executar('insert into itens (nome) values ($1)', ['perdida']);
         throw new Error('a outra falhou');
       }),
