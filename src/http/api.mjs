@@ -297,36 +297,59 @@ rota('POST', '/api/transacoes/:id/parcelar', ({ db, params, corpo }) => parcelam
 // Importação (Fase 2)
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/importar/arquivos', ({ ctx }) => ({
-  // A LISTA de arquivos continua saindo — ela é o que a tela precisa —, e só o
-  // caminho do servidor some (ADR-0049 §1).
-  diretorio: null,
-  arquivos: importacao.listarArquivos(ctx.dirImportar),
-}), { status: 200 });
+/**
+ * ⛔ AS TRÊS ROTAS QUE LEEM O DISCO DO SERVIDOR ESTÃO DESLIGADAS (ADR-0062).
+ *
+ * ## O que quebrou, e por que não é conserto de uma linha
+ *
+ * O fluxo de importação nasceu de um app que rodava NA MÁQUINA do dono: ele
+ * largava o extrato numa pasta, e `GET /api/importar/arquivos` LISTAVA essa
+ * pasta. Depois `inspecionar` e `previa` liam o arquivo do disco, POR NOME.
+ *
+ * Numa função do Vercel não existe disco entre invocações. A pasta estaria
+ * sempre vazia, e cada uma das três responderia com sucesso aparente: uma
+ * lista `[]` que parece "nenhum extrato para importar", e um "arquivo não
+ * encontrado" para um arquivo que o cliente acabou de enviar. **Nenhuma delas
+ * responderia errado de um jeito que alguém percebesse que é o servidor.**
+ *
+ * ## Por que DESLIGAR e não consertar agora
+ *
+ * Consertar significa escolher onde os bytes passam a morar e criar uma rota
+ * de UPLOAD que não existe — não há multipart em lugar nenhum deste app. As
+ * opções foram pesadas: `bytea` no próprio Postgres cabe na regra 8 (uma
+ * dependência só), e Blob/Storage exigiriam revogar essa regra com ADR.
+ * É uma feature nova, não uma conversão de dialeto, e enfiá-la no meio da
+ * migração misturaria duas mudanças que precisam poder ser bissetadas
+ * separadamente.
+ *
+ * ⛔ **501 e não 404, e não uma lista vazia.** As três são distinguíveis, e a
+ * diferença é o que o dono faz a seguir:
+ *
+ *   · lista vazia → "não tenho extrato para importar", e ele não faz nada;
+ *   · 404 → "esta versão é velha", e ele procura no lugar errado;
+ *   · 501 com motivo → "isto está desligado de propósito, e volta", que é a
+ *     única das três que é verdade.
+ *
+ * ⚠️ O QUE CONTINUA DE PÉ: `lotes`, `perfis`, `desfazer` e `confirmar` não
+ * tocam disco. `confirmar` recebe os itens no CORPO — quando o upload existir,
+ * ela funciona sem uma linha de mudança. E o lançamento manual, que é o
+ * caminho principal do produto, está inteiro.
+ */
+function importacaoDesligada() {
+  const e = new Error(
+    'a importação de extratos está indisponível nesta versão: ela lia o arquivo '
+    + 'de um disco do servidor, e a hospedagem atual não tem disco entre requisições. '
+    + 'Ver ADR-0062. O lançamento manual continua funcionando.',
+  );
+  e.status = 501;
+  throw e;
+}
 
+rota('GET', '/api/importar/arquivos', () => importacaoDesligada(), { status: 200 });
+rota('POST', '/api/importar/inspecionar', () => importacaoDesligada(), { status: 200 });
+rota('POST', '/api/importar/previa', () => importacaoDesligada(), { status: 200 });
 rota('GET', '/api/importar/lotes', async ({ db }) => ({ lotes: await importacao.listarLotes(db) }), { status: 200 });
 rota('GET', '/api/importar/perfis', async ({ db }) => ({ perfis: await importacao.listarPerfis(db) }), { status: 200 });
-
-rota('POST', '/api/importar/inspecionar', async ({ ctx, db, corpo }) => {
-  const r = importacao.inspecionar(ctx.dirImportar, corpo.arquivo, {
-    delimitador: corpo.delimitador ?? null,
-    temCabecalho: corpo.tem_cabecalho ?? null,
-  });
-  return { ...r, perfil_sugerido: await importacao.perfilPorAssinatura(db, r.assinatura) };
-}, { status: 200 });
-
-rota('POST', '/api/importar/previa', ({ ctx, db, corpo }) => importacao.previsualizar(db, {
-  dirImportar: ctx.dirImportar,
-  arquivo: corpo.arquivo,
-  contaId: corpo.conta_id,
-  formato: corpo.formato,
-  mapeamento: corpo.mapeamento ?? null,
-  temCabecalho: corpo.tem_cabecalho ?? true,
-  delimitador: corpo.delimitador ?? null,
-  formatoData: corpo.formato_data ?? 'auto',
-  inverterSinal: !!corpo.inverter_sinal,
-  mesReferencia: corpo.mes_referencia ?? null,
-}), { status: 200 });
 
 rota('POST', '/api/importar/confirmar', ({ db, corpo }) => importacao.confirmar(db, {
   arquivo: corpo.arquivo,
@@ -1337,6 +1360,21 @@ rota('POST', '/api/auth/revogar', async ({ ctx, db, usuario }) => {
  *
  * Este é o sítio que nenhum `grep` no manipulador acharia, e foi a varredura de
  * runtime de `infra/medir-caminhos-resposta.mjs` que o achou.
+ */
+/**
+ * ⛔ O ASSISTENTE DO TELEGRAM ESTÁ DESLIGADO EM PRODUÇÃO (ADR-0062).
+ *
+ * Duas coisas dele não sobrevivem à função: `iniciarLaco()` é POLLING de
+ * longa duração — um `while` que fica escutando o Telegram, e uma função não
+ * fica de pé entre requisições —, e `processar()` grava fotos de comprovante
+ * com `mkdirSync` num diretório que some.
+ *
+ * ⚠️ Esta rota de ESTADO continua respondendo, e é de propósito: ela diz que
+ * o assistente está desligado e por quê. Removê-la faria a tela pedir e
+ * receber 404, que é indistinguível de "servidor antigo".
+ *
+ * A volta dele é por WEBHOOK, não por polling — o Telegram entrega, a função
+ * responde. Fica para a fase que decidir onde os anexos moram.
  */
 rota('GET', '/api/assistente', ({ db, ctx }) => ({
   ...assistente.estado(db, { dirAnexos: null }),

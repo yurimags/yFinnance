@@ -4820,3 +4820,89 @@ hoje `dependencies === {}` **e** ausência de `node_modules`. A regra 8 manda
 apertá-lo para lista exata em vez de apagá-lo, e é o que será feito — mas a
 segunda metade (`node_modules` não existe) deixa de ser sustentável e precisa
 virar outra coisa, porque o produto passa a ter uma dependência de verdade.
+
+---
+
+## ADR-0062 — Importação de extratos e assistente do Telegram são DESLIGADOS, e a razão não é técnica no sentido que parece
+
+**Data:** 21/08/2026 · **Estado:** aceito · **Decorre de:** ADR-0060 (a API
+passa a rodar em função do Vercel) · **Origem:** decisão do dono do produto em
+21/08/2026, entre três opções apresentadas com o custo de cada uma.
+
+### 1. O que foi descoberto, e quando
+
+As duas features dependem de um DISCO DO SERVIDOR que sobrevive entre
+requisições. Nenhuma das duas foi mencionada no plano da Fase O; as duas
+apareceram na O.2a, quando o modo local foi removido e ficou visível o que
+dependia dele.
+
+- **importação de extratos** — `GET /api/importar/arquivos` LISTA um diretório
+  do servidor, e `inspecionar`/`previa` leem o arquivo do disco POR NOME. ⛔ Não
+  existe rota de upload em lugar nenhum deste app: o fluxo nasceu de um produto
+  que rodava na máquina do dono, onde "largar o extrato numa pasta" era a
+  interface;
+- **anexos do assistente** — `iniciarLaco()` é polling de longa duração (um
+  `while` escutando o Telegram, que não existe em função) e `processar()` grava
+  fotos de comprovante com `fs.mkdirSync`.
+
+### 2. ⛔ O sintoma, se nada fosse feito, seria SUCESSO APARENTE
+
+É isto que torna a decisão urgente em vez de adiável. Numa função do Vercel a
+pasta está sempre vazia, e as três rotas responderiam **200**:
+
+- `arquivos` devolveria `[]`, que se lê como *"não tenho extrato para importar"*;
+- `inspecionar` devolveria *"arquivo não encontrado"* para um arquivo que o
+  cliente acabou de mandar.
+
+Nenhuma das duas respostas parece falha de servidor. O dono concluiria que ele
+errou, e tentaria de novo.
+
+### 3. As três opções, e o custo medido de cada uma
+
+| | o quê | custo |
+|---|---|---|
+| **(i)** | **DESLIGAR — ESCOLHIDA** | as rotas respondem 501 com motivo. Nenhuma dependência nova, nenhum atraso |
+| (ii) | `bytea` no próprio Postgres | cabe na regra 8 (uma dependência só). Exige rota de upload multipart, migration nova, e o assistente migrar de polling para webhook |
+| (iii) | Vercel Blob ou Supabase Storage | ⛔ exige **revogar ou excepcionar a regra 8** com ADR explícito: acrescenta SDK de terceiro em `src/` |
+
+A (ii) e a (iii) são features NOVAS, não conversões de dialeto. Enfiá-las no
+meio da migração misturaria duas mudanças que precisam poder ser bissetadas
+separadamente — que é a mesma disciplina da §6 do ADR-0060, que recusou trocar
+o login junto com o banco.
+
+### 4. ⛔ 501, e não 404 nem lista vazia
+
+As três respostas são distinguíveis, e a diferença é o que a pessoa faz a
+seguir:
+
+- **lista vazia** → *"não tenho o que importar"*, e ela não faz nada. É a pior:
+  mente sem parecer mentira;
+- **404** → *"esta versão é velha"*, e ela procura no lugar errado;
+- **501 com motivo** → *"isto está desligado de propósito, e volta"*. É a única
+  das três que é verdade.
+
+⚠️ **Um produto que perde uma feature declarada é honesto; um que a mantém
+quebrada em produção, não.**
+
+### 5. O que continua de pé, e por quê importa dizer
+
+`lotes`, `perfis`, `desfazer` e `confirmar` NÃO tocam disco e continuam
+funcionando. ⚠️ `confirmar` recebe os itens no CORPO da requisição — quando o
+upload existir, ela funciona **sem uma linha de mudança**, e é por isso que ela
+não foi desligada junto.
+
+O lançamento manual, que é o caminho principal do produto, está inteiro. A rota
+`GET /api/assistente` também fica: ela diz que o assistente está desligado e por
+quê. Removê-la faria a tela pedir e receber 404, que é indistinguível de
+"servidor antigo".
+
+### 6. O que a volta exige, quando for a hora
+
+- **decidir onde os bytes moram** — e a escolha entre (ii) e (iii) acima é a
+  decisão inteira;
+- **uma rota de upload multipart**, que não existe hoje;
+- **o assistente por WEBHOOK**, não por polling: o Telegram entrega, a função
+  responde;
+- ⛔ **se a escolha acrescentar pacote, o ADR vem ANTES de afrouxar o portão** de
+  `tests/local.test.mjs`, e o portão passa a NOMEAR o segundo pacote — nunca a
+  virar lista aberta.
