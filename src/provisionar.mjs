@@ -29,22 +29,23 @@
  *
  * ## A ordem das quatro etapas, e por que ela é essa
  *
- * 1. registro  → linha em `assinantes.db`, com o tenant sorteado;
- * 2. diretório → `caminhosDoTenant`, recusando se já existir;
- * 3. banco     → `prepararBanco`, que migra;
- * 4. dono      → `registrar_` no banco novo.
+  * 1. registro → linha em `registro.assinantes`, com o tenant sorteado;
+ * 2. schema   → `create schema tenant_<slug>`, recusando se já existir;
+ * 3. migrations → `prepararTenant`, que aplica as duas e SEMEIA as 62
+ *      categorias e as 15 configurações;
+ * 4. dono     → `registrar_` no schema novo.
  *
- * Registrar ANTES de provisionar deixa, no pior caso, uma linha sem diretório:
+  * Registrar ANTES de provisionar deixa, no pior caso, uma linha sem schema:
  * visível na listagem, corrigível, e inofensiva. A ordem inversa deixaria um
- * diretório sem dono — dado de cliente órfão, que ninguém sabe de quem é.
+ * SCHEMA sem dono — dado de cliente órfão, que ninguém sabe de quem é, e que
+ * nenhuma listagem por assinante alcança.
  *
  * Se 2, 3 ou 4 falharem, a compensação desfaz o que ESTA chamada criou, e nada
  * além disso.
  */
-import fs from 'node:fs';
-import { prepararBanco } from './app.mjs';
-import { fechar } from './core/db.mjs';
-import { caminhosDoTenant, raizDosTenants, tenantExiste } from './core/tenant.mjs';
+import { prepararTenant } from './app.mjs';
+import { fechar } from './core/banco.mjs';
+import { criarSchema, dropSchema, schemaExiste } from './core/esquemas.mjs';
 import { ErroDeAssinatura } from './core/assinantes.mjs';
 import * as assinantes from './core/assinantes.mjs';
 import * as auth from './dominio/auth.mjs';
@@ -57,62 +58,57 @@ import * as auth from './dominio/auth.mjs';
  * na Fase C passa a ser a assinatura paga. Enterrar a decisão aqui deixaria os
  * DOIS caminhos abertos em silêncio, que é o que a §B.4 proíbe.
  */
-export function provisionarAssinante(dirDados, { email, senha, nome = '' } = {}) {
-  const raiz = raizDosTenants(dirDados);
-  const registro = assinantes.abrirRegistro(dirDados);
+export async function provisionarAssinante({ email, senha, nome = '', registro = null } = {}) {
+  const reg = registro ?? await assinantes.abrirRegistro();
 
   let assinante = null;
-  let caminhos = null;
-  let criouDiretorio = false;
+  let criouSchema = false;
   let db = null;
 
   try {
     // 1. O registro. `criar` sorteia o tenant e recusa e-mail repetido.
-    assinante = assinantes.criar(registro, { email });
-    caminhos = caminhosDoTenant(assinante.tenant, raiz);
+    assinante = await assinantes.criar(reg, { email });
 
-    // 2. O diretório. NUNCA sobrescreve: um diretório que já existe é o banco
-    // de alguém, e o custo de errar aqui é destruir dado de cliente pagante.
+    // 2. O schema. NUNCA sobrescreve: um schema que já existe é o banco de
+    // alguém, e o custo de errar aqui é destruir dado de cliente pagante.
     // Com tenant sorteado de 128 bits isto é inalcançável na prática — e é
     // exatamente por isso que fica, porque a guarda barata é a que sobrevive.
-    if (tenantExiste(assinante.tenant, raiz)) {
-      throw new ErroDeAssinatura('o diretório deste assinante já existe', { status: 409 });
+    //
+    // ⚠️ `criarSchema` confere de novo, do lado do BANCO, e a redundância é
+    // deliberada: entre o `schemaExiste` daqui e o `create schema` de lá há
+    // uma janela, e em serverless ela tem duas requisições dentro.
+    if (await schemaExiste(assinante.tenant)) {
+      throw new ErroDeAssinatura('o schema deste assinante já existe', { status: 409 });
     }
-    criouDiretorio = true;
+    await criarSchema(assinante.tenant);
+    criouSchema = true;
 
-    // 3. O banco, migrado.
-    const preparado = prepararBanco({
-      caminhoBanco: caminhos.caminhoBanco,
-      dirBackups: caminhos.dirBackups,
-      dirImportar: caminhos.dirImportar,
-      dirAnexos: caminhos.dirAnexos,
-      comBackupAutomatico: false,
-      silencioso: true,
-    });
+    // 3. As migrations, e a semente.
+    const preparado = await prepararTenant(assinante.tenant, { silencioso: true });
     db = preparado.db;
 
     // 4. O dono — o PRIMEIRO e único daquele banco. `registrar_` recusa um
     // segundo, e isso continua certo: é a barreira que impede um estranho de
     // criar conta dentro do banco de um cliente.
-    const usuario = auth.registrar_(db, { email: assinante.email, senha, nome });
+    const usuario = await auth.registrar_(db, { email: assinante.email, senha, nome });
 
-    fechar(db);
-    fechar(registro);
-    return { assinante, caminhos, usuario };
+    await fechar(db);
+    if (!registro) await fechar(reg);
+    return { assinante, schema: preparado.schema, usuario };
   } catch (e) {
     // Compensação: desfaz só o que ESTA chamada criou.
     if (db) {
-      try { fechar(db); } catch { /* já fechado */ }
+      try { await fechar(db); } catch { /* já solto */ }
     }
-    if (criouDiretorio && caminhos) {
-      try { fs.rmSync(caminhos.dir, { recursive: true, force: true }); } catch { /* nada a apagar */ }
+    if (criouSchema && assinante) {
+      try { await dropSchema(assinante.tenant); } catch { /* nada a apagar */ }
     }
     if (assinante) {
       try {
-        registro.prepare('DELETE FROM assinantes WHERE tenant = ?').run(assinante.tenant);
+        await reg.executar('delete from assinantes where tenant = $1', [assinante.tenant]);
       } catch { /* o registro pode ter falhado antes da linha existir */ }
     }
-    try { fechar(registro); } catch { /* já fechado */ }
+    if (!registro) { try { await fechar(reg); } catch { /* já solto */ } }
     throw e;
   }
 }

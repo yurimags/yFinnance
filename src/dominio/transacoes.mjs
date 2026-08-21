@@ -9,8 +9,8 @@
  *  2. A paginação é feita no BANCO. Trazer 50.000 linhas para a memória e
  *     fatiar em JS funciona no teste e morre no uso real.
  */
-import { transacao } from '../core/db.mjs';
-import { exigirDataISO, ehDataISO, hojeISO, mesDe } from '../core/datas.mjs';
+import { transacao, emTransacao } from '../core/banco.mjs';
+import { exigirDataISO, ehDataISO, hojeISO, agoraISO, mesDe } from '../core/datas.mjs';
 import { ehCentavosValidos, TETO_BRL } from '../core/money.mjs';
 import { hashDedupe } from '../importadores/dedupe.mjs';
 import { registrar, diferenca } from './auditoria.mjs';
@@ -22,6 +22,95 @@ export const METODOS = ['pix', 'debito', 'credito', 'boleto', 'ted', 'dinheiro',
 export const ORIGENS = ['manual', 'ofx', 'csv_conta', 'csv_fatura', 'pdf_fatura', 'recorrencia'];
 export const REGIMES = ['competencia', 'caixa'];
 
+/**
+ * ⛔ A violação de unicidade é reconhecida por CÓDIGO, não por mensagem.
+ *
+ * O SQLite dizia "UNIQUE constraint failed"; o Postgres diz "duplicate key value
+ * violates unique constraint". O `/UNIQUE/i` de antes casava com o primeiro e
+ * NÃO casa com o segundo — o 409 do lançamento duplicado viraria 500, e só na
+ * primeira reimportação de um OFX em produção. `23505` é o `unique_violation` do
+ * SQLSTATE e não depende de idioma nem de versão.
+ */
+const UNIQUE_VIOLATION = '23505';
+
+// ---------------------------------------------------------------------------
+// A borda onde `bigint` deixa de ser string (armadilha 52)
+// ---------------------------------------------------------------------------
+
+/**
+ * ⛔ TODO ID E TODO CENTAVO DESTA TABELA É `bigint`, E `bigint` VOLTA STRING.
+ *
+ * Aqui isso não seria "um tipo esquisito na resposta": `transacao_id` é
+ * comparado por identidade em quase todo o resto do projeto (o par de
+ * transferência, a fatura, a parcela), e `valor_centavos` entra em SOMA. Com
+ * string, `-12345 === "-12345"` é falso e `0 + "-12345"` é `"0-12345"` — nenhum
+ * dos dois lança, os dois mentem.
+ *
+ * ⚠️ Ficam FORA da lista, e a ausência é deliberada: `categoria_manual`,
+ * `conciliado` e `categoria_essencial` são `smallint`; `parcela_numero` e
+ * `parcela_total` são `integer`; `conta_no_resultado` é o `case` da view. Todos
+ * já voltam como NÚMERO, e `t.conciliado === 1` segue exato.
+ */
+const COLUNAS_INTEIRAS = [
+  'transacao_id',
+  'conta_id',
+  'categoria_id',
+  'valor_centavos',
+  'iof_centavos',
+  'transferencia_par_id',
+  'estorno_de_id',
+  'lote_importacao_id',
+  'fatura_id',
+  'parcelamento_id',
+  'pagamento_de_fatura_id',
+  'assinatura_id',
+];
+
+function paraInteiro(valor, coluna) {
+  if (valor === null || valor === undefined) return null;
+  const n = Number(valor);
+  if (!Number.isSafeInteger(n)) {
+    throw new ErroDeDominio(`${coluna} passou do inteiro seguro do JS: ${valor}`, { status: 500, campo: coluna });
+  }
+  return n;
+}
+
+/**
+ * Uma linha de `transacoes`/`v_transacoes` pronta para sair daqui.
+ *
+ * ⛔ `busca` é REMOVIDA, e não é firula. A coluna `tsvector` nasceu num `ALTER
+ * TABLE` anterior ao `create view v_transacoes`, então o `t.*` da view a
+ * arrasta junto — e `select *` a devolveria em TODA linha de TODA listagem, na
+ * resposta da API, no export JSON e no backup. É o índice, não o dado: quem
+ * pede um lançamento não pediu o vetor de busca dele.
+ */
+function normalizar(linha) {
+  if (!linha) return null;
+  const saida = { ...linha };
+  delete saida.busca;
+  for (const coluna of COLUNAS_INTEIRAS) {
+    if (coluna in saida) saida[coluna] = paraInteiro(saida[coluna], coluna);
+  }
+  return saida;
+}
+
+/**
+ * Roda `fn` numa unidade de trabalho só — mas SEM abrir savepoint à toa.
+ *
+ * ⚠️ Armadilha 59: fora de transação, cada consulta avulsa custa quatro idas de
+ * rede (`begin`, `set_config`, a consulta, `commit`). `listar()` faz três
+ * consultas; pagá-las juntas são 6 viagens em vez de 12, e de quebra as três
+ * enxergam o MESMO instantâneo — `total` deixa de poder discordar das linhas.
+ *
+ * ⛔ O `emTransacao` é o ponto: chamado de DENTRO de uma transação já aberta
+ * (`criar`, `atualizar`, um laço de importação), `transacao()` abriria um
+ * SAVEPOINT, que são duas viagens a mais para não garantir nada de novo. Aqui o
+ * caminho aninhado não paga nada.
+ */
+function numaIdaSo(db, fn) {
+  return emTransacao(db) ? fn() : transacao(db, fn);
+}
+
 // ---------------------------------------------------------------------------
 // Consulta
 // ---------------------------------------------------------------------------
@@ -29,6 +118,12 @@ export const REGIMES = ['competencia', 'caixa'];
 /**
  * Monta o WHERE do filtro composto. Devolve `{ sql, params }`.
  * Toda comparação é parametrizada — nenhuma concatenação de valor (regra 4.5).
+ *
+ * ⛔ OS PLACEHOLDERS SÃO POSICIONAIS, e é por isso que existe `marcar()`.
+ * `$1` é o primeiro valor do ARRAY, e não "o próximo `?`": montar uma condição
+ * antes de empurrar o valor dela não dá erro de sintaxe nenhum — compara a
+ * coluna errada com o valor errado, calado. `marcar()` empurra e devolve o
+ * número na mesma expressão, que é a única forma de os dois não se separarem.
  */
 export function montarFiltro(f = {}) {
   const cond = [];
@@ -36,18 +131,23 @@ export function montarFiltro(f = {}) {
   const regime = REGIMES.includes(f.regime) ? f.regime : 'competencia';
   const colunaData = regime === 'caixa' ? 'data_efetiva_caixa' : 'data';
 
+  const marcar = (valor) => {
+    params.push(valor);
+    return `$${params.length}`;
+  };
+
   const listaDeIds = (v) => (Array.isArray(v) ? v : [v]).map(Number).filter(Number.isInteger);
 
   if (f.conta_id !== undefined && f.conta_id !== null && f.conta_id !== '') {
     const ids = listaDeIds(f.conta_id);
-    if (ids.length) {
-      cond.push(`conta_id IN (${ids.map(() => '?').join(',')})`);
-      params.push(...ids);
-    }
+    // `= any($n::bigint[])` e não `IN (?, ?, ?)`: um placeholder só para a lista
+    // inteira. A forma antiga fazia o número de `$n` depender do TAMANHO da
+    // lista, e é aí que a numeração posicional desanda na revisão seguinte.
+    if (ids.length) cond.push(`conta_id = any(${marcar(ids)}::bigint[])`);
   }
 
   if (f.sem_categoria) {
-    cond.push('categoria_id IS NULL');
+    cond.push('categoria_id is null');
   } else if (f.categoria_id !== undefined && f.categoria_id !== null && f.categoria_id !== '') {
     const ids = listaDeIds(f.categoria_id);
     if (ids.length) {
@@ -59,53 +159,43 @@ export function montarFiltro(f = {}) {
       // `categoria_id` cru, uma linha por categoria. Detalhar a linha do pai
       // com as filhas juntas mostraria mais lançamentos do que a linha conta —
       // o detalhe divergindo do total que ele explica.
+      // O MESMO `$n` serve às duas metades da condição: a versão de SQLite
+      // empurrava a lista de ids duas vezes porque `?` é posicional-por-ordem.
+      // Com `$n` o valor é nomeado, e repeti-lo seria só uma segunda chance de
+      // as duas cópias divergirem.
+      const p = marcar(ids);
       cond.push(f.categoria_exata
-        ? `categoria_id IN (${ids.map(() => '?').join(',')})`
-        : `(categoria_id IN (${ids.map(() => '?').join(',')})
-            OR categoria_id IN (SELECT categoria_id FROM categorias WHERE categoria_pai_id IN (${ids.map(() => '?').join(',')})))`);
-      params.push(...ids);
-      if (!f.categoria_exata) params.push(...ids);
+        ? `categoria_id = any(${p}::bigint[])`
+        : `(categoria_id = any(${p}::bigint[])
+            or categoria_id in (select categoria_id from categorias where categoria_pai_id = any(${p}::bigint[])))`);
     }
   }
 
-  if (f.de) {
-    cond.push(`${colunaData} >= ?`);
-    params.push(exigirDataISO(f.de, 'data inicial'));
-  }
-  if (f.ate) {
-    cond.push(`${colunaData} <= ?`);
-    params.push(exigirDataISO(f.ate, 'data final'));
-  }
-  if (f.mes) {
-    cond.push(`substr(${colunaData}, 1, 7) = ?`);
-    params.push(String(f.mes));
-  }
+  if (f.de) cond.push(`${colunaData} >= ${marcar(exigirDataISO(f.de, 'data inicial'))}`);
+  if (f.ate) cond.push(`${colunaData} <= ${marcar(exigirDataISO(f.ate, 'data final'))}`);
+  // `substr(x, 1, 7)` → `left(x, 7)`. As datas continuam TEXT ISO-8601, então o
+  // recorte de mês continua sendo os 7 primeiros caracteres — e não uma
+  // extração de `timestamptz`, que não existe em lugar nenhum deste schema.
+  if (f.mes) cond.push(`left(${colunaData}, 7) = ${marcar(String(f.mes))}`);
 
   if (f.valor_min !== undefined && f.valor_min !== null && f.valor_min !== '') {
-    cond.push('valor_centavos >= ?');
-    params.push(Number(f.valor_min));
+    cond.push(`valor_centavos >= ${marcar(Number(f.valor_min))}`);
   }
   if (f.valor_max !== undefined && f.valor_max !== null && f.valor_max !== '') {
-    cond.push('valor_centavos <= ?');
-    params.push(Number(f.valor_max));
+    cond.push(`valor_centavos <= ${marcar(Number(f.valor_max))}`);
   }
 
   if (f.sentido === 'saida') cond.push('valor_centavos < 0');
   if (f.sentido === 'entrada') cond.push('valor_centavos > 0');
 
-  if (f.metodo) {
-    cond.push('metodo = ?');
-    params.push(String(f.metodo));
-  }
-  if (f.origem) {
-    cond.push('origem = ?');
-    params.push(String(f.origem));
-  }
+  if (f.metodo) cond.push(`metodo = ${marcar(String(f.metodo))}`);
+  if (f.origem) cond.push(`origem = ${marcar(String(f.origem))}`);
+
   if (f.conciliado === true || f.conciliado === 'true' || f.conciliado === '1') cond.push('conciliado = 1');
   if (f.conciliado === false || f.conciliado === 'false' || f.conciliado === '0') cond.push('conciliado = 0');
 
   if (f.essencial === true || f.essencial === 'true' || f.essencial === '1') cond.push('categoria_essencial = 1');
-  if (f.essencial === false || f.essencial === 'false' || f.essencial === '0') cond.push('ifnull(categoria_essencial, 0) = 0');
+  if (f.essencial === false || f.essencial === 'false' || f.essencial === '0') cond.push('coalesce(categoria_essencial, 0) = 0');
 
   // Só o que conta como receita/despesa: exclui transferência e pagamento
   // de fatura (regras 6.2 e 6.3).
@@ -114,34 +204,57 @@ export function montarFiltro(f = {}) {
   if (f.tag_id) {
     const ids = listaDeIds(f.tag_id);
     if (ids.length) {
-      cond.push(`transacao_id IN (SELECT transacao_id FROM transacao_tags WHERE tag_id IN (${ids.map(() => '?').join(',')}))`);
-      params.push(...ids);
+      cond.push(`transacao_id in (select transacao_id from transacao_tags where tag_id = any(${marcar(ids)}::bigint[]))`);
     }
   }
 
   if (f.busca && String(f.busca).trim()) {
-    // FTS5: junção por rowid. `prefixoFts` protege contra sintaxe de query
-    // acidental (aspas, NEAR, parênteses) vinda da caixa de busca.
-    cond.push('transacao_id IN (SELECT rowid FROM transacoes_fts WHERE transacoes_fts MATCH ?)');
-    params.push(consultaFts(String(f.busca)));
+    // ⛔ `util.sem_acento` NOS DOIS LADOS, e o lado que falta aqui é o da
+    // CONSULTA. A coluna `busca` é gerada com `to_tsvector('simple',
+    // util.sem_acento(...))` — o conteúdo já entrou sem acento. Sem a mesma
+    // função aqui, `to_tsquery('simple', 'zé:*')` procura o lexema `zé`, que
+    // não existe no índice, e "Padaria do Zé" some para quem digita com
+    // acento. Medido: das quatro combinações (ze/zé/ZE/Zé), duas falhavam.
+    //
+    // ⛔ E tem de ser a MESMA função, não um `normalize('NFD')` em JS: a tabela
+    // do `unaccent` e a do Unicode do Node divergem, e a divergência produz
+    // termo que existe no índice e não é achado — em silêncio.
+    cond.push(`busca @@ to_tsquery('simple', util.sem_acento(lower(${marcar(consultaBusca(String(f.busca)))})))`);
   }
 
-  return { where: cond.length ? `WHERE ${cond.join(' AND ')}` : '', params, colunaData, regime };
+  return { where: cond.length ? `where ${cond.join(' and ')}` : '', params, colunaData, regime };
 }
 
 /**
- * Converte texto livre em query FTS5 segura.
- * Cada termo vira uma frase entre aspas com prefixo `*`, e os termos são
- * combinados com AND. Assim `Mercado 12,50` não explode na sintaxe do FTS.
+ * Converte texto livre da caixa de busca em `tsquery` seguro.
+ *
+ * ⛔ SANEAR É OBRIGATÓRIO, e a razão é um 500. `to_tsquery` tem SINTAXE: `&`,
+ * `|`, `!`, `<->`, `:` e parênteses são operadores dela. Um titular que digita
+ * `(a` ou `'` na busca recebe `syntax error in tsquery` — erro 42601 do
+ * Postgres, que chega à tela como 500. Não é hipótese: está medido.
+ *
+ * ⚠️ A defesa é LISTA BRANCA — letra e dígito, e nada mais —, e não uma lista
+ * dos operadores conhecidos. A lista negra envelhece: `<->` entrou no Postgres
+ * 9.6 e `<N>` depois dele; a lista branca não precisa saber quais são.
+ *
+ * Cada termo vira um prefixo (`termo:*`) e os termos são combinados com `&`,
+ * que é o AND de antes. `plainto_tsquery` faria o saneamento sozinho e é a
+ * alternativa óbvia — mas ela NÃO faz prefixo, e "gaso" deixaria de achar
+ * "gasolina", que é metade do que a caixa de busca serve para fazer.
+ *
+ * ⚠️ Devolve `''` quando não sobra termo nenhum (busca só de pontuação).
+ * `to_tsquery('simple', '')` é uma query VAZIA, e vazia não casa com nada —
+ * medido. É o comportamento certo: `&&&` não pode listar o extrato inteiro.
  */
-export function consultaFts(texto) {
-  const termos = String(texto)
-    .replace(/["*(){}:^]/g, ' ')
+export function consultaBusca(texto) {
+  const termos = String(texto ?? '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
     .split(/\s+/)
     .filter((t) => t.length > 0)
     .slice(0, 12);
-  if (termos.length === 0) return '""';
-  return termos.map((t) => `"${t}"*`).join(' AND ');
+  if (termos.length === 0) return '';
+  return termos.map((t) => `${t}:*`).join(' & ');
 }
 
 const ORDENS = {
@@ -154,33 +267,82 @@ const ORDENS = {
   criado_em: 'criado_em',
 };
 
-export function listar(db, filtro = {}) {
+export async function listar(db, filtro = {}) {
   const { where, params } = montarFiltro(filtro);
 
   const colunaOrdem = ORDENS[filtro.ordenar_por] ?? 'data';
-  const direcao = String(filtro.ordem ?? 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+  const direcao = String(filtro.ordem ?? 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
   const limite = Math.min(Math.max(Number(filtro.limite ?? 200), 1), 2000);
   const deslocamento = Math.max(Number(filtro.deslocamento ?? 0), 0);
 
-  const linhas = db
-    .prepare(
-      `SELECT * FROM v_transacoes ${where}
-        ORDER BY ${colunaOrdem} ${direcao}, transacao_id ${direcao}
-        LIMIT ? OFFSET ?`,
-    )
-    .all(...params, limite, deslocamento);
+  return numaIdaSo(db, async () => {
+    const linhas = (await db.todos(
+      `select * from v_transacoes ${where}
+        order by ${colunaOrdem} ${direcao}, transacao_id ${direcao}
+        limit $${params.length + 1} offset $${params.length + 2}`,
+      [...params, limite, deslocamento],
+    )).map(normalizar);
 
-  const total = db.prepare(`SELECT count(*) AS n FROM v_transacoes ${where}`).get(...params).n;
+    // `count(*)` é `bigint` e voltaria como STRING: `total === 55` do teste de
+    // paginação daria falso contra `"55"`, e a tela paginaria por coerção.
+    const contagem = await db.um(`select count(*)::int as n from v_transacoes ${where}`, params);
 
-  return { linhas: linhas.map(comTags(db)), total, limite, deslocamento };
+    return { linhas: await anexarTags(db, linhas), total: contagem.n, limite, deslocamento };
+  });
 }
 
-function comTags(db) {
-  const stmt = db.prepare(
-    'SELECT t.tag_id, t.nome, t.cor FROM transacao_tags tt JOIN tags t ON t.tag_id = tt.tag_id WHERE tt.transacao_id = ?',
+/**
+ * Pendura as tags das linhas já lidas — numa consulta só, e não numa por linha.
+ *
+ * ⛔ A versão de SQLite guardava um `prepare` e o executava por linha. Traduzida
+ * ao pé da letra, uma página de 200 lançamentos vira 200 consultas (armadilha
+ * 59). `= any($1)` traz os vínculos das 200 de uma vez e o agrupamento é feito
+ * aqui, onde não custa rede.
+ *
+ * ⚠️ A chave do mapa é `String(...)`: os `transacao_id` das linhas já passaram
+ * por `normalizar()` e são NÚMERO, os que voltam desta consulta ainda são
+ * STRING. Casar os dois com `===` sem uniformizar daria zero tag em toda linha,
+ * sem erro nenhum.
+ */
+async function anexarTags(db, linhas) {
+  if (linhas.length === 0) return linhas;
+  const vinculos = await db.todos(
+    `select tt.transacao_id, t.tag_id, t.nome, t.cor
+       from transacao_tags tt
+       join tags t on t.tag_id = tt.tag_id
+      where tt.transacao_id = any($1::bigint[])
+      order by t.nome`,
+    [linhas.map((l) => l.transacao_id)],
   );
-  return (linha) => ({ ...linha, tags: stmt.all(linha.transacao_id) });
+
+  const porTransacao = new Map();
+  for (const v of vinculos) {
+    const chave = String(v.transacao_id);
+    if (!porTransacao.has(chave)) porTransacao.set(chave, []);
+    porTransacao.get(chave).push({ tag_id: Number(v.tag_id), nome: v.nome, cor: v.cor });
+  }
+  for (const linha of linhas) linha.tags = porTransacao.get(String(linha.transacao_id)) ?? [];
+  return linhas;
 }
+
+/**
+ * ⛔ TODA SOMA VOLTA COMO STRING, e por dois motivos empilhados.
+ *
+ * `sum(bigint)` devolve `numeric` no Postgres (não `bigint`), e o `pg` entrega
+ * `numeric` como STRING para não perder precisão. O `::bigint` da consulta
+ * conserta o TIPO — a regra 1 proíbe `numeric` para dinheiro —, mas `bigint`
+ * também volta string. Quem converte é esta lista, aqui, na borda, uma vez.
+ *
+ * ⚠️ Sem ela `entradas + saidas === resultado` do teste de propriedade viraria
+ * concatenação de strings e daria falso; e `total.entradas` deixaria de ser um
+ * inteiro seguro para `tests/teto-monetario.test.mjs`.
+ */
+const CAMPOS_DE_TOTAL = [
+  'entradas', 'saidas', 'resultado', 'transferencias',
+  'receitas_categorizadas', 'despesas_categorizadas',
+  'essenciais', 'discricionarios',
+  'quantidade', 'sem_categoria', 'nao_conciliadas',
+];
 
 /**
  * Totais do conjunto filtrado.
@@ -189,43 +351,47 @@ function comTags(db) {
  * derivado de outro. `resultado` é somado independentemente, e o teste de
  * propriedade confere que `receitas + despesas === resultado`.
  */
-export function totais(db, filtro = {}) {
+export async function totais(db, filtro = {}) {
   const { where, params } = montarFiltro(filtro);
-  const r = db
-    .prepare(
-      `SELECT
-         ifnull(sum(CASE WHEN conta_no_resultado = 1 AND valor_centavos > 0 THEN valor_centavos END), 0) AS entradas,
-         ifnull(sum(CASE WHEN conta_no_resultado = 1 AND valor_centavos < 0 THEN valor_centavos END), 0) AS saidas,
-         ifnull(sum(CASE WHEN conta_no_resultado = 1 THEN valor_centavos END), 0)                        AS resultado,
-         ifnull(sum(CASE WHEN conta_no_resultado = 0 THEN valor_centavos END), 0)                        AS transferencias,
-         ifnull(sum(CASE WHEN conta_no_resultado = 1 AND categoria_tipo = 'receita' THEN valor_centavos END), 0) AS receitas_categorizadas,
-         ifnull(sum(CASE WHEN conta_no_resultado = 1 AND categoria_tipo = 'despesa' THEN valor_centavos END), 0)  AS despesas_categorizadas,
-         ifnull(sum(CASE WHEN conta_no_resultado = 1 AND categoria_essencial = 1 AND valor_centavos < 0 THEN valor_centavos END), 0) AS essenciais,
-         ifnull(sum(CASE WHEN conta_no_resultado = 1 AND ifnull(categoria_essencial, 0) = 0 AND valor_centavos < 0 THEN valor_centavos END), 0) AS discricionarios,
-         count(*) AS quantidade,
-         ifnull(sum(CASE WHEN categoria_id IS NULL THEN 1 END), 0) AS sem_categoria,
-         ifnull(sum(CASE WHEN conciliado = 0 THEN 1 END), 0)       AS nao_conciliadas
-       FROM v_transacoes ${where}`,
-    )
-    .get(...params);
-  return r;
+  const r = await db.um(
+    `select
+       coalesce(sum(case when conta_no_resultado = 1 and valor_centavos > 0 then valor_centavos end), 0)::bigint as entradas,
+       coalesce(sum(case when conta_no_resultado = 1 and valor_centavos < 0 then valor_centavos end), 0)::bigint as saidas,
+       coalesce(sum(case when conta_no_resultado = 1 then valor_centavos end), 0)::bigint                        as resultado,
+       coalesce(sum(case when conta_no_resultado = 0 then valor_centavos end), 0)::bigint                        as transferencias,
+       coalesce(sum(case when conta_no_resultado = 1 and categoria_tipo = 'receita' then valor_centavos end), 0)::bigint as receitas_categorizadas,
+       coalesce(sum(case when conta_no_resultado = 1 and categoria_tipo = 'despesa' then valor_centavos end), 0)::bigint  as despesas_categorizadas,
+       coalesce(sum(case when conta_no_resultado = 1 and categoria_essencial = 1 and valor_centavos < 0 then valor_centavos end), 0)::bigint as essenciais,
+       coalesce(sum(case when conta_no_resultado = 1 and coalesce(categoria_essencial, 0) = 0 and valor_centavos < 0 then valor_centavos end), 0)::bigint as discricionarios,
+       count(*)::int as quantidade,
+       coalesce(sum(case when categoria_id is null then 1 end), 0)::int as sem_categoria,
+       coalesce(sum(case when conciliado = 0 then 1 end), 0)::int       as nao_conciliadas
+     from v_transacoes ${where}`,
+    params,
+  );
+  const saida = { ...r };
+  for (const campo of CAMPOS_DE_TOTAL) saida[campo] = paraInteiro(saida[campo], campo);
+  return saida;
 }
 
-export function porId(db, id) {
-  const linha = db.prepare('SELECT * FROM v_transacoes WHERE transacao_id = ?').get(id);
-  return linha ? comTags(db)(linha) : null;
+export async function porId(db, id) {
+  return numaIdaSo(db, async () => {
+    const linha = normalizar(await db.um('select * from v_transacoes where transacao_id = $1', [id]));
+    if (!linha) return null;
+    return (await anexarTags(db, [linha]))[0];
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Escrita
 // ---------------------------------------------------------------------------
 
-function validar(db, entrada, { atual = null } = {}) {
+async function validar(db, entrada, { atual = null } = {}) {
   const t = {};
 
   const contaId = Number(entrada.conta_id ?? atual?.conta_id);
   if (!Number.isInteger(contaId)) throw new ErroDeDominio('conta é obrigatória', { campo: 'conta_id' });
-  const conta = db.prepare('SELECT * FROM contas WHERE conta_id = ?').get(contaId);
+  const conta = await db.um('select conta_id from contas where conta_id = $1', [contaId]);
   if (!conta) throw new ErroDeDominio('conta não encontrada', { campo: 'conta_id' });
   t.conta_id = contaId;
 
@@ -252,14 +418,16 @@ function validar(db, entrada, { atual = null } = {}) {
   if (!descricao) throw new ErroDeDominio('descrição é obrigatória', { campo: 'descricao' });
   t.descricao = descricao;
 
-  // `descricao_original` só é definida na criação e nunca mais muda.
+  // `descricao_original` só é definida na criação e nunca mais muda — e a
+  // coluna é `not null`, então o fallback para `descricao` não é conveniência:
+  // é o que impede um insert sem ela de virar 23502 em vez de 400.
   t.descricao_original = atual
     ? atual.descricao_original
     : limitarTexto(String(entrada.descricao_original ?? descricao).trim(), 'descricao_original', { rotulo: 'descrição original' });
 
   const catId = entrada.categoria_id === undefined ? atual?.categoria_id ?? null : entrada.categoria_id;
   if (catId !== null && catId !== '' && catId !== undefined) {
-    const cat = db.prepare('SELECT * FROM categorias WHERE categoria_id = ?').get(Number(catId));
+    const cat = await db.um('select categoria_id from categorias where categoria_id = $1', [Number(catId)]);
     if (!cat) throw new ErroDeDominio('categoria não encontrada', { campo: 'categoria_id' });
     t.categoria_id = Number(catId);
   } else {
@@ -296,12 +464,15 @@ function validar(db, entrada, { atual = null } = {}) {
   return t;
 }
 
-export function criar(db, entrada, { contexto = '' } = {}) {
-  const t = validar(db, entrada);
-  const agora = new Date().toISOString();
+export async function criar(db, entrada, { contexto = '' } = {}) {
+  const t = await validar(db, entrada);
+  const agora = agoraISO();
 
   // Lançamento manual precisa de nonce: dois cafés de R$ 8,00 no mesmo dia são
   // dois eventos, não uma duplicata. Ver dedupe.mjs.
+  //
+  // ⚠️ `hash_dedupe` é `not null` no schema: esta é a única fonte dele, e um
+  // insert que o perdesse falharia com 23502 em vez de gravar nada.
   const nonce = entrada.hash_dedupe ? null : t.origem === 'manual' ? crypto.randomUUID() : null;
   const hash = entrada.hash_dedupe
     ?? hashDedupe({
@@ -313,89 +484,106 @@ export function criar(db, entrada, { contexto = '' } = {}) {
       nonce,
     });
 
-  return transacao(db, () => {
+  return transacao(db, async () => {
     let id;
     try {
-      const r = db
-        .prepare(
-          `INSERT INTO transacoes (conta_id, data, data_caixa, descricao_original, descricao, valor_centavos,
-                                   categoria_id, categoria_manual, contraparte, metodo, origem, hash_dedupe,
-                                   fitid, conciliado, observacao, valor_original, moeda_original, cotacao,
-                                   iof_centavos, criado_em, atualizado_em)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
+      // ⛔ `um()` com `returning`, e nunca `executar()`: em Postgres não existe
+      // `lastInsertRowid`, e um insert que perdesse o `returning` na conversão
+      // devolveria `rows: []` em vez de erro (armadilha 62). `um()` devolve
+      // `null` de forma visível, e a linha seguinte estoura em vez de gravar
+      // `undefined` como id.
+      //
+      // `criado_em` e `atualizado_em` reusam `$20`: é o mesmo instante, e um
+      // `$21` a mais seria uma segunda chance de os dois divergirem.
+      const r = await db.um(
+        `insert into transacoes (conta_id, data, data_caixa, descricao_original, descricao, valor_centavos,
+                                 categoria_id, categoria_manual, contraparte, metodo, origem, hash_dedupe,
+                                 fitid, conciliado, observacao, valor_original, moeda_original, cotacao,
+                                 iof_centavos, criado_em, atualizado_em)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $20)
+         returning transacao_id`,
+        [
           t.conta_id, t.data, t.data_caixa, t.descricao_original, t.descricao, t.valor_centavos,
           t.categoria_id, t.categoria_manual, t.contraparte, t.metodo, t.origem, hash,
           t.fitid, t.conciliado, t.observacao, t.valor_original, t.moeda_original, t.cotacao,
-          t.iof_centavos, agora, agora,
-        );
-      id = Number(r.lastInsertRowid);
+          t.iof_centavos, agora,
+        ],
+      );
+      id = Number(r.transacao_id);
     } catch (e) {
-      if (/UNIQUE/i.test(e.message)) {
+      if (e.code === UNIQUE_VIOLATION) {
         throw new ErroDeDominio('este lançamento já existe nesta conta (mesma identidade de deduplicação)', { status: 409 });
       }
       throw e;
     }
 
-    if (Array.isArray(entrada.tags)) aplicarTags(db, id, entrada.tags);
+    if (Array.isArray(entrada.tags)) await aplicarTags(db, id, entrada.tags);
 
-    const criada = porId(db, id);
-    registrar(db, { entidade: 'transacao', entidadeId: id, acao: 'criar', depois: criada, contexto });
+    const criada = await porId(db, id);
+    await registrar(db, { entidade: 'transacao', entidadeId: id, acao: 'criar', depois: criada, contexto });
     return criada;
   });
 }
 
-export function atualizar(db, id, entrada, { contexto = '' } = {}) {
-  const antes = porId(db, id);
+export async function atualizar(db, id, entrada, { contexto = '' } = {}) {
+  const antes = await porId(db, id);
   if (!antes) throw new ErroDeDominio('lançamento não encontrado', { status: 404 });
 
-  const t = validar(db, entrada, { atual: antes });
+  const t = await validar(db, entrada, { atual: antes });
 
-  return transacao(db, () => {
-    db.prepare(
-      `UPDATE transacoes SET conta_id = ?, data = ?, data_caixa = ?, descricao = ?, valor_centavos = ?,
-                             categoria_id = ?, categoria_manual = ?, contraparte = ?, metodo = ?,
-                             conciliado = ?, observacao = ?, valor_original = ?, moeda_original = ?,
-                             cotacao = ?, iof_centavos = ?, atualizado_em = ?
-        WHERE transacao_id = ?`,
-    ).run(
-      t.conta_id, t.data, t.data_caixa, t.descricao, t.valor_centavos, t.categoria_id, t.categoria_manual,
-      t.contraparte, t.metodo, t.conciliado, t.observacao, t.valor_original, t.moeda_original,
-      t.cotacao, t.iof_centavos, new Date().toISOString(), id,
+  return transacao(db, async () => {
+    // ⛔ `descricao_original` NÃO está no SET, e a ausência é a regra. O trigger
+    // `before update of descricao_original` do Postgres dispara pela MENÇÃO da
+    // coluna no SET, não só pela mudança de valor — pôr `descricao_original =
+    // $n` aqui, ainda que com o mesmo valor, seria pedir a exceção.
+    await db.executar(
+      `update transacoes set conta_id = $1, data = $2, data_caixa = $3, descricao = $4, valor_centavos = $5,
+                             categoria_id = $6, categoria_manual = $7, contraparte = $8, metodo = $9,
+                             conciliado = $10, observacao = $11, valor_original = $12, moeda_original = $13,
+                             cotacao = $14, iof_centavos = $15, atualizado_em = $16
+        where transacao_id = $17`,
+      [
+        t.conta_id, t.data, t.data_caixa, t.descricao, t.valor_centavos, t.categoria_id, t.categoria_manual,
+        t.contraparte, t.metodo, t.conciliado, t.observacao, t.valor_original, t.moeda_original,
+        t.cotacao, t.iof_centavos, agoraISO(), id,
+      ],
     );
 
-    if (Array.isArray(entrada.tags)) aplicarTags(db, id, entrada.tags);
+    if (Array.isArray(entrada.tags)) await aplicarTags(db, id, entrada.tags);
 
-    const depois = porId(db, id);
-    registrar(db, { entidade: 'transacao', entidadeId: id, acao: 'atualizar', antes: diferenca(antes, depois), depois, contexto });
+    const depois = await porId(db, id);
+    await registrar(db, { entidade: 'transacao', entidadeId: id, acao: 'atualizar', antes: diferenca(antes, depois), depois, contexto });
     return depois;
   });
 }
 
-export function excluir(db, id, { contexto = '' } = {}) {
-  const antes = porId(db, id);
+export async function excluir(db, id, { contexto = '' } = {}) {
+  const antes = await porId(db, id);
   if (!antes) throw new ErroDeDominio('lançamento não encontrado', { status: 404 });
 
-  return transacao(db, () => {
+  return transacao(db, async () => {
     // Um par de transferência não pode ficar apontando para o vazio.
-    db.prepare('UPDATE transacoes SET transferencia_par_id = NULL WHERE transferencia_par_id = ?').run(id);
-    db.prepare('UPDATE transacoes SET estorno_de_id = NULL WHERE estorno_de_id = ?').run(id);
-    db.prepare('DELETE FROM transacao_tags WHERE transacao_id = ?').run(id);
-    db.prepare('DELETE FROM transacoes WHERE transacao_id = ?').run(id);
-    registrar(db, { entidade: 'transacao', entidadeId: id, acao: 'excluir', antes, contexto });
+    await db.executar('update transacoes set transferencia_par_id = null where transferencia_par_id = $1', [id]);
+    await db.executar('update transacoes set estorno_de_id = null where estorno_de_id = $1', [id]);
+    await db.executar('delete from transacao_tags where transacao_id = $1', [id]);
+    await db.executar('delete from transacoes where transacao_id = $1', [id]);
+    await registrar(db, { entidade: 'transacao', entidadeId: id, acao: 'excluir', antes, contexto });
     return { excluida: true, transacao: antes };
   });
 }
 
 /** Ação em lote: categorizar, conciliar, marcar método, aplicar tag. */
-export function emLote(db, ids, mudancas, { contexto = 'acao em lote' } = {}) {
+export async function emLote(db, ids, mudancas, { contexto = 'acao em lote' } = {}) {
   const lista = (Array.isArray(ids) ? ids : [ids]).map(Number).filter(Number.isInteger);
   if (lista.length === 0) throw new ErroDeDominio('nenhum lançamento selecionado');
 
-  return transacao(db, () => {
+  // ⛔ O laço inteiro dentro de UMA transação (armadilha 59). Cada `atualizar`
+  // faz várias consultas; fora daqui, cada uma delas pagaria `begin` e `commit`
+  // próprios. E é isto que dá a atomicidade que o teste exige: se a última
+  // falha, nenhuma das anteriores fica.
+  return transacao(db, async () => {
     const alteradas = [];
-    for (const id of lista) alteradas.push(atualizar(db, id, mudancas, { contexto }));
+    for (const id of lista) alteradas.push(await atualizar(db, id, mudancas, { contexto }));
     return { alteradas: alteradas.length, transacoes: alteradas };
   });
 }
@@ -404,54 +592,83 @@ export function emLote(db, ids, mudancas, { contexto = 'acao em lote' } = {}) {
 // Tags
 // ---------------------------------------------------------------------------
 
-export function aplicarTags(db, transacaoId, nomes) {
-  db.prepare('DELETE FROM transacao_tags WHERE transacao_id = ?').run(transacaoId);
-  for (const bruto of nomes) {
-    const nome = limitarTexto(String(bruto).trim(), 'tag');
-    if (!nome) continue;
-    let tag = db.prepare('SELECT tag_id FROM tags WHERE nome = ?').get(nome);
-    if (!tag) {
-      const r = db.prepare('INSERT INTO tags (nome, cor, criado_em) VALUES (?, \'\', ?)').run(nome, new Date().toISOString());
-      tag = { tag_id: Number(r.lastInsertRowid) };
+export async function aplicarTags(db, transacaoId, nomes) {
+  // O laço escreve N linhas: ele vai dentro de `transacao()` mesmo quando já há
+  // uma aberta (aí vira savepoint, que é barato) — chamada de fora, sem isto,
+  // cinco tags seriam vinte viagens de rede.
+  return transacao(db, async () => {
+    await db.executar('delete from transacao_tags where transacao_id = $1', [transacaoId]);
+    for (const bruto of nomes) {
+      const nome = limitarTexto(String(bruto).trim(), 'tag');
+      if (!nome) continue;
+      // `INSERT OR IGNORE` do SQLite não existe; e o par "seleciona, se não
+      // achou insere" tem corrida entre os dois passos. O upsert resolve os
+      // dois de uma vez: `do update` a torna uma escrita que SEMPRE devolve a
+      // linha, existente ou nova, numa viagem só.
+      const tag = await db.um(
+        `insert into tags (nome, cor, criado_em) values ($1, '', $2)
+         on conflict (nome) do update set nome = excluded.nome
+         returning tag_id`,
+        [nome, agoraISO()],
+      );
+      await db.executar(
+        `insert into transacao_tags (transacao_id, tag_id) values ($1, $2)
+         on conflict do nothing`,
+        [transacaoId, tag.tag_id],
+      );
     }
-    db.prepare('INSERT OR IGNORE INTO transacao_tags (transacao_id, tag_id) VALUES (?, ?)').run(transacaoId, tag.tag_id);
-  }
+  });
 }
 
-export function listarTags(db) {
-  return db
-    .prepare(
-      `SELECT t.*, (SELECT count(*) FROM transacao_tags tt WHERE tt.tag_id = t.tag_id) AS usos
-         FROM tags t ORDER BY t.nome`,
-    )
-    .all();
+export async function listarTags(db) {
+  const linhas = await db.todos(
+    `select t.*, (select count(*) from transacao_tags tt where tt.tag_id = t.tag_id)::int as usos
+       from tags t order by t.nome`,
+  );
+  return linhas.map((r) => ({ ...r, tag_id: Number(r.tag_id) }));
 }
 
 // ---------------------------------------------------------------------------
 // Autocomplete — alimenta o formulário rápido (secao 7.2)
 // ---------------------------------------------------------------------------
 
-export function sugestoes(db, termo, limite = 8) {
+/**
+ * ⚠️ O `GROUP BY` desta consulta foi REESCRITO, e não traduzido.
+ *
+ * O SQLite aceitava `select descricao, contraparte, metodo … group by
+ * lower(descricao), categoria_id` e escolhia uma linha qualquer do grupo para
+ * as três colunas soltas. O Postgres RECUSA a consulta inteira ("column must
+ * appear in the GROUP BY clause or be used in an aggregate function") — não é
+ * uma diferença de resultado, é erro de sintaxe.
+ *
+ * A escolha, então, passa a ser explícita, e a que se escolheu é a MAIS
+ * RECENTE: `(array_agg(x order by data desc))[1]`. Um `min()`/`max()` também
+ * compilaria e escolheria por ordem alfabética — o autocomplete sugeriria a
+ * contraparte de 2019 em vez da de ontem.
+ */
+export async function sugestoes(db, termo, limite = 8) {
   const t = `%${String(termo ?? '').trim().toLowerCase()}%`;
-  return db
-    .prepare(
-      `SELECT descricao, contraparte, categoria_id, metodo, count(*) AS vezes
-         FROM transacoes
-        WHERE lower(descricao) LIKE ? OR lower(contraparte) LIKE ?
-        GROUP BY lower(descricao), categoria_id
-        ORDER BY vezes DESC, max(data) DESC
-        LIMIT ?`,
-    )
-    .all(t, t, limite);
+  const linhas = await db.todos(
+    `select max(descricao)                                                            as descricao,
+            (array_agg(contraparte order by data desc, transacao_id desc))[1]         as contraparte,
+            categoria_id,
+            (array_agg(metodo order by data desc, transacao_id desc))[1]              as metodo,
+            count(*)::int                                                             as vezes
+       from transacoes
+      where lower(descricao) like $1 or lower(contraparte) like $1
+      group by lower(descricao), categoria_id
+      order by vezes desc, max(data) desc
+      limit $2`,
+    [t, limite],
+  );
+  return linhas.map((r) => ({ ...r, categoria_id: paraInteiro(r.categoria_id, 'categoria_id') }));
 }
 
 /** Meses que têm lançamento, para o seletor de período não oferecer vazio. */
-export function mesesComMovimento(db, regime = 'competencia') {
-  const coluna = regime === 'caixa' ? 'ifnull(data_caixa, data)' : 'data';
-  return db
-    .prepare(`SELECT DISTINCT substr(${coluna}, 1, 7) AS mes FROM transacoes ORDER BY mes DESC`)
-    .all()
-    .map((r) => r.mes);
+export async function mesesComMovimento(db, regime = 'competencia') {
+  const coluna = regime === 'caixa' ? 'coalesce(data_caixa, data)' : 'data';
+  const linhas = await db.todos(`select distinct left(${coluna}, 7) as mes from transacoes order by mes desc`);
+  return linhas.map((r) => r.mes);
 }
 
 export { mesDe, ehDataISO, idDeSistema };

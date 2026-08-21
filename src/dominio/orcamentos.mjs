@@ -15,8 +15,27 @@
  * O alerta de RITMO compara duas frações: quanto do orçamento foi gasto e
  * quanto do mês já passou. "70% do orçamento com 40% do mês decorrido" é o
  * aviso que chega a tempo de mudar o comportamento.
+ *
+ * ## ⛔ `valor_centavos` É STRING vindo do Postgres (armadilha 52)
+ *
+ * E aqui o defeito não seria erro nenhum: `disponivel = o.valor_centavos +
+ * acumulado` com `"50000" + 0` dá `"500000"` — dez vezes o orçamento, num campo
+ * que a tela imprime formatado, com aparência perfeita. `normalizar()` é a
+ * borda, e ela existe antes de qualquer aritmética.
+ *
+ * ## ⚠️ Por que `situacao()` inteira roda dentro de `transacao()`
+ *
+ * Ela é o laço mais caro do módulo: para CADA categoria orçada, um gasto do mês
+ * e — quando há rollover — até 36 meses de recálculo, dois `select` por mês.
+ * Fora de uma transação, cada um desses `select` custa quatro idas de rede
+ * (`begin`, `set_config`, a consulta, `commit`), porque o `search_path` tem de
+ * ser local à transação (armadilha 59). Dentro dela, esse preço é pago UMA vez.
+ *
+ * ⚠️ E há um segundo ganho, que não é de desempenho: os totais passam a sair
+ * todos do MESMO instantâneo. Um lançamento gravado no meio da leitura não
+ * consegue mais aparecer no gasto de uma categoria e não no total.
  */
-import { transacao } from '../core/db.mjs';
+import { transacao } from '../core/banco.mjs';
 import {
   exigirMesISO, hojeISO, mesDe, primeiroDiaDoMes, ultimoDiaDoMesISO,
   somarMesesNoMes, comparar, diffDias,
@@ -28,11 +47,39 @@ import { ErroDeDominio, limitarTexto } from './contas.mjs';
 /** Teto de meses que o rollover retrocede. Sem ele, um banco antigo varre tudo. */
 const MAX_MESES_ROLLOVER = 36;
 
-export function definir(db, entrada) {
+/**
+ * ⛔ As colunas `bigint` deste módulo — as que o `pg` devolve como STRING.
+ *
+ * ⚠️ `rollover` NÃO está aqui, e a ausência é deliberada: é `smallint`, volta
+ * como NÚMERO, e `o.rollover === 1` continua exato. `essencial`, que vem do
+ * join com `categorias`, é `smallint` pelo mesmo motivo.
+ */
+const COLUNAS_INTEIRAS = ['orcamento_id', 'categoria_id', 'valor_centavos'];
+
+function paraInteiro(valor, coluna) {
+  if (valor === null || valor === undefined) return null;
+  const n = Number(valor);
+  if (!Number.isSafeInteger(n)) {
+    throw new ErroDeDominio(`${coluna} passou do inteiro seguro do JS: ${valor}`, { status: 500, campo: coluna });
+  }
+  return n;
+}
+
+/** Uma linha de `orcamentos` com os `bigint` já em número. `null` passa reto. */
+function normalizar(linha) {
+  if (!linha) return null;
+  const saida = { ...linha };
+  for (const coluna of COLUNAS_INTEIRAS) {
+    if (coluna in saida) saida[coluna] = paraInteiro(saida[coluna], coluna);
+  }
+  return saida;
+}
+
+export async function definir(db, entrada) {
   const mes = exigirMesISO(entrada.mes, 'mês do orçamento');
 
   const categoriaId = Number(entrada.categoria_id);
-  const categoria = db.prepare('SELECT * FROM categorias WHERE categoria_id = ?').get(categoriaId);
+  const categoria = await db.um('select * from categorias where categoria_id = $1', [categoriaId]);
   if (!categoria) throw new ErroDeDominio('categoria não encontrada', { campo: 'categoria_id' });
   if (categoria.tipo !== 'despesa') {
     throw new ErroDeDominio(
@@ -49,56 +96,64 @@ export function definir(db, entrada) {
   const rollover = entrada.rollover ? 1 : 0;
   const agora = new Date().toISOString();
 
-  return transacao(db, () => {
-    db.prepare(
-      `INSERT INTO orcamentos (categoria_id, mes, valor_centavos, rollover, observacao, criado_em, atualizado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (categoria_id, mes) DO UPDATE SET
+  return transacao(db, async () => {
+    // `criado_em` e `atualizado_em` reusam `$6`: é o mesmo instante, e um `$7`
+    // a mais seria uma segunda chance de os dois divergirem.
+    await db.executar(
+      `insert into orcamentos (categoria_id, mes, valor_centavos, rollover, observacao, criado_em, atualizado_em)
+       values ($1, $2, $3, $4, $5, $6, $6)
+       on conflict (categoria_id, mes) do update set
          valor_centavos = excluded.valor_centavos,
          rollover       = excluded.rollover,
          observacao     = excluded.observacao,
          atualizado_em  = excluded.atualizado_em`,
-    ).run(categoriaId, mes, valor, rollover,
-      limitarTexto(String(entrada.observacao ?? ''), 'observacao', { rotulo: 'observação' }), agora, agora);
+      [categoriaId, mes, valor, rollover,
+        limitarTexto(String(entrada.observacao ?? ''), 'observacao', { rotulo: 'observação' }), agora],
+    );
 
-    const salvo = db.prepare('SELECT * FROM orcamentos WHERE categoria_id = ? AND mes = ?').get(categoriaId, mes);
-    registrar(db, { entidade: 'orcamento', entidadeId: salvo.orcamento_id, acao: 'atualizar', depois: salvo });
+    const salvo = normalizar(
+      await db.um('select * from orcamentos where categoria_id = $1 and mes = $2', [categoriaId, mes]),
+    );
+    await registrar(db, { entidade: 'orcamento', entidadeId: salvo.orcamento_id, acao: 'atualizar', depois: salvo });
     return salvo;
   });
 }
 
-export function excluir(db, id) {
-  const antes = db.prepare('SELECT * FROM orcamentos WHERE orcamento_id = ?').get(Number(id));
+export async function excluir(db, id) {
+  const antes = normalizar(await db.um('select * from orcamentos where orcamento_id = $1', [Number(id)]));
   if (!antes) throw new ErroDeDominio('orçamento não encontrado', { status: 404 });
-  return transacao(db, () => {
-    db.prepare('DELETE FROM orcamentos WHERE orcamento_id = ?').run(antes.orcamento_id);
-    registrar(db, { entidade: 'orcamento', entidadeId: antes.orcamento_id, acao: 'excluir', antes });
+  return transacao(db, async () => {
+    await db.executar('delete from orcamentos where orcamento_id = $1', [antes.orcamento_id]);
+    await registrar(db, { entidade: 'orcamento', entidadeId: antes.orcamento_id, acao: 'excluir', antes });
     return { excluido: true };
   });
 }
 
 /** Copia os orçamentos de um mês para outro. Não sobrescreve o que já existe. */
-export function copiarMes(db, { de, para }) {
+export async function copiarMes(db, { de, para }) {
   exigirMesISO(de, 'mês de origem');
   exigirMesISO(para, 'mês de destino');
   if (de === para) throw new ErroDeDominio('origem e destino são o mesmo mês', { campo: 'para' });
 
-  const origem = db.prepare('SELECT * FROM orcamentos WHERE mes = ?').all(de);
+  const origem = (await db.todos('select * from orcamentos where mes = $1', [de])).map(normalizar);
   if (origem.length === 0) throw new ErroDeDominio(`não há orçamento em ${de} para copiar`, { status: 409 });
 
   const agora = new Date().toISOString();
-  return transacao(db, () => {
+  // ⛔ O laço escreve N linhas e por isso vive DENTRO de `transacao()`
+  // (armadilha 59). Doze categorias copiadas fora dela seriam 96 idas de rede.
+  return transacao(db, async () => {
     let copiados = 0;
     for (const o of origem) {
-      const existe = db.prepare('SELECT 1 FROM orcamentos WHERE categoria_id = ? AND mes = ?').get(o.categoria_id, para);
+      const existe = await db.um('select 1 from orcamentos where categoria_id = $1 and mes = $2', [o.categoria_id, para]);
       if (existe) continue;
-      db.prepare(
-        `INSERT INTO orcamentos (categoria_id, mes, valor_centavos, rollover, observacao, criado_em, atualizado_em)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).run(o.categoria_id, para, o.valor_centavos, o.rollover, o.observacao, agora, agora);
+      await db.executar(
+        `insert into orcamentos (categoria_id, mes, valor_centavos, rollover, observacao, criado_em, atualizado_em)
+         values ($1, $2, $3, $4, $5, $6, $6)`,
+        [o.categoria_id, para, o.valor_centavos, o.rollover, o.observacao, agora],
+      );
       copiados += 1;
     }
-    registrar(db, { entidade: 'orcamento', acao: 'criar', depois: { de, para, copiados }, contexto: 'cópia de mês' });
+    await registrar(db, { entidade: 'orcamento', acao: 'criar', depois: { de, para, copiados }, contexto: 'cópia de mês' });
     return { copiados, ignorados: origem.length - copiados };
   });
 }
@@ -112,17 +167,19 @@ export function copiarMes(db, { de, para }) {
  *
  * Inclui as subcategorias: orçar "Alimentação" tem de cobrir "Restaurante".
  */
-export function gastoDaCategoria(db, categoriaId, mes, { regime = 'competencia' } = {}) {
+export async function gastoDaCategoria(db, categoriaId, mes, { regime = 'competencia' } = {}) {
   const coluna = regime === 'caixa' ? 'data_efetiva_caixa' : 'data';
-  return Math.abs(db
-    .prepare(
-      `SELECT ifnull(sum(valor_centavos), 0) AS s FROM v_transacoes
-        WHERE conta_no_resultado = 1 AND valor_centavos < 0
-          AND substr(${coluna}, 1, 7) = ?
-          AND (categoria_id = ?
-               OR categoria_id IN (SELECT categoria_id FROM categorias WHERE categoria_pai_id = ?))`,
-    )
-    .get(mes, Number(categoriaId), Number(categoriaId)).s);
+  // `left(x, 7)` e não `substr(x, 1, 7)`: a data é TEXT ISO e o prefixo é o mês.
+  // `$2` é reusado nas duas pontas do filtro de categoria — é o mesmo id.
+  const linha = await db.um(
+    `select coalesce(sum(valor_centavos), 0)::bigint as s from v_transacoes
+      where conta_no_resultado = 1 and valor_centavos < 0
+        and left(${coluna}, 7) = $1
+        and (categoria_id = $2
+             or categoria_id in (select categoria_id from categorias where categoria_pai_id = $2))`,
+    [mes, Number(categoriaId)],
+  );
+  return Math.abs(paraInteiro(linha.s, 'gasto_centavos'));
 }
 
 /**
@@ -133,18 +190,22 @@ export function gastoDaCategoria(db, categoriaId, mes, { regime = 'competencia' 
  * orçamento ou com `rollover = 0`: se eu não orcei aquele mês, não há sobra
  * daquele mês para carregar.
  */
-export function saldoAcumulado(db, categoriaId, mes, { regime = 'competencia' } = {}) {
-  const primeiro = db
-    .prepare('SELECT min(mes) AS m FROM orcamentos WHERE categoria_id = ?')
-    .get(Number(categoriaId)).m;
+export async function saldoAcumulado(db, categoriaId, mes, { regime = 'competencia' } = {}) {
+  const primeiro = (await db.um(
+    'select min(mes) as m from orcamentos where categoria_id = $1',
+    [Number(categoriaId)],
+  )).m;
   if (!primeiro || comparar(primeiroDiaDoMes(primeiro), primeiroDiaDoMes(mes)) >= 0) return 0;
 
   let acumulado = 0;
   let cursor = primeiro;
   for (let i = 0; i < MAX_MESES_ROLLOVER && cursor !== mes; i++) {
-    const o = db.prepare('SELECT * FROM orcamentos WHERE categoria_id = ? AND mes = ?').get(Number(categoriaId), cursor);
+    const o = normalizar(await db.um(
+      'select * from orcamentos where categoria_id = $1 and mes = $2',
+      [Number(categoriaId), cursor],
+    ));
     if (!o || o.rollover !== 1) acumulado = 0;
-    else acumulado += o.valor_centavos - gastoDaCategoria(db, categoriaId, cursor, { regime });
+    else acumulado += o.valor_centavos - (await gastoDaCategoria(db, categoriaId, cursor, { regime }));
     cursor = somarMesesNoMes(cursor, 1);
   }
   return acumulado;
@@ -156,64 +217,69 @@ export function saldoAcumulado(db, categoriaId, mes, { regime = 'competencia' } 
  * `fracao_do_mes` é quanto do mês já passou — 0 antes do primeiro dia, 1 depois
  * do último. É contra ela que o alerta de ritmo compara.
  */
-export function situacao(db, mes, { hoje = hojeISO(), regime = 'competencia' } = {}) {
+export async function situacao(db, mes, { hoje = hojeISO(), regime = 'competencia' } = {}) {
   exigirMesISO(mes);
 
   const fracaoMes = fracaoDecorrida(mes, hoje);
-  const linhas = db
-    .prepare(
-      `SELECT o.*, c.nome AS categoria_nome, c.essencial, c.cor,
-              p.nome AS categoria_pai_nome
-         FROM orcamentos o
-         JOIN categorias c ON c.categoria_id = o.categoria_id
-         LEFT JOIN categorias p ON p.categoria_id = c.categoria_pai_id
-        WHERE o.mes = ?
-        ORDER BY c.nome`,
-    )
-    .all(mes);
 
-  const itens = linhas.map((o) => {
-    const gasto = gastoDaCategoria(db, o.categoria_id, mes, { regime });
-    const acumulado = o.rollover === 1 ? saldoAcumulado(db, o.categoria_id, mes, { regime }) : 0;
-    const disponivel = o.valor_centavos + acumulado;
-    const restante = disponivel - gasto;
-    const fracaoGasta = disponivel > 0 ? gasto / disponivel : gasto > 0 ? Infinity : 0;
+  // ⚠️ Tudo o que lê banco daqui para baixo cabe numa transação só — ver o
+  // cabeçalho do arquivo. É leitura, mas é MUITA leitura em laço.
+  return transacao(db, async () => {
+    const linhas = (await db.todos(
+      `select o.*, c.nome as categoria_nome, c.essencial, c.cor,
+              p.nome as categoria_pai_nome
+         from orcamentos o
+         join categorias c on c.categoria_id = o.categoria_id
+         left join categorias p on p.categoria_id = c.categoria_pai_id
+        where o.mes = $1
+        order by c.nome`,
+      [mes],
+    )).map(normalizar);
+
+    const itens = [];
+    for (const o of linhas) {
+      const gasto = await gastoDaCategoria(db, o.categoria_id, mes, { regime });
+      const acumulado = o.rollover === 1 ? await saldoAcumulado(db, o.categoria_id, mes, { regime }) : 0;
+      const disponivel = o.valor_centavos + acumulado;
+      const restante = disponivel - gasto;
+      const fracaoGasta = disponivel > 0 ? gasto / disponivel : gasto > 0 ? Infinity : 0;
+
+      itens.push({
+        orcamento_id: o.orcamento_id,
+        categoria_id: o.categoria_id,
+        categoria_nome: o.categoria_nome,
+        categoria_pai_nome: o.categoria_pai_nome,
+        essencial: o.essencial,
+        mes,
+        rollover: o.rollover,
+        orcado_centavos: o.valor_centavos,
+        rollover_centavos: acumulado,
+        disponivel_centavos: disponivel,
+        gasto_centavos: gasto,
+        restante_centavos: restante,
+        fracao_gasta: Number.isFinite(fracaoGasta) ? Math.round(fracaoGasta * 1000) / 1000 : null,
+        situacao: classificar(fracaoGasta, fracaoMes),
+        observacao: o.observacao,
+      });
+    }
+
+    const orcado = itens.reduce((s, x) => s + x.disponivel_centavos, 0);
+    const gasto = itens.reduce((s, x) => s + x.gasto_centavos, 0);
 
     return {
-      orcamento_id: o.orcamento_id,
-      categoria_id: o.categoria_id,
-      categoria_nome: o.categoria_nome,
-      categoria_pai_nome: o.categoria_pai_nome,
-      essencial: o.essencial,
       mes,
-      rollover: o.rollover,
-      orcado_centavos: o.valor_centavos,
-      rollover_centavos: acumulado,
-      disponivel_centavos: disponivel,
-      gasto_centavos: gasto,
-      restante_centavos: restante,
-      fracao_gasta: Number.isFinite(fracaoGasta) ? Math.round(fracaoGasta * 1000) / 1000 : null,
-      situacao: classificar(fracaoGasta, fracaoMes),
-      observacao: o.observacao,
+      regime,
+      fracao_do_mes: Math.round(fracaoMes * 1000) / 1000,
+      dias_restantes: diasRestantes(mes, hoje),
+      total_orcado_centavos: orcado,
+      total_gasto_centavos: gasto,
+      total_restante_centavos: orcado - gasto,
+      // Gasto do mês que não está sob orçamento nenhum. Sem esta linha, um mês
+      // "dentro do orçamento" pode ter estourado por fora dele.
+      gasto_sem_orcamento_centavos: await gastoForaDoOrcamento(db, mes, itens.map((x) => x.categoria_id), { regime }),
+      itens,
     };
   });
-
-  const orcado = itens.reduce((s, x) => s + x.disponivel_centavos, 0);
-  const gasto = itens.reduce((s, x) => s + x.gasto_centavos, 0);
-
-  return {
-    mes,
-    regime,
-    fracao_do_mes: Math.round(fracaoMes * 1000) / 1000,
-    dias_restantes: diasRestantes(mes, hoje),
-    total_orcado_centavos: orcado,
-    total_gasto_centavos: gasto,
-    total_restante_centavos: orcado - gasto,
-    // Gasto do mês que não está sob orçamento nenhum. Sem esta linha, um mês
-    // "dentro do orçamento" pode ter estourado por fora dele.
-    gasto_sem_orcamento_centavos: gastoForaDoOrcamento(db, mes, itens.map((x) => x.categoria_id), { regime }),
-    itens,
-  };
 }
 
 /**
@@ -245,29 +311,44 @@ function diasRestantes(mes, hoje) {
   return diffDias(hoje, fim);
 }
 
-function gastoForaDoOrcamento(db, mes, categoriasOrcadas, { regime }) {
+async function gastoForaDoOrcamento(db, mes, categoriasOrcadas, { regime }) {
   const coluna = regime === 'caixa' ? 'data_efetiva_caixa' : 'data';
   // Uma categoria filha está coberta se ela OU o pai dela foi orçado.
+  //
+  // ⛔ `Number()` nas DUAS pontas do `Set`: `categoria_id` é `bigint` e volta
+  // como string, e um conjunto com `7` e `"7"` dentro tem dois elementos — a
+  // filha entraria duas vezes na lista de exclusão e, pior, o `has` de um
+  // número contra uma string diria "não coberta".
   const cobertas = new Set(categoriasOrcadas.map(Number));
   for (const id of categoriasOrcadas) {
-    for (const f of db.prepare('SELECT categoria_id FROM categorias WHERE categoria_pai_id = ?').all(Number(id))) {
-      cobertas.add(f.categoria_id);
+    for (const f of await db.todos('select categoria_id from categorias where categoria_pai_id = $1', [Number(id)])) {
+      cobertas.add(Number(f.categoria_id));
     }
   }
   const lista = [...cobertas];
-  const filtro = lista.length ? `AND ifnull(categoria_id, -1) NOT IN (${lista.map(() => '?').join(',')})` : '';
-  return Math.abs(db
-    .prepare(
-      `SELECT ifnull(sum(valor_centavos), 0) AS s FROM v_transacoes
-        WHERE conta_no_resultado = 1 AND valor_centavos < 0
-          AND substr(${coluna}, 1, 7) = ? ${filtro}`,
-    )
-    .get(mes, ...lista).s);
+
+  // ⛔ Os placeholders da lista são numerados a partir do `push`, e nunca
+  // escritos à mão: `$1` já é o mês, e uma lista que começasse em `$1`
+  // compararia a categoria com o mês, calada.
+  const params = [mes];
+  const marcadores = lista.map((id) => {
+    params.push(id);
+    return `$${params.length}`;
+  });
+  const filtro = lista.length ? `and coalesce(categoria_id, -1) not in (${marcadores.join(', ')})` : '';
+
+  const linha = await db.um(
+    `select coalesce(sum(valor_centavos), 0)::bigint as s from v_transacoes
+      where conta_no_resultado = 1 and valor_centavos < 0
+        and left(${coluna}, 7) = $1 ${filtro}`,
+    params,
+  );
+  return Math.abs(paraInteiro(linha.s, 'gasto_sem_orcamento_centavos'));
 }
 
 /** Alertas para o painel: estourados e acelerados do mês corrente. */
-export function alertas(db, { hoje = hojeISO(), regime = 'competencia' } = {}) {
-  const s = situacao(db, mesDe(hoje), { hoje, regime });
+export async function alertas(db, { hoje = hojeISO(), regime = 'competencia' } = {}) {
+  const s = await situacao(db, mesDe(hoje), { hoje, regime });
   return {
     mes: s.mes,
     estourados: s.itens.filter((x) => x.situacao === 'estourado'),
@@ -277,20 +358,20 @@ export function alertas(db, { hoje = hojeISO(), regime = 'competencia' } = {}) {
   };
 }
 
-export function listar(db, { mes = null } = {}) {
-  const cond = mes ? 'WHERE o.mes = ?' : '';
+export async function listar(db, { mes = null } = {}) {
+  const cond = mes ? 'where o.mes = $1' : '';
   const params = mes ? [mes] : [];
-  return db
-    .prepare(
-      `SELECT o.*, c.nome AS categoria_nome FROM orcamentos o
-         JOIN categorias c ON c.categoria_id = o.categoria_id
-         ${cond}
-        ORDER BY o.mes DESC, c.nome`,
-    )
-    .all(...params);
+  const linhas = await db.todos(
+    `select o.*, c.nome as categoria_nome from orcamentos o
+       join categorias c on c.categoria_id = o.categoria_id
+       ${cond}
+      order by o.mes desc, c.nome`,
+    params,
+  );
+  return linhas.map(normalizar);
 }
 
 /** Meses que têm orçamento, para o seletor não oferecer vazio. */
-export function mesesComOrcamento(db) {
-  return db.prepare('SELECT DISTINCT mes FROM orcamentos ORDER BY mes DESC').all().map((r) => r.mes);
+export async function mesesComOrcamento(db) {
+  return (await db.todos('select distinct mes from orcamentos order by mes desc')).map((r) => r.mes);
 }

@@ -12,6 +12,38 @@
  *  3. **`conta_no_resultado = 1` sempre.** Transferência entre contas e
  *     pagamento de fatura ficam de fora de qualquer análise de gasto (regras
  *     6.2 e 6.3). Sem isso, pagar a fatura viraria a maior "despesa" do mês.
+ *
+ * ## ⛔ O QUE O POSTGRES MUDOU AQUI, e este é o módulo onde mais dói
+ *
+ * Este arquivo não lê linhas: ele SOMA dinheiro. E `sum(bigint)` devolve
+ * `numeric` no Postgres, que o driver `pg` entrega como STRING (armadilha 52).
+ * O defeito não seria um erro — seria um número errado e plausível:
+ * `0 + "148000"` é `"0148000"`, e `"148000" > 90000` compara TEXTO, onde
+ * `"9" > "1"`. Um relatório de gasto ordenado por string põe R$ 9,00 acima de
+ * R$ 1.480,00 e não avisa ninguém.
+ *
+ * A defesa é dupla, e as duas metades são necessárias:
+ *
+ *   · `::bigint` na CONSULTA — tira o `numeric`, que é o que a regra 1 proíbe
+ *     para dinheiro, e é o que as views do schema já fazem;
+ *   · `Number()` na BORDA — `paraInteiro()` abaixo, num lugar só, recusando
+ *     alto em vez de arredondar em silêncio acima de 2^53.
+ *
+ * ⚠️ E `count(*)` é `bigint` também: vai `::int` na consulta, porque contador
+ * não tem por que ser string nem passar pela borda de dinheiro.
+ *
+ * ## ⛔ Duas armadilhas de DIALETO que o SQLite perdoava
+ *
+ *  1. **`HAVING` não enxerga apelido de saída.** `HAVING gasto_centavos > 0`
+ *     funcionava no SQLite e o Postgres recusa a consulta inteira ("column
+ *     does not exist"). A expressão é repetida no `having`, e é por isso que
+ *     ela aparece duas vezes em `porCategoria`;
+ *  2. **`GROUP BY` não aceita coluna solta.** `select categoria_nome … group by
+ *     categoria_id` era legal no SQLite (escolhia uma linha qualquer) e é erro
+ *     no Postgres. Onde a coluna é 1:1 com a chave, ela entra no `group by`;
+ *     onde não é — o `quem` de `contrapartes`, agrupado por `lower(…)` —, ela
+ *     vira `min(…)`, que ao menos é DETERMINÍSTICO, coisa que a escolha
+ *     arbitrária do SQLite nunca foi.
  */
 import { exigirDataISO, hojeISO, mesDe, somarMesesNoMes, primeiroDiaDoMes, ultimoDiaDoMesISO, nomeDoDia, diaDaSemana } from '../core/datas.mjs';
 
@@ -21,21 +53,62 @@ export const RELATORIOS = [
 ];
 
 /**
- * Recorte comum: período, regime e conta. Devolve o `WHERE` já com
+ * ⛔ A BORDA ONDE O TOTAL DEIXA DE SER STRING (armadilha 52).
+ *
+ * Num lugar só, e recusando alto: um total acima de 2^53 vira 500 com o número
+ * na mensagem, e não um arredondamento calado. O teto por lançamento de
+ * `core/money.mjs` torna isso inalcançável em volume plausível — esta função é
+ * a cinta que prova que continua assim.
+ */
+function paraInteiro(valor, nome) {
+  if (valor === null || valor === undefined) return null;
+  const n = Number(valor);
+  if (!Number.isSafeInteger(n)) {
+    const e = new Error(`${nome} passou do inteiro seguro do JS: ${valor}`);
+    e.status = 500;
+    e.campo = nome;
+    throw e;
+  }
+  return n;
+}
+
+/** Aplica `paraInteiro` às colunas nomeadas de uma linha agregada. */
+function normalizar(linha, colunas) {
+  const saida = { ...linha };
+  for (const c of colunas) {
+    if (c in saida) saida[c] = paraInteiro(saida[c], c);
+  }
+  return saida;
+}
+
+/**
+ * Recorte comum: período, regime e conta. Devolve o `where` já com
  * `conta_no_resultado = 1`, que nunca é opcional.
+ *
+ * ⛔ Os placeholders são POSICIONAIS e são numerados a partir de `params.length`
+ * NO MOMENTO DO PUSH. Escrever `$3` à mão porque "é a terceira condição" é a
+ * forma exata de comparar a coluna certa com o valor errado, calado — e quem
+ * concatena mais condições depois (`and valor_centavos < 0`, `limit $n`) conta
+ * a partir de `r.params.length`, nunca de um número escrito no fonte.
  */
 function recorte({ de, ate, regime = 'competencia', contaId = null, categoriaId = null }) {
   const coluna = regime === 'caixa' ? 'data_efetiva_caixa' : 'data';
-  const cond = ['conta_no_resultado = 1', `${coluna} >= ?`, `${coluna} <= ?`];
   const params = [exigirDataISO(de, 'data inicial'), exigirDataISO(ate, 'data final')];
+  const cond = ['conta_no_resultado = 1', `${coluna} >= $1`, `${coluna} <= $2`];
 
-  if (contaId) { cond.push('conta_id = ?'); params.push(Number(contaId)); }
+  if (contaId) {
+    params.push(Number(contaId));
+    cond.push(`conta_id = $${params.length}`);
+  }
   if (categoriaId) {
-    cond.push('(categoria_id = ? OR categoria_id IN (SELECT categoria_id FROM categorias WHERE categoria_pai_id = ?))');
-    params.push(Number(categoriaId), Number(categoriaId));
+    // O mesmo valor nas duas pontas reusa o MESMO `$n`: um segundo placeholder
+    // seria uma segunda chance de os dois divergirem.
+    params.push(Number(categoriaId));
+    cond.push(`(categoria_id = $${params.length}
+                or categoria_id in (select categoria_id from categorias where categoria_pai_id = $${params.length}))`);
   }
 
-  return { where: `WHERE ${cond.join(' AND ')}`, params, coluna, regime };
+  return { where: `where ${cond.join(' and ')}`, params, coluna, regime };
 }
 
 const cabecalho = (nome, r, extra = {}) => ({
@@ -49,29 +122,43 @@ const cabecalho = (nome, r, extra = {}) => ({
 // 1. Gasto por categoria
 // ---------------------------------------------------------------------------
 
+/** As duas somas de `porCategoria`, escritas uma vez e usadas no `select` e no `having`. */
+const GASTO = "coalesce(sum(case when valor_centavos < 0 then -valor_centavos end), 0)";
+const ENTRADA = "coalesce(sum(case when valor_centavos > 0 then valor_centavos end), 0)";
+
 /**
  * Hierárquico: cada categoria pai traz as filhas, e o total do pai é o dele
  * MAIS o das filhas. "Sem categoria" entra como linha própria — escondê-la
  * faria as participações somarem menos que 100% sem explicação.
  */
-export function porCategoria(db, opcoes) {
+export async function porCategoria(db, opcoes) {
   const r = recorte(opcoes);
-  const linhas = db
-    .prepare(
-      `SELECT categoria_id,
-              ifnull(categoria_nome, 'Sem categoria') AS categoria,
-              ifnull(sum(CASE WHEN valor_centavos < 0 THEN -valor_centavos END), 0) AS gasto_centavos,
-              ifnull(sum(CASE WHEN valor_centavos > 0 THEN valor_centavos END), 0)  AS entrada_centavos,
-              count(*) AS quantidade,
-              ifnull(max(categoria_essencial), 0) AS essencial
-         FROM v_transacoes ${r.where}
-        GROUP BY categoria_id
-        HAVING gasto_centavos > 0 OR entrada_centavos > 0`,
-    )
-    .all(...r.params);
+  const brutas = await db.todos(
+    // `categoria_nome` entra no `group by` porque é 1:1 com `categoria_id` (vem
+    // do mesmo join) e o Postgres não aceita coluna solta em agregação. Agrupar
+    // pelos dois não muda um único grupo.
+    `select categoria_id,
+            coalesce(categoria_nome, 'Sem categoria') as categoria,
+            ${GASTO}::bigint as gasto_centavos,
+            ${ENTRADA}::bigint as entrada_centavos,
+            count(*)::int as quantidade,
+            coalesce(max(categoria_essencial), 0)::int as essencial
+       from v_transacoes ${r.where}
+      group by categoria_id, categoria_nome
+     having ${GASTO} > 0 or ${ENTRADA} > 0`,
+    r.params,
+  );
+  const linhas = brutas.map((l) => ({
+    ...normalizar(l, ['categoria_id', 'gasto_centavos', 'entrada_centavos']),
+  }));
 
   const info = new Map(
-    db.prepare('SELECT categoria_id, nome, categoria_pai_id FROM categorias').all().map((c) => [c.categoria_id, c]),
+    (await db.todos('select categoria_id, nome, categoria_pai_id from categorias'))
+      .map((c) => [Number(c.categoria_id), {
+        ...c,
+        categoria_id: Number(c.categoria_id),
+        categoria_pai_id: c.categoria_pai_id === null ? null : Number(c.categoria_pai_id),
+      }]),
   );
 
   const raizes = new Map();
@@ -127,27 +214,28 @@ export function porCategoria(db, opcoes) {
  * receita que cada gasto consumiu. Chamar isso de rastreamento seria inventar
  * um vínculo que o dado não tem — e o campo `observacao` diz isso na resposta.
  */
-export function receitaParaCategoria(db, opcoes) {
+export async function receitaParaCategoria(db, opcoes) {
   const r = recorte(opcoes);
+  const colunas = ['categoria_id', 'total_centavos'];
 
-  const receitas = db
-    .prepare(
-      // `categoria_id` vai junto porque a tela detalha a linha: sem ele, o
-      // único jeito de achar os lançamentos seria casar pelo NOME da
-      // categoria, e nome não é chave.
-      `SELECT categoria_id, ifnull(categoria_nome, 'Outras entradas') AS categoria, sum(valor_centavos) AS total_centavos, count(*) AS quantidade
-         FROM v_transacoes ${r.where} AND valor_centavos > 0
-        GROUP BY categoria_id ORDER BY total_centavos DESC`,
-    )
-    .all(...r.params);
+  const receitas = (await db.todos(
+    // `categoria_id` vai junto porque a tela detalha a linha: sem ele, o
+    // único jeito de achar os lançamentos seria casar pelo NOME da
+    // categoria, e nome não é chave.
+    `select categoria_id, coalesce(categoria_nome, 'Outras entradas') as categoria,
+            sum(valor_centavos)::bigint as total_centavos, count(*)::int as quantidade
+       from v_transacoes ${r.where} and valor_centavos > 0
+      group by categoria_id, categoria_nome order by total_centavos desc`,
+    r.params,
+  )).map((l) => normalizar(l, colunas));
 
-  const gastos = db
-    .prepare(
-      `SELECT categoria_id, ifnull(categoria_nome, 'Sem categoria') AS categoria, -sum(valor_centavos) AS total_centavos, count(*) AS quantidade
-         FROM v_transacoes ${r.where} AND valor_centavos < 0
-        GROUP BY categoria_id ORDER BY total_centavos DESC`,
-    )
-    .all(...r.params);
+  const gastos = (await db.todos(
+    `select categoria_id, coalesce(categoria_nome, 'Sem categoria') as categoria,
+            (-sum(valor_centavos))::bigint as total_centavos, count(*)::int as quantidade
+       from v_transacoes ${r.where} and valor_centavos < 0
+      group by categoria_id, categoria_nome order by total_centavos desc`,
+    r.params,
+  )).map((l) => normalizar(l, colunas));
 
   const totalReceita = receitas.reduce((s, x) => s + x.total_centavos, 0);
   const totalGasto = gastos.reduce((s, x) => s + x.total_centavos, 0);
@@ -170,22 +258,23 @@ export function receitaParaCategoria(db, opcoes) {
 // 3. Série temporal
 // ---------------------------------------------------------------------------
 
-export function serieTemporal(db, opcoes) {
+export async function serieTemporal(db, opcoes) {
   const r = recorte(opcoes);
   const granularidade = opcoes.granularidade === 'dia' ? 'dia' : 'mes';
-  const expressao = granularidade === 'dia' ? r.coluna : `substr(${r.coluna}, 1, 7)`;
+  // `left(x, 7)` e não `substr(x, 1, 7)`: a data é TEXT ISO, e o prefixo de 7
+  // caracteres é o mês. Nenhuma aritmética de data acontece no SQL (regra 6.8).
+  const expressao = granularidade === 'dia' ? r.coluna : `left(${r.coluna}, 7)`;
 
-  const pontos = db
-    .prepare(
-      `SELECT ${expressao} AS periodo,
-              ifnull(sum(CASE WHEN valor_centavos > 0 THEN valor_centavos END), 0) AS entradas,
-              ifnull(sum(CASE WHEN valor_centavos < 0 THEN valor_centavos END), 0) AS saidas,
-              sum(valor_centavos) AS resultado,
-              count(*) AS quantidade
-         FROM v_transacoes ${r.where}
-        GROUP BY periodo ORDER BY periodo`,
-    )
-    .all(...r.params);
+  const pontos = (await db.todos(
+    `select ${expressao} as periodo,
+            coalesce(sum(case when valor_centavos > 0 then valor_centavos end), 0)::bigint as entradas,
+            coalesce(sum(case when valor_centavos < 0 then valor_centavos end), 0)::bigint as saidas,
+            sum(valor_centavos)::bigint as resultado,
+            count(*)::int as quantidade
+       from v_transacoes ${r.where}
+      group by ${expressao} order by ${expressao}`,
+    r.params,
+  )).map((p) => normalizar(p, ['entradas', 'saidas', 'resultado']));
 
   // Média móvel de 3 pontos das saídas: um mês atípico não vira tendência.
   const comMedia = pontos.map((p, i) => {
@@ -206,32 +295,35 @@ export function serieTemporal(db, opcoes) {
  * jogá-lo em "discricionário" inflaria o número que eu uso para decidir onde
  * cortar.
  */
-export function essencialDiscricionario(db, opcoes) {
+export async function essencialDiscricionario(db, opcoes) {
   const r = recorte(opcoes);
-  const linha = db
-    .prepare(
-      `SELECT
-         ifnull(sum(CASE WHEN valor_centavos < 0 AND categoria_essencial = 1 THEN -valor_centavos END), 0) AS essencial,
-         ifnull(sum(CASE WHEN valor_centavos < 0 AND categoria_essencial = 0 THEN -valor_centavos END), 0) AS discricionario,
-         ifnull(sum(CASE WHEN valor_centavos < 0 AND categoria_id IS NULL THEN -valor_centavos END), 0)    AS nao_classificado,
-         ifnull(sum(CASE WHEN valor_centavos > 0 THEN valor_centavos END), 0) AS receita
-       FROM v_transacoes ${r.where}`,
-    )
-    .get(...r.params);
+  const fatias = ['essencial', 'discricionario', 'nao_classificado'];
+
+  const linha = normalizar(
+    await db.um(
+      `select
+         coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 1 then -valor_centavos end), 0)::bigint as essencial,
+         coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 0 then -valor_centavos end), 0)::bigint as discricionario,
+         coalesce(sum(case when valor_centavos < 0 and categoria_id is null then -valor_centavos end), 0)::bigint    as nao_classificado,
+         coalesce(sum(case when valor_centavos > 0 then valor_centavos end), 0)::bigint as receita
+       from v_transacoes ${r.where}`,
+      r.params,
+    ),
+    [...fatias, 'receita'],
+  );
 
   const totalGasto = linha.essencial + linha.discricionario + linha.nao_classificado;
   const fracao = (v) => (totalGasto > 0 ? Math.round((v / totalGasto) * 1000) / 1000 : 0);
 
-  const porMes = db
-    .prepare(
-      `SELECT substr(${r.coluna}, 1, 7) AS mes,
-              ifnull(sum(CASE WHEN valor_centavos < 0 AND categoria_essencial = 1 THEN -valor_centavos END), 0) AS essencial,
-              ifnull(sum(CASE WHEN valor_centavos < 0 AND categoria_essencial = 0 THEN -valor_centavos END), 0) AS discricionario,
-              ifnull(sum(CASE WHEN valor_centavos < 0 AND categoria_id IS NULL THEN -valor_centavos END), 0)    AS nao_classificado
-         FROM v_transacoes ${r.where}
-        GROUP BY mes ORDER BY mes`,
-    )
-    .all(...r.params);
+  const porMes = (await db.todos(
+    `select left(${r.coluna}, 7) as mes,
+            coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 1 then -valor_centavos end), 0)::bigint as essencial,
+            coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 0 then -valor_centavos end), 0)::bigint as discricionario,
+            coalesce(sum(case when valor_centavos < 0 and categoria_id is null then -valor_centavos end), 0)::bigint    as nao_classificado
+       from v_transacoes ${r.where}
+      group by left(${r.coluna}, 7) order by left(${r.coluna}, 7)`,
+    r.params,
+  )).map((l) => normalizar(l, fatias));
 
   return cabecalho('essencial_discricionario', r, {
     essencial_centavos: linha.essencial,
@@ -257,10 +349,13 @@ export function essencialDiscricionario(db, opcoes) {
  * Dois recortes lado a lado, por categoria. `variacao_pct` é `null` quando o
  * período anterior foi zero: crescer a partir de zero não tem percentual, e
  * imprimir `Infinity` ou `100%` ali seria inventar.
+ *
+ * ⛔ São DUAS agregações completas, e não uma somada de subtotais (regra 9).
+ * Derivar o período anterior do atual seria mais rápido e daria outro número.
  */
-export function comparativo(db, { de, ate, deAnterior, ateAnterior, regime = 'competencia', contaId = null }) {
-  const atual = porCategoria(db, { de, ate, regime, contaId });
-  const anterior = porCategoria(db, { de: deAnterior, ate: ateAnterior, regime, contaId });
+export async function comparativo(db, { de, ate, deAnterior, ateAnterior, regime = 'competencia', contaId = null }) {
+  const atual = await porCategoria(db, { de, ate, regime, contaId });
+  const anterior = await porCategoria(db, { de: deAnterior, ate: ateAnterior, regime, contaId });
 
   const mapaAnterior = new Map(anterior.itens.map((i) => [i.categoria, i]));
   const nomes = new Set([...atual.itens.map((i) => i.categoria), ...anterior.itens.map((i) => i.categoria)]);
@@ -318,33 +413,46 @@ export function periodoAnterior(de, ate) {
 // 6. Maiores contrapartes
 // ---------------------------------------------------------------------------
 
+/** Quem recebeu, escrito uma vez: o `select`, o `group by` e o `min()` usam o mesmo texto. */
+const QUEM = "case when contraparte <> '' then contraparte else descricao end";
+
 /**
  * Agrupa pela descrição NORMALIZADA, não pela crua: "MERCADO XYZ 12/08" e
  * "MERCADO XYZ 19/08" são a mesma contraparte, e agrupar pelo texto original
  * daria duas linhas de uma compra cada.
+ *
+ * ⚠️ O nome exibido é `min(…)` e não a coluna solta. O SQLite devolvia uma
+ * grafia QUALQUER do grupo; o Postgres recusa a consulta. `min()` escolhe
+ * sempre a mesma — a lista deixa de mudar de grafia entre duas execuções sobre
+ * os mesmos dados, o que é uma propriedade melhor que a anterior, não pior.
  */
-export function contrapartes(db, opcoes) {
+export async function contrapartes(db, opcoes) {
   const r = recorte(opcoes);
   const limite = Math.min(Math.max(Number(opcoes.limite ?? 25), 1), 200);
+  const params = [...r.params, limite];
 
-  const itens = db
-    .prepare(
-      `SELECT CASE WHEN contraparte <> '' THEN contraparte ELSE descricao END AS quem,
-              -sum(valor_centavos) AS total_centavos,
-              count(*) AS quantidade,
-              min(${r.coluna}) AS primeira,
-              max(${r.coluna}) AS ultima,
-              -round(avg(valor_centavos)) AS media_centavos
-         FROM v_transacoes ${r.where} AND valor_centavos < 0
-        GROUP BY lower(CASE WHEN contraparte <> '' THEN contraparte ELSE descricao END)
-        ORDER BY total_centavos DESC
-        LIMIT ?`,
-    )
-    .all(...r.params, limite);
+  const itens = (await db.todos(
+    `select min(${QUEM}) as quem,
+            (-sum(valor_centavos))::bigint as total_centavos,
+            count(*)::int as quantidade,
+            min(${r.coluna}) as primeira,
+            max(${r.coluna}) as ultima,
+            (-round(avg(valor_centavos)))::bigint as media_centavos
+       from v_transacoes ${r.where} and valor_centavos < 0
+      group by lower(${QUEM})
+      order by total_centavos desc
+      limit $${params.length}`,
+    params,
+  )).map((i) => normalizar(i, ['total_centavos', 'media_centavos']));
 
-  const total = db
-    .prepare(`SELECT ifnull(-sum(valor_centavos), 0) AS t FROM v_transacoes ${r.where} AND valor_centavos < 0`)
-    .get(...r.params).t;
+  const total = paraInteiro(
+    (await db.um(
+      `select coalesce((-sum(valor_centavos))::bigint, 0) as t
+         from v_transacoes ${r.where} and valor_centavos < 0`,
+      r.params,
+    )).t,
+    'total_gasto_centavos',
+  );
 
   return cabecalho('contrapartes', r, {
     total_gasto_centavos: total,
@@ -360,17 +468,21 @@ export function contrapartes(db, opcoes) {
 // ---------------------------------------------------------------------------
 
 /**
- * A semana começa no DOMINGO (secao 8). O dia é calculado em JS, e não com
- * `strftime('%w')` do SQLite, porque `strftime` interpretaria a data como UTC
- * — a mesma armadilha de fuso da regra 6.8, agora dentro do SQL.
+ * A semana começa no DOMINGO (secao 8). O dia é calculado em JS, e não no SQL,
+ * porque uma função de data do banco interpretaria a data como UTC — a mesma
+ * armadilha de fuso da regra 6.8, agora dentro do SQL. Toda aritmética de data
+ * vive em `core/datas.mjs`, via `Date.UTC`.
+ *
+ * ⚠️ Isto ficou MAIS importante com o Postgres, não menos: `extract(dow from …)`
+ * exigiria converter a coluna `text` em `date` dentro da consulta, que é
+ * exatamente a conversão que a regra 6.8 recusa.
  */
-export function diaDaSemanaRelatorio(db, opcoes) {
+export async function diaDaSemanaRelatorio(db, opcoes) {
   const r = recorte(opcoes);
-  const linhas = db
-    .prepare(
-      `SELECT ${r.coluna} AS dia, valor_centavos FROM v_transacoes ${r.where} AND valor_centavos < 0`,
-    )
-    .all(...r.params);
+  const linhas = await db.todos(
+    `select ${r.coluna} as dia, valor_centavos from v_transacoes ${r.where} and valor_centavos < 0`,
+    r.params,
+  );
 
   const baldes = Array.from({ length: 7 }, (_, i) => ({
     dia_indice: i,
@@ -382,7 +494,9 @@ export function diaDaSemanaRelatorio(db, opcoes) {
 
   for (const l of linhas) {
     const b = baldes[diaDaSemana(l.dia)];
-    b.total_centavos += -l.valor_centavos;
+    // `valor_centavos` é `bigint`, isto é, STRING: sem o `paraInteiro` o `+=`
+    // abaixo concatenaria texto em vez de somar centavos.
+    b.total_centavos += -paraInteiro(l.valor_centavos, 'valor_centavos');
     b.quantidade += 1;
     b.dias_distintos.add(l.dia);
   }
@@ -410,7 +524,7 @@ export function diaDaSemanaRelatorio(db, opcoes) {
 // Despacho
 // ---------------------------------------------------------------------------
 
-export function gerar(db, nome, opcoes) {
+export async function gerar(db, nome, opcoes) {
   const de = opcoes.de ?? primeiroDiaDoMes(mesDe(opcoes.hoje ?? hojeISO()));
   const ate = opcoes.ate ?? ultimoDiaDoMesISO(mesDe(opcoes.hoje ?? hojeISO()));
   const comum = { ...opcoes, de, ate };

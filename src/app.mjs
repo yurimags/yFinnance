@@ -24,7 +24,10 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { abrir, verificarIntegridade, fechar, schemaDoTenant } from './core/banco.mjs';
-import { migrar, versaoDoSchema, pendentes as migracoesPendentes } from './core/migracoes.mjs';
+import {
+  migrar, versaoDoSchema, pendentes as migracoesPendentes,
+  DIR_MIGRATIONS_TENANT, DIR_MIGRATIONS_REGISTRO as DIR_REG, DIR_MIGRATIONS_BOOTSTRAP as DIR_BOOT,
+} from './core/migracoes.mjs';
 import { SCHEMA_REGISTRO } from './core/esquemas.mjs';
 import { criarManipulador } from './http/rotas.mjs';
 import { verificar as verificarInvariantes } from './dominio/invariantes.mjs';
@@ -43,9 +46,12 @@ export const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'
  * cabeçalho de `core/esquemas.mjs`: ele é idempotente por construção, e não há
  * histórico a guardar de algo que se reaplica sem consequência.
  */
-export const DIR_MIGRATIONS = path.join(RAIZ, 'src', 'migrations-pg', 'tenant');
-export const DIR_MIGRATIONS_REGISTRO = path.join(RAIZ, 'src', 'migrations-pg', 'registro');
-export const DIR_MIGRATIONS_BOOTSTRAP = path.join(RAIZ, 'src', 'migrations-pg', 'bootstrap');
+// ⛔ Definidos em `core/migracoes.mjs` e REEXPORTADOS aqui. A definição não
+// pode morar neste arquivo: `http/api.mjs` precisa deles e importar `app.mjs`
+// de lá fecharia o ciclo `app → rotas → api → app`. Ver o cabeçalho de lá.
+export const DIR_MIGRATIONS = DIR_MIGRATIONS_TENANT;
+export const DIR_MIGRATIONS_REGISTRO = DIR_REG;
+export const DIR_MIGRATIONS_BOOTSTRAP = DIR_BOOT;
 
 /**
  * ⛔ NÃO EXISTE MAIS `DIR_DADOS`, `CAMINHO_BANCO_PADRAO` NEM `DIR_BACKUPS_PADRAO`.

@@ -10,7 +10,7 @@
  * ## As três garantias, e onde cada uma mora
  *
  *   1. **exatamente uma vez** — a CHAVE PRIMÁRIA de `stripe_eventos`, nunca um
- *      `SELECT` antes do `INSERT`, que perde a corrida (ver 002-stripe-eventos.sql);
+ *      `select` antes do `insert`, que perde a corrida;
  *   2. **tudo ou nada** — evento e efeito na MESMA transação. Gravar o evento
  *      fora dela abriria a janela em que ele consta processado e o efeito não
  *      aconteceu — e essa janela não se recupera, porque o Stripe não reenvia
@@ -23,37 +23,47 @@
  * ## ⛔ Nada aqui deriva acesso do cliente
  *
  * O redirect do checkout não entra neste arquivo em forma nenhuma. A única
- * entrada é um corpo assinado pelo Stripe, já verificado pela rota. É o §5.5 do
- * prompt da Fase C: *"o direito de acesso deriva do estado guardado"*.
+ * entrada é um corpo assinado pelo Stripe, já verificado pela rota: *"o direito
+ * de acesso deriva do estado guardado"*.
  */
-import { transacao } from './core/db.mjs';
+import { transacao } from './core/banco.mjs';
 import * as assinantes from './core/assinantes.mjs';
 import { interpretarEvento } from './integracoes/stripe.mjs';
 import { agoraISO } from './core/datas.mjs';
 
 /**
- * `SQLITE_CONSTRAINT_PRIMARYKEY`. O código NUMÉRICO, e não a mensagem.
+ * `unique_violation` do Postgres. O CÓDIGO SQLSTATE, e não a mensagem.
  *
- * A mensagem (`UNIQUE constraint failed: stripe_eventos.event_id`) é texto do
- * SQLite e muda entre versões; o código é da API e não muda. Casar por
- * substring aqui faria a idempotência virar um `INSERT` duplicado em silêncio
- * no dia de um upgrade de Node — e o sintoma seria cobrança aplicada duas vezes.
+ * A mensagem (`duplicate key value violates unique constraint …`) é texto e
+ * muda com o locale do servidor; o SQLSTATE é do padrão SQL e não muda. Casar
+ * por substring aqui faria a idempotência virar um `insert` duplicado em
+ * silêncio no dia em que alguém trocasse o `lc_messages` do banco — e o sintoma
+ * seria cobrança aplicada duas vezes.
+ *
+ * ⚠️ Ele SUBSTITUI o `SQLITE_CONSTRAINT_PRIMARYKEY = 1555` da versão anterior, e
+ * a troca não é só de número: `errcode` era propriedade do `node:sqlite`, e
+ * `code` é do `pg`. Um código conferido na propriedade errada é sempre
+ * `undefined`, e `undefined === 1555` é `false` — a idempotência teria parado de
+ * funcionar sem um único erro.
  */
-const SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
+const UNIQUE_VIOLATION = '23505';
+
+/**
+ * A chave primária de `stripe_eventos`, pelo nome que o Postgres lhe deu.
+ *
+ * ⚠️ Conferir o NOME da constraint, e não só o SQLSTATE, importa aqui: a tabela
+ * tem uma PK e nenhum outro índice único hoje, mas `23505` sozinho passaria a
+ * significar "repetido" para qualquer unicidade que alguém acrescente depois — e
+ * o efeito seria tratar um erro novo como reenvio, calado.
+ */
+const PK_STRIPE_EVENTOS = 'stripe_eventos_pkey';
 
 function ehEventoRepetido(e) {
-  return e?.errcode === SQLITE_CONSTRAINT_PRIMARYKEY
-    // Cinto e suspensório: se um Node futuro deixar de expor `errcode`, a
-    // idempotência não pode simplesmente parar de funcionar em silêncio.
-    //
-    // ⚠️ MEDIDO em 17/08/2026: cada metade sozinha faz a suíte passar, e
-    // NENHUMA sabotagem que remova só uma delas reprova. Só remover as DUAS
-    // derruba três casos de `cobranca.test.mjs`. É a armadilha 10 da Fase B —
-    // *"redundância só é redundância enquanto a guarda anterior estiver
-    // certa"* — e por isso a redundância fica, apesar de individualmente
-    // intestável. O que um portão não consegue distinguir, o comentário tem de
-    // dizer.
-    || /UNIQUE constraint failed: stripe_eventos\.event_id/.test(String(e?.message ?? ''));
+  if (e?.code !== UNIQUE_VIOLATION) return false;
+  // Cinto e suspensório, e a mesma disciplina da versão SQLite: se um `pg`
+  // futuro deixar de expor `constraint`, a idempotência não pode simplesmente
+  // parar de funcionar em silêncio — na ausência do nome, o SQLSTATE decide.
+  return e.constraint === undefined || e.constraint === PK_STRIPE_EVENTOS;
 }
 
 /**
@@ -68,19 +78,20 @@ function ehEventoRepetido(e) {
  * e-mail no Stripe, e aí o e-mail apontaria para o assinante errado enquanto o
  * `customer_id` — que não muda — apontaria para o certo.
  */
-function acharAssinante(db, intencao) {
+async function acharAssinante(db, intencao) {
   if (intencao.subscriptionId) {
-    const porAssinatura = db
-      .prepare('SELECT * FROM assinantes WHERE stripe_subscription_id = ?')
-      .get(intencao.subscriptionId);
+    const porAssinatura = await db.um(
+      'select * from assinantes where stripe_subscription_id = $1',
+      [intencao.subscriptionId],
+    );
     if (porAssinatura) return porAssinatura;
   }
   if (intencao.customerId) {
-    const porCliente = assinantes.porCustomerStripe(db, intencao.customerId);
+    const porCliente = await assinantes.porCustomerStripe(db, intencao.customerId);
     if (porCliente) return porCliente;
   }
   if (intencao.email) {
-    const porEmail = assinantes.porEmail(db, intencao.email);
+    const porEmail = await assinantes.porEmail(db, intencao.email);
     if (porEmail) return porEmail;
   }
   return null;
@@ -93,40 +104,45 @@ function acharAssinante(db, intencao) {
  * `{ novo: false }` significa "já processado antes": a rota responde 200 e não
  * reprocessa. Responder erro aqui faria o Stripe reenviar para sempre.
  */
-export function aplicarEvento(db, evento, { agora = new Date() } = {}) {
+export async function aplicarEvento(db, evento, { agora = new Date() } = {}) {
   const intencao = interpretarEvento(evento);
   const processadoEm = agoraISO();
 
-  const registrar = ({ tenant = null, aplicado = 0, motivo = null }) => {
-    db.prepare(
-      `INSERT INTO stripe_eventos (event_id, tipo, evento_em, tenant, aplicado, motivo, processado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(intencao.id, intencao.tipo, intencao.eventoEm, tenant, aplicado, motivo, processadoEm);
-  };
+  const registrar = (b, { tenant = null, aplicado = 0, motivo = null }) => b.executar(
+    `insert into stripe_eventos (event_id, tipo, evento_em, tenant, aplicado, motivo, processado_em)
+     values ($1, $2, $3, $4, $5, $6, $7)`,
+    [intencao.id, intencao.tipo, intencao.eventoEm, tenant, aplicado, motivo, processadoEm],
+  );
 
   try {
-    return transacao(db, () => {
+    return await transacao(db, async (b) => {
       /**
-       * ⛔ O `INSERT` vem PRIMEIRO, e é isso que dá a garantia.
+       * ⛔ O `insert` vem PRIMEIRO, e é isso que dá a garantia.
        *
        * Ele é a reserva do direito de processar este evento. Duas entregas
        * simultâneas do mesmo `evt_…` disputam esta linha, e só uma ganha: a
-       * outra levanta 1555, a transação dela volta atrás inteira, e nenhum
-       * efeito é aplicado duas vezes. Um `SELECT` antes do `INSERT`, que é a
+       * outra levanta `23505`, a transação dela volta atrás inteira, e nenhum
+       * efeito é aplicado duas vezes. Um `select` antes do `insert`, que é a
        * forma que parece mais legível, perde exatamente essa corrida.
        *
        * Registrado como "não aplicado" e corrigido logo abaixo se o efeito
        * acontecer — dentro da mesma transação, então o estado intermediário
        * não é observável por ninguém.
+       *
+       * ⚠️ E em Postgres há uma consequência a mais que em SQLite não havia: um
+       * comando que falha ABORTA a transação inteira, e todo comando seguinte
+       * dentro dela responde `current transaction is aborted`. Por isso a
+       * releitura do evento anterior (no `catch`) acontece FORA daqui, depois do
+       * `rollback` que `transacao()` já fez.
        */
       if (!intencao.aplicar) {
-        registrar({ motivo: intencao.motivo ?? 'evento sem efeito' });
+        await registrar(b, { motivo: intencao.motivo ?? 'evento sem efeito' });
         return { ...intencao, novo: true, aplicado: false, tenant: null };
       }
 
-      registrar({ motivo: 'em processamento' });
+      await registrar(b, { motivo: 'em processamento' });
 
-      let assinante = acharAssinante(db, intencao);
+      let assinante = await acharAssinante(b, intencao);
 
       /**
        * O nascimento de um assinante pagante.
@@ -136,23 +152,25 @@ export function aplicarEvento(db, evento, { agora = new Date() } = {}) {
        * criam ninguém. Um `invoice.payment_failed` de um cliente que este app
        * não conhece é anomalia a registrar, não convite a criar conta.
        *
-       * ⚠️ Cria só o REGISTRO. O diretório e o banco nascem quando o assinante
-       * aparecer pela primeira vez pelo subdomínio dele — ver `http/tenants.mjs`.
-       * Provisionar disco a partir de um webhook faria o volume crescer com
-       * quem pagou e nunca usou, e faria a entrega do webhook depender de I/O
-       * de disco, que é o oposto de "responda rápido" (§5.4).
+       * ⚠️ Cria só o REGISTRO. O SCHEMA do assinante nasce quando ele aparecer
+       * pela primeira vez pelo subdomínio dele — ver `http/tenants.mjs`.
+       * Provisionar a partir de um webhook faria o banco crescer com quem pagou
+       * e nunca usou, e faria a entrega do webhook depender de DDL, que é o
+       * oposto de "responda rápido".
        */
       if (!assinante && intencao.estado === 'ativa' && intencao.email) {
-        assinante = assinantes.criar(db, { email: intencao.email, estado: 'pendente' });
+        assinante = await assinantes.criar(b, { email: intencao.email, estado: 'pendente' });
       }
 
       if (!assinante) {
-        db.prepare('UPDATE stripe_eventos SET motivo = ? WHERE event_id = ?')
-          .run('nenhum assinante casou com este evento', intencao.id);
+        await b.executar(
+          'update stripe_eventos set motivo = $1 where event_id = $2',
+          ['nenhum assinante casou com este evento', intencao.id],
+        );
         return { ...intencao, novo: true, aplicado: false, tenant: null };
       }
 
-      const depois = assinantes.definirEstado(db, assinante.tenant, intencao.estado, {
+      const depois = await assinantes.definirEstado(b, assinante.tenant, intencao.estado, {
         agora,
         eventoEm: intencao.eventoEm,
         stripe: { customerId: intencao.customerId ?? null, subscriptionId: intencao.subscriptionId ?? null },
@@ -163,8 +181,18 @@ export function aplicarEvento(db, evento, { agora = new Date() } = {}) {
       // reenvio fora de ordem apareceria na auditoria como se tivesse mudado
       // alguma coisa.
       const ignorado = depois?.ignorado === true;
-      db.prepare('UPDATE stripe_eventos SET tenant = ?, aplicado = ?, motivo = ? WHERE event_id = ?')
-        .run(assinante.tenant, ignorado ? 0 : 1, ignorado ? 'evento anterior ao último aplicado' : null, intencao.id);
+      await b.executar(
+        'update stripe_eventos set tenant = $1, aplicado = $2, motivo = $3 where event_id = $4',
+        [
+          assinante.tenant,
+          // ⛔ 0/1, e não `false`/`true`: a coluna é `smallint` com
+          // `check (aplicado in (0,1))`, pelo mesmo motivo de todos os outros
+          // flags do projeto. Um booleano aqui viraria erro de tipo na hora.
+          ignorado ? 0 : 1,
+          ignorado ? 'evento anterior ao último aplicado' : null,
+          intencao.id,
+        ],
+      );
 
       return {
         ...intencao,
@@ -178,8 +206,8 @@ export function aplicarEvento(db, evento, { agora = new Date() } = {}) {
   } catch (e) {
     if (ehEventoRepetido(e)) {
       // Nada foi aplicado: a transação inteira voltou atrás junto com o
-      // `INSERT` que falhou. É o caminho de um reenvio, e é sucesso.
-      const anterior = db.prepare('SELECT * FROM stripe_eventos WHERE event_id = ?').get(intencao.id) ?? null;
+      // `insert` que falhou. É o caminho de um reenvio, e é sucesso.
+      const anterior = await db.um('select * from stripe_eventos where event_id = $1', [intencao.id]);
       return { ...intencao, novo: false, aplicado: false, tenant: anterior?.tenant ?? null, anterior };
     }
     throw e;
@@ -187,6 +215,6 @@ export function aplicarEvento(db, evento, { agora = new Date() } = {}) {
 }
 
 /** Já vimos este evento? Leitura, para auditoria — a garantia é a PK, não isto. */
-export function eventoProcessado(db, eventId) {
-  return db.prepare('SELECT * FROM stripe_eventos WHERE event_id = ?').get(String(eventId ?? '')) ?? null;
+export async function eventoProcessado(db, eventId) {
+  return db.um('select * from stripe_eventos where event_id = $1', [String(eventId ?? '')]);
 }

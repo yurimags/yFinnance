@@ -52,10 +52,10 @@ const CONSULTAS = [
     regra: '6.5',
     descricao: 'A soma das parcelas tem de ser exatamente o valor total do parcelamento.',
     sql: `SELECT p.parcelamento_id, p.descricao, p.valor_total_centavos,
-                 ifnull((SELECT sum(t.valor_centavos) FROM transacoes t
+                 coalesce((SELECT sum(t.valor_centavos) FROM transacoes t
                           WHERE t.parcelamento_id = p.parcelamento_id), 0) AS soma_parcelas
             FROM parcelamentos p
-           WHERE p.valor_total_centavos <> ifnull((SELECT sum(t.valor_centavos) FROM transacoes t
+           WHERE p.valor_total_centavos <> coalesce((SELECT sum(t.valor_centavos) FROM transacoes t
                                                     WHERE t.parcelamento_id = p.parcelamento_id), 0)`,
   },
   {
@@ -199,16 +199,14 @@ const CONSULTAS = [
  * Esta não vira SQL: precisa do calendário do cartão, que é código.
  * Confere se cada compra está na fatura em que o dia de fechamento manda.
  */
-function faturasNoMesCerto(db) {
-  const linhas = db
-    .prepare(
+async function faturasNoMesCerto(db) {
+  const linhas = await db.todos(
       `SELECT t.transacao_id, t.data, t.descricao, f.mes_referencia, c.dia_fechamento
          FROM transacoes t
          JOIN faturas f ON f.fatura_id = t.fatura_id
          JOIN contas c  ON c.conta_id = f.conta_id
         WHERE c.dia_fechamento IS NOT NULL`,
-    )
-    .all();
+  );
 
   return linhas
     .filter((l) => faturaDaCompra(l.data, l.dia_fechamento) !== l.mes_referencia)
@@ -221,9 +219,26 @@ function faturasNoMesCerto(db) {
     }));
 }
 
-/** Tabela ausente = fase que ainda não rodou. Não é inconsistência. */
-function tabelaExiste(db, nome) {
-  return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name = ?").get(nome);
+/**
+ * Tabela ausente = fase que ainda não rodou. Não é inconsistência.
+ *
+ * ⛔ O filtro é pelo SCHEMA DESTE handle (`db.schema`), e nunca por
+ * `current_schema()`: aquele depende do `search_path`, e um `search_path`
+ * errado faria esta função responder sobre o banco de OUTRA PESSOA. É a mesma
+ * disciplina — e a mesma armadilha — de `tabelasDeUsuario` em `core/banco.mjs`.
+ *
+ * ⚠️ `information_schema.tables` já traz VIEW em `table_type`, então uma
+ * consulta só cobre os dois casos que o `sqlite_master` cobria com
+ * `type IN ('table','view')`.
+ */
+async function tabelaExiste(db, nome) {
+  const linha = await db.um(
+    `select 1 from information_schema.tables
+      where table_schema = $1 and table_name = $2
+        and table_type in ('BASE TABLE', 'VIEW')`,
+    [db.schema, nome],
+  );
+  return linha !== null;
 }
 
 const DEPENDENCIAS = {
@@ -247,15 +262,15 @@ const DEPENDENCIAS = {
  * `problemas` traz, por regra violada, as linhas concretas — no máximo 20 de
  * cada, porque um relatório de 5.000 linhas não é lido por ninguém.
  */
-export function verificar(db, { limitePorRegra = 20 } = {}) {
+export async function verificar(db, { limitePorRegra = 20 } = {}) {
   const problemas = [];
   const verificadas = [];
 
   for (const c of CONSULTAS) {
     const dependencia = DEPENDENCIAS[c.nome];
-    if (dependencia && !tabelaExiste(db, dependencia)) continue;
+    if (dependencia && !(await tabelaExiste(db, dependencia))) continue;
 
-    const linhas = db.prepare(c.sql).all();
+    const linhas = await db.todos(c.sql);
     verificadas.push(c.nome);
     if (linhas.length === 0) continue;
     problemas.push({
@@ -267,9 +282,9 @@ export function verificar(db, { limitePorRegra = 20 } = {}) {
     });
   }
 
-  if (tabelaExiste(db, 'faturas')) {
+  if (await tabelaExiste(db, 'faturas')) {
     verificadas.push('fatura_mes_de_competencia');
-    const erradas = faturasNoMesCerto(db);
+    const erradas = await faturasNoMesCerto(db);
     if (erradas.length > 0) {
       problemas.push({
         nome: 'fatura_mes_de_competencia',

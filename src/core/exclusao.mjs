@@ -26,9 +26,8 @@
  * o que a mantinha fora era só a vizinhança. `provisionar.mjs` a REEXPORTA, e é
  * de propósito: o nome antigo continua valendo para quem já o importava.
  */
-import fs from 'node:fs';
-import { caminhosDoTenant, raizDosTenants } from './tenant.mjs';
-import { fechar } from './db.mjs';
+import { fechar } from './banco.mjs';
+import { dropSchema, schemaExiste } from './esquemas.mjs';
 import { ErroDeAssinatura } from './assinantes.mjs';
 import * as assinantes from './assinantes.mjs';
 
@@ -74,25 +73,29 @@ export const CONFIRMACAO_EXCLUSAO_OPERADOR = 'APAGAR A CONTA DESTE ASSINANTE';
  * `contarAssinantes` chama de `semDiretorio` — vale apagar a linha mesmo assim,
  * e o relatório o diz em vez de fingir que está tudo normal.
  */
-export function descreverExclusao(dirDados, tenant, { agora = new Date() } = {}) {
-  const raiz = raizDosTenants(dirDados);
-  const registro = assinantes.abrirRegistro(dirDados);
+export async function descreverExclusao(tenant, { agora = new Date(), registro = null } = {}) {
+  const reg = registro ?? await assinantes.abrirRegistro();
 
   try {
-    const a = assinantes.porTenant(registro, tenant);
-    if (!a) return { tenant, noRegistro: false, existeNoDisco: false };
+    const a = await assinantes.porTenant(reg, tenant);
+    if (!a) return { tenant, noRegistro: false, existeNoBanco: false };
 
-    const { dir } = caminhosDoTenant(a.tenant, raiz);
     return {
       tenant: a.tenant,
       noRegistro: true,
       estado: a.estado,
       retencaoVencida: assinantes.retencaoVencida(a, { agora }),
-      diretorio: dir,
-      existeNoDisco: fs.existsSync(dir),
+      /**
+       * ⛔ `schema` no lugar de `diretorio`, e `existeNoBanco` no lugar de
+       * `existeNoDisco`. Os nomes mudaram porque a COISA mudou: um assinante
+       * não é mais uma pasta. Manter o nome antigo faria o relatório de uma
+       * operação destrutiva descrever um objeto que não existe.
+       */
+      schema: `tenant_${a.tenant}`,
+      existeNoBanco: await schemaExiste(a.tenant),
     };
   } finally {
-    try { fechar(registro); } catch { /* já fechado */ }
+    if (!registro) { try { await fechar(reg); } catch { /* já solto */ } }
   }
 }
 
@@ -111,12 +114,11 @@ export function descreverExclusao(dirDados, tenant, { agora = new Date() } = {})
  * resíduo de `diretoriosOrfaos` e o acusa, justamente porque ele é o único estado
  * em que existe dado que nenhuma listagem alcança.
  */
-export function excluirAssinante(dirDados, tenant, { agora = new Date(), forcar = false } = {}) {
-  const raiz = raizDosTenants(dirDados);
-  const registro = assinantes.abrirRegistro(dirDados);
+export async function excluirAssinante(tenant, { agora = new Date(), forcar = false, registro = null } = {}) {
+  const reg = registro ?? await assinantes.abrirRegistro();
 
   try {
-    const a = assinantes.porTenant(registro, tenant);
+    const a = await assinantes.porTenant(reg, tenant);
     if (!a) throw new ErroDeAssinatura('assinante não encontrado', { status: 404 });
 
     if (!forcar && !assinantes.retencaoVencida(a, { agora })) {
@@ -126,12 +128,13 @@ export function excluirAssinante(dirDados, tenant, { agora = new Date(), forcar 
       );
     }
 
-    const { dir } = caminhosDoTenant(a.tenant, raiz);
-    fs.rmSync(dir, { recursive: true, force: true });
-    registro.prepare('DELETE FROM assinantes WHERE tenant = ?').run(a.tenant);
+    // ⛔ A ORDEM É SAGRADA e não muda com o Postgres: os DADOS do assinante
+    // saem primeiro, a linha do registro depois. Ver o cabeçalho da função.
+    const schema = await dropSchema(a.tenant);
+    await reg.executar('delete from assinantes where tenant = $1', [a.tenant]);
 
-    return { tenant: a.tenant, email: a.email, diretorio: dir };
+    return { tenant: a.tenant, email: a.email, schema };
   } finally {
-    try { fechar(registro); } catch { /* já fechado */ }
+    if (!registro) { try { await fechar(reg); } catch { /* já solto */ } }
   }
 }

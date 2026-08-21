@@ -85,11 +85,27 @@ export const PALAVRAS = [
   [['rendimento', 'dividendo', 'juros sobre capital', 'cdb', 'tesouro'], 'Rendimentos'],
 ];
 
+/**
+ * ⛔ `categoria_id` É `bigint`, E `bigint` VOLTA STRING (armadilha 52).
+ *
+ * Aqui a conversão não é cosmética: o id escolhido sai deste arquivo e vai
+ * direto para `transacoes.criar({ categoria_id })` e para a comparação de
+ * identidade em `entrada.mjs`. Uma string atravessaria o insert (o Postgres a
+ * aceita) e só denunciaria o problema mais tarde, num `===` que dá falso.
+ *
+ * ⚠️ E dentro de `doHistorico` ele é CHAVE DE `Map`: `"12"` e `12` são chaves
+ * DIFERENTES num Map. Com string de um lado e número do outro, a contagem que
+ * decide a categoria mais frequente se dividiria em dois baldes, sem erro.
+ */
+function paraId(valor) {
+  return valor === null || valor === undefined ? null : Number(valor);
+}
+
 /** Categorias ativas, indexadas por nome normalizado. */
-function porNome(db) {
+async function porNome(db) {
   const mapa = new Map();
-  for (const c of db.prepare('SELECT categoria_id, nome, tipo FROM categorias WHERE arquivada = 0').all()) {
-    mapa.set(normalizar(c.nome), c);
+  for (const c of await db.todos('select categoria_id, nome, tipo from categorias where arquivada = 0')) {
+    mapa.set(normalizar(c.nome), { ...c, categoria_id: paraId(c.categoria_id) });
   }
   return mapa;
 }
@@ -101,16 +117,16 @@ function porNome(db) {
  * curto aprendido cedo ("bar") sequestraria tudo o que o contém ("barbearia"),
  * e a memória ficaria pior quanto mais eu a usasse.
  */
-function daMemoria(db, termo) {
-  const exato = db.prepare('SELECT categoria_id FROM categorizacao_aprendida WHERE termo = ?').get(termo);
-  if (exato) return { categoriaId: exato.categoria_id, motivo: 'aprendido', confianca: 95 };
+async function daMemoria(db, termo) {
+  const exato = await db.um('select categoria_id from categorizacao_aprendida where termo = $1', [termo]);
+  if (exato) return { categoriaId: paraId(exato.categoria_id), motivo: 'aprendido', confianca: 95 };
 
   let melhor = null;
-  for (const r of db.prepare('SELECT termo, categoria_id, acertos FROM categorizacao_aprendida').all()) {
+  for (const r of await db.todos('select termo, categoria_id, acertos from categorizacao_aprendida')) {
     if (r.termo.length < 3 || !termo.includes(r.termo)) continue;
     if (!melhor || r.termo.length > melhor.termo.length) melhor = r;
   }
-  return melhor ? { categoriaId: melhor.categoria_id, motivo: 'aprendido', confianca: 85 } : null;
+  return melhor ? { categoriaId: paraId(melhor.categoria_id), motivo: 'aprendido', confianca: 85 } : null;
 }
 
 /**
@@ -143,24 +159,29 @@ function casaPalavra(alvo, termo) {
   return false;
 }
 
-function doHistorico(db, termo) {
+async function doHistorico(db, termo) {
   const primeira = termo.split(' ').find((p) => p.length >= 3);
   if (!primeira) return null;
 
-  const candidatos = db.prepare(
-    `SELECT categoria_id, descricao, descricao_original
-       FROM transacoes
-      WHERE categoria_id IS NOT NULL
-        AND (lower(descricao) LIKE '%' || ? || '%' OR lower(descricao_original) LIKE '%' || ? || '%')
-      ORDER BY data DESC
-      LIMIT 200`,
-  ).all(primeira, primeira);
+  // O mesmo valor nas duas metades do OR reusa o MESMO `$1`: em Postgres o
+  // placeholder é nomeado pela posição no array, e não pela ordem em que
+  // aparece no texto.
+  const candidatos = await db.todos(
+    `select categoria_id, descricao, descricao_original
+       from transacoes
+      where categoria_id is not null
+        and (lower(descricao) like '%' || $1 || '%' or lower(descricao_original) like '%' || $1 || '%')
+      order by data desc
+      limit 200`,
+    [primeira],
+  );
 
   const contagem = new Map();
   for (const t of candidatos) {
     const alvo = `${normalizar(t.descricao)} ${normalizar(t.descricao_original)}`;
     if (!casaPalavra(alvo, primeira)) continue;
-    contagem.set(t.categoria_id, (contagem.get(t.categoria_id) ?? 0) + 1);
+    const id = paraId(t.categoria_id);
+    contagem.set(id, (contagem.get(id) ?? 0) + 1);
   }
   if (contagem.size === 0) return null;
 
@@ -172,8 +193,8 @@ function doHistorico(db, termo) {
   return { categoriaId, motivo: 'historico', confianca: n >= 3 ? 80 : 70, amostra: n };
 }
 
-function dasPalavras(db, termo) {
-  const nomes = porNome(db);
+async function dasPalavras(db, termo) {
+  const nomes = await porNome(db);
   let melhor = null;
   for (const [chaves, nomeCategoria] of PALAVRAS) {
     for (const chave of chaves) {
@@ -192,18 +213,24 @@ function dasPalavras(db, termo) {
  * que eu conserto em dois cliques, do que um palpite que entra no relatório
  * como se fosse decisão minha.
  */
-export function categorizar(db, { termo, sentido = 'saida' } = {}) {
+export async function categorizar(db, { termo, sentido = 'saida' } = {}) {
   const t = normalizar(termo);
   if (!t) return null;
 
-  const escolha = daMemoria(db, t) ?? doHistorico(db, t) ?? dasPalavras(db, t);
+  // ⛔ O `??` encadeado NÃO sobrevive à conversão sozinho: uma `Promise` nunca é
+  // `null`, então `daMemoria(...) ?? doHistorico(...)` pararia na primeira e
+  // devolveria a promessa dela — a ordem de precedência das quatro fontes, que é
+  // a coisa que mais importa neste arquivo, morreria em silêncio. Cada fonte é
+  // aguardada antes de a seguinte ser consultada, que é também o que mantém a
+  // segunda e a terceira consultas fora do caminho quando a primeira responde.
+  const escolha = (await daMemoria(db, t)) ?? (await doHistorico(db, t)) ?? (await dasPalavras(db, t));
   if (!escolha) return null;
 
   // Uma categoria de receita num lançamento de saída (ou o contrário) é sinal
   // de que a fonte casou pela palavra errada — "venda" está nas receitas e
   // aparece em "loja de conveniência". Recusar é mais barato que corrigir
   // depois num relatório.
-  const cat = db.prepare('SELECT tipo FROM categorias WHERE categoria_id = ?').get(escolha.categoriaId);
+  const cat = await db.um('select tipo from categorias where categoria_id = $1', [escolha.categoriaId]);
   if (!cat) return null;
   const esperado = sentido === 'entrada' ? 'receita' : 'despesa';
   if (cat.tipo !== esperado && cat.tipo !== 'investimento') return null;
@@ -216,35 +243,47 @@ export function categorizar(db, { termo, sentido = 'saida' } = {}) {
  * entrada com categoria — inclusive quando a categoria veio do palpite e eu
  * concordei, porque concordar também é informação.
  */
-export function aprender(db, { termo, categoriaId }) {
+export async function aprender(db, { termo, categoriaId }) {
   const t = normalizar(termo);
   if (!t || t.length < 3 || !Number.isInteger(Number(categoriaId))) return false;
 
-  db.prepare(
-    `INSERT INTO categorizacao_aprendida (termo, categoria_id, acertos, atualizado_em)
-     VALUES (?, ?, 1, ?)
-     ON CONFLICT (termo) DO UPDATE SET
+  // ⛔ As colunas do `DO UPDATE SET` vão QUALIFICADAS pelo nome da tabela. Sem a
+  // qualificação, `categoria_id = excluded.categoria_id` ainda compila — o
+  // Postgres resolve o lado esquerdo como a linha existente —, mas o leitor
+  // seguinte não tem como saber se `acertos + 1` soma o antigo ou o proposto.
+  // Explicitar é o que impede a próxima edição de trocar um pelo outro.
+  await db.executar(
+    `insert into categorizacao_aprendida (termo, categoria_id, acertos, atualizado_em)
+     values ($1, $2, 1, $3)
+     on conflict (termo) do update set
        -- Trocar de categoria ZERA a contagem, em vez de somar: se eu mudei de
        -- ideia, o histórico de acertos da categoria antiga não é mérito da
        -- nova, e mantê-lo faria a decisão velha pesar contra a recente.
-       acertos = CASE WHEN categoria_id = excluded.categoria_id THEN acertos + 1 ELSE 1 END,
+       acertos = case when categorizacao_aprendida.categoria_id = excluded.categoria_id
+                      then categorizacao_aprendida.acertos + 1 else 1 end,
        categoria_id = excluded.categoria_id,
        atualizado_em = excluded.atualizado_em`,
-  ).run(t, Number(categoriaId), agoraISO());
+    [t, Number(categoriaId), agoraISO()],
+  );
   return true;
 }
 
 /** Tudo o que o assistente já aprendeu, para a tela de ajustes. */
-export function listarAprendido(db) {
-  return db.prepare(
-    `SELECT a.termo, a.categoria_id, a.acertos, a.atualizado_em, c.nome AS categoria_nome
-       FROM categorizacao_aprendida a
-       JOIN categorias c ON c.categoria_id = a.categoria_id
-      ORDER BY a.acertos DESC, a.termo`,
-  ).all();
+export async function listarAprendido(db) {
+  const linhas = await db.todos(
+    `select a.termo, a.categoria_id, a.acertos, a.atualizado_em, c.nome as categoria_nome
+       from categorizacao_aprendida a
+       join categorias c on c.categoria_id = a.categoria_id
+      order by a.acertos desc, a.termo`,
+  );
+  return linhas.map((r) => ({ ...r, categoria_id: paraId(r.categoria_id) }));
 }
 
-export function esquecer(db, termo) {
-  const r = db.prepare('DELETE FROM categorizacao_aprendida WHERE termo = ?').run(normalizar(termo));
-  return { removidos: Number(r.changes) };
+export async function esquecer(db, termo) {
+  // `.changes` do SQLite → `.linhas` (que é o `rowCount` do `pg`). ⚠️ O nome
+  // trocou de propriedade: `r.changes` num objeto que não a tem é `undefined`,
+  // e `Number(undefined)` é `NaN` — a API responderia `{ removidos: null }` no
+  // JSON, sem erro nenhum.
+  const r = await db.executar('delete from categorizacao_aprendida where termo = $1', [normalizar(termo)]);
+  return { removidos: r.linhas };
 }

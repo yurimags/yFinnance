@@ -17,15 +17,33 @@
  *   ZUMBI   — a assinatura está ativa, o ciclo esperado passou, e nenhuma
  *             cobrança apareceu. Ou eu cancelei e esqueci de desativar, ou a
  *             cobrança falhou, ou o extrato não foi importado.
+ *
+ * ## ⛔ `cobrancas_observadas` É `count(*)` DENTRO DA VIEW — logo, STRING
+ *
+ * `v_assinaturas` traz quatro colunas derivadas, e três delas são `bigint`:
+ * `cobrancas_observadas` (um `count`), `ultimo_valor_centavos` e
+ * `primeiro_valor_centavos`. O `pg` entrega `bigint` como STRING (armadilha 52),
+ * e `alertas()` faz `a.cobrancas_observadas === 0` — que com `"0"` do lado
+ * esquerdo é `false` PARA SEMPRE. O campo `nunca_observada` de todo alerta de
+ * zumbi passaria a mentir, sem erro nenhum para denunciá-lo.
+ *
+ * `normalizar()` é a borda, num lugar só, e recusa alto acima de 2^53 em vez de
+ * arredondar calado.
+ *
+ * ⚠️ `ativa`, `lancar_automatico`, `dia_cobranca` e `tolerancia_pct` ficam de
+ * FORA da borda de propósito: são `smallint` e já voltam como número —
+ * `a.ativa !== 1` continua exato, e trocá-los por booleano quebraria o contrato
+ * JSON visto pelo cliente sem consertar nada (decisão 3 do cabeçalho da
+ * 001-inicial.sql).
  */
-import { transacao } from '../core/db.mjs';
+import { transacao } from '../core/banco.mjs';
 import {
   exigirDataISO, exigirMesISO, hojeISO, comparar, mesDe, montar, somarDias,
   somarMeses, somarMesesNoMes, ultimoDiaDoMes, diffDias, primeiroDiaDoMes, ultimoDiaDoMesISO,
 } from '../core/datas.mjs';
 import { ehCentavosValidos } from '../core/money.mjs';
 import { registrar, diferenca } from './auditoria.mjs';
-import { ErroDeDominio, limitarTexto } from './contas.mjs';
+import { ErroDeDominio, limitarTexto, porId as contaPorId } from './contas.mjs';
 // `criar` de transações entra com nome próprio: o provisionamento passa pela
 // MESMA porta de um lançamento digitado à mão, com as mesmas validações e o
 // mesmo log de auditoria.
@@ -46,6 +64,47 @@ const PASSO_EM_MESES = { mensal: 1, bimestral: 2, trimestral: 3, semestral: 6, a
 
 /** Folga antes de chamar uma assinatura de zumbi, por periodicidade. */
 const FOLGA_DIAS = { semanal: 10, mensal: 10, bimestral: 15, trimestral: 20, semestral: 30, anual: 45 };
+
+/**
+ * ⛔ A violação de unicidade é reconhecida por CÓDIGO, não por mensagem.
+ *
+ * O `/UNIQUE/i` de antes casava com o "UNIQUE constraint failed" do SQLite e
+ * NÃO casa com o "duplicate key value violates unique constraint" do Postgres:
+ * o 409 de `idx_assinaturas_nome_conta` viraria 500, e só em produção. `23505`
+ * é o `unique_violation` do SQLSTATE e não depende de idioma nem de versão.
+ */
+const UNIQUE_VIOLATION = '23505';
+
+/** As colunas `bigint` de `assinaturas` e de `v_assinaturas`. */
+const COLUNAS_ASSINATURA = [
+  'assinatura_id', 'conta_id', 'categoria_id', 'valor_centavos', 'tolerancia_centavos',
+  'cobrancas_observadas', 'ultimo_valor_centavos', 'primeiro_valor_centavos',
+];
+
+/** As colunas `bigint` de `transacoes`/`v_transacoes` que este módulo devolve. */
+const COLUNAS_TRANSACAO = [
+  'transacao_id', 'conta_id', 'valor_centavos', 'categoria_id', 'iof_centavos',
+  'transferencia_par_id', 'estorno_de_id', 'lote_importacao_id', 'fatura_id',
+  'parcelamento_id', 'pagamento_de_fatura_id', 'assinatura_id',
+];
+
+function paraInteiro(valor, coluna) {
+  if (valor === null || valor === undefined) return null;
+  const n = Number(valor);
+  if (!Number.isSafeInteger(n)) {
+    throw new ErroDeDominio(`${coluna} passou do inteiro seguro do JS: ${valor}`, { status: 500, campo: coluna });
+  }
+  return n;
+}
+
+function normalizar(linha, colunas = COLUNAS_ASSINATURA) {
+  if (!linha) return null;
+  const saida = { ...linha };
+  for (const coluna of colunas) {
+    if (coluna in saida) saida[coluna] = paraInteiro(saida[coluna], coluna);
+  }
+  return saida;
+}
 
 // ---------------------------------------------------------------------------
 // Calendário da recorrência — funções puras
@@ -143,59 +202,73 @@ export function proximaCobranca(assinatura, desde = hojeISO()) {
  *   3. **janela limitada.** Não volta mais que `mesesRetroativos` (padrão 3).
  *      Uma renda cadastrada com `data_inicio` de dois anos atrás geraria 24
  *      lançamentos de uma vez, e a pessoa levaria um susto no saldo.
+ *
+ * ⛔ O LAÇO INTEIRO VIVE DENTRO DE `transacao()` (armadilha 59). Ele escreve N
+ * linhas e, para cada mês de cada recorrência, faz ao menos uma consulta de
+ * guarda. Fora de uma transação, cada consulta avulsa custa quatro idas de rede
+ * — dez recorrências com três meses de janela seriam mais de duzentas viagens
+ * até `sa-east-1` numa função que roda a cada abertura do app.
+ *
+ * ⚠️ E ganha-se a atomicidade de brinde: ou o provisionamento inteiro entra, ou
+ * nada entra. Metade dos salários lançados é pior que nenhum.
  */
-export function provisionar(db, { hoje = hojeISO(), mesesRetroativos = 3 } = {}) {
-  const ativas = db.prepare(
-    'SELECT * FROM assinaturas WHERE ativa = 1 AND lancar_automatico = 1',
-  ).all();
+export async function provisionar(db, { hoje = hojeISO(), mesesRetroativos = 3 } = {}) {
+  return transacao(db, async () => {
+    const ativas = (await db.todos(
+      'select * from assinaturas where ativa = 1 and lancar_automatico = 1',
+    )).map((a) => normalizar(a));
 
-  const criadas = [];
-  const mesInicial = somarMesesNoMes(mesDe(hoje), -Math.max(0, mesesRetroativos));
+    const criadas = [];
+    const mesInicial = somarMesesNoMes(mesDe(hoje), -Math.max(0, mesesRetroativos));
 
-  for (const a of ativas) {
-    let mesRef = mesInicial;
-    for (let i = 0; i <= mesesRetroativos; i++) {
-      if (cobraNoMes(a, mesRef)) {
-        const data = dataDaCobranca(a, mesRef);
+    for (const a of ativas) {
+      let mesRef = mesInicial;
+      for (let i = 0; i <= mesesRetroativos; i++) {
+        if (cobraNoMes(a, mesRef)) {
+          const data = dataDaCobranca(a, mesRef);
 
-        // Guarda 1: o futuro não se provisiona.
-        if (comparar(data, hoje) <= 0
-          && comparar(data, a.data_inicio) >= 0
-          && (!a.data_fim || comparar(data, a.data_fim) <= 0)) {
-          // Guarda 2: já existe lançamento desta assinatura nesta data?
-          const jaTem = db.prepare(
-            'SELECT 1 FROM transacoes WHERE assinatura_id = ? AND data = ?',
-          ).get(a.assinatura_id, data);
+          // Guarda 1: o futuro não se provisiona.
+          if (comparar(data, hoje) <= 0
+            && comparar(data, a.data_inicio) >= 0
+            && (!a.data_fim || comparar(data, a.data_fim) <= 0)) {
+            // Guarda 2: já existe lançamento desta assinatura nesta data?
+            const jaTem = await db.um(
+              'select 1 from transacoes where assinatura_id = $1 and data = $2',
+              [a.assinatura_id, data],
+            );
 
-          if (!jaTem) {
-            const t = criarTransacao(db, {
-              conta_id: a.conta_id,
-              data,
-              descricao: a.nome,
-              valor_centavos: a.valor_centavos,
-              categoria_id: a.categoria_id,
-              origem: 'recorrencia',
-              observacao: `Provisionado automaticamente pela recorrência "${a.nome}".`,
-            }, { contexto: `provisionamento automático da recorrência ${a.assinatura_id}` });
+            if (!jaTem) {
+              const t = await criarTransacao(db, {
+                conta_id: a.conta_id,
+                data,
+                descricao: a.nome,
+                valor_centavos: a.valor_centavos,
+                categoria_id: a.categoria_id,
+                origem: 'recorrencia',
+                observacao: `Provisionado automaticamente pela recorrência "${a.nome}".`,
+              }, { contexto: `provisionamento automático da recorrência ${a.assinatura_id}` });
 
-            db.prepare('UPDATE transacoes SET assinatura_id = ? WHERE transacao_id = ?')
-              .run(a.assinatura_id, t.transacao_id);
-            criadas.push({ ...t, assinatura_id: a.assinatura_id, assinatura: a.nome });
+              await db.executar(
+                'update transacoes set assinatura_id = $1 where transacao_id = $2',
+                [a.assinatura_id, t.transacao_id],
+              );
+              criadas.push({ ...t, assinatura_id: a.assinatura_id, assinatura: a.nome });
+            }
           }
         }
+        mesRef = somarMesesNoMes(mesRef, 1);
       }
-      mesRef = somarMesesNoMes(mesRef, 1);
     }
-  }
 
-  return { criadas: criadas.length, lancamentos: criadas };
+    return { criadas: criadas.length, lancamentos: criadas };
+  });
 }
 
 // ---------------------------------------------------------------------------
 // CRUD
 // ---------------------------------------------------------------------------
 
-function validar(db, entrada, { atual = null } = {}) {
+async function validar(db, entrada, { atual = null } = {}) {
   const a = {};
 
   const nome = limitarTexto(String(entrada.nome ?? atual?.nome ?? '').trim(), 'nome', { rotulo: 'nome da assinatura' });
@@ -203,13 +276,15 @@ function validar(db, entrada, { atual = null } = {}) {
   a.nome = nome;
 
   const contaId = Number(entrada.conta_id ?? atual?.conta_id);
-  const conta = db.prepare('SELECT * FROM contas WHERE conta_id = ?').get(contaId);
+  // `contas.porId` já converte os `bigint` da conta — reusar evita uma segunda
+  // borda de conversão para a mesma tabela.
+  const conta = await contaPorId(db, contaId);
   if (!conta) throw new ErroDeDominio('conta não encontrada', { campo: 'conta_id' });
   a.conta_id = conta.conta_id;
 
   const catId = entrada.categoria_id === undefined ? atual?.categoria_id ?? null : entrada.categoria_id;
   if (catId !== null && catId !== '' && catId !== undefined) {
-    if (!db.prepare('SELECT 1 FROM categorias WHERE categoria_id = ?').get(Number(catId))) {
+    if (!await db.um('select 1 from categorias where categoria_id = $1', [Number(catId)])) {
       throw new ErroDeDominio('categoria não encontrada', { campo: 'categoria_id' });
     }
     a.categoria_id = Number(catId);
@@ -279,30 +354,34 @@ function validar(db, entrada, { atual = null } = {}) {
   return a;
 }
 
-export function criar(db, entrada) {
-  const a = validar(db, entrada);
+export async function criar(db, entrada) {
+  const a = await validar(db, entrada);
   const agora = new Date().toISOString();
 
-  return transacao(db, () => {
+  return transacao(db, async () => {
     let id;
     try {
-      const r = db.prepare(
-        `INSERT INTO assinaturas (nome, conta_id, categoria_id, valor_centavos, periodicidade,
+      // `criado_em` e `atualizado_em` reusam `$15`: é o mesmo instante, e um
+      // `$16` a mais seria uma segunda chance de os dois divergirem.
+      const r = await db.um(
+        `insert into assinaturas (nome, conta_id, categoria_id, valor_centavos, periodicidade,
                                   dia_cobranca, data_inicio, data_fim, ativa, tolerancia_centavos,
                                   tolerancia_pct, observacao, tipo, lancar_automatico, criado_em, atualizado_em)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(a.nome, a.conta_id, a.categoria_id, a.valor_centavos, a.periodicidade, a.dia_cobranca,
-        a.data_inicio, a.data_fim, a.ativa, a.tolerancia_centavos, a.tolerancia_pct, a.observacao,
-        a.tipo, a.lancar_automatico, agora, agora);
-      id = Number(r.lastInsertRowid);
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15)
+         returning assinatura_id`,
+        [a.nome, a.conta_id, a.categoria_id, a.valor_centavos, a.periodicidade, a.dia_cobranca,
+          a.data_inicio, a.data_fim, a.ativa, a.tolerancia_centavos, a.tolerancia_pct, a.observacao,
+          a.tipo, a.lancar_automatico, agora],
+      );
+      id = Number(r.assinatura_id);
     } catch (e) {
-      if (/UNIQUE/i.test(e.message)) {
+      if (e.code === UNIQUE_VIOLATION) {
         throw new ErroDeDominio(`já existe a assinatura "${a.nome}" nesta conta`, { status: 409, campo: 'nome' });
       }
       throw e;
     }
-    const criada = porId(db, id);
-    registrar(db, {
+    const criada = await porId(db, id);
+    await registrar(db, {
       entidade: 'assinatura',
       entidadeId: id,
       acao: 'criar',
@@ -313,30 +392,31 @@ export function criar(db, entrada) {
   });
 }
 
-export function atualizar(db, id, entrada) {
-  const antes = porId(db, id);
+export async function atualizar(db, id, entrada) {
+  const antes = await porId(db, id);
   if (!antes) throw new ErroDeDominio('assinatura não encontrada', { status: 404 });
-  const a = validar(db, entrada, { atual: antes });
+  const a = await validar(db, entrada, { atual: antes });
 
-  return transacao(db, () => {
+  return transacao(db, async () => {
     try {
-      db.prepare(
-        `UPDATE assinaturas SET nome = ?, conta_id = ?, categoria_id = ?, valor_centavos = ?,
-                                periodicidade = ?, dia_cobranca = ?, data_inicio = ?, data_fim = ?,
-                                ativa = ?, tolerancia_centavos = ?, tolerancia_pct = ?,
-                                observacao = ?, tipo = ?, lancar_automatico = ?, atualizado_em = ?
-          WHERE assinatura_id = ?`,
-      ).run(a.nome, a.conta_id, a.categoria_id, a.valor_centavos, a.periodicidade, a.dia_cobranca,
-        a.data_inicio, a.data_fim, a.ativa, a.tolerancia_centavos, a.tolerancia_pct, a.observacao,
-        a.tipo, a.lancar_automatico, new Date().toISOString(), antes.assinatura_id);
+      await db.executar(
+        `update assinaturas set nome = $1, conta_id = $2, categoria_id = $3, valor_centavos = $4,
+                                periodicidade = $5, dia_cobranca = $6, data_inicio = $7, data_fim = $8,
+                                ativa = $9, tolerancia_centavos = $10, tolerancia_pct = $11,
+                                observacao = $12, tipo = $13, lancar_automatico = $14, atualizado_em = $15
+          where assinatura_id = $16`,
+        [a.nome, a.conta_id, a.categoria_id, a.valor_centavos, a.periodicidade, a.dia_cobranca,
+          a.data_inicio, a.data_fim, a.ativa, a.tolerancia_centavos, a.tolerancia_pct, a.observacao,
+          a.tipo, a.lancar_automatico, new Date().toISOString(), antes.assinatura_id],
+      );
     } catch (e) {
-      if (/UNIQUE/i.test(e.message)) {
+      if (e.code === UNIQUE_VIOLATION) {
         throw new ErroDeDominio(`já existe a assinatura "${a.nome}" nesta conta`, { status: 409, campo: 'nome' });
       }
       throw e;
     }
-    const depois = porId(db, antes.assinatura_id);
-    registrar(db, { entidade: 'assinatura', entidadeId: antes.assinatura_id, acao: 'atualizar', antes: diferenca(antes, depois), depois });
+    const depois = await porId(db, antes.assinatura_id);
+    await registrar(db, { entidade: 'assinatura', entidadeId: antes.assinatura_id, acao: 'atualizar', antes: diferenca(antes, depois), depois });
     return depois;
   });
 }
@@ -345,56 +425,68 @@ export function atualizar(db, id, entrada) {
  * Excluir apaga a assinatura, NUNCA as cobranças já observadas: elas são
  * gastos que aconteceram. O vínculo é desfeito e os lançamentos ficam.
  */
-export function excluir(db, id) {
-  const antes = porId(db, id);
+export async function excluir(db, id) {
+  const antes = await porId(db, id);
   if (!antes) throw new ErroDeDominio('assinatura não encontrada', { status: 404 });
 
-  return transacao(db, () => {
-    const r = db.prepare('UPDATE transacoes SET assinatura_id = NULL WHERE assinatura_id = ?').run(antes.assinatura_id);
-    db.prepare('DELETE FROM assinaturas WHERE assinatura_id = ?').run(antes.assinatura_id);
-    registrar(db, {
+  return transacao(db, async () => {
+    // `.linhas` é o `rowCount` do `pg` e substitui o `.changes` do SQLite
+    // (armadilha 56).
+    const r = await db.executar('update transacoes set assinatura_id = null where assinatura_id = $1', [antes.assinatura_id]);
+    await db.executar('delete from assinaturas where assinatura_id = $1', [antes.assinatura_id]);
+    await registrar(db, {
       entidade: 'assinatura',
       entidadeId: antes.assinatura_id,
       acao: 'excluir',
       antes: { nome: antes.nome, valor_centavos: antes.valor_centavos },
-      contexto: `${Number(r.changes)} cobrança(s) observada(s) foram preservadas, só o vínculo caiu`,
+      contexto: `${r.linhas} cobrança(s) observada(s) foram preservadas, só o vínculo caiu`,
     });
-    return { excluida: true, cobrancas_desvinculadas: Number(r.changes) };
+    return { excluida: true, cobrancas_desvinculadas: r.linhas };
   });
 }
 
-export function porId(db, id) {
-  return db.prepare('SELECT * FROM v_assinaturas WHERE assinatura_id = ?').get(Number(id)) ?? null;
+export async function porId(db, id) {
+  return normalizar(await db.um('select * from v_assinaturas where assinatura_id = $1', [Number(id)]));
 }
 
-export function listar(db, { contaId = null, incluirInativas = true } = {}) {
+export async function listar(db, { contaId = null, incluirInativas = true } = {}) {
   const cond = [];
   const params = [];
-  if (contaId) { cond.push('conta_id = ?'); params.push(Number(contaId)); }
+  if (contaId) {
+    params.push(Number(contaId));
+    cond.push(`conta_id = $${params.length}`);
+  }
   if (!incluirInativas) cond.push('ativa = 1');
-  const where = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
-  return db.prepare(`SELECT * FROM v_assinaturas ${where} ORDER BY ativa DESC, nome`).all(...params);
+  const where = cond.length ? `where ${cond.join(' and ')}` : '';
+  const linhas = await db.todos(`select * from v_assinaturas ${where} order by ativa desc, nome`, params);
+  return linhas.map((l) => normalizar(l));
 }
 
 /** Histórico de preço: são as cobranças observadas, em ordem. Nada guardado. */
-export function historico(db, id) {
-  return db
-    .prepare(
-      `SELECT transacao_id, data, valor_centavos, descricao
-         FROM transacoes WHERE assinatura_id = ? ORDER BY data, transacao_id`,
-    )
-    .all(Number(id));
+export async function historico(db, id) {
+  const linhas = await db.todos(
+    `select transacao_id, data, valor_centavos, descricao
+       from transacoes where assinatura_id = $1 order by data, transacao_id`,
+    [Number(id)],
+  );
+  return linhas.map((l) => normalizar(l, COLUNAS_TRANSACAO));
 }
 
 // ---------------------------------------------------------------------------
 // Vínculo cobrança ↔ assinatura
 // ---------------------------------------------------------------------------
 
-export function vincular(db, transacaoId, assinaturaId) {
-  const a = porId(db, assinaturaId);
+export async function vincular(db, transacaoId, assinaturaId) {
+  const a = await porId(db, assinaturaId);
   if (!a) throw new ErroDeDominio('assinatura não encontrada', { status: 404 });
-  const t = db.prepare('SELECT * FROM transacoes WHERE transacao_id = ?').get(Number(transacaoId));
+  const t = normalizar(
+    await db.um('select * from transacoes where transacao_id = $1', [Number(transacaoId)]),
+    COLUNAS_TRANSACAO,
+  );
   if (!t) throw new ErroDeDominio('lançamento não encontrado', { status: 404 });
+  // ⛔ Os dois lados passaram pela borda: comparar `bigint` cru seria comparar
+  // string com string por acaso hoje e string com número amanhã, e o `!==`
+  // recusaria um vínculo legítimo sem dizer por quê.
   if (t.conta_id !== a.conta_id) {
     throw new ErroDeDominio(
       `o lançamento está em outra conta: a assinatura "${a.nome}" é cobrada em "${a.conta_nome}"`,
@@ -402,10 +494,12 @@ export function vincular(db, transacaoId, assinaturaId) {
     );
   }
 
-  return transacao(db, () => {
-    db.prepare('UPDATE transacoes SET assinatura_id = ?, atualizado_em = ? WHERE transacao_id = ?')
-      .run(a.assinatura_id, new Date().toISOString(), t.transacao_id);
-    registrar(db, {
+  return transacao(db, async () => {
+    await db.executar(
+      'update transacoes set assinatura_id = $1, atualizado_em = $2 where transacao_id = $3',
+      [a.assinatura_id, new Date().toISOString(), t.transacao_id],
+    );
+    await registrar(db, {
       entidade: 'assinatura',
       entidadeId: a.assinatura_id,
       acao: 'atualizar',
@@ -416,11 +510,16 @@ export function vincular(db, transacaoId, assinaturaId) {
   });
 }
 
-export function desvincular(db, transacaoId) {
-  const t = db.prepare('SELECT * FROM transacoes WHERE transacao_id = ?').get(Number(transacaoId));
+export async function desvincular(db, transacaoId) {
+  const t = normalizar(
+    await db.um('select * from transacoes where transacao_id = $1', [Number(transacaoId)]),
+    COLUNAS_TRANSACAO,
+  );
   if (!t) throw new ErroDeDominio('lançamento não encontrado', { status: 404 });
-  db.prepare('UPDATE transacoes SET assinatura_id = NULL, atualizado_em = ? WHERE transacao_id = ?')
-    .run(new Date().toISOString(), t.transacao_id);
+  await db.executar(
+    'update transacoes set assinatura_id = null, atualizado_em = $1 where transacao_id = $2',
+    [new Date().toISOString(), t.transacao_id],
+  );
   return { desvinculado: true };
 }
 
@@ -429,23 +528,25 @@ export function desvincular(db, transacaoId) {
  * vinculados: mesma conta, valor dentro da tolerância, data perto do dia
  * esperado. É sugestão para eu confirmar, nunca vínculo automático.
  */
-export function candidatasAVincular(db, assinaturaId, { janelaDias = 6, limite = 20 } = {}) {
-  const a = porId(db, assinaturaId);
+export async function candidatasAVincular(db, assinaturaId, { janelaDias = 6, limite = 20 } = {}) {
+  const a = await porId(db, assinaturaId);
   if (!a) throw new ErroDeDominio('assinatura não encontrada', { status: 404 });
 
   const esperado = Math.abs(a.valor_centavos);
   const folga = Math.max(a.tolerancia_centavos, Math.round((esperado * a.tolerancia_pct) / 100), 100);
 
-  return db
-    .prepare(
-      `SELECT * FROM v_transacoes
-        WHERE conta_id = ? AND assinatura_id IS NULL AND valor_centavos < 0
-          AND abs(abs(valor_centavos) - ?) <= ?
-          AND data >= ?
-        ORDER BY data DESC
-        LIMIT ?`,
-    )
-    .all(a.conta_id, esperado, folga, a.data_inicio, limite)
+  const linhas = await db.todos(
+    `select * from v_transacoes
+      where conta_id = $1 and assinatura_id is null and valor_centavos < 0
+        and abs(abs(valor_centavos) - $2) <= $3
+        and data >= $4
+      order by data desc
+      limit $5`,
+    [a.conta_id, esperado, folga, a.data_inicio, limite],
+  );
+
+  return linhas
+    .map((l) => normalizar(l, COLUNAS_TRANSACAO))
     .filter((t) => {
       // Perto do dia esperado do mês em que caiu.
       const esperada = dataDaCobranca(a, mesDe(t.data));
@@ -457,25 +558,28 @@ export function candidatasAVincular(db, assinaturaId, { janelaDias = 6, limite =
  * Gastos recorrentes que ainda NÃO são assinatura cadastrada: a mesma
  * descrição, com valor parecido, aparecendo em 3 meses distintos ou mais.
  */
-export function detectarNaoCadastradas(db, { minMeses = 3, hoje = hojeISO() } = {}) {
+export async function detectarNaoCadastradas(db, { minMeses = 3, hoje = hojeISO() } = {}) {
   const desde = somarMeses(hoje, -12);
-  return db
-    .prepare(
-      `SELECT lower(descricao_original) AS chave,
-              min(descricao_original)   AS descricao,
-              conta_id,
-              count(DISTINCT substr(data, 1, 7)) AS meses,
-              count(*)                  AS ocorrencias,
-              min(valor_centavos)       AS menor,
-              max(valor_centavos)       AS maior,
-              max(data)                 AS ultima
-         FROM transacoes
-        WHERE assinatura_id IS NULL AND valor_centavos < 0 AND data >= ?
-        GROUP BY lower(descricao_original), conta_id
-       HAVING count(DISTINCT substr(data, 1, 7)) >= ?
-        ORDER BY meses DESC, ocorrencias DESC`,
-    )
-    .all(desde, minMeses);
+  // ⛔ O `having` repete a expressão em vez de citar o apelido `meses`: o
+  // Postgres não enxerga apelido de saída no `having` (o SQLite enxergava), e a
+  // consulta inteira seria recusada com "column meses does not exist".
+  const linhas = await db.todos(
+    `select lower(descricao_original)            as chave,
+            min(descricao_original)              as descricao,
+            conta_id,
+            count(distinct left(data, 7))::int   as meses,
+            count(*)::int                        as ocorrencias,
+            min(valor_centavos)                  as menor,
+            max(valor_centavos)                  as maior,
+            max(data)                            as ultima
+       from transacoes
+      where assinatura_id is null and valor_centavos < 0 and data >= $1
+      group by lower(descricao_original), conta_id
+     having count(distinct left(data, 7)) >= $2
+      order by meses desc, ocorrencias desc`,
+    [desde, minMeses],
+  );
+  return linhas.map((l) => normalizar(l, ['conta_id', 'menor', 'maior']));
 }
 
 // ---------------------------------------------------------------------------
@@ -488,49 +592,61 @@ export function detectarNaoCadastradas(db, { minMeses = 3, hoje = hojeISO() } = 
  * Um mês em que a cobrança JÁ foi observada não é projetado de novo — senão o
  * mesmo gasto entraria como realizado e como previsão. É a mesma armadilha que
  * inflava a fatura projetada (ADR-0015).
+ *
+ * ⚠️ O laço é `meses × assinaturas ativas` consultas. Doze meses com dez
+ * assinaturas são 120 consultas — 480 idas de rede se cada uma abrir a própria
+ * transação (armadilha 59). Dentro de `transacao()`, é uma abertura só.
  */
-export function projetar(db, { meses = 12, contaId = null, hoje = hojeISO() } = {}) {
-  const ativas = listar(db, { contaId, incluirInativas: false });
-  const mesInicial = mesDe(hoje);
-  const projecoes = [];
+export async function projetar(db, { meses = 12, contaId = null, hoje = hojeISO() } = {}) {
+  return transacao(db, async () => {
+    const ativas = await listar(db, { contaId, incluirInativas: false });
+    const mesInicial = mesDe(hoje);
+    const projecoes = [];
 
-  for (let i = 0; i < meses; i++) {
-    const mesRef = somarMesesNoMes(mesInicial, i);
-    const itens = [];
+    for (let i = 0; i < meses; i++) {
+      const mesRef = somarMesesNoMes(mesInicial, i);
+      const itens = [];
 
-    for (const a of ativas) {
-      const vezes = cobrancasNoMes(a, mesRef);
-      if (vezes === 0) continue;
+      for (const a of ativas) {
+        const vezes = cobrancasNoMes(a, mesRef);
+        if (vezes === 0) continue;
 
-      const observadas = db
-        .prepare("SELECT count(*) AS n, ifnull(sum(valor_centavos), 0) AS soma FROM transacoes WHERE assinatura_id = ? AND substr(data, 1, 7) = ?")
-        .get(a.assinatura_id, mesRef);
+        // `count(*)::int` porque `count` é `bigint` e voltaria como string:
+        // `vezes - "1"` daria 0 por coerção, mas `Math.max(0, …)` sobre uma
+        // string vazia de sorte é a espécie de acerto que quebra na próxima
+        // linha. O `sum` leva `::bigint` pela regra 1.
+        const observadas = await db.um(
+          `select count(*)::int as n, coalesce(sum(valor_centavos), 0)::bigint as soma
+             from transacoes where assinatura_id = $1 and left(data, 7) = $2`,
+          [a.assinatura_id, mesRef],
+        );
 
-      const restantes = Math.max(0, vezes - observadas.n);
-      if (restantes === 0) continue;
+        const restantes = Math.max(0, vezes - observadas.n);
+        if (restantes === 0) continue;
 
-      itens.push({
-        assinatura_id: a.assinatura_id,
-        nome: a.nome,
-        conta_id: a.conta_id,
-        conta_nome: a.conta_nome,
-        categoria_id: a.categoria_id,
-        categoria_nome: a.categoria_nome,
-        data_prevista: dataDaCobranca(a, mesRef),
-        vezes: restantes,
-        valor_centavos: a.valor_centavos * restantes,
-        ja_observadas: observadas.n,
+        itens.push({
+          assinatura_id: a.assinatura_id,
+          nome: a.nome,
+          conta_id: a.conta_id,
+          conta_nome: a.conta_nome,
+          categoria_id: a.categoria_id,
+          categoria_nome: a.categoria_nome,
+          data_prevista: dataDaCobranca(a, mesRef),
+          vezes: restantes,
+          valor_centavos: a.valor_centavos * restantes,
+          ja_observadas: observadas.n,
+        });
+      }
+
+      projecoes.push({
+        mes_referencia: mesRef,
+        total_centavos: itens.reduce((s, x) => s + x.valor_centavos, 0),
+        itens,
       });
     }
 
-    projecoes.push({
-      mes_referencia: mesRef,
-      total_centavos: itens.reduce((s, x) => s + x.valor_centavos, 0),
-      itens,
-    });
-  }
-
-  return { projecoes };
+    return { projecoes };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -544,8 +660,8 @@ export function projetar(db, { meses = 12, contaId = null, hoje = hojeISO() } = 
  * tolerâncias — a absoluta e a percentual. Só a percentual transformaria
  * R$ 0,50 num alarme; só a absoluta deixaria passar R$ 40,00 em R$ 400,00.
  */
-export function alertas(db, { hoje = hojeISO() } = {}) {
-  const lista = listar(db);
+export async function alertas(db, { hoje = hojeISO() } = {}) {
+  const lista = await listar(db);
   const aumentos = [];
   const zumbis = [];
 
@@ -571,6 +687,7 @@ export function alertas(db, { hoje = hojeISO() } = {}) {
       }
     }
 
+    // `ativa` é `smallint` e volta como NÚMERO: o `!== 1` está certo assim.
     if (a.ativa !== 1) continue;
     if (a.data_fim && comparar(a.data_fim, hoje) < 0) continue;
 
@@ -590,6 +707,9 @@ export function alertas(db, { hoje = hojeISO() } = {}) {
         esperada_em: esperadaSeguinte,
         atraso_dias: atraso,
         ultima_cobranca: a.ultima_cobranca,
+        // ⛔ `cobrancas_observadas` é `count(*)` da view, isto é `bigint`, isto
+        // é STRING: sem a borda, `"0" === 0` seria `false` e este campo diria
+        // "já foi observada" para uma assinatura que nunca cobrou.
         nunca_observada: a.cobrancas_observadas === 0,
       });
     }

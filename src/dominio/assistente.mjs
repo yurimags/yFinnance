@@ -29,7 +29,7 @@ const ESPERA_APOS_ERRO_MS = 15_000;
 // Estado do laço
 // ---------------------------------------------------------------------------
 
-export function estado(db, { dirAnexos } = {}) {
+export async function estado(db, { dirAnexos } = {}) {
   const cfg = entrada.configuracao(db);
   const cred = telegram.credenciais();
   return {
@@ -43,18 +43,20 @@ export function estado(db, { dirAnexos } = {}) {
     lancarDireto: cfg.lancarDireto,
     contaPadraoId: cfg.contaPadraoId,
     dirAnexos: dirAnexos ?? null,
-    ...entrada.resumo(db),
+    ...(await entrada.resumo(db)),
   };
 }
 
-function lerOffset(db) {
-  const r = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'assistente_offset'").get();
+async function lerOffset(db) {
+  const r = await db.um("select valor from configuracoes where chave = 'assistente_offset'");
   return Number(r?.valor ?? 0) || 0;
 }
 
-function gravarOffset(db, offset) {
-  db.prepare("UPDATE configuracoes SET valor = ?, atualizado_em = ? WHERE chave = 'assistente_offset'")
-    .run(String(offset), agoraISO());
+async function gravarOffset(db, offset) {
+  await db.executar(
+    "update configuracoes set valor = $1, atualizado_em = $2 where chave = 'assistente_offset'",
+    [String(offset), agoraISO()],
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -104,12 +106,12 @@ export async function processar(db, msg, { dirAnexos, hoje = hojeISO() } = {}) {
     hoje,
   });
 
-  return { entrada: registro, resposta: redigirResposta(registro, { contas: contasAtivas(db) }) };
+  return { entrada: registro, resposta: redigirResposta(registro, { contas: await contasAtivas(db) }) };
 }
 
 /** Contas que podem receber lançamento, para virarem botão no chat. */
-function contasAtivas(db) {
-  return db.prepare('SELECT conta_id, nome FROM contas WHERE arquivada = 0 ORDER BY nome LIMIT 8').all();
+async function contasAtivas(db) {
+  return db.todos('select conta_id, nome from contas where arquivada = 0 order by nome limit 8');
 }
 
 /**
@@ -218,16 +220,22 @@ export async function processarToque(db, msg) {
   if (acao === 'cat') {
     // As mais prováveis primeiro: o que eu já usei mais neste app. Uma lista
     // alfabética das 62 exigiria rolar o teclado inteiro para achar "Mercado".
-    const sugestoes = db.prepare(
-      `SELECT c.categoria_id, c.nome, count(t.transacao_id) AS n
-         FROM categorias c
-         LEFT JOIN transacoes t ON t.categoria_id = c.categoria_id
-        WHERE c.arquivada = 0 AND c.sistema = 0
-          AND c.tipo = ?
-        GROUP BY c.categoria_id
-        ORDER BY n DESC, c.nome
-        LIMIT 8`,
-    ).all((m.valor_centavos ?? -1) > 0 ? 'receita' : 'despesa');
+    // ⚠️ `count(…)` volta STRING no Postgres (é `bigint`), e aqui ela é usada
+    // só para ORDENAR — o `order by n desc` acontece no BANCO, onde `n` ainda
+    // é número. O `::int` entra mesmo assim: sem ele, o dia em que alguém
+    // comparar `c.n` em JS teria uma comparação de texto que ordena "9" acima
+    // de "10".
+    const sugestoes = await db.todos(
+      `select c.categoria_id, c.nome, count(t.transacao_id)::int as n
+         from categorias c
+         left join transacoes t on t.categoria_id = c.categoria_id
+        where c.arquivada = 0 and c.sistema = 0
+          and c.tipo = $1
+        group by c.categoria_id, c.nome
+        order by n desc, c.nome
+        limit 8`,
+      [(m.valor_centavos ?? -1) > 0 ? 'receita' : 'despesa'],
+    );
 
     return {
       texto: `🏷️ *Qual categoria?*\n\n💰 ${formatarBRL(Math.abs(m.valor_centavos ?? 0))} · ${m.descricao}`,
@@ -251,11 +259,11 @@ export async function processarToque(db, msg) {
   if (acao === 'cta') {
     const contaId = Number(extra);
     if (!Number.isInteger(contaId)) return null;
-    db.prepare('UPDATE entrada_mensagens SET conta_id = ? WHERE entrada_id = ?').run(contaId, entradaId);
-    return redigirResposta(entrada.porId(db, entradaId), { contas: contasAtivas(db) });
+    await db.executar('update entrada_mensagens set conta_id = $1 where entrada_id = $2', [contaId, entradaId]);
+    return redigirResposta(await entrada.porId(db, entradaId), { contas: await contasAtivas(db) });
   }
 
-  if (acao === 'ver') return redigirResposta(m, { contas: contasAtivas(db) });
+  if (acao === 'ver') return redigirResposta(m, { contas: await contasAtivas(db) });
 
   if (acao === 'ok') {
     const lancada = entrada.confirmar(db, entradaId);
@@ -277,7 +285,7 @@ export async function processarToque(db, msg) {
  * queda de wi-fi é um assistente que eu descubro estar morto uma semana
  * depois, quando faltarem lançamentos.
  */
-export function iniciarLaco(db, { dirAnexos, aoErro = null } = {}) {
+export async function iniciarLaco(db, { dirAnexos, aoErro = null } = {}) {
   const cfg = entrada.configuracao(db);
   if (!cfg.ativo) return { parar() {}, rodando: false, motivo: 'desligado nas configurações' };
   if (!telegram.configurado()) {

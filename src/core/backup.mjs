@@ -1,15 +1,38 @@
 /**
- * backup.mjs — cópia de segurança do banco.
+ * backup.mjs — cópia de segurança do SCHEMA de um assinante.
  *
- * Secao 4.4: usa `VACUUM INTO`, que é a forma correta de copiar um SQLite em
- * uso. Copiar o arquivo .db com fs.copyFile enquanto o WAL tem páginas não
- * checkpointadas produz um backup silenciosamente incompleto — e "silenciosamente
- * errado" é o que este projeto recusa.
+ * ## ⛔ O QUE ESTE ARQUIVO AINDA NÃO É, e é obrigatório dizer
+ *
+ * A forma CERTA de copiar um schema Postgres é `pg_dump --schema=tenant_<slug>`.
+ * Ela não está aqui porque `pg_dump` **não existe no PATH desta máquina**
+ * (medido em 20/08/2026: `which pg_dump` responde ausente), e é o pré-voo P8.
+ *
+ * O que está aqui é a saída alternativa prevista no plano: um DUMP LÓGICO
+ * escrito pelo próprio `pg` — lê o catálogo e gera `insert`s. ⚠️ Ele é mais
+ * lento e mais frágil que `pg_dump`, e as três limitações são estas:
+ *
+ *   1. **não leva o DDL.** Restaurar exige um schema já criado e migrado —
+ *      é `criarSchema` mais `migrar` antes, e só então este dump por cima;
+ *   2. **não leva sequências.** `restaurarTenant` refaz o `setval` a partir
+ *      do maior id de cada tabela, e é por isso que este arquivo NÃO pode ser
+ *      aplicado por um `psql < arquivo` cru;
+ *   3. **cabe em memória.** Um banco pessoal cabe com folga; no dia em que
+ *      não couber, isto falha por falta de RAM e não por erro claro.
+ *
+ * ⛔ **Uma ferramenta de backup que nunca foi executada não é backup.** As
+ * funções abaixo têm de ser rodadas de verdade — e a restauração conferida —
+ * antes de qualquer cliente real.
+ *
+ * ⚠️ As funções de ROTAÇÃO de arquivo (`listarBackups`, `rotacionar`,
+ * `horasDesdeUltimoBackup`) continuam mexendo em disco e continuam certas:
+ * elas governam ARQUIVOS DE DUMP num diretório do operador, e nunca
+ * dependeram do banco. Só não fazem sentido dentro de uma função serverless,
+ * onde não há diretório que sobreviva à invocação.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { carimbo } from './datas.mjs';
-import { tabelasDeUsuario } from './db.mjs';
+import { tabelasDeUsuario, transacao } from './banco.mjs';
 
 export class ErroDeBackup extends Error {
   constructor(mensagem, causa) {
@@ -19,8 +42,8 @@ export class ErroDeBackup extends Error {
   }
 }
 
-const RE_BACKUP = /^financas-(\d{8})-(\d{6})(?:-(\d+))?\.db$/;
-const RE_PRE_MIGRACAO = /^pre-migracao-\d{3}-\d{8}-\d{6}(?:-\d+)?\.db$/;
+const RE_BACKUP = /^financas-(\d{8})-(\d{6})(?:-(\d+))?\.sql$/;
+const RE_PRE_MIGRACAO = /^pre-migracao-\d{3}-\d{8}-\d{6}(?:-\d+)?\.sql$/;
 
 export function garantirDiretorio(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -28,32 +51,100 @@ export function garantirDiretorio(dir) {
 }
 
 /**
- * Gera um backup. `prefixo` é "financas" (rotina) ou "pre-migracao-NNN".
- * Devolve o caminho absoluto do arquivo criado.
+ * Escreve o dump lógico de um schema. Devolve o caminho absoluto do arquivo.
+ *
+ * `prefixo` é "financas" (rotina) ou "pre-migracao-NNN".
  */
-export function criarBackup(db, dirBackups, { prefixo = 'financas', agora = new Date() } = {}) {
+export async function criarBackup(db, dirBackups, { prefixo = 'financas', agora = new Date() } = {}) {
   garantirDiretorio(dirBackups);
 
   const base = `${prefixo}-${carimbo(agora)}`;
-  let destino = path.join(dirBackups, `${base}.db`);
+  let destino = path.join(dirBackups, `${base}.sql`);
   let n = 1;
   while (fs.existsSync(destino)) {
     // Dois backups no mesmo segundo: desempata sem sobrescrever nada.
-    destino = path.join(dirBackups, `${base}-${n}.db`);
+    destino = path.join(dirBackups, `${base}-${n}.sql`);
     n += 1;
   }
 
+  let sql;
   try {
-    // Parâmetro vinculado: nenhum caminho é interpolado em SQL.
-    db.prepare('VACUUM INTO ?').run(destino);
+    sql = await dumpLogico(db, { agora });
   } catch (e) {
-    throw new ErroDeBackup(`falha ao gerar backup em ${destino}: ${e.message}`, e);
+    throw new ErroDeBackup(`falha ao gerar backup de ${db.schema}: ${e.message}`, e);
   }
 
+  fs.writeFileSync(destino, sql, 'utf8');
   if (!fs.existsSync(destino) || fs.statSync(destino).size === 0) {
     throw new ErroDeBackup(`backup ${destino} saiu vazio`);
   }
   return destino;
+}
+
+/**
+ * Um literal SQL a partir de um valor devolvido pelo `pg`.
+ *
+ * ⚠️ `bigint` já chega como STRING, e é assim que ele tem de sair. Convertê-lo
+ * para Number aqui reintroduziria a perda acima de 2^53 dentro do BACKUP, que
+ * é o pior lugar possível para perder precisão: o dado original ainda existe
+ * quando se faz a cópia, e já não existe quando se descobre.
+ */
+function literal(v) {
+  if (v === null || v === undefined) return 'null';
+  if (typeof v === 'number') return String(v);
+  // ⚠️ UMA barra só no SQL gerado (`'\x4a6f'::bytea`), que é o formato hex do
+  // Postgres com `standard_conforming_strings` ligado — o default desde a 9.1.
+  // Duas barras produziriam um bytea começando por uma barra literal, e o erro
+  // só apareceria na restauração.
+  if (Buffer.isBuffer(v)) return `'\\x${v.toString('hex')}'::bytea`;
+  return `'${String(v).split('\'').join('\'\'')}'`;
+}
+
+/**
+ * O dump lógico do schema, como texto SQL. Sem DDL — ver o cabeçalho.
+ *
+ * ⚠️ Roda tudo dentro de UMA transação, e não é otimização: é o que faz o dump
+ * ser um retrato COERENTE. Tabela a tabela em transações separadas capturaria
+ * `faturas` antes e `transacoes` depois de uma escrita, e o backup ficaria com
+ * um pagamento sem a fatura dele.
+ */
+export async function dumpLogico(db, { agora = new Date() } = {}) {
+  return transacao(db, async (b) => {
+    const tabelas = await tabelasDeUsuario(b);
+    const linhas = [
+      `-- yFinnance — dump lógico de ${b.schema}`,
+      `-- gerado em ${agora.toISOString()}`,
+      '-- ⛔ NÃO contém DDL nem sequências. Restaure com `npm run restaurar:tenant`,',
+      '-- que cria o schema, migra, aplica isto e refaz os setval.',
+      '',
+      'begin;',
+    ];
+
+    for (const t of tabelas) {
+      // ⛔ `_migrations` fica DE FORA. Quem a preenche é o executor, e trazê-la
+      // do dump faria o schema restaurado alegar uma versão que o DDL dele
+      // pode não ter — a pior forma de mentira sobre estado de banco.
+      if (t === '_migrations') continue;
+
+      // ⛔ O nome da tabela é interpolado, e a única razão de ser seguro é a
+      // origem: `tabelasDeUsuario` lê `information_schema` filtrando pelo
+      // schema DESTE handle. Nenhum caractere veio de cliente. As aspas
+      // duplas são a segunda cinta.
+      const dados = await b.todos(`select * from "${t}"`);
+      if (dados.length === 0) continue;
+      const colunas = Object.keys(dados[0]);
+      linhas.push(`-- ${t}: ${dados.length} linha(s)`);
+      for (const linha of dados) {
+        const valores = colunas.map((c) => literal(linha[c])).join(', ');
+        const nomes = colunas.map((c) => `"${c}"`).join(', ');
+        linhas.push(`insert into "${t}" (${nomes}) overriding system value values (${valores});`);
+      }
+    }
+
+    linhas.push('commit;');
+    linhas.push('');
+    return linhas.join('\n');
+  });
 }
 
 /** Lista backups de rotina, do mais novo para o mais antigo. */
@@ -129,12 +220,12 @@ export function horasDesdeUltimoBackup(dirBackups, agora = new Date()) {
 /**
  * Secao 4.4: ao iniciar, se o último backup tem mais de 24 h, gera um novo.
  */
-export function backupAutomatico(db, dirBackups, { horas = 24, agora = new Date() } = {}) {
+export async function backupAutomatico(db, dirBackups, { horas = 24, agora = new Date() } = {}) {
   const idade = horasDesdeUltimoBackup(dirBackups, agora);
   if (idade !== null && idade < horas) {
     return { criado: false, motivo: `último backup tem ${idade.toFixed(1)} h`, caminho: null };
   }
-  const caminho = criarBackup(db, dirBackups, { agora });
+  const caminho = await criarBackup(db, dirBackups, { agora });
   const rot = rotacionar(dirBackups);
   return {
     criado: true,
@@ -157,12 +248,13 @@ export function backupAutomatico(db, dirBackups, { horas = 24, agora = new Date(
  * Não usa streaming de propósito — um banco pessoal cabe em memória com folga, e
  * a saída precisa ser um JSON válido único.
  */
-export function montarExportacao(db, { agora = new Date() } = {}) {
-  const tabelas = tabelasDeUsuario(db);
+export async function montarExportacao(db, { agora = new Date() } = {}) {
+  const tabelas = await tabelasDeUsuario(db);
   const dados = {};
   for (const t of tabelas) {
-    // Nome de tabela vem do sqlite_master, não de entrada do usuário.
-    dados[t] = db.prepare(`SELECT * FROM "${t}"`).all().map((linha) => ({ ...linha }));
+    // ⛔ O nome da tabela vem de `information_schema` filtrado pelo schema
+    // deste handle, nunca de entrada do usuário. Ver `tabelasDeUsuario`.
+    dados[t] = (await db.todos(`select * from "${t}"`)).map((linha) => ({ ...linha }));
   }
   return {
     formato: 'financas-export-v1',
@@ -173,8 +265,8 @@ export function montarExportacao(db, { agora = new Date() } = {}) {
 }
 
 /** A exportação, escrita num arquivo. */
-export function exportarJson(db, caminhoDestino, { agora = new Date() } = {}) {
-  const saida = montarExportacao(db, { agora });
+export async function exportarJson(db, caminhoDestino, { agora = new Date() } = {}) {
+  const saida = await montarExportacao(db, { agora });
   garantirDiretorio(path.dirname(caminhoDestino));
   fs.writeFileSync(caminhoDestino, JSON.stringify(saida, null, 2), 'utf8');
   return { caminho: caminhoDestino, tabelas: saida.tabelas };

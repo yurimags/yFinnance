@@ -7,11 +7,11 @@
  */
 import path from 'node:path';
 import fs from 'node:fs';
-import { abrir, fechar, transacao, verificarIntegridade, tabelasDeUsuario, tamanhoDoBancoBytes } from '../core/db.mjs';
-import { versaoDoSchema, listarAplicadas } from '../core/migracoes.mjs';
+import { abrir, fechar, transacao, verificarIntegridade, tabelasDeUsuario, tamanhoDoBancoBytes, schemaDoTenant } from '../core/banco.mjs';
 import {
-  criarBackup, exportarJson, listarBackups, listarBackupsPreMigracao, montarExportacao, rotacionar,
-} from '../core/backup.mjs';
+  versaoDoSchema, listarAplicadas, pendentes as migracoesPendentes, DIR_MIGRATIONS_TENANT,
+} from '../core/migracoes.mjs';
+import { montarExportacao } from '../core/backup.mjs';
 import { hojeISO, carimbo, FUSO } from '../core/datas.mjs';
 import * as contas from '../dominio/contas.mjs';
 import * as categorias from '../dominio/categorias.mjs';
@@ -44,7 +44,7 @@ import { excluirAssinante, CONFIRMACAO_EXCLUSAO, CONFIRMACAO_EXCLUSAO_OPERADOR }
  * inverso — `core/` importando `http/` —, e nada disto o faz.
  */
 import * as assinantes from '../core/assinantes.mjs';
-import { caminhosDoTenant } from '../core/tenant.mjs';
+import { schemaExiste } from '../core/esquemas.mjs';
 import * as admins from '../dominio/admin.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
 import * as cobranca from '../cobranca.mjs';
@@ -72,64 +72,103 @@ const idDe = (params, nome = 'id') => {
 
 rota('GET', '/api/saude', () => ({ ok: true }), { status: 200 });
 
-rota('GET', '/api/estado', ({ ctx, db }) => {
-  const backups = listarBackups(ctx.dirBackups);
+rota('GET', '/api/estado', async ({ ctx, db }) => {
   const config = Object.fromEntries(
-    db.prepare('SELECT chave, valor FROM configuracoes ORDER BY chave').all().map((r) => [r.chave, r.valor]),
+    (await db.todos('select chave, valor from configuracoes order by chave')).map((r) => [r.chave, r.valor]),
   );
   return {
     app: { nome: 'yFinnance', fase: 7, iniciado_em: ctx.iniciadoEm },
+    /**
+     * ⛔ `sqlite` SAIU e NADA tomou o lugar dele.
+     *
+     * A tentação era trocar por `select version()` do Postgres. Ela seria uma
+     * ampliação: `EXPOEM_INFRAESTRUTURA` é um portão de pertinência EXATA
+     * (`tests/vazamento-infra.test.mjs`), e um campo novo com a versão do
+     * banco daria ao assinante um dado de infraestrutura que ele não tinha —
+     * justamente o tipo de coisa que o ADR-0055 existe para conter.
+     *
+     * O que substitui, e é o que o assinante de fato precisa saber, é a
+     * versão do SCHEMA — que é informação do PRODUTO, e já está em `banco`.
+     */
     ambiente: {
       node: process.version,
-      sqlite: db.prepare('SELECT sqlite_version() AS v').get().v,
       plataforma: `${process.platform} ${process.arch}`,
       fuso: FUSO,
       hoje: hojeISO(),
     },
-    // Hospedado é o único modo (ADR-0060 §1): sempre liga em todas as
-    // interfaces, nunca só loopback. Ver ENDERECO_HOSPEDADO em app.mjs.
+    // Hospedado é o único modo: a função do Vercel não escuta em porta
+    // nenhuma, e o processo em container liga em todas as interfaces.
     rede: {
       endereco: 'todas as interfaces',
       porta: ctx.porta,
       somenteLoopback: false,
     },
     banco: {
-      // ADR-0049 §1: o caminho de disco nunca sai numa resposta hospedada.
+      // ⛔ O caminho de disco nunca sai numa resposta (invariante 23). Agora
+      // não existe caminho nenhum — o campo fica `null` cravado para que a
+      // tela distinga "não é para você ver" de "servidor antigo".
       caminho: null,
-      bytes: tamanhoDoBancoBytes(db),
-      versao_schema: versaoDoSchema(db),
-      tabelas: tabelasDeUsuario(db),
-      migracoes: listarAplicadas(db).map((m) => ({ nome: m.nome, aplicada_em: m.aplicada_em, duracao_ms: m.duracao_ms })),
+      bytes: await tamanhoDoBancoBytes(db),
+      versao_schema: await versaoDoSchema(db),
+      tabelas: await tabelasDeUsuario(db),
+      migracoes: (await listarAplicadas(db)).map((m) => ({ nome: m.nome, aplicada_em: m.aplicada_em, duracao_ms: m.duracao_ms })),
       linhas: {
-        contas: db.prepare('SELECT count(*) n FROM contas').get().n,
-        transacoes: db.prepare('SELECT count(*) n FROM transacoes').get().n,
-        categorias: db.prepare('SELECT count(*) n FROM categorias').get().n,
+        contas: (await db.um('select count(*)::int as n from contas')).n,
+        transacoes: (await db.um('select count(*)::int as n from transacoes')).n,
+        categorias: (await db.um('select count(*)::int as n from categorias')).n,
       },
     },
-    integridade: verificarIntegridade(db),
+    integridade: await verificarIntegridade(db, { pendentes: await migracoesPendentes(db, DIR_MIGRATIONS_TENANT) }),
+    /**
+     * ⛔ O BACKUP NÃO É MAIS OPERAÇÃO DE ROTA, e este campo diz isso em vez de
+     * mentir com uma lista vazia.
+     *
+     * Enquanto era `VACUUM INTO` num volume, o app podia se copiar sozinho e
+     * listar as cópias. Em Postgres a cópia é `pg_dump --schema`, um processo
+     * externo que uma função serverless não executa e que não teria onde
+     * escrever se executasse. Quem faz backup é o operador, com
+     * `npm run backup`.
+     *
+     * ⚠️ `disponivel: false` é resposta HONESTA, e é a razão de o campo ficar:
+     * sumir com ele faria a tela não distinguir "este servidor não faz backup
+     * por rota" de "servidor antigo que não responde isso".
+     */
     backups: {
       diretorio: null,
-      rotina: backups.slice(0, 10).map((b) => ({ nome: b.nome, bytes: b.bytes })),
-      total_rotina: backups.length,
-      pre_migracao: listarBackupsPreMigracao(ctx.dirBackups).map((b) => b.nome),
+      disponivel: false,
+      motivo: 'o backup é operação de operador (pg_dump), não de rota',
       ultimo_automatico: ctx.ultimoBackupAutomatico,
     },
     configuracoes: config,
   };
 }, { status: 200 });
 
-rota('GET', '/api/integridade', ({ db, ctx }) => {
-  const r = verificarIntegridade(db);
-  const inv = ctx.invariantes ? ctx.invariantes(db) : { ok: true, problemas: [] };
+rota('GET', '/api/integridade', async ({ db, ctx }) => {
+  const r = await verificarIntegridade(db, { pendentes: await migracoesPendentes(db, DIR_MIGRATIONS_TENANT) });
+  const inv = ctx.invariantes ? await ctx.invariantes(db) : { ok: true, problemas: [] };
   const tudo = { ok: r.ok && inv.ok, banco: r, invariantes: inv };
   return { ...tudo, __status: tudo.ok ? 200 : 409 };
 }, { status: 200 });
 
-rota('POST', '/api/backup', ({ ctx, db }) => {
-  const caminho = criarBackup(db, ctx.dirBackups);
-  const rot = rotacionar(ctx.dirBackups);
-  log.info('backup', `manual: ${path.basename(caminho)}`);
-  return { criado: path.basename(caminho), bytes: fs.statSync(caminho).size, removidos: rot.removidos };
+/**
+ * ⛔ ELA RECUSA, e recusar é o comportamento certo — não um buraco.
+ *
+ * O backup deixou de ser algo que o app faz em si mesmo: em Postgres ele é
+ * `pg_dump --schema`, processo externo, e numa função serverless não há nem
+ * como executá-lo nem onde escrever o arquivo. Uma rota que "funcionasse"
+ * aqui gravaria num sistema de arquivos que some no fim da invocação, e o
+ * titular clicaria em "fazer backup", receberia 200, e não teria backup
+ * nenhum. **Isso é pior que a recusa.**
+ *
+ * ⚠️ A rota FICA, em vez de sumir: 501 com motivo diz "isto mudou de lugar";
+ * um 404 diria "esta versão é velha", que é falso e manda procurar no lugar
+ * errado. E `/api/exportar` logo abaixo continua entregando os dados — a
+ * garantia contra lock-in não depende desta rota.
+ */
+rota('POST', '/api/backup', () => {
+  const e = new Error('o backup passou a ser operação de operador (pg_dump --schema), e não de rota. Use `npm run backup`. Para levar os seus dados, use POST /api/exportar.');
+  e.status = 501;
+  throw e;
 });
 
 /**
@@ -152,32 +191,44 @@ rota('POST', '/api/backup', ({ ctx, db }) => {
  */
 rota('GET', '/api/retencao/exportar', ({ db }) => montarExportacao(db), { status: 200 });
 
-rota('POST', '/api/exportar', ({ ctx, db }) => {
-  const destino = path.join(ctx.dirBackups, `export-${carimbo()}.json`);
-  const r = exportarJson(db, destino);
-  log.info('backup', `exportação JSON: ${path.basename(destino)}`);
-  return { criado: path.basename(destino), tabelas: r.tabelas };
+/**
+ * ⛔ ELA PASSA A DEVOLVER OS DADOS NO CORPO, e não um arquivo no volume.
+ *
+ * A promessa é a garantia contra lock-in, e ela é do TITULAR: ele tem de
+ * conseguir levar os próprios dados embora. Escrever num diretório do
+ * servidor nunca cumpriu isso sozinho — o titular não tem acesso ao disco —,
+ * e agora nem diretório existe.
+ *
+ * ⚠️ É a mesma forma de `/api/retencao/exportar`, e a duplicação é
+ * deliberada: as duas entregam o mesmo JSON, mas quem pode chamar cada uma é
+ * decidido em `rotas.mjs` por conjuntos diferentes — esta exige assinatura em
+ * dia, aquela é a única porta de quem já cancelou.
+ */
+rota('POST', '/api/exportar', async ({ db }) => {
+  const saida = await montarExportacao(db);
+  log.info('backup', `exportação JSON entregue no corpo: ${Object.keys(saida.tabelas).length} tabela(s)`);
+  return saida;
 });
 
-rota('GET', '/api/auditoria', ({ db, query }) => ({
-  registros: auditoria.listar(db, {
+rota('GET', '/api/auditoria', async ({ db, query }) => ({
+  registros: await auditoria.listar(db, {
     entidade: query.entidade ?? null,
     entidadeId: query.entidade_id ? Number(query.entidade_id) : null,
     limite: Math.min(Number(query.limite ?? 100), 500),
   }),
 }), { status: 200 });
 
-rota('PUT', '/api/configuracoes/:chave', ({ db, params, corpo }) => {
+rota('PUT', '/api/configuracoes/:chave', async ({ db, params, corpo }) => {
   const chave = String(params.chave);
-  const atual = db.prepare('SELECT * FROM configuracoes WHERE chave = ?').get(chave);
+  const atual = await db.um('select * from configuracoes where chave = $1', [chave]);
   if (!atual) {
     const e = new Error('configuração não encontrada');
     e.status = 404;
     throw e;
   }
-  db.prepare('UPDATE configuracoes SET valor = ?, atualizado_em = ? WHERE chave = ?')
-    .run(String(corpo.valor), new Date().toISOString(), chave);
-  auditoria.registrar(db, {
+  await db.executar('update configuracoes set valor = $1, atualizado_em = $2 where chave = $3',
+    [String(corpo.valor), new Date().toISOString(), chave]);
+  await auditoria.registrar(db, {
     entidade: 'configuracao',
     acao: 'atualizar',
     antes: { chave, valor: atual.valor },
@@ -608,7 +659,7 @@ rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
  * existir. É honesto e é medido em `tests/exclusao.test.mjs` — o que não podia
  * acontecer era 500.
  */
-rota('DELETE', '/api/assinante', ({ ctx, corpo }) => {
+rota('DELETE', '/api/assinante', async ({ ctx, corpo }) => {
   if (!ctx.registro || !ctx.assinante || !ctx.resolvedor) {
     // App local, ou hospedado de um dono só: não há assinante a excluir, e o
     // dono apaga o diretório dele à mão. Mesma resposta do portal de cobrança.
@@ -655,9 +706,9 @@ rota('DELETE', '/api/assinante', ({ ctx, corpo }) => {
    * comportamento geral de erro de `fs` subindo pelo roteador, não desta rota, e
    * está no backlog da Fase F — mas é bom saber que era assim que se descobria.
    */
-  ctx.resolvedor.fecharTenant(ctx.tenant);
+  await ctx.resolvedor.fecharTenant(ctx.tenant);
 
-  const r = excluirAssinante(ctx.resolvedor.dirDados, ctx.tenant, { forcar: true });
+  const r = await excluirAssinante(ctx.tenant, { forcar: true, registro: ctx.registro });
 
   // ⚠️ O `tenant` sim, o e-mail NUNCA. O identificador é sorteado justamente
   // para poder aparecer em log (ver `core/tenant.mjs` e a regra 15); `r.email`
@@ -749,7 +800,7 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
  *      aviso de `/api/admin/assinantes/:tenant/plano`.
  */
 
-rota('POST', '/api/admin/login', ({ ctx, corpo, req }) => {
+rota('POST', '/api/admin/login', async ({ ctx, corpo, req }) => {
   const registro = exigirRegistro(ctx);
   const a = admins.autenticar(registro, { email: corpo?.email, senha: corpo?.senha });
   const s = admins.abrirSessao(registro, a, {
@@ -760,7 +811,7 @@ rota('POST', '/api/admin/login', ({ ctx, corpo, req }) => {
   // titular na D.7. O id identifica dentro deste servidor e não identifica
   // ninguém fora dele.
   log.aviso('admin', `sessão aberta: admin #${a.admin_id}`);
-  auditoria.registrarAdmin(registro, {
+  await auditoria.registrarAdmin(registro, {
     adminId: a.admin_id, adminEmail: a.email, acao: 'login', contexto: 'entrada no painel',
   });
   return { admin: s.admin, token: s.token, expira_em: s.expira_em, __status: 200 };
@@ -792,14 +843,14 @@ rota('GET', '/api/admin/assinantes', ({ ctx, query }) => {
   return { ...r, itens: r.itens.map(fichaDoAssinante) };
 }, { status: 200 });
 
-rota('GET', '/api/admin/assinantes/:tenant', ({ ctx, params }) => {
+rota('GET', '/api/admin/assinantes/:tenant', async ({ ctx, params }) => {
   const registro = exigirRegistro(ctx);
   const a = assinantes.porTenant(registro, String(params.tenant));
   if (!a) naoEncontrado('assinante');
   return {
     assinante: fichaDoAssinante(a),
-    uso: usoDoAssinante(ctx, a.tenant),
-    trilha: auditoria.listarAdmin(registro, { alvoTenant: a.tenant, limite: 50 }),
+    uso: await usoDoAssinante(ctx, a.tenant),
+    trilha: await auditoria.listarAdmin(registro, { alvoTenant: a.tenant, limite: 50 }),
   };
 }, { status: 200 });
 
@@ -818,11 +869,11 @@ rota('GET', '/api/admin/assinantes/:tenant', ({ ctx, params }) => {
  * integração é `integracoes/stripe.mjs`, e ligá-lo exige decidir prorrateio,
  * ciclo e nota fiscal — nada disso cabe num efeito colateral de um `PUT`.
  */
-rota('PUT', '/api/admin/assinantes/:tenant/plano', ({ ctx, params, corpo, admin }) => {
+rota('PUT', '/api/admin/assinantes/:tenant/plano', async ({ ctx, params, corpo, admin }) => {
   const registro = exigirRegistro(ctx);
   const tenant = String(params.tenant);
-  const r = comTrilha(registro, admin, { acao: 'plano', tenant, contexto: String(corpo?.motivo ?? '') },
-    () => assinantes.definirPlano(registro, tenant, corpo?.plano));
+  const r = await comTrilha(registro, admin, { acao: 'plano', tenant, contexto: String(corpo?.motivo ?? '') },
+    (b) => assinantes.definirPlano(b, tenant, corpo?.plano));
 
   log.aviso('admin', `plano de ${r.depois.tenant}: ${r.antes.plano} -> ${r.depois.plano} (admin #${admin.admin_id})`);
   return {
@@ -843,12 +894,12 @@ rota('PUT', '/api/admin/assinantes/:tenant/plano', ({ ctx, params, corpo, admin 
  * (ver `definirLicenca`), e três rotas dariam três lugares para a regra do
  * início da vigência divergir.
  */
-rota('PUT', '/api/admin/assinantes/:tenant/licenca', ({ ctx, params, corpo, admin }) => {
+rota('PUT', '/api/admin/assinantes/:tenant/licenca', async ({ ctx, params, corpo, admin }) => {
   const registro = exigirRegistro(ctx);
   const tenant = String(params.tenant);
   const acao = String(corpo?.acao ?? '');
-  const r = comTrilha(registro, admin, { acao: `licenca:${acao}`, tenant, contexto: String(corpo?.motivo ?? '') },
-    () => assinantes.definirLicenca(registro, tenant, { acao, dias: corpo?.dias }));
+  const r = await comTrilha(registro, admin, { acao: `licenca:${acao}`, tenant, contexto: String(corpo?.motivo ?? '') },
+    (b) => assinantes.definirLicenca(b, tenant, { acao, dias: corpo?.dias }));
 
   log.aviso('admin', `licença de ${r.depois.tenant}: ${acao} (admin #${admin.admin_id})`);
   return {
@@ -858,21 +909,21 @@ rota('PUT', '/api/admin/assinantes/:tenant/licenca', ({ ctx, params, corpo, admi
   };
 }, { status: 200 });
 
-rota('POST', '/api/admin/assinantes/:tenant/suspender', ({ ctx, params, corpo, admin }) => {
+rota('POST', '/api/admin/assinantes/:tenant/suspender', async ({ ctx, params, corpo, admin }) => {
   const registro = exigirRegistro(ctx);
   const tenant = String(params.tenant);
-  const r = comTrilha(registro, admin, { acao: 'suspender', tenant, contexto: String(corpo?.motivo ?? '') },
-    () => assinantes.suspender(registro, tenant, { motivo: corpo?.motivo }));
+  const r = await comTrilha(registro, admin, { acao: 'suspender', tenant, contexto: String(corpo?.motivo ?? '') },
+    (b) => assinantes.suspender(b, tenant, { motivo: corpo?.motivo }));
 
   log.aviso('admin', `SUSPENSO ${r.depois.tenant} (admin #${admin.admin_id})`);
   return { assinante: fichaDoAssinante(r.depois), __status: 200 };
 }, { status: 200 });
 
-rota('POST', '/api/admin/assinantes/:tenant/reativar', ({ ctx, params, corpo, admin }) => {
+rota('POST', '/api/admin/assinantes/:tenant/reativar', async ({ ctx, params, corpo, admin }) => {
   const registro = exigirRegistro(ctx);
   const tenant = String(params.tenant);
-  const r = comTrilha(registro, admin, { acao: 'reativar', tenant, contexto: String(corpo?.motivo ?? '') },
-    () => assinantes.reativar(registro, tenant));
+  const r = await comTrilha(registro, admin, { acao: 'reativar', tenant, contexto: String(corpo?.motivo ?? '') },
+    (b) => assinantes.reativar(b, tenant));
 
   log.aviso('admin', `reativado ${r.depois.tenant} (admin #${admin.admin_id})`);
   return { assinante: fichaDoAssinante(r.depois), __status: 200 };
@@ -899,7 +950,7 @@ rota('POST', '/api/admin/assinantes/:tenant/reativar', ({ ctx, params, corpo, ad
  * dentro do prazo continua sendo do titular, pela rota dele, que é quem tem o
  * direito.
  */
-rota('DELETE', '/api/admin/assinantes/:tenant', ({ ctx, params, corpo, admin }) => {
+rota('DELETE', '/api/admin/assinantes/:tenant', async ({ ctx, params, corpo, admin }) => {
   const registro = exigirRegistro(ctx);
   if (!ctx.resolvedor) {
     const e = new Error('este servidor não tem diretório de assinantes a apagar');
@@ -933,7 +984,7 @@ rota('DELETE', '/api/admin/assinantes/:tenant', ({ ctx, params, corpo, admin }) 
    * aconteceu — visível e corrigível. O contrário (dado de cliente apagado sem
    * registro de quem mandou) não tem conserto.
    */
-  auditoria.registrarAdmin(registro, {
+  await auditoria.registrarAdmin(registro, {
     adminId: admin.admin_id,
     adminEmail: admin.email,
     acao: 'excluir',
@@ -946,9 +997,9 @@ rota('DELETE', '/api/admin/assinantes/:tenant', ({ ctx, params, corpo, admin }) 
   // O despejo do cache vem antes do `rmSync` — em Windows o arquivo aberto
   // recusa a remoção, e em Linux ela passa deixando uma conexão viva apontando
   // para um inode sem nome. O motivo inteiro está em `http/tenants.mjs`.
-  ctx.resolvedor.fecharTenant(tenant);
+  await ctx.resolvedor.fecharTenant(tenant);
 
-  const r = excluirAssinante(ctx.resolvedor.dirDados, tenant, { forcar: false });
+  const r = await excluirAssinante(tenant, { forcar: false, registro: ctx.registro });
   log.aviso('assinante', `EXCLUÍDO pelo painel: ${r.tenant} (admin #${admin.admin_id})`);
 
   return {
@@ -961,10 +1012,10 @@ rota('DELETE', '/api/admin/assinantes/:tenant', ({ ctx, params, corpo, admin }) 
   };
 }, { status: 200 });
 
-rota('GET', '/api/admin/auditoria', ({ ctx, query }) => {
+rota('GET', '/api/admin/auditoria', async ({ ctx, query }) => {
   const registro = exigirRegistro(ctx);
   return {
-    registros: auditoria.listarAdmin(registro, {
+    registros: await auditoria.listarAdmin(registro, {
       acao: query.acao || null,
       alvoTenant: query.tenant || null,
       adminId: query.admin_id ? Number(query.admin_id) : null,
@@ -1016,50 +1067,55 @@ function exigirRegistro(ctx) {
  * nunca entrou não tem arquivo nenhum — e o painel precisa saber dizer isso em
  * vez de responder zero, que é indistinguível de "entrou e não usou".
  */
-function usoDoAssinante(ctx, tenant) {
+async function usoDoAssinante(ctx, tenant) {
   if (!ctx.resolvedor) {
     return { disponivel: false, motivo: 'este servidor não resolve assinante por subdomínio' };
   }
 
-  let caminhoDoBanco;
+  let schema;
   try {
-    caminhoDoBanco = caminhosDoTenant(tenant, ctx.resolvedor.raiz).caminhoBanco;
+    schema = schemaDoTenant(tenant);
   } catch {
     return { disponivel: false, motivo: 'identificador de assinante fora da forma' };
   }
 
-  if (!fs.existsSync(caminhoDoBanco)) {
+  // ⚠️ `disponivel: false` é resposta NORMAL, não erro. O schema de um
+  // assinante nasce na primeira requisição DELE (ver `http/tenants.mjs`),
+  // então quem pagou e nunca entrou não tem schema — e o painel precisa saber
+  // dizer isso em vez de responder zero, que é indistinguível de "entrou e
+  // não usou".
+  if (!(await schemaExiste(tenant))) {
     return { disponivel: false, motivo: 'o assinante ainda não abriu o app' };
   }
 
   let banco = null;
   try {
-    banco = abrir(caminhoDoBanco, { somenteLeitura: true });
-    const um = (sql) => Number(Object.values(banco.prepare(sql).get() ?? {})[0] ?? 0);
+    banco = abrir(schema);
+    const um = async (sql) => Number((await banco.um(sql))?.n ?? 0);
     return {
       disponivel: true,
-      contas: um('SELECT count(*) AS n FROM contas'),
-      transacoes: um('SELECT count(*) AS n FROM transacoes'),
-      categorias: um('SELECT count(*) AS n FROM categorias'),
-      usuarios: um('SELECT count(*) AS n FROM usuarios'),
-      bytes: fs.statSync(caminhoDoBanco).size,
+      contas: await um('select count(*)::int as n from contas'),
+      transacoes: await um('select count(*)::int as n from transacoes'),
+      categorias: await um('select count(*)::int as n from categorias'),
+      usuarios: await um('select count(*)::int as n from usuarios'),
+      bytes: await tamanhoDoBancoBytes(banco),
       /**
-       * O último acesso sai da tabela `usuarios` do cliente, e não de uma coluna
-       * nova no registro. Uma coluna `ultimo_acesso_em` em `assinantes` teria de
-       * ser escrita a CADA requisição de CADA cliente — uma escrita no registro
-       * no caminho mais quente do app, para responder uma pergunta que já tem
-       * resposta exata do outro lado.
+       * O último acesso sai da tabela `usuarios` do cliente, e não de uma
+       * coluna nova no registro. Uma coluna `ultimo_acesso_em` em `assinantes`
+       * teria de ser escrita a CADA requisição de CADA cliente — uma escrita
+       * no registro no caminho mais quente do app, para responder uma pergunta
+       * que já tem resposta exata do outro lado.
        */
-      ultimo_acesso_em: banco.prepare('SELECT max(ultimo_acesso_em) AS m FROM usuarios').get()?.m ?? null,
+      ultimo_acesso_em: (await banco.um('select max(ultimo_acesso_em) as m from usuarios'))?.m ?? null,
     };
   } catch {
-    // A mensagem do erro de disco NÃO sobe: ela carrega o caminho absoluto do
-    // volume, e esta resposta é 200. É o mesmo discriminante do ADR-0048 §1,
-    // aplicado a um corpo de sucesso.
+    // ⛔ A mensagem do erro NÃO sobe: ela pode carregar nome de schema e
+    // detalhe de driver, e esta resposta é 200. É o mesmo discriminante do
+    // ADR-0048 §1, aplicado a um corpo de sucesso.
     return { disponivel: false, motivo: 'não foi possível ler o banco deste assinante' };
   } finally {
     if (banco) {
-      try { fechar(banco); } catch { /* já fechado */ }
+      try { await fechar(banco); } catch { /* já solto */ }
     }
   }
 }
@@ -1102,10 +1158,16 @@ function fichaDoAssinante(a) {
  * Essa janela não se recupera — não existe segunda fonte da qual reconstruir
  * quem fez o quê.
  */
-function comTrilha(registro, admin, { acao, tenant, contexto = '' }, efeito) {
-  return transacao(registro, () => {
-    const r = efeito();
-    auditoria.registrarAdmin(registro, {
+async function comTrilha(registro, admin, { acao, tenant, contexto = '' }, efeito) {
+  return transacao(registro, async (b) => {
+    // ⛔ O efeito e a trilha recebem `b`, o handle DENTRO da transação — nunca
+    // `registro`, que é o de fora. Em SQLite os dois eram a mesma conexão e a
+    // distinção não existia; em Postgres uma transação é uma CONEXÃO (regra 21),
+    // e escrever pelo handle de fora sairia por outra conexão, fora da
+    // transação. O efeito faria commit sozinho e a trilha poderia voltar atrás —
+    // exatamente a janela que esta função existe para fechar.
+    const r = await efeito(b);
+    await auditoria.registrarAdmin(b, {
       adminId: admin.admin_id,
       adminEmail: admin.email,
       acao,

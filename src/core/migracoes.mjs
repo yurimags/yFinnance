@@ -37,7 +37,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { transacao } from './banco.mjs';
+
+/**
+ * Onde as migrations moram, declarado AQUI e não em `app.mjs`.
+ *
+ * ⛔ A razão é um ciclo de import. `app.mjs` importa `http/rotas.mjs`, que
+ * importa `http/api.mjs` — e `api.mjs` precisa saber onde estão as migrations
+ * para responder `/api/estado`. Importar de `app.mjs` fecharia
+ * `app → rotas → api → app`, e ESM tolera ciclo mas este projeto não: um ciclo
+ * com efeito de topo (`rotas.mjs` chama `compilarRotas()` na carga) quebra pela
+ * ORDEM de avaliação, com um erro que aponta para o módulo errado.
+ *
+ * `core/` não importa `http/` nem `app.mjs`, então a constante aqui não tem
+ * como fechar ciclo nenhum. ⚠️ `app.mjs` REEXPORTA estes três nomes para os
+ * chamadores antigos — a definição é uma só.
+ */
+const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const DIR_MIGRATIONS_TENANT = path.join(RAIZ, 'src', 'migrations-pg', 'tenant');
+export const DIR_MIGRATIONS_REGISTRO = path.join(RAIZ, 'src', 'migrations-pg', 'registro');
+export const DIR_MIGRATIONS_BOOTSTRAP = path.join(RAIZ, 'src', 'migrations-pg', 'bootstrap');
 
 export class ErroDeMigracao extends Error {
   constructor(mensagem, detalhes = {}) {

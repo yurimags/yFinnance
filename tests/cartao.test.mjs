@@ -10,6 +10,18 @@
  * Todas as fixtures são sintéticas (restrição 2.8). `hoje` é sempre injetado:
  * um teste que dependesse da data real da máquina passaria hoje e falharia em
  * março.
+ *
+ * ## ⛔ O QUE MUDOU COM O POSTGRES
+ *
+ * Cada teste daqui cria um SCHEMA no Postgres de desenvolvimento, e todo acesso
+ * a banco virou `async`. Duas consequências que valem para o arquivo inteiro:
+ *
+ *  1. o `fecharBanco` mora em `t.after`, NUNCA na última linha do teste — uma
+ *     asserção que falha aborta antes dela e deixaria o schema de pé no banco
+ *     compartilhado, para sempre (§6 da receita);
+ *  2. `assert.throws` não vê rejeição de promessa: ele passaria VERDE com a
+ *     função lançando, porque o que a chamada devolve é uma `Promise` rejeitada
+ *     e não uma exceção. Toda recusa é conferida com `await assert.rejects`.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,12 +40,28 @@ import { ratear as rateiaNoNavegador } from '../src/web/formato.js';
 // janeiro e antes das parcelas de março em diante, de propósito.
 const HOJE = '2026-02-10';
 
-/** Cartão fecha dia 20, vence dia 27 — o ciclo do exemplo da regra 6.4. */
-function cenario() {
-  const db = bancoMigrado();
-  const cc = contaCorrente(db, 'Conta Corrente', { saldo_inicial_centavos: paraCentavos('10.000,00') });
-  const cartaoDeCredito = cartao(db, 'Cartão Sintético');
+/**
+ * Cartão fecha dia 20, vence dia 27 — o ciclo do exemplo da regra 6.4.
+ *
+ * Recebe o contexto do teste para pendurar o `fecharBanco` no `after` dele: o
+ * schema temporário é derrubado com o teste verde OU vermelho.
+ */
+async function cenario(t) {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const cc = await contaCorrente(db, 'Conta Corrente', { saldo_inicial_centavos: paraCentavos('10.000,00') });
+  const cartaoDeCredito = await cartao(db, 'Cartão Sintético');
   return { db, cc, cartao: cartaoDeCredito };
+}
+
+/**
+ * `count(*)` é `bigint`, e `bigint` volta como STRING (armadilha 52): sem o
+ * `::int` a asserção compararia `"2"` com `2` e falharia — ou, pior, passaria
+ * por coerção em `>` e daria a impressão de estar medindo.
+ */
+async function contar(db, tabela) {
+  const linha = await db.um(`select count(*)::int as n from ${tabela}`);
+  return linha.n;
 }
 
 // ===========================================================================
@@ -77,29 +105,29 @@ test('calendário: o status sai do mês corrente do cartão, não do relógio', 
 // REGRA 6.3 — PAGAMENTO DE FATURA NÃO É DESPESA
 // ===========================================================================
 
-test('REGRA 6.3 — o total de despesas do mês NÃO muda ao registrar o pagamento da fatura', () => {
-  const { db, cc, cartao: c } = cenario();
+test('REGRA 6.3 — o total de despesas do mês NÃO muda ao registrar o pagamento da fatura', async (t) => {
+  const { db, cc, cartao: c } = await cenario(t);
 
   // Duas compras de janeiro, antes do fechamento: caem na fatura de janeiro.
-  lancar(db, c.conta_id, '2026-01-05', 'Mercado', '-250,00', { metodo: 'credito' });
-  lancar(db, c.conta_id, '2026-01-12', 'Farmácia', '-130,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  await lancar(db, c.conta_id, '2026-01-05', 'Mercado', '-250,00', { metodo: 'credito' });
+  await lancar(db, c.conta_id, '2026-01-12', 'Farmácia', '-130,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
 
-  const fatura = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })
+  const fatura = (await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }))
     .find((f) => f.mes_referencia === '2026-01');
   assert.equal(fatura.total_centavos, paraCentavos('-380,00'));
 
   // A fatura vence em 27/01 e é paga na data do vencimento: mesmo MÊS das
   // compras. É o caso em que a contagem dupla apareceria.
-  const antes = transacoes.totais(db, { mes: '2026-01', regime: 'competencia' });
+  const antes = await transacoes.totais(db, { mes: '2026-01', regime: 'competencia' });
 
-  faturas.registrarPagamento(db, fatura.fatura_id, {
+  await faturas.registrarPagamento(db, fatura.fatura_id, {
     contaOrigemId: cc.conta_id,
     data: '2026-01-27',
     hoje: HOJE,
   });
 
-  const depois = transacoes.totais(db, { mes: '2026-01', regime: 'competencia' });
+  const depois = await transacoes.totais(db, { mes: '2026-01', regime: 'competencia' });
 
   assert.equal(depois.saidas, antes.saidas, 'o pagamento não pode aparecer como saída');
   assert.equal(depois.entradas, antes.entradas, 'nem como entrada');
@@ -110,54 +138,54 @@ test('REGRA 6.3 — o total de despesas do mês NÃO muda ao registrar o pagamen
   // pagamento deve aparecer.
   assert.equal(depois.transferencias - antes.transferencias, 0, 'as duas pernas se anulam');
   assert.equal(depois.quantidade - antes.quantidade, 2, 'mas as duas pernas existem');
-
-  fecharBanco(db);
 });
 
-test('REGRA 6.3 — o mesmo vale no regime de caixa', () => {
-  const { db, cc, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-28', 'Compra depois do fechamento', '-400,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+test('REGRA 6.3 — o mesmo vale no regime de caixa', async (t) => {
+  const { db, cc, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-28', 'Compra depois do fechamento', '-400,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
 
   // Compra em 28/01 cai na fatura de fevereiro, que vence 27/02.
-  const fatura = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })
+  const fatura = (await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }))
     .find((f) => f.mes_referencia === '2026-02');
 
-  const antes = transacoes.totais(db, { mes: '2026-02', regime: 'caixa' });
-  faturas.registrarPagamento(db, fatura.fatura_id, { contaOrigemId: cc.conta_id, data: '2026-02-27', hoje: HOJE });
-  const depois = transacoes.totais(db, { mes: '2026-02', regime: 'caixa' });
+  const antes = await transacoes.totais(db, { mes: '2026-02', regime: 'caixa' });
+  await faturas.registrarPagamento(db, fatura.fatura_id, { contaOrigemId: cc.conta_id, data: '2026-02-27', hoje: HOJE });
+  const depois = await transacoes.totais(db, { mes: '2026-02', regime: 'caixa' });
 
   assert.equal(depois.saidas, antes.saidas);
   assert.equal(depois.resultado, antes.resultado);
-  fecharBanco(db);
 });
 
-test('REGRA 6.3 — o pagamento move dinheiro de verdade entre as duas contas', () => {
-  const { db, cc, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-10', 'Compra', '-300,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
-  const fatura = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
+test('REGRA 6.3 — o pagamento move dinheiro de verdade entre as duas contas', async (t) => {
+  const { db, cc, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-10', 'Compra', '-300,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  const fatura = (await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }))[0];
 
-  const saldo = (id) => db.prepare('SELECT saldo_centavos FROM v_saldos WHERE conta_id = ?').get(id).saldo_centavos;
-  assert.equal(saldo(cc.conta_id), paraCentavos('10.000,00'));
-  assert.equal(saldo(c.conta_id), paraCentavos('-300,00'), 'a dívida do cartão');
+  // `saldo_centavos` é `bigint` na view e volta como STRING: sem o `Number` a
+  // comparação com `paraCentavos(...)` seria `"1000000" === 1000000`, falso.
+  const saldo = async (id) => Number(
+    (await db.um('select saldo_centavos from v_saldos where conta_id = $1', [id])).saldo_centavos,
+  );
+  assert.equal(await saldo(cc.conta_id), paraCentavos('10.000,00'));
+  assert.equal(await saldo(c.conta_id), paraCentavos('-300,00'), 'a dívida do cartão');
 
-  faturas.registrarPagamento(db, fatura.fatura_id, { contaOrigemId: cc.conta_id, data: '2026-01-27', hoje: HOJE });
+  await faturas.registrarPagamento(db, fatura.fatura_id, { contaOrigemId: cc.conta_id, data: '2026-01-27', hoje: HOJE });
 
-  assert.equal(saldo(cc.conta_id), paraCentavos('9.700,00'), 'saiu da conta corrente');
-  assert.equal(saldo(c.conta_id), 0, 'a dívida do cartão foi quitada');
-  fecharBanco(db);
+  assert.equal(await saldo(cc.conta_id), paraCentavos('9.700,00'), 'saiu da conta corrente');
+  assert.equal(await saldo(c.conta_id), 0, 'a dívida do cartão foi quitada');
 });
 
-test('REGRA 6.3 — as duas pernas do pagamento apontam uma para a outra', () => {
-  const { db, cc, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-10', 'Compra', '-100,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
-  const fatura = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
+test('REGRA 6.3 — as duas pernas do pagamento apontam uma para a outra', async (t) => {
+  const { db, cc, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-10', 'Compra', '-100,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  const fatura = (await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }))[0];
 
-  const r = faturas.registrarPagamento(db, fatura.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
-  const saida = transacoes.porId(db, r.transacao_saida_id);
-  const entrada = transacoes.porId(db, r.transacao_entrada_id);
+  const r = await faturas.registrarPagamento(db, fatura.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
+  const saida = await transacoes.porId(db, r.transacao_saida_id);
+  const entrada = await transacoes.porId(db, r.transacao_entrada_id);
 
   assert.equal(saida.transferencia_par_id, entrada.transacao_id);
   assert.equal(entrada.transferencia_par_id, saida.transacao_id);
@@ -165,114 +193,108 @@ test('REGRA 6.3 — as duas pernas do pagamento apontam uma para a outra', () =>
   assert.equal(saida.conta_no_resultado, 0);
   assert.equal(entrada.conta_no_resultado, 0);
   assert.equal(saida.pagamento_de_fatura_id, fatura.fatura_id);
-  fecharBanco(db);
 });
 
-test('fatura: pagar duas vezes é recusado, e desfazer devolve ao estado anterior', () => {
-  const { db, cc, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-10', 'Compra', '-100,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
-  const fatura = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
+test('fatura: pagar duas vezes é recusado, e desfazer devolve ao estado anterior', async (t) => {
+  const { db, cc, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-10', 'Compra', '-100,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  const fatura = (await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }))[0];
 
-  const qtdAntes = db.prepare('SELECT count(*) AS n FROM transacoes').get().n;
-  faturas.registrarPagamento(db, fatura.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
+  const qtdAntes = await contar(db, 'transacoes');
+  await faturas.registrarPagamento(db, fatura.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
 
-  assert.throws(
+  await assert.rejects(
     () => faturas.registrarPagamento(db, fatura.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE }),
     (e) => e instanceof ErroDeDominio && e.status === 409,
   );
 
-  const desfeito = faturas.desfazerPagamento(db, fatura.fatura_id, { hoje: HOJE });
+  const desfeito = await faturas.desfazerPagamento(db, fatura.fatura_id, { hoje: HOJE });
   assert.equal(desfeito.removidas, 2);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM transacoes').get().n, qtdAntes);
+  assert.equal(await contar(db, 'transacoes'), qtdAntes);
 
-  const depois = db.prepare('SELECT * FROM faturas WHERE fatura_id = ?').get(fatura.fatura_id);
+  const depois = await db.um('select * from faturas where fatura_id = $1', [fatura.fatura_id]);
   assert.equal(depois.pagamento_transacao_id, null);
-  assert.equal(depois.total_pago_centavos, 0);
+  // Linha CRUA da tabela: `total_pago_centavos` é `bigint` e chega como string.
+  assert.equal(Number(depois.total_pago_centavos), 0);
   assert.equal(depois.status, 'fechada');
-  fecharBanco(db);
 });
 
-test('fatura: pagamento parcial não marca como paga', () => {
-  const { db, cc, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-10', 'Compra', '-500,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
-  const fatura = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
+test('fatura: pagamento parcial não marca como paga', async (t) => {
+  const { db, cc, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-10', 'Compra', '-500,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  const fatura = (await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }))[0];
 
-  const r = faturas.registrarPagamento(db, fatura.fatura_id, {
+  const r = await faturas.registrarPagamento(db, fatura.fatura_id, {
     contaOrigemId: cc.conta_id,
     valorCentavos: paraCentavos('200,00'),
     hoje: HOJE,
   });
   assert.equal(r.status, 'fechada', 'pagou menos que o total: não está paga');
   assert.equal(r.diferenca_centavos, paraCentavos('-300,00'), 'falta pagar 300');
-  fecharBanco(db);
 });
 
-test('fatura: só cartão tem fatura, e cartão não paga cartão', () => {
-  const { db, cc, cartao: c } = cenario();
-  assert.throws(() => faturas.garantirFatura(db, cc.conta_id, '2026-01'), /não é cartão de crédito/);
+test('fatura: só cartão tem fatura, e cartão não paga cartão', async (t) => {
+  const { db, cc, cartao: c } = await cenario(t);
+  await assert.rejects(() => faturas.garantirFatura(db, cc.conta_id, '2026-01'), /não é cartão de crédito/);
 
-  const outro = cartao(db, 'Segundo Cartão');
-  lancar(db, c.conta_id, '2026-01-10', 'Compra', '-100,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
-  const fatura = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
+  const outro = await cartao(db, 'Segundo Cartão');
+  await lancar(db, c.conta_id, '2026-01-10', 'Compra', '-100,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  const fatura = (await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }))[0];
 
-  assert.throws(
+  await assert.rejects(
     () => faturas.registrarPagamento(db, fatura.fatura_id, { contaOrigemId: outro.conta_id, hoje: HOJE }),
     /não se paga com outro cartão/,
   );
-  fecharBanco(db);
 });
 
-test('fatura: garantir é idempotente', () => {
-  const { db, cartao: c } = cenario();
-  const a = faturas.garantirFatura(db, c.conta_id, '2026-01', { hoje: HOJE });
-  const b = faturas.garantirFatura(db, c.conta_id, '2026-01', { hoje: HOJE });
+test('fatura: garantir é idempotente', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  const a = await faturas.garantirFatura(db, c.conta_id, '2026-01', { hoje: HOJE });
+  const b = await faturas.garantirFatura(db, c.conta_id, '2026-01', { hoje: HOJE });
   assert.equal(a.fatura_id, b.fatura_id);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM faturas').get().n, 1);
-  fecharBanco(db);
+  assert.equal(await contar(db, 'faturas'), 1);
 });
 
-test('fatura: vincular compras é idempotente', () => {
-  const { db, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-05', 'A', '-10,00', { metodo: 'credito' });
-  lancar(db, c.conta_id, '2026-01-28', 'B', '-20,00', { metodo: 'credito' });
+test('fatura: vincular compras é idempotente', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-05', 'A', '-10,00', { metodo: 'credito' });
+  await lancar(db, c.conta_id, '2026-01-28', 'B', '-20,00', { metodo: 'credito' });
 
-  const primeira = faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  const primeira = await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
   assert.equal(primeira.vinculadas, 2);
   assert.deepEqual(primeira.meses, ['2026-01', '2026-02']);
 
-  const segunda = faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  const segunda = await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
   assert.equal(segunda.vinculadas, 0, 'nada mudou, nada a fazer');
-  fecharBanco(db);
 });
 
 // ===========================================================================
 // REGRA 6.4 — COMPETÊNCIA vs. CAIXA
 // ===========================================================================
 
-test('REGRA 6.4 — competência é a data da compra; caixa é o vencimento da fatura', () => {
-  const { db, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-28', 'Compra depois do fechamento', '-400,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+test('REGRA 6.4 — competência é a data da compra; caixa é o vencimento da fatura', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-28', 'Compra depois do fechamento', '-400,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
 
-  const t = db.prepare('SELECT * FROM v_transacoes WHERE descricao = ?').get('Compra depois do fechamento');
-  assert.equal(t.data, '2026-01-28', 'competência: quando eu gastei');
-  assert.equal(t.data_caixa, '2026-02-27', 'caixa: quando o dinheiro sai, no vencimento da fatura de fevereiro');
-  assert.equal(t.data_efetiva_caixa, '2026-02-27');
-  fecharBanco(db);
+  const lancamento = await db.um('select * from v_transacoes where descricao = $1', ['Compra depois do fechamento']);
+  assert.equal(lancamento.data, '2026-01-28', 'competência: quando eu gastei');
+  assert.equal(lancamento.data_caixa, '2026-02-27', 'caixa: quando o dinheiro sai, no vencimento da fatura de fevereiro');
+  assert.equal(lancamento.data_efetiva_caixa, '2026-02-27');
 });
 
-test('REGRA 6.4 — a mesma compra aparece em janeiro por competência e em fevereiro por caixa', () => {
-  const { db, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-28', 'Compra', '-400,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+test('REGRA 6.4 — a mesma compra aparece em janeiro por competência e em fevereiro por caixa', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-28', 'Compra', '-400,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
 
-  const janCompetencia = transacoes.totais(db, { mes: '2026-01', regime: 'competencia' });
-  const fevCompetencia = transacoes.totais(db, { mes: '2026-02', regime: 'competencia' });
-  const janCaixa = transacoes.totais(db, { mes: '2026-01', regime: 'caixa' });
-  const fevCaixa = transacoes.totais(db, { mes: '2026-02', regime: 'caixa' });
+  const janCompetencia = await transacoes.totais(db, { mes: '2026-01', regime: 'competencia' });
+  const fevCompetencia = await transacoes.totais(db, { mes: '2026-02', regime: 'competencia' });
+  const janCaixa = await transacoes.totais(db, { mes: '2026-01', regime: 'caixa' });
+  const fevCaixa = await transacoes.totais(db, { mes: '2026-02', regime: 'caixa' });
 
   assert.equal(janCompetencia.saidas, paraCentavos('-400,00'));
   assert.equal(fevCompetencia.saidas, 0);
@@ -281,20 +303,19 @@ test('REGRA 6.4 — a mesma compra aparece em janeiro por competência e em feve
 
   // E o total do ano é o mesmo nos dois regimes — se não fosse, um dos dois
   // estaria inventando ou perdendo dinheiro.
-  const anoCompetencia = transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'competencia' });
-  const anoCaixa = transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'caixa' });
+  const anoCompetencia = await transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'competencia' });
+  const anoCaixa = await transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'caixa' });
   assert.equal(anoCompetencia.resultado, anoCaixa.resultado);
-  fecharBanco(db);
 });
 
 // ===========================================================================
 // REGRA 6.5 — PARCELAMENTO
 // ===========================================================================
 
-test('REGRA 6.5 — a soma das parcelas é EXATAMENTE o total, com residual na última', () => {
-  const { db, cartao: c } = cenario();
+test('REGRA 6.5 — a soma das parcelas é EXATAMENTE o total, com residual na última', async (t) => {
+  const { db, cartao: c } = await cenario(t);
   // 100,00 em 3: 33,33 + 33,33 + 33,34.
-  const p = parcelamentos.criar(db, {
+  const p = await parcelamentos.criar(db, {
     descricao: 'Fone de ouvido',
     valor_total_centavos: paraCentavos('100,00'),
     numero_parcelas: 3,
@@ -306,12 +327,11 @@ test('REGRA 6.5 — a soma das parcelas é EXATAMENTE o total, com residual na �
   assert.equal(p.soma_parcelas, paraCentavos('-100,00'), 'a soma fecha exata');
   assert.deepEqual(p.parcelas.map((x) => x.valor_centavos), [-3333, -3333, -3334]);
   assert.deepEqual(p.parcelas.map((x) => x.valor_centavos), ratear(-10000, 3), 'é o mesmo ratear da regra 6.1');
-  fecharBanco(db);
 });
 
-test('REGRA 6.5 — o total NÃO é despesa do mês da compra', () => {
-  const { db, cartao: c } = cenario();
-  parcelamentos.criar(db, {
+test('REGRA 6.5 — o total NÃO é despesa do mês da compra', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  await parcelamentos.criar(db, {
     descricao: 'Geladeira',
     valor_total_centavos: paraCentavos('1.200,00'),
     numero_parcelas: 12,
@@ -319,22 +339,21 @@ test('REGRA 6.5 — o total NÃO é despesa do mês da compra', () => {
     conta_id: c.conta_id,
   }, { hoje: HOJE });
 
-  const jan = transacoes.totais(db, { mes: '2026-01', regime: 'competencia' });
+  const jan = await transacoes.totais(db, { mes: '2026-01', regime: 'competencia' });
   assert.equal(jan.saidas, paraCentavos('-100,00'), 'janeiro vê UMA parcela, não os 1.200');
 
-  const mar = transacoes.totais(db, { mes: '2026-03', regime: 'competencia' });
+  const mar = await transacoes.totais(db, { mes: '2026-03', regime: 'competencia' });
   assert.equal(mar.saidas, paraCentavos('-100,00'), 'março vê a sua');
 
-  const doze = transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'competencia' });
+  const doze = await transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'competencia' });
   assert.equal(doze.saidas, paraCentavos('-1.200,00'), 'o ano inteiro vê o total, uma vez só');
-  fecharBanco(db);
 });
 
-test('REGRA 6.5 — cada parcela cai na fatura do SEU mês', () => {
-  const { db, cartao: c } = cenario();
+test('REGRA 6.5 — cada parcela cai na fatura do SEU mês', async (t) => {
+  const { db, cartao: c } = await cenario(t);
   // Primeira parcela em 25/01, depois do fechamento (dia 20): a parcela 1 já
   // cai na fatura de fevereiro, e as seguintes acompanham.
-  const p = parcelamentos.criar(db, {
+  const p = await parcelamentos.criar(db, {
     descricao: 'Notebook',
     valor_total_centavos: paraCentavos('900,00'),
     numero_parcelas: 3,
@@ -345,12 +364,11 @@ test('REGRA 6.5 — cada parcela cai na fatura do SEU mês', () => {
   assert.deepEqual(p.parcelas.map((x) => x.fatura_mes), ['2026-02', '2026-03', '2026-04']);
   assert.deepEqual(p.parcelas.map((x) => x.data), ['2026-01-25', '2026-02-25', '2026-03-25']);
   assert.deepEqual(p.parcelas.map((x) => x.data_caixa), ['2026-02-27', '2026-03-27', '2026-04-27']);
-  fecharBanco(db);
 });
 
-test('REGRA 6.5 — parcela mensal satura no fim do mês, sem pular para março', () => {
-  const { db, cartao: c } = cenario();
-  const p = parcelamentos.criar(db, {
+test('REGRA 6.5 — parcela mensal satura no fim do mês, sem pular para março', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  const p = await parcelamentos.criar(db, {
     descricao: 'Curso',
     valor_total_centavos: paraCentavos('300,00'),
     numero_parcelas: 3,
@@ -358,13 +376,16 @@ test('REGRA 6.5 — parcela mensal satura no fim do mês, sem pular para março'
     conta_id: c.conta_id,
   }, { hoje: HOJE });
   assert.deepEqual(p.parcelas.map((x) => x.data), ['2026-01-31', '2026-02-28', '2026-03-31']);
-  fecharBanco(db);
 });
 
-test('REGRA 6.5 — editar propaga SÓ para parcelas futuras e não conciliadas', () => {
-  const { db, cartao: c } = cenario();
-  const alimentacao = categoriaPorNome(db, 'Restaurante');
-  const p = parcelamentos.criar(db, {
+test('REGRA 6.5 — editar propaga SÓ para parcelas futuras e não conciliadas', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  // ⚠️ `categoriaPorNome` devolve a linha CRUA: `categoria_id` é `bigint` e
+  // chega como STRING. Os módulos de domínio convertem na borda deles, então
+  // toda comparação com `===` contra o que eles devolvem passa por `Number`.
+  const alimentacao = await categoriaPorNome(db, 'Restaurante');
+  const idAlimentacao = Number(alimentacao.categoria_id);
+  const p = await parcelamentos.criar(db, {
     descricao: 'Compra antiga',
     valor_total_centavos: paraCentavos('600,00'),
     numero_parcelas: 6,
@@ -374,36 +395,35 @@ test('REGRA 6.5 — editar propaga SÓ para parcelas futuras e não conciliadas'
 
   // Concilia a parcela de março, que é futura em relação a HOJE (10/02).
   const marco = p.parcelas.find((x) => x.data === '2026-03-10');
-  db.prepare('UPDATE transacoes SET conciliado = 1 WHERE transacao_id = ?').run(marco.transacao_id);
+  await db.executar('update transacoes set conciliado = 1 where transacao_id = $1', [marco.transacao_id]);
 
-  const r = parcelamentos.atualizar(db, p.parcelamento_id, {
+  const r = await parcelamentos.atualizar(db, p.parcelamento_id, {
     descricao: 'Compra renomeada',
-    categoria_id: alimentacao.categoria_id,
+    categoria_id: idAlimentacao,
   }, { hoje: HOJE });
 
   // 6 parcelas: jan e fev são passado; março está conciliada. Sobram abr/mai/jun.
   assert.equal(r.propagadas, 3);
   assert.equal(r.preservadas, 3);
 
-  const depois = parcelamentos.porId(db, p.parcelamento_id);
+  const depois = await parcelamentos.porId(db, p.parcelamento_id);
   const janeiro = depois.parcelas.find((x) => x.data === '2026-01-10');
   const abril = depois.parcelas.find((x) => x.data === '2026-04-10');
 
   assert.match(janeiro.descricao, /Compra antiga/, 'o passado NUNCA é reescrito');
   assert.equal(janeiro.categoria_id, null);
   assert.match(abril.descricao, /Compra renomeada/);
-  assert.equal(abril.categoria_id, alimentacao.categoria_id);
+  assert.equal(abril.categoria_id, idAlimentacao);
 
   const marcoDepois = depois.parcelas.find((x) => x.data === '2026-03-10');
   assert.match(marcoDepois.descricao, /Compra antiga/, 'conciliada com o extrato: também não se toca');
 
   assert.equal(depois.soma_parcelas, paraCentavos('-600,00'), 'editar não pode mudar o total');
-  fecharBanco(db);
 });
 
-test('REGRA 6.5 — parcelamento com parcela conciliada não pode ser excluído', () => {
-  const { db, cartao: c } = cenario();
-  const p = parcelamentos.criar(db, {
+test('REGRA 6.5 — parcelamento com parcela conciliada não pode ser excluído', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  const p = await parcelamentos.criar(db, {
     descricao: 'Compra',
     valor_total_centavos: paraCentavos('200,00'),
     numero_parcelas: 2,
@@ -411,36 +431,34 @@ test('REGRA 6.5 — parcelamento com parcela conciliada não pode ser excluído'
     conta_id: c.conta_id,
   }, { hoje: HOJE });
 
-  db.prepare('UPDATE transacoes SET conciliado = 1 WHERE transacao_id = ?').run(p.parcelas[0].transacao_id);
-  assert.throws(
+  await db.executar('update transacoes set conciliado = 1 where transacao_id = $1', [p.parcelas[0].transacao_id]);
+  await assert.rejects(
     () => parcelamentos.excluir(db, p.parcelamento_id),
     (e) => e instanceof ErroDeDominio && e.status === 409 && /concilia/i.test(e.message),
   );
 
-  db.prepare('UPDATE transacoes SET conciliado = 0 WHERE transacao_id = ?').run(p.parcelas[0].transacao_id);
-  const r = parcelamentos.excluir(db, p.parcelamento_id);
+  await db.executar('update transacoes set conciliado = 0 where transacao_id = $1', [p.parcelas[0].transacao_id]);
+  const r = await parcelamentos.excluir(db, p.parcelamento_id);
   assert.equal(r.parcelas_removidas, 2);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM parcelamentos').get().n, 0);
-  fecharBanco(db);
+  assert.equal(await contar(db, 'parcelamentos'), 0);
 });
 
-test('parcelamento: entrada inválida é recusada com mensagem de campo', () => {
-  const { db, cartao: c } = cenario();
+test('parcelamento: entrada inválida é recusada com mensagem de campo', async (t) => {
+  const { db, cartao: c } = await cenario(t);
   const base = {
     descricao: 'X', valor_total_centavos: 10000, numero_parcelas: 3,
     data_primeira_parcela: '2026-01-10', conta_id: c.conta_id,
   };
-  assert.throws(() => parcelamentos.criar(db, { ...base, numero_parcelas: 1 }), /entre 2 e 99/);
-  assert.throws(() => parcelamentos.criar(db, { ...base, valor_total_centavos: 0 }), /diferentes de zero/);
-  assert.throws(() => parcelamentos.criar(db, { ...base, valor_total_centavos: 100.5 }), /centavos inteiros/);
-  assert.throws(() => parcelamentos.criar(db, { ...base, descricao: '  ' }), /descrição é obrigatória/);
-  assert.throws(() => parcelamentos.criar(db, { ...base, data_primeira_parcela: '15/01/2026' }), /YYYY-MM-DD/);
-  fecharBanco(db);
+  await assert.rejects(() => parcelamentos.criar(db, { ...base, numero_parcelas: 1 }), /entre 2 e 99/);
+  await assert.rejects(() => parcelamentos.criar(db, { ...base, valor_total_centavos: 0 }), /diferentes de zero/);
+  await assert.rejects(() => parcelamentos.criar(db, { ...base, valor_total_centavos: 100.5 }), /centavos inteiros/);
+  await assert.rejects(() => parcelamentos.criar(db, { ...base, descricao: '  ' }), /descrição é obrigatória/);
+  await assert.rejects(() => parcelamentos.criar(db, { ...base, data_primeira_parcela: '15/01/2026' }), /YYYY-MM-DD/);
 });
 
-test('parcelamento: as tags do lançamento valem para TODAS as parcelas', () => {
-  const { db, cartao: c } = cenario();
-  const p = parcelamentos.criar(db, {
+test('parcelamento: as tags do lançamento valem para TODAS as parcelas', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  const p = await parcelamentos.criar(db, {
     descricao: 'Bicicleta',
     valor_total_centavos: paraCentavos('900,00'),
     numero_parcelas: 3,
@@ -450,126 +468,125 @@ test('parcelamento: as tags do lançamento valem para TODAS as parcelas', () => 
   }, { hoje: HOJE });
 
   for (const parcela of p.parcelas) {
-    const nomes = db
-      .prepare('SELECT t.nome FROM transacao_tags tt JOIN tags t ON t.tag_id = tt.tag_id WHERE tt.transacao_id = ? ORDER BY t.nome')
-      .all(parcela.transacao_id)
-      .map((x) => x.nome);
+    const nomes = (await db.todos(
+      `select t.nome from transacao_tags tt
+         join tags t on t.tag_id = tt.tag_id
+        where tt.transacao_id = $1 order by t.nome`,
+      [parcela.transacao_id],
+    )).map((x) => x.nome);
     assert.deepEqual(nomes, ['lazer', 'presente'], 'tag marcada no formulário não some ao parcelar');
   }
-  assert.equal(db.prepare('SELECT count(*) AS n FROM tags').get().n, 2, 'a tag é criada uma vez, não uma por parcela');
-  fecharBanco(db);
+  assert.equal(await contar(db, 'tags'), 2, 'a tag é criada uma vez, não uma por parcela');
 });
 
 // ===========================================================================
 // REGRA 6.5 — PARCELAR UM LANÇAMENTO QUE JÁ EXISTE
 // ===========================================================================
 
-test('parcelar: o lançamento à vista é SUBSTITUÍDO pelas parcelas, não somado a elas', () => {
-  const { db, cartao: c } = cenario();
-  const restaurante = categoriaPorNome(db, 'Restaurante');
-  const t = lancar(db, c.conta_id, '2026-01-15', 'Geladeira', '-1.200,00', {
-    categoria_id: restaurante.categoria_id,
+test('parcelar: o lançamento à vista é SUBSTITUÍDO pelas parcelas, não somado a elas', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  const restaurante = await categoriaPorNome(db, 'Restaurante');
+  const idRestaurante = Number(restaurante.categoria_id);
+  const lancamento = await lancar(db, c.conta_id, '2026-01-15', 'Geladeira', '-1.200,00', {
+    categoria_id: idRestaurante,
     contraparte: 'Loja Sintética',
     observacao: 'chegou com risco',
     tags: ['casa'],
   });
 
-  const antes = transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'competencia' });
+  const antes = await transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'competencia' });
   assert.equal(antes.saidas, paraCentavos('-1.200,00'));
 
-  const p = parcelamentos.parcelar(db, t.transacao_id, { numero_parcelas: 12, hoje: HOJE });
+  const p = await parcelamentos.parcelar(db, lancamento.transacao_id, { numero_parcelas: 12, hoje: HOJE });
 
   assert.equal(p.parcelas.length, 12);
   assert.equal(p.soma_parcelas, paraCentavos('-1.200,00'), 'a soma continua fechando com a compra');
-  assert.equal(transacoes.porId(db, t.transacao_id), null, 'o lançamento original deixou de existir');
+  assert.equal(await transacoes.porId(db, lancamento.transacao_id), null, 'o lançamento original deixou de existir');
 
-  const depois = transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'competencia' });
+  const depois = await transacoes.totais(db, { de: '2026-01-01', ate: '2026-12-31', regime: 'competencia' });
   assert.equal(depois.saidas, paraCentavos('-1.200,00'), 'o ano vê a compra UMA vez, não duas');
 
-  const jan = transacoes.totais(db, { mes: '2026-01', regime: 'competencia' });
+  const jan = await transacoes.totais(db, { mes: '2026-01', regime: 'competencia' });
   assert.equal(jan.saidas, paraCentavos('-100,00'), 'janeiro passou a ver só a primeira parcela');
 
   // O que o usuário tinha preenchido no lançamento acompanha as parcelas.
-  assert.equal(p.categoria_id, restaurante.categoria_id);
-  assert.ok(p.parcelas.every((x) => x.categoria_id === restaurante.categoria_id));
+  assert.equal(p.categoria_id, idRestaurante);
+  assert.ok(p.parcelas.every((x) => x.categoria_id === idRestaurante));
   assert.ok(p.parcelas.every((x) => x.contraparte === 'Loja Sintética'));
   assert.equal(p.observacao, 'chegou com risco');
-  const tagsDaPrimeira = db
-    .prepare('SELECT t.nome FROM transacao_tags tt JOIN tags t ON t.tag_id = tt.tag_id WHERE tt.transacao_id = ?')
-    .all(p.parcelas[0].transacao_id)
-    .map((x) => x.nome);
+  const tagsDaPrimeira = (await db.todos(
+    `select t.nome from transacao_tags tt
+       join tags t on t.tag_id = tt.tag_id
+      where tt.transacao_id = $1`,
+    [p.parcelas[0].transacao_id],
+  )).map((x) => x.nome);
   assert.deepEqual(tagsDaPrimeira, ['casa']);
 
   // Cartão: cada parcela entrou na fatura do seu mês, como se tivesse nascido
   // parcelada. A compra é do dia 15, antes do fechamento (20).
   assert.deepEqual(p.parcelas.slice(0, 3).map((x) => x.fatura_mes), ['2026-01', '2026-02', '2026-03']);
 
-  assert.equal(invariantes.verificar(db).ok, true);
-  fecharBanco(db);
+  assert.equal((await invariantes.verificar(db)).ok, true);
 });
 
-test('parcelar: a data do lançamento vira a competência da PRIMEIRA parcela', () => {
-  const { db, cartao: c } = cenario();
-  const t = lancar(db, c.conta_id, '2026-01-31', 'Curso', '-300,00');
-  const p = parcelamentos.parcelar(db, t.transacao_id, { numero_parcelas: 3, hoje: HOJE });
+test('parcelar: a data do lançamento vira a competência da PRIMEIRA parcela', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  const lancamento = await lancar(db, c.conta_id, '2026-01-31', 'Curso', '-300,00');
+  const p = await parcelamentos.parcelar(db, lancamento.transacao_id, { numero_parcelas: 3, hoje: HOJE });
   assert.deepEqual(p.parcelas.map((x) => x.data), ['2026-01-31', '2026-02-28', '2026-03-31'],
     'e a mensal continua saturando no fim do mês');
   assert.equal(p.data_primeira_parcela, '2026-01-31');
-  fecharBanco(db);
 });
 
-test('parcelar: receita à vista vira receita parcelada, com o sinal preservado', () => {
-  const { db, cc } = cenario();
-  const t = lancar(db, cc.conta_id, '2026-01-10', 'Venda a prazo', '300,00');
-  const p = parcelamentos.parcelar(db, t.transacao_id, { numero_parcelas: 3, hoje: HOJE });
+test('parcelar: receita à vista vira receita parcelada, com o sinal preservado', async (t) => {
+  const { db, cc } = await cenario(t);
+  const lancamento = await lancar(db, cc.conta_id, '2026-01-10', 'Venda a prazo', '300,00');
+  const p = await parcelamentos.parcelar(db, lancamento.transacao_id, { numero_parcelas: 3, hoje: HOJE });
   assert.equal(p.soma_parcelas, paraCentavos('300,00'));
   assert.ok(p.parcelas.every((x) => x.valor_centavos > 0));
-  fecharBanco(db);
 });
 
-test('parcelar: recusa o que não pode ser reescrito', () => {
-  const { db, cc, cartao: c } = cenario();
+test('parcelar: recusa o que não pode ser reescrito', async (t) => {
+  const { db, cc, cartao: c } = await cenario(t);
 
-  const conciliado = lancar(db, c.conta_id, '2026-01-10', 'Compra conferida', '-100,00', { conciliado: 1 });
-  assert.throws(
+  const conciliado = await lancar(db, c.conta_id, '2026-01-10', 'Compra conferida', '-100,00', { conciliado: 1 });
+  await assert.rejects(
     () => parcelamentos.parcelar(db, conciliado.transacao_id, { numero_parcelas: 2, hoje: HOJE }),
     (e) => e instanceof ErroDeDominio && e.status === 409 && /desconcilie/i.test(e.message),
   );
 
-  const p = parcelamentos.criar(db, {
+  const p = await parcelamentos.criar(db, {
     descricao: 'Já parcelado',
     valor_total_centavos: paraCentavos('200,00'),
     numero_parcelas: 2,
     data_primeira_parcela: '2026-01-10',
     conta_id: c.conta_id,
   }, { hoje: HOJE });
-  assert.throws(
+  await assert.rejects(
     () => parcelamentos.parcelar(db, p.parcelas[0].transacao_id, { numero_parcelas: 3, hoje: HOJE }),
     (e) => e instanceof ErroDeDominio && e.status === 409 && /já é parcela/i.test(e.message),
   );
 
-  assert.throws(
+  await assert.rejects(
     () => parcelamentos.parcelar(db, 999999, { numero_parcelas: 2, hoje: HOJE }),
     (e) => e instanceof ErroDeDominio && e.status === 404,
   );
 
-  const t = lancar(db, cc.conta_id, '2026-01-10', 'Compra', '-100,00');
-  assert.throws(
-    () => parcelamentos.parcelar(db, t.transacao_id, { numero_parcelas: 1, hoje: HOJE }),
+  const lancamento = await lancar(db, cc.conta_id, '2026-01-10', 'Compra', '-100,00');
+  await assert.rejects(
+    () => parcelamentos.parcelar(db, lancamento.transacao_id, { numero_parcelas: 1, hoje: HOJE }),
     /entre 2 e 99/,
   );
-  fecharBanco(db);
 });
 
-test('parcelar: a recusa não deixa rastro — nem parcelamento, nem parcela', () => {
-  const { db, cc } = cenario();
-  const t = lancar(db, cc.conta_id, '2026-01-10', 'Compra', '-100,00');
-  assert.throws(() => parcelamentos.parcelar(db, t.transacao_id, { numero_parcelas: 0, hoje: HOJE }));
+test('parcelar: a recusa não deixa rastro — nem parcelamento, nem parcela', async (t) => {
+  const { db, cc } = await cenario(t);
+  const lancamento = await lancar(db, cc.conta_id, '2026-01-10', 'Compra', '-100,00');
+  await assert.rejects(() => parcelamentos.parcelar(db, lancamento.transacao_id, { numero_parcelas: 0, hoje: HOJE }));
 
-  assert.equal(db.prepare('SELECT count(*) AS n FROM parcelamentos').get().n, 0);
-  assert.ok(transacoes.porId(db, t.transacao_id), 'o lançamento original continua lá');
-  assert.equal(db.prepare('SELECT count(*) AS n FROM transacoes').get().n, 1);
-  fecharBanco(db);
+  assert.equal(await contar(db, 'parcelamentos'), 0);
+  assert.ok(await transacoes.porId(db, lancamento.transacao_id), 'o lançamento original continua lá');
+  assert.equal(await contar(db, 'transacoes'), 1);
 });
 
 test('parcelar: a prévia do navegador reparte os centavos como o servidor', () => {
@@ -586,9 +603,9 @@ test('parcelar: a prévia do navegador reparte os centavos como o servidor', () 
   }
 });
 
-test('parcelamento: receita parcelada mantém o sinal positivo', () => {
-  const { db, cc } = cenario();
-  const p = parcelamentos.criar(db, {
+test('parcelamento: receita parcelada mantém o sinal positivo', async (t) => {
+  const { db, cc } = await cenario(t);
+  const p = await parcelamentos.criar(db, {
     descricao: 'Venda a prazo',
     tipo: 'receita',
     valor_total_centavos: paraCentavos('300,00'),
@@ -598,17 +615,16 @@ test('parcelamento: receita parcelada mantém o sinal positivo', () => {
   }, { hoje: HOJE });
   assert.equal(p.soma_parcelas, paraCentavos('300,00'));
   assert.ok(p.parcelas.every((x) => x.valor_centavos > 0));
-  fecharBanco(db);
 });
 
 // ===========================================================================
 // PROJEÇÃO DE FATURA
 // ===========================================================================
 
-test('projeção: parcela futura NÃO é contada duas vezes', () => {
-  const { db, cartao: c } = cenario();
+test('projeção: parcela futura NÃO é contada duas vezes', async (t) => {
+  const { db, cartao: c } = await cenario(t);
   // 3 parcelas de 100: jan (passado), fev (passado — dia 5), mar (futuro).
-  parcelamentos.criar(db, {
+  await parcelamentos.criar(db, {
     descricao: 'Parcelado',
     valor_total_centavos: paraCentavos('300,00'),
     numero_parcelas: 3,
@@ -616,7 +632,7 @@ test('projeção: parcela futura NÃO é contada duas vezes', () => {
     conta_id: c.conta_id,
   }, { hoje: HOJE });
 
-  const r = faturas.projetar(db, c.conta_id, { meses: 6, hoje: HOJE });
+  const r = await faturas.projetar(db, c.conta_id, { meses: 6, hoje: HOJE });
   assert.equal(r.mes_corrente, '2026-02');
 
   const soma = r.projecoes.reduce((a, p) => a + p.total_previsto_centavos, 0);
@@ -629,12 +645,11 @@ test('projeção: parcela futura NÃO é contada duas vezes', () => {
 
   // A projeção começa em fevereiro, então só as parcelas de fev e mar entram.
   assert.equal(soma, paraCentavos('-200,00'), 'somando os 6 meses, nada é duplicado');
-  fecharBanco(db);
 });
 
-test('projeção: 12 meses coerentes, com a decomposição por parcelamento', () => {
-  const { db, cartao: c } = cenario();
-  parcelamentos.criar(db, {
+test('projeção: 12 meses coerentes, com a decomposição por parcelamento', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  await parcelamentos.criar(db, {
     descricao: 'Geladeira',
     valor_total_centavos: paraCentavos('1.200,00'),
     numero_parcelas: 12,
@@ -642,7 +657,7 @@ test('projeção: 12 meses coerentes, com a decomposição por parcelamento', ()
     conta_id: c.conta_id,
   }, { hoje: HOJE });
 
-  const r = faturas.projetar(db, c.conta_id, { meses: 12, hoje: HOJE });
+  const r = await faturas.projetar(db, c.conta_id, { meses: 12, hoje: HOJE });
   assert.equal(r.projecoes.length, 12);
 
   const total = r.projecoes.reduce((a, p) => a + p.total_previsto_centavos, 0);
@@ -657,29 +672,27 @@ test('projeção: 12 meses coerentes, com a decomposição por parcelamento', ()
   const mar = r.projecoes[1];
   assert.equal(mar.componentes.parcelas[0].parcela, '2/12');
   assert.ok(mar.projetada, 'meses futuros são sempre marcados como projeção');
-  fecharBanco(db);
 });
 
-test('projeção: cartão vazio devolve 12 meses zerados, não erro', () => {
-  const { db, cartao: c } = cenario();
-  const r = faturas.projetar(db, c.conta_id, { meses: 12, hoje: HOJE });
+test('projeção: cartão vazio devolve 12 meses zerados, não erro', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  const r = await faturas.projetar(db, c.conta_id, { meses: 12, hoje: HOJE });
   assert.equal(r.projecoes.length, 12);
   assert.ok(r.projecoes.every((p) => p.total_previsto_centavos === 0));
   assert.ok(r.projecoes.every((p) => p.confianca === 'vazio'), 'mês sem nada não é "realizado"');
-  fecharBanco(db);
 });
 
 // ===========================================================================
 // REGRA 6.10 — RECONCILIAÇÃO
 // ===========================================================================
 
-test('REGRA 6.10 — saldo que bate concilia tudo até a data', () => {
-  const { db, cc } = cenario();
-  lancar(db, cc.conta_id, '2026-01-05', 'Salário', '3.000,00');
-  lancar(db, cc.conta_id, '2026-01-10', 'Aluguel', '-1.500,00');
-  lancar(db, cc.conta_id, '2026-02-20', 'Depois do corte', '-99,00');
+test('REGRA 6.10 — saldo que bate concilia tudo até a data', async (t) => {
+  const { db, cc } = await cenario(t);
+  await lancar(db, cc.conta_id, '2026-01-05', 'Salário', '3.000,00');
+  await lancar(db, cc.conta_id, '2026-01-10', 'Aluguel', '-1.500,00');
+  await lancar(db, cc.conta_id, '2026-02-20', 'Depois do corte', '-99,00');
 
-  const r = reconciliacao.conferir(db, {
+  const r = await reconciliacao.conferir(db, {
     contaId: cc.conta_id,
     data: '2026-01-31',
     saldoInformadoCentavos: paraCentavos('11.500,00'), // 10.000 + 3.000 − 1.500
@@ -689,18 +702,17 @@ test('REGRA 6.10 — saldo que bate concilia tudo até a data', () => {
   assert.equal(r.delta_centavos, 0);
   assert.equal(r.conciliadas, 2, 'só o que entrou até 31/01');
 
-  const depoisDoCorte = db.prepare('SELECT conciliado FROM transacoes WHERE descricao = ?').get('Depois do corte');
+  const depoisDoCorte = await db.um('select conciliado from transacoes where descricao = $1', ['Depois do corte']);
   assert.equal(depoisDoCorte.conciliado, 0, 'o que veio depois do corte não foi conferido');
-  fecharBanco(db);
 });
 
-test('REGRA 6.10 — saldo que diverge mostra o delta e o candidato que o explica', () => {
-  const { db, cc } = cenario();
-  lancar(db, cc.conta_id, '2026-01-05', 'Salário', '3.000,00');
-  lancar(db, cc.conta_id, '2026-01-10', 'Lançamento duplicado por engano', '-250,00');
+test('REGRA 6.10 — saldo que diverge mostra o delta e o candidato que o explica', async (t) => {
+  const { db, cc } = await cenario(t);
+  await lancar(db, cc.conta_id, '2026-01-05', 'Salário', '3.000,00');
+  await lancar(db, cc.conta_id, '2026-01-10', 'Lançamento duplicado por engano', '-250,00');
 
   // O banco diz que sobrou 250 a mais: aquele lançamento não existia.
-  const r = reconciliacao.analisar(db, {
+  const r = await reconciliacao.analisar(db, {
     contaId: cc.conta_id,
     data: '2026-01-31',
     saldoInformadoCentavos: paraCentavos('13.000,00'),
@@ -714,14 +726,13 @@ test('REGRA 6.10 — saldo que diverge mostra o delta e o candidato que o explic
   assert.equal(exato.length, 1);
   assert.equal(exato[0].descricao, 'Lançamento duplicado por engano');
   assert.equal(r.candidatos[0].transacao_id, exato[0].transacao_id, 'o mais próximo vem primeiro');
-  fecharBanco(db);
 });
 
-test('REGRA 6.10 — ajustar cria um lançamento visível do valor exato do delta', () => {
-  const { db, cc } = cenario();
-  lancar(db, cc.conta_id, '2026-01-05', 'Salário', '3.000,00');
+test('REGRA 6.10 — ajustar cria um lançamento visível do valor exato do delta', async (t) => {
+  const { db, cc } = await cenario(t);
+  await lancar(db, cc.conta_id, '2026-01-05', 'Salário', '3.000,00');
 
-  const conferida = reconciliacao.conferir(db, {
+  const conferida = await reconciliacao.conferir(db, {
     contaId: cc.conta_id,
     data: '2026-01-31',
     saldoInformadoCentavos: paraCentavos('12.960,00'), // 40,00 a menos que o calculado
@@ -729,12 +740,12 @@ test('REGRA 6.10 — ajustar cria um lançamento visível do valor exato do delt
   assert.equal(conferida.delta_centavos, paraCentavos('-40,00'));
   assert.equal(conferida.confere, false);
 
-  const r = reconciliacao.resolver(db, conferida.reconciliacao_id, {
+  const r = await reconciliacao.resolver(db, conferida.reconciliacao_id, {
     modo: 'ajustar',
     observacao: 'tarifa que não veio no extrato',
   });
 
-  const ajuste = transacoes.porId(db, r.ajuste_transacao_id);
+  const ajuste = await transacoes.porId(db, r.ajuste_transacao_id);
   assert.equal(ajuste.valor_centavos, paraCentavos('-40,00'));
   assert.equal(ajuste.categoria_nome, 'Ajuste de saldo', 'a categoria de sistema, não uma inventada');
   assert.equal(ajuste.conciliado, 1);
@@ -745,156 +756,158 @@ test('REGRA 6.10 — ajustar cria um lançamento visível do valor exato do delt
   assert.equal(ajuste.categoria_tipo, 'transferencia');
   assert.equal(ajuste.conta_no_resultado, 0);
   assert.equal(
-    transacoes.totais(db, { mes: '2026-01', regime: 'competencia' }).saidas,
+    (await transacoes.totais(db, { mes: '2026-01', regime: 'competencia' })).saidas,
     0,
     'janeiro não tinha despesa nenhuma, e continua sem',
   );
 
   // E agora o saldo do app bate com o extrato.
   assert.equal(
-    reconciliacao.saldoCalculado(db, cc.conta_id, '2026-01-31'),
+    await reconciliacao.saldoCalculado(db, cc.conta_id, '2026-01-31'),
     paraCentavos('12.960,00'),
   );
-  fecharBanco(db);
 });
 
-test('REGRA 6.10 — resolver de novo é recusado, e modo inválido também', () => {
-  const { db, cc } = cenario();
-  lancar(db, cc.conta_id, '2026-01-05', 'Salário', '3.000,00');
-  const c = reconciliacao.conferir(db, {
+test('REGRA 6.10 — resolver de novo é recusado, e modo inválido também', async (t) => {
+  const { db, cc } = await cenario(t);
+  await lancar(db, cc.conta_id, '2026-01-05', 'Salário', '3.000,00');
+  const c = await reconciliacao.conferir(db, {
     contaId: cc.conta_id, data: '2026-01-31', saldoInformadoCentavos: paraCentavos('12.000,00'),
   });
 
-  assert.throws(() => reconciliacao.resolver(db, c.reconciliacao_id, { modo: 'inventado' }), /modo inválido/);
-  reconciliacao.resolver(db, c.reconciliacao_id, { modo: 'ignorar' });
-  assert.throws(
+  await assert.rejects(() => reconciliacao.resolver(db, c.reconciliacao_id, { modo: 'inventado' }), /modo inválido/);
+  await reconciliacao.resolver(db, c.reconciliacao_id, { modo: 'ignorar' });
+  await assert.rejects(
     () => reconciliacao.resolver(db, c.reconciliacao_id, { modo: 'ignorar' }),
     (e) => e.status === 409,
   );
-  fecharBanco(db);
 });
 
-test('REGRA 6.10 — cartão de crédito é recusado: cartão se confere pela fatura', () => {
-  const { db, cartao: c } = cenario();
-  assert.throws(
+test('REGRA 6.10 — cartão de crédito é recusado: cartão se confere pela fatura', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  await assert.rejects(
     () => reconciliacao.analisar(db, { contaId: c.conta_id, data: '2026-01-31', saldoInformadoCentavos: 0 }),
     /cartão de crédito/,
   );
-  fecharBanco(db);
 });
 
-test('REGRA 6.10 — o delta gravado é sempre informado menos calculado', () => {
-  const { db, cc } = cenario();
-  lancar(db, cc.conta_id, '2026-01-05', 'Salário', '1.234,56');
-  const r = reconciliacao.conferir(db, {
+test('REGRA 6.10 — o delta gravado é sempre informado menos calculado', async (t) => {
+  const { db, cc } = await cenario(t);
+  await lancar(db, cc.conta_id, '2026-01-05', 'Salário', '1.234,56');
+  const r = await reconciliacao.conferir(db, {
     contaId: cc.conta_id, data: '2026-01-31', saldoInformadoCentavos: paraCentavos('9.876,54'),
   });
-  const linha = db.prepare('SELECT * FROM reconciliacoes WHERE reconciliacao_id = ?').get(r.reconciliacao_id);
-  assert.equal(linha.delta_centavos, linha.saldo_informado_centavos - linha.saldo_calculado_centavos);
-  fecharBanco(db);
+  const linha = await db.um('select * from reconciliacoes where reconciliacao_id = $1', [r.reconciliacao_id]);
+  // Linha CRUA: os três são `bigint` e chegam como STRING. Sem os `Number`, a
+  // subtração da direita ainda funcionaria por coerção, mas o lado esquerdo
+  // seria a string `"-1358802"` comparada com o número — falso por tipo.
+  assert.equal(
+    Number(linha.delta_centavos),
+    Number(linha.saldo_informado_centavos) - Number(linha.saldo_calculado_centavos),
+  );
 });
 
 // ===========================================================================
 // INVARIANTES — "Verificar integridade" sobre as REGRAS
 // ===========================================================================
 
-test('invariantes: um banco construído pelo app está consistente', () => {
-  const { db, cc, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-28', 'Compra', '-400,00', { metodo: 'credito' });
-  parcelamentos.criar(db, {
+test('invariantes: um banco construído pelo app está consistente', async (t) => {
+  const { db, cc, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-28', 'Compra', '-400,00', { metodo: 'credito' });
+  await parcelamentos.criar(db, {
     descricao: 'Parcelado', valor_total_centavos: paraCentavos('100,00'),
     numero_parcelas: 3, data_primeira_parcela: '2026-01-15', conta_id: c.conta_id,
   }, { hoje: HOJE });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
-  const f = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }).find((x) => x.mes_referencia === '2026-01');
-  faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
-  reconciliacao.conferir(db, { contaId: cc.conta_id, data: '2026-01-31', saldoInformadoCentavos: paraCentavos('1,00') });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  const f = (await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })).find((x) => x.mes_referencia === '2026-01');
+  await faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
+  await reconciliacao.conferir(db, { contaId: cc.conta_id, data: '2026-01-31', saldoInformadoCentavos: paraCentavos('1,00') });
 
-  const r = invariantes.verificar(db);
+  const r = await invariantes.verificar(db);
   assert.equal(r.ok, true, JSON.stringify(r.problemas, null, 2));
   assert.ok(r.verificadas.length >= 12, 'todas as verificações rodaram');
-  fecharBanco(db);
 });
 
-test('invariantes: soma de parcelas sabotada é detectada', () => {
-  const { db, cartao: c } = cenario();
-  const p = parcelamentos.criar(db, {
+test('invariantes: soma de parcelas sabotada é detectada', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  const p = await parcelamentos.criar(db, {
     descricao: 'Parcelado', valor_total_centavos: paraCentavos('300,00'),
     numero_parcelas: 3, data_primeira_parcela: '2026-01-15', conta_id: c.conta_id,
   }, { hoje: HOJE });
 
-  db.prepare('UPDATE transacoes SET valor_centavos = -9999 WHERE transacao_id = ?').run(p.parcelas[0].transacao_id);
+  await db.executar('update transacoes set valor_centavos = -9999 where transacao_id = $1', [p.parcelas[0].transacao_id]);
 
-  const r = invariantes.verificar(db);
+  const r = await invariantes.verificar(db);
   assert.equal(r.ok, false);
   const achado = r.problemas.find((x) => x.nome === 'parcelamento_soma');
   assert.ok(achado, 'a divergência de soma tem de aparecer nomeada');
   assert.equal(achado.regra, '6.5');
-  assert.equal(achado.exemplos[0].parcelamento_id, p.parcelamento_id);
-  fecharBanco(db);
+  // Os exemplos vêm CRUS do SQL das invariantes: `parcelamento_id` é `bigint`.
+  assert.equal(Number(achado.exemplos[0].parcelamento_id), p.parcelamento_id);
 });
 
-test('invariantes: pagamento de fatura recategorizado como despesa é detectado', () => {
-  const { db, cc, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-10', 'Compra', '-100,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
-  const f = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
-  const pago = faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
+test('invariantes: pagamento de fatura recategorizado como despesa é detectado', async (t) => {
+  const { db, cc, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-10', 'Compra', '-100,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  const f = (await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }))[0];
+  const pago = await faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
 
   // Alguém "consertou" a categoria do pagamento para uma de despesa e quebrou
   // o par. As duas coisas têm de ser vistas.
-  const despesa = categoriaPorNome(db, 'Restaurante');
-  db.prepare('UPDATE transacoes SET categoria_id = ?, transferencia_par_id = NULL WHERE transacao_id = ?')
-    .run(despesa.categoria_id, pago.transacao_saida_id);
+  const despesa = await categoriaPorNome(db, 'Restaurante');
+  await db.executar(
+    'update transacoes set categoria_id = $1, transferencia_par_id = null where transacao_id = $2',
+    [despesa.categoria_id, pago.transacao_saida_id],
+  );
 
-  const r = invariantes.verificar(db);
+  const r = await invariantes.verificar(db);
   assert.equal(r.ok, false);
   assert.ok(r.problemas.find((x) => x.nome === 'pagamento_com_categoria_errada'), 'regra 6.3 violada e detectada');
   assert.ok(r.problemas.find((x) => x.nome === 'pagamento_sem_par'));
-  fecharBanco(db);
 });
 
-test('invariantes: perna de pagamento apagada desbalanceia e é detectada', () => {
-  const { db, cc, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-10', 'Compra', '-100,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
-  const f = faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
-  const pago = faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
+test('invariantes: perna de pagamento apagada desbalanceia e é detectada', async (t) => {
+  const { db, cc, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-10', 'Compra', '-100,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+  const f = (await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }))[0];
+  const pago = await faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, hoje: HOJE });
 
-  db.prepare('UPDATE transacoes SET valor_centavos = -1 WHERE transacao_id = ?').run(pago.transacao_entrada_id);
+  await db.executar('update transacoes set valor_centavos = -1 where transacao_id = $1', [pago.transacao_entrada_id]);
 
-  const r = invariantes.verificar(db);
+  const r = await invariantes.verificar(db);
   assert.equal(r.ok, false);
   const achado = r.problemas.find((x) => x.nome === 'pagamento_desbalanceado');
   assert.ok(achado, 'as duas pernas não somam mais zero');
-  assert.equal(achado.exemplos[0].fatura_id, f.fatura_id);
-  fecharBanco(db);
+  assert.equal(Number(achado.exemplos[0].fatura_id), f.fatura_id);
 });
 
-test('invariantes: compra na fatura do mês errado é detectada', () => {
-  const { db, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-28', 'Compra', '-400,00', { metodo: 'credito' });
-  faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
+test('invariantes: compra na fatura do mês errado é detectada', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-28', 'Compra', '-400,00', { metodo: 'credito' });
+  await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
 
-  const janeiro = faturas.garantirFatura(db, c.conta_id, '2026-01', { hoje: HOJE });
-  db.prepare('UPDATE transacoes SET fatura_id = ?, data_caixa = ? WHERE descricao = ?')
-    .run(janeiro.fatura_id, janeiro.data_vencimento, 'Compra');
+  const janeiro = await faturas.garantirFatura(db, c.conta_id, '2026-01', { hoje: HOJE });
+  await db.executar(
+    'update transacoes set fatura_id = $1, data_caixa = $2 where descricao = $3',
+    [janeiro.fatura_id, janeiro.data_vencimento, 'Compra'],
+  );
 
-  const r = invariantes.verificar(db);
+  const r = await invariantes.verificar(db);
   assert.equal(r.ok, false);
   const achado = r.problemas.find((x) => x.nome === 'fatura_mes_de_competencia');
   assert.ok(achado);
   assert.equal(achado.exemplos[0].fatura_correta, '2026-02');
-  fecharBanco(db);
 });
 
 // ===========================================================================
 // v_saldos — a view que alimenta `estado.contas` no frontend
 // ===========================================================================
 
-test('v_saldos carrega a conta INTEIRA, não uma projeção parcial', () => {
-  const { db } = cenario();
-  const lista = contas.listar(db);
+test('v_saldos carrega a conta INTEIRA, não uma projeção parcial', async (t) => {
+  const { db } = await cenario(t);
+  const lista = await contas.listar(db);
   const c = lista.find((x) => x.tipo === 'cartao_credito');
 
   // Sem estes três, o cabeçalho da tela de faturas escrevia "fecha dia
@@ -907,40 +920,37 @@ test('v_saldos carrega a conta INTEIRA, não uma projeção parcial', () => {
   assert.equal(corrente.instituicao, 'Banco Sintético');
   assert.equal(corrente.data_saldo_inicial, '2026-01-01');
   assert.equal(corrente.dia_fechamento, null, 'conta corrente não tem ciclo de fatura');
-  fecharBanco(db);
 });
 
-test('editar uma conta a partir do que a listagem devolve não perde campo nenhum', () => {
-  const { db } = cenario();
-  const antes = contas.listar(db).find((x) => x.tipo === 'cartao_credito');
+test('editar uma conta a partir do que a listagem devolve não perde campo nenhum', async (t) => {
+  const { db } = await cenario(t);
+  const antes = (await contas.listar(db)).find((x) => x.tipo === 'cartao_credito');
 
   // É exatamente o que a tela faz: pega o objeto da listagem, muda um campo e
   // manda de volta. Se a view não trouxesse os campos, isto os apagaria.
-  const depois = contas.atualizar(db, antes.conta_id, { ...antes, nome: 'Cartão Renomeado' });
+  const depois = await contas.atualizar(db, antes.conta_id, { ...antes, nome: 'Cartão Renomeado' });
 
   assert.equal(depois.nome, 'Cartão Renomeado');
   assert.equal(depois.dia_fechamento, 20);
   assert.equal(depois.dia_vencimento, 27);
   assert.equal(depois.instituicao, 'Banco Sintético');
   assert.equal(depois.data_saldo_inicial, '2026-01-01');
-  fecharBanco(db);
 });
 
-test('v_saldos: o uso do limite só existe para cartão COM limite', () => {
-  const { db, cartao: c } = cenario();
-  lancar(db, c.conta_id, '2026-01-10', 'Compra', '-1.500,00', { metodo: 'credito' });
+test('v_saldos: o uso do limite só existe para cartão COM limite', async (t) => {
+  const { db, cartao: c } = await cenario(t);
+  await lancar(db, c.conta_id, '2026-01-10', 'Compra', '-1.500,00', { metodo: 'credito' });
 
-  const lista = contas.listar(db);
+  const lista = await contas.listar(db);
   assert.equal(lista.find((x) => x.conta_id === c.conta_id).usado_do_limite_centavos, paraCentavos('1.500,00'));
   assert.equal(lista.find((x) => x.tipo === 'conta_corrente').usado_do_limite_centavos, null);
 
-  const semLimite = cartao(db, 'Sem limite', { limite_total_centavos: null });
+  const semLimite = await cartao(db, 'Sem limite', { limite_total_centavos: null });
   assert.equal(
-    contas.listar(db).find((x) => x.conta_id === semLimite.conta_id).usado_do_limite_centavos,
+    (await contas.listar(db)).find((x) => x.conta_id === semLimite.conta_id).usado_do_limite_centavos,
     null,
     'sem limite informado, a fração não significa nada — melhor null que um número inventado',
   );
-  fecharBanco(db);
 });
 
 // ===========================================================================
