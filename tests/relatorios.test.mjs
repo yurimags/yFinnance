@@ -26,17 +26,17 @@ const JANEIRO = { de: '2026-01-01', ate: '2026-01-31' };
  */
 async function cenario() {
   const db = await bancoMigrado();
-  const cc = contaCorrente(db, 'Conta Corrente', { saldo_inicial_centavos: paraCentavos('1.000,00') });
-  const c = cartao(db, 'Cartão Sintético');
-  const cat = (nome) => categoriaPorNome(db, nome).categoria_id;
+  const cc = await contaCorrente(db, 'Conta Corrente', { saldo_inicial_centavos: paraCentavos('1.000,00') });
+  const c = await cartao(db, 'Cartão Sintético');
+  const cat = async (nome) => (await categoriaPorNome(db, nome)).categoria_id;
 
-  lancar(db, cc.conta_id, '2026-01-05', 'Salário', '7.000,00', { categoria_id: cat('Salário') });
+  await lancar(db, cc.conta_id, '2026-01-05', 'Salário', '7.000,00', { categoria_id: await cat('Salário') });
 
-  lancar(db, cc.conta_id, '2026-01-10', 'Aluguel', '-800,00', { categoria_id: cat('Aluguel'), contraparte: 'Imobiliária' });
-  lancar(db, cc.conta_id, '2026-01-12', 'Mercado Central', '-300,00', { categoria_id: cat('Mercado') });
-  lancar(db, cc.conta_id, '2026-01-13', 'Mercado Central', '-120,00', { categoria_id: cat('Mercado') });
-  lancar(db, cc.conta_id, '2026-01-17', 'Restaurante Bom', '-180,00', { categoria_id: cat('Restaurante') });
-  lancar(db, cc.conta_id, '2026-01-24', 'Restaurante Bom', '-80,00', { categoria_id: cat('Restaurante') });
+  await lancar(db, cc.conta_id, '2026-01-10', 'Aluguel', '-800,00', { categoria_id: await cat('Aluguel'), contraparte: 'Imobiliária' });
+  await lancar(db, cc.conta_id, '2026-01-12', 'Mercado Central', '-300,00', { categoria_id: await cat('Mercado') });
+  await lancar(db, cc.conta_id, '2026-01-13', 'Mercado Central', '-120,00', { categoria_id: await cat('Mercado') });
+  await lancar(db, cc.conta_id, '2026-01-17', 'Restaurante Bom', '-180,00', { categoria_id: await cat('Restaurante') });
+  await lancar(db, cc.conta_id, '2026-01-24', 'Restaurante Bom', '-80,00', { categoria_id: await cat('Restaurante') });
 
   return { db, cc, cartao: c, cat };
 }
@@ -67,7 +67,7 @@ test('relatório desconhecido é recusado com o campo nomeado', async () => {
 
 test('REGRA 6.3 nos relatórios — pagar a fatura não vira a maior despesa do mês', async () => {
   const { db, cc, cartao: c, cat } = await cenario();
-  lancar(db, c.conta_id, '2026-01-08', 'Compra no cartão', '-900,00', { categoria_id: cat('Hobbies'), metodo: 'credito' });
+  await lancar(db, c.conta_id, '2026-01-08', 'Compra no cartão', '-900,00', { categoria_id: await cat('Hobbies'), metodo: 'credito' });
   await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
   const f = await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
 
@@ -120,7 +120,7 @@ test('por categoria: categoria de RECEITA não aparece no relatório de gasto', 
 
 test('por categoria: "Sem categoria" é linha própria, não é escondida', async () => {
   const { db, cc } = await cenario();
-  lancar(db, cc.conta_id, '2026-01-20', 'Não sei o que foi', '-77,00');
+  await lancar(db, cc.conta_id, '2026-01-20', 'Não sei o que foi', '-77,00');
 
   const r = await relatorios.porCategoria(db, JANEIRO);
   const sem = r.itens.find((i) => i.categoria === 'Sem categoria');
@@ -132,7 +132,7 @@ test('por categoria: "Sem categoria" é linha própria, não é escondida', asyn
 test('por categoria: o regime muda o número, e os dois estão certos', async () => {
   const { db, cartao: c, cat } = await cenario();
   // Compra em 28/01, cartão fecha dia 20: cai na fatura de fevereiro.
-  lancar(db, c.conta_id, '2026-01-28', 'Compra tardia', '-500,00', { categoria_id: cat('Hobbies'), metodo: 'credito' });
+  await lancar(db, c.conta_id, '2026-01-28', 'Compra tardia', '-500,00', { categoria_id: await cat('Hobbies'), metodo: 'credito' });
   await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
 
   const competencia = await relatorios.porCategoria(db, { ...JANEIRO, regime: 'competencia' });
@@ -165,8 +165,8 @@ test('receita para categoria: taxa de poupança e a ressalva de que é proporç�
 
 test('receita para categoria: sem receita no período, a taxa é null e não Infinity', async () => {
   const db = await bancoMigrado();
-  const cc = contaCorrente(db, 'CC');
-  lancar(db, cc.conta_id, '2026-01-10', 'Gasto', '-50,00');
+  const cc = await contaCorrente(db, 'CC');
+  await lancar(db, cc.conta_id, '2026-01-10', 'Gasto', '-50,00');
   const r = await relatorios.receitaParaCategoria(db, JANEIRO);
   assert.equal(r.taxa_de_poupanca, null);
   assert.equal(r.gastos[0].fracao_da_receita, null);
@@ -179,8 +179,8 @@ test('receita para categoria: sem receita no período, a taxa é null e não Inf
 
 test('série temporal: agrupa por mês e traz média móvel de 3 pontos', async () => {
   const { db, cc } = await cenario();
-  lancar(db, cc.conta_id, '2026-02-10', 'Fevereiro', '-200,00');
-  lancar(db, cc.conta_id, '2026-03-10', 'Março', '-500,00');
+  await lancar(db, cc.conta_id, '2026-02-10', 'Fevereiro', '-200,00');
+  await lancar(db, cc.conta_id, '2026-03-10', 'Março', '-500,00');
 
   const r = await relatorios.serieTemporal(db, { de: '2026-01-01', ate: '2026-03-31' });
   assert.equal(r.granularidade, 'mes');
@@ -210,7 +210,7 @@ test('série temporal: granularidade diária agrupa por data', async () => {
 
 test('essencial vs discricionário: sem categoria não é nem um nem outro', async () => {
   const { db, cc } = await cenario();
-  lancar(db, cc.conta_id, '2026-01-20', 'Não classificado', '-100,00');
+  await lancar(db, cc.conta_id, '2026-01-20', 'Não classificado', '-100,00');
 
   const r = await relatorios.essencialDiscricionario(db, JANEIRO);
 
@@ -249,8 +249,8 @@ test('comparativo: mês cheio compara com o mês cheio anterior', () => {
 test('comparativo: variação, categoria nova e categoria que sumiu', async () => {
   const { db, cc, cat } = await cenario();
   // Fevereiro: aluguel sobe, restaurante some, aparece uma categoria nova.
-  lancar(db, cc.conta_id, '2026-02-10', 'Aluguel', '-1.000,00', { categoria_id: cat('Aluguel') });
-  lancar(db, cc.conta_id, '2026-02-12', 'Farmácia', '-60,00', { categoria_id: cat('Farmácia') });
+  await lancar(db, cc.conta_id, '2026-02-10', 'Aluguel', '-1.000,00', { categoria_id: await cat('Aluguel') });
+  await lancar(db, cc.conta_id, '2026-02-12', 'Farmácia', '-60,00', { categoria_id: await cat('Farmácia') });
 
   const r = await relatorios.gerar(db, 'comparativo', { de: '2026-02-01', ate: '2026-02-28' });
 
@@ -325,10 +325,10 @@ test('dia da semana: a semana começa no domingo e a média é por ocorrência',
 
 test('dia da semana: o dia sai de datas.mjs, não de strftime — sem armadilha de fuso', async () => {
   const db = await bancoMigrado();
-  const cc = contaCorrente(db, 'CC');
+  const cc = await contaCorrente(db, 'CC');
   // 2026-01-01 é uma quinta-feira. `strftime('%w')` leria como UTC e, em
   // America/Sao_Paulo, poderia devolver o dia anterior.
-  lancar(db, cc.conta_id, '2026-01-01', 'Ano novo', '-10,00');
+  await lancar(db, cc.conta_id, '2026-01-01', 'Ano novo', '-10,00');
   const r = await relatorios.diaDaSemanaRelatorio(db, JANEIRO);
   assert.equal(r.itens.find((i) => i.total_centavos > 0).dia, 'quinta');
   await fecharBanco(db);
@@ -434,7 +434,7 @@ test('detalhe de "receita para categoria": exata, porque a linha NÃO soma as fi
   });
   assert.equal(largo.linhas.length, exato.linhas.length, 'Mercado é folha: sem filhas, os dois coincidem');
 
-  const alimentacao = categoriaPorNome(db, 'Alimentação').categoria_id;
+  const alimentacao = (await categoriaPorNome(db, 'Alimentação')).categoria_id;
   const paiExato = await transacoes.listar(db, { ...JANEIRO, categoria_id: alimentacao, categoria_exata: '1', sentido: 'saida' });
   const paiLargo = await transacoes.listar(db, { ...JANEIRO, categoria_id: alimentacao, sentido: 'saida' });
   assert.equal(paiExato.linhas.length, 0, 'nada é lançado no pai diretamente nesta fixture');
