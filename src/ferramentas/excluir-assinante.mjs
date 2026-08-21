@@ -7,8 +7,8 @@
  * `excluirAssinante` em `src/core/exclusao.mjs` antes de rodá-la com `--aplicar`.
  *
  * Uso:
- *   YF_DIR_DADOS=/dados node src/ferramentas/excluir-assinante.mjs <tenant>
- *   YF_DIR_DADOS=/dados node src/ferramentas/excluir-assinante.mjs <tenant> \
+ *   node src/ferramentas/excluir-assinante.mjs <tenant>
+ *   node src/ferramentas/excluir-assinante.mjs <tenant> \
  *       --aplicar --confirmar="APAGAR A CONTA DESTE ASSINANTE"
  *   … --json
  *
@@ -59,7 +59,7 @@
  *   2  modo SECO com um assinante de verdade na mira. Não é erro e não é
  *      sucesso: é "há trabalho pendente e eu não o fiz", como em `retencao:varrer`
  *   3  o `tenant` não está no registro. Em produção isso é quase sempre nome
- *      digitado errado, ou `YF_DIR_DADOS` apontando para o volume errado
+ *      digitado errado, ou `DATABASE_URL` apontando para o banco errado
  *   4  `--aplicar` sem a frase de confirmação correta. Separado do 2 porque é
  *      erro de USO, não estado do mundo — e um `&&` de script não deve
  *      confundir "faltou confirmar" com "havia trabalho"
@@ -70,11 +70,11 @@
  * conexão escrevendo num inode sem nome.
  */
 import process from 'node:process';
-import { DIR_DADOS } from '../app.mjs';
 import {
   descreverExclusao, excluirAssinante, CONFIRMACAO_EXCLUSAO_OPERADOR,
 } from '../core/exclusao.mjs';
 import { carregarEnv } from '../core/env.mjs';
+import { fechar as fecharPool } from '../core/conexao.mjs';
 import * as log from '../core/log.mjs';
 
 carregarEnv();
@@ -101,24 +101,24 @@ if (!tenant) {
   process.exit(4);
 }
 
-const plano = descreverExclusao(DIR_DADOS, tenant);
+const plano = await descreverExclusao(tenant);
 
 if (!comJson) {
-  log.info('exclusao', `dados: ${DIR_DADOS}`);
+  log.info('exclusao', `schema: ${plano.schema}`);
   log.info('exclusao', `assinante: ${plano.tenant}`);
 }
 
 if (!plano.noRegistro) {
   if (!comJson) {
-    log.erro('exclusao', 'este assinante não está no registro — confira o nome e o YF_DIR_DADOS');
+    log.erro('exclusao', 'este assinante não está no registro — confira o nome e a DATABASE_URL');
   }
   sair(3, { ...plano, aplicado: false, motivo: 'assinante não encontrado no registro' });
 }
 
 if (!comJson) {
   log.info('exclusao', `estado: ${plano.estado} · retenção vencida: ${plano.retencaoVencida ? 'sim' : 'não'}`);
-  log.info('exclusao', `diretório: ${plano.diretorio}`);
-  if (!plano.existeNoDisco) {
+  log.info('exclusao', `diretório: ${plano.schema}`);
+  if (!plano.existeNoBanco) {
     log.aviso('exclusao', 'o diretório NÃO existe no disco; só a linha do registro será apagada');
   }
   if (plano.retencaoVencida) {
@@ -150,14 +150,14 @@ if (confirmacao !== CONFIRMACAO_EXCLUSAO_OPERADOR) {
 }
 
 try {
-  const r = excluirAssinante(DIR_DADOS, tenant, { forcar: true });
+  const r = await excluirAssinante(tenant, { forcar: true });
   if (!comJson) {
     log.info('exclusao', `APAGADO: ${r.tenant}`);
-    log.info('exclusao', `diretório removido: ${r.diretorio}`);
+    log.info('exclusao', `diretório removido: ${r.schema}`);
     log.info('exclusao', 'guarde esta saída no chamado: não sobrou registro desta exclusão no app (ADR-0048 §3)');
   }
   // ⚠️ `r.email` existe e NÃO entra aqui. Ver o cabeçalho.
-  sair(0, { tenant: r.tenant, diretorio: r.diretorio, seco: false, aplicado: true });
+  sair(0, { tenant: r.tenant, diretorio: r.schema, seco: false, aplicado: true });
 } catch (e) {
   if (!comJson) log.fatal('a exclusão NÃO aconteceu', String(e?.message ?? e).split('\n'));
   sair(1, { ...plano, seco: false, aplicado: false, motivo: String(e?.message ?? e) });

@@ -241,9 +241,9 @@ rota('PUT', '/api/configuracoes/:chave', async ({ db, params, corpo }) => {
 // Contas
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/contas', ({ db, query }) => ({
-  contas: contas.listar(db, { incluirArquivadas: query.arquivadas === '1' }),
-  consolidado: contas.consolidado(db, { incluirArquivadas: query.arquivadas === '1' }),
+rota('GET', '/api/contas', async ({ db, query }) => ({
+  contas: await contas.listar(db, { incluirArquivadas: query.arquivadas === '1' }),
+  consolidado: await contas.consolidado(db, { incluirArquivadas: query.arquivadas === '1' }),
   tipos: contas.TIPOS,
 }), { status: 200 });
 
@@ -256,9 +256,9 @@ rota('DELETE', '/api/contas/:id', ({ db, params }) => contas.excluir(db, idDe(pa
 // Categorias
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/categorias', ({ db, query }) => ({
-  categorias: categorias.listar(db, { incluirArquivadas: query.arquivadas === '1' }),
-  arvore: categorias.arvore(db, { incluirArquivadas: query.arquivadas === '1' }),
+rota('GET', '/api/categorias', async ({ db, query }) => ({
+  categorias: await categorias.listar(db, { incluirArquivadas: query.arquivadas === '1' }),
+  arvore: await categorias.arvore(db, { incluirArquivadas: query.arquivadas === '1' }),
   tipos: categorias.TIPOS,
 }), { status: 200 });
 
@@ -270,15 +270,15 @@ rota('DELETE', '/api/categorias/:id', ({ db, params }) => categorias.excluir(db,
 // Transações
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/transacoes', ({ db, query }) => {
-  const r = transacoes.listar(db, query);
-  return { ...r, totais: transacoes.totais(db, query) };
+rota('GET', '/api/transacoes', async ({ db, query }) => {
+  const r = await transacoes.listar(db, query);
+  return { ...r, totais: await transacoes.totais(db, query) };
 }, { status: 200 });
 
 rota('GET', '/api/transacoes/totais', ({ db, query }) => transacoes.totais(db, query), { status: 200 });
-rota('GET', '/api/transacoes/meses', ({ db, query }) => ({ meses: transacoes.mesesComMovimento(db, query.regime) }), { status: 200 });
-rota('GET', '/api/transacoes/sugestoes', ({ db, query }) => ({ sugestoes: transacoes.sugestoes(db, query.termo) }), { status: 200 });
-rota('GET', '/api/tags', ({ db }) => ({ tags: transacoes.listarTags(db) }), { status: 200 });
+rota('GET', '/api/transacoes/meses', async ({ db, query }) => ({ meses: await transacoes.mesesComMovimento(db, query.regime) }), { status: 200 });
+rota('GET', '/api/transacoes/sugestoes', async ({ db, query }) => ({ sugestoes: await transacoes.sugestoes(db, query.termo) }), { status: 200 });
+rota('GET', '/api/tags', async ({ db }) => ({ tags: await transacoes.listarTags(db) }), { status: 200 });
 
 rota('POST', '/api/transacoes', ({ db, corpo }) => transacoes.criar(db, corpo, { contexto: 'lançamento manual' }));
 rota('POST', '/api/transacoes/lote', ({ db, corpo }) => transacoes.emLote(db, corpo.ids, corpo.mudancas), { status: 200 });
@@ -304,15 +304,15 @@ rota('GET', '/api/importar/arquivos', ({ ctx }) => ({
   arquivos: importacao.listarArquivos(ctx.dirImportar),
 }), { status: 200 });
 
-rota('GET', '/api/importar/lotes', ({ db }) => ({ lotes: importacao.listarLotes(db) }), { status: 200 });
-rota('GET', '/api/importar/perfis', ({ db }) => ({ perfis: importacao.listarPerfis(db) }), { status: 200 });
+rota('GET', '/api/importar/lotes', async ({ db }) => ({ lotes: await importacao.listarLotes(db) }), { status: 200 });
+rota('GET', '/api/importar/perfis', async ({ db }) => ({ perfis: await importacao.listarPerfis(db) }), { status: 200 });
 
-rota('POST', '/api/importar/inspecionar', ({ ctx, db, corpo }) => {
+rota('POST', '/api/importar/inspecionar', async ({ ctx, db, corpo }) => {
   const r = importacao.inspecionar(ctx.dirImportar, corpo.arquivo, {
     delimitador: corpo.delimitador ?? null,
     temCabecalho: corpo.tem_cabecalho ?? null,
   });
-  return { ...r, perfil_sugerido: importacao.perfilPorAssinatura(db, r.assinatura) };
+  return { ...r, perfil_sugerido: await importacao.perfilPorAssinatura(db, r.assinatura) };
 }, { status: 200 });
 
 rota('POST', '/api/importar/previa', ({ ctx, db, corpo }) => importacao.previsualizar(db, {
@@ -357,8 +357,8 @@ rota('DELETE', '/api/importar/lotes/:id', ({ db, params }) => importacao.desfaze
 // Faturas de cartão (Fase 3 — regras 6.3 e 6.4)
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/faturas', ({ db, query }) => ({
-  faturas: faturas.listar(db, {
+rota('GET', '/api/faturas', async ({ db, query }) => ({
+  faturas: await faturas.listar(db, {
     contaId: query.conta_id ? Number(query.conta_id) : null,
     limite: Math.min(Number(query.limite ?? 36), 240),
   }),
@@ -393,8 +393,8 @@ rota('DELETE', '/api/faturas/:id/pagamento', ({ db, params }) => faturas.desfaze
 // Parcelamentos (Fase 3 — regra 6.5)
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/parcelamentos', ({ db, query }) => ({
-  parcelamentos: parcelamentos.listar(db, { contaId: query.conta_id ? Number(query.conta_id) : null }),
+rota('GET', '/api/parcelamentos', async ({ db, query }) => ({
+  parcelamentos: await parcelamentos.listar(db, { contaId: query.conta_id ? Number(query.conta_id) : null }),
 }), { status: 200 });
 
 rota('GET', '/api/parcelamentos/nao-agrupados', ({ db, query }) => ({
@@ -410,8 +410,8 @@ rota('DELETE', '/api/parcelamentos/:id', ({ db, params }) => parcelamentos.exclu
 // Reconciliação (Fase 3 — regra 6.10)
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/reconciliacoes', ({ db, query }) => ({
-  reconciliacoes: reconciliacao.listar(db, { contaId: query.conta_id ? Number(query.conta_id) : null }),
+rota('GET', '/api/reconciliacoes', async ({ db, query }) => ({
+  reconciliacoes: await reconciliacao.listar(db, { contaId: query.conta_id ? Number(query.conta_id) : null }),
 }), { status: 200 });
 
 // Só compara; não grava nada. É o que a tela chama enquanto eu digito.
@@ -441,13 +441,13 @@ rota('POST', '/api/reconciliacoes/:id/resolver', ({ db, params, corpo }) => reco
 // Assinaturas (Fase 4) — projetam cobrança; não criam lançamento
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/assinaturas', ({ db, query }) => ({
-  assinaturas: assinaturas.listar(db, {
+rota('GET', '/api/assinaturas', async ({ db, query }) => ({
+  assinaturas: await assinaturas.listar(db, {
     contaId: query.conta_id ? Number(query.conta_id) : null,
     incluirInativas: query.inativas !== '0',
   }),
   periodicidades: assinaturas.PERIODICIDADES,
-  alertas: assinaturas.alertas(db),
+  alertas: await assinaturas.alertas(db),
 }), { status: 200 });
 
 rota('GET', '/api/assinaturas/projecao', ({ db, query }) => assinaturas.projetar(db, {
@@ -455,14 +455,14 @@ rota('GET', '/api/assinaturas/projecao', ({ db, query }) => assinaturas.projetar
   contaId: query.conta_id ? Number(query.conta_id) : null,
 }), { status: 200 });
 
-rota('GET', '/api/assinaturas/nao-cadastradas', ({ db, query }) => ({
-  candidatas: assinaturas.detectarNaoCadastradas(db, { minMeses: Number(query.min_meses ?? 3) }),
+rota('GET', '/api/assinaturas/nao-cadastradas', async ({ db, query }) => ({
+  candidatas: await assinaturas.detectarNaoCadastradas(db, { minMeses: Number(query.min_meses ?? 3) }),
 }), { status: 200 });
 
 rota('POST', '/api/assinaturas', ({ db, corpo }) => assinaturas.criar(db, corpo));
-rota('GET', '/api/assinaturas/:id', ({ db, params }) => {
-  const a = assinaturas.porId(db, idDe(params)) ?? naoEncontrado('assinatura');
-  return { ...a, historico: assinaturas.historico(db, a.assinatura_id), candidatas: assinaturas.candidatasAVincular(db, a.assinatura_id) };
+rota('GET', '/api/assinaturas/:id', async ({ db, params }) => {
+  const a = await assinaturas.porId(db, idDe(params)) ?? naoEncontrado('assinatura');
+  return { ...a, historico: await assinaturas.historico(db, a.assinatura_id), candidatas: await assinaturas.candidatasAVincular(db, a.assinatura_id) };
 }, { status: 200 });
 rota('PUT', '/api/assinaturas/:id', ({ db, params, corpo }) => assinaturas.atualizar(db, idDe(params), corpo), { status: 200 });
 rota('DELETE', '/api/assinaturas/:id', ({ db, params }) => assinaturas.excluir(db, idDe(params)), { status: 200 });
@@ -474,9 +474,9 @@ rota('POST', '/api/assinaturas/desvincular', ({ db, corpo }) => assinaturas.desv
 // Orçamentos (Fase 4)
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/orcamentos', ({ db, query }) => ({
-  meses: orcamentos.mesesComOrcamento(db),
-  situacao: orcamentos.situacao(db, query.mes ?? hojeISO().slice(0, 7), { regime: query.regime ?? 'competencia' }),
+rota('GET', '/api/orcamentos', async ({ db, query }) => ({
+  meses: await orcamentos.mesesComOrcamento(db),
+  situacao: await orcamentos.situacao(db, query.mes ?? hojeISO().slice(0, 7), { regime: query.regime ?? 'competencia' }),
 }), { status: 200 });
 
 rota('GET', '/api/orcamentos/alertas', ({ db, query }) => orcamentos.alertas(db, { regime: query.regime ?? 'competencia' }), { status: 200 });
@@ -764,7 +764,7 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
     throw e;
   }
 
-  const r = cobranca.aplicarEvento(ctx.registro, evento);
+  const r = await cobranca.aplicarEvento(ctx.registro, evento);
 
   /**
    * ⚠️ A resposta é DELIBERADAMENTE magra, e não é economia.
@@ -802,8 +802,8 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
 
 rota('POST', '/api/admin/login', async ({ ctx, corpo, req }) => {
   const registro = exigirRegistro(ctx);
-  const a = admins.autenticar(registro, { email: corpo?.email, senha: corpo?.senha });
-  const s = admins.abrirSessao(registro, a, {
+  const a = await admins.autenticar(registro, { email: corpo?.email, senha: corpo?.senha });
+  const s = await admins.abrirSessao(registro, a, {
     userAgent: req.headers['user-agent'] ?? '',
     ip: req.socket?.remoteAddress ?? '',
   });
@@ -831,9 +831,9 @@ rota('GET', '/api/admin/planos', () => ({
   acoes_de_licenca: assinantes.ACOES_DE_LICENCA,
 }), { status: 200 });
 
-rota('GET', '/api/admin/assinantes', ({ ctx, query }) => {
+rota('GET', '/api/admin/assinantes', async ({ ctx, query }) => {
   const registro = exigirRegistro(ctx);
-  const r = assinantes.buscar(registro, {
+  const r = await assinantes.buscar(registro, {
     busca: query.busca ?? '',
     estado: query.estado || null,
     plano: query.plano || null,
@@ -845,7 +845,7 @@ rota('GET', '/api/admin/assinantes', ({ ctx, query }) => {
 
 rota('GET', '/api/admin/assinantes/:tenant', async ({ ctx, params }) => {
   const registro = exigirRegistro(ctx);
-  const a = assinantes.porTenant(registro, String(params.tenant));
+  const a = await assinantes.porTenant(registro, String(params.tenant));
   if (!a) naoEncontrado('assinante');
   return {
     assinante: fichaDoAssinante(a),
@@ -972,7 +972,7 @@ rota('DELETE', '/api/admin/assinantes/:tenant', async ({ ctx, params, corpo, adm
     throw e;
   }
 
-  const antes = assinantes.porTenant(registro, tenant);
+  const antes = await assinantes.porTenant(registro, tenant);
   if (!antes) naoEncontrado('assinante');
 
   /**
@@ -1202,12 +1202,12 @@ const deOnde = (req, ctx) => ({
 // Diz ao cliente o que ele deve mostrar: tela de criar conta, tela de login,
 // ou nada (app local sem conta). É pública de propósito — não revela e-mail,
 // nome, nem quantas contas existem além de "zero ou não".
-rota('GET', '/api/auth/estado', ({ db }) => ({
-  precisa_criar_conta: auth.quantosUsuarios(db) === 0,
-  exige_login: auth.quantosUsuarios(db) > 0,
+rota('GET', '/api/auth/estado', async ({ db }) => ({
+  precisa_criar_conta: await auth.quantosUsuarios(db) === 0,
+  exige_login: await auth.quantosUsuarios(db) > 0,
 }), { status: 200 });
 
-rota('POST', '/api/auth/registrar', ({ ctx, db, corpo, req }) => {
+rota('POST', '/api/auth/registrar', async ({ ctx, db, corpo, req }) => {
   /**
    * ⛔ O SEGUNDO FATOR DO AUTOATENDIMENTO, e sem ele a Fase C teria trocado uma
    * barreira por nada.
@@ -1239,9 +1239,9 @@ rota('POST', '/api/auth/registrar', ({ ctx, db, corpo, req }) => {
     }
   }
 
-  const u = auth.registrar_(db, { email: corpo?.email, senha: corpo?.senha, nome: corpo?.nome ?? '' });
-  const completo = auth.porEmail(db, u.email);
-  const s = auth.abrirSessao(db, completo, deOnde(req, ctx));
+  const u = await auth.registrar_(db, { email: corpo?.email, senha: corpo?.senha, nome: corpo?.nome ?? '' });
+  const completo = await auth.porEmail(db, u.email);
+  const s = await auth.abrirSessao(db, completo, deOnde(req, ctx));
   /**
    * ⛔ O E-MAIL NÃO ENTRA NO LOG, e a decisão já estava tomada em `core/tenant.mjs`:
    * o identificador de assinante é SORTEADO justamente para que o e-mail (ou o
@@ -1260,9 +1260,9 @@ rota('POST', '/api/auth/registrar', ({ ctx, db, corpo, req }) => {
   };
 });
 
-rota('POST', '/api/auth/login', ({ ctx, db, corpo, req }) => {
-  const u = auth.autenticar(db, { email: corpo?.email, senha: corpo?.senha });
-  const s = auth.abrirSessao(db, u, deOnde(req, ctx));
+rota('POST', '/api/auth/login', async ({ ctx, db, corpo, req }) => {
+  const u = await auth.autenticar(db, { email: corpo?.email, senha: corpo?.senha });
+  const s = await auth.abrirSessao(db, u, deOnde(req, ctx));
   log.info('auth', `login: usuario #${s.usuario.usuario_id}${ctx.tenant ? ` (assinante ${ctx.tenant})` : ''}`);
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
@@ -1271,14 +1271,14 @@ rota('POST', '/api/auth/login', ({ ctx, db, corpo, req }) => {
   };
 }, { status: 200 });
 
-rota('POST', '/api/auth/refresh', ({ ctx, db, req }) => {
+rota('POST', '/api/auth/refresh', async ({ ctx, db, req }) => {
   const token = lerCookie(req, 'yf_refresh');
   if (!token) {
     const e = new Error('sem sessão para renovar');
     e.status = 401;
     throw e;
   }
-  const s = auth.renovar(db, token, deOnde(req, ctx));
+  const s = await auth.renovar(db, token, deOnde(req, ctx));
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
     __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro }),
@@ -1293,36 +1293,36 @@ rota('POST', '/api/auth/logout', ({ ctx, db, req }) => {
   return { ...r, __cookie: cookieApagado({ seguro: ctx.cookieSeguro }), __status: 200 };
 }, { status: 200 });
 
-rota('GET', '/api/auth/eu', ({ db, usuario }) => {
+rota('GET', '/api/auth/eu', async ({ db, usuario }) => {
   if (!usuario) return { usuario: null, modo: 'local' };
-  return { usuario: auth.publico(auth.porId(db, usuario.sub)), modo: 'sessao' };
+  return { usuario: auth.publico(await auth.porId(db, usuario.sub)), modo: 'sessao' };
 }, { status: 200 });
 
-rota('GET', '/api/auth/sessoes', ({ db, usuario }) => {
+rota('GET', '/api/auth/sessoes', async ({ db, usuario }) => {
   if (!usuario) return { sessoes: [] };
-  return { sessoes: auth.listarSessoes(db, usuario.sub) };
+  return { sessoes: await auth.listarSessoes(db, usuario.sub) };
 }, { status: 200 });
 
-rota('POST', '/api/auth/senha', ({ ctx, db, corpo, usuario }) => {
+rota('POST', '/api/auth/senha', async ({ ctx, db, corpo, usuario }) => {
   if (!usuario) {
     const e = new Error('faça login para trocar a senha');
     e.status = 401;
     throw e;
   }
-  const r = auth.trocarSenha(db, usuario.sub, { atual: corpo?.atual, nova: corpo?.nova });
+  const r = await auth.trocarSenha(db, usuario.sub, { atual: corpo?.atual, nova: corpo?.nova });
   // A troca derrubou todas as sessões, inclusive a atual — o cookie tem de ir
   // junto, senão o cliente tentaria renovar com um refresh já revogado e
   // levaria um 401 sem entender por quê.
   return { ...r, __cookie: cookieApagado({ seguro: ctx.cookieSeguro }), __status: 200 };
 }, { status: 200 });
 
-rota('POST', '/api/auth/revogar', ({ ctx, db, usuario }) => {
+rota('POST', '/api/auth/revogar', async ({ ctx, db, usuario }) => {
   if (!usuario) {
     const e = new Error('faça login primeiro');
     e.status = 401;
     throw e;
   }
-  return { revogadas: auth.revogarTudo(db, usuario.sub, 'revogadas pelo usuário'), __cookie: cookieApagado({ seguro: ctx.cookieSeguro }), __status: 200 };
+  return { revogadas: await auth.revogarTudo(db, usuario.sub, 'revogadas pelo usuário'), __cookie: cookieApagado({ seguro: ctx.cookieSeguro }), __status: 200 };
 }, { status: 200 });
 
 // ---------------------------------------------------------------------------
@@ -1371,7 +1371,7 @@ rota('POST', '/api/entrada/texto', ({ db, corpo }) => entrada.receber(db, {
   texto: String(corpo?.texto ?? ''),
 }));
 
-rota('GET', '/api/entrada/aprendido', ({ db }) => ({ termos: listarAprendido(db) }), { status: 200 });
+rota('GET', '/api/entrada/aprendido', async ({ db }) => ({ termos: await listarAprendido(db) }), { status: 200 });
 rota('DELETE', '/api/entrada/aprendido/:termo', ({ db, params }) =>
   esquecer(db, decodeURIComponent(params.termo)), { status: 200 });
 

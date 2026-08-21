@@ -15,9 +15,11 @@
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { prepararBanco } from '../app.mjs';
-import { transacao, fechar } from '../core/db.mjs';
+import { prepararTenant } from '../app.mjs';
+import { transacao, fechar } from '../core/banco.mjs';
+import { fechar as fecharPool } from '../core/conexao.mjs';
 import { criarBackup } from '../core/backup.mjs';
+import { carregarEnv } from '../core/env.mjs';
 import * as log from '../core/log.mjs';
 
 /**
@@ -40,14 +42,33 @@ const TABELAS = [
 
 const PRESERVADAS = ['categorias', 'configuracoes', '_migrations', '_saude'];
 
-function existe(db, nome) {
-  return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(nome);
+/**
+ * ⛔ Filtra pelo SCHEMA DESTE handle, e nunca por `current_schema()`.
+ *
+ * `current_schema()` depende do `search_path`, e num comando cujo próximo
+ * passo é `delete from` isso significaria apagar a tabela de OUTRA PESSOA se
+ * o caminho de busca estivesse errado. É a armadilha 65, no lugar em que ela
+ * custa mais caro.
+ */
+async function existe(db, nome) {
+  const linha = await db.um(
+    `select 1 from information_schema.tables
+      where table_schema = $1 and table_name = $2 and table_type = 'BASE TABLE'`,
+    [db.schema, nome],
+  );
+  return linha !== null;
 }
 
-export function contar(db) {
+export async function contar(db) {
   const contagem = {};
   for (const t of [...TABELAS, ...PRESERVADAS]) {
-    if (existe(db, t)) contagem[t] = db.prepare(`SELECT count(*) AS n FROM ${t}`).get().n;
+    // ⛔ O nome da tabela é interpolado, e só é seguro porque vem das duas
+    // constantes literais deste arquivo — nunca de entrada. As aspas duplas
+    // são a segunda cinta. ⚠️ `count(*)::int`: sem o cast ele volta STRING, e
+    // a soma logo abaixo viraria concatenação de texto.
+    if (await existe(db, t)) {
+      contagem[t] = (await db.um(`select count(*)::int as n from "${t}"`)).n;
+    }
   }
   return contagem;
 }
@@ -60,56 +81,102 @@ export function contar(db) {
  * transação, e o de `transacoes.fatura_id` impediria a da fatura — um
  * travando o outro.
  */
-export function limpar(db) {
-  const antes = contar(db);
+export async function limpar(db) {
+  const antes = await contar(db);
 
-  return transacao(db, () => {
-    if (existe(db, 'faturas')) db.prepare('UPDATE faturas SET pagamento_transacao_id = NULL').run();
-    if (existe(db, 'reconciliacoes')) db.prepare('UPDATE reconciliacoes SET ajuste_transacao_id = NULL').run();
+  return transacao(db, async (b) => {
+    // As referências cruzadas são soltas ANTES dos `delete`: sem isso, as FKs
+    // `restrict` entre `transacoes` e `faturas` — que se referenciam nos DOIS
+    // sentidos — impedem a remoção em qualquer ordem que se tente.
+    if (await existe(b, 'faturas')) await b.executar('update faturas set pagamento_transacao_id = null');
+    if (await existe(b, 'reconciliacoes')) await b.executar('update reconciliacoes set ajuste_transacao_id = null');
 
-    const colunas = db.prepare("SELECT name FROM pragma_table_info('transacoes')").all().map((c) => c.name);
+    // `pragma_table_info` não existe em Postgres. `information_schema.columns`
+    // responde o mesmo, e é filtrado pelo schema deste handle.
+    const colunas = (await b.todos(
+      "select column_name from information_schema.columns where table_schema = $1 and table_name = 'transacoes'",
+      [b.schema],
+    )).map((c) => c.column_name);
     const soltar = ['transferencia_par_id', 'estorno_de_id', 'fatura_id', 'parcelamento_id',
       'pagamento_de_fatura_id', 'assinatura_id', 'lote_importacao_id'].filter((c) => colunas.includes(c));
     if (soltar.length) {
-      db.prepare(`UPDATE transacoes SET ${soltar.map((c) => `${c} = NULL`).join(', ')}`).run();
+      await b.executar(`update transacoes set ${soltar.map((c) => `"${c}" = null`).join(', ')}`);
     }
 
     const removidas = {};
     for (const t of TABELAS) {
-      if (!existe(db, t)) continue;
-      removidas[t] = Number(db.prepare(`DELETE FROM ${t}`).run().changes);
+      if (!(await existe(b, t))) continue;
+      // ⛔ `.linhas` (rowCount), e não `.changes` (armadilha 56).
+      removidas[t] = (await b.executar(`delete from "${t}"`)).linhas;
     }
 
-    // Os AUTOINCREMENT recomeçam do 1. Sem isso, o primeiro lançamento de
-    // verdade nasceria com id 34 — inofensivo, mas denuncia que o banco não
-    // está realmente novo.
-    if (existe(db, 'sqlite_sequence')) {
-      db.prepare(`DELETE FROM sqlite_sequence WHERE name IN (${TABELAS.map(() => '?').join(',')})`).run(...TABELAS);
+    /**
+     * ⛔ AS SEQUÊNCIAS, e por que isto NÃO é `delete from sqlite_sequence`.
+     *
+     * Em SQLite o contador de `AUTOINCREMENT` era uma LINHA numa tabela, e
+     * zerá-lo era um `delete`. Em Postgres `generated always as identity` é uma
+     * SEQUÊNCIA — objeto do catálogo, não linha —, e a operação é `setval`.
+     *
+     * ⚠️ `is_called = false` faz a próxima chamada devolver 1, e não 2.
+     */
+    const sequencias = await b.todos(
+      `select c.relname as tabela, a.attname as coluna,
+              pg_get_serial_sequence(quote_ident($1) || '.' || quote_ident(c.relname), a.attname) as seq
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace
+         join pg_attribute a on a.attrelid = c.oid
+        where n.nspname = $1
+          and c.relkind = 'r'
+          and a.attidentity in ('a', 'd')
+          and c.relname = any($2)`,
+      [b.schema, [...TABELAS, 'audit_log']],
+    );
+
+    /**
+     * ⛔ `audit_log` é append-only por TRÊS triggers, e continua sendo.
+     *
+     * O histórico de teste some junto com os dados a que ele se refere, mas a
+     * remoção fica registrada como a primeira linha do log novo — e é o único
+     * lugar do app autorizado a derrubar a guarda, por um instante, dentro de
+     * uma transação que a repõe.
+     *
+     * ⚠️ São TRÊS e não uma: `delete`, `update` e **`truncate`**. A terceira é
+     * a que o SQLite não tinha (ele não tem `TRUNCATE`), e esquecê-la aqui na
+     * recriação deixaria a trilha esvaziável por um comando — que é justamente
+     * o buraco que o schema novo fechou.
+     */
+    await b.exec('drop trigger if exists trg_audit_sem_delete on audit_log');
+    await b.exec('drop trigger if exists trg_audit_sem_update on audit_log');
+    await b.exec('drop trigger if exists trg_audit_sem_truncate on audit_log');
+    const apagadosDoLog = (await b.executar('delete from audit_log')).linhas;
+    await b.exec(`create trigger trg_audit_sem_delete
+      before delete on audit_log
+      for each row execute function trg_audit_append_only()`);
+    await b.exec(`create trigger trg_audit_sem_update
+      before update on audit_log
+      for each row execute function trg_audit_append_only()`);
+    await b.exec(`create trigger trg_audit_sem_truncate
+      before truncate on audit_log
+      for each statement execute function trg_audit_append_only()`);
+
+    for (const s of sequencias) {
+      if (!s.seq) continue;
+      await b.executar('select setval($1, 1, false)', [s.seq]);
     }
 
-    // `audit_log` é append-only por trigger, e continua sendo: o histórico de
-    // teste some junto com os dados a que ele se refere, mas a remoção fica
-    // registrada como a primeira linha do log novo.
-    db.prepare('DROP TRIGGER IF EXISTS trg_audit_sem_delete').run();
-    const apagadosDoLog = Number(db.prepare('DELETE FROM audit_log').run().changes);
-    db.prepare(`CREATE TRIGGER trg_audit_sem_delete
-                BEFORE DELETE ON audit_log
-                BEGIN SELECT raise(ABORT, 'audit_log e append-only'); END`).run();
-    db.prepare('DELETE FROM sqlite_sequence WHERE name = ?').run('audit_log');
-
-    db.prepare(
-      `INSERT INTO audit_log (timestamp, entidade, entidade_id, acao, antes, depois, contexto)
-       VALUES (?, 'banco', NULL, 'sistema', ?, NULL, ?)`,
-    ).run(
-      new Date().toISOString(),
-      JSON.stringify({ ...antes, audit_log: apagadosDoLog }),
-      'banco zerado para início de uso real (src/ferramentas/limpar.mjs)',
+    await b.executar(
+      `insert into audit_log (timestamp, entidade, entidade_id, acao, antes, depois, contexto)
+       values ($1, 'banco', null, 'sistema', $2, null, $3)`,
+      [
+        new Date().toISOString(),
+        JSON.stringify({ ...antes, audit_log: apagadosDoLog }),
+        'banco zerado para início de uso real (src/ferramentas/limpar.mjs)',
+      ],
     );
 
     return { removidas, audit_log: apagadosDoLog, antes };
   });
 }
-
 // ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------
@@ -118,36 +185,54 @@ export function limpar(db) {
 // `C:\...` e a URL é `file:///C:/...`, com TRÊS barras — a comparação
 // ingênua nunca casa, e o script sai sem fazer nada nem avisar.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  carregarEnv();
   const confirmado = process.argv.includes('--confirmar');
-  const preparado = prepararBanco({ comBackupAutomatico: false, silencioso: true });
-  const { db } = preparado;
 
-  try {
-    const contagem = contar(db);
-    const aRemover = TABELAS.filter((t) => (contagem[t] ?? 0) > 0);
-    const total = aRemover.reduce((s, t) => s + contagem[t], 0);
+  /**
+   * ⛔ O TENANT É OBRIGATÓRIO AGORA, e não tem default.
+   *
+   * Enquanto havia um banco por processo, `prepararBanco()` sem argumento era
+   * inequívoco: existia UM banco. Com schema por assinante, um default aqui
+   * escolheria o banco de alguém — e o próximo passo deste comando é apagar
+   * tudo o que há dentro dele. Falhar fechado é a única saída aceitável.
+   */
+  const tenant = process.argv.find((a) => !a.startsWith('--') && a !== process.argv[0] && a !== process.argv[1]);
+  if (!tenant) {
+    log.erro('limpar', 'informe o assinante: node src/ferramentas/limpar.mjs <tenant> [--confirmar]');
+    process.exitCode = 2;
+  } else {
+    const preparado = await prepararTenant(tenant, { silencioso: true });
+    const { db } = preparado;
 
-    log.info('limpar', `banco: ${preparado.caminhoBanco}`);
+    try {
+      const contagem = await contar(db);
+      const aRemover = TABELAS.filter((t) => (contagem[t] ?? 0) > 0);
+      const total = aRemover.reduce((s, t) => s + contagem[t], 0);
 
-    if (total === 0) {
-      log.info('limpar', 'o banco já está limpo: nenhuma conta, nenhum lançamento.');
-    } else {
-      log.info('limpar', `seria(m) removida(s) ${total} linha(s):`);
-      for (const t of aRemover) log.info('limpar', `  ${t}: ${contagem[t]}`);
-      log.info('limpar', `preservadas: ${PRESERVADAS.map((t) => `${t} (${contagem[t] ?? 0})`).join(', ')}`);
+      log.info('limpar', `schema: ${preparado.schema}`);
+
+      if (total === 0) {
+        log.info('limpar', 'o banco já está limpo: nenhuma conta, nenhum lançamento.');
+      } else {
+        log.info('limpar', `seria(m) removida(s) ${total} linha(s):`);
+        for (const t of aRemover) log.info('limpar', `  ${t}: ${contagem[t]}`);
+        log.info('limpar', `preservadas: ${PRESERVADAS.map((t) => `${t} (${contagem[t] ?? 0})`).join(', ')}`);
+      }
+
+      if (!confirmado) {
+        log.aviso('limpar', 'NADA foi alterado. Rode de novo com --confirmar para apagar de verdade.');
+      } else if (total > 0) {
+        const dirBackups = process.env.YF_DIR_BACKUPS || path.join(process.cwd(), 'backups');
+        const backup = await criarBackup(db, dirBackups);
+        log.info('limpar', `backup criado: ${path.basename(backup)}`);
+        const r = await limpar(db);
+        const saiu = Object.values(r.removidas).reduce((s, x) => s + x, 0);
+        log.info('limpar', `${saiu} linha(s) removida(s), mais ${r.audit_log} do log de auditoria.`);
+        log.info('limpar', 'pronto. O app está limpo para uso real.');
+      }
+    } finally {
+      await fechar(db);
+      await fecharPool();
     }
-
-    if (!confirmado) {
-      log.aviso('limpar', 'NADA foi alterado. Rode de novo com --confirmar para apagar de verdade.');
-    } else if (total > 0) {
-      const backup = criarBackup(db, preparado.dirBackups);
-      log.info('limpar', `backup criado: ${path.basename(backup)}`);
-      const r = limpar(db);
-      const saiu = Object.values(r.removidas).reduce((s, n) => s + n, 0);
-      log.info('limpar', `${saiu} linha(s) removida(s), mais ${r.audit_log} do log de auditoria.`);
-      log.info('limpar', 'pronto. O app está limpo para uso real.');
-    }
-  } finally {
-    fechar(db);
   }
 }

@@ -113,7 +113,11 @@ const CONSULTAS = [
             FROM transacoes a
             LEFT JOIN transacoes b ON b.transacao_id = a.transferencia_par_id
            WHERE a.transferencia_par_id IS NOT NULL
-             AND (b.transacao_id IS NULL OR b.transferencia_par_id IS NOT a.transacao_id)`,
+             -- IS DISTINCT FROM, e nao IS NOT. Em SQLite, IS NOT e a
+             -- desigualdade que trata NULL como valor comparavel; em Postgres
+             -- IS NOT so existe em IS NOT NULL/TRUE/FALSE, e o resto e erro de
+             -- sintaxe. O equivalente exato e IS DISTINCT FROM.
+             AND (b.transacao_id IS NULL OR b.transferencia_par_id IS DISTINCT FROM a.transacao_id)`,
   },
   {
     nome: 'fatura_de_outra_conta',
@@ -131,7 +135,8 @@ const CONSULTAS = [
     sql: `SELECT t.transacao_id, t.data, t.data_caixa, f.data_vencimento, t.descricao
             FROM transacoes t
             JOIN faturas f ON f.fatura_id = t.fatura_id
-           WHERE t.data_caixa IS NOT f.data_vencimento`,
+           -- IS DISTINCT FROM: ver a nota em transferencia_nao_reciproca.
+           WHERE t.data_caixa IS DISTINCT FROM f.data_vencimento`,
   },
   {
     nome: 'fatura_pagamento_incoerente',
@@ -179,10 +184,31 @@ const CONSULTAS = [
   {
     nome: 'dinheiro_fracionario',
     regra: '4.2',
-    descricao: 'Todo valor monetário é INTEGER em centavos. Nada de REAL.',
-    sql: `SELECT transacao_id, data, descricao, valor_centavos
-            FROM transacoes
-           WHERE typeof(valor_centavos) <> 'integer'`,
+    descricao: 'Todo valor monetário é inteiro em centavos (`bigint`). Nada de `numeric` nem de ponto flutuante.',
+    /**
+     * ⛔ ESTA VERIFICAÇÃO MUDOU DE NATUREZA, e a mudança é uma boa notícia.
+     *
+     * Em SQLite ela era por LINHA: `typeof(valor_centavos) <> 'integer'`.
+     * Precisava ser, porque o SQLite tem tipagem por VALOR — a coluna
+     * declarada `INTEGER` aceitava `1.5` numa linha e ninguém reclamava.
+     *
+     * O Postgres tem tipagem por COLUNA: `bigint` não guarda `1.5`, ponto
+     * final. A pergunta certa deixou de ser "alguma linha escorregou?" e
+     * passou a ser **"alguma coluna de dinheiro foi declarada com o tipo
+     * errado?"** — que é a única forma de o defeito entrar agora, e é uma
+     * migration mal escrita, não um lançamento.
+     *
+     * ⚠️ Ela varre TODAS as colunas `%_centavos` do schema, e não só
+     * `transacoes.valor_centavos` — cobertura que a versão SQLite não tinha.
+     * `numeric` é o candidato realista: é o que `sum(bigint)` devolve, e
+     * materializar uma soma numa coluna sem `::bigint` de volta a criaria.
+     */
+    sql: `SELECT table_name, column_name, data_type
+            FROM information_schema.columns
+           WHERE table_schema = current_schema()
+             AND column_name LIKE '%centavos%'
+             AND data_type <> 'bigint'
+           ORDER BY table_name, column_name`,
   },
   {
     nome: 'parcela_fora_da_faixa',

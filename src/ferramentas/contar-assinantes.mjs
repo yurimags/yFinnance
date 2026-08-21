@@ -8,7 +8,7 @@
  * pressão, num arquivo que o app está usando.
  *
  * Uso:
- *   YF_DIR_DADOS=/dados node src/ferramentas/contar-assinantes.mjs [--json]
+ *   node src/ferramentas/contar-assinantes.mjs [--json]
  *
  * ⛔ SÓ LÊ. Não apaga, não migra, não escreve — é o único comando de operação
  * deste app do qual isso é verdade, e por isso não tem modo seco nem `--aplicar`.
@@ -23,7 +23,7 @@
  * ⚠️ Nenhum e-mail sai daqui, nem em `--json`. Ver a regra 15 e `ADR-0045 §3`.
  */
 import process from 'node:process';
-import { DIR_DADOS } from '../app.mjs';
+import { fechar as fecharPool } from '../core/conexao.mjs';
 import { contarAssinantes } from '../manutencao.mjs';
 import { carregarEnv } from '../core/env.mjs';
 import * as log from '../core/log.mjs';
@@ -31,7 +31,7 @@ import * as log from '../core/log.mjs';
 carregarEnv();
 
 const comJson = process.argv.includes('--json');
-const r = contarAssinantes(DIR_DADOS);
+const r = await contarAssinantes();
 
 if (comJson) {
   process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
@@ -42,10 +42,15 @@ if (comJson) {
   log.info('frota', `com acesso: ${r.comAcesso} (dos quais ${r.emGraca} em graça)`);
   log.info('frota', `em retenção: ${r.emRetencao} · retenção VENCIDA: ${r.retencaoVencida}`);
   if (r.retencaoVencida > 0) log.aviso('frota', `${r.retencaoVencida} assinante(s) deveriam ter sido apagados; rode retencao:varrer`);
-  if (r.semDiretorio.length) log.info('frota', `sem diretório (pagou e não apareceu ainda): ${r.semDiretorio.length}`);
-  if (r.diretoriosOrfaos.length) {
-    log.erro('frota', `DIRETÓRIO ÓRFÃO (dado de cliente sem linha no registro): ${r.diretoriosOrfaos.join(', ')}`);
+  if (r.semEsquema.length) log.info('frota', `sem diretório (pagou e não apareceu ainda): ${r.semEsquema.length}`);
+  if (r.esquemasOrfaos.length) {
+    log.erro('frota', `SCHEMA ÓRFÃO (dado de cliente sem linha no registro): ${r.esquemasOrfaos.join(', ')}`);
   }
 }
 
+
+// ⛔ O pool é módulo-global e mantém o processo VIVO. Sem fechá-lo, o comando
+// imprime tudo e não sai — e um cron que acumula processos pendurados é uma
+// falha que só aparece dias depois, como memória que não volta.
+await fecharPool();
 process.exit(r.total === 0 ? 3 : 0);

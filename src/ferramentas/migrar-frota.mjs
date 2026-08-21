@@ -8,13 +8,13 @@
  * reclamar.
  *
  * Uso:
- *   YF_DIR_DADOS=/dados node src/ferramentas/migrar-frota.mjs [--json]
+ *   node src/ferramentas/migrar-frota.mjs [--json]
  *
  * Saída (exit code), e cada um significa uma coisa diferente de propósito:
  *   0  todos migraram
  *   1  pelo menos um falhou — o relatório nomeia quais
  *   3  NENHUM assinante encontrado. Não é sucesso: na esmagadora maioria das
- *      vezes, em produção, isso é `YF_DIR_DADOS` apontando para o volume errado.
+ *      vezes, em produção, isso é `DATABASE_URL` apontando para o banco errado.
  *
  * ⚠️ Ele NÃO para o servidor. Rodar com o app no ar é seguro para o SQLite (WAL
  * mais `busy_timeout`), mas uma migration que reescreve tabela grande vai
@@ -22,7 +22,8 @@
  * container antigo" e "subiu o novo".
  */
 import process from 'node:process';
-import { DIR_DADOS } from '../app.mjs';
+import path from 'node:path';
+import { fechar as fecharPool } from '../core/conexao.mjs';
 import { migrarTenants } from '../manutencao.mjs';
 import { carregarEnv } from '../core/env.mjs';
 import * as log from '../core/log.mjs';
@@ -31,7 +32,11 @@ carregarEnv();
 
 const comJson = process.argv.includes('--json');
 
-const relatorio = migrarTenants(DIR_DADOS, { silencioso: comJson });
+// ⛔ `dirBackups` é o RESGUARDO, e sem ele o executor RECUSA migrar schema
+// já povoado — ele lança em vez de migrar sem cópia. Isso é deliberado:
+// migrar a frota inteira sem backup é a operação que não tem volta.
+const dirBackups = process.env.YF_DIR_BACKUPS || path.join(process.cwd(), 'backups');
+const relatorio = await migrarTenants({ dirBackups, silencioso: comJson });
 
 if (comJson) {
   process.stdout.write(`${JSON.stringify(relatorio, null, 2)}\n`);
@@ -42,5 +47,10 @@ if (comJson) {
   if (relatorio.motivo) log.aviso('frota', relatorio.motivo);
 }
 
+
+// ⛔ O pool é módulo-global e mantém o processo VIVO. Sem fechá-lo, o comando
+// imprime tudo e não sai — e um cron que acumula processos pendurados é uma
+// falha que só aparece dias depois, como memória que não volta.
+await fecharPool();
 if (relatorio.vazio) process.exit(3);
 process.exit(relatorio.ok ? 0 : 1);

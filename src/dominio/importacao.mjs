@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { transacao } from '../core/db.mjs';
+import { transacao } from '../core/banco.mjs';
 import { hashDedupe, semelhanca, normalizarDescricao } from '../importadores/dedupe.mjs';
 import { lerOfx } from '../importadores/ofx.mjs';
 import { lerCsv, proporMapeamento, aplicar, assinatura as assinaturaCsv } from '../importadores/csv.mjs';
@@ -123,11 +123,14 @@ export function inspecionar(dirImportar, nome, { delimitador = null, temCabecalh
  * `lidos` é a forma normalizada que todo importador produz:
  * `{ data, valor_centavos, descricao_original, fitid?, metodo?, ... }`.
  */
-export function classificar(db, conta, lidos, origem) {
-  // Índice do que já existe na conta, para comparar sem N consultas.
-  const existentes = db
-    .prepare('SELECT transacao_id, data, valor_centavos, descricao_original, hash_dedupe, fitid FROM transacoes WHERE conta_id = ?')
-    .all(conta.conta_id);
+export async function classificar(db, conta, lidos, origem) {
+  // ⛔ UMA consulta, e o índice montado em memória. Já era assim em SQLite, e
+  // em Postgres passou a ser obrigatório: uma consulta POR ITEM custaria 4
+  // idas de rede cada (armadilha 59), e um extrato de um ano tem centenas.
+  const existentes = await db.todos(
+    'select transacao_id, data, valor_centavos, descricao_original, hash_dedupe, fitid from transacoes where conta_id = $1',
+    [conta.conta_id],
+  );
   const porHash = new Map(existentes.map((t) => [t.hash_dedupe, t]));
   const porValor = new Map();
   for (const t of existentes) {
@@ -197,11 +200,11 @@ export function classificar(db, conta, lidos, origem) {
   });
 }
 
-export function previsualizar(db, {
+export async function previsualizar(db, {
   dirImportar, arquivo, contaId, formato, mapeamento = null, temCabecalho = true,
   delimitador = null, formatoData = 'auto', inverterSinal = false, mesReferencia = null,
 }) {
-  const conta = db.prepare('SELECT * FROM contas WHERE conta_id = ?').get(Number(contaId));
+  const conta = await db.um('select * from contas where conta_id = $1', [Number(contaId)]);
   if (!conta) throw new ErroDeDominio('conta de destino não encontrada', { campo: 'conta_id' });
 
   const caminho = caminhoSeguro(dirImportar, arquivo);
@@ -230,7 +233,7 @@ export function previsualizar(db, {
   }
 
   const origem = formato === 'ofx' ? 'ofx' : formato;
-  const itens = classificar(db, conta, lidos, origem);
+  const itens = await classificar(db, conta, lidos, origem);
   const resumo = {
     novas: itens.filter((i) => i.situacao === 'nova').length,
     duplicadas: itens.filter((i) => i.situacao === 'duplicada').length,
@@ -251,7 +254,10 @@ export function previsualizar(db, {
     itens,
     meta,
     // Se este arquivo exato já foi importado antes, é sinal e não erro.
-    ja_importado: db.prepare('SELECT lote_id, importado_em, qtd_novas FROM lotes_importacao WHERE hash_arquivo = ? AND desfeito_em IS NULL').all(hashArquivo),
+    ja_importado: await db.todos(
+      'select lote_id, importado_em, qtd_novas from lotes_importacao where hash_arquivo = $1 and desfeito_em is null',
+      [hashArquivo],
+    ),
   };
 }
 
@@ -263,56 +269,71 @@ export function previsualizar(db, {
  * Grava o lote. `hashes` é a lista de `hash_dedupe` que EU marquei na tela.
  * Nada que não esteja nessa lista entra.
  */
-export function confirmar(db, {
+export async function confirmar(db, {
   arquivo, formato, contaId, bytes = 0, hashArquivo = '', itens, hashesAceitos,
   categoriaPadraoId = null, observacao = '',
 }) {
-  const conta = db.prepare('SELECT * FROM contas WHERE conta_id = ?').get(Number(contaId));
+  const conta = await db.um('select * from contas where conta_id = $1', [Number(contaId)]);
   if (!conta) throw new ErroDeDominio('conta de destino não encontrada', { campo: 'conta_id' });
 
   const aceitos = new Set(hashesAceitos ?? []);
   const paraGravar = itens.filter((i) => aceitos.has(i.hash_dedupe));
   if (paraGravar.length === 0) throw new ErroDeDominio('nenhum lançamento selecionado para importar');
 
-  const catPadrao = categoriaPadraoId ?? idDeSistema(db, 'categoria_nao_categorizado_id');
+  const catPadrao = categoriaPadraoId ?? await idDeSistema(db, 'categoria_nao_categorizado_id');
   const agora = new Date().toISOString();
 
-  // Uma transação para o lote inteiro. Falhou no meio, não sobra nada.
-  return transacao(db, () => {
+  /**
+   * ⛔ UMA transação para o lote inteiro. Falhou no meio, não sobra nada.
+   *
+   * ⚠️ Em Postgres ela é também o CAMINHO RÁPIDO, e não só a garantia de
+   * atomicidade: fora dela, cada `insert` do laço abaixo custaria 4 idas de
+   * rede (`begin`, `set_config`, o comando, `commit`). Um extrato de 500
+   * linhas seriam 2000 viagens até `sa-east-1`. Dentro dela, o `begin` e o
+   * `set_config` são pagos UMA vez (armadilha 59).
+   */
+  return transacao(db, async (b) => {
     const datas = paraGravar.map((i) => i.data).sort();
-    const r = db
-      .prepare(
-        `INSERT INTO lotes_importacao (conta_id, arquivo, formato, bytes, hash_arquivo, importado_em,
-                                       qtd_novas, qtd_duplicadas, qtd_suspeitas, periodo_inicio, periodo_fim, observacao)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+    const r = await b.um(
+      `insert into lotes_importacao (conta_id, arquivo, formato, bytes, hash_arquivo, importado_em,
+                                     qtd_novas, qtd_duplicadas, qtd_suspeitas, periodo_inicio, periodo_fim, observacao)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       returning lote_id`,
+      [
         conta.conta_id, arquivo, formato === 'ofx' ? 'ofx' : formato, bytes, hashArquivo, agora,
         paraGravar.length,
         itens.filter((i) => i.situacao === 'duplicada').length,
         itens.filter((i) => i.situacao === 'suspeita').length,
         datas[0] ?? null, datas.at(-1) ?? null, observacao,
-      );
-    const loteId = Number(r.lastInsertRowid);
-
-    const inserir = db.prepare(
-      `INSERT INTO transacoes (conta_id, data, data_caixa, descricao_original, descricao, valor_centavos,
-                               categoria_id, categoria_manual, contraparte, metodo, origem, hash_dedupe,
-                               fitid, conciliado, observacao, lote_importacao_id, criado_em, atualizado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 0, '', ?, ?, ?)`,
+      ],
     );
+    const loteId = Number(r.lote_id);
+
+    // ⚠️ Não existe mais um objeto "statement preparado" reusável: `banco.mjs`
+    // expõe consulta por chamada, e o `pg` já reaproveita o plano do lado do
+    // servidor. O SQL fica numa constante para que o laço não o remonte.
+    const SQL_INSERIR = `insert into transacoes (conta_id, data, data_caixa, descricao_original, descricao, valor_centavos,
+                             categoria_id, categoria_manual, contraparte, metodo, origem, hash_dedupe,
+                             fitid, conciliado, observacao, lote_importacao_id, criado_em, atualizado_em)
+       values ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, $10, $11, $12, 0, '', $13, $14, $15)`;
 
     let gravadas = 0;
     for (const i of paraGravar) {
       try {
-        inserir.run(
+        await b.executar(SQL_INSERIR, [
           conta.conta_id, i.data, i.data_caixa ?? null, i.descricao_original, i.descricao_original,
           i.valor_centavos, catPadrao, i.contraparte ?? '', i.metodo ?? null, i.origem,
           i.hash_dedupe, i.fitid ?? null, loteId, agora, agora,
-        );
+        ]);
         gravadas += 1;
       } catch (e) {
-        if (/UNIQUE/i.test(e.message)) {
+        // ⛔ O SQLSTATE, e não a MENSAGEM. A versão anterior casava
+        // `/UNIQUE/i` contra `e.message`, que era texto do SQLite. O Postgres
+        // diz "duplicate key value violates unique constraint" — sem a
+        // palavra UNIQUE em maiúscula isolada —, então o teste de substring
+        // passaria a NUNCA casar: a duplicata viraria erro 500 cru em vez da
+        // mensagem que explica o que aconteceu.
+        if (e.code === '23505') {
           // Corrida com outra importação, ou marcação de suspeita que era
           // duplicata mesmo. Abortar o lote inteiro é o comportamento certo:
           // meia importação é pior que nenhuma.
@@ -325,9 +346,9 @@ export function confirmar(db, {
       }
     }
 
-    db.prepare('UPDATE lotes_importacao SET qtd_novas = ? WHERE lote_id = ?').run(gravadas, loteId);
+    await b.executar('update lotes_importacao set qtd_novas = $1 where lote_id = $2', [gravadas, loteId]);
 
-    registrar(db, {
+    await registrar(b, {
       entidade: 'lote_importacao',
       entidadeId: loteId,
       acao: 'importar',
@@ -343,16 +364,15 @@ export function confirmar(db, {
 // Reversão
 // ---------------------------------------------------------------------------
 
-export function listarLotes(db, { limite = 50 } = {}) {
-  return db
-    .prepare(
-      `SELECT l.*, c.nome AS conta_nome,
-              (SELECT count(*) FROM transacoes t WHERE t.lote_importacao_id = l.lote_id) AS transacoes_atuais
-         FROM lotes_importacao l
-         JOIN contas c ON c.conta_id = l.conta_id
-        ORDER BY l.lote_id DESC LIMIT ?`,
-    )
-    .all(limite);
+export async function listarLotes(db, { limite = 50 } = {}) {
+  return db.todos(
+    `select l.*, c.nome as conta_nome,
+            (select count(*)::int from transacoes t where t.lote_importacao_id = l.lote_id) as transacoes_atuais
+       from lotes_importacao l
+       join contas c on c.conta_id = l.conta_id
+      order by l.lote_id desc limit $1`,
+    [limite],
+  );
 }
 
 /**
@@ -362,15 +382,13 @@ export function listarLotes(db, { limite = 50 } = {}) {
  * propósito: apagá-los descartaria trabalho manual que a importação não fez.
  * A resposta diz quantos foram mantidos e por quê.
  */
-export function desfazer(db, loteId) {
-  const lote = db.prepare('SELECT * FROM lotes_importacao WHERE lote_id = ?').get(Number(loteId));
+export async function desfazer(db, loteId) {
+  const lote = await db.um('select * from lotes_importacao where lote_id = $1', [Number(loteId)]);
   if (!lote) throw new ErroDeDominio('lote não encontrado', { status: 404 });
   if (lote.desfeito_em) throw new ErroDeDominio('este lote já foi desfeito', { status: 409 });
 
-  return transacao(db, () => {
-    const transacoes = db
-      .prepare('SELECT * FROM transacoes WHERE lote_importacao_id = ?')
-      .all(lote.lote_id);
+  return transacao(db, async (b) => {
+    const transacoes = await b.todos('select * from transacoes where lote_importacao_id = $1', [lote.lote_id]);
 
     const preservadas = [];
     const removidas = [];
@@ -384,18 +402,23 @@ export function desfazer(db, loteId) {
 
       if (foiEditada) {
         preservadas.push({ transacao_id: t.transacao_id, descricao: t.descricao });
-        db.prepare('UPDATE transacoes SET lote_importacao_id = NULL, atualizado_em = ? WHERE transacao_id = ?')
-          .run(new Date().toISOString(), t.transacao_id);
+        await b.executar(
+          'update transacoes set lote_importacao_id = null, atualizado_em = $1 where transacao_id = $2',
+          [new Date().toISOString(), t.transacao_id],
+        );
         continue;
       }
-      db.prepare('DELETE FROM transacao_tags WHERE transacao_id = ?').run(t.transacao_id);
-      db.prepare('DELETE FROM transacoes WHERE transacao_id = ?').run(t.transacao_id);
+      await b.executar('delete from transacao_tags where transacao_id = $1', [t.transacao_id]);
+      await b.executar('delete from transacoes where transacao_id = $1', [t.transacao_id]);
       removidas.push(t.transacao_id);
     }
 
-    db.prepare('UPDATE lotes_importacao SET desfeito_em = ? WHERE lote_id = ?').run(new Date().toISOString(), lote.lote_id);
+    await b.executar(
+      'update lotes_importacao set desfeito_em = $1 where lote_id = $2',
+      [new Date().toISOString(), lote.lote_id],
+    );
 
-    registrar(db, {
+    await registrar(b, {
       entidade: 'lote_importacao',
       entidadeId: lote.lote_id,
       acao: 'desfazer',
@@ -419,38 +442,44 @@ export function desfazer(db, loteId) {
 // Perfis de mapeamento
 // ---------------------------------------------------------------------------
 
-export function listarPerfis(db) {
-  return db.prepare('SELECT * FROM perfis_importacao ORDER BY nome').all()
-    .map((p) => ({ ...p, mapeamento: JSON.parse(p.mapeamento) }));
+export async function listarPerfis(db) {
+  const linhas = await db.todos('select * from perfis_importacao order by nome');
+  return linhas.map((p) => ({ ...p, mapeamento: JSON.parse(p.mapeamento) }));
 }
 
-export function salvarPerfil(db, { nome, formato, delimitador, mapeamento, temCabecalho, formatoData, encoding, assinatura }) {
+export async function salvarPerfil(db, { nome, formato, delimitador, mapeamento, temCabecalho, formatoData, encoding, assinatura }) {
   const n = limitarTexto(String(nome ?? '').trim(), 'nome', { rotulo: 'nome do perfil' });
   if (!n) throw new ErroDeDominio('nome do perfil é obrigatório', { campo: 'nome' });
 
-  const existente = db.prepare('SELECT perfil_id FROM perfis_importacao WHERE nome = ?').get(n);
+  const existente = await db.um('select perfil_id from perfis_importacao where nome = $1', [n]);
   const args = [formato, delimitador ?? ',', JSON.stringify(mapeamento ?? {}), temCabecalho ? 1 : 0,
     formatoData ?? 'auto', encoding ?? 'auto', assinatura ?? ''];
 
   if (existente) {
-    db.prepare(
-      `UPDATE perfis_importacao SET formato = ?, delimitador = ?, mapeamento = ?, tem_cabecalho = ?,
-                                    formato_data = ?, encoding = ?, assinatura = ?, usado_em = ?
-        WHERE perfil_id = ?`,
-    ).run(...args, new Date().toISOString(), existente.perfil_id);
+    await db.executar(
+      `update perfis_importacao set formato = $1, delimitador = $2, mapeamento = $3, tem_cabecalho = $4,
+                                    formato_data = $5, encoding = $6, assinatura = $7, usado_em = $8
+        where perfil_id = $9`,
+      [...args, new Date().toISOString(), existente.perfil_id],
+    );
     return { perfil_id: existente.perfil_id, atualizado: true };
   }
 
-  const r = db.prepare(
-    `INSERT INTO perfis_importacao (nome, formato, delimitador, mapeamento, tem_cabecalho, formato_data, encoding, assinatura, criado_em)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(n, ...args, new Date().toISOString());
-  return { perfil_id: Number(r.lastInsertRowid), atualizado: false };
+  const r = await db.um(
+    `insert into perfis_importacao (nome, formato, delimitador, mapeamento, tem_cabecalho, formato_data, encoding, assinatura, criado_em)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     returning perfil_id`,
+    [n, ...args, new Date().toISOString()],
+  );
+  return { perfil_id: Number(r.perfil_id), atualizado: false };
 }
 
-export function perfilPorAssinatura(db, assinatura) {
+export async function perfilPorAssinatura(db, assinatura) {
   if (!assinatura) return null;
-  const p = db.prepare('SELECT * FROM perfis_importacao WHERE assinatura = ? ORDER BY usado_em DESC LIMIT 1').get(assinatura);
+  const p = await db.um(
+    'select * from perfis_importacao where assinatura = $1 order by usado_em desc limit 1',
+    [assinatura],
+  );
   return p ? { ...p, mapeamento: JSON.parse(p.mapeamento) } : null;
 }
 

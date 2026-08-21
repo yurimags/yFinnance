@@ -30,7 +30,7 @@ const ESPERA_APOS_ERRO_MS = 15_000;
 // ---------------------------------------------------------------------------
 
 export async function estado(db, { dirAnexos } = {}) {
-  const cfg = entrada.configuracao(db);
+  const cfg = await entrada.configuracao(db);
   const cred = telegram.credenciais();
   return {
     ativo: cfg.ativo,
@@ -71,7 +71,7 @@ async function gravarOffset(db, offset) {
  * indistinguível de um assistente quebrado.
  */
 export async function processar(db, msg, { dirAnexos, hoje = hojeISO() } = {}) {
-  const cfg = entrada.configuracao(db);
+  const cfg = await entrada.configuracao(db);
 
   let leitura = '';
   let leitor = 'regras';
@@ -94,7 +94,7 @@ export async function processar(db, msg, { dirAnexos, hoje = hojeISO() } = {}) {
     }
   }
 
-  const registro = entrada.receber(db, {
+  const registro = await entrada.receber(db, {
     canal: 'telegram',
     origemMsgId: msg.origemMsgId,
     remetente: msg.remetente,
@@ -203,7 +203,7 @@ export async function processarToque(db, msg) {
   const entradaId = Number(idBruto);
   if (!Number.isInteger(entradaId)) return null;
 
-  const m = entrada.porId(db, entradaId);
+  const m = await entrada.porId(db, entradaId);
   if (!m) return { texto: '🤷 Não achei esta mensagem no banco.', botoes: null };
 
   // Uma mensagem já resolvida não volta atrás por um toque tardio: o botão
@@ -213,7 +213,7 @@ export async function processarToque(db, msg) {
   }
 
   if (acao === 'no') {
-    entrada.descartar(db, entradaId);
+    await entrada.descartar(db, entradaId);
     return { texto: `❌ *Descartado*\n\n_${m.texto}_`, botoes: null };
   }
 
@@ -249,7 +249,7 @@ export async function processarToque(db, msg) {
   if (acao === 'set') {
     const categoriaId = Number(extra);
     if (!Number.isInteger(categoriaId)) return null;
-    const lancada = entrada.confirmar(db, entradaId, { categoria_id: categoriaId });
+    const lancada = await entrada.confirmar(db, entradaId, { categoria_id: categoriaId });
     return { ...redigirResposta({ ...lancada, situacao: 'lancada' }), aprendeu: true };
   }
 
@@ -266,7 +266,7 @@ export async function processarToque(db, msg) {
   if (acao === 'ver') return redigirResposta(m, { contas: await contasAtivas(db) });
 
   if (acao === 'ok') {
-    const lancada = entrada.confirmar(db, entradaId);
+    const lancada = await entrada.confirmar(db, entradaId);
     return redigirResposta({ ...lancada, situacao: 'lancada' });
   }
 
@@ -286,7 +286,7 @@ export async function processarToque(db, msg) {
  * depois, quando faltarem lançamentos.
  */
 export async function iniciarLaco(db, { dirAnexos, aoErro = null } = {}) {
-  const cfg = entrada.configuracao(db);
+  const cfg = await entrada.configuracao(db);
   if (!cfg.ativo) return { parar() {}, rodando: false, motivo: 'desligado nas configurações' };
   if (!telegram.configurado()) {
     return { parar() {}, rodando: false, motivo: 'TELEGRAM_BOT_TOKEN ou TELEGRAM_CHAT_ID ausente no .env' };
@@ -300,10 +300,10 @@ export async function iniciarLaco(db, { dirAnexos, aoErro = null } = {}) {
     log.info('assistente', 'ligado — escutando o Telegram');
     while (vivo) {
       try {
-        const updates = await telegram.receberAtualizacoes(lerOffset(db), { sinal: controle.signal });
+        const updates = await telegram.receberAtualizacoes(await lerOffset(db), { sinal: controle.signal });
         for (const u of updates) {
           if (!vivo) break;
-          gravarOffset(db, u.update_id + 1);
+          await gravarOffset(db, u.update_id + 1);
 
           const msg = telegram.traduzir(u);
           if (!msg) continue;

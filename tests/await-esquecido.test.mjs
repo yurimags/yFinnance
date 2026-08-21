@@ -94,6 +94,33 @@ export function declaradosAsync(conteudo) {
  * Ignora `import * as m` e `export * from` de propósito — os dois estão na
  * lista do "não mede" do cabeçalho.
  */
+/**
+ * ⛔ OS IMPORTS DE NAMESPACE (`import * as contas from …`), e por que eles
+ * são o ponto cego que mais custava.
+ *
+ * `importsNomeados` só via `import { criar } from …`. Mas `src/http/api.mjs`
+ * — o arquivo com 103 rotas, o mais importante do projeto — importa TODOS os
+ * módulos de domínio como namespace: `import * as contas`. Para o portão,
+ * `contas.criar(db)` não era chamada de nada que ele conhecesse.
+ *
+ * ⚠️ Medido em 21/08/2026: com a resolução por namespace ligada, o portão
+ * passou a acusar DEZOITO rotas devolvendo Promise como valor de propriedade.
+ * Sem ela, acusava UMA — a única que usava import nomeado.
+ *
+ * Devolve `Map<prefixo, caminhoDoModulo>`; quem varre resolve `prefixo.nome`
+ * conferindo se `nome` é `async` LÁ.
+ */
+export function importsDeNamespace(conteudo, arquivo) {
+  const mapa = new Map();
+  const padrao = /import\s*\*\s*as\s+([A-Za-z_$][\w$]*)\s*from\s*['"]([^'"]+)['"]/g;
+  for (const m of conteudo.matchAll(padrao)) {
+    const origem = m[2];
+    if (!origem.startsWith('.')) continue;
+    mapa.set(m[1], path.resolve(path.dirname(arquivo), origem));
+  }
+  return mapa;
+}
+
 export function importsNomeados(conteudo, arquivo) {
   const mapa = new Map();
   const padrao = /import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g;
@@ -144,21 +171,59 @@ function fimDaChamada(texto, inicio) {
  */
 export const METODOS_DE_BANCO = new Set(['um', 'todos', 'executar']);
 
-export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO) {
+/**
+ * `qualificados` é o conjunto de `prefixo.nome` (ex.: `contas.criar`) que são
+ * async — vindos dos imports de namespace. Eles são vigiados pelo par INTEIRO,
+ * e não só pelo nome: `contas.criar` é async, mas um `criar` solto de outra
+ * origem pode não ser.
+ */
+export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO, qualificados = new Set()) {
   const achados = [];
   // `\r?\n` e não `\n`: há arquivo com fim de linha MISTO no repositório
   // (armadilha 71), e dividir por `\n` deixaria um `\r` colado na linha.
   const linhas = conteudo.split(/\r?\n/);
 
+  /**
+   * ⛔ OS COMENTÁRIOS DE BLOCO SÃO PULADOS, e a correção veio de um falso
+   * positivo REAL: o portão acusou `src/core/assinantes.mjs:24`, que é uma
+   * linha de PROSA dentro de um `/**` explicando esta mesma armadilha —
+   * a frase continha `porTenant(db, t)` como exemplo do erro.
+   *
+   * ⚠️ O estrago de não pular não é o ruído: é que a única saída seria anotar
+   * `await-ok` num comentário, e isso ensina a desligar o portão em prosa.
+   * Um portão que se cala quando alguém escreve sobre ele é pior que nenhum.
+   *
+   * A varredura é por LINHA, então o estado de "dentro de bloco" tem de ser
+   * carregado entre elas — daí a variável fora do laço.
+   */
+  let emBloco = false;
+
   for (let i = 0; i < linhas.length; i++) {
     const linha = linhas[i];
     if (/await-ok/.test(linha)) continue;
-    const semComentario = linha.replace(/\/\/.*$/, '');
+
+    const abre = linha.indexOf('/*');
+    const fecha = linha.lastIndexOf('*/');
+    if (emBloco) {
+      if (fecha === -1) continue;
+      emBloco = false;
+      // O que sobra DEPOIS do `*/` ainda é código e continua sendo varrido.
+      if (!linha.slice(fecha + 2).trim()) continue;
+    } else if (abre !== -1 && fecha < abre) {
+      emBloco = true;
+      if (!linha.slice(0, abre).trim()) continue;
+    }
+
+    const semComentario = linha.replace(/\/\*.*?\*\//g, '').replace(/\/\/.*$/, '');
     if (/^\s*(export\s+)?(async\s+)?function\b/.test(semComentario)) continue;
 
     const alvos = [
       ...[...nomes].map((n) => [n, `(^|[^\\w$.])${n.replace(/[$]/g, '\\$')}\\s*\\(`, false]),
       ...[...metodos].map((n) => [n, `()\\.\\s*${n.replace(/[$]/g, '\\$')}\\s*\\(`, true]),
+      // `contas.criar(` — o par INTEIRO, com o ponto no meio. Tratado como
+      // MÉTODO para que o receptor seja descartado antes de decidir se houve
+      // `await`, exatamente como em `banco.um(`.
+      ...[...qualificados].map((q) => [q, `()\\b${q.replace('.', '\\.')}\\s*\\(`, true]),
     ];
 
     for (const [nome, fonte, ehMetodo] of alvos) {
@@ -197,6 +262,70 @@ export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO) {
           achados.push({ linha: i + 1, nome, motivo: 'negação do resultado', texto: linha.trim() });
           continue;
         }
+        /**
+         * ⛔ VALOR DE PROPRIEDADE — a forma mais cara de todas, e a que este
+         * portão deixava passar.
+         *
+         * `rota(…, ({ db }) => ({ lotes: importacao.listarLotes(db) }))` não
+         * dá erro nenhum: `JSON.stringify` de uma Promise devolve `{}`, e a
+         * rota responde **HTTP 200 com `{"lotes":{}}`**. O cliente vê uma
+         * lista vazia e conclui que não há lotes.
+         *
+         * ⚠️ Medido em 21/08/2026: DEZOITO rotas de `http/api.mjs` estavam
+         * nesta forma depois da O.3, e nenhum teste as pegava — os testes de
+         * domínio chamam a função direto, onde ela funciona.
+         *
+         * A forma é `{ chave: f(…) }` ou `chave: f(…)` no começo da linha. O
+         * `?` de um ternário (`a ? b : f()`) NÃO casa, porque a exigência de
+         * um identificador colado no `:` o exclui.
+         */
+        if (/(^|[{,(])\s*[A-Za-z_$][\w$]*\s*:\s*$/.test(antes)) {
+          achados.push({ linha: i + 1, nome, motivo: 'valor de propriedade', texto: linha.trim() });
+          continue;
+        }
+
+        /**
+         * ⛔ ARGUMENTO de outra chamada: `traduzir(lerOffset(db))`.
+         *
+         * A função de fora recebe uma Promise onde espera um número, e o
+         * resultado é `NaN`, `[object Promise]` ou um `where` que não casa com
+         * nada — nunca uma exceção.
+         *
+         * ⚠️ `Promise.all([f(), g()])` é legítimo e cai aqui. A escotilha é
+         * anotar `await-ok` na linha, **com a razão** — que é o mesmo preço
+         * das outras formas.
+         */
+        // ⚠️ Dentro de um ARRAY não vale: `Promise.all([f(), g()])` é a forma
+        // canônica de disparar em paralelo e aguardar depois, e acusá-la
+        // ensinaria a anotar `await-ok` no lugar mais legítimo que existe.
+        // O teste recíproco deste arquivo crava esse caso.
+        const dentroDeArray = (antes.match(/\[/g) || []).length > (antes.match(/\]/g) || []).length;
+        if (!dentroDeArray && /[(,]\s*$/.test(antes) && !/\b(await|return|void|yield|typeof|new)\s*[(,]\s*$/.test(antes)) {
+          achados.push({ linha: i + 1, nome, motivo: 'argumento de outra chamada', texto: linha.trim() });
+          continue;
+        }
+
+        /**
+         * ⛔ ATRIBUIÇÃO — o terceiro ponto cego, e o que custou mais caro.
+         *
+         * `const u = auth.registrar_(db, …); const c = auth.porEmail(db, u.email);`
+         * — `u` é uma Promise, `u.email` é `undefined`, e o `where email = null`
+         * da linha seguinte não casa com nada. O 500 que sai aponta para
+         * `u.usuario_id`, DUAS funções depois da causa. Medido em 21/08/2026: era
+         * a forma de TODA a rota de cadastro e de login depois da O.3, e nem o
+         * portão nem os testes de domínio a viam.
+         *
+         * ⛔ O DEFAULT AQUI É INVERTIDO em relação ao resto do arquivo: guardar
+         * uma promessa numa variável de propósito é legítimo, mas é RARO, e
+         * esquecer o `await` numa atribuição é o erro mais comum que existe. A
+         * escotilha é `await-ok` com a razão — e o teste recíproco abaixo crava
+         * que a forma anotada continua passando.
+         */
+        if (/[^=!<>]=\s*$/.test(antes)) {
+          achados.push({ linha: i + 1, nome, motivo: 'atribuição sem await', texto: linha.trim() });
+          continue;
+        }
+
         if (antes === '' && /^\s*;?\s*$/.test(cauda)) {
           achados.push({ linha: i + 1, nome, motivo: 'chamada solta', texto: linha.trim() });
         }
@@ -210,6 +339,20 @@ export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO) {
  * O conjunto de nomes assíncronos VISÍVEIS de dentro de `arquivo`: os que ele
  * declara, mais os que ele importa de um módulo onde são `async`.
  */
+/**
+ * Os pares `prefixo.nome` async visíveis de dentro de `arquivo`, vindos dos
+ * imports de namespace.
+ */
+export function qualificadosAssincronos(arquivo, fontes) {
+  const conteudo = fontes.get(arquivo);
+  const fora = new Set();
+  for (const [prefixo, origem] of importsDeNamespace(conteudo, arquivo)) {
+    if (!fontes.has(origem)) continue;
+    for (const nome of declaradosAsync(fontes.get(origem))) fora.add(`${prefixo}.${nome}`);
+  }
+  return fora;
+}
+
 export function nomesAssincronosVisiveis(arquivo, fontes) {
   const conteudo = fontes.get(arquivo);
   const visiveis = new Set(declaradosAsync(conteudo));
@@ -232,7 +375,8 @@ test('DoD — nenhuma Promise usada como se fosse o valor em src/ (armadilha 58)
   const infracoes = [];
   for (const arquivo of arquivos) {
     const nomes = nomesAssincronosVisiveis(arquivo, fontes);
-    for (const s of suspeitas(fontes.get(arquivo), nomes)) {
+    const qualificados = qualificadosAssincronos(arquivo, fontes);
+    for (const s of suspeitas(fontes.get(arquivo), nomes, METODOS_DE_BANCO, qualificados)) {
       infracoes.push(`${relativo(arquivo)}:${s.linha} — ${s.motivo} de ${s.nome}(): ${s.texto}`);
     }
   }
@@ -278,11 +422,15 @@ test('o portão NÃO reprova o que é legítimo — e é isso que o mantém liga
     'for (const x of await listar()) {}',
     'await achar(id);',
     'return achar(id);',
-    'const p = achar(id);',
     'await Promise.all([achar(1), achar(2)]);',
     'achar(id).then((r) => r);',
     'void achar(id);',
     'achar(id); // await-ok: dispara e esquece de propósito',
+    // ⚠️ `const p = achar(id);` SAIU desta lista e virou infração. Guardar a
+    // promessa numa variável é legítimo e é raro; esquecer o `await` numa
+    // atribuição é o erro mais comum que existe, e foi a forma de toda a rota de
+    // cadastro depois da O.3. A escotilha continua sendo anotar — com a razão.
+    'const p = achar(id); // await-ok: a promessa é passada adiante sem ser lida',
     'export async function achar(id) {',
     'obj.achar(id);',
     'const linha = await banco.um(sql, [id]);',

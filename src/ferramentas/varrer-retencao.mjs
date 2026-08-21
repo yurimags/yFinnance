@@ -7,8 +7,8 @@
  * `varrerRetencao` em `src/manutencao.mjs` antes de rodá-lo com `--aplicar`.
  *
  * Uso:
- *   YF_DIR_DADOS=/dados node src/ferramentas/varrer-retencao.mjs            # SECO
- *   YF_DIR_DADOS=/dados node src/ferramentas/varrer-retencao.mjs --aplicar  # APAGA
+ *   node src/ferramentas/varrer-retencao.mjs            # SECO
+ *   node src/ferramentas/varrer-retencao.mjs --aplicar  # APAGA
  *   … --json
  *
  * ⛔ O DEFAULT É SECO, e não é conveniência: é a decisão do ADR-0046 §2. Um
@@ -23,13 +23,13 @@
  *      "há trabalho pendente e eu não o fiz". Um 0 aqui faria um `&&` de deploy
  *      seguir como se a retenção estivesse cumprida, quando ela só foi ensaiada
  *   3  NENHUM assinante no registro. Como em `migrar:frota`, em produção isso é
- *      quase sempre `YF_DIR_DADOS` apontando para o volume errado
+ *      quase sempre `DATABASE_URL` apontando para o banco errado
  *
  * ⚠️ NÃO agenda nada. Não há agendador neste app (ADR-0047 §1): quem chama este
  * comando é o cron do host, e a decisão de ser assim está escrita lá.
  */
 import process from 'node:process';
-import { DIR_DADOS } from '../app.mjs';
+import { fechar as fecharPool } from '../core/conexao.mjs';
 import { varrerRetencao } from '../manutencao.mjs';
 import { carregarEnv } from '../core/env.mjs';
 import * as log from '../core/log.mjs';
@@ -39,7 +39,7 @@ carregarEnv();
 const comJson = process.argv.includes('--json');
 const aplicar = process.argv.includes('--aplicar');
 
-const relatorio = varrerRetencao(DIR_DADOS, { aplicar, silencioso: comJson });
+const relatorio = await varrerRetencao({ aplicar, silencioso: comJson });
 
 if (comJson) {
   process.stdout.write(`${JSON.stringify(relatorio, null, 2)}\n`);
@@ -51,6 +51,11 @@ if (comJson) {
   if (relatorio.motivo) log.aviso('retencao', relatorio.motivo);
 }
 
+
+// ⛔ O pool é módulo-global e mantém o processo VIVO. Sem fechá-lo, o comando
+// imprime tudo e não sai — e um cron que acumula processos pendurados é uma
+// falha que só aparece dias depois, como memória que não volta.
+await fecharPool();
 if (relatorio.vazio) process.exit(3);
 if (!relatorio.ok) process.exit(1);
 if (relatorio.seco && relatorio.vencidos > 0) process.exit(2);

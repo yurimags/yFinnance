@@ -23,7 +23,7 @@
  * recriar a tabela central do app. A procedência fica nesta tabela e no
  * `contexto` do log de auditoria.
  */
-import { transacao } from '../core/db.mjs';
+import { transacao } from '../core/banco.mjs';
 import { agoraISO, hojeISO } from '../core/datas.mjs';
 import { ErroDeDominio } from './contas.mjs';
 import { interpretar, normalizar } from './interpretar.mjs';
@@ -40,8 +40,8 @@ const CONTEXTO = 'assistente';
 // Configuração
 // ---------------------------------------------------------------------------
 
-export function configuracao(db) {
-  const linhas = db.prepare("SELECT chave, valor FROM configuracoes WHERE chave LIKE 'assistente_%'").all();
+export async function configuracao(db) {
+  const linhas = await db.todos("select chave, valor from configuracoes where chave like 'assistente_%'");
   const c = Object.fromEntries(linhas.map((l) => [l.chave, l.valor]));
   return {
     ativo: c.assistente_ativo === '1',
@@ -59,9 +59,9 @@ export function configuracao(db) {
  * mensagem espera na caixa de entrada em vez de escolher sozinha: lançar na
  * conta errada é pior do que não lançar, porque o saldo das DUAS fica errado.
  */
-export function escolherConta(db, texto, { contaPadraoId = null } = {}) {
+export async function escolherConta(db, texto, { contaPadraoId = null } = {}) {
   const t = normalizar(texto);
-  const contas = db.prepare('SELECT conta_id, nome, tipo FROM contas WHERE arquivada = 0').all();
+  const contas = await db.todos('select conta_id, nome, tipo from contas where arquivada = 0');
 
   let achada = null;
   for (const c of contas) {
@@ -96,7 +96,7 @@ export function escolherConta(db, texto, { contaPadraoId = null } = {}) {
  * é o comportamento correto, e quem chama precisa saber para não responder
  * "lançado!" duas vezes no chat.
  */
-export function receber(db, {
+export async function receber(db, {
   canal = 'telegram', origemMsgId, remetente = '', tipo = 'texto',
   texto = '', leitura = '', leitor = 'regras', anexo = '',
   hoje = hojeISO(),
@@ -104,19 +104,20 @@ export function receber(db, {
   if (!CANAIS.includes(canal)) throw new ErroDeDominio('canal desconhecido', { campo: 'canal' });
   if (!origemMsgId) throw new ErroDeDominio('mensagem sem identificador de origem', { campo: 'origem_msg_id' });
 
-  const jaExiste = db
-    .prepare('SELECT entrada_id FROM entrada_mensagens WHERE canal = ? AND origem_msg_id = ?')
-    .get(canal, String(origemMsgId));
-  if (jaExiste) return { ...porId(db, jaExiste.entrada_id), duplicada: true };
+  const jaExiste = await db.um(
+    'select entrada_id from entrada_mensagens where canal = $1 and origem_msg_id = $2',
+    [canal, String(origemMsgId)],
+  );
+  if (jaExiste) return { ...(await porId(db, jaExiste.entrada_id)), duplicada: true };
 
-  const cfg = configuracao(db);
+  const cfg = await configuracao(db);
   // A leitura da IA (quando houve) ENTRA na interpretação junto do texto: numa
   // foto de nota o texto é a legenda, quase sempre vazia, e é a leitura que
   // carrega valor e estabelecimento.
   const paraLer = [texto, leitura].filter(Boolean).join(' ').trim();
   const lido = interpretar(paraLer, { hoje });
 
-  const conta = escolherConta(db, paraLer, { contaPadraoId: cfg.contaPadraoId });
+  const conta = await escolherConta(db, paraLer, { contaPadraoId: cfg.contaPadraoId });
   const cat = lido.valorCentavos === null
     ? null
     : categorizar(db, { termo: lido.termo, sentido: lido.sentido });
@@ -128,19 +129,25 @@ export function receber(db, {
   if (!cat) confianca = Math.min(confianca, 65);
 
   const agora = agoraISO();
-  const r = db.prepare(
-    `INSERT INTO entrada_mensagens
+  // ⛔ `returning entrada_id` no lugar de `lastInsertRowid` (armadilha 55).
+  // Com `um()`, um `returning` perdido na conversão devolveria `null` de
+  // forma VISÍVEL — `executar()` devolveria `rows: []` e o defeito só
+  // apareceria na linha seguinte, com `undefined` no lugar do id.
+  const r = await db.um(
+    `insert into entrada_mensagens
        (canal, origem_msg_id, remetente, tipo, texto, leitura, leitor,
         valor_centavos, data_sugerida, descricao, categoria_id, conta_id, metodo, parcelas,
         confianca, situacao, recebida_em, anexo)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendente', ?, ?)`,
-  ).run(
-    canal, String(origemMsgId), String(remetente), tipo, String(texto), String(leitura), leitor,
-    lido.valorCentavos, lido.data, lido.descricao, cat?.categoriaId ?? null, conta.contaId,
-    lido.metodo, lido.parcelas, confianca, agora, String(anexo),
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pendente', $16, $17)
+     returning entrada_id`,
+    [
+      canal, String(origemMsgId), String(remetente), tipo, String(texto), String(leitura), leitor,
+      lido.valorCentavos, lido.data, lido.descricao, cat?.categoriaId ?? null, conta.contaId,
+      lido.metodo, lido.parcelas, confianca, agora, String(anexo),
+    ],
   );
 
-  const entrada = porId(db, Number(r.lastInsertRowid));
+  const entrada = await porId(db, Number(r.entrada_id));
 
   // Lançamento automático é OPT-IN e exige que não reste nada por adivinhar:
   // valor, conta e categoria presentes, e confiança alta. Qualquer um faltando
@@ -155,11 +162,11 @@ export function receber(db, {
   if (!podeLancarSozinho) return { ...entrada, duplicada: false, lancadaAutomaticamente: false };
 
   try {
-    const confirmada = confirmar(db, entrada.entrada_id, {}, { automatico: true });
+    const confirmada = await confirmar(db, entrada.entrada_id, {}, { automatico: true });
     return { ...confirmada, duplicada: false, lancadaAutomaticamente: true };
   } catch (e) {
-    marcarErro(db, entrada.entrada_id, e.message);
-    return { ...porId(db, entrada.entrada_id), duplicada: false, lancadaAutomaticamente: false };
+    await marcarErro(db, entrada.entrada_id, e.message);
+    return { ...(await porId(db, entrada.entrada_id)), duplicada: false, lancadaAutomaticamente: false };
   }
 }
 
@@ -178,8 +185,8 @@ export function receber(db, {
  * lançamento à vista não pode sobrar solto, e a mensagem não pode ficar
  * marcada como lançada apontando para uma transação que não existe mais.
  */
-export function confirmar(db, entradaId, ajustes = {}, { automatico = false } = {}) {
-  const m = porId(db, Number(entradaId));
+export async function confirmar(db, entradaId, ajustes = {}, { automatico = false } = {}) {
+  const m = await porId(db, Number(entradaId));
   if (!m) throw new ErroDeDominio('mensagem não encontrada', { status: 404 });
   if (m.situacao === 'lancada') throw new ErroDeDominio('esta mensagem já virou lançamento', { status: 409 });
 
@@ -198,8 +205,8 @@ export function confirmar(db, entradaId, ajustes = {}, { automatico = false } = 
     throw new ErroDeDominio('escolha a conta de onde o dinheiro saiu', { campo: 'conta_id' });
   }
 
-  return transacao(db, () => {
-    const criada = transacoes.criar(db, {
+  return transacao(db, async (b) => {
+    const criada = await transacoes.criar(b, {
       conta_id: Number(contaId),
       data,
       descricao: descricao || 'Lançamento pelo assistente',
@@ -222,45 +229,50 @@ export function confirmar(db, entradaId, ajustes = {}, { automatico = false } = 
       // "hoje" faria `garantirFatura` decidir se a fatura está aberta ou
       // fechada olhando para o passado — uma compra de três meses atrás
       // reabriria fatura já paga.
-      const p = parcelamentos.parcelar(db, transacaoId, { numero_parcelas: parcelas });
+      const p = await parcelamentos.parcelar(b, transacaoId, { numero_parcelas: parcelas });
       // `parcelar` substitui o lançamento à vista pelas parcelas. A mensagem
       // passa a apontar para a PRIMEIRA parcela — é ela que herda a data e o
       // lugar do lançamento original na linha do tempo.
       transacaoId = p.parcelas?.[0]?.transacao_id ?? null;
     }
 
-    db.prepare(
-      `UPDATE entrada_mensagens
-          SET situacao = 'lancada', transacao_id = ?, processada_em = ?, erro = '',
-              valor_centavos = ?, data_sugerida = ?, descricao = ?, categoria_id = ?,
-              conta_id = ?, metodo = ?, parcelas = ?
-        WHERE entrada_id = ?`,
-    ).run(transacaoId, agoraISO(), Number(valor), data, descricao, categoriaId ?? null,
-      Number(contaId), metodo, parcelas, m.entrada_id);
+    await b.executar(
+      `update entrada_mensagens
+          set situacao = 'lancada', transacao_id = $1, processada_em = $2, erro = '',
+              valor_centavos = $3, data_sugerida = $4, descricao = $5, categoria_id = $6,
+              conta_id = $7, metodo = $8, parcelas = $9
+        where entrada_id = $10`,
+      [transacaoId, agoraISO(), Number(valor), data, descricao, categoriaId ?? null,
+        Number(contaId), metodo, parcelas, m.entrada_id],
+    );
 
     // Aprender é o que faz a segunda mensagem igual chegar já categorizada.
     // Aprende também quando eu apenas concordei com o palpite: concordar é
     // informação, e sem isso a memória só cresceria com os meus erros.
-    if (categoriaId) aprender(db, { termo: normalizar(descricao), categoriaId });
+    if (categoriaId) await aprender(b, { termo: normalizar(descricao), categoriaId });
 
-    return porId(db, m.entrada_id);
+    return porId(b, m.entrada_id);
   });
 }
 
-export function descartar(db, entradaId) {
-  const m = porId(db, Number(entradaId));
+export async function descartar(db, entradaId) {
+  const m = await porId(db, Number(entradaId));
   if (!m) throw new ErroDeDominio('mensagem não encontrada', { status: 404 });
   if (m.situacao === 'lancada') {
     throw new ErroDeDominio('esta mensagem já virou lançamento; exclua o lançamento se foi engano', { status: 409 });
   }
-  db.prepare("UPDATE entrada_mensagens SET situacao = 'descartada', processada_em = ? WHERE entrada_id = ?")
-    .run(agoraISO(), m.entrada_id);
+  await db.executar(
+    "update entrada_mensagens set situacao = 'descartada', processada_em = $1 where entrada_id = $2",
+    [agoraISO(), m.entrada_id],
+  );
   return porId(db, m.entrada_id);
 }
 
-export function marcarErro(db, entradaId, mensagem) {
-  db.prepare("UPDATE entrada_mensagens SET situacao = 'erro', erro = ?, processada_em = ? WHERE entrada_id = ?")
-    .run(String(mensagem).slice(0, 500), agoraISO(), Number(entradaId));
+export async function marcarErro(db, entradaId, mensagem) {
+  await db.executar(
+    "update entrada_mensagens set situacao = 'erro', erro = $1, processada_em = $2 where entrada_id = $3",
+    [String(mensagem).slice(0, 500), agoraISO(), Number(entradaId)],
+  );
   return porId(db, Number(entradaId));
 }
 
@@ -276,20 +288,29 @@ const SELECT_BASE = `
     LEFT JOIN categorias c ON c.categoria_id = e.categoria_id
     LEFT JOIN contas co ON co.conta_id = e.conta_id`;
 
-export function porId(db, entradaId) {
-  return db.prepare(`${SELECT_BASE} WHERE e.entrada_id = ?`).get(Number(entradaId)) ?? null;
+export async function porId(db, entradaId) {
+  return db.um(`${SELECT_BASE} where e.entrada_id = $1`, [Number(entradaId)]);
 }
 
-export function listar(db, { situacao = null, limite = 100 } = {}) {
+export async function listar(db, { situacao = null, limite = 100 } = {}) {
   const n = Math.min(500, Math.max(1, Number(limite) || 100));
   const mensagens = situacao && SITUACOES.includes(situacao)
-    ? db.prepare(`${SELECT_BASE} WHERE e.situacao = ? ORDER BY e.recebida_em DESC, e.entrada_id DESC LIMIT ?`).all(situacao, n)
-    : db.prepare(`${SELECT_BASE} ORDER BY e.recebida_em DESC, e.entrada_id DESC LIMIT ?`).all(n);
-  return { mensagens, ...resumo(db) };
+    ? await db.todos(
+      `${SELECT_BASE} where e.situacao = $1 order by e.recebida_em desc, e.entrada_id desc limit $2`,
+      [situacao, n],
+    )
+    : await db.todos(
+      `${SELECT_BASE} order by e.recebida_em desc, e.entrada_id desc limit $1`,
+      [n],
+    );
+  return { mensagens, ...(await resumo(db)) };
 }
 
-export function resumo(db) {
-  const linhas = db.prepare('SELECT situacao, count(*) AS n FROM entrada_mensagens GROUP BY situacao').all();
+export async function resumo(db) {
+  // ⚠️ `count(*)` volta STRING no Postgres (é `bigint`). Sem o `::int`, os
+  // quatro campos abaixo sairiam como texto na resposta da API, e o `?? 0`
+  // não pegaria: `"0"` é diferente de `0` para quem consome.
+  const linhas = await db.todos('select situacao, count(*)::int as n from entrada_mensagens group by situacao');
   const por = Object.fromEntries(linhas.map((l) => [l.situacao, l.n]));
   return {
     pendentes: por.pendente ?? 0,

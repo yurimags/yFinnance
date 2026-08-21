@@ -3,7 +3,7 @@
  * restaurar-tenant.mjs — devolve o banco de UM assinante a um backup dele.
  *
  * Uso:
- *   YF_DIR_DADOS=/dados node src/ferramentas/restaurar-tenant.mjs <tenant> <arquivo.db>
+ *   node src/ferramentas/restaurar-tenant.mjs <tenant> <arquivo.sql>
  *
  * ⛔ RODE COM O SERVIÇO PARADO. A restauração troca o arquivo principal e apaga
  * o `-wal`/`-shm` do banco antigo; um processo que estiver com aquele banco
@@ -19,7 +19,7 @@
  */
 import process from 'node:process';
 import path from 'node:path';
-import { DIR_DADOS } from '../app.mjs';
+import { fechar as fecharPool } from '../core/conexao.mjs';
 import { restaurarTenant } from '../manutencao.mjs';
 import { carregarEnv } from '../core/env.mjs';
 import * as log from '../core/log.mjs';
@@ -30,15 +30,18 @@ const [tenant, arquivo] = process.argv.slice(2).filter((a) => !a.startsWith('--'
 
 if (!tenant || !arquivo) {
   log.fatal('faltam argumentos', [
-    'Uso: node src/ferramentas/restaurar-tenant.mjs <tenant> <arquivo.db>',
+    'Uso: node src/ferramentas/restaurar-tenant.mjs <tenant> <arquivo.sql>',
     '',
-    `O arquivo tem de estar em ${path.join(DIR_DADOS, 'tenants', '<tenant>', 'backups')}.`,
+    // ⛔ A guarda de pertencimento passou a ser de CONTEÚDO: o dump lógico diz
+// de quem ele é na primeira linha. O arquivo pode estar em qualquer lugar.
+    'O arquivo é um dump gerado por `npm run backup`; ele diz de quem é no cabeçalho.',
   ]);
   process.exit(2);
 }
 
 try {
-  const r = restaurarTenant(DIR_DADOS, tenant, arquivo);
+  const dirBackups = process.env.YF_DIR_BACKUPS || path.join(process.cwd(), 'backups');
+  const r = await restaurarTenant(tenant, arquivo, { dirBackups });
   log.info('restaurar', `assinante: ${r.tenant}`);
   log.info('restaurar', `de: ${r.backup}`);
   log.info('restaurar', `para: ${r.destino}`);
