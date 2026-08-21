@@ -35,6 +35,7 @@ import { raizDosTenants, caminhosDoTenant } from '../src/core/tenant.mjs';
 import { abrir, fechar, verificarIntegridade } from '../src/core/banco.mjs';
 import { criarBackup, listarBackups } from '../src/core/backup.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const SENHA = 'uma senha bem longa 123';
 
@@ -42,7 +43,7 @@ let dirTemp;
 let dirMig; // as migrations REAIS, mais as que os casos acrescentam
 let tenants; // [alice, bruno, carla] — ordenados como `listarTenants` devolve
 
-before(() => {
+before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-manut-'));
   dirMig = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-mig-'));
   for (const nome of fs.readdirSync(DIR_MIGRATIONS).filter((n) => n.endsWith('.sql'))) {
@@ -53,7 +54,7 @@ before(() => {
   }
   const registro = assinantes.abrirRegistro(dirTemp);
   tenants = assinantes.listar(registro).map((a) => a.tenant).sort();
-  fechar(registro);
+  await fecharBanco(registro);
   assert.equal(tenants.length, 3);
 });
 
@@ -80,12 +81,12 @@ function acrescentarMigration(sufixo, sql) {
 
 const abrirTenant = (tenant) => abrir(caminhosDoTenant(tenant, raizDosTenants(dirTemp)).caminhoBanco);
 
-function temTabela(tenant, tabela) {
+async function temTabela(tenant, tabela) {
   const db = abrirTenant(tenant);
   try {
     return db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name = ?").get(tabela).n === 1;
   } finally {
-    fechar(db);
+    await fecharBanco(db);
   }
 }
 
@@ -218,7 +219,7 @@ test('FROTA: o REGISTRO de assinantes também é migrado, e aparece separado no 
 // 2. Restauração
 // ---------------------------------------------------------------------------
 
-test('RESTAURAR: o banco volta ao conteúdo do backup, e o estado atual é guardado antes', () => {
+test('RESTAURAR: o banco volta ao conteúdo do backup, e o estado atual é guardado antes', async () => {
   const raiz = raizDosTenants(dirTemp);
   const alvo = tenants[0];
   const caminhos = caminhosDoTenant(alvo, raiz);
@@ -229,7 +230,7 @@ test('RESTAURAR: o banco volta ao conteúdo do backup, e o estado atual é guard
   const backup = criarBackup(db, caminhos.dirBackups, { prefixo: 'financas' });
   // Estado B: outra conta, que a restauração tem de desfazer.
   db.prepare("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('DEPOIS', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')").run();
-  fechar(db);
+  await fecharBanco(db);
 
   const r = restaurarTenant(dirTemp, alvo, backup);
   assert.equal(r.tenant, alvo);
@@ -238,12 +239,12 @@ test('RESTAURAR: o banco volta ao conteúdo do backup, e o estado atual é guard
 
   db = abrirTenant(alvo);
   const nomes = db.prepare('SELECT nome FROM contas ORDER BY nome').all().map((l) => l.nome);
-  fechar(db);
+  await fecharBanco(db);
   assert.ok(nomes.includes('ANTES'));
   assert.ok(!nomes.includes('DEPOIS'), 'a restauração não desfez o estado posterior ao backup');
 });
 
-test('RESTAURAR: backup CORROMPIDO é recusado ANTES de encostar no banco vivo', () => {
+test('RESTAURAR: backup CORROMPIDO é recusado ANTES de encostar no banco vivo', async () => {
   /**
    * ⛔ A ordem é a garantia inteira. Copiar primeiro e conferir depois troca um
    * backup ruim pelo banco bom — a única operação deste app que destrói dado de
@@ -255,7 +256,7 @@ test('RESTAURAR: backup CORROMPIDO é recusado ANTES de encostar no banco vivo',
 
   let db = abrirTenant(alvo);
   db.prepare("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('INTOCADA', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')").run();
-  fechar(db);
+  await fecharBanco(db);
 
   const ruim = path.join(caminhos.dirBackups, 'financas-20200101-000000.db');
   fs.writeFileSync(ruim, 'isto nao e um banco', 'utf8');
@@ -265,14 +266,14 @@ test('RESTAURAR: backup CORROMPIDO é recusado ANTES de encostar no banco vivo',
   db = abrirTenant(alvo);
   const ok = verificarIntegridade(db);
   const achou = db.prepare("SELECT count(*) AS n FROM contas WHERE nome = 'INTOCADA'").get().n;
-  fechar(db);
+  await fecharBanco(db);
   assert.equal(ok.ok, true, 'o banco vivo foi corrompido por um backup ruim');
   assert.equal(achou, 1, 'o banco vivo perdeu dado por causa de um backup ruim');
 
   fs.rmSync(ruim, { force: true });
 });
 
-test('RESTAURAR: backup de OUTRO assinante é recusado pelo caminho, não pelo conteúdo', () => {
+test('RESTAURAR: backup de OUTRO assinante é recusado pelo caminho, não pelo conteúdo', async () => {
   /**
    * ⚠️ Dois bancos de assinante são indistinguíveis por conteúdo — mesmo schema,
    * e o `usuario_id = 1` de cada um. Nenhuma inspeção do arquivo separa os dois:
@@ -285,7 +286,7 @@ test('RESTAURAR: backup de OUTRO assinante é recusado pelo caminho, não pelo c
   try {
     doOutro = criarBackup(db, caminhosDoTenant(c, raiz).dirBackups, { prefixo: 'financas' });
   } finally {
-    fechar(db);
+    await fecharBanco(db);
   }
 
   assert.throws(() => restaurarTenant(dirTemp, a, doOutro), /assinante/i);

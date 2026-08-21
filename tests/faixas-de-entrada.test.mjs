@@ -44,27 +44,21 @@ import * as contas from '../src/dominio/contas.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
 import * as parcelamentos from '../src/dominio/parcelamentos.mjs';
 import * as orcamentos from '../src/dominio/orcamentos.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 let dirTemp;
 let db;
 let contaId;
 
-before(() => {
+before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-faixas-'));
-  const preparado = prepararBanco({
-    caminhoBanco: path.join(dirTemp, 'financas.db'),
-    dirBackups: path.join(dirTemp, 'backups'),
-    dirImportar: path.join(dirTemp, 'importar'),
-    dirAnexos: path.join(dirTemp, 'anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  const preparado = await prepararDeTeste();
   db = preparado.db;
   contaId = contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' }).conta_id;
 });
 
-after(() => {
-  try { fechar(db); } catch { /* já fechado */ }
+after(async () => {
+  try { await fecharBanco(db); } catch { /* já fechado */ }
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 

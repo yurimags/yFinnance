@@ -32,6 +32,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const EMAIL = 'dono@exemplo.invalido';
 const SENHA = 'uma-senha-bem-comprida-9';
@@ -51,14 +52,7 @@ before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-erro-cliente-'));
   dirImportar = path.join(dirTemp, 'importar');
   dirBackups = path.join(dirTemp, 'backups');
-  preparado = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups,
-    dirImportar,
-    dirAnexos: path.join(dirTemp, 'anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  preparado = await prepararDeTeste();
   const criado = criarServidor(preparado, { hosts: [HOST], segredoProvisionamento: SEGREDO_PROV });
   servidor = criado.servidor;
   porta = await escutar(servidor, 0);

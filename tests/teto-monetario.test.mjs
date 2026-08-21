@@ -34,28 +34,22 @@ import { ErroDeDominio } from '../src/dominio/contas.mjs';
 import * as contas from '../src/dominio/contas.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
 import { verificar } from '../src/dominio/invariantes.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 let dirTemp;
 let preparado;
 let db;
 let contaId;
 
-before(() => {
+before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-teto-'));
-  preparado = prepararBanco({
-    caminhoBanco: path.join(dirTemp, 'financas.db'),
-    dirBackups: path.join(dirTemp, 'backups'),
-    dirImportar: path.join(dirTemp, 'importar'),
-    dirAnexos: path.join(dirTemp, 'anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  preparado = await prepararDeTeste();
   db = preparado.db;
   contaId = contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' }).conta_id;
 });
 
-after(() => {
-  try { fechar(db); } catch { /* já fechado */ }
+after(async () => {
+  try { await fecharBanco(db); } catch { /* já fechado */ }
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
@@ -165,15 +159,10 @@ test('INTEGRIDADE: uma base já contaminada deixa de responder ok e NOMEIA as li
   assert.ok(Number.isInteger(achado.exemplos[0].transacao_id), `sem transacao_id: ${JSON.stringify(achado.exemplos[0])}`);
 });
 
-test('INTEGRIDADE: e ela NÃO acusa uma base sadia — o recíproco', () => {
+test('INTEGRIDADE: e ela NÃO acusa uma base sadia — o recíproco', async () => {
   // Sem este caso, `sql: 'SELECT * FROM transacoes'` ficaria verde acima e
   // reprovaria toda base do mundo. É a armadilha 33.
-  const limpo = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'b2'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  const limpo = await prepararDeTeste();
   try {
     const c = contas.criar(limpo.db, { nome: 'Sadia', tipo: 'conta_corrente' }).conta_id;
     transacoes.criar(limpo.db, { conta_id: c, data: '2026-08-19', descricao: 'café', valor_centavos: -800 });

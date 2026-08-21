@@ -31,6 +31,7 @@ import { assinar, verificarAssinatura, ErroDeStripe } from '../src/integracoes/s
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const ANTIGO = 'whsec_o_antigo_que_nunca_e_uma_chave_real';
 const NOVO = 'whsec_o_novo_que_tambem_nunca_e_real';
@@ -158,14 +159,7 @@ test('ROTAÇÃO: a ROTA do webhook aceita o segredo ANTIGO, ponta a ponta', asyn
    */
   const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-rotacao-'));
   const registro = assinantes.abrirRegistro(dirTemp);
-  const base = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'backups'),
-    dirImportar: path.join(dirTemp, 'importar'),
-    dirAnexos: path.join(dirTemp, 'anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  const base = await prepararDeTeste();
 
   const criado = criarServidor(base, {
     modo: HOSPEDADO,
@@ -224,7 +218,7 @@ test('ROTAÇÃO: a ROTA do webhook aceita o segredo ANTIGO, ponta a ponta', asyn
     }), 'utf8');
     assert.equal((await enviar(corpoTerceiro, TERCEIRO)).status, 400, 'a rota aceitou um segredo que não está configurado');
   } finally {
-    try { fechar(registro); } catch { /* já fechado */ }
+    try { await fecharBanco(registro); } catch { /* já fechado */ }
     await fecharTudo(criado.servidor, base.db);
     fs.rmSync(dirTemp, { recursive: true, force: true });
   }

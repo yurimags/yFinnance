@@ -30,6 +30,7 @@ import { ROTAS } from '../src/http/api.mjs';
 import { METODOS_DE_MUTACAO } from '../src/http/seguranca.mjs';
 import { caminhosDoTenant, raizDosTenants, novoIdDeTenant } from '../src/core/tenant.mjs';
 import * as auth from '../src/dominio/auth.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const SENHA = 'senha-bem-longa-1';
 
@@ -53,14 +54,7 @@ before(async () => {
   tenantVizinho = novoIdDeTenant();
   const c = caminhosDoTenant(tenantDaCasa, raiz);
 
-  preparado = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: c.dirBackups,
-    dirImportar: c.dirImportar,
-    dirAnexos: c.dirAnexos,
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  preparado = await prepararDeTeste();
 
   auth.registrar_(preparado.db, { email: 'alice@exemplo.com', senha: SENHA });
   const dono = auth.porEmail(preparado.db, 'alice@exemplo.com');

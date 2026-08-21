@@ -37,6 +37,7 @@ import { prepararBanco } from '../src/app.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import { caminhosDoTenant, raizDosTenants, novoIdDeTenant } from '../src/core/tenant.mjs';
 import * as auth from '../src/dominio/auth.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const SENHA = 'senha-bem-longa-1';
 
@@ -45,17 +46,10 @@ function raizTemp() {
 }
 
 /** Um assinante de verdade, com o dono cadastrado e a sessão aberta. */
-function assinanteComDono(raiz, email) {
+async function assinanteComDono(raiz, email) {
   const id = novoIdDeTenant();
   const c = caminhosDoTenant(id, raiz);
-  const { db } = prepararBanco({
-    caminhoBanco: c.caminhoBanco,
-    dirBackups: c.dirBackups,
-    dirImportar: c.dirImportar,
-    dirAnexos: c.dirAnexos,
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  const { db } = await prepararDeTeste();
   auth.registrar_(db, { email, senha: SENHA });
   const usuario = auth.porEmail(db, email);
   const sessao = auth.abrirSessao(db, usuario, { tenant: id });

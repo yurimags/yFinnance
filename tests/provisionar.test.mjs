@@ -22,6 +22,7 @@ import { raizDosTenants, listarTenants, caminhosDoTenant, FORMA_TENANT } from '.
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as auth from '../src/dominio/auth.mjs';
 import { provisionarAssinante, excluirAssinante } from '../src/provisionar.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const SENHA = 'senha-bem-longa-1';
 const T0 = new Date('2026-08-16T12:00:00.000Z');
@@ -33,7 +34,7 @@ function temp() {
 
 // ---------------------------------------------------------------------------
 
-test('provisionar cria registro, diretório, banco migrado e o dono', () => {
+test('provisionar cria registro, diretório, banco migrado e o dono', async () => {
   const dir = temp();
   const r = provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA, nome: 'Alice' });
 
@@ -47,7 +48,7 @@ test('provisionar cria registro, diretório, banco migrado e o dono', () => {
   const db = abrir(r.caminhos.caminhoBanco);
   assert.equal(verificarIntegridade(db).ok, true);
   assert.equal(auth.quantosUsuarios(db), 1);
-  fechar(db);
+  await fecharBanco(db);
 
   // E os quatro diretórios do assinante nasceram.
   for (const d of [r.caminhos.dirBackups, r.caminhos.dirImportar, r.caminhos.dirAnexos]) {
@@ -58,7 +59,7 @@ test('provisionar cria registro, diretório, banco migrado e o dono', () => {
 });
 
 /** ⛔ O caso que a §B.4 pedia — e que não precisa de nenhuma barreira afrouxada. */
-test('o PRÓXIMO assinante nasce sem tocar em registrar_', () => {
+test('o PRÓXIMO assinante nasce sem tocar em registrar_', async () => {
   const dir = temp();
   const a = provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
   const b = provisionarAssinante(dir, { email: 'bruno@exemplo.com', senha: SENHA });
@@ -70,14 +71,14 @@ test('o PRÓXIMO assinante nasce sem tocar em registrar_', () => {
 
   const registro = assinantes.abrirRegistro(dir);
   assert.equal(assinantes.quantos(registro), 3);
-  fechar(registro);
+  await fecharBanco(registro);
 
   // Cada um é dono do próprio banco, e de mais nenhum.
   for (const x of [a, b, c]) {
     const db = abrir(x.caminhos.caminhoBanco);
     const usuarios = db.prepare('SELECT email FROM usuarios').all().map((u) => u.email);
     assert.deepEqual(usuarios, [x.assinante.email]);
-    fechar(db);
+    await fecharBanco(db);
   }
 
   fs.rmSync(dir, { recursive: true, force: true });
@@ -90,7 +91,7 @@ test('o PRÓXIMO assinante nasce sem tocar em registrar_', () => {
  * reprovação é o portão funcionando. Um segundo usuário dentro do banco de um
  * cliente pagante é um estranho com a chave da casa, não um recurso.
  */
-test('DENTRO de um assinante, o segundo dono continua RECUSADO', () => {
+test('DENTRO de um assinante, o segundo dono continua RECUSADO', async () => {
   const dir = temp();
   const a = provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
 
@@ -101,12 +102,12 @@ test('DENTRO de um assinante, o segundo dono continua RECUSADO', () => {
     'a barreira do segundo dono por tenant caiu',
   );
   assert.equal(auth.quantosUsuarios(db), 1);
-  fechar(db);
+  await fecharBanco(db);
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('e-mail repetido é recusado, e NÃO deixa tenant órfão para trás', () => {
+test('e-mail repetido é recusado, e NÃO deixa tenant órfão para trás', async () => {
   const dir = temp();
   provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
 
@@ -118,7 +119,7 @@ test('e-mail repetido é recusado, e NÃO deixa tenant órfão para trás', () =
   assert.equal(listarTenants(raizDosTenants(dir)).length, 1, 'sobrou diretório de uma tentativa recusada');
   const registro = assinantes.abrirRegistro(dir);
   assert.equal(assinantes.quantos(registro), 1);
-  fechar(registro);
+  await fecharBanco(registro);
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -128,7 +129,7 @@ test('e-mail repetido é recusado, e NÃO deixa tenant órfão para trás', () =
  * já existirem. Sem desfazer, sobraria um assinante registrado com um banco sem
  * dono — e a próxima tentativa com o mesmo e-mail bateria em "já existe".
  */
-test('falha na última etapa desfaz TUDO o que aquela chamada criou', () => {
+test('falha na última etapa desfaz TUDO o que aquela chamada criou', async () => {
   const dir = temp();
   provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
   const antes = listarTenants(raizDosTenants(dir));
@@ -138,7 +139,7 @@ test('falha na última etapa desfaz TUDO o que aquela chamada criou', () => {
   assert.deepEqual(listarTenants(raizDosTenants(dir)), antes, 'ficou diretório de uma chamada que falhou');
   const registro = assinantes.abrirRegistro(dir);
   assert.equal(assinantes.quantos(registro), 1, 'ficou linha de registro de uma chamada que falhou');
-  fechar(registro);
+  await fecharBanco(registro);
 
   // E a chamada seguinte, correta, funciona — prova que nada ficou trancado.
   const b = provisionarAssinante(dir, { email: 'bruno@exemplo.com', senha: SENHA });
@@ -147,7 +148,7 @@ test('falha na última etapa desfaz TUDO o que aquela chamada criou', () => {
   // A compensação apagou só o que era daquela chamada: a Alice continua inteira.
   const db = abrir(caminhosDoTenant(antes[0], raizDosTenants(dir)).caminhoBanco);
   assert.equal(auth.quantosUsuarios(db), 1);
-  fechar(db);
+  await fecharBanco(db);
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -156,12 +157,12 @@ test('falha na última etapa desfaz TUDO o que aquela chamada criou', () => {
 // Exclusão
 // ---------------------------------------------------------------------------
 
-test('excluir RECUSA enquanto a retenção de 90 dias não venceu', () => {
+test('excluir RECUSA enquanto a retenção de 90 dias não venceu', async () => {
   const dir = temp();
   const a = provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
   const registro = assinantes.abrirRegistro(dir);
   assinantes.definirEstado(registro, a.assinante.tenant, 'cancelada', { agora: T0 });
-  fechar(registro);
+  await fecharBanco(registro);
 
   // Cancelada não é apagada: os 90 dias existem para o titular exportar.
   assert.throws(
@@ -183,7 +184,7 @@ test('excluir RECUSA enquanto a retenção de 90 dias não venceu', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('a exclusão A PEDIDO do titular não espera prazo — e não toca o vizinho', () => {
+test('a exclusão A PEDIDO do titular não espera prazo — e não toca o vizinho', async () => {
   const dir = temp();
   const a = provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
   const b = provisionarAssinante(dir, { email: 'bruno@exemplo.com', senha: SENHA });
@@ -196,13 +197,13 @@ test('a exclusão A PEDIDO do titular não espera prazo — e não toca o vizinh
   const db = abrir(b.caminhos.caminhoBanco);
   assert.equal(verificarIntegridade(db).ok, true);
   assert.equal(auth.quantosUsuarios(db), 1);
-  fechar(db);
+  await fecharBanco(db);
 
   const registro = assinantes.abrirRegistro(dir);
   assert.equal(assinantes.quantos(registro), 1);
   assert.equal(assinantes.porTenant(registro, b.assinante.tenant).email, 'bruno@exemplo.com');
   assert.equal(assinantes.porTenant(registro, a.assinante.tenant), null);
-  fechar(registro);
+  await fecharBanco(registro);
 
   fs.rmSync(dir, { recursive: true, force: true });
 });

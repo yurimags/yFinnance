@@ -35,6 +35,7 @@ import { provisionarAssinante, excluirAssinante } from '../src/provisionar.mjs';
 import { raizDosTenants, caminhosDoTenant } from '../src/core/tenant.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const SENHA = 'uma senha bem longa 123';
 const VENCIDO_EM = '2020-01-01T00:00:00.000Z';
@@ -50,7 +51,7 @@ let alvo; // { vencido, dentro, ativo } → tenant
  * primeiro deixou — a armadilha 18 — e aqui o sintoma seria o pior possível: um
  * caso verde porque o diretório que ele procurava já não existia.
  */
-function montar() {
+async function montar() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-varredura-'));
   for (const email of ['vencido@exemplo.com', 'dentro@exemplo.com', 'ativo@exemplo.com']) {
     provisionarAssinante(dir, { email, senha: SENHA, nome: 'Dono' });
@@ -71,7 +72,7 @@ function montar() {
   // entra por parâmetro em `varrerRetencao`, mas mover `agora` 91 dias à frente
   // moveria os DOIS cancelados junto e a fixture perderia o contraste.
   registro.prepare('UPDATE assinantes SET retencao_ate = ? WHERE tenant = ?').run(VENCIDO_EM, mapa.vencido);
-  fechar(registro);
+  await fecharBanco(registro);
 
   return { dir, mapa };
 }
@@ -130,7 +131,7 @@ test('VARREDURA: o relatório não carrega e-mail nem nada de PII', () => {
 // 2. As duas bordas que dão sentido ao número: quem FICA
 // ---------------------------------------------------------------------------
 
-test('VARREDURA: com --aplicar o VENCIDO sai, e o de DENTRO do prazo e o ATIVO ficam', () => {
+test('VARREDURA: com --aplicar o VENCIDO sai, e o de DENTRO do prazo e o ATIVO ficam', async () => {
   const { dir, mapa } = montar();
   try {
     const r = varrerRetencao(dir, { aplicar: true, silencioso: true });
@@ -155,7 +156,7 @@ test('VARREDURA: com --aplicar o VENCIDO sai, e o de DENTRO do prazo e o ATIVO f
       assert.ok(assinantes.porTenant(registro, mapa.dentro));
       assert.ok(assinantes.porTenant(registro, mapa.ativo));
     } finally {
-      fechar(registro);
+      await fecharBanco(registro);
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

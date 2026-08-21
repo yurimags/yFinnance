@@ -33,6 +33,7 @@ import { METODOS_DE_MUTACAO } from '../src/http/seguranca.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import { assinar } from '../src/integracoes/stripe.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -49,14 +50,7 @@ let dirTemp;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-wh-'));
-  preparado = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'backups'),
-    dirImportar: path.join(dirTemp, 'importar'),
-    dirAnexos: path.join(dirTemp, 'anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  preparado = await prepararDeTeste();
   registro = assinantes.abrirRegistro(dirTemp);
 
   const criado = criarServidor(preparado, {
@@ -73,7 +67,7 @@ before(async () => {
 });
 
 after(async () => {
-  try { fechar(registro); } catch { /* já fechado */ }
+  try { await fecharBanco(registro); } catch { /* já fechado */ }
   await fecharTudo(servidor, preparado.db);
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
@@ -369,14 +363,7 @@ test('SUPERFÍCIE: o webhook tem limite PRÓPRIO, muito menor que os 32 MB', asy
 test('SEM REGISTRO de assinantes, o webhook simplesmente NÃO EXISTE', async () => {
   const HOST_SEM_REGISTRO = 'sem-registro.invalid';
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-wh-sem-reg-'));
-  const p = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dir, 'backups'),
-    dirImportar: path.join(dir, 'importar'),
-    dirAnexos: path.join(dir, 'anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  const p = await prepararDeTeste();
   const { servidor: s, ctx: c } = criarServidor(p, { hosts: [HOST_SEM_REGISTRO] });
   const portaLocal = await escutar(s, 0);
   c.porta = portaLocal;

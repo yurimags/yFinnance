@@ -42,6 +42,7 @@ import { CONFIRMACAO_EXCLUSAO, CONFIRMACAO_EXCLUSAO_OPERADOR, descreverExclusao 
 import { caminhosDoTenant, raizDosTenants } from '../src/core/tenant.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COMANDO = path.join(RAIZ, 'src', 'ferramentas', 'excluir-assinante.mjs');
@@ -54,8 +55,8 @@ before(() => {
   registro = assinantes.abrirRegistro(dirTemp);
 });
 
-after(() => {
-  try { fechar(registro); } catch { /* já fechado */ }
+after(async () => {
+  try { await fecharBanco(registro); } catch { /* já fechado */ }
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 

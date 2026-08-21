@@ -34,6 +34,7 @@ import * as categorias from '../src/dominio/categorias.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
 import * as parcelamentos from '../src/dominio/parcelamentos.mjs';
 import * as assinaturas from '../src/dominio/assinaturas.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 /** O tamanho que derrubou o volume no teste de estresse. */
 const ATAQUE = 31 * 1024 * 1024;
@@ -43,16 +44,9 @@ let db;
 let contaId;
 let cartaoId;
 
-before(() => {
+before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-texto-'));
-  const preparado = prepararBanco({
-    caminhoBanco: path.join(dirTemp, 'financas.db'),
-    dirBackups: path.join(dirTemp, 'backups'),
-    dirImportar: path.join(dirTemp, 'importar'),
-    dirAnexos: path.join(dirTemp, 'anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  const preparado = await prepararDeTeste();
   db = preparado.db;
   contaId = contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' }).conta_id;
   cartaoId = contas.criar(db, {
@@ -60,8 +54,8 @@ before(() => {
   }).conta_id;
 });
 
-after(() => {
-  try { fechar(db); } catch { /* já fechado */ }
+after(async () => {
+  try { await fecharBanco(db); } catch { /* já fechado */ }
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 

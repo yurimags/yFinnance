@@ -21,6 +21,7 @@ import { fechar } from '../src/core/banco.mjs';
 import { tabelasDeUsuario } from '../src/core/banco.mjs';
 import { caminhosDoTenant, raizDosTenants, FORMA_TENANT } from '../src/core/tenant.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 function temp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'financas-asn-'));
@@ -34,7 +35,7 @@ const maisDias = (d) => new Date(T0.getTime() + d * 86_400_000);
 // Onde ele vive
 // ---------------------------------------------------------------------------
 
-test('o registro vive FORA da raiz dos tenants, e é um arquivo só', () => {
+test('o registro vive FORA da raiz dos tenants, e é um arquivo só', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
 
@@ -44,7 +45,7 @@ test('o registro vive FORA da raiz dos tenants, e é um arquivo só', () => {
   assert.ok(!caminho.startsWith(path.resolve(raiz) + path.sep), 'o registro caiu DENTRO da raiz dos tenants');
   assert.equal(path.dirname(path.resolve(caminho)), path.resolve(dir));
 
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -58,18 +59,11 @@ test('caminhoDoRegistro FALHA FECHADO sem diretório de dados', () => {
 // ⛔ A separação
 // ---------------------------------------------------------------------------
 
-test('o banco do CLIENTE não conhece o Stripe — nenhuma tabela, nenhuma coluna', () => {
+test('o banco do CLIENTE não conhece o Stripe — nenhuma tabela, nenhuma coluna', async () => {
   const dirDados = temp();
   const raiz = raizDosTenants(dirDados);
   const c = caminhosDoTenant('cliente-um', raiz);
-  const { db } = prepararBanco({
-    caminhoBanco: c.caminhoBanco,
-    dirBackups: c.dirBackups,
-    dirImportar: c.dirImportar,
-    dirAnexos: c.dirAnexos,
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  const { db } = await prepararDeTeste();
 
   // Derivado do banco, e não de uma lista escrita à mão: uma lista curada mede
   // o que quem a escreveu lembrou de olhar, e envelhece na próxima migration.
@@ -97,11 +91,11 @@ test('o banco do CLIENTE não conhece o Stripe — nenhuma tabela, nenhuma colun
   // num banco que perdeu a tabela por acidente.
   assert.ok(tabelasDeUsuario(db).includes('assinaturas'), 'a tabela de assinaturas DO USUÁRIO sumiu');
 
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dirDados, { recursive: true, force: true });
 });
 
-test('o registro NÃO guarda dado de cartão — não há coluna para ele', () => {
+test('o registro NÃO guarda dado de cartão — não há coluna para ele', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
   const colunas = db.prepare('PRAGMA table_info(assinantes)').all().map((c) => c.name.toLowerCase());
@@ -109,7 +103,7 @@ test('o registro NÃO guarda dado de cartão — não há coluna para ele', () =
   for (const proibida of ['cartao', 'card', 'cvv', 'numero', 'validade', 'pan', 'senha', 'token']) {
     assert.ok(!colunas.some((c) => c.includes(proibida)), `o registro tem coluna com "${proibida}"`);
   }
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -117,7 +111,7 @@ test('o registro NÃO guarda dado de cartão — não há coluna para ele', () =
 // Criação
 // ---------------------------------------------------------------------------
 
-test('criar sorteia o tenant, normaliza o e-mail e recusa o duplicado', () => {
+test('criar sorteia o tenant, normaliza o e-mail e recusa o duplicado', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
 
@@ -136,22 +130,22 @@ test('criar sorteia o tenant, normaliza o e-mail e recusa o duplicado', () => {
   assert.throws(() => assinantes.criar(db, { email: 'ALICE@exemplo.com' }), (e) => e.status === 409);
   assert.equal(assinantes.quantos(db), 2);
 
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('o e-mail inválido é recusado antes de qualquer escrita', () => {
+test('o e-mail inválido é recusado antes de qualquer escrita', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
   for (const ruim of ['', 'sem-arroba', 'a@b', '@b.com', 'a b@c.com', null]) {
     assert.throws(() => assinantes.criar(db, { email: ruim }), /e-mail/i);
   }
   assert.equal(assinantes.quantos(db), 0);
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('o BANCO recusa tenant fora da forma, mesmo se o código deixar passar', () => {
+test('o BANCO recusa tenant fora da forma, mesmo se o código deixar passar', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
   // Escrita crua, contornando `validarTenant` de propósito: a constraint é a
@@ -165,7 +159,7 @@ test('o BANCO recusa tenant fora da forma, mesmo se o código deixar passar', ()
       `o banco aceitou tenant ${JSON.stringify(ruim)}`,
     );
   }
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -184,7 +178,7 @@ test('temAcesso FALHA FECHADO: ausente, desconhecido, pendente e cancelada não 
   assert.equal(assinantes.temAcesso({ estado: 'ativa' }), true);
 });
 
-test('inadimplente tem exatamente os 3 dias de graça do ADR-0041 §5', () => {
+test('inadimplente tem exatamente os 3 dias de graça do ADR-0041 §5', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
   const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
@@ -202,7 +196,7 @@ test('inadimplente tem exatamente os 3 dias de graça do ADR-0041 §5', () => {
   assert.equal(assinantes.temAcesso(inad, { agora: maisDias(3) }), false, 'a graça é exclusiva no fim');
   assert.equal(assinantes.temAcesso(inad, { agora: maisDias(4) }), false);
 
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -213,7 +207,7 @@ test('inadimplente tem exatamente os 3 dias de graça do ADR-0041 §5', () => {
  * três reenvios de `payment_failed` dariam nove dias de graça a quem não pagou
  * — e o reenvio é o comportamento normal do fornecedor, não uma anomalia.
  */
-test('reaplicar inadimplente NÃO estende a graça', () => {
+test('reaplicar inadimplente NÃO estende a graça', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
   const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
@@ -223,11 +217,11 @@ test('reaplicar inadimplente NÃO estende a graça', () => {
   assert.equal(dois.graca_ate, um.graca_ate, 'o reenvio esticou a graça');
   assert.equal(assinantes.temAcesso(dois, { agora: maisDias(3.5) }), false);
 
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('voltar a ativa LIMPA a graça — ela não fica de tocaia para a próxima falha', () => {
+test('voltar a ativa LIMPA a graça — ela não fica de tocaia para a próxima falha', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
   const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
@@ -240,11 +234,11 @@ test('voltar a ativa LIMPA a graça — ela não fica de tocaia para a próxima 
   const denovo = assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: maisDias(30) });
   assert.equal(denovo.graca_ate, maisDias(33).toISOString());
 
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('cancelada: sem acesso, com 90 dias de retenção', () => {
+test('cancelada: sem acesso, com 90 dias de retenção', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
   const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
@@ -262,7 +256,7 @@ test('cancelada: sem acesso, com 90 dias de retenção', () => {
   assert.equal(assinantes.retencaoVencida(canc, { agora: maisDias(90) }), true);
   assert.equal(assinantes.retencaoVencida({ estado: 'ativa' }, { agora: maisDias(999) }), false);
 
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -273,7 +267,7 @@ test('cancelada: sem acesso, com 90 dias de retenção', () => {
  * chegando depois de um `deleted` reabriria o acesso de quem cancelou — e o
  * sintoma seria "cliente cancelou e continua entrando", que ninguém reclama.
  */
-test('evento mais VELHO que o último aplicado é ignorado — não ressuscita assinatura', () => {
+test('evento mais VELHO que o último aplicado é ignorado — não ressuscita assinatura', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
   const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
@@ -293,11 +287,11 @@ test('evento mais VELHO que o último aplicado é ignorado — não ressuscita a
   assinantes.definirEstado(db, a.tenant, 'ativa', { agora: maisDias(2), eventoEm: '2026-08-18T00:00:00.000Z' });
   assert.equal(assinantes.porTenant(db, a.tenant).estado, 'ativa');
 
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('os ids do Stripe são gravados, únicos, e nunca sobrescritos por nulo', () => {
+test('os ids do Stripe são gravados, únicos, e nunca sobrescritos por nulo', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
   const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
@@ -319,11 +313,11 @@ test('os ids do Stripe são gravados, únicos, e nunca sobrescritos por nulo', (
     /UNIQUE|constraint/i,
   );
 
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('estado desconhecido é recusado pelo código E pelo banco', () => {
+test('estado desconhecido é recusado pelo código E pelo banco', async () => {
   const dir = temp();
   const db = assinantes.abrirRegistro(dir);
   const a = assinantes.criar(db, { email: 'alice@exemplo.com' });
@@ -336,6 +330,6 @@ test('estado desconhecido é recusado pelo código E pelo banco', () => {
   );
   assert.throws(() => assinantes.definirEstado(db, 'tenant-que-nao-existe', 'ativa', { agora: T0 }), (e) => e.status === 404);
 
-  fechar(db);
+  await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
 });

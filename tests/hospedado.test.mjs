@@ -21,6 +21,7 @@ import path from 'node:path';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { avaliar } from '../src/http/seguranca.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO = 'z'.repeat(SEGREDO_MINIMO);
@@ -33,14 +34,7 @@ let dirTemp;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-hosp-'));
-  preparado = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'backups'),
-    dirImportar: path.join(dirTemp, 'importar'),
-    dirAnexos: path.join(dirTemp, 'anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  preparado = await prepararDeTeste();
   const criado = criarServidor(preparado, {
     modo: HOSPEDADO,
     hosts: [DOMINIO],

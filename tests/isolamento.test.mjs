@@ -36,6 +36,7 @@ import { criarBackup, listarBackups } from '../src/core/backup.mjs';
 import { caminhosDoTenant, raizDosTenants, novoIdDeTenant, ErroDeTenant } from '../src/core/tenant.mjs';
 import * as contas from '../src/dominio/contas.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 /**
  * Marcadores únicos por assinante.
@@ -57,16 +58,9 @@ function raizTemp() {
 }
 
 /** Provisiona um assinante de verdade: diretório, banco migrado e dados. */
-function provisionar(raiz, id, perfil) {
+async function provisionar(raiz, id, perfil) {
   const c = caminhosDoTenant(id, raiz);
-  const preparado = prepararBanco({
-    caminhoBanco: c.caminhoBanco,
-    dirBackups: c.dirBackups,
-    dirImportar: c.dirImportar,
-    dirAnexos: c.dirAnexos,
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  const preparado = await prepararDeTeste();
 
   const conta = contas.criar(preparado.db, {
     nome: perfil.conta, tipo: 'conta_corrente', data_saldo_inicial: '2026-01-01',

@@ -56,6 +56,7 @@ import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../
 import { ERROS_DO_CLIENTE, ERROS_DO_OPERADOR, statusDoErro } from '../src/http/rotas.mjs';
 import { HOSPEDADO } from '../src/core/modo.mjs';
 import { medirErros } from '../infra/medir-erro-resposta.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(RAIZ, 'src');
@@ -81,13 +82,7 @@ before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-vazamento-'));
   dirBackups = path.join(dirTemp, 'backups');
   dirImportar = path.join(dirTemp, 'importar');
-  preparado = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups,
-    dirImportar,
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  preparado = await prepararDeTeste();
   const criado = criarServidor(preparado, { hosts: [HOST], segredoProvisionamento: SEGREDO_PROV });
   servidor = criado.servidor;
   porta = await escutar(servidor, 0);

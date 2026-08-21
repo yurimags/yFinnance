@@ -32,6 +32,7 @@ import path from 'node:path';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO, DIR_MIGRATIONS } from '../src/app.mjs';
 import { listarArquivos } from '../src/core/migracoes.mjs';
 import { CSP, tokensIguais, gerarToken } from '../src/http/seguranca.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const HOST = 'seguranca-teste.invalid';
 const SEGREDO_PROV = 's'.repeat(32);
@@ -47,12 +48,7 @@ let access;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-seg-'));
-  preparado = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'backups'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  preparado = await prepararDeTeste();
   const criado = criarServidor(preparado, { hosts: [HOST], segredoProvisionamento: SEGREDO_PROV });
   servidor = criado.servidor;
   ctx = criado.ctx;

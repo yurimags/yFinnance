@@ -143,6 +143,44 @@ export async function fecharBanco(banco) {
   if (dir) fs.rmSync(dir, { recursive: true, force: true });
 }
 
+/**
+ * O que `prepararBanco()` devolvia, agora sobre um schema temporário.
+ *
+ * ⛔ Existe porque 26 suítes montam o servidor à mão — elas precisam de `hosts`,
+ * `segredoProvisionamento`, `tenant` ou `resolvedor` próprios, e
+ * `servidorDeTeste` tem forma fixa. Sem este atalho, cada uma teria de saber
+ * criar schema, migrar e derrubar; com ele, a troca é de UMA linha:
+ *
+ *     preparado = prepararBanco({ caminhoBanco: ':memory:', … });   // antes
+ *     preparado = await prepararDeTeste();                          // agora
+ *
+ * ⚠️ O `dirTemp` fica pendurado no handle, e `fecharBanco` o remove junto com o
+ * schema. Duas limpezas separadas seriam duas chances de esquecer uma.
+ *
+ * ⛔ `dirImportar` e `dirAnexos` continuam apontando para disco de verdade, e é
+ * honesto: as features que os usam foram DESLIGADAS em produção (ADR-0062), mas
+ * o contexto ainda os carrega, e um teste que os recebesse como `null` estaria
+ * exercitando uma forma que o app não produz.
+ */
+export async function prepararDeTeste({ registro = false } = {}) {
+  const banco = registro ? await registroMigrado() : await bancoMigrado();
+  const dir = tempDir('financas-p-');
+  banco.__dirTemp = dir;
+  const preparado = {
+    db: banco,
+    schema: banco.schema,
+    dirImportar: path.join(dir, 'importar'),
+    dirAnexos: path.join(dir, 'anexos'),
+    versaoSchema: 2,
+    migracoesAplicadas: [],
+    backupPreMigracao: null,
+    ultimoBackupAutomatico: null,
+  };
+  fs.mkdirSync(preparado.dirImportar, { recursive: true });
+  fs.mkdirSync(preparado.dirAnexos, { recursive: true });
+  return preparado;
+}
+
 export function contaCorrente(db, nome = 'Conta Corrente', extra = {}) {
   return contas.criar(db, {
     nome,

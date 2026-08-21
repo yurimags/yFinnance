@@ -29,6 +29,7 @@ import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../
 import { SEM_TOKEN, PROVISIONAMENTO, ehRotaDeAdmin } from '../src/http/rotas.mjs';
 import { ROTAS } from '../src/http/api.mjs';
 import { METODOS_DE_MUTACAO } from '../src/http/seguranca.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const HOST = 'allowlist-teste.invalid';
 
@@ -40,12 +41,7 @@ let dirTemp;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-allow-'));
-  preparado = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'backups'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  preparado = await prepararDeTeste();
   const criado = criarServidor(preparado, { hosts: [HOST] });
   servidor = criado.servidor;
   ctx = criado.ctx;
