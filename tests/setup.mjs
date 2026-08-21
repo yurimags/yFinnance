@@ -32,6 +32,30 @@
  * teardown), e um setup global que criasse estado compartilhado faria as suítes
  * passarem a depender da ordem em que rodam.
  */
+import process from 'node:process';
 import { carregarEnv } from '../src/core/env.mjs';
 
 carregarEnv();
+
+/**
+ * ⛔ O TETO DE CONEXÕES DA SUÍTE, e por que ele mora aqui.
+ *
+ * `node --test` roda os arquivos em PARALELO — um processo por arquivo, tantos
+ * quantos forem os núcleos. Cada processo abre o próprio pool, e o pool padrão
+ * é `max: 3`. Com 8 arquivos em voo são 24 conexões de um lado só, contra um
+ * `max_connections` de 60 medido no projeto de desenvolvimento.
+ *
+ * Medido em 21/08/2026: a suíte inteira TRAVOU — parou de emitir resultado e
+ * ficou pendurada — e, com ela pendurada, uma conexão nova pela porta de sessão
+ * era recusada com `ECONNRESET` antes mesmo do TLS. Não é lentidão: é a fila do
+ * pooler cheia, e `pool.connect()` esperando por vaga que não vem.
+ *
+ * Um pool por processo de teste basta: dentro de um arquivo os casos rodam em
+ * sequência, então a segunda e a terceira conexões nunca serviram para nada
+ * aqui — só ocupavam vaga do arquivo vizinho.
+ *
+ * ⚠️ Não confunda com o teto de PRODUÇÃO: lá o pool serve requisições
+ * concorrentes na mesma instância, e 3 é o número certo. Quem manda em produção
+ * é o default de `core/conexao.mjs`, e ele não muda por causa desta linha.
+ */
+if (!process.env.YF_PG_POOL_MAX) process.env.YF_PG_POOL_MAX = '1';
