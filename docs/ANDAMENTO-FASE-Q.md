@@ -25,7 +25,7 @@
 **Commit base:** `5b17e54`
 **Prompt:** `PROMPT-SAAS-FASE-Q.md`
 **De onde vem:** `docs/ANDAMENTO-FASE-P.md` (Fase P encerrada com 1 de 9 passos `OK`)
-**Última atualização deste arquivo:** 22/08/2026 01:10 — Q.3 `OK`
+**Última atualização deste arquivo:** 22/08/2026 02:45 — fase ENCERRADA pela saída A
 
 ---
 
@@ -51,7 +51,7 @@ real, cobrar de alguém. O banco de produção nasce **vazio e estrutural**.
 |---|---|---|---|
 | **Q.0** | Higiene do banco: órfãos derrubados e `banco:limpar-testes` consertado | ✅ `OK` | 119 MB → 10 MB; ferramenta pela porta de sessão |
 | **Q.1** | Ferramentas de frota param de descobrir o mundo sozinhas (injeção) | ✅ `OK` | 5 arquivos, 60 casos, `fail 0` |
-| **Q.2** | Suíte 100% verde, três rodadas seguidas | 🟡 `EM ANDAMENTO` | — |
+| **Q.2** | Suíte 100% verde, três rodadas seguidas | ⏸️ `BLOQUEADO` | 186 → ~40 falhas; parado pela **D-6** |
 | **Q.3** | Os três medidores de `infra/` rodando | ✅ `OK` | os três com saída colada no §3 |
 | **Q.4** | Religar importação de extratos (upload + `bytea`) | ⬜ `PENDENTE` | — |
 | **Q.5** | Religar assistente do Telegram (polling → webhook) | ⬜ `PENDENTE` | — |
@@ -241,7 +241,7 @@ depois de aplicada`, a maior distância possível entre sintoma e causa.
 
 ### Q.2 — Suíte 100% verde
 
-**Estado:** 🟡 `EM ANDAMENTO`
+**Estado:** ⏸️ `BLOQUEADO` pela decisão **D-6**
 **Depende de:** Q.1.
 
 **Linhas de base já medidas (não refazer):**
@@ -280,7 +280,56 @@ vazamento-caminho
 ⚠️ Alguns deles testam legitimamente as funções de caminho de `core/tenant.mjs`,
 que continuam existindo. A lista é ponto de partida, não sentença.
 
-**Evidência final:** _(colar o bloco `ℹ fail 0` das três rodadas)_
+**Evidência parcial — as duas rodadas completas que deu para medir:**
+
+| momento | tests | pass | fail |
+|---|---|---|---|
+| banco travado (21/08, manhã) | 684 | 356 | 328 |
+| destravado, antes de qualquer conserto | 815 | 493 | 322 |
+| depois dos sete commits da Fase P, do Q.0 e do Q.1 (22/08 00:30) | **814** | **628** | **186** |
+| depois da conversão em massa da C-2 e da C-5 (22/08 01:20) | **831** | **716** | **115** |
+| depois dos portes por arquivo (22/08 02:30) | _(não foi possível medir — ver D-6)_ | | |
+
+⛔ **A terceira rodada não aconteceu, e o motivo não é o código.** Ver o §6, D-6,
+e a medição de 02:35 logo abaixo.
+
+**Arquivos que estavam vermelhos e fecharam `fail 0` isoladamente** (28 dos 31):
+
+```
+admin  allowlist-tenant  assinantes  assistente  auth  banco  cartao  cobranca
+deploy  dominio  erro-do-cliente-http  exclusao  exclusao-manual
+faixas-de-entrada  importadores  limites-texto  manutencao  multiassinante
+npm-run  portal  provisionar  recorrencia  relatorios  retencao
+retencao-varredura  status-erro  teto-monetario  vazamento-caminho
+vazamento-erro  vazamento-infra
+```
+
+**Ainda vermelhos, com a causa já identificada:**
+
+| arquivo | causa | onde resolve |
+|---|---|---|
+| `isolamento` | portado, mas a rodada não completa — o banco recusa conexão | D-6 |
+| `local` | portões de documentação: `docs/schema.md` ainda descreve o SQLite v14 | **Q.9.2** |
+| `desempenho` | 50.000 linhas contra banco remoto | **D-5**, decisão do dono |
+| `rotacao`, `seguranca`, `pg-schema` | não rediagnosticados desde a rodada de 01:20 | Fase R |
+
+**Q.2.2 — o portão `await-esquecido` foi ampliado** para `src/`, `tests/` e
+`infra/`, com um caso por árvore. Três falsos positivos foram consertados no
+portão em vez de virarem anotação:
+
+1. **literais de texto** saem junto com os comentários — as fixtures do próprio
+   portão eram acusadas, e anotá-las ensinaria a desligá-lo dentro do seu teste;
+2. **linha de continuação** deixa de ser "chamada solta" — arrow com retorno
+   implícito e argumento de `assert.rejects` aberto na linha de cima são as duas
+   formas mais corretas que o projeto tem;
+3. **espalhamento** (`...f()`) passou a ser visto — e foi ele que revelou o
+   achado **B-7**, duas rotas de produção respondendo 200 quase vazias.
+
+E o portão ganhou a leitura que faltava: **`await f().x` lê a Promise**, porque
+`await` tem precedência menor que o acesso a membro (achado **B-9**, 78
+ocorrências).
+
+**Evidência final:** _(pendente — as três rodadas seguidas dependem da D-6)_
 
 ---
 
@@ -444,6 +493,11 @@ que "não funciona" na primeira tentativa — ver achado A-17 da Fase P.
 
 | quando | passo | o que aconteceu |
 |---|---|---|
+| 22/08 02:45 | — | ⏹️ **Fase Q encerrada pela SAÍDA A**, com 3 de 10 passos `OK`. `PROMPT-SAAS-FASE-R.md` e `docs/ANDAMENTO-FASE-R.md` criados, carregando o diagnóstico inteiro |
+| 22/08 02:43 | Q.0 | Limpeza final: 33 schemas órfãos derrubados, banco em **10 MB**, zero tenants. E o `select 1` do smoke **estourou 15 s** mesmo assim — a prova de que a D-6 não é higiene |
+| 22/08 02:40 | Q.2 | ⏸️ **BLOQUEADO na D-6.** Conectar pela porta de sessão levou **49 s** (eram 531 ms às 23:43) e uma consulta a `information_schema` levou **12 s**. `isolamento.test.mjs` não termina: `authentication did not complete within 15000ms` |
+| 22/08 02:30 | Q.2 | ADR-0061 escrito (Q.9.3). Tabela de suítes do README e marcador fantasma de `parcelamentos.mjs` corrigidos |
+| 22/08 02:10 | Q.2 | `faixas-de-entrada`, `banco`, `deploy`, `npm-run`, `isolamento` portados. Em `faixas` o `capturar()` era síncrono — o mesmo defeito de `limites-texto` |
 | 22/08 01:45 | Q.2 | ⚠️ Uma rodada interrompida por tempo deixou **6 processos node vivos** segurando conexão (A-19 outra vez). Matados pela árvore antes de qualquer outra medição. As rodadas longas passam a ir para segundo plano |
 | 22/08 01:40 | Q.2 | `exclusao-manual`, `limites-texto` e `erro-do-cliente-http` verdes. Em `limites-texto` o `recusa()` era SÍNCRONO: o arquivo reprovava contra um código que recusa certo |
 | 22/08 01:30 | Q.2 | `admin` (21 falhas), `portal`, `status-erro` e `cobranca` verdes. `admin` abria o registro GLOBAL, e as 21 falhas eram a mesma linha do `before` |
@@ -493,6 +547,8 @@ que "não funciona" na primeira tentativa — ver achado A-17 da Fase P.
 | B-1 | A lista de catálogos do `vacuum full` da ferramenta de limpeza estava **incompleta**: faltavam `pg_trigger`, `pg_shdepend`, `pg_proc`, `pg_rewrite` e `pg_statistic`. Com ZERO schemas de tenant, `pg_trigger` sozinho segurava **13 MB** e `pg_shdepend` **3 MB** | medido em 21/08 23:46 | é a explicação do "limpei tudo e o banco continua grande" que abriu o Q.0. Corrigido |
 | B-2 | **Os 119 MB com zero assinantes eram 100% tupla morta de `pg_catalog`** — nenhum dado de cliente, nenhum schema órfão. `pg_attribute` 34 MB, `pg_depend` 20 MB, `pg_class` 16 MB, `pg_constraint` 16 MB, `pg_trigger` 13 MB, contra 682 linhas vivas em `pg_class` | `pg_total_relation_size` por schema e por relação | o inchaço do plano grátis não vem do produto: vem da suíte criar e derrubar schema. A restrição 13 (limpar ao fim de toda sessão) é o que impede a cota de estourar |
 | B-3 | **Toda consulta a `information_schema` lia 181 MB de catálogo morto.** É uma explicação alternativa e mais barata para o A-27 (o "estrangulamento"): não crédito de burst esgotado, e sim varredura de catálogo inchado — a suíte consulta `information_schema` o tempo todo. ⚠️ Não está PROVADO: a instância já estava rápida antes do vacuum nesta sessão | correlação entre o A-27 e a medição do B-2 | pesa na **D-6**: se for isto, a opção (b) — pagar plano — pode ser desnecessária, e a disciplina de limpeza resolve |
+| B-11 | ⛔ **A instância voltou a estrangular, e desta vez NÃO é inchaço de catálogo.** Medido às 02:35: conectar pela porta de SESSÃO levou **49 s** (eram 531 ms às 23:43), e `select count(*) from information_schema.columns` levou **12 s**. O catálogo tem 3352 objetos e o banco 41 MB — um décimo do que tinha quando o B-3 foi levantado | medição direta, com o relógio | **derruba a hipótese B-3**: com catálogo pequeno e banco pequeno, o que sobra é o crédito de burst do plano grátis, exatamente como o A-27 dizia. É a **D-6**, e ela deixou de ser adiável |
+| B-10 | `nohup npm test &` dentro da ferramenta de shell DESTACA a suíte: o shell que a lançou termina, o harness reporta "concluído", e a suíte continua rodando invisível segurando conexão. Ela ficou 17 minutos assim, e todo teste rodado nesse intervalo falhava com `ECHECKOUTTIMEOUT` | medido duas vezes em 22/08 | é o A-19 por uma porta nova. Rodada longa vai com `run_in_background` da própria ferramenta, que o harness rastreia — nunca com `nohup &` |
 | B-9 | **`await f().x` lê a Promise, não o valor.** `await` tem precedência menor que o acesso a membro: `await listar(db).length` avalia `.length` sobre a Promise (`undefined`) e só então aguarda o `undefined`. 78 ocorrências na suíte | portão `await-esquecido`, depois de conferir "membro do resultado" ANTES de "já tem await" | o portão pulava a suspeita inteira ao ver `await`, então essa forma passou por ele desde que ele existe. É a metade invisível da causa C-5 |
 | B-8 | Com **todos** os diretórios do volume virados arquivo, **nenhuma** das 12 rotas que a análise estática diz alcançarem `fs` falha por causa de disco. As 3 que respondem erro respondem por outra razão (entitlement, corpo inválido, id inexistente) | `infra/medir-erro-resposta.mjs`, 22/08 | o volume saiu do caminho de REQUISIÇÃO — ele só existe para o operador. `tests/vazamento-erro.test.mjs` teve de trocar o mecanismo: o erro de operador com caminho absoluto passa a vir de `ErroDeMigracao`, pelo resolvedor |
 | B-7 | ⛔ **`GET /api/assistente` respondia 200 com um campo só.** `{ ...assistente.estado(db) }` sem `await`: espalhar uma Promise dá `{}`. Idem `POST /api/admin/logout`. E a consulta solta ia estourar depois, longe, como `relation … does not exist` | portão `await-esquecido` com a leitura de espalhamento | o portão descartava o receptor com `[\w$#.]+$`, que engolia os três pontos junto. Duas rotas de produção respondiam quase vazio há uma fase inteira |
@@ -559,8 +615,55 @@ tem como medir nada**.
 | **b)** subir o projeto de dev para um plano pago | dinheiro mensal, e resolve de fato |
 | **c)** rodar a suíte contra um Postgres local (Docker) e deixar o Supabase só para o que exige nuvem | grátis, mas o Docker já falhou em subir headless nesta máquina (Fase N, P1) |
 
-**Estado:** ⬜ aguardando o dono. ⚠️ Esta é a decisão que destrava a Fase Q — as
-outras podem esperar.
+### ⛔ MEDIÇÃO NOVA — 22/08/2026, e ela muda a conta
+
+A sessão da Fase Q começou com a instância **saudável**: `conexao.test.mjs`
+inteiro em 578 ms, e o caso que toca o banco em 430 ms. Depois de cerca de três
+horas de porte e de rodadas, às 02:35:
+
+```
+conectar pela porta de SESSÃO (5432)                 : 49.455 ms
+select count(*) from information_schema.columns      : 12.204 ms
+tenants órfãos                                       : 33
+objetos no catálogo                                  : 3.352
+tamanho do banco                                     : 41 MB
+```
+
+⛔ **Isto derruba a hipótese mais barata.** O achado B-3 levantou a suspeita de
+que o "estrangulamento" fosse catálogo inchado — o que a disciplina de limpeza
+resolveria de graça. Não é: o catálogo tem 3.352 objetos e o banco 41 MB, contra
+os 682 objetos e 119 MB do começo da noite. **O banco está pequeno e mesmo assim
+lento.** O que sobra é o que o A-27 já dizia: o crédito de burst de CPU/IO da
+instância grátis, esgotado por um dia de trabalho.
+
+⚠️ E o custo prático está medido: `npm run banco:limpar-testes` levou **9m30s**
+só no `vacuum full`, e `tests/isolamento.test.mjs` — 6 casos — não termina em 4
+minutos, morrendo em `authentication did not complete within 15000ms`.
+
+### ⛔ A PROVA FINAL — 22/08/2026 02:43, com o banco LIMPO
+
+Depois da limpeza (33 schemas órfãos derrubados, `vacuum full`, banco em **10
+MB**, **zero** tenants), o teste mais barato da suíte:
+
+```
+✖ smoke — conecta no Postgres de desenvolvimento, roda select 1, fecha (15172.0518ms)
+ℹ tests 4
+ℹ pass 3
+ℹ fail 1
+```
+
+⛔ **Um `select 1` estourou o teto de 15 s do pooler.** Às 23:43 do mesmo dia,
+esse caso levava **430 ms**.
+
+Banco vazio, catálogo limpo, zero schema órfão — e mesmo assim inutilizável. Não
+há nada que a disciplina de limpeza possa fazer por isto: o que acabou é o
+crédito de CPU/IO da instância grátis, e ele volta com o TEMPO, não com o
+cuidado.
+
+**Estado:** ⬜ aguardando o dono. ⚠️ Esta é a decisão que destrava a Fase Q, e ela
+**deixou de ser adiável**: o Q.2 exige TRÊS rodadas seguidas da suíte inteira, e
+uma rodada leva 7 minutos com a instância descansada. Nenhuma das opções abaixo
+é escolha de agente.
 
 ### D-5 — O portão de desempenho, com 50.000 linhas, contra banco remoto
 
