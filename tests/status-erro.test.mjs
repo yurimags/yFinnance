@@ -47,10 +47,11 @@ import path from 'node:path';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { statusDoErro, ERROS_DO_CLIENTE, ERROS_DO_OPERADOR, PLATAFORMA, SEM_TOKEN } from '../src/http/rotas.mjs';
-import { criarResolvedor } from '../src/http/tenants.mjs';
 import { fechar, ErroDeBanco } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import { registroMigrado, fecharBanco } from './ajuda.mjs';
+import {
+  registroMigrado, fecharBanco, prepararDeTeste, resolvedorDeTeste, fecharResolvedor,
+} from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -131,22 +132,21 @@ before(async () => {
   assinante = await assinantes.criar(registro, { email: 'status@exemplo.com' });
   await assinantes.definirEstado(registro, assinante.tenant, 'ativa');
 
-  resolvedor = criarResolvedor({
-    dirDados: dirTemp,
+  /**
+   * ⛔ O resolvedor é o de TESTE (mesma montagem de `api/proxy.mjs`), com a
+   * injeção da falha por cima. A versão anterior montava um resolvedor da era do
+   * disco: `dirDados` já não existia, e `prepararBanco` sem `schema` caía no do
+   * REGISTRO, aplicando nele as migrations de assinante.
+   */
+  resolvedor = resolvedorDeTeste({
     dominio: DOMINIO,
     registro,
-    preparar: (opcoes) => {
-      if (falharAoPreparar) throw falharAoPreparar;
-      return prepararBanco({ ...opcoes, comBackupAutomatico: false });
-    },
+    antesDePreparar: () => { if (falharAoPreparar) throw falharAoPreparar; },
   });
 
-  base = await prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'base-backups'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  // O banco BASE, servido no domínio raiz. Era `:memory:`, que em Postgres
+  // não quer dizer nada — e `prepararBanco` sem `schema` cai no do REGISTRO.
+  base = await prepararDeTeste();
 
   const criado = criarServidor(base, {
     modo: HOSPEDADO,

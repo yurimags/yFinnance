@@ -288,7 +288,7 @@ export async function prepararDeTeste({ registro = false } = {}) {
  * compartilhado — a fonte de inchaço invisível que o Q.0 da Fase Q teve de
  * limpar à mão.
  */
-export function resolvedorDeTeste({ dominio, registro }) {
+export function resolvedorDeTeste({ dominio, registro, antesDePreparar = null }) {
   /**
    * ⛔ Os tenants cujo schema NASCEU por este resolvedor.
    *
@@ -303,6 +303,12 @@ export function resolvedorDeTeste({ dominio, registro }) {
     dominio,
     registro,
     preparar: ({ tenant, silencioso = true }) => {
+      // ⛔ O gancho existe para UM caso: `tests/status-erro.test.mjs` precisa de
+      // uma falha de infraestrutura repetível em qualquer sistema, e `preparar`
+      // é a fronteira por onde ela entraria de verdade. Injetar aqui é o mesmo
+      // ponto que o resolvedor de produção já expõe por parâmetro — sabotar o
+      // `fs` mediria o sistema de arquivos, não o app.
+      if (antesDePreparar) antesDePreparar(tenant);
       // ⛔ `criarSeFaltar: true`, exatamente como `api/proxy.mjs` e
       // `servidor-hospedado.mjs`. Uma fixture que criasse o schema por conta
       // própria mediria um caminho que produção não tem — e foi assim que o

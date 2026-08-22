@@ -138,10 +138,11 @@ test('INTEGRIDADE: uma base já contaminada deixa de responder ok e NOMEIA as li
   // torna esta linha inalcançável pelo produto, e o que este caso mede é o
   // estado que já existe no disco de quem foi mordido antes da correção.
   const agora = new Date().toISOString();
-  db.prepare(
-    `INSERT INTO transacoes (conta_id, data, descricao_original, descricao, valor_centavos, origem, hash_dedupe, criado_em, atualizado_em)
-     VALUES (?, ?, ?, ?, ?, 'manual', ?, ?, ?)`,
-  ).run(contaId, '2026-08-19', 'herança', 'herança', Number.MAX_SAFE_INTEGER, 'heranca-contaminada', agora, agora);
+  await db.executar(
+    `insert into transacoes (conta_id, data, descricao_original, descricao, valor_centavos, origem, hash_dedupe, criado_em, atualizado_em)
+     values ($1, $2, $3, $4, $5, 'manual', $6, $7, $8)`,
+    [contaId, '2026-08-19', 'herança', 'herança', Number.MAX_SAFE_INTEGER, 'heranca-contaminada', agora, agora],
+  );
 
   const r = await verificar(db);
   assert.ok(r.verificadas.includes('valor_acima_do_teto'), 'a verificação nem rodou');

@@ -621,8 +621,19 @@ test('audit_log é append-only e registra o que mudou', async () => {
   assert.equal(reg[0].antes.descricao.de, 'Original');
   assert.equal(reg[0].antes.descricao.para, 'Editada');
 
-  assert.throws(() => db.prepare('UPDATE audit_log SET acao = ? WHERE audit_id = ?').run('criar', reg[0].audit_id), /append-only/);
-  assert.throws(() => db.prepare('DELETE FROM audit_log WHERE audit_id = ?').run(reg[0].audit_id), /append-only/);
+  // ⛔ São TRÊS triggers em Postgres, e não dois: `before update`,
+  // `before delete FOR EACH ROW` e `before truncate`. O terceiro não existia em
+  // SQLite porque SQLite não tem `TRUNCATE` — e sem ele a auditoria inteira
+  // sairia por um caminho silencioso. Ver `tenant/001-inicial.sql`.
+  await assert.rejects(
+    () => db.executar('update audit_log set acao = $1 where audit_id = $2', ['criar', reg[0].audit_id]),
+    /append-only/,
+  );
+  await assert.rejects(
+    () => db.executar('delete from audit_log where audit_id = $1', [reg[0].audit_id]),
+    /append-only/,
+  );
+  await assert.rejects(() => db.executar('truncate audit_log'), /append-only/);
   await fecharBanco(db);
 });
 

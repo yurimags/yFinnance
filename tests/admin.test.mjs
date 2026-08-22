@@ -54,12 +54,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prepararTenant, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
-import { SEGREDO_MINIMO } from '../src/core/modo.mjs';
+import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { ADMIN_PREFIXO, ADMIN_SEM_SESSAO, LIMITES_POR_ROTA, SEM_TOKEN, SEM_ASSINATURA, PLATAFORMA } from '../src/http/rotas.mjs';
 import { ROTAS } from '../src/http/api.mjs';
-import { criarResolvedor } from '../src/http/tenants.mjs';
 import { criarSchema, dropSchema, schemaExiste } from '../src/core/esquemas.mjs';
-import { bancoMigrado, registroMigrado, fecharBanco } from './ajuda.mjs';
+import {
+  bancoMigrado, registroMigrado, fecharBanco, prepararDeTeste, resolvedorDeTeste, fecharResolvedor,
+} from './ajuda.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as admins from '../src/dominio/admin.mjs';
 
@@ -81,32 +82,28 @@ let alice;
 let bruno;
 let sessaoAdmin;
 
+/**
+ * ⛔ O REGISTRO É TEMPORÁRIO, e antes da Fase Q era o GLOBAL.
+ *
+ * `assinantes.abrirRegistro(dirTemp)` ignorava o argumento — ele é da era do
+ * disco — e abria o schema `registro` do banco de desenvolvimento, que é de
+ * todo mundo. Consequência medida: `alice@exemplo.com` sobrevivia de uma rodada
+ * para a outra, e as 21 falhas deste arquivo eram todas a MESMA,
+ * `já existe assinante com este e-mail`, no `before`.
+ */
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-admin-'));
-  registro = await assinantes.abrirRegistro(dirTemp);
+  registro = await registroMigrado();
 
   alice = await assinantes.criar(registro, { email: 'alice@exemplo.com' });
   bruno = await assinantes.criar(registro, { email: 'bruno@exemplo.com' });
-  for (const a of [alice, bruno]) assinantes.definirEstado(registro, a.tenant, 'ativa');
+  for (const a of [alice, bruno]) await assinantes.definirEstado(registro, a.tenant, 'ativa');
 
   // O operador nasce pelo MESMO caminho do bootstrap: hash pronto, nunca senha.
-  admins.criar(registro, { email: EMAIL_ADMIN, senhaHash: admins.formatarHash(SENHA_ADMIN), nome: 'Operador' });
+  await admins.criar(registro, { email: EMAIL_ADMIN, senhaHash: admins.formatarHash(SENHA_ADMIN), nome: 'Operador' });
 
-  resolvedor = criarResolvedor({
-    dirDados: dirTemp,
-    dominio: DOMINIO,
-    registro,
-    preparar: (opcoes) => prepararBanco({ ...opcoes, comBackupAutomatico: false }),
-  });
-
-  base = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'base-backups'),
-    dirImportar: path.join(dirTemp, 'base-importar'),
-    dirAnexos: path.join(dirTemp, 'base-anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  resolvedor = resolvedorDeTeste({ dominio: DOMINIO, registro });
+  base = await prepararDeTeste();
 
   const criado = criarServidor(base, {
     modo: HOSPEDADO,
@@ -127,9 +124,12 @@ before(async () => {
 });
 
 after(async () => {
-  resolvedor.fecharTudo();
-  try { fechar(registro); } catch { /* já fechado */ }
+  // ⛔ Os tenants aqui são SORTEADOS, com forma de assinante real: nenhuma
+  // limpeza por marca os alcança. Quem os derruba é esta linha.
+  await fecharResolvedor(resolvedor, [alice?.tenant, bruno?.tenant]);
   await fecharTudo(servidor, base.db);
+  await fecharBanco(base.db);
+  await fecharBanco(registro);
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
@@ -630,8 +630,8 @@ test('EXCLUSÃO: exige a frase do OPERADOR, o tenant ecoado, e respeita a reten�
   assert.ok(await assinantes.porTenant(registro, gina.tenant), 'o assinante foi apagado dentro da retenção');
 
   // Com a retenção vencida, a exclusão acontece — e some do registro.
-  registro.prepare('UPDATE assinantes SET retencao_ate = ? WHERE tenant = ?')
-    .run('2020-01-01T00:00:00.000Z', gina.tenant);
+  await registro.executar('update assinantes set retencao_ate = $1 where tenant = $2',
+    ['2020-01-01T00:00:00.000Z', gina.tenant]);
 
   const apagado = await comoAdmin({
     caminho: `/api/admin/assinantes/${gina.tenant}`, metodo: 'DELETE',
@@ -686,8 +686,8 @@ test('TRILHA: toda ação grava quem, o quê, sobre quem, quando e o de→para',
 test('TRILHA: a exclusão fica registrada mesmo com a linha do assinante apagada', async () => {
   const ivo = await assinantes.criar(registro, { email: 'ivo@exemplo.com' });
   await assinantes.definirEstado(registro, ivo.tenant, 'cancelada');
-  registro.prepare('UPDATE assinantes SET retencao_ate = ? WHERE tenant = ?')
-    .run('2020-01-01T00:00:00.000Z', ivo.tenant);
+  await registro.executar('update assinantes set retencao_ate = $1 where tenant = $2',
+    ['2020-01-01T00:00:00.000Z', ivo.tenant]);
 
   await comoAdmin({
     caminho: `/api/admin/assinantes/${ivo.tenant}`, metodo: 'DELETE',
@@ -734,8 +734,11 @@ test('TRILHA: nada em src/ altera ou apaga `admin_auditoria` — ela é append-o
 // ---------------------------------------------------------------------------
 
 test('BOOTSTRAP: cria o PRIMEIRO admin por ambiente, e nunca o segundo', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-boot-'));
-  const reg = await assinantes.abrirRegistro(dir);
+  // ⛔ Registro TEMPORÁRIO. `abrirRegistro(dir)` ignorava o argumento e abria o
+  // schema `registro` do banco compartilhado — onde já há um operador, criado
+  // pelo `before` deste arquivo. O bootstrap "nunca cria o segundo", então o
+  // caso media o estado deixado por outro.
+  const reg = await registroMigrado();
 
   try {
     const env = {
@@ -760,7 +763,7 @@ test('BOOTSTRAP: cria o PRIMEIRO admin por ambiente, e nunca o segundo', async (
     assert.ok(await admins.autenticar(reg, { email: 'chefe@exemplo.com', senha: 'outra senha bem longa' }));
 
     // Sem as duas variáveis: nada acontece, e o painel fica fechado.
-    const vazio = await assinantes.abrirRegistro(fs.mkdtempSync(path.join(os.tmpdir(), 'financas-boot2-')));
+    const vazio = await registroMigrado();
     assert.equal((await admins.garantirAdminInicial(vazio, {})).criado, false);
     assert.equal(await admins.quantos(vazio), 0);
 
@@ -768,16 +771,14 @@ test('BOOTSTRAP: cria o PRIMEIRO admin por ambiente, e nunca o segundo', async (
     await assert.rejects(() => admins.garantirAdminInicial(vazio, { ADMIN_EMAIL: 'so-email@exemplo.com' }),
       /JUNTAS/,
     );
-    fechar(vazio);
+    await fecharBanco(vazio);
   } finally {
-    try { fechar(reg); } catch { /* já fechado */ }
-    fs.rmSync(dir, { recursive: true, force: true });
+    await fecharBanco(reg);
   }
 });
 
 test('BOOTSTRAP: senha em TEXTO PURO nunca vira credencial, e o hash é recusado se malformado', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-boot3-'));
-  const reg = await assinantes.abrirRegistro(dir);
+  const reg = await registroMigrado();
   try {
     // O que se passa por `ADMIN_SENHA_HASH` é HASH. Uma senha crua ali não tem a
     // forma `params$sal$hash` e é recusada — em vez de virar uma credencial que
@@ -801,7 +802,6 @@ test('BOOTSTRAP: senha em TEXTO PURO nunca vira credencial, e o hash é recusado
       assert.ok(!(proibido in p), `${proibido} vazou para a resposta`);
     }
   } finally {
-    try { fechar(reg); } catch { /* já fechado */ }
-    fs.rmSync(dir, { recursive: true, force: true });
+    await fecharBanco(reg);
   }
 });

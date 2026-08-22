@@ -179,10 +179,16 @@ test('o BANCO recusa tenant fora da forma, mesmo se o código deixar passar', as
   // última linha de defesa, e uma constraint que confia no código acima não é
   // constraint.
   for (const ruim of ['../fora', 'Alice', 'ab', 'a'.repeat(64), 'a b']) {
-    assert.throws(
-      () => db.prepare('INSERT INTO assinantes (email, tenant, estado, criado_em, atualizado_em) VALUES (?,?,?,?,?)')
-        .run(`x${Math.random()}@e.com`, ruim, 'pendente', 'i', 'i'),
-      /CHECK|constraint/i,
+    // ⛔ Pela porta do BANCO, não pela do domínio: o que se mede aqui é o
+    // CHECK da coluna, e ele é a última cinta — a que sobra se `criar` for
+    // afrouxado. `assert.rejects`, porque `executar` é async.
+    await assert.rejects(
+      () => db.executar(
+        `insert into assinantes (email, tenant, estado, criado_em, atualizado_em)
+         values ($1, $2, $3, $4, $5)`,
+        [`x${Math.random()}@e.com`, ruim, 'pendente', 'i', 'i'],
+      ),
+      /check|constraint|slug/i,
       `o banco aceitou tenant ${JSON.stringify(ruim)}`,
     );
   }

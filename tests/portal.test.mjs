@@ -30,11 +30,12 @@ import path from 'node:path';
 import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { SEM_ASSINATURA, SEM_TOKEN } from '../src/http/rotas.mjs';
-import { criarResolvedor } from '../src/http/tenants.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as stripe from '../src/integracoes/stripe.mjs';
-import { registroMigrado, fecharBanco } from './ajuda.mjs';
+import {
+  registroMigrado, fecharBanco, prepararDeTeste, resolvedorDeTeste, fecharResolvedor,
+} from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -54,21 +55,11 @@ before(async () => {
   registro = await registroMigrado();
   chamadas = [];
 
-  resolvedor = criarResolvedor({
-    dirDados: dirTemp,
-    dominio: DOMINIO,
-    registro,
-    preparar: (opcoes) => prepararBanco({ ...opcoes, comBackupAutomatico: false }),
-  });
+  resolvedor = resolvedorDeTeste({ dominio: DOMINIO, registro });
 
-  base = await prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'base-backups'),
-    dirImportar: path.join(dirTemp, 'base-importar'),
-    dirAnexos: path.join(dirTemp, 'base-anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  // O banco BASE, servido no domínio raiz. Era `:memory:`, que em Postgres
+  // não quer dizer nada — e `prepararBanco` sem `schema` cai no do REGISTRO.
+  base = await prepararDeTeste();
 
   const criado = criarServidor(base, {
     modo: HOSPEDADO,
@@ -95,8 +86,7 @@ before(async () => {
 });
 
 after(async () => {
-  resolvedor.fecharTudo();
-  try { fechar(registro); } catch { /* já fechado */ }
+  await fecharResolvedor(resolvedor);
   await fecharTudo(servidor, base.db);
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
@@ -175,8 +165,10 @@ test('PORTAL: o INADIMPLENTE e o CANCELADO abrem — é a porta de volta deles',
   const { assinante: a, access } = await comCustomer('parada@exemplo.com', 'cus_parada');
 
   await assinantes.definirEstado(registro, a.tenant, 'inadimplente', { eventoEm: '2030-01-01T00:00:00.000Z' });
-  registro.prepare('UPDATE assinantes SET graca_ate = ? WHERE tenant = ?')
-    .run('2020-01-01T00:00:00.000Z', a.tenant); // fora da graça: sem acesso nenhum
+  // Fora da graça: sem acesso nenhum. Escrito direto porque `definirEstado`
+  // não recalcula data já gravada — é o que impede um reenvio de esticar o prazo.
+  await registro.executar('update assinantes set graca_ate = $1 where tenant = $2',
+    ['2020-01-01T00:00:00.000Z', a.tenant]);
   assert.equal((await pedir({ caminho: '/api/contas', metodo: 'GET', host: hostDe(a.tenant), access })).status, 402);
   assert.equal((await pedir({ host: hostDe(a.tenant), access })).status, 201, 'o inadimplente ficou sem portal');
 

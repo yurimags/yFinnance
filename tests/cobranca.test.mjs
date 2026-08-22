@@ -144,10 +144,11 @@ test('REENVIO: a garantia é a CHAVE PRIMÁRIA, não uma consulta prévia', asyn
   const { db, fim } = await abrir();
   const evento = checkoutPago('quem@pagou.com');
 
-  db.prepare(
-    `INSERT INTO stripe_eventos (event_id, tipo, evento_em, tenant, aplicado, motivo, processado_em)
-     VALUES (?, ?, ?, NULL, 0, 'gravado por outra entrega', ?)`,
-  ).run(evento.id, evento.type, T0.toISOString(), T0.toISOString());
+  await db.executar(
+    `insert into stripe_eventos (event_id, tipo, evento_em, tenant, aplicado, motivo, processado_em)
+     values ($1, $2, $3, null, 0, 'gravado por outra entrega', $4)`,
+    [evento.id, evento.type, T0.toISOString(), T0.toISOString()],
+  );
 
   const r = await aplicarEvento(db, evento, { agora: T0 });
   assert.equal(r.novo, false);
@@ -218,19 +219,32 @@ test('ATOMICIDADE: efeito que falha não deixa o evento marcado como processado'
   const { db, fim } = await abrir();
   const evento = checkoutPago('quem@pagou.com');
 
-  // Um CHECK do banco derruba a escrita do estado no meio da transação.
-  const original = db.prepare;
+  /**
+   * A escrita do estado falha NO MEIO da transação.
+   *
+   * ⛔ A interceptação mudou de método com o Postgres: era `db.prepare`, que
+   * não existe mais — o handle de `core/banco.mjs` expõe `um`, `todos` e
+   * `executar`. Interceptar `prepare` continuava "funcionando" no sentido de
+   * não dar erro: a sabotagem simplesmente nunca disparava, e o caso passou a
+   * medir o caminho FELIZ com o nome de atomicidade.
+   */
+  const originais = { um: db.um.bind(db), executar: db.executar.bind(db) };
   let sabotar = true;
-  db.prepare = function interceptar(sql) {
-    if (sabotar && /UPDATE assinantes/.test(sql)) {
-      sabotar = false;
-      return { run: () => { throw new Error('falha simulada no meio da transação'); } };
-    }
-    return original.call(this, sql);
-  };
+  // ⛔ `um` E `executar`: `definirEstado` escreve com `b.um(… returning *)`, e
+  // interceptar só o `executar` deixaria a sabotagem nunca disparar — o caso
+  // passaria medindo o caminho FELIZ com o nome de atomicidade.
+  for (const metodo of ['um', 'executar']) {
+    db[metodo] = async function interceptar(sql, params) {
+      if (sabotar && /update\s+assinantes/i.test(sql)) {
+        sabotar = false;
+        throw new Error('falha simulada no meio da transação');
+      }
+      return originais[metodo](sql, params);
+    };
+  }
 
   await assert.rejects(() => aplicarEvento(db, evento, { agora: T0 }), /falha simulada/);
-  db.prepare = original;
+  Object.assign(db, originais);
 
   assert.equal((await db.um('SELECT count(*) n FROM stripe_eventos')).n, 0,
     'o evento ficou registrado sem o efeito — a janela permanente');
