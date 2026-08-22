@@ -91,6 +91,71 @@ function comandosOperacionais(pacote) {
   );
 }
 
+/**
+ * ⛔ UM COMANDO NÃO PODE PREPARAR DOIS BANCOS DIFERENTES NA MESMA EXECUÇÃO.
+ *
+ * `preparar-banco.mjs` recebe o alvo em `DATABASE_URL_SESSAO` e faz três
+ * coisas: bootstrap, o `create schema` do registro e as migrations dele. As
+ * duas primeiras usavam o cliente daquela URL. A terceira abria o banco **sem
+ * pool** — e nesse caso o resolvedor cai no pool padrão da aplicação, que lê
+ * `DATABASE_URL`, do `.env`.
+ *
+ * Medido em 22/08/2026 preparando um banco de PRODUÇÃO novo, com o `.env`
+ * apontando para desenvolvimento:
+ *
+ *   · produção recebeu `extensions`, `util` e um registro VAZIO;
+ *   · o executor de migrations rodou contra o DESENVOLVIMENTO;
+ *   · e o relatório terminou com "registro na versão 1", que era o banco
+ *     ERRADO respondendo — com cara de sucesso.
+ *
+ * ⚠️ Naquele dia nada quebrou, e é isso que torna o defeito perigoso: o dev já
+ * estava na versão 1, então zero migrations foram aplicadas. Com UMA pendente,
+ * ela teria entrado em desenvolvimento enquanto o operador lia "preparando
+ * produção" — e o dano apareceria depois, sem ninguém saber de onde veio.
+ *
+ * ⛔ Este portão é ESTÁTICO de propósito. O dinâmico exigiria dois bancos de
+ * verdade em dois projetos diferentes — que é exatamente a montagem que
+ * ninguém tem numa suíte, e a razão de o defeito ter sobrevivido até alguém
+ * criar um banco de produção à mão.
+ */
+test('ALVO ÚNICO — `preparar-banco` nunca abre banco no pool padrão', () => {
+  const bruto = fs.readFileSync(path.join(RAIZ, 'src', 'ferramentas', 'preparar-banco.mjs'), 'utf8');
+
+  /**
+   * ⛔ COMENTÁRIO FORA, e não é zelo.
+   *
+   * O cabeçalho daquele arquivo CITA a chamada defeituosa para explicar o
+   * defeito. Varrer texto cru faria este portão reprovar por causa da própria
+   * documentação que o explica — e a correção óbvia (apagar a explicação)
+   * seria a pior possível. É o mesmo idioma do `ddl()` de
+   * `tests/pg-schema.test.mjs`, pela mesma razão.
+   */
+  const fonte = bruto
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+
+  const chamadas = [...fonte.matchAll(/\babrir\s*\(([^)]*)\)/g)].map((m) => m[0]);
+  assert.ok(chamadas.length > 0, 'o regex parou de casar: `preparar-banco` deixou de abrir banco?');
+
+  for (const chamada of chamadas) {
+    assert.match(
+      chamada, /\bpool\s*:/,
+      `${chamada} abre banco sem pool explícito, e cai no pool padrão (DATABASE_URL do .env) `
+      + 'em vez do alvo que o operador escolheu em DATABASE_URL_SESSAO',
+    );
+  }
+
+  // E o pool que ele monta vem da MESMA variável do resto do comando.
+  assert.match(
+    fonte, /new pg\.Pool\(\{[\s\S]{0,300}connectionString:\s*url\b/,
+    'o pool de `preparar-banco` deixou de nascer da mesma `url` dos passos anteriores',
+  );
+  assert.ok(
+    !/process\.env\.DATABASE_URL\b(?!_SESSAO)/.test(fonte),
+    '`preparar-banco` leu DATABASE_URL: o alvo dele é DATABASE_URL_SESSAO, e só ele',
+  );
+});
+
 test('DoD — todo comando operacional do package.json aponta para um arquivo que existe', () => {
   const pacote = JSON.parse(fs.readFileSync(path.join(RAIZ, 'package.json'), 'utf8'));
   const comandos = comandosOperacionais(pacote);

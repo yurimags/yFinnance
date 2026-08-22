@@ -38,3 +38,13 @@ desktop.ini
 .DS_Store
 .vscode/
 .idea/
+
+.vercel
+.env*
+
+# ⛔ A negação PRECISA vir depois do `.env*` acima, que o `vercel link`
+# acrescentou. Em .gitignore o último padrão que casa vence, e sem esta linha
+# o `.env.example` — o arquivo que documenta TODA variável obrigatória — passa
+# a ser ignorado. Ele sobrevive hoje só porque já está rastreado; quem clonasse
+# e o recriasse o perderia em silêncio.
+!.env.example

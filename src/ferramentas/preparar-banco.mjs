@@ -15,6 +15,32 @@
  * (porta 5432) é obrigatória aqui; `DATABASE_URL` (6543) é o que a aplicação
  * usa, e só ela.
  *
+ * ## ⛔⛔ E ELE PREPARAVA DOIS BANCOS DIFERENTES NA MESMA EXECUÇÃO
+ *
+ * Este é o defeito mais caro que esta ferramenta já teve, e ele foi medido em
+ * 22/08/2026 preparando um banco de PRODUÇÃO recém-criado (Fase R, R.7.2).
+ *
+ * Os passos 1 e 2 — bootstrap e `create schema registro` — usavam o cliente
+ * montado a partir de `DATABASE_URL_SESSAO`, o alvo que o operador escolheu.
+ * O passo 3 chamava `abrir(SCHEMA_REGISTRO)` **sem pool**, e `abrir` cai no
+ * pool padrão da aplicação — que lê `DATABASE_URL`, do `.env`.
+ *
+ * O resultado, com `.env` apontando para desenvolvimento:
+ *
+ *   · produção recebeu `extensions`, `util` e um `registro` **VAZIO**;
+ *   · o executor de migrations rodou contra o **DESENVOLVIMENTO**;
+ *   · e a última linha do relatório — "registro na versão 1" — era o banco
+ *     ERRADO respondendo, com cara de sucesso.
+ *
+ * ⚠️ Naquele dia nada quebrou porque o dev já estava na versão 1 e nada foi
+ * aplicado. Com UMA migration de registro pendente, ela teria sido aplicada em
+ * desenvolvimento enquanto o operador lia "preparando produção" — e o dano
+ * apareceria depois, sem ninguém saber de onde veio.
+ *
+ * ⛔ A correção é o pool ir por PARÂMETRO até o fim. Um comando que recebe o
+ * alvo numa variável não pode ter um passo que pergunta o alvo a outra.
+ * Há portão em `tests/npm-run.test.mjs`.
+ *
  * ## ⛔ `--recriar-registro` DESTRÓI, e por isso tem três travas
  *
  * Ele derruba `registro` inteiro — assinantes, admins, trilha de auditoria e o
@@ -85,6 +111,22 @@ export async function prepararBancoInteiro({ argv = [], saida = console } = {}) 
   const cliente = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
   await cliente.connect();
 
+  /**
+   * ⛔ O pool do passo 3 nasce AQUI, da MESMA `url` dos passos 1 e 2.
+   *
+   * Ver o cabeçalho: sem isto o executor de migrations ia para `DATABASE_URL`,
+   * e a ferramenta preparava dois bancos diferentes na mesma execução.
+   *
+   * ⚠️ `max: 1` porque não há concorrência aqui e a porta de sessão é a mais
+   * cara de abrir — e porque uma migration é, por construção, uma coisa de cada
+   * vez (regra 21).
+   */
+  const poolDaSessao = new pg.Pool({
+    connectionString: url,
+    ssl: { rejectUnauthorized: false },
+    max: 1,
+  });
+
   try {
     const versaoPg = (await cliente.query('select version() as v')).rows[0].v.split(' ').slice(0, 2).join(' ');
     saida.log(`banco: ${versaoPg}`);
@@ -133,9 +175,9 @@ export async function prepararBancoInteiro({ argv = [], saida = console } = {}) 
 
   // -----------------------------------------------------------------------
   // 3. As migrations do registro, pelo executor — com checksum e histórico.
-  //    Daqui em diante é o pool normal da aplicação.
+  //    ⛔ NO POOL DA SESSÃO — o mesmo alvo dos passos 1 e 2. Ver o cabeçalho.
   // -----------------------------------------------------------------------
-  const banco = abrir(SCHEMA_REGISTRO);
+  const banco = abrir(SCHEMA_REGISTRO, { pool: poolDaSessao });
   try {
     const r = await migrar(banco, DIR_MIGRATIONS_REGISTRO, {
       aoAplicar: (nome, ms) => saida.log(`✔ registro/${nome} (${ms}ms)`),
@@ -145,6 +187,7 @@ export async function prepararBancoInteiro({ argv = [], saida = console } = {}) 
     return { seco: false, versao, aplicadas: r.aplicadas };
   } finally {
     await fechar(banco);
+    await poolDaSessao.end();
   }
 }
 

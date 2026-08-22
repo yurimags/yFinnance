@@ -1,0 +1,52 @@
+# ===========================================================================
+# O que NUNCA sobe num deploy.
+#
+# ⛔ ESTE ARQUIVO EXISTE POR CAUSA DE `dados/`, e o resto é consequência.
+#
+# `dados/` é o volume do app da era LOCAL: `financas.db`, `assinantes.db`,
+# `anexos/` e `backups/`. Ele carrega dado financeiro REAL do dono — e um
+# deploy que o levasse junto publicaria o extrato de alguém dentro de um
+# artefato de build, onde ninguém procuraria por ele.
+#
+# ⚠️ Ele JÁ está no `.gitignore`, e o Vercel diz honrar o `.gitignore` quando
+# não há `.vercelignore`. Isso não basta, e a razão é a mesma que
+# `tests/local.test.mjs` registra no próprio cabeçalho: **uma barreira afirmada
+# em documento não é uma barreira**. Aqui ela depende de um comportamento de
+# ferramenta de terceiro que pode mudar numa versão menor, e o custo de estar
+# errado é o dado de um cliente publicado.
+#
+# ⛔ Há portão em `tests/deploy.test.mjs`.
+# ===========================================================================
+
+# O volume da era local — dado real. NUNCA.
+dados/
+*.db
+*.db-shm
+*.db-wal
+
+# A planilha de origem do dono — dado real também.
+yFinnance.xlsx
+
+# Nada disto roda em produção: a função importa de `src/`, e mais nada.
+tests/
+infra/
+docs/
+fixtures/
+importar/
+
+# As ordens de serviço das fases. São documentação de processo, e algumas
+# citam nomes de projeto e de host.
+PROMPT-*.md
+
+# O Docker é o caminho do OPERADOR, e não o do Vercel.
+Dockerfile
+.dockerignore
+*.bat
+
+# Reinstalado na nuvem a partir do `package-lock.json`.
+node_modules/
+
+# Higiene.
+.git/
+.github/
+.claude/

@@ -29,6 +29,75 @@ const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOCKERFILE = fs.readFileSync(path.join(RAIZ, 'Dockerfile'), 'utf8');
 const PACOTE = JSON.parse(fs.readFileSync(path.join(RAIZ, 'package.json'), 'utf8'));
 
+/**
+ * ⛔ O DEPLOY NÃO PODE LEVAR `dados/` — o volume da era local.
+ *
+ * `dados/` guarda `financas.db`, `assinantes.db`, `anexos/` e `backups/`: dado
+ * financeiro REAL do dono, do tempo em que o app rodava na máquina dele. Um
+ * deploy que o levasse junto publicaria o extrato de alguém dentro de um
+ * artefato de build — onde ninguém procuraria por ele, e de onde ninguém o
+ * apagaria.
+ *
+ * ## ⚠️ E o `.gitignore` NÃO é a barreira
+ *
+ * `dados/` já está no `.gitignore`, e o Vercel diz honrar o `.gitignore` quando
+ * não existe `.vercelignore`. Isso é uma barreira afirmada na documentação de
+ * um terceiro, que pode mudar numa versão menor — e o custo de estar errado é o
+ * dado de um cliente publicado.
+ *
+ * É a mesma lição que `tests/local.test.mjs` registra no cabeçalho: enquanto
+ * uma barreira for um parágrafo, ela não é uma barreira. Aqui ela vira arquivo,
+ * e o arquivo vira portão.
+ *
+ * ⛔ Medido em 22/08/2026: sem `.vercelignore`, o `vercel deploy` subiu
+ * **17,2 MB**, e `dados/` sozinho tem **14 MB**.
+ */
+test('DEPLOY: `.vercelignore` existe e barra o volume de dado real', () => {
+  const caminho = path.join(RAIZ, '.vercelignore');
+  assert.ok(fs.existsSync(caminho), '`.vercelignore` sumiu: o deploy volta a poder levar `dados/`');
+
+  const bruto = fs.readFileSync(caminho, 'utf8');
+  const linhas = bruto
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '' && !l.startsWith('#'));
+
+  // O denominador, afirmado: um arquivo só de comentários passaria num teste
+  // que só procurasse padrões, sem barrar nada.
+  assert.ok(linhas.length >= 8, `\`.vercelignore\` tem só ${linhas.length} regras — ele foi esvaziado?`);
+
+  for (const obrigatoria of ['dados/', 'node_modules/', 'tests/', 'yFinnance.xlsx']) {
+    assert.ok(
+      linhas.includes(obrigatoria),
+      `\`.vercelignore\` deixou de barrar "${obrigatoria}" — e é justamente o que não pode subir`,
+    );
+  }
+
+  // E os bancos soltos, caso alguém mova um `.db` para fora de `dados/`.
+  assert.ok(linhas.includes('*.db'), '`.vercelignore` deixou de barrar `*.db`');
+});
+
+/**
+ * ⚠️ O recíproco: o que o deploy PRECISA levar não pode estar barrado.
+ *
+ * Um `.vercelignore` largo demais é o defeito simétrico, e ele falha tarde —
+ * no build, ou pior, numa rota que responde 500 em produção porque um módulo
+ * não subiu. As três entradas abaixo são o que a função importa.
+ */
+test('DEPLOY: `.vercelignore` NÃO barra o que a função precisa', () => {
+  const linhas = fs.readFileSync(path.join(RAIZ, '.vercelignore'), 'utf8')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '' && !l.startsWith('#'));
+
+  for (const necessaria of ['src/', 'api/', 'package.json', 'vercel.json', 'src/migrations-pg/']) {
+    assert.ok(
+      !linhas.includes(necessaria) && !linhas.includes(necessaria.replace(/\/$/, '')),
+      `\`.vercelignore\` barra "${necessaria}", que a função precisa para subir`,
+    );
+  }
+});
+
 test('DEPLOY: o `VOLUME` e o `YF_DIR_DADOS` do Dockerfile são o MESMO caminho', () => {
   /**
    * ⛔ O defeito que este caso existe para pegar é invisível em produção até o
@@ -151,4 +220,57 @@ test('DEPLOY: `.env.example` traz o procedimento de ROTAÇÃO, e nenhum segredo 
       `\`.env.example\` tem um valor que parece um segredo de verdade: whsec_${m[1].slice(0, 4)}…`,
     );
   }
+});
+
+/**
+ * ⛔ `.env.example` NÃO PODE ACABAR IGNORADO — e ele quase acabou.
+ *
+ * Em `.gitignore`, **o último padrão que casa vence**. O arquivo tinha, desde
+ * sempre, `.env.*` seguido de `!.env.example` — a ordem certa. Aí o
+ * `vercel link` acrescentou `.env*` **no fim** do arquivo, e com isso a negação
+ * deixou de ser a última: `.env.example` passou a casar com um padrão de
+ * exclusão posterior.
+ *
+ * ⚠️ E ele não sumiu, o que é o pior tipo de defeito: `.gitignore` não desfaz o
+ * rastreamento de um arquivo **já rastreado**. Medido em 22/08/2026 —
+ * `git check-ignore` dizia "não ignorado", e `git check-ignore --no-index`
+ * dizia `.gitignore:43:.env*`. A diferença entre os dois É o defeito: o arquivo
+ * sobrevivia por inércia, e quem clonasse e o recriasse o perderia em silêncio.
+ *
+ * ⛔ E o que se perderia é justamente o arquivo que documenta **toda variável
+ * obrigatória** do modo hospedado — o mapa que alguém lê quando o app recusa
+ * subir.
+ *
+ * Este portão é estático: ele lê o `.gitignore` e afirma que, entre os padrões
+ * que casam com `.env.example`, o ÚLTIMO é uma negação.
+ */
+test('DEPLOY: `.env.example` sobrevive ao `.gitignore` — a negação é a ÚLTIMA', () => {
+  const linhas = fs.readFileSync(path.join(RAIZ, '.gitignore'), 'utf8')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '' && !l.startsWith('#'));
+
+  /** `.env`, `.env.*` e `.env*` casam; `.vercel` não. Forma bastante para o caso. */
+  const casaComExample = (padrao) => {
+    const alvo = padrao.startsWith('!') ? padrao.slice(1) : padrao;
+    if (alvo === '.env.example') return true;
+    if (!alvo.startsWith('.env')) return false;
+    // `.env` sozinho casa só com o arquivo exato.
+    if (!alvo.includes('*')) return false;
+    const re = new RegExp(`^${alvo.split('*').map((p) => p.replace(/[.]/g, '\\.')).join('.*')}$`);
+    return re.test('.env.example');
+  };
+
+  const queCasam = linhas.filter(casaComExample);
+
+  // O denominador, afirmado: se o matcher parar de casar, o teste passaria por
+  // não achar nada — que é a armadilha 1 aplicada a um portão de configuração.
+  assert.ok(queCasam.length >= 2, `só ${queCasam.length} padrão(ões) casam com .env.example — o matcher quebrou?`);
+
+  const ultimo = queCasam[queCasam.length - 1];
+  assert.ok(
+    ultimo.startsWith('!'),
+    `o último padrão do .gitignore que casa com .env.example é "${ultimo}", e não uma negação — `
+    + 'o arquivo que documenta toda variável obrigatória passa a ser ignorado para quem clonar',
+  );
 });
