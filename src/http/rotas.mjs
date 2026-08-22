@@ -385,6 +385,11 @@ export const ERROS_DO_CLIENTE = new Set([
   'ErroDeCsv',
   'ErroDeData',
   'ErroDeDominio',
+  // Fala do FORMULÁRIO que o cliente montou — fronteira faltando, dois arquivos
+  // onde cabe um, nome que não sobrou nada. ⚠️ Nenhuma mensagem dela cita
+  // caminho, schema ou configuração: o nome do arquivo aparece entre aspas
+  // porque é o que o titular reconhece na tela, e ele veio do próprio cliente.
+  'ErroDeMultipart',
   'ErroDeOfx',
   'ErroDePdf',
   'ErroDeStripe',
@@ -480,6 +485,7 @@ const LIMITE_CORPO = 32 * 1024 * 1024; // 32 MB: um OFX de anos inteiros cabe
  * Um evento do Stripe tem dezenas de KB; 256 KB é folgado para o maior deles.
  */
 export const LIMITE_CORPO_WEBHOOK = 256 * 1024;
+
 
 /**
  * O motivo, por estado. Sai do ESTADO e nunca de um texto genérico: "assinatura
@@ -916,8 +922,17 @@ export function criarManipulador(ctx) {
      * sintoma que aponta para o lugar errado ("o Stripe mandou assinatura
      * errada"). Por isso a rota declara `corpoCru: true` e recebe o Buffer.
      */
+    /**
+     * ⚠️ O teto do corpo cru é DA ROTA, e não mais um só para todas.
+     *
+     * Ele nasceu como `LIMITE_CORPO_WEBHOOK` porque o webhook do Stripe era o
+     * único que pedia o Buffer. O upload de extrato pede o Buffer pelo mesmo
+     * motivo estrutural (o corpo não é JSON) e precisa de 11 MiB — e um teto
+     * único obrigaria a escolher entre deixar o webhook público aceitar 11 MiB
+     * ou recusar todo extrato acima de 256 KiB.
+     */
     const lido = escolhida.rota.corpoCru
-      ? lerCorpoCru(req, LIMITE_CORPO_WEBHOOK)
+      ? lerCorpoCru(req, escolhida.rota.limiteCorpo ?? LIMITE_CORPO_WEBHOOK)
       : lerCorpo(req);
 
     lido

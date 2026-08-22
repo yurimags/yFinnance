@@ -428,9 +428,26 @@ test('orçamento: rollover carrega a sobra, e o estouro também', async () => {
   const definir = (mes) => orcamentos.definir(db, {
     categoria_id: cat.categoria_id, mes, valor_centavos: paraCentavos('300,00'), rollover: 1,
   });
-  definir('2026-01');
-  definir('2026-02');
-  definir('2026-03');
+  /**
+   * ⛔ OS TRÊS `await` NÃO SÃO ESTILO — sem eles o teste INVENTA um erro, e o
+   * erro inventado manda procurar um defeito que não existe.
+   *
+   * `orcamentos.definir` abre transação, e `transacao()` guarda o cliente
+   * emprestado num ÚNICO slot do handle (regra 21: uma transação, uma
+   * conexão). Três chamadas soltas disputam esse slot ao mesmo tempo.
+   *
+   * ⚠️ E o estrago não aparece na chamada solta, aparece na SEGUINTE:
+   * `set_config('search_path', …, true)` é LOCAL À TRANSAÇÃO, então quem pegar
+   * o cliente reusado depois do `commit` roda sem `search_path` nenhum — e o
+   * Postgres responde `relation "categorias" does not exist`, apontando para
+   * um schema quebrado que está perfeitamente inteiro.
+   *
+   * É o achado A-13 na forma mais cara, e foi a raiz de 16 das 29 falhas da
+   * primeira rodada completa da Fase R.
+   */
+  await definir('2026-01');
+  await definir('2026-02');
+  await definir('2026-03');
 
   // Janeiro: gastou 200 de 300 → sobra 100.
   await lancar(db, cc.conta_id, '2026-01-10', 'Jantar', '-200,00', { categoria_id: cat.categoria_id });

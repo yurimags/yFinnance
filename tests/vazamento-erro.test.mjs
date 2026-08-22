@@ -282,10 +282,24 @@ const NAO_ERRAM_COM_DISCO_QUEBRADO = {
    * banco virou schema. Nenhuma delas falha mais por causa de disco porque
    * nenhuma delas usa disco.
    *
-   * ⚠️ Isso NÃO torna a varredura inútil, e a distinção é a razão de a Fase L
-   * existir: as 3 que ainda respondem erro respondem por motivo próprio
-   * (entitlement, corpo inválido, id inexistente), e o corpo delas continua
-   * sendo conferido. "Medimos e deu zero" segue valendo mais que "presumimos".
+   * ## ⛔ E NA FASE R ELA ENCOLHEU DE 8 PARA 5 — por SUBTRAÇÃO, não regressão
+   *
+   * As três de `importar/` saíram da lista porque saíram do **alcance de
+   * `fs`**: `src/dominio/importacao.mjs` deixou de importar `node:fs` quando os
+   * bytes do extrato foram para `bytea` (R.3). O medidor conta rotas que
+   * ALCANÇAM `fs`, e cinco deixaram de alcançar — 12 → 7.
+   *
+   * ⚠️ Uma lista de "não erram com disco quebrado" que encolhe normalmente é
+   * cobertura perdida. **Aqui não é**, e a diferença está no outro número: o
+   * denominador `r.alcancaveis` caiu junto, de 12 para 7. Cobertura perdida
+   * seria a lista encolher com o denominador PARADO — aí alguma rota teria
+   * voltado a tocar disco e a errar. As duas caírem juntas é o disco saindo do
+   * caminho, que é a direção certa.
+   *
+   * ⛔ Sobra **UMA** resposta de erro conferida (`GET /api/retencao/exportar`,
+   * que erra por entitlement e não por disco), e não três. Isso é pouco, e o
+   * pouco é honesto: quase nada neste app toca disco em requisição. "Medimos e
+   * deu um" segue valendo mais que "presumimos que é zero".
    *
    * Cravadas NOMINALMENTE: se uma delas passar a errar, alguma coisa voltou a
    * tocar disco e o corpo dela nunca foi conferido; se uma das que hoje erram
@@ -294,12 +308,9 @@ const NAO_ERRAM_COM_DISCO_QUEBRADO = {
   [HOSPEDADO]: [
     'GET /api/assistente',
     'GET /api/estado',
-    'GET /api/importar/lotes',
-    'GET /api/importar/perfis',
     'GET /api/integridade',
     'POST /api/auth/revogar',
     'POST /api/exportar',
-    'POST /api/importar/perfis',
   ],
 };
 
@@ -317,22 +328,29 @@ for (const modo of [HOSPEDADO]) {
      * O denominador, afirmado — uma varredura que chamasse zero rotas passaria
      * no `deepEqual` acima sem medir nada (armadilha 1).
      *
-     * ⛔ Era 16, e são 12. `medir-alcance-fs` conta as rotas que ALCANÇAM `fs`,
-     * e quatro saíram do alcance quando o backup virou operação de operador e
-     * as leituras de arquivo viraram 501 (ADR-0062).
+     * ⛔ Era 16, virou 12 e agora são **7**. `medir-alcance-fs` conta as rotas
+     * que ALCANÇAM `fs`: quatro saíram quando o backup virou operação de
+     * operador e as leituras de arquivo viraram 501 (ADR-0062), e outras cinco
+     * saíram na Fase R, quando `dominio/importacao.mjs` deixou de importar
+     * `node:fs` — os bytes do extrato foram para `bytea` (R.3).
+     *
+     * ⚠️ Um denominador que cai costuma ser cobertura perdida. Aqui é o
+     * contrário, e o recíproco está na lista nominal acima: as duas coisas
+     * caíram JUNTAS, que é a assinatura do disco saindo do caminho de
+     * requisição — e não de uma medição que parou de medir.
      */
-    assert.equal(r.alcancaveis.length, 12, `rotas que alcançam fs mudou para ${r.alcancaveis.length}`);
-    // 11, e não 12: `DELETE /api/assinante` é irreversível (regra 7) e não entra
+    assert.equal(r.alcancaveis.length, 7, `rotas que alcançam fs mudou para ${r.alcancaveis.length}`);
+    // 6, e não 7: `DELETE /api/assinante` é irreversível (regra 7) e não entra
     // numa varredura que roda em cima de um assinante ainda em uso.
-    assert.equal(r.respostas.length, 11, `chamou ${r.respostas.length} rotas, não 11`);
+    assert.equal(r.respostas.length, 6, `chamou ${r.respostas.length} rotas, não 6`);
 
     const naoErraram = r.respostas.filter((x) => !x.erro).map((x) => x.rotulo).sort();
     assert.deepEqual(
       naoErraram, NAO_ERRAM_COM_DISCO_QUEBRADO[modo],
       'mudou o conjunto de rotas que a quebra de disco NÃO alcança',
     );
-    // EXATO, nunca piso (armadilha 49): 3 respostas de erro conferidas.
-    assert.equal(r.respostas.filter((x) => x.erro).length, 3, 'deixaram de ser 3 os corpos de erro conferidos');
+    // EXATO, nunca piso (armadilha 49): 1 resposta de erro conferida.
+    assert.equal(r.respostas.filter((x) => x.erro).length, 1, 'deixou de ser 1 o corpo de erro conferido');
   });
 }
 
@@ -433,13 +451,17 @@ test('erro do CLIENTE sem status sai 400 — e continua com a mensagem', async (
  * conjuntos inteiros. Um conjunto que crescesse sem que este caso soubesse
  * reprovaria na igualdade de tamanho.
  */
-test('o `catch` final classifica por DESTINATÁRIO — as 6 do operador continuam 500, as 11 do cliente viram 400', () => {
+test('o `catch` final classifica por DESTINATÁRIO — as 6 do operador continuam 500, as 12 do cliente viram 400', () => {
   const semStatus = (nome) => Object.assign(new Error('mensagem qualquer'), { name: nome });
 
   const doCliente = [...ERROS_DO_CLIENTE];
   const doOperador = [...ERROS_DO_OPERADOR];
   assert.equal(doOperador.length, 6, 'o denominador de ERROS_DO_OPERADOR mudou sem este caso saber');
-  assert.equal(doCliente.length, 11, 'o denominador de ERROS_DO_CLIENTE mudou sem este caso saber');
+  // ⚠️ 12 desde a Fase R: `ErroDeMultipart` entrou com a rota de upload. Ele é
+  // do CLIENTE porque fala do formulário que o cliente montou — fronteira
+  // faltando, dois arquivos onde cabe um —, e nenhuma mensagem dele cita
+  // caminho, schema ou configuração.
+  assert.equal(doCliente.length, 12, 'o denominador de ERROS_DO_CLIENTE mudou sem este caso saber');
 
   for (const nome of doCliente) {
     assert.equal(statusDoErro(semStatus(nome), 400), 400, `${nome} é do cliente e não saiu 400`);

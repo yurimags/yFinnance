@@ -11,79 +11,131 @@
  * `registrar_`. Medido, elas são independentes: dois assinantes já funcionam
  * sem tocar em `registrar_`, e afrouxá-lo abriria o cadastro de um estranho
  * DENTRO do banco de um cliente pagante. Ver o cabeçalho de `provisionar.mjs`.
+ *
+ * ## ⛔ O PORTE PARA POSTGRES (Fase R)
+ *
+ * Este arquivo era inteiramente da era do disco e nenhum dos 8 casos chegava a
+ * medir coisa alguma. Três coisas mudaram:
+ *
+ *   1. **`provisionarAssinante` não recebe mais um diretório.** A assinatura é
+ *      `provisionarAssinante({ email, senha, nome, registro })` — um objeto só.
+ *      Os casos passavam `(dir, { email, … })`, então o objeto com o e-mail ia
+ *      para um segundo parâmetro que não existe, e `email` chegava `undefined`.
+ *      Os 8 morriam em `ErroDeAssinatura: e-mail inválido` — um erro que manda
+ *      procurar um defeito de validação que não existe.
+ *
+ *   2. **Não há diretório para conferir.** `caminhoBanco`, `dirBackups`,
+ *      `dirImportar` e `dirAnexos` não existem: um assinante é um SCHEMA. O que
+ *      substitui `fs.existsSync(caminhoBanco)` é `schemaExiste(tenant)`.
+ *
+ *   3. ⛔ **`excluirAssinante` virou assíncrona.** Os casos usavam
+ *      `assert.throws` sobre ela, que passa por acidente — uma função async
+ *      nunca lança de forma síncrona, ela REJEITA. É a causa C-2 da Fase P.
+ *
+ * ## ⚠️ E o registro é TEMPORÁRIO, de propósito
+ *
+ * Cada caso abre o próprio schema de registro com `registroMigrado()` e o passa
+ * adiante em `{ registro }`. Sem isso os assinantes iriam para o `registro`
+ * REAL do banco de desenvolvimento, e a Fase Q já mediu o preço disso: vários
+ * arquivos ficaram verdes sozinhos quando o registro global parou de ser
+ * poluído — a causa das falhas deles estava em outro arquivo.
+ *
+ * ⛔ E os tenants criados aqui NÃO têm a marca `teste-`: eles são sorteados por
+ * `novoIdDeTenant()`, como os de verdade. `npm run banco:limpar-testes` não os
+ * pega, então quem os cria é quem os derruba — é o que `comRegistro` faz no
+ * `finally`.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { fechar, abrir, verificarIntegridade } from '../src/core/banco.mjs';
-import { raizDosTenants, listarTenants, caminhosDoTenant, FORMA_TENANT } from '../src/core/tenant.mjs';
+import { abrir, verificarIntegridade } from '../src/core/banco.mjs';
+import { schemaExiste, dropSchema } from '../src/core/esquemas.mjs';
+import { FORMA_TENANT } from '../src/core/tenant.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as auth from '../src/dominio/auth.mjs';
 import { provisionarAssinante, excluirAssinante } from '../src/provisionar.mjs';
-import {
-  prepararDeTeste, fecharBanco, registroMigrado,
-} from './ajuda.mjs';
+import { fecharBanco, registroMigrado } from './ajuda.mjs';
 
 const SENHA = 'senha-bem-longa-1';
 const T0 = new Date('2026-08-16T12:00:00.000Z');
 const maisDias = (d) => new Date(T0.getTime() + d * 86_400_000);
 
-function temp() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'financas-prov-'));
+/**
+ * Um registro temporário, e a garantia de que todo tenant nascido dentro dele
+ * morre junto.
+ *
+ * ⛔ O `finally` derruba os schemas ANTES de soltar o registro, e a ordem
+ * importa: derrubar o registro primeiro deixaria os schemas sem ninguém que
+ * saiba o nome deles — e um schema de assinante órfão não é desarrumação, são
+ * ~83 objetos de catálogo que ninguém vai procurar.
+ */
+async function comRegistro(fn) {
+  const registro = await registroMigrado();
+  const criados = [];
+
+  /** Provisiona dentro deste registro e anota o tenant para o teardown. */
+  const provisionar = async (email, { senha = SENHA, nome = '' } = {}) => {
+    const r = await provisionarAssinante({ email, senha, nome, registro });
+    criados.push(r.assinante.tenant);
+    return r;
+  };
+
+  try {
+    return await fn({ registro, provisionar });
+  } finally {
+    for (const tenant of criados) {
+      // Tolerante: um caso que já excluiu o assinante passa por aqui de novo.
+      try { await dropSchema(tenant); } catch { /* já caiu */ }
+    }
+    await fecharBanco(registro);
+  }
 }
+
+/** Os tenants que ESTE registro conhece. Substitui `listarTenants(raiz)`. */
+const tenantsDe = async (registro) => (await assinantes.listar(registro)).map((a) => a.tenant).sort();
 
 // ---------------------------------------------------------------------------
 
-test('provisionar cria registro, diretório, banco migrado e o dono', async () => {
-  const dir = temp();
-  const r = await provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA, nome: 'Alice' });
+test('provisionar cria registro, schema migrado e o dono', async () => {
+  await comRegistro(async ({ registro, provisionar }) => {
+    const r = await provisionar('alice@exemplo.com', { nome: 'Alice' });
 
-  assert.match(r.assinante.tenant, FORMA_TENANT);
-  assert.equal(r.assinante.estado, 'pendente');
-  assert.equal(r.usuario.email, 'alice@exemplo.com');
-  assert.equal(r.usuario.papel, 'dono');
+    assert.match(r.assinante.tenant, FORMA_TENANT);
+    assert.equal(r.assinante.estado, 'pendente');
+    assert.equal(r.usuario.email, 'alice@exemplo.com');
+    assert.equal(r.usuario.papel, 'dono');
 
-  // O banco existe, está migrado e íntegro.
-  assert.equal(fs.existsSync(r.caminhos.caminhoBanco), true);
-  const db = abrir(r.caminhos.caminhoBanco);
-  assert.equal((await verificarIntegridade(db)).ok, true);
-  assert.equal(await auth.quantosUsuarios(db), 1);
-  await fecharBanco(db);
+    // O schema existe, está migrado e íntegro.
+    assert.equal(await schemaExiste(r.assinante.tenant), true);
+    const db = abrir(r.schema);
+    assert.equal((await verificarIntegridade(db)).ok, true);
+    assert.equal(await auth.quantosUsuarios(db), 1);
+    await fecharBanco(db);
 
-  // E os quatro diretórios do assinante nasceram.
-  for (const d of [r.caminhos.dirBackups, r.caminhos.dirImportar, r.caminhos.dirAnexos]) {
-    assert.equal(fs.existsSync(d), true, `${d} não foi criado`);
-  }
-
-  fs.rmSync(dir, { recursive: true, force: true });
+    // E a linha do registro nasceu junto.
+    assert.deepEqual(await tenantsDe(registro), [r.assinante.tenant]);
+  });
 });
 
 /** ⛔ O caso que a §B.4 pedia — e que não precisa de nenhuma barreira afrouxada. */
 test('o PRÓXIMO assinante nasce sem tocar em registrar_', async () => {
-  const dir = temp();
-  const a = await provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
-  const b = await provisionarAssinante(dir, { email: 'bruno@exemplo.com', senha: SENHA });
-  const c = await provisionarAssinante(dir, { email: 'carla@exemplo.com', senha: SENHA });
+  await comRegistro(async ({ registro, provisionar }) => {
+    const a = await provisionar('alice@exemplo.com');
+    const b = await provisionar('bruno@exemplo.com');
+    const c = await provisionar('carla@exemplo.com');
 
-  const tenants = [a, b, c].map((x) => x.assinante.tenant);
-  assert.equal(new Set(tenants).size, 3, 'três assinantes, três tenants');
-  assert.deepEqual(listarTenants(raizDosTenants(dir)).sort(), [...tenants].sort());
+    const tenants = [a, b, c].map((x) => x.assinante.tenant);
+    assert.equal(new Set(tenants).size, 3, 'três assinantes, três tenants');
+    assert.deepEqual(await tenantsDe(registro), [...tenants].sort());
+    assert.equal(await assinantes.quantos(registro), 3);
 
-  const registro = await registroMigrado();
-  assert.equal(await assinantes.quantos(registro), 3);
-  await fecharBanco(registro);
-
-  // Cada um é dono do próprio banco, e de mais nenhum.
-  for (const x of [a, b, c]) {
-    const db = abrir(x.caminhos.caminhoBanco);
-    const usuarios = (await db.todos('SELECT email FROM usuarios')).map((u) => u.email);
-    assert.deepEqual(usuarios, [x.assinante.email]);
-    await fecharBanco(db);
-  }
-
-  fs.rmSync(dir, { recursive: true, force: true });
+    // Cada um é dono do próprio banco, e de mais nenhum.
+    for (const x of [a, b, c]) {
+      const db = abrir(x.schema);
+      const usuarios = (await db.todos('select email from usuarios')).map((u) => u.email);
+      assert.deepEqual(usuarios, [x.assinante.email]);
+      await fecharBanco(db);
+    }
+  });
 });
 
 /**
@@ -94,63 +146,62 @@ test('o PRÓXIMO assinante nasce sem tocar em registrar_', async () => {
  * cliente pagante é um estranho com a chave da casa, não um recurso.
  */
 test('DENTRO de um assinante, o segundo dono continua RECUSADO', async () => {
-  const dir = temp();
-  const a = await provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
+  await comRegistro(async ({ provisionar }) => {
+    const a = await provisionar('alice@exemplo.com');
 
-  const db = abrir(a.caminhos.caminhoBanco);
-  await assert.rejects(() => auth.registrar_(db, { email: 'intruso@exemplo.com', senha: SENHA }),
-    (e) => e.status === 409,
-    'a barreira do segundo dono por tenant caiu',
-  );
-  assert.equal(await auth.quantosUsuarios(db), 1);
-  await fecharBanco(db);
-
-  fs.rmSync(dir, { recursive: true, force: true });
+    const db = abrir(a.schema);
+    await assert.rejects(
+      () => auth.registrar_(db, { email: 'intruso@exemplo.com', senha: SENHA }),
+      (e) => e.status === 409,
+      'a barreira do segundo dono por tenant caiu',
+    );
+    assert.equal(await auth.quantosUsuarios(db), 1);
+    await fecharBanco(db);
+  });
 });
 
 test('e-mail repetido é recusado, e NÃO deixa tenant órfão para trás', async () => {
-  const dir = temp();
-  await provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
+  await comRegistro(async ({ registro, provisionar }) => {
+    await provisionar('alice@exemplo.com');
 
-  await assert.rejects(() => provisionarAssinante(dir, { email: 'ALICE@Exemplo.com', senha: SENHA }),
-    (e) => e.status === 409,
-  );
+    await assert.rejects(
+      () => provisionarAssinante({ email: 'ALICE@Exemplo.com', senha: SENHA, registro }),
+      (e) => e.status === 409,
+    );
 
-  assert.equal(listarTenants(raizDosTenants(dir)).length, 1, 'sobrou diretório de uma tentativa recusada');
-  const registro = await registroMigrado();
-  assert.equal(await assinantes.quantos(registro), 1);
-  await fecharBanco(registro);
-
-  fs.rmSync(dir, { recursive: true, force: true });
+    assert.equal((await tenantsDe(registro)).length, 1, 'sobrou tenant de uma tentativa recusada');
+    assert.equal(await assinantes.quantos(registro), 1);
+  });
 });
 
 /**
- * A compensação: senha fraca reprova na ETAPA 4, depois de o registro e o banco
- * já existirem. Sem desfazer, sobraria um assinante registrado com um banco sem
- * dono — e a próxima tentativa com o mesmo e-mail bateria em "já existe".
+ * A compensação: senha fraca reprova na ETAPA 4, depois de o registro e o
+ * schema já existirem. Sem desfazer, sobraria um assinante registrado com um
+ * banco sem dono — e a próxima tentativa com o mesmo e-mail bateria em "já
+ * existe".
  */
 test('falha na última etapa desfaz TUDO o que aquela chamada criou', async () => {
-  const dir = temp();
-  await provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
-  const antes = listarTenants(raizDosTenants(dir));
+  await comRegistro(async ({ registro, provisionar }) => {
+    const alice = await provisionar('alice@exemplo.com');
+    const antes = await tenantsDe(registro);
 
-  await assert.rejects(() => provisionarAssinante(dir, { email: 'bruno@exemplo.com', senha: 'curta' }), /senha/i);
+    await assert.rejects(
+      () => provisionarAssinante({ email: 'bruno@exemplo.com', senha: 'curta', registro }),
+      /senha/i,
+    );
 
-  assert.deepEqual(listarTenants(raizDosTenants(dir)), antes, 'ficou diretório de uma chamada que falhou');
-  const registro = await registroMigrado();
-  assert.equal(await assinantes.quantos(registro), 1, 'ficou linha de registro de uma chamada que falhou');
-  await fecharBanco(registro);
+    assert.deepEqual(await tenantsDe(registro), antes, 'ficou tenant de uma chamada que falhou');
+    assert.equal(await assinantes.quantos(registro), 1, 'ficou linha de registro de uma chamada que falhou');
 
-  // E a chamada seguinte, correta, funciona — prova que nada ficou trancado.
-  const b = await provisionarAssinante(dir, { email: 'bruno@exemplo.com', senha: SENHA });
-  assert.equal(b.usuario.email, 'bruno@exemplo.com');
+    // E a chamada seguinte, correta, funciona — prova que nada ficou trancado.
+    const b = await provisionar('bruno@exemplo.com');
+    assert.equal(b.usuario.email, 'bruno@exemplo.com');
 
-  // A compensação apagou só o que era daquela chamada: a Alice continua inteira.
-  const db = abrir(caminhosDoTenant(antes[0], raizDosTenants(dir)).caminhoBanco);
-  assert.equal(await auth.quantosUsuarios(db), 1);
-  await fecharBanco(db);
-
-  fs.rmSync(dir, { recursive: true, force: true });
+    // A compensação apagou só o que era daquela chamada: a Alice continua inteira.
+    const db = abrir(alice.schema);
+    assert.equal(await auth.quantosUsuarios(db), 1);
+    await fecharBanco(db);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -158,64 +209,72 @@ test('falha na última etapa desfaz TUDO o que aquela chamada criou', async () =
 // ---------------------------------------------------------------------------
 
 test('excluir RECUSA enquanto a retenção de 90 dias não venceu', async () => {
-  const dir = temp();
-  const a = await provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
-  const registro = await registroMigrado();
-  await assinantes.definirEstado(registro, a.assinante.tenant, 'cancelada', { agora: T0 });
-  await fecharBanco(registro);
+  await comRegistro(async ({ registro, provisionar }) => {
+    const a = await provisionar('alice@exemplo.com');
+    await assinantes.definirEstado(registro, a.assinante.tenant, 'cancelada', { agora: T0 });
 
-  // Cancelada não é apagada: os 90 dias existem para o titular exportar.
-  assert.throws(
-    () => excluirAssinante(dir, a.assinante.tenant, { agora: maisDias(89) }),
-    /retenção/i,
-  );
-  assert.equal(fs.existsSync(a.caminhos.caminhoBanco), true);
+    /**
+     * ⛔ `assert.rejects`, e não `assert.throws`. `excluirAssinante` é async:
+     * ela nunca lança de forma síncrona, então o `throws` antigo passava por
+     * acidente e não media nada. Causa C-2 da Fase P.
+     */
+    await assert.rejects(
+      () => excluirAssinante(a.assinante.tenant, { agora: maisDias(89), registro }),
+      /retenção/i,
+    );
+    // Cancelada não é apagada: os 90 dias existem para o titular exportar.
+    assert.equal(await schemaExiste(a.assinante.tenant), true);
 
-  // Vencida, apaga.
-  const r = excluirAssinante(dir, a.assinante.tenant, { agora: maisDias(90) });
-  assert.equal(r.tenant, a.assinante.tenant);
-  assert.equal(fs.existsSync(a.caminhos.dir), false);
-  assert.deepEqual(listarTenants(raizDosTenants(dir)), []);
-
-  const r2 = await registroMigrado();
-  assert.equal(await assinantes.quantos(r2), 0);
-  await fechar(r2);
-
-  fs.rmSync(dir, { recursive: true, force: true });
+    // Vencida, apaga.
+    const r = await excluirAssinante(a.assinante.tenant, { agora: maisDias(90), registro });
+    assert.equal(r.tenant, a.assinante.tenant);
+    assert.equal(await schemaExiste(a.assinante.tenant), false);
+    assert.deepEqual(await tenantsDe(registro), []);
+    assert.equal(await assinantes.quantos(registro), 0);
+  });
 });
 
 test('a exclusão A PEDIDO do titular não espera prazo — e não toca o vizinho', async () => {
-  const dir = temp();
-  const a = await provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
-  const b = await provisionarAssinante(dir, { email: 'bruno@exemplo.com', senha: SENHA });
+  await comRegistro(async ({ registro, provisionar }) => {
+    const a = await provisionar('alice@exemplo.com');
+    const b = await provisionar('bruno@exemplo.com');
 
-  excluirAssinante(dir, a.assinante.tenant, { agora: T0, forcar: true });
+    await excluirAssinante(a.assinante.tenant, { agora: T0, forcar: true, registro });
 
-  assert.equal(fs.existsSync(a.caminhos.dir), false);
-  assert.equal(fs.existsSync(b.caminhos.caminhoBanco), true, 'a exclusão da Alice alcançou o Bruno');
+    assert.equal(await schemaExiste(a.assinante.tenant), false);
+    assert.equal(await schemaExiste(b.assinante.tenant), true, 'a exclusão da Alice alcançou o Bruno');
 
-  const db = abrir(b.caminhos.caminhoBanco);
-  assert.equal((await verificarIntegridade(db)).ok, true);
-  assert.equal(await auth.quantosUsuarios(db), 1);
-  await fecharBanco(db);
+    const db = abrir(b.schema);
+    assert.equal((await verificarIntegridade(db)).ok, true);
+    assert.equal(await auth.quantosUsuarios(db), 1);
+    await fecharBanco(db);
 
-  const registro = await registroMigrado();
-  assert.equal(await assinantes.quantos(registro), 1);
-  assert.equal((await assinantes.porTenant(registro, b.assinante.tenant)).email, 'bruno@exemplo.com');
-  assert.equal(await assinantes.porTenant(registro, a.assinante.tenant), null);
-  await fecharBanco(registro);
-
-  fs.rmSync(dir, { recursive: true, force: true });
+    assert.equal(await assinantes.quantos(registro), 1);
+    assert.equal((await assinantes.porTenant(registro, b.assinante.tenant)).email, 'bruno@exemplo.com');
+    assert.equal(await assinantes.porTenant(registro, a.assinante.tenant), null);
+  });
 });
 
 test('excluir um tenant que não existe é 404, e não apaga nada por engano', async () => {
-  const dir = temp();
-  const a = await provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
+  await comRegistro(async ({ registro, provisionar }) => {
+    const a = await provisionar('alice@exemplo.com');
 
-  assert.throws(() => excluirAssinante(dir, 'tenant-que-nao-existe', { forcar: true }), (e) => e.status === 404);
-  assert.throws(() => excluirAssinante(dir, '../fora', { forcar: true }), (e) => e.status === 404);
-  assert.equal(fs.existsSync(a.caminhos.caminhoBanco), true);
-  assert.equal(listarTenants(raizDosTenants(dir)).length, 1);
+    await assert.rejects(
+      () => excluirAssinante('tenant-que-nao-existe', { forcar: true, registro }),
+      (e) => e.status === 404,
+    );
+    /**
+     * ⚠️ `../fora` não é só "um tenant que não existe": é a forma que uma
+     * travessia de caminho teria. Ela continua no arquivo depois do porte
+     * porque o alvo mudou de diretório para SCHEMA e a pergunta continua a
+     * mesma — um identificador fora da forma não pode alcançar nada.
+     */
+    await assert.rejects(
+      () => excluirAssinante('../fora', { forcar: true, registro }),
+      (e) => e.status === 404,
+    );
 
-  fs.rmSync(dir, { recursive: true, force: true });
+    assert.equal(await schemaExiste(a.assinante.tenant), true);
+    assert.equal((await tenantsDe(registro)).length, 1);
+  });
 });

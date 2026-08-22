@@ -39,11 +39,22 @@ const ANTIGO = 'whsec_o_antigo_que_nunca_e_uma_chave_real';
 const NOVO = 'whsec_o_novo_que_tambem_nunca_e_real';
 const TERCEIRO = 'whsec_este_nao_esta_configurado_em_lugar_nenhum';
 
-/** Um ambiente hospedado válido, para medir só a variável sob teste. */
+/**
+ * Um ambiente hospedado válido, para medir só a variável sob teste.
+ *
+ * ⚠️ `YF_DIR_DADOS` saiu e `DATABASE_URL` entrou. Não é troca cosmética: o
+ * cabeçalho de `src/core/modo.mjs` registra que a primeira MORREU e a segunda
+ * tomou o lugar dela. Enquanto a fixture trouxe a variável de ontem, todo caso
+ * deste arquivo morria em `ErroDeConfiguracao` — ou seja, o portão da rotação
+ * do segredo do webhook não chegava a medir a rotação de coisa nenhuma.
+ *
+ * ⛔ O valor é sintético e não conecta em lugar nenhum: `configHospedado` só
+ * confere que a variável EXISTE, e nenhum caso daqui abre conexão.
+ */
 function ambiente(webhookSecret) {
   return {
     YF_HOSTS: 'yfinnance.exemplo.com',
-    YF_DIR_DADOS: '/dados',
+    DATABASE_URL: 'postgresql://naoexiste:naoexiste@127.0.0.1:5432/naoexiste',
     YF_SEGREDO_PROVISIONAMENTO: 'z'.repeat(SEGREDO_MINIMO),
     PORT: '8080',
     STRIPE_WEBHOOK_SECRET: webhookSecret,

@@ -313,7 +313,17 @@ test('DoD — o endereço de escuta: ENDERECO é loopback, ENDERECO_HOSPEDADO é
 test('MODO — o modo hospedado RECUSA subir sem cada variável que o protege', () => {
   const completo = {
     YF_HOSTS: 'exemplo.com',
-    YF_DIR_DADOS: '/dados',
+    /**
+     * ⛔ Era `YF_DIR_DADOS`, e ela MORREU (`src/core/modo.mjs`, cabeçalho).
+     *
+     * O portão dizia medir "cada variável que protege o modo hospedado" e
+     * media a de ontem: cobrava um diretório de dados que não existe mais, e
+     * deixava `DATABASE_URL` — a que decide se a função fala com banco algum —
+     * completamente fora da lista.
+     *
+     * ⚠️ Valor sintético: nenhum caso deste arquivo abre conexão.
+     */
+    DATABASE_URL: 'postgresql://naoexiste:naoexiste@127.0.0.1:5432/naoexiste',
     YF_SEGREDO_PROVISIONAMENTO: 'a'.repeat(SEGREDO_MINIMO),
     PORT: '8080',
     /**
@@ -333,7 +343,7 @@ test('MODO — o modo hospedado RECUSA subir sem cada variável que o protege', 
   assert.doesNotThrow(() => configHospedado(completo));
 
   for (const chave of [
-    'YF_HOSTS', 'YF_DIR_DADOS', 'YF_SEGREDO_PROVISIONAMENTO', 'PORT',
+    'YF_HOSTS', 'DATABASE_URL', 'YF_SEGREDO_PROVISIONAMENTO',
     'STRIPE_WEBHOOK_SECRET', 'STRIPE_SECRET_KEY', 'STRIPE_PRICE_ID',
   ]) {
     const sem = { ...completo };
@@ -344,6 +354,32 @@ test('MODO — o modo hospedado RECUSA subir sem cada variável que o protege', 
       `sem ${chave} o modo hospedado tinha de recusar subir, e dizer qual falta`,
     );
   }
+
+  /**
+   * ⛔ `PORT` SAIU DA LISTA ACIMA, e não porque deixou de importar.
+   *
+   * Ela deixou de ser OBRIGATÓRIA na Fase O, e está escrito no cabeçalho de
+   * `src/core/modo.mjs`: numa função Vercel quem escolhe a porta é a
+   * plataforma, e exigi-la faria o app recusar subir no ambiente para o qual
+   * ele foi feito. Exigir aqui uma variável que o produto não exige mais é o
+   * portão cobrando a arquitetura de ontem.
+   *
+   * ⚠️ Mas o que ela protege AGORA continua tendo de ser medido, e é outra
+   * coisa: ausente é decisão da plataforma; PRESENTE E INVÁLIDA é engano — e
+   * engano silencioso é exatamente o que este arquivo existe para impedir.
+   */
+  for (const valorRuim of ['abacaxi', '0', '-1', '65536', '8080.5']) {
+    assert.throws(
+      () => configHospedado({ ...completo, PORT: valorRuim }),
+      (e) => e.name === 'ErroDeConfiguracao' && e.message.includes('PORT'),
+      `PORT="${valorRuim}" não é porta válida, e o app tinha de recusar subir`,
+    );
+  }
+
+  // E a ausência dela passa, que é o modo em que a Vercel roda.
+  const semPorta = { ...completo };
+  delete semPorta.PORT;
+  assert.doesNotThrow(() => configHospedado(semPorta));
 
   // Segredo curto é pior que segredo ausente: parece configurado.
   assert.throws(
@@ -930,21 +966,62 @@ test('DoD — todo arquivo de src/web analisa como ES module', () => {
   }
 });
 
+/**
+ * ⛔ São TRÊS conjuntos de migrations, e não um.
+ *
+ * Este portão lia `src/migrations/` — as 14 migrations do SQLite, que nenhum
+ * código usa desde a Fase O. Enquanto `docs/schema.md` também descrevia o
+ * SQLite, os dois lados combinavam entre si e ninguém percebia que o portão
+ * media um diretório MORTO. É a mesma classe do achado B-9: um portão que
+ * afirma verificar algo, verifica outra coisa, e fica verde.
+ *
+ * `bootstrap`, `registro` e `tenant` têm numeração INDEPENDENTE, cada uma
+ * começando em 001 — os três têm um `001-inicial.sql`. Por isso a conferência
+ * é por SEÇÃO do documento, e a comparação é por NOME DE ARQUIVO inteiro: um
+ * número de três dígitos casaria com o conjunto errado, e um rename passaria.
+ */
 test('DoD — cada migration no disco está documentada em docs/schema.md', () => {
-  const migrations = fs.readdirSync(path.join(RAIZ, 'src', 'migrations')).filter((n) => n.endsWith('.sql')).sort();
   const schema = fs.readFileSync(path.join(RAIZ, 'docs', 'schema.md'), 'utf8');
+  const base = path.join(RAIZ, 'src', 'migrations-pg');
 
-  for (const m of migrations) {
-    const numero = m.slice(0, 3);
-    assert.ok(schema.includes(`| ${numero} |`), `a migration ${m} não aparece na tabela de docs/schema.md`);
-  }
+  const conjuntos = fs.readdirSync(base, { withFileTypes: true })
+    .filter((d) => d.isDirectory()).map((d) => d.name).sort();
 
-  const versaoDocumentada = /versão atual: \*\*v(\d+)\*\*/.exec(schema)?.[1];
-  assert.equal(
-    Number(versaoDocumentada),
-    migrations.length,
-    `docs/schema.md diz v${versaoDocumentada}, mas há ${migrations.length} migrations no disco`,
+  // Conjunto novo (ou sumido) é mudança de arquitetura: o documento e este
+  // portão têm de acompanhar, e falhar aqui é mais barato que descobrir depois.
+  assert.deepEqual(
+    conjuntos, ['bootstrap', 'registro', 'tenant'],
+    'o conjunto de migrations mudou — docs/schema.md e este portão precisam acompanhar',
   );
+
+  for (const conjunto of conjuntos) {
+    const migrations = fs.readdirSync(path.join(base, conjunto))
+      .filter((n) => n.endsWith('.sql')).sort();
+    assert.ok(migrations.length > 0, `o conjunto "${conjunto}" está vazio`);
+
+    // A seção vai do título do conjunto até o próximo título de nível 2.
+    const titulo = `## Migrations — \`${conjunto}\``;
+    const inicio = schema.indexOf(titulo);
+    assert.notEqual(inicio, -1, `docs/schema.md não tem a seção "${titulo}"`);
+    const resto = schema.slice(inicio + titulo.length);
+    const fim = resto.indexOf('\n## ');
+    const secao = fim === -1 ? resto : resto.slice(0, fim);
+
+    for (const m of migrations) {
+      assert.ok(
+        secao.includes(`| \`${m}\` |`),
+        `a migration ${conjunto}/${m} não aparece na tabela de docs/schema.md`,
+      );
+    }
+
+    const versaoDocumentada = /Vers[ãa]o atual: \*\*v(\d+)\*\*/.exec(secao)?.[1];
+    assert.equal(
+      Number(versaoDocumentada),
+      migrations.length,
+      `docs/schema.md diz v${versaoDocumentada} para "${conjunto}", `
+        + `mas há ${migrations.length} migrations no disco`,
+    );
+  }
 });
 
 test('DoD — os ADRs são numerados sem lacuna e sem repetição', () => {

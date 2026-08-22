@@ -170,15 +170,30 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
    *     31 → 29 POST/PUT           `DELETE /api/importar/lotes/:id`, que só é
    *     10 →  9 DELETE             alcançável depois de um lote existir)
    *
-   * ⚠️ **Estes três números voltam a subir no passo Q.4**, que religa a
-   * importação por upload em `bytea`. Se ele passar e os números continuarem
-   * aqui, a religação não chegou até a varredura — e é este `assert.equal`
-   * exato que tem de acusar isso.
+   * ## ✅ E A FASE R DEVOLVEU, COM JUROS
+   *
+   * O passo R.3 religou a importação por `POST /api/importar/upload` + `bytea`,
+   * e a varredura voltou a percorrer o ciclo inteiro — upload, inspecionar,
+   * prévia, confirmar e desfazer. Medido em 22/08/2026, depois da religação:
+   *
+   *     38 → 42 rotas não-GET     (as 3 que voltaram, MAIS a rota de upload,
+   *     29 → 32 POST/PUT           que não existia quando o ADR-0062 foi
+   *      9 → 10 DELETE             escrito)
+   *
+   * ⚠️ **42 e não 41.** O prognóstico da Fase Q previa 41, contando as três
+   * rotas religadas — e não contava a QUARTA, porque a rota de upload ainda não
+   * existia para ser contada. O denominador (`cob.total`) subiu de 50 para 51
+   * pela mesma razão, e é essa igualdade dupla que prova que o número novo é
+   * cobertura de verdade, e não um alvo movido para caber no resultado.
+   *
+   * ⛔ `exclusaoCobertas` é agora **10 de 10**: toda rota DELETE deste app é
+   * varrida.
    */
-  assert.equal(cob.total, 50, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
-  assert.equal(cob.cobertas, 38, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 38`);
-  assert.equal(cob.escritaCobertas, 29, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 29`);
-  assert.equal(cob.exclusaoCobertas, 9, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 9`);
+  assert.equal(cob.total, 51, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  assert.equal(cob.cobertas, 42, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 42`);
+  assert.equal(cob.escritaCobertas, 32, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 32`);
+  assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10`);
+  assert.equal(cob.exclusaoTotal, 10, 'toda rota DELETE tem de estar coberta');
 
   // ⛔ Fase L: a lista do que fica de FORA passa a ser cravada NOMINALMENTE.
   //
@@ -193,11 +208,12 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
   // uma teve o corpo de sucesso examinado à mão em ADR-0055 §2. Se esta lista
   // encolher, alguém achou caminho novo e o ADR tem de dizer qual; se crescer,
   // uma cobertura foi perdida.
+  //
+  // ✅ **As três de `importar/` SAÍRAM desta lista na Fase R**, e sobraram
+  // exatamente as NOVE inalcançáveis por regra que o ADR-0055 §2 examinou à
+  // mão. A lista voltou a ser o que ela dizia ser: o que nenhum agente alcança
+  // sem violar uma regra — e não mais "isso, mais o que está desligado".
   assert.deepEqual(cob.fora, [
-    // ⚠️ As três de `importar/` entraram na lista com o ADR-0062 e SAEM no
-    // passo Q.4. Elas não são "inalcançáveis por regra" como as nove de baixo:
-    // são inalcançáveis porque a rota que abre o ciclo responde 501 hoje.
-    'DELETE /api/importar/lotes/:id',
     'POST /api/assinaturas/provisionar',
     'POST /api/auth/login',
     'POST /api/auth/logout',
@@ -206,8 +222,6 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
     'POST /api/auth/revogar',
     'POST /api/auth/senha',
     'POST /api/cobranca/portal',
-    'POST /api/importar/confirmar',
-    'POST /api/importar/previa',
     'POST /api/stripe/webhook',
   ], `o conjunto do que fica FORA da varredura mudou: ${cob.fora.join(", ")}`);
 });

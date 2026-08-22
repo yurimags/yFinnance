@@ -1,441 +1,358 @@
 # Schema do banco
 
-Arquivo: `dados/financas.db` · SQLite via `node:sqlite` · versão atual: **v14**
+Postgres 17 (Supabase) via `pg` · isolamento por **schema**, nunca por coluna
+`tenant_id` (ADR-0041, ADR-0060, ADR-0061).
 
 Este documento acompanha as migrations. Ao criar uma migration nova, atualize
 aqui na mesma leva — schema e documentação divergentes é como um número errado
-passa despercebido.
+passa despercebido. **Há portão:** `tests/local.test.mjs` recusa a suíte se
+algum arquivo em `src/migrations-pg/` não aparecer na tabela do seu conjunto, ou
+se a versão declarada não bater com a contagem no disco.
 
-## Configuração da conexão (`src/core/db.mjs`)
+⚠️ **Este arquivo descrevia o SQLite v14 até a Fase R.** O app não usa SQLite
+desde a Fase O (ADR-0060). O que está escrito abaixo é o banco que **existe**.
 
-Aplicada **e verificada** em toda abertura. Um `PRAGMA` silenciosamente
-ignorado faria o app operar sem a garantia que ele acha que tem, então
-`verificarPragmas()` relê cada um e lança se o valor não pegou.
+---
 
-| PRAGMA | Valor | Por quê |
+## Onde cada coisa mora
+
+O banco é um só. O que separa um assinante do outro é o **schema**, e o
+`search_path` de uma requisição é `'<schema do assinante>, util, extensions'` —
+montado por parâmetro, **nunca** por concatenação de string (regra 20/21).
+
+| schema | quem é | quantos existem |
 |---|---|---|
-| `journal_mode` | `WAL` | leitor concorrente durante escrita; permite backup com o app aberto |
-| `foreign_keys` | `ON` | sem isso, `ON DELETE RESTRICT` é decoração |
-| `synchronous` | `FULL` | durabilidade acima de throughput. Escolha consciente da secao 4.1 |
-| `busy_timeout` | `5000` | disputa vira espera, não erro |
+| `extensions` | onde vive `unaccent`. Convenção do Supabase | um |
+| `util` | funções compartilhadas. **Nunca dados** | um |
+| `registro` | a plataforma: quem contratou, cobrança, operadores | um |
+| `tenant_<slug>` | o financeiro de **um** assinante | um por assinante |
+| `public` | **vazio de propósito** | um |
+
+⛔ **Nada do produto vai para `public`.** O PostgREST publica `public` com a
+chave anônima — a que viaja dentro do navegador de qualquer visitante. Uma
+função em `public` vira endpoint RPC (ADR-0060 §4).
+
+⛔ **`registro` e `tenant_*` nunca se ligam:** nenhuma FK, nenhum JOIN, nunca
+(regra 19). A garantia não é disciplina de quem escreve a consulta — é o fato de
+os dois nunca estarem no mesmo `search_path`.
+
+⛔ **Um schema de assinante que NÃO EXISTE resolve em `util`, em silêncio.** O
+Postgres ignora sem erro um schema inexistente no `search_path`. Foi assim que
+um schema de assinante inteiro foi parar dentro de `util`, e todo assinante
+nesse estado dividia as MESMAS tabelas. `prepararBanco` recusa, e há dois
+portões em `tests/banco.test.mjs`. **Não os afrouxe.**
+
+---
+
+## Migrations — `bootstrap`
+
+`src/migrations-pg/bootstrap/` · aplicado **uma vez no banco**, fora de qualquer
+schema de assinante. Versão atual: **v1**
+
+| arquivo | o que traz |
+|---|---|
+| `001-extensoes-e-util.sql` | a extensão `unaccent` em `extensions`, o schema `util` e as suas 5 funções |
+
+---
+
+## Migrations — `registro`
+
+`src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
+`registro`. Versão atual: **v1**
+
+| arquivo | o que traz |
+|---|---|
+| `001-inicial.sql` | 6 tabelas, 7 índices e o trigger anti-`TRUNCATE` da auditoria da plataforma |
+
+⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
+desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A
+medição de 20/08/2026 achou cinco divergências, quatro das quais quebravam o JS
+em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sintoma.
+
+---
+
+## Migrations — `tenant`
+
+`src/migrations-pg/tenant/` · aplicado **uma vez por assinante**, dentro de
+`tenant_<slug>`. Versão atual: **v3**
+
+| arquivo | o que traz |
+|---|---|
+| `001-inicial.sql` | 20 tabelas, 35 índices, 4 views, 4 triggers e a coluna gerada `transacoes.busca` |
+| `002-semear.sql` | 62 categorias, 15 configurações e a linha única de `_saude` |
+| `003-arquivos-importados.sql` | a tabela `arquivos_importados` e 2 índices — os bytes do extrato, entre o upload e o confirmar |
+
+⚠️ A numeração de cada conjunto é **independente** e começa em `001`. Os três
+têm um `001-inicial.sql`, e é por isso que `_migrations` ganhou a coluna `alvo`:
+apontar o conjunto errado para um schema já migrado dava o diagnóstico errado
+("alguém editou uma migration aplicada"), quando o fato era outro.
+
+---
 
 ## Convenções obrigatórias
 
 Valem para **toda** tabela criada daqui em diante.
 
-| Convenção | Forma | Regra |
+| convenção | forma | por quê |
 |---|---|---|
-| Dinheiro | `INTEGER` de centavos, sufixo `_centavos` | 2.4 · nunca `REAL` |
-| Sinal | negativo = saída, positivo = entrada | 5 · `transacoes` |
-| Data | `TEXT` `YYYY-MM-DD` + `CHECK ... GLOB` | 4.2, 6.8 |
-| Instante | `TEXT` ISO 8601 UTC + `CHECK ... GLOB` | auditoria |
-| Mês de referência | `TEXT` `YYYY-MM` | `faturas.mes_referencia` |
-| Enum | `TEXT` + `CHECK (col IN (...))` | 4.2 · o banco recusa, não só o código |
-| Tipagem | `STRICT` em toda tabela | ADR-0006 |
-| Exclusão | `FOREIGN KEY ... ON DELETE RESTRICT` | 4.2 · falha, não cascateia |
+| Dinheiro | `bigint` de centavos, sufixo `_centavos` | nunca ponto flutuante em caminho monetário |
+| Sinal | negativo = saída, positivo = entrada | `transacoes.valor_centavos` |
+| Data | `text` `YYYY-MM-DD` + `CHECK … ~ '^[0-9]{4}-…'` | ver abaixo |
+| Instante | `text` ISO-8601 UTC com sufixo `Z`, largura fixa | ordem lexicográfica **é** ordem cronológica |
+| Mês de referência | `text` `YYYY-MM` | `faturas.mes_referencia`, `orcamentos.mes` |
+| Booleano | `smallint` 0/1 + `CHECK (col in (0, 1))` | ver abaixo |
+| Enum | `text` + `CHECK (col in (…))` | o banco recusa, não só o código |
+| Chave | `bigint generated always as identity` | |
+| Exclusão | `references … on delete restrict` | falha, não cascateia |
 
-O `GLOB` de data é literal, e é assim de propósito — SQLite não tem tipo de
-data:
+### ⛔ Por que data e instante são `text`, e não `timestamptz`
+
+O `pg` devolve `timestamptz` como objeto `Date` do JS. **Todo** o app compara
+data como string ISO — `s.expira_em <= agoraISO()`, `graca_ate <= agora`. E
+`Date <= string` não explode: coage, e **às vezes** acerta.
+
+Não há **uma** operação de data no SQL que um tipo nativo fosse acelerar: toda a
+aritmética vive em `src/core/datas.mjs`. O tipo nativo pagaria zero e cobraria
+uma classe de bug que só aparece em produção.
+
+### ⛔ Por que booleano é `smallint` 0/1, e não `boolean`
+
+Várias dessas colunas **saem na resposta da API** (`admins.ativo` em
+`admin.mjs`, por exemplo). Trocar por `boolean` muda o contrato visto pelo
+cliente de `1` para `true` sem que nenhum teste de banco perceba — é mudança de
+**contrato** disfarçada de tipo.
+
+### ⚠️ `int8` chega como string
+
+`bigint` volta do `pg` como **string**, não como número. Quem soma
+`valor_centavos` sem `Number()` concatena texto. É a causa C-3 da Fase P, e ela
+já custou uma rodada inteira.
+
+---
+
+## `util` — as 5 funções compartilhadas
+
+Nenhuma delas guarda dado. Todas existem porque o Postgres **não aceita
+parâmetro onde vai um identificador**, e a saída errada — montar o
+`create schema` por concatenação em JS — deixaria o slug como única coisa entre
+um cliente e um `create schema`.
+
+| função | o que faz |
+|---|---|
+| `util.sem_acento(text)` | o equivalente do `remove_diacritics 2` do FTS5. `IMMUTABLE` por fixação do `regdictionary` — exigência da coluna gerada |
+| `util.slug_valido(text)` | a forma do slug: 3 a 56 caracteres, minúsculo, `^[a-z0-9][a-z0-9-]*$` |
+| `util.schema_do_tenant(text)` | `'tenant_' \|\| slug`, recusando slug fora da forma **sem ecoar o slug** |
+| `util.criar_schema_de_tenant(text)` | cria o schema. **Recusa se já existir** — um schema que existe é o banco de alguém |
+| `util.dropar_schema_de_tenant(text)` | ⛔ **destrutiva, sem volta e sem modo seco** |
+
+### ⛔⛔ O teto do slug é 56, e não 63
+
+`max_identifier_length` do Postgres é **63 bytes**, e ele trunca **em silêncio**.
+`'tenant_'` mais 63 caracteres dá 70 bytes. Medido no próprio banco:
 
 ```sql
-CHECK (data GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
+select ('tenant_'||repeat('a',63))::name = ('tenant_'||repeat('a',63)||'DIFERENTE')::name;
+-- t
 ```
 
-Ele garante o **formato**, não a existência da data no calendário: `2026-02-30`
-passa no `GLOB`. A validação de calendário é de `datas.mjs` (`ehDataISO`), que
-recusa 30/02 e 29/02 em ano não bissexto.
+Dois assinantes **distintos** cujos slugs compartilhem os primeiros 56
+caracteres cairiam no **mesmo schema** — o colapso total do isolamento do
+ADR-0041. `63 − length('tenant_') = 56`.
+
+O teto vive em **três** lugares e os três têm de concordar: `util.slug_valido`,
+`FORMA_TENANT` em `src/core/tenant.mjs`, e o `CHECK` de
+`registro.assinantes.tenant`. Alargar um sem os outros dois rearma a mina por um
+lado só.
 
 ---
 
-## Migrations aplicadas
+## `registro` — o schema da plataforma
 
-| # | Arquivo | O que trouxe |
-|---:|---|---|
-| 001 | `inicial.sql` | `configuracoes`, `_saude` |
-| 002 | `configuracoes-padrao.sql` | valores padrão |
-| 003 | `nucleo.sql` | `contas`, `categorias`, `transacoes`, `tags`, `transacao_tags`, `audit_log`, FTS5, `v_transacoes`, `v_saldos` |
-| 004 | `plano-de-contas.sql` | 62 categorias semeadas, 4 delas de sistema |
-| 005 | `importacao.sql` | `lotes_importacao`, `perfis_importacao`, `transacoes.lote_importacao_id` |
-| 006 | `cartao.sql` | `faturas`, `parcelamentos`, `reconciliacoes`, 5 colunas em `transacoes`, `v_faturas` |
-| 007 | `saldos-completos.sql` | `v_saldos` passa a carregar a conta inteira (ADR-0018) |
-| 008 | `recorrencia.sql` | `assinaturas`, `orcamentos`, `transacoes.assinatura_id`, `v_assinaturas` |
-| 009 | `pluggy.sql` | `pluggy_contas`, `pluggy_sincronizacoes`, `pluggy_staging` |
-| 010 | `assistente.sql` | `entrada_mensagens`, `categorizacao_aprendida`, 5 configurações do assistente |
-| 011 | `entrada-lancamento-excluivel.sql` | remove o CHECK da 010 que impedia **excluir** lançamento vindo do assistente |
-| 012 | `autenticacao.sql` | `usuarios` e `sessoes`: senha com scrypt, refresh token rotativo com detecção de reuso |
-| 013 | `renda-recorrente.sql` | `assinaturas.tipo` (despesa/renda) e `lancar_automatico`: salário recorrente |
-| 014 | `remover-pluggy.sql` | derruba as 3 tabelas da 009 e as 3 chaves de `configuracoes`: a Pluggy sai do produto |
+6 tabelas, 7 índices.
 
----
-
-## Tabelas — v13
-
-### `entrada_mensagens` — a caixa de entrada do assistente
-
-O que chega pelo Telegram para em `entrada_mensagens`, **não** em `transacoes`.
-É a mesma decisão da `pluggy_staging` (migration 009), pelo mesmo motivo: o que
-vem de fora não escreve direto na tabela que eu confiro. A mensagem só vira
-lançamento por `entrada.confirmar`, que chama `transacoes.criar` — a mesma porta,
-as mesmas validações, o mesmo log de auditoria de um lançamento digitado à mão.
-
-`UNIQUE (canal, origem_msg_id)` é o que impede duplicata: o Telegram reentrega o
-mesmo `update` quando o `getUpdates` cai antes do ack, e sem esse índice cada
-queda de conexão viraria um lançamento repetido.
-
-`situacao = 'lancada'` com `transacao_id IS NULL` é estado **válido**: quer dizer
-que a mensagem virou lançamento e o lançamento foi **excluído depois**. A 010
-tinha um `CHECK` proibindo isso, e o efeito era impedir a exclusão de qualquer
-lançamento vindo do assistente — corrigido pela 011.
-
-A transação criada guarda `origem = 'manual'`, e não uma origem nova: mudar o
-`CHECK` de `transacoes.origem` exigiria **recriar** a tabela central do app em
-SQLite, o que é risco desproporcional a registrar por qual tela eu digitei. A
-procedência fica em `entrada_mensagens.transacao_id` e no `contexto` do
-`audit_log`.
-
-### `categorizacao_aprendida` — a memória de categorização
-
-Chave é o termo **normalizado** (minúsculo, sem acento, sem número), porque o
-extrato escreve `UBER *TRIP 4471`, `Uber* Trip` e `uber trip help.uber` para a
-mesma coisa. Trocar a categoria de um termo **zera** `acertos`: o histórico da
-categoria antiga não é mérito da nova.
-
-### `usuarios` e `sessoes` — migration 012
-
-Senha guardada como `scrypt` com **sal por linha** e os parâmetros gravados
-junto (`senha_params`), para que subir o custo no futuro não invalide as senhas
-já cadastradas.
-
-O refresh token é guardado como **hash sha256**, nunca em claro: vazar o `.db`
-não pode virar sessão ativa. Cada renovação emite um token novo e marca o
-anterior como usado; um token usado que reaparece significa **duas cópias no
-mundo**, e a resposta é revogar a `familia` inteira (RFC 6819 §5.2.2.3).
-
-⚠️ A revogação por reuso é escrita **fora** da transação de rotação. Ela estava
-dentro, junto do `throw` — e `throw` dentro de `transacao` faz `ROLLBACK`: a
-família era revogada e desmarcada no mesmo instante, então o ataque era
-detectado e nada acontecia.
-
-O access token **não tem tabela**: é HS256 curto (15 min), assinado com um
-segredo que vive só em memória e é sorteado a cada boot. Gravá-lo no banco o
-colocaria em todo backup e na exportação JSON.
-
-⚠️ **Os dados ainda são de um dono.** Nenhuma tabela de domínio tem
-`usuario_id`. Enquanto isso valer, `auth.registrar_` **recusa** a segunda conta
-— a barreira é código, não anotação.
-
-### `assinaturas.tipo` e `lancar_automatico` — migration 013
-
-Renda mensal é mecanicamente igual a assinatura: valor esperado, periodicidade,
-dia do mês, conta. Só o **sinal** muda — por isso `tipo` é uma coluna e não uma
-tabela `rendas` paralela, que exigiria duplicar projeção, alertas, detecção de
-não cadastradas e vinculação com a transação real.
-
-O sinal vem do `tipo`, e **não** da categoria: `categoria_id` é opcional, e uma
-renda sem categoria entraria negativa na projeção — o salário chegando e
-diminuindo o saldo previsto.
-
-`lancar_automatico` inverte a regra da recorrência (ADR-0021: "projeta, nunca
-lança"). Nasce **desligado** e é escolha por linha: ligado, o app cria o
-lançamento no dia; para quem importa extrato, isso conta o salário duas vezes.
-
----
-
-## Tabelas — v9
-
-### `_migrations` — criada pelo runner, não por migration
-
-Controle de versão do schema (secao 4.3).
-
-| Coluna | Tipo | Notas |
-|---|---|---|
-| `nome` | `TEXT` PK | ex.: `001-inicial.sql` |
-| `numero` | `INTEGER` | prefixo numérico, usado para ordenar |
-| `checksum` | `TEXT` | sha256 do conteúdo com `\r\n` → `\n` (ADR-0007) |
-| `aplicada_em` | `TEXT` | ISO 8601 UTC |
-| `duracao_ms` | `INTEGER` | quanto levou |
-
-Invariantes verificadas a cada inicialização, **todas abortando o boot**:
-
-1. o arquivo de uma migration aplicada ainda existe;
-2. o checksum dele bate — migration aplicada é imutável;
-3. as aplicadas formam um prefixo contíguo (sem lacuna);
-4. a numeração dos arquivos é `001`, `002`, … sem pular.
-
-### `configuracoes` — migration 001, semeada pela 002
-
-| Coluna | Tipo | Notas |
-|---|---|---|
-| `chave` | `TEXT` PK | |
-| `valor` | `TEXT` | sempre texto; o consumidor converte |
-| `tipo` | `TEXT` | `texto` \| `inteiro` \| `booleano` \| `data` \| `json` |
-| `descricao` | `TEXT` | para que serve — aparece no painel |
-| `atualizado_em` | `TEXT` | ISO 8601 UTC, com `CHECK ... GLOB` |
-
-Semeadas pela 002:
-
-| Chave | Padrão | Significado |
-|---|---|---|
-| `regime_padrao` | `competencia` | regime exibido por padrão (regra 6.4) |
-| `moeda_padrao` | `BRL` | moeda de contas novas |
-| `fuso` | `America/Sao_Paulo` | referência de "hoje" (regra 6.8) |
-| `backup_intervalo_horas` | `24` | idade máxima antes de gerar backup no boot |
-| `backup_manter_recentes` | `30` | rotação |
-| `backup_manter_mensais` | `12` | rotação |
-| `pluggy_ativo` | `0` | **desligada** (secao 9) |
-
-### `_saude` — migration 001
-
-Linha única (`CHECK (id = 1)`). Marca quando o banco nasceu e quando foi aberto
-pela última vez. Serve para responder "este banco é o mesmo de antes?" ao
-investigar um número que mudou.
-
-| Coluna | Tipo | Notas |
-|---|---|---|
-| `id` | `INTEGER` PK | sempre `1` |
-| `criado_em` | `TEXT` | ISO 8601 UTC |
-| `ultima_abertura` | `TEXT` | atualizada a cada boot |
-
----
-
-## Fase 1 — núcleo (migration 003)
-
-### `contas`
-
-`nome` é `UNIQUE`. Dois `CHECK` cruzados garantem o que a Fase 3 depende:
-cartão de crédito **tem de** ter `dia_fechamento` e `dia_vencimento`; conta que
-não é cartão **não pode** tê-los. Sem isso não há como montar fatura nenhuma, e
-o banco recusa em vez de deixar a Fase 3 descobrir tarde.
-
-Excluir conta com lançamento **falha** (regra 4.2) — a sugestão é arquivar.
-
-### `categorias`
-
-Hierárquicas, **no máximo dois níveis** (`categoria_pai_id` de uma raiz é
-`NULL`; a filha não pode ter filha). Dois níveis bastam e mantêm todo relatório
-previsível.
-
-`sistema = 1` marca as 4 de que o app depende. Elas não podem ser excluídas nem
-mudar de `tipo` — as regras 6.2, 6.3 e 6.10 dependem do tipo. O **nome** é
-editável, e por isso o código as referencia por ID guardado em `configuracoes`:
-
-| Categoria | `tipo` | Chave em `configuracoes` | Regra |
-|---|---|---|---|
-| Transferência entre contas | `transferencia` | `categoria_transferencia_id` | 6.2 |
-| Pagamento de fatura | `transferencia` | `categoria_pagamento_fatura_id` | 6.3 |
-| Ajuste de saldo | `transferencia` | `categoria_ajuste_id` | 6.10 |
-| Não categorizado | `despesa` | `categoria_nao_categorizado_id` | importação |
-
-> "Ajuste de saldo" ser `transferencia` é deliberado: o ajuste move o saldo e
-> fica **fora** de receita e despesa. Ver ADR-0016.
-
-### `transacoes`
-
-O coração. `valor_centavos` negativo é saída, positivo é entrada — **o sinal É o
-tipo**, não há coluna de "tipo de movimento".
-
-| Coluna | Para quê |
+| tabela | o que guarda |
 |---|---|
-| `data` | **competência**: quando o gasto aconteceu |
-| `data_caixa` | **caixa**: quando o dinheiro sai. `NULL` = igual a `data` |
-| `descricao_original` | o que o banco mandou. **Imutável** — um trigger recusa `UPDATE` |
-| `descricao` | a editável |
-| `categoria_manual` | categorizado por mim; regra automática nunca sobrescreve |
-| `hash_dedupe` | `UNIQUE (conta_id, hash_dedupe)` é a rede final da dedupe |
-| `fitid` | identificador do OFX, quando há; tem precedência absoluta |
-| `transferencia_par_id` | a outra perna (regras 6.2 e 6.3) |
-| `estorno_de_id` | a saída que esta entrada anula (regra 6.7) |
-| `valor_original`, `moeda_original`, `cotacao`, `iof_centavos` | compra internacional, guardados **separados** (regra 6.6) |
-| `lote_importacao_id` | migration 005 — torna o lote reversível |
-| `fatura_id`, `parcelamento_id`, `parcela_numero`, `parcela_total`, `pagamento_de_fatura_id` | migration 006 |
+| `assinantes` | quem contratou, em que `estado`, em que `plano`, e até quando |
+| `stripe_eventos` | a idempotência do webhook. A PK **é** o `event_id` do Stripe |
+| `admins` | os operadores da plataforma (ADR-0057) |
+| `admin_sessoes` | a sessão do console de operação — `token_hash`, nunca o token |
+| `admin_auditoria` | append-only: o que um operador fez com a conta de quem |
+| `_migrations` | o histórico deste schema |
 
-`transacoes_fts` é FTS5 com `content='transacoes'` e
-`tokenize="unicode61 remove_diacritics 2"` — "acucar" acha "açúcar". Três
-triggers mantêm o índice.
+**Índices:** `idx_assinantes_estado`, `idx_assinantes_customer`,
+`idx_assinantes_plano`, `idx_stripe_eventos_tenant`, `idx_admin_sessoes_admin`,
+`idx_admin_auditoria_quem`, `idx_admin_auditoria_alvo`.
 
-### `audit_log` — append-only
+**Lista fechada:** `assinantes.estado in ('pendente', 'ativa', 'inadimplente',
+'cancelada')`. O entitlement precisa **falhar fechado** — um estado que o código
+não conhece não pode virar acesso liberado.
 
-Dois triggers recusam `UPDATE` e `DELETE`. É o log que responde "por que esse
-número mudou?"; se pudesse ser editado, não responderia nada.
+⚠️ `assinantes.plano` **não** tem `CHECK`, e a ausência é deliberada: a lista de
+planos vive em `core/assinantes.mjs` e muda com o código. Um `CHECK` faria
+lançar plano novo virar migration.
+
+**Duas invariantes que impedem estado sem prazo:**
+
+- `inadimplente` sem `graca_ate` é acesso negado para sempre;
+- `cancelada` sem `retencao_ate` é dado de cliente sem data de expurgo — o
+  oposto dos 90 dias do ADR-0046.
+
+**Trigger:** `trg_admin_auditoria_sem_truncate` (`before truncate`). Um
+`before delete for each row` **não** dispara em `TRUNCATE`, e uma trilha que se
+esvazia com um comando não é trilha.
+
+⛔ `admin_auditoria.admin_id` **não** tem FK e é anulável de propósito: apagar um
+operador não pode apagar o rastro do que ele fez. `admin_email` fica gravado na
+linha pela mesma razão.
+
+⛔ **Vocabulário de cobrança não entra no schema do cliente** (regra 11).
+`stripe_eventos` vive aqui, e nunca em `tenant_*` — senão ele viajaria no backup
+e na exportação de quem não tem nada com isso. Há portão em
+`tests/cobranca.test.mjs`.
 
 ---
 
-## Fase 2 — ingestão (migration 005)
+## `tenant_<slug>` — o schema de um assinante
 
-`lotes_importacao` dá a cada importação um `lote_id`, e é essa coluna que torna
-a reversão possível sem adivinhação. `perfis_importacao` guarda o mapeamento de
-colunas de CSV como perfil reutilizável — o layout do CSV do Nubank **não** está
-cravado em código de propósito (pendência de validação nº 2).
+21 tabelas, 37 índices, 4 views, 4 triggers — somando as três migrations.
+(A migration `001` sozinha traz 20 tabelas e 35 índices; a `003` acrescenta
+`arquivos_importados` e os dois índices dela.)
 
----
+### Tabelas
 
-## Fase 3 — cartão (migration 006)
-
-### `faturas`
-
-| Coluna | Notas |
+| tabela | o que guarda |
 |---|---|
-| `mes_referencia` | `YYYY-MM`, `UNIQUE` junto com `conta_id` |
-| `data_fechamento`, `data_vencimento` | derivadas do ciclo do cartão; `dia > último dia do mês` satura |
-| `status` | `aberta` \| `fechada` \| `paga` \| `futura_projetada` |
-| `total_pago_centavos` | quanto foi efetivamente pago |
-| `pagamento_transacao_id` | a perna de **saída** do pagamento |
-| `fonte` | `derivada` \| `csv_fatura` \| `pdf_fatura` \| `pluggy` \| `manual` |
+| `_migrations` | o histórico deste schema |
+| `_saude` | uma linha só (`check (id = 1)`): quando o schema nasceu, e a última abertura |
+| `usuarios` | o titular e os membros. `papel in ('dono', 'membro')` |
+| `sessoes` | refresh por família, com `token_hash` — nunca o token |
+| `categorias` | árvore. `tipo in ('despesa', 'receita', 'transferencia', 'investimento')` |
+| `contas` | `tipo in ('conta_corrente', 'cartao_credito', 'dinheiro', 'investimento', 'poupanca', 'outro')` |
+| `tags` | rótulos livres |
+| `lotes_importacao` | um lote por arquivo importado, com `hash_arquivo` e `desfeito_em` |
+| `faturas` | do cartão. `status in ('aberta', 'fechada', 'paga', 'futura_projetada')` |
+| `parcelamentos` | 2 a 99 parcelas |
+| `assinaturas` | recorrentes. `periodicidade in ('semanal', 'mensal', 'bimestral', 'trimestral', 'semestral', 'anual')` |
+| `transacoes` | o centro. Ver abaixo |
+| `transacao_tags` | N:N, PK composta |
+| `orcamentos` | por categoria e mês, com `rollover` |
+| `categorizacao_aprendida` | termo → categoria, com contagem de acertos |
+| `configuracoes` | chave/valor tipado: `tipo in ('texto', 'inteiro', 'booleano', 'data', 'json')` |
+| `perfis_importacao` | mapeamento de CSV por instituição |
+| `reconciliacoes` | saldo informado × calculado, e o delta |
+| `entrada_mensagens` | a caixa de entrada do assistente. Ver abaixo |
+| `audit_log` | **append-only**. Ver abaixo |
+| `arquivos_importados` | os bytes de um extrato enviado, entre o upload e o confirmar. Ver abaixo |
 
-> **`total_centavos` NÃO é coluna.** Seria saldo denormalizado, que a regra 4.5
-> proíbe. O total vem da view `v_faturas`, somando as transações vinculadas.
+### `transacoes` — as listas fechadas
 
-O `status` é **derivado do calendário**, não guardado como verdade: a fatura
-corrente é aquela em que cairia uma compra feita hoje; as anteriores estão
-fechadas, as posteriores são projeção. `faturas.atualizarStatus()` reavalia na
-leitura, porque o status envelhece sozinho e o app só roda quando está aberto.
+- `origem in ('manual', 'ofx', 'csv_conta', 'csv_fatura', 'pdf_fatura', 'pluggy', 'recorrencia')`
+- `metodo` anulável, ou `in ('pix', 'debito', 'credito', 'boleto', 'ted', 'dinheiro', 'transferencia_interna')`
+- `valor_centavos <> 0` — lançamento de valor zero não é lançamento
+- `hash_dedupe` obrigatório; é o que impede reimportar o mesmo arquivo duas vezes
 
-### `parcelamentos`
+`transferencia_par_id` e `estorno_de_id` apontam para a própria tabela, as duas
+com `on delete restrict`.
 
-`numero_parcelas` entre 2 e 99. As parcelas são transações de verdade, com
-`parcelamento_id`, `parcela_numero` e `parcela_total`. A soma delas é
-**exatamente** `valor_total_centavos` — `ratear` garante, o código confere ao
-criar, e `invariantes.mjs` confere a cada "Verificar integridade".
+### `entrada_mensagens` — nada vira lançamento sozinho
 
-### `reconciliacoes`
+`canal in ('telegram', 'whatsapp', 'manual')`, `tipo in ('texto', 'foto',
+'audio', 'documento')`, `situacao in ('pendente', 'lancada', 'descartada',
+'erro')`, e `confianca between 0 and 100`.
 
-O saldo que eu li no extrato numa data, o que o app calculou, e o delta.
-`ajuste_transacao_id` aponta para o lançamento de ajuste, quando eu peço um.
+O índice `idx_entrada_msg` é **único** sobre `(canal, origem_msg_id)`: é a
+idempotência do assistente, e é o que impede que uma reentrega vire lançamento
+duplicado.
+
+### `audit_log` — append-only, e medido
+
+`acao in ('criar', 'atualizar', 'excluir', 'importar', 'desfazer', 'conciliar',
+'sistema')`. `antes`/`depois` são `text` com JSON dentro — **não** `jsonb`,
+porque o leitor faz `JSON.parse`, e `jsonb` já devolveria objeto.
+
+Três triggers sobre a mesma função `trg_audit_append_only()`:
+
+| trigger | quando |
+|---|---|
+| `trg_audit_sem_delete` | `before delete for each row` |
+| `trg_audit_sem_update` | `before update for each row` |
+| `trg_audit_sem_truncate` | `before truncate for each statement` |
+
+⛔ **Consequência a saber, e ela já custou um defeito:** por causa do
+`before delete`, `audit_log` fica **FORA** da restauração de um tenant
+(`restaurarTenant`). Não é omissão — é a decisão certa por si, e o comentário do
+código afirmava o contrário até a Fase Q.
+
+O quarto trigger é `trg_transacoes_descricao_original_imutavel`: um
+`before update of descricao_original` que recusa quando o valor muda de fato. O
+que o banco importou não é reescrito.
+
+### `arquivos_importados` — uma ponte, não um arquivo
+
+Os bytes de um extrato vivem em `bytea` no próprio Postgres. A escolha é da
+**regra de uma dependência só**: Blob, S3 ou Storage exigiriam um cliente novo,
+e portanto um ADR revogando aquela regra, para comprar uma capacidade que este
+produto não precisa — os arquivos são pequenos, vivem poucos dias e nunca são
+servidos ao público.
+
+⚠️ E o `bytea` dá de graça o que um bucket externo cobraria: os bytes nascem
+**dentro do schema do assinante**, então o isolamento do ADR-0041 vale para eles
+sem uma linha a mais, o `pg_dump --schema` do resguardo já os leva, e o
+`drop schema … cascade` da exclusão de retenção já os apaga.
+
+| coluna | por quê |
+|---|---|
+| `nome` | é do CLIENTE, e por isso é **dado, nunca caminho**. A barreira contra `../`, byte nulo e barra vive no parser de multipart |
+| `tipo_declarado` | o `Content-Type` declarado. **Diagnóstico, nunca decisão** — quem descobre o formato é `inspecionar`, olhando os bytes |
+| `bytes` | teto de **10 MiB** por `CHECK`, mais `octet_length(conteudo) = bytes` para a linha não poder mentir sobre si |
+| `hash_arquivo` | **não** é UNIQUE: reenviar o mesmo arquivo é legítimo. Quem impede duplicação é o `hash_dedupe` por lançamento |
+| `expira_em` | ⛔ o prazo de vida é **30 dias**, e ele é COLUNA e não constante em JS — mudar o prazo no futuro não reescreve o destino do que já existe |
 
 ### Views
 
-| View | O que faz |
+`v_saldos`, `v_transacoes`, `v_faturas`, `v_assinaturas` — leitura derivada, sem
+estado próprio.
+
+### `transacoes.busca` — a coluna gerada que substituiu o FTS5
+
+```sql
+alter table transacoes
+  add column busca tsvector
+  generated always as (
+    to_tsvector('simple', util.sem_acento(
+      coalesce(descricao,'') || ' ' || coalesce(descricao_original,'') || ' ' ||
+      coalesce(contraparte,'') || ' ' || coalesce(observacao,'')
+    ))
+  ) stored;
+```
+
+Índice `idx_transacoes_busca` (GIN). Ela substitui a tabela virtual
+`transacoes_fts` e os 3 triggers que a mantinham.
+
+⛔ **A configuração é `simple`, e não `portuguese`.** `portuguese` faz stemming,
+e o FTS5 não fazia — seria uma melhora que ninguém pediu e que mudaria em
+silêncio quais lançamentos aparecem numa busca por nome de estabelecimento.
+
+⚠️ **A consulta precisa passar pelo MESMO `util.sem_acento`**, nos dois lados:
+
+```sql
+where busca @@ to_tsquery('simple', util.sem_acento($1))
+```
+
+---
+
+## O que mudou do SQLite para o Postgres
+
+| era | virou |
 |---|---|
-| `v_transacoes` | classificação canônica. É aqui que as regras 6.2, 6.3, 6.4 e 6.7 viram SQL, e **todo** relatório parte dela |
-| `v_saldos` | a conta inteira + `saldo_centavos` calculado + `usado_do_limite_centavos` |
-| `v_faturas` | a fatura + `total_centavos`, `qtd_lancamentos` e `total_parcelas_centavos`, todos somados na hora |
+| `dados/financas.db`, um arquivo por assinante | um schema `tenant_<slug>` por assinante |
+| `PRAGMA` conferido em toda abertura | `search_path` por parâmetro, e `prepararBanco` recusando schema inexistente |
+| `STRICT` em toda tabela (ADR-0006) | a tipagem do próprio Postgres |
+| `INTEGER` de centavos | `bigint` de centavos — que **volta como string** |
+| `TEXT … GLOB` para data | `text … ~ '^[0-9]{4}-…'` |
+| FTS5 `unicode61 remove_diacritics 2` | coluna gerada `tsvector` + `util.sem_acento` |
+| 14 migrations num conjunto só | 3 conjuntos independentes: `bootstrap`, `registro`, `tenant` |
+| `VACUUM INTO` como resguardo pré-migração | `pg_dump --schema`, **injetado** — quem não injeta não migra banco povoado |
 
-`v_transacoes.conta_no_resultado` é a coluna que separa o que conta de receita e
-despesa do que não conta. Vale `0` quando há par de transferência, quando há
-`pagamento_de_fatura_id`, quando a categoria é do tipo `transferencia`, ou
-quando o método é `transferencia_interna`.
-
-`v_transacoes.data_efetiva_caixa` é `ifnull(data_caixa, data)` — a coluna que o
-regime de caixa usa para filtrar e ordenar.
-
----
-
-## Fase 4 — recorrência (migration 008)
-
-### `assinaturas`
-
-`valor_centavos` é o valor **esperado**. O valor real de cada cobrança está na
-transação vinculada — e é a comparação entre os dois que dispara o alerta de
-aumento.
-
-| Coluna | Notas |
-|---|---|
-| `periodicidade` | `semanal` \| `mensal` \| `bimestral` \| `trimestral` \| `semestral` \| `anual` |
-| `dia_cobranca` | satura no último dia do mês; vazio usa o dia de `data_inicio` |
-| `data_fim` | `NULL` = sem previsão de término |
-| `tolerancia_centavos` / `tolerancia_pct` | o alerta só dispara se estourar **as duas** (ADR-0020) |
-
-> **`assinaturas` não gera transação.** Ver ADR-0019. O vínculo com a cobrança
-> observada é `transacoes.assinatura_id`, e **não existe** tabela de histórico
-> de preço: o histórico é essa coluna, consultada por data.
-
-### `orcamentos`
-
-`UNIQUE (categoria_id, mes)`. `valor_centavos` é positivo — é um teto de gasto,
-e só existe em categoria do tipo `despesa`.
-
-O saldo acumulado do `rollover` **não é coluna**: é recalculado desde o primeiro
-mês orçado da categoria, a cada consulta (ADR-0023).
-
-### `v_assinaturas`
-
-A assinatura mais o que foi **observado**: `cobrancas_observadas`,
-`ultima_cobranca`, `ultimo_valor_centavos`, `primeiro_valor_centavos`. Tudo
-somado na hora.
-
----
-
-## Fase 5 — Pluggy: REMOVIDA (migrations 009 e 014)
-
-A migration 009 criou `pluggy_contas`, `pluggy_sincronizacoes` e
-`pluggy_staging`, mais três chaves de `configuracoes`. **A migration 014
-derrubou as três tabelas e apagou as três chaves.** Não há integração com a
-Pluggy neste app, e não haverá — ver ADR-0054.
-
-O cliente que falaria com `api.pluggy.ai` saiu antes, na Fase 7, junto com as
-rotas e com o que `GET /api/estado` expunha. O que a 014 removeu era schema
-sem leitor: zero linhas nas três tabelas e zero transações com
-`origem = 'pluggy'`, medidos antes do DROP.
-
-⚠️ **O CHECK de `transacoes.origem` ainda aceita `'pluggy'`**, porque mudar um
-CHECK em SQLite exige recriar a tabela central do app — mesma decisão que a
-migration 010 já tinha registrado. O piso do banco tem sete valores; o teto de
-`ORIGENS` em `src/dominio/transacoes.mjs` tem seis, e é ele que `transacoes.criar`
-consulta. O app recusa antes de o banco ter chance de aceitar.
-
----
-
-## O REGISTRO de assinantes — outro arquivo, outra sequência
-
-⛔ `<YF_DIR_DADOS>/assinantes.db` **não é o banco de ninguém**, e vive FORA da raiz
-dos tenants. Ele tem sequência PRÓPRIA de migrations (`src/migrations-assinantes/`)
-porque são dois bancos com ciclos de vida diferentes — um `_migrations` comum
-faria a numeração de um bloquear a do outro.
-
-A razão da separação é a **regra 11** do README: a assinatura do app não é
-transação do usuário. Um `stripe_customer_id` ou um `plano` dentro do
-`financas.db` do cliente entraria em todo backup e em toda exportação JSON dele,
-e ficaria a um `JOIN` de virar linha de extrato.
-
-| # | Migration | O que traz |
-|---|---|---|
-| 001 | `001-assinantes.sql` | `assinantes` — e-mail, tenant, estado, ids do Stripe, graça, retenção |
-| 002 | `002-stripe-eventos.sql` | `stripe_eventos` — a idempotência do webhook, pela chave primária |
-| 003 | `003-admin.sql` | plano, licença e suspensão em `assinantes`; `admins`, `admin_sessoes`, `admin_auditoria` |
-
-### O que a 003 acrescenta em `assinantes`, e por que é coluna
-
-| Coluna | Quem escreve | Nota |
-|---|---|---|
-| `plano` | só o painel | `DEFAULT 'essencial'`. **Sem `CHECK`** — `ADD COLUMN` do SQLite não aceita; a lista válida é `PLANOS`, em `core/assinantes.mjs`, e `definirPlano` recusa o resto |
-| `licenca_inicio`, `licenca_fim` | só o painel | `NULL` em `licenca_fim` é **sem prazo**, nunca "vencida" |
-| `suspenso_em`, `suspensao_motivo` | só o painel | ortogonal a `estado`: o webhook reescreve `estado` e **não pode** desfazer uma suspensão |
-
-Só `ALTER TABLE ... ADD COLUMN`, nunca recriação: recriar `assinantes` para
-acrescentar um `CHECK` custaria copiar linhas de clientes pagantes entre duas
-tabelas dentro de uma migration, e o modo de falha disso é perder o vínculo entre
-e-mail e tenant — a única informação deste banco que não se reconstrói.
-
-### As três tabelas de administração
-
-| Tabela | Guarda | Nota |
-|---|---|---|
-| `admins` | e-mail, `scrypt` (hash + sal + params), `ativo`, freio de tentativas | mesmo esquema de senha da migration 012, reusado por importação |
-| `admin_sessoes` | HASH do token, expiração, revogação | com estado, para poder revogar **agora** — o oposto do access token do titular |
-| `admin_auditoria` | quem, o quê, sobre quem, quando, antes → depois | **append-only por ausência de código**; sem FK para `assinantes`, para a exclusão não apagar o próprio registro dela |
-
-⛔ Não há coluna ligando `admins` a `usuarios`. As duas identidades não se
-encontram — ver ADR-0057 §1 e `docs/admin.md`.
-
----
-
-## O que ainda NÃO existe
-
-| Tabela | Situação |
-|---|---|
-| `metas`, `regras` de categorização automática | fora do escopo das fases 0–6 |
-
----
-
-## Backups
-
-- **Automático:** no boot, se o último tem mais de 24 h.
-- **Pré-migração:** obrigatório antes de aplicar migration em banco que já tem
-  histórico. Nome `pre-migracao-NNN-AAAAMMDD-HHMMSS.db`.
-- **Manual:** `backup-agora.bat`, ou o botão no painel.
-- **Método:** `VACUUM INTO`, sempre. Copiar o `.db` com o sistema de arquivos
-  enquanto há páginas no WAL produz backup silenciosamente incompleto.
-- **Rotação:** 30 mais recentes + o mais novo de cada um dos últimos 12 meses.
-  O mais recente nunca é removido. `pre-migracao-*` fica fora (ADR-0008).
-- **Restauração:** copiar o `.db` do backup por cima de `dados/financas.db`
-  com o app fechado. Testado em `tests/backup.test.mjs`, não presumido.
+⚠️ As 14 migrations SQLite continuam em `src/migrations/`, **e nenhum código as
+usa**. Elas são história, não schema.

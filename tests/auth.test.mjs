@@ -73,14 +73,54 @@ test('e-mail é normalizado para minúsculas', () => comBanco(async (db) => {
 // Login
 // ---------------------------------------------------------------------------
 
+/**
+ * Devolve o erro que `fn()` levantou, ou `null` se ela não levantou nenhum.
+ *
+ * ⛔ ELE EXISTE PORQUE O PADRÃO ANTERIOR NÃO CAPTURAVA NADA.
+ *
+ * Os casos abaixo faziam:
+ *
+ *     const a = (() => { try { auth.autenticar(db, …); } catch (e) { return e; } })();
+ *
+ * `auth.autenticar` é **async**: ela nunca lança de forma síncrona, ela devolve
+ * uma Promise REJEITADA. O `catch` síncrono não via nada, a IIFE devolvia
+ * `undefined`, e a rejeição ficava solta — caindo depois como
+ * `relation "usuarios" does not exist`, num ponto sem relação com a causa,
+ * porque a essa altura o schema do teste já tinha sido derrubado.
+ *
+ * É a causa C-2 da Fase P somada ao achado A-13, e o `await` daqui fecha as
+ * duas.
+ */
+async function erroDe(fn) {
+  try {
+    await fn();
+    return null;
+  } catch (e) {
+    return e;
+  }
+}
+
 test('senha errada e e-mail inexistente dão a MESMA resposta', () => comBanco(async (db) => {
   await criarDono(db);
   // Mensagens diferentes viram um oráculo de "quem tem conta aqui".
-  const a = (() => { try { auth.autenticar(db, { email: EMAIL, senha: 'errada mas longa' }); } catch (e) { return e; } })();
-  const b = (() => { try { auth.autenticar(db, { email: 'ninguem@x.com', senha: 'errada mas longa' }); } catch (e) { return e; } })();
+  const a = await erroDe(() => auth.autenticar(db, { email: EMAIL, senha: 'errada mas longa' }));
+  const b = await erroDe(() => auth.autenticar(db, { email: 'ninguem@x.com', senha: 'errada mas longa' }));
+
+  // Sem isto, uma `autenticar` que PASSASSE com senha errada deixaria os dois
+  // `null` — e `null.message === null.message` nem chega a ser comparado,
+  // mas dois `undefined` iguais passariam num teste escrito com menos cuidado.
+  assert.ok(a, 'senha errada tinha de ser recusada');
+  assert.ok(b, 'e-mail inexistente tinha de ser recusado');
 
   assert.equal(a.message, b.message);
-  assert.equal(a.status, b.status, 401);
+  assert.equal(a.status, b.status);
+  /**
+   * ⚠️ O 401 era o TERCEIRO argumento de `assert.equal(a.status, b.status, 401)`
+   * — ou seja, a MENSAGEM de falha, e não um valor esperado. O caso comparava
+   * os dois status entre si e nunca conferiu que eles eram 401: duas respostas
+   * 500 idênticas teriam passado.
+   */
+  assert.equal(a.status, 401);
 }));
 
 test('cinco erros seguidos bloqueiam a conta por um tempo', () => comBanco(async (db) => {
@@ -90,7 +130,8 @@ test('cinco erros seguidos bloqueiam a conta por um tempo', () => comBanco(async
   }
   // A senha CERTA também é recusada durante o bloqueio: se ela passasse, o
   // bloqueio não seria bloqueio, seria aviso.
-  const e = (() => { try { auth.autenticar(db, { email: EMAIL, senha: SENHA }); } catch (x) { return x; } })();
+  const e = await erroDe(() => auth.autenticar(db, { email: EMAIL, senha: SENHA }));
+  assert.ok(e, 'a senha CERTA passou durante o bloqueio — o bloqueio virou aviso');
   assert.equal(e.status, 429);
 }));
 

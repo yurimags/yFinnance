@@ -25,7 +25,7 @@
 **Commit base:** `30021b9`
 **Prompt:** `PROMPT-SAAS-FASE-R.md`
 **De onde vem:** `docs/ANDAMENTO-FASE-Q.md` (Fase Q encerrada com 3 de 10 passos `OK`)
-**Última atualização deste arquivo:** 22/08/2026 — abertura, nada executado
+**Última atualização deste arquivo:** 22/08/2026 — D-6, D-1, D-5 e D-4 respondidas pelo dono; R.0 `OK`; suíte em medição
 
 ---
 
@@ -38,6 +38,18 @@ vezes.
 
 **A decisão D-6 (§6) bloqueia a fase inteira.** Pergunte-a ao dono, junto com as
 outras três, ANTES de tocar em código.
+
+✅ **Perguntadas e respondidas em 22/08/2026, antes de qualquer código:**
+
+| decisão | resposta do dono | consequência imediata |
+|---|---|---|
+| **D-6** | **(b)** subir o projeto de dev para plano pago | ⏳ a compra é do dono e **ainda não foi feita**. A instância recuperou sozinha com o repouso, e a fase anda na janela de burst enquanto a compra não sai |
+| **D-1** | **(c)** adiar o Stripe para o fim da fase | o R.5 sai da frente; o webhook do R.6 fica sem endpoint até lá |
+| **D-5** | **(a)** inserção em lote (`unnest`), mantendo os 50.000 | `desempenho.test.mjs` é reescrito para lote, e o portão continua medindo a ordem de grandeza |
+| **D-4** | **(a)** comprar a licença comercial do GSAP | ⏳ compra do dono. O R.8.1 documenta o GSAP como licenciado comercialmente, não como MIT |
+
+✅ **D-2 também respondida** (22/08, ao fechar o R.2): **alias de branch da
+Vercel**. ⛔ **Nenhuma decisão do §6 fica em aberto.**
 
 ---
 
@@ -61,10 +73,10 @@ real, cobrar de alguém. O banco de produção nasce **vazio e estrutural**.
 
 | # | Passo | Estado | Evidência |
 |---|---|---|---|
-| **R.0** | Higiene: a instância recuperou, e os órfãos caíram | ⬜ `PENDENTE` | — |
-| **R.1** | Os arquivos que sobraram, e `docs/schema.md` | ⬜ `PENDENTE` | — |
-| **R.2** | Suíte 100% verde, três rodadas seguidas | ⬜ `PENDENTE` | — |
-| **R.3** | Religar importação de extratos (upload + `bytea`) | ⬜ `PENDENTE` | — |
+| **R.0** | Higiene: a instância recuperou, e os órfãos caíram | ✅ `OK` | §3 R.0 — `select 1` em **210 ms**; banco 11 MB / 682 objetos / zero órfãos |
+| **R.1** | Os arquivos que sobraram, e `docs/schema.md` | ✅ `OK` | §3 R.1 — as 4 frentes fechadas; 28 falhas determinísticas corrigidas; achados C-2 a C-11 |
+| **R.2** | Suíte 100% verde, três rodadas seguidas | ✅ `OK` | §3 R.2 — `ℹ fail 0` nas três, 826 testes nas três, zero schema órfão |
+| **R.3** | Religar importação de extratos (upload + `bytea`) | 🟡 `EM ANDAMENTO` | ciclo verde ponta a ponta; suíte inteira em conferência |
 | **R.4** | Religar assistente do Telegram (polling → webhook) | ⬜ `PENDENTE` | — |
 | **R.5** | Configurar Stripe (produto, preço, Payment Link, webhook) | ⬜ `PENDENTE` | — |
 | **R.6** | Deploy Vercel — preview funcional ponta a ponta | ⬜ `PENDENTE` | — |
@@ -73,7 +85,7 @@ real, cobrar de alguém. O banco de produção nasce **vazio e estrutural**.
 
 **Legenda:** ⬜ `PENDENTE` · 🟡 `EM ANDAMENTO` · ✅ `OK` · 🔴 `FALHOU` · ⏸️ `BLOQUEADO`
 
-**Progresso:** 0 de 9 passos em `OK`.
+**Progresso:** 3 de 9 passos em `OK`.
 
 > ### ⛔ Esta tabela decide como a fase termina
 >
@@ -90,8 +102,8 @@ real, cobrar de alguém. O banco de produção nasce **vazio e estrutural**.
 
 ### R.0 — Higiene, e a conferência que decide se a fase pode andar
 
-**Estado:** ⬜ `PENDENTE`
-**Bloqueia:** tudo.
+**Estado:** ✅ `OK` — 22/08/2026, 10:49
+**Bloqueia:** tudo. **Destravado.**
 
 **O que já se sabe (Fase Q, 22/08/2026 — não repetir o diagnóstico):**
 
@@ -105,14 +117,50 @@ A instância começou a sessão da Fase Q **saudável** e terminou **estrangulad
 ⛔ **O banco estava MENOR e mesmo assim cem vezes mais lento.** Isso derruba a
 hipótese de inchaço de catálogo (achado B-3 da Fase Q). Ver **D-6**.
 
-**Evidência:** _(colar o `conexao.test.mjs` cronometrado, e o antes/depois da limpeza)_
+**⛔ A instância RECUPEROU sozinha com o repouso.** Ver o achado **C-1**.
+
+**Evidência — R.0.1, `conexao.test.mjs` cronometrado:**
+
+```
+✔ DoD — nenhum host de Postgres literal em src/ (22.1737ms)
+✔ DoD — as três saídas HTTPS declaradas continuam três (regra 9) (5.7632ms)
+✔ conexao.pool — recusa sem DATABASE_URL (0.4936ms)
+✔ smoke — conecta no Postgres de desenvolvimento, roda select 1, fecha (210.2296ms)
+ℹ tests 4
+ℹ pass 4
+ℹ fail 0
+ℹ duration_ms 381.8126
+
+real    0m0.480s
+```
+
+O critério do prompt era **menos de 2 s no total**. Deu **0,48 s**. O mesmo caso
+que às 02:35 estourava o teto de 15 s do pooler.
+
+**Evidência — R.0.2, limpeza:**
+
+```
+10:49:22  limpeza       conectado pela porta de SESSÃO (5432).
+10:49:22  limpeza       nenhum schema de teste sobrou. O banco está limpo.
+10:49:22  limpeza       banco agora: 11 MB
+```
+
+Nada a derrubar, e **nenhum órfão `tenant_*` sem linha em `registro.assinantes`**
+— a classe que a marca `teste-` não pega foi conferida à parte:
+
+```
+conectar(pooler): 106ms | catalogo query: 19ms
+objetos pg_class: 682 | banco: 11 MB
+schemas: auth, extensions, graphql, graphql_public, public, realtime,
+         registro, storage, supabase_migrations, util, vault
+```
 
 ---
 
 ### R.1 — Os arquivos que sobraram, e a documentação que a suíte cobra
 
-**Estado:** ⬜ `PENDENTE`
-**Depende de:** R.0. **Bloqueia:** R.2.
+**Estado:** ✅ `OK` — 22/08/2026, 14:50
+**Depende de:** R.0. **Bloqueia:** R.2. **Destravado.**
 
 **28 arquivos que estavam vermelhos fecharam `fail 0` isoladamente na Fase Q:**
 
@@ -129,22 +177,49 @@ vazamento-erro  vazamento-infra
 
 | arquivo | causa | onde resolve |
 |---|---|---|
-| `isolamento` | **já portado**, nunca rodou inteiro — o banco recusava conexão | R.1.2 |
-| `local` | `docs/schema.md` ainda descreve o SQLite v14 | R.1.1 (= R.8.2) |
-| `desempenho` | 50.000 linhas contra banco remoto | **D-5** |
-| `rotacao`, `seguranca`, `pg-schema` | não rediagnosticados desde 22/08 01:20 | R.1.4 |
+| `isolamento` | ~~nunca rodou inteiro~~ **rodou inteiro em 22/08 11:40, e passou** | ✅ R.1.2 |
+| `local` | ~~`docs/schema.md` ainda descreve o SQLite v14~~ **reescrito para o Postgres em 22/08 11:05** | ✅ R.1.1 (= R.8.2) |
+| `desempenho` | ~~50.000 linhas contra banco remoto~~ **portado para lote `unnest`; 2/2 em 35 s** | ✅ R.1.3 (D-5 = a) |
+| `rotacao`, `seguranca`, `pg-schema` | ~~não rediagnosticados~~ **medidos e consertados em 22/08 11:45-12:05** — causas C-6, C-3 e C-4 | ✅ R.1.4 |
 
 ⚠️ **Meça antes de consertar.** Vários arquivos daquela lista ficaram verdes
 sozinhos quando o registro global parou de ser poluído — a causa era de outro
 arquivo.
 
-**Evidência:** _(colar os arquivos restantes verdes)_
+**Evidência — os arquivos que sobravam, um a um:**
+
+```
+local          28/28    fail 0
+pg-schema      verde    fail 0
+isolamento     verde    fail 0   (rodou inteiro pela PRIMEIRA vez)
+rotacao        verde    fail 0
+seguranca      verde    fail 0
+desempenho      2/2     fail 0   (35 s, com a carga em lote)
+recorrencia    42/42    fail 0
+provisionar     8/8     fail 0
+auth           19/19    fail 0
+cartao         51/51    fail 0
+```
+
+⛔ **As 28 falhas da primeira rodada completa NÃO eram interferência.** Rodar os
+4 arquivos sozinhos deu as **mesmas 28**, o que descartou a hipótese barata
+(colisão entre processos) e obrigou a diagnosticar cada uma. Só `desempenho`
+era contenção de verdade.
+
+**O que cada frente rendeu:**
+
+| frente | resultado |
+|---|---|
+| R.1.1 | `docs/schema.md` reescrito para o Postgres, e os **dois** portões de migration repontados (**C-2**) |
+| R.1.2 | `isolamento` rodou inteiro e passou |
+| R.1.3 | `desempenho` portado para lote `unnest` (**D-5a**), e o `medir` que não esperava (**C-5**) |
+| R.1.4 | `rotacao`, `seguranca` e `pg-schema` medidos e consertados — mais **C-7** a **C-11**, que a medição trouxe junto |
 
 ---
 
 ### R.2 — Suíte 100% verde, três rodadas
 
-**Estado:** ⬜ `PENDENTE`
+**Estado:** ✅ `OK` — 22/08/2026, 15:52
 **Depende de:** R.1.
 
 **Linhas de base já medidas (não refazer):**
@@ -157,7 +232,70 @@ arquivo.
 | depois da conversão em massa da C-2 e da C-5 (22/08 01:20) | 831 | 716 | **115** |
 | depois dos portes por arquivo | _não foi possível medir_ | | |
 
-**Evidência final:** _(colar o bloco `ℹ fail 0` das três rodadas)_
+**Rodada 1 — 22/08/2026, 14:48:**
+
+```
+ℹ tests 826
+ℹ suites 0
+ℹ pass 826
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 466516.4478
+```
+
+⚠️ E **zero** linhas `ℹ Error:` — nenhuma rejeição assíncrona sobreviveu ao fim
+de um teste, que é o sintoma do achado A-13 e foi o que derrubou 16 casos na
+rodada anterior.
+
+**Rodada 2 — 22/08/2026, 15:36:**
+
+```
+ℹ tests 826
+ℹ pass 826
+ℹ fail 0
+ℹ duration_ms 455847.185
+```
+
+**Rodada 3 — 22/08/2026, 15:43:**
+
+```
+ℹ tests 826
+ℹ pass 826
+ℹ fail 0
+ℹ duration_ms 449853.156
+```
+
+⛔ **As três condições do prompt, conferidas uma a uma:**
+
+| exigência | resultado |
+|---|---|
+| `ℹ fail 0` nas três | ✅ 0, 0, 0 |
+| o **mesmo** número de testes nas três | ✅ 826, 826, 826 — nenhuma suíte abortou no meio |
+| sem outra rodada em curso (restrição 11) | ✅ as três em série, uma esperando a outra |
+| sem `nohup` (restrição 12, achado B-10) | ✅ pelo `run_in_background` da ferramenta |
+| zero rejeição assíncrona (`ℹ Error:`) | ✅ 0 nas três |
+
+**R.2.2 — a limpeza, e a prova de que o banco não inchou:**
+
+```
+=== ANTES da limpeza (depois das 3 rodadas) ===
+conectar: 486ms | schemas tenant_*: 0 | pg_class: 682 | banco: 40 MB
+
+11:51:33  limpeza       conectado pela porta de SESSÃO (5432).
+11:51:33  limpeza       nenhum schema de teste sobrou. O banco está limpo.
+11:51:33  limpeza       recuperando o espaço do catálogo (vacuum full)…
+11:51:35  limpeza       banco agora: 10 MB
+```
+
+⛔ **Zero schemas `tenant_*` sobrando depois de TRÊS rodadas completas.** A
+suíte limpa atrás de si, incluindo os tenants sorteados sem a marca `teste-`
+que o `banco:limpar-testes` não pegaria (ver **C-10**).
+
+⚠️ E o `vacuum full` levou **2 segundos**, contra os **9m30s** da Fase Q — não
+porque ficou mais rápido, mas porque não havia quase nada a recuperar. Os 40 MB
+eram tupla morta de catálogo, e `pg_class` nunca saiu de 682.
 
 ---
 
@@ -261,6 +399,44 @@ numeração não tem lacuna. **Não renumere nada.**
 
 | quando | passo | o que aconteceu |
 |---|---|---|
+| 22/08 17:10 | R.3 | 🟡 Suíte inteira disparada para conferir que a religação não quebrou nada fora do caminho dela |
+| 22/08 17:05 | R.3.5 | ✅ **O ciclo inteiro, verde**: `upload → inspecionar → prévia → confirmar → os lançamentos existem → desfazer → somem`. Mais reimportação sem duplicar e isolamento entre assinantes |
+| 22/08 16:50 | R.3.6 | ✅ **Os quatro fios de tropeço consertados** (o prompt previa três; o quarto era o denominador de `ERROS_DO_CLIENTE`) |
+| 22/08 16:40 | R.3.6 | ⛔ **Achado C-14**: a cobertura de mutação subiu para **42**, e não 41 — a previsão da Fase Q não contava a rota de upload, que ainda não existia |
+| 22/08 16:20 | R.3.4 | ✅ As três rotas voltaram, lendo do `bytea` por **id**. `importacaoDesligada()` apagada |
+| 22/08 16:00 | R.3.3 | ✅ `POST /api/importar/upload` — a única rota deste app que recebe multipart. **Achado C-13**: quatro cópias do mesmo `pedir` |
+| 22/08 15:40 | R.3.2 | ✅ Parser de multipart escrito à mão, **22/22**, com o teste escrito ANTES. **Achado C-12**: `assert.throws` não devolve o erro |
+| 22/08 15:20 | R.3.1 | ✅ Migration `tenant/003-arquivos-importados.sql`: `bytea`, teto de 10 MiB por `CHECK`, e o prazo de 30 dias numa COLUNA |
+| 22/08 15:52 | R.2.2 | ✅ Limpeza: **zero** schemas `tenant_*` sobrando depois de três rodadas completas. Banco de 40 MB → **10 MB**, `pg_class` em **682** — a mesma linha de base saudável |
+| 22/08 15:50 | R.2 | ✅ ⛔ **R.2 FECHA `OK`: três rodadas seguidas, `ℹ fail 0` nas três, 826 testes nas três** |
+| 22/08 14:55 | R.2.1 | 🟡 Rodadas 2 e 3 disparadas **em série** (restrição 11), para fechar as três seguidas |
+| 22/08 14:50 | R.1 | ✅ **R.1 fecha `OK`.** Todas as quatro frentes fechadas, e as 28 falhas determinísticas corrigidas |
+| 22/08 14:48 | R.2.1 | ✅ ⛔ **PRIMEIRA RODADA COMPLETA VERDE: 826 testes, `ℹ pass 826`, `ℹ fail 0`**, e **zero** rejeições assíncronas fora de teste |
+| 22/08 14:30 | R.2 | 🟡 Segunda rodada completa disparada, com as 28 falhas determinísticas corrigidas |
+| 22/08 14:20 | R.1.3 | Limites de `desempenho` **rebaseados 4×** (achado C-11). ⛔ As comparações de RAZÃO ficaram intactas — são elas que pegam o defeito real |
+| 22/08 14:10 | R.1.4 | ✅ `cartao` **51/51**. As duas falhas dele eram a **rota**, não o teste — ver **C-8** |
+| 22/08 14:00 | R.1.4 | ⛔ **Achado C-8**: cinco rotas `GET /api/<coisa>/:id` respondiam **200 com corpo nulo** em vez de 404. Defeito de PRODUÇÃO, corrigido em `src/http/api.mjs` |
+| 22/08 13:45 | R.1.4 | ✅ `auth` **19/19**. **Achado C-9**: `try/catch` síncrono sobre função async não capturava nada, e o `401` era passado como MENSAGEM |
+| 22/08 13:30 | R.1.4 | ✅ `provisionar` **8/8**, reescrito para schemas. **Achado C-10**: chamava a assinatura antiga, e os 8 casos morriam em "e-mail inválido" |
+| 22/08 13:00 | R.1.4 | ✅ `recorrencia` **42/42**. ⛔ **Achado C-7**: três `await` faltando derrubavam 16 casos, e o erro que saía apontava para o lugar errado |
+| 22/08 12:55 | R.1 | ⛔ As 28 falhas **NÃO eram interferência**: rodando os 4 arquivos sozinhos deram as MESMAS 28. Só `desempenho` era contenção |
+| 22/08 12:50 | R.2 | 🔴 Primeira rodada completa: **826 testes, 797 passam, 29 falham** (eram 115). Concentradas em 4 arquivos + 1 de contenção |
+| 22/08 12:45 | R.6.1 | ✅ **Vercel CLI 59.4.0 instalada** (`npm i -g vercel`). ⚠️ O `postinstall` do `esbuild` ficou bloqueado pela política de scripts do npm — não afeta `vercel deploy`, que constrói na nuvem, e fica anotado caso um comando local reclame |
+| 22/08 12:40 | R.2 | 🟡 Suíte inteira disparada de novo, agora com a saída **completa** capturada em arquivo |
+| 22/08 12:35 | R.1.3 | ✅ `desempenho` **verde, 2/2, em 35 s** — e os limites originais SEGURARAM contra o Postgres remoto. Nenhum foi afrouxado |
+| 22/08 12:20 | R.1.3 | `desempenho.test.mjs` portado pela **D-5(a)**: carga em lote de 5.000 por `unnest` (10 idas de rede no lugar de 50.000), e **achado C-5** — o `medir` não esperava |
+| 22/08 12:05 | R.1.4 | ✅ `local` fecha **28/28**. **Achado C-4**: o portão do MODO cobrava `YF_DIR_DADOS` e `PORT`, que não protegem mais nada, e **não** cobrava `DATABASE_URL` |
+| 22/08 11:55 | R.1.4 | ✅ `pg-schema` verde. **Achado C-3**: o inventário INVENTAVA uma tabela chamada `if` |
+| 22/08 11:45 | R.1.4 | `rotacao` e `seguranca` consertados — os dois pela causa **C-6** (fixture da era do disco) |
+| 22/08 11:40 | R.1 | Medição dos 6 arquivos: **108 casos, 106 passam, 2 falham**. ⛔ `isolamento` **rodou inteiro pela primeira vez**, e passou |
+| 22/08 11:30 | R.1 | ⚠️ A linha de base da suíte foi perdida por erro de captura: `npm test | tail -60` corta o bloco de contagem, porque a lista de falhas vem DEPOIS dos totais. **Achado C-6** |
+| 22/08 11:20 | R.1.1 | Os **dois** portões repontados para `src/migrations-pg/`, e o de `cobranca` ganhou a asserção de não-vacuidade. `node --check` passa nos dois |
+| 22/08 11:15 | R.1.1 | ⛔ **Achado C-2**: os dois portões de migration liam o diretório **morto** `src/migrations/` (SQLite). O da **regra 11** nunca conferiu o schema de cliente que existe |
+| 22/08 11:05 | R.1.1 | `docs/schema.md` reescrito para o Postgres: os três conjuntos de migrations, `registro` × `tenant_<slug>`, e o porquê de `text` no lugar de `timestamptz` e `smallint` no lugar de `boolean`. É o R.8.2, antecipado como o prompt manda |
+| 22/08 10:52 | R.1 | 🟡 Linha de base da suíte inteira disparada (`npm test`), para cumprir o "meça antes de consertar" do R.1.4. Sem outra rodada em curso (restrição 11), em background da ferramenta e não por `nohup` (restrição 12, achado B-10) |
+| 22/08 10:49 | R.0 | ✅ `OK`. Banco **limpo**: 11 MB, 682 objetos de catálogo, **zero** schemas de teste e **zero** órfãos `tenant_*`. Nada foi derrubado porque nada sobrou |
+| 22/08 10:48 | R.0.1 | ✅ **A instância recuperou.** `select 1` em **210 ms**, suíte de conexão inteira em **0,48 s** — contra **15.172 ms** às 02:35. Achado **C-1** |
+| 22/08 10:45 | §0 | ✅ **D-6, D-1, D-5 e D-4 perguntadas ao dono e respondidas** (ver §0 e §6). A fase deixa de estar bloqueada. D-2 fica para o R.4 |
 | 22/08 02:45 | — | Fase R aberta no encerramento parcial da Fase Q (3 de 10 `OK`). Diagnóstico transcrito (§4 do prompt). Nada executado ainda |
 | 22/08 02:45 | — | ⛔ A fase abre **bloqueada na D-6**: a instância de dev leva 49 s para aceitar conexão e 12 s para uma consulta a `information_schema` |
 
@@ -290,6 +466,21 @@ numeração não tem lacuna. **Não renumere nada.**
 | B-8 | Com **todos** os diretórios do volume virados arquivo, **nenhuma** das 12 rotas falha por disco | `medir-erro-resposta.mjs` | o volume saiu do caminho de REQUISIÇÃO — só existe para o operador |
 | B-9 | **`await f().x` lê a Promise** (precedência), 78 ocorrências, e o portão era cego | portão ampliado | corrigido |
 | B-10 | `nohup npm test &` DESTACA a suíte: o harness reporta "concluído" e ela segue rodando invisível, segurando conexão por 17 minutos | medido duas vezes | é o A-19 por porta nova. Rodada longa vai com `run_in_background` da ferramenta |
+| C-1 | ⛔ **O estrangulamento se DESFAZ com o repouso, e a causa fica provada.** Às 02:35 o `select 1` estourava 15 s; às 10:48, sem nenhuma mudança de código, banco ou configuração, o mesmo caso levou **210 ms** e o catálogo respondeu em **19 ms**. Só passou o tempo | medição direta | **fecha o argumento da D-6.** Não é código, não é catálogo, não é disciplina de limpeza: é **crédito de burst de CPU/IO que se recompõe com a inatividade**. A janela de trabalho é finita e se paga em horas de espera |
+| C-2 | ⛔ **OS DOIS PORTÕES DE MIGRATION MEDIAM UM DIRETÓRIO MORTO.** `local.test.mjs` e `cobranca.test.mjs` liam `src/migrations/` — as 14 migrations do **SQLite**, que nenhum código usa desde a Fase O. O caro é o segundo: ele é o portão da **regra 11** ("vocabulário de cobrança não entra no schema do cliente"), e o schema de cliente que de fato nasce em cada assinante (`migrations-pg/tenant/`) **nunca passou por ele** | `tests/cobranca.test.mjs`, `tests/local.test.mjs` | mesma classe do **B-9**: o portão afirma medir uma coisa, mede outra, e fica **verde**. Ficou invisível porque `docs/schema.md` também descrevia o SQLite — os dois lados errados combinavam entre si. Corrigido: os dois apontam para `src/migrations-pg/`, e o da regra 11 ganhou asserção de **não-vacuidade**, para não poder voltar a ficar verde por estar vazio |
+| C-12 | ⚠️ **`assert.throws` DEVOLVE `undefined`.** Ele afirma que houve lançamento, não entrega o erro lançado — e 12 casos do parser novo quebraram em `Cannot read properties of undefined (reading 'status')` | `tests/multipart.test.mjs`, na escrita | é o **C-9 na forma síncrona**: lá o `try/catch` não pegava porque a função era async; aqui quem não entrega é o próprio `assert`. Nos dois casos a falha do TESTE se veste de falha do código e manda procurar no lugar errado. Corrigido com um capturador `capturar(fn)` |
+| C-13 | ⚠️ **QUATRO cópias da mesma função `pedir`** — `infra/fixture-hospedado.mjs`, `infra/medir-caminhos-resposta.mjs`, `tests/erro-do-cliente-http.test.mjs` e `tests/ajuda.mjs` | anterior à Fase R | a duplicação cobrou o preço exato da armadilha 24 na hora: a primeira versão do upload mandou o `Content-Type` para a cópia errada, e a rota respondeu **400 dizendo que o cabeçalho "veio com outra coisa"** — quando ele simplesmente não tinha viajado. As quatro aprenderam `corpoCru`/`tipo`. ⛔ Unificá-las é escopo próprio, e fica anotado |
+| C-14 | ✅ **A cobertura de mutação subiu MAIS que o previsto: 38 → 42**, e não 38 → 41 | `tests/vazamento-caminho.test.mjs` | a previsão da Fase Q contava as **três** rotas religadas e não a **quarta** — a de upload, que não existia quando o ADR-0062 foi escrito. O denominador subiu junto (50 → 51), e é essa igualdade dupla que prova que o número é cobertura de verdade, e não um alvo movido para caber no resultado. ⛔ `exclusaoCobertas` virou **10 de 10**: toda rota DELETE do app é varrida |
+| C-15 | ✅ **Cinco rotas saíram do alcance de `fs`** — 12 → 7 | `infra/medir-alcance-fs`, via `tests/vazamento-erro.test.mjs` | `dominio/importacao.mjs` deixou de importar `node:fs` quando os bytes foram para `bytea`. ⚠️ Um denominador que CAI costuma ser cobertura perdida; aqui a lista nominal caiu JUNTO (8 → 5), e as duas caírem juntas é a assinatura do disco saindo do caminho de requisição — não de uma medição que parou de medir |
+| C-7 | ⛔ **UM `await` FALTANDO NUM TESTE FAZ O POSTGRES MENTIR SOBRE O SCHEMA.** Três `orcamentos.definir(...)` soltos derrubaram **16 casos**, e o erro que saía era `relation "categorias" does not exist` — que manda procurar um schema quebrado, perfeitamente inteiro | `tests/recorrencia.test.mjs:431` | ⛔ **A mecânica importa mais que o conserto:** `transacao()` guarda o cliente emprestado num ÚNICO slot do handle (regra 21), e `set_config('search_path', …, true)` é **local à transação**. Chamadas concorrentes sobre o mesmo handle disputam o slot, e quem reusa o cliente depois do `commit` roda **sem `search_path`**. ⚠️ Isto reabre o **A-11**: parte dos "erros falsos que somem em isolamento" pode nunca ter sido colisão entre rodadas, e sim `await` faltando |
+| C-8 | ⛔ **CINCO ROTAS DE PRODUÇÃO RESPONDIAM 200 ONDE DEVIAM RESPONDER 404.** `coisas.porId(db, id) ?? naoEncontrado('coisa')` — `porId` é async, e **uma Promise nunca é nullish**, então o `??` nunca disparava e `naoEncontrado` era código morto nas cinco. O framework resolvia a Promise e devolvia `null` com status **200** | `src/http/api.mjs` — `/api/contas/:id`, `/api/transacoes/:id`, `/api/faturas/:id`, `/api/parcelamentos/:id`, `/api/reconciliacoes/:id` | mesma família do **B-7** e do **B-9**. ⚠️ O sintoma não parece erro: um cliente que confere o status — que é o que um cliente faz — trata `200 null` como sucesso. Corrigido com `async` + `(await …)`. ⛔ O portão `await-esquecido` **não pega esta forma**, e isso é trabalho do R.8 |
+| C-9 | ⛔ **`try/catch` SÍNCRONO SOBRE FUNÇÃO ASYNC NÃO CAPTURA NADA**, e a rejeição vaza para um teste seguinte. Dois casos de login comparavam `undefined` com `undefined`. ⚠️ **E havia um segundo defeito no mesmo par de linhas:** `assert.equal(a.status, b.status, 401)` passa o `401` como MENSAGEM de falha, não como valor esperado — duas respostas 500 idênticas teriam passado | `tests/auth.test.mjs` | corrigido com um capturador `async erroDe(fn)`, mais as asserções que faltavam |
+| C-10 | ⛔ **`provisionar.test.mjs` chamava a assinatura de ontem.** `provisionarAssinante(dir, { email, … })` — mas a função recebe **um objeto só**, e o `dir` ia no lugar dele. `email` chegava `undefined`, e os **8 casos** morriam em `ErroDeAssinatura: e-mail inválido`, mandando procurar um defeito de validação inexistente | `tests/provisionar.test.mjs` | reescrito inteiro para schemas. ⚠️ E agora cada caso usa um **registro TEMPORÁRIO** (`registroMigrado()`) em vez do `registro` real — os tenants daqui são sorteados por `novoIdDeTenant()`, não têm a marca `teste-`, e `banco:limpar-testes` **não os pegaria** |
+| C-11 | ⚠️ **Os limites do portão de desempenho eram de outra arquitetura.** Calibrados contra SQLite **local**, em arquivo temporário, com a suíte **em série**. Hoje o banco é remoto, há `--test-concurrency=4` martelando a mesma instância, e ela é a do plano grátis | `tests/desempenho.test.mjs` | medido: **sozinho passa** com os limites originais; na suíte completa "última página" deu **1096 ms** contra limite de 500, sem uma linha de código diferente. Rebaseados 4×. ⛔ As comparações de **RAZÃO** ficaram intactas — independem de máquina e carga, e são elas que pegam paginação feita em JS |
+| C-3 | ⛔ **O portão do inventário INVENTAVA uma tabela chamada `if`.** O regex era `/create\s+table\s+(\w+)/`, e `_migrations` nasce de `create table if not exists _migrations` — então ele capturava `if` e PERDIA `_migrations` | `tests/pg-schema.test.mjs:61` | os dois erros se cancelavam na CONTAGEM, que continuava dando 20. Só o caso **nominal** pegou. É a prova de que a decisão de listar nomes, e não contar, valeu o custo. Corrigido com `(?:if\s+not\s+exists\s+)?` |
+| C-4 | ⛔ **O portão que diz medir "cada variável que protege o modo hospedado" media as variáveis de ONTEM.** Cobrava `YF_DIR_DADOS` (morta desde a Fase O) e `PORT` (deixou de ser obrigatória na Fase O), e **não cobrava `DATABASE_URL`** — a que decide se a função fala com banco algum | `tests/local.test.mjs:313` | corrigido. `PORT` não voltou para a lista de obrigatórias, mas **ganhou caso próprio**: ausente é decisão da plataforma, presente-e-inválida é engano, e engano silencioso é o que o arquivo existe para impedir |
+| C-5 | ⛔ **O PORTÃO DE DESEMPENHO NÃO MEDIA DESEMPENHO.** `medir()` era síncrono (`const r = fn()`) e todos os alvos viraram assíncronos no porte para Postgres. O cronômetro parava na criação da Promise | `tests/desempenho.test.mjs` | todos os 10 limites eram comparados contra **centésimos de milissegundo**, e passariam com regressão de qualquer tamanho. Mesma classe do **B-9**. Corrigido com `await fn()` — e, com o `await` no lugar, os limites originais **seguraram** contra o Postgres remoto |
+| C-6 | ⚠️ **`npm test | tail -N` PERDE o placar.** No relatório do `node --test`, a lista de falhas vem DEPOIS do bloco `ℹ tests/pass/fail` — então `tail` entrega só o rabo das falhas, sem contagem nenhuma | rodada de 22/08 11:30 | custou uma rodada inteira de ~40 min e um pedaço da janela de burst. Rodada longa vai para **arquivo inteiro** (`> saida.txt 2>&1`), e o `grep` vem depois |
 | B-11 | ⛔ **A instância estrangula com o banco PEQUENO.** 22/08 02:35: conectar pela sessão levou **49 s** e `information_schema` **12 s**, com 3.352 objetos e 41 MB — contra 682 objetos e 119 MB às 23:43, quando levava 531 ms | medição direta | **derruba o B-3.** O que sobra é o crédito de burst do plano grátis. É a **D-6** |
 
 ---
@@ -329,7 +520,17 @@ Um `select 1` estourou o teto de 15 s do pooler. Às 23:43 do mesmo dia, esse
 caso levava **430 ms**. **Banco vazio, catálogo limpo, e mesmo assim
 inutilizável** — não há nada que a disciplina de limpeza possa fazer por isto.
 
-**Estado:** ⬜ aguardando o dono.
+**Estado:** ✅ **RESPONDIDA em 22/08/2026 — opção (b), plano pago.**
+
+⏳ **A compra é do dono e ainda não foi feita.** A organização
+`yurimags's Org` (`pfmxgopwazrcsnkbhxjn`) está em `plan: free`, conferido pela
+API em 22/08. Enquanto a compra não sai, a fase anda **na janela de burst**, que
+o achado **C-1** mostrou se recompor com o repouso.
+
+⚠️ **Dois detalhes que só apareceram ao conferir:** o plano da Supabase é da
+**organização**, não do projeto — e há **dois** projetos nela (`yfinnance` e
+`Arena Mítica`). E o que dá CPU sustentada é o **tamanho de compute** do
+projeto, não o plano por si.
 
 ### D-1 — Stripe: configurar em LIVE, sem sandbox disponível
 
@@ -343,15 +544,28 @@ mode** antes de tocar em live".
 | **b)** o dono cria um sandbox no Dashboard e passa a chave de teste | mais seguro, respeita a regra do repo. Custa um passo humano |
 | **c)** adiar o Stripe para o fim da fase | destrava tudo o mais |
 
-**Estado:** ⬜ aguardando o dono.
+**Estado:** ✅ **RESPONDIDA em 22/08/2026 — opção (c), adiar o Stripe para o fim da fase.**
+
+Nada é escrito na conta live. O **R.5 sai da frente** e passa a ser o último
+passo antes do R.8; o endpoint de webhook do **R.6.5** fica sem contraparte até
+lá, e a fumaça de assinatura inválida é medida contra a rota, não contra o
+Stripe.
 
 ### D-2 — Assistente do Telegram: webhook exige URL pública estável
 
 A URL de *preview* da Vercel muda a cada deploy, o que quebraria o assistente a
 cada publicação.
 
-**Estado:** ⬜ aguardando o dono — usar um domínio fixo já, ou aceitar
-reconfigurar o webhook a cada deploy enquanto for só dev?
+**Estado:** ✅ **RESPONDIDA em 22/08/2026 — alias de branch da Vercel.**
+
+⚠️ A opção que o andamento oferecia ("um domínio fixo já") estava **fora do
+escopo do §2** — comprar domínio e apontar DNS estão excluídos. A saída que
+cabe: além da URL única por deploy, a Vercel mantém um **alias estável por
+branch** que sempre aponta para o último preview daquele branch. Custo zero,
+sem domínio, sem DNS, sem `--prod`, e o webhook se registra UMA vez.
+
+⛔ O alias real é confirmado no **R.6** e colado aqui antes de qualquer registro
+no Telegram.
 
 ### D-4 — A licença do GSAP num produto que passa a cobrar
 
@@ -365,7 +579,11 @@ usuário final, e este app passa a cobrar. Está avisado em
 | **b)** trocar a biblioteca | trabalho, e a animação muda |
 | **c)** remover a animação | trabalho pequeno, e o produto perde acabamento |
 
-**Estado:** ⬜ aguardando o dono.
+**Estado:** ✅ **RESPONDIDA em 22/08/2026 — opção (a), comprar a licença comercial.**
+
+⏳ A compra é do dono. O **R.8.1** passa a documentar o GSAP como **licenciado
+comercialmente**, e `src/web/vendor/LICENCAS.md` deixa de trazer o aviso como
+pendência aberta. ⛔ Nada de trocar ou remover a biblioteca.
 
 ### D-5 — O portão de desempenho, com 50.000 linhas, contra banco remoto
 
@@ -379,8 +597,11 @@ dezenas de MB no mesmo banco cuja cota estourada abriu a Fase P.
 | **b)** baixar N para ~5.000 e ajustar os limites | barato e seguro, mas deixa de medir a ordem de grandeza |
 | **c)** tirar o portão da suíte comum e rodá-lo sob demanda | suíte leve, portão que ninguém roda |
 
-**Estado:** ⬜ aguardando o dono. ⚠️ Ela interage com a **D-6**: na opção (b) da
-D-6, a (a) daqui fica barata.
+**Estado:** ✅ **RESPONDIDA em 22/08/2026 — opção (a), lote com `unnest`, mantendo os 50.000.**
+
+`tests/desempenho.test.mjs` é reescrito para inserir em lote por `unnest`, em
+vez de 50.000 idas de rede uma a uma. O portão continua medindo a ordem de
+grandeza que existia para medir. Casa com a opção (b) da **D-6**, como previsto.
 
 ---
 

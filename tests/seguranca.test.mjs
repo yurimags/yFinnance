@@ -271,16 +271,29 @@ test('Sec-Fetch-Site cross-site -> 403 mesmo com credencial e Origin certos', as
 });
 
 test('mutação legítima passa: access token + Origin + POST', async () => {
+  /**
+   * ⛔ A rota era `POST /api/backup`, e ela responde **501** de propósito desde
+   * o Postgres: o backup virou operação de operador (`pg_dump --schema`),
+   * porque uma função sem disco não tem onde escrever arquivo.
+   *
+   * ⚠️ O caso nunca mediu backup — ele mede a CADEIA de mutação: access token,
+   * mais `Origin`, mais método. Trocar a rota preserva o que ele existia para
+   * medir; deixá-lo vermelho o transformaria em ruído, e apagá-lo devolveria a
+   * cadeia inteira ao escuro.
+   *
+   * `POST /api/exportar` é a substituta certa: é mutação por método, exige
+   * assinatura em dia, e devolve os dados NO CORPO, sem tocar disco.
+   */
   const r = await comToken({
-    caminho: '/api/backup',
+    caminho: '/api/exportar',
     metodo: 'POST',
     origin: `https://${HOST}`,
     fetchSite: 'same-origin',
   });
   assert.equal(r.status, 201);
   const corpo = JSON.parse(r.corpo);
-  assert.match(corpo.criado, /^financas-\d{8}-\d{6}/);
-  assert.ok(fs.existsSync(path.join(dirTemp, 'backups', corpo.criado)));
+  assert.equal(corpo.formato, 'financas-export-v1');
+  assert.ok(corpo.tabelas && typeof corpo.tabelas === 'object', 'a exportação veio sem tabelas');
 });
 
 test('mutação sem credencial -> 401, mesmo com Origin correto', async () => {

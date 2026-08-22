@@ -444,7 +444,7 @@ export async function servidorDeTeste({ comConta = true, comRegistro = false } =
 
   let access = null;
 
-  const pedir = (caminho, { metodo = 'GET', corpo = null, semAuth = false } = {}) => new Promise((resolve, reject) => {
+  const pedir = (caminho, { metodo = 'GET', corpo = null, corpoCru = null, tipo = null, semAuth = false } = {}) => new Promise((resolve, reject) => {
     const headers = { Host: HOST_DE_TESTE, Accept: 'application/json' };
     // Origin vai em TODA mutação, com ou sem corpo. Um DELETE sem corpo
     // também é mutação, e a camada recusa com 403 se ele vier sem Origin —
@@ -452,7 +452,13 @@ export async function servidorDeTeste({ comConta = true, comRegistro = false } =
     if (METODOS_DE_MUTACAO.has(metodo)) headers.Origin = `https://${HOST_DE_TESTE}`;
     if (access && !semAuth) headers.Authorization = `Bearer ${access}`;
     let dados = null;
-    if (corpo !== null) {
+    // ⚠️ `corpoCru` + `tipo` entraram na Fase R: o upload de extrato manda
+    // `multipart/form-data`, que não é serializável em JSON.
+    if (corpoCru !== null) {
+      dados = Buffer.isBuffer(corpoCru) ? corpoCru : Buffer.from(String(corpoCru), 'utf8');
+      headers['Content-Type'] = tipo ?? 'application/octet-stream';
+      headers['Content-Length'] = String(dados.length);
+    } else if (corpo !== null) {
       dados = Buffer.from(JSON.stringify(corpo), 'utf8');
       headers['Content-Type'] = 'application/json';
       headers['Content-Length'] = String(dados.length);

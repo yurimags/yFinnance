@@ -463,9 +463,24 @@ test('AUDITORIA: a tabela de eventos NÃO guarda o corpo cru', async () => {
 test('SEPARAÇÃO: `stripe_eventos` vive no registro, e NUNCA no banco do cliente', () => {
   // Mesma disciplina do caso equivalente de `assinantes.test.mjs`: o
   // vocabulário de cobrança não entra em backup nem em exportação do cliente.
-  const migrationsDoCliente = fs.readdirSync(new URL('../src/migrations/', import.meta.url));
+  // ⛔ O ALVO É `migrations-pg/tenant/`, e a correção não é cosmética.
+  //
+  // Este portão lia `src/migrations/` — as migrations do SQLite, que nenhum
+  // código usa desde a Fase O. Ou seja: a regra 11 estava sendo cobrada de um
+  // diretório MORTO, e o schema de cliente que de fato nasce em cada assinante
+  // nunca passou por ela. O portão ficava verde por medir a coisa errada.
+  const dir = new URL('../src/migrations-pg/tenant/', import.meta.url);
+  const migrationsDoCliente = fs.readdirSync(dir).filter((n) => n.endsWith('.sql'));
+
+  // Sem isto, apontar o portão para um diretório vazio (ou renomeado) o
+  // tornaria vacuamente verde de novo — que é exatamente como ele chegou aqui.
+  assert.ok(
+    migrationsDoCliente.length > 0,
+    'nenhuma migration de assinante encontrada: o portão da regra 11 ficaria vazio',
+  );
+
   for (const nome of migrationsDoCliente) {
-    const sql = fs.readFileSync(new URL(`../src/migrations/${nome}`, import.meta.url), 'utf8');
+    const sql = fs.readFileSync(new URL(nome, dir), 'utf8');
     assert.ok(!/stripe/i.test(sql), `${nome} menciona Stripe — o banco do cliente não pode conhecê-lo`);
   }
 });

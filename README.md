@@ -185,6 +185,7 @@ ls tests/*.test.mjs | wc -l     # 53
 | `exclusao.test.mjs` | `DELETE /api/assinante`: frase, alvo e o disco conferido depois |
 | `faixas-de-entrada.test.mjs` | os três pisos de entrada: parcela, faixa de datas, controle |
 | `hospedado.test.mjs` | a pilha HTTP do modo hospedado, com as regras públicas |
+| `importacao-upload.test.mjs` | o ciclo inteiro: upload, prévia, confirmar, desfazer — e o arquivo de um assinante invisível para o outro |
 | `importadores.test.mjs` | OFX, CSV, dedupe, lote atômico, desfazer |
 | `interpretar.test.mjs` | o parser do assistente: valor, data, parcelas, sentido |
 | `isolamento.test.mjs` | **o anti-vazamento entre assinantes** (ADR-0041 §4) |
@@ -194,6 +195,7 @@ ls tests/*.test.mjs | wc -l     # 53
 | `migracoes.test.mjs` | ordem, checksum, lacuna, falha revertida, backup prévio |
 | `money.test.mjs` | centavos, rateio, ambiguidade, ausência de float |
 | `multiassinante.test.mjs` | subdomínio decide o banco, token decide se pode |
+| `multipart.test.mjs` | o parser de upload escrito à mão: nome nunca vira caminho, e o teto é o do banco |
 | `npm-run.test.mjs` | `npm run` de verdade: `--` obrigatório, código de saída não reescrito |
 | `observabilidade.test.mjs` | nenhuma PII no log — varredura por nome em `src/` |
 | `pdf-fatura.test.mjs` | extração sem dependência, **virada de ano** |

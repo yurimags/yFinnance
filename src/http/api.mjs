@@ -12,6 +12,7 @@ import {
   versaoDoSchema, listarAplicadas, pendentes as migracoesPendentes, DIR_MIGRATIONS_TENANT,
 } from '../core/migracoes.mjs';
 import { montarExportacao } from '../core/backup.mjs';
+import { analisarMultipart, TETO_CORPO_UPLOAD } from './multipart.mjs';
 import { hojeISO, carimbo, FUSO } from '../core/datas.mjs';
 import * as contas from '../dominio/contas.mjs';
 import * as categorias from '../dominio/categorias.mjs';
@@ -248,7 +249,27 @@ rota('GET', '/api/contas', async ({ db, query }) => ({
 }), { status: 200 });
 
 rota('POST', '/api/contas', ({ db, corpo }) => contas.criar(db, corpo));
-rota('GET', '/api/contas/:id', ({ db, params }) => contas.porId(db, idDe(params)) ?? naoEncontrado('conta'), { status: 200 });
+/**
+ * ⛔ O `await` DENTRO DO PARÊNTESES É O QUE FAZ ESTA ROTA DAR 404.
+ *
+ * As cinco rotas `GET /api/<coisa>/:id` estavam escritas assim:
+ *
+ *     ({ db, params }) => coisas.porId(db, idDe(params)) ?? naoEncontrado('coisa')
+ *
+ * `porId` é **async**. Uma Promise nunca é `null` nem `undefined`, então o
+ * `??` NUNCA disparava: `naoEncontrado` era código morto nas cinco. O
+ * framework resolvia a Promise e devolvia `null` com **status 200**.
+ *
+ * ⚠️ O sintoma é caro e não parece um erro: `GET /api/faturas/999` respondia
+ * `200 null` para uma fatura que não existe. Um cliente que confere o status
+ * — que é o que um cliente faz — trata isso como sucesso.
+ *
+ * É a mesma família do B-7 (Promise espalhada devolvendo 200 quase vazia) e do
+ * B-9 (`await f().x` lendo a Promise): o `await` no lugar errado, ou ausente,
+ * atravessa a fronteira HTTP em silêncio. Ver o ADR do R.8 e o portão
+ * `await-esquecido`.
+ */
+rota('GET', '/api/contas/:id', async ({ db, params }) => (await contas.porId(db, idDe(params))) ?? naoEncontrado('conta'), { status: 200 });
 rota('PUT', '/api/contas/:id', ({ db, params, corpo }) => contas.atualizar(db, idDe(params), corpo), { status: 200 });
 rota('DELETE', '/api/contas/:id', ({ db, params }) => contas.excluir(db, idDe(params)), { status: 200 });
 
@@ -282,7 +303,7 @@ rota('GET', '/api/tags', async ({ db }) => ({ tags: await transacoes.listarTags(
 
 rota('POST', '/api/transacoes', ({ db, corpo }) => transacoes.criar(db, corpo, { contexto: 'lançamento manual' }));
 rota('POST', '/api/transacoes/lote', ({ db, corpo }) => transacoes.emLote(db, corpo.ids, corpo.mudancas), { status: 200 });
-rota('GET', '/api/transacoes/:id', ({ db, params }) => transacoes.porId(db, idDe(params)) ?? naoEncontrado('lançamento'), { status: 200 });
+rota('GET', '/api/transacoes/:id', async ({ db, params }) => (await transacoes.porId(db, idDe(params))) ?? naoEncontrado('lançamento'), { status: 200 });
 rota('PUT', '/api/transacoes/:id', ({ db, params, corpo }) => transacoes.atualizar(db, idDe(params), corpo), { status: 200 });
 rota('DELETE', '/api/transacoes/:id', ({ db, params }) => transacoes.excluir(db, idDe(params)), { status: 200 });
 
@@ -298,56 +319,83 @@ rota('POST', '/api/transacoes/:id/parcelar', ({ db, params, corpo }) => parcelam
 // ---------------------------------------------------------------------------
 
 /**
- * ⛔ AS TRÊS ROTAS QUE LEEM O DISCO DO SERVIDOR ESTÃO DESLIGADAS (ADR-0062).
+ * ⛔ A IMPORTAÇÃO VOLTOU, POR OUTRA PORTA (Fase R — revoga parte do ADR-0062).
  *
- * ## O que quebrou, e por que não é conserto de uma linha
+ * ## O que o ADR-0062 desligou, e por quê
  *
- * O fluxo de importação nasceu de um app que rodava NA MÁQUINA do dono: ele
- * largava o extrato numa pasta, e `GET /api/importar/arquivos` LISTAVA essa
- * pasta. Depois `inspecionar` e `previa` liam o arquivo do disco, POR NOME.
+ * Três rotas liam o extrato de um diretório do servidor, POR NOME: o fluxo
+ * nasceu de um app que rodava na máquina do dono, que largava o arquivo numa
+ * pasta. Numa função Vercel não há disco entre invocações, e a pasta estaria
+ * sempre vazia — respondendo com sucesso APARENTE: uma lista `[]` que parece
+ * "nenhum extrato para importar", e um "não encontrado" para um arquivo que o
+ * cliente acabou de enviar. Nenhuma das duas parece defeito do servidor.
  *
- * Numa função do Vercel não existe disco entre invocações. A pasta estaria
- * sempre vazia, e cada uma das três responderia com sucesso aparente: uma
- * lista `[]` que parece "nenhum extrato para importar", e um "arquivo não
- * encontrado" para um arquivo que o cliente acabou de enviar. **Nenhuma delas
- * responderia errado de um jeito que alguém percebesse que é o servidor.**
+ * Desligar com **501 e motivo** foi a decisão certa, e continua sendo: das três
+ * respostas possíveis, era a única verdadeira.
  *
- * ## Por que DESLIGAR e não consertar agora
+ * ## O que mudou agora
  *
- * Consertar significa escolher onde os bytes passam a morar e criar uma rota
- * de UPLOAD que não existe — não há multipart em lugar nenhum deste app. As
- * opções foram pesadas: `bytea` no próprio Postgres cabe na regra 8 (uma
- * dependência só), e Blob/Storage exigiriam revogar essa regra com ADR.
- * É uma feature nova, não uma conversão de dialeto, e enfiá-la no meio da
- * migração misturaria duas mudanças que precisam poder ser bissetadas
- * separadamente.
+ * Os bytes passam a chegar por `POST /api/importar/upload` e a morar em
+ * `arquivos_importados` — `bytea`, dentro do schema do assinante. Daí em
+ * diante a importação é endereçada por **id**, nunca por nome.
  *
- * ⛔ **501 e não 404, e não uma lista vazia.** As três são distinguíveis, e a
- * diferença é o que o dono faz a seguir:
+ * ⛔ `bytea` e não Blob/S3/Storage porque cabe na **regra 8** (uma dependência
+ * de NPM, exatamente `pg`). E de quebra o isolamento do ADR-0041, o
+ * `pg_dump --schema` do resguardo e o `drop schema … cascade` da retenção já
+ * alcançam os bytes sem uma linha a mais — um bucket externo teria de repetir
+ * as três coisas, e cada repetição é uma chance de esquecer uma.
  *
- *   · lista vazia → "não tenho extrato para importar", e ele não faz nada;
- *   · 404 → "esta versão é velha", e ele procura no lugar errado;
- *   · 501 com motivo → "isto está desligado de propósito, e volta", que é a
- *     única das três que é verdade.
+ * ⚠️ **`confirmar` não mudou uma linha**, porque sempre recebeu os itens no
+ * CORPO. Isso não foi sorte: está escrito no ADR-0062 como a razão de ela ter
+ * ficado de pé enquanto as outras três caíam.
  *
- * ⚠️ O QUE CONTINUA DE PÉ: `lotes`, `perfis`, `desfazer` e `confirmar` não
- * tocam disco. `confirmar` recebe os itens no CORPO — quando o upload existir,
- * ela funciona sem uma linha de mudança. E o lançamento manual, que é o
- * caminho principal do produto, está inteiro.
+ * O prazo de vida dos bytes é de 30 dias e mora na COLUNA `expira_em`. Ver
+ * `PRAZO_ARQUIVO_DIAS` e a migration `tenant/003`.
  */
-function importacaoDesligada() {
-  const e = new Error(
-    'a importação de extratos está indisponível nesta versão: ela lia o arquivo '
-    + 'de um disco do servidor, e a hospedagem atual não tem disco entre requisições. '
-    + 'Ver ADR-0062. O lançamento manual continua funcionando.',
-  );
-  e.status = 501;
-  throw e;
-}
 
-rota('GET', '/api/importar/arquivos', () => importacaoDesligada(), { status: 200 });
-rota('POST', '/api/importar/inspecionar', () => importacaoDesligada(), { status: 200 });
-rota('POST', '/api/importar/previa', () => importacaoDesligada(), { status: 200 });
+/**
+ * ⛔ A ÚNICA ROTA DESTE APP QUE RECEBE `multipart/form-data`.
+ *
+ * Ela é mutação, e por isso passa por tudo o que uma mutação passa: `Origin`,
+ * método, sessão e entitlement — nada aqui é exceção a nada.
+ *
+ * ⚠️ `corpoCru: true` porque o corpo não é JSON. E `limiteCorpo` próprio
+ * porque o teto do webhook (256 KiB) recusaria todo extrato de verdade; quem
+ * corta em 11 MiB é `lerCorpoCru`, na socket, sem acumular o excedente.
+ *
+ * ⛔ Ela **não interpreta o arquivo**. Guarda os bytes e devolve o id. Quem
+ * descobre se aquilo é OFX, CSV ou PDF é `inspecionar`/`previa`, olhando o
+ * conteúdo — o `Content-Type` declarado vai para a coluna de diagnóstico e
+ * nunca escolhe parser.
+ */
+rota('POST', '/api/importar/upload', async ({ db, corpo, req }) => {
+  const { arquivos } = analisarMultipart(corpo, req.headers['content-type']);
+  const [arquivo] = arquivos;
+  return importacao.guardarArquivo(db, {
+    nome: arquivo.nome,
+    tipoDeclarado: arquivo.tipo,
+    conteudo: arquivo.conteudo,
+  });
+}, { corpoCru: true, limiteCorpo: TETO_CORPO_UPLOAD });
+
+rota('GET', '/api/importar/arquivos', async ({ db }) => ({ arquivos: await importacao.listarArquivos(db) }), { status: 200 });
+
+rota('POST', '/api/importar/inspecionar', ({ db, corpo }) => importacao.inspecionar(db, corpo.arquivo_id, {
+  delimitador: corpo.delimitador ?? null,
+  temCabecalho: corpo.tem_cabecalho ?? null,
+}), { status: 200 });
+
+rota('POST', '/api/importar/previa', ({ db, corpo }) => importacao.previsualizar(db, {
+  arquivoId: corpo.arquivo_id,
+  contaId: corpo.conta_id,
+  formato: corpo.formato,
+  mapeamento: corpo.mapeamento ?? null,
+  temCabecalho: corpo.tem_cabecalho ?? true,
+  delimitador: corpo.delimitador ?? null,
+  formatoData: corpo.formato_data ?? 'auto',
+  inverterSinal: corpo.inverter_sinal ?? false,
+  mesReferencia: corpo.mes_referencia ?? null,
+}), { status: 200 });
 rota('GET', '/api/importar/lotes', async ({ db }) => ({ lotes: await importacao.listarLotes(db) }), { status: 200 });
 rota('GET', '/api/importar/perfis', async ({ db }) => ({ perfis: await importacao.listarPerfis(db) }), { status: 200 });
 
@@ -401,7 +449,7 @@ rota('GET', '/api/faturas/projecao', ({ db, query }) => {
 
 rota('POST', '/api/faturas/vincular', ({ db, corpo }) => faturas.vincularCompras(db, corpo.conta_id), { status: 200 });
 
-rota('GET', '/api/faturas/:id', ({ db, params }) => faturas.porId(db, idDe(params)) ?? naoEncontrado('fatura'), { status: 200 });
+rota('GET', '/api/faturas/:id', async ({ db, params }) => (await faturas.porId(db, idDe(params))) ?? naoEncontrado('fatura'), { status: 200 });
 
 rota('POST', '/api/faturas/:id/pagamento', ({ db, params, corpo }) => faturas.registrarPagamento(db, idDe(params), {
   contaOrigemId: corpo.conta_origem_id,
@@ -425,7 +473,7 @@ rota('GET', '/api/parcelamentos/nao-agrupados', ({ db, query }) => ({
 }), { status: 200 });
 
 rota('POST', '/api/parcelamentos', ({ db, corpo }) => parcelamentos.criar(db, corpo));
-rota('GET', '/api/parcelamentos/:id', ({ db, params }) => parcelamentos.porId(db, idDe(params)) ?? naoEncontrado('parcelamento'), { status: 200 });
+rota('GET', '/api/parcelamentos/:id', async ({ db, params }) => (await parcelamentos.porId(db, idDe(params))) ?? naoEncontrado('parcelamento'), { status: 200 });
 rota('PUT', '/api/parcelamentos/:id', ({ db, params, corpo }) => parcelamentos.atualizar(db, idDe(params), corpo), { status: 200 });
 rota('DELETE', '/api/parcelamentos/:id', ({ db, params }) => parcelamentos.excluir(db, idDe(params)), { status: 200 });
 
@@ -452,7 +500,7 @@ rota('POST', '/api/reconciliacoes', ({ db, corpo }) => reconciliacao.conferir(db
   conciliarSeBater: corpo.conciliar_se_bater !== false,
 }));
 
-rota('GET', '/api/reconciliacoes/:id', ({ db, params }) => reconciliacao.porId(db, idDe(params)) ?? naoEncontrado('reconciliação'), { status: 200 });
+rota('GET', '/api/reconciliacoes/:id', async ({ db, params }) => (await reconciliacao.porId(db, idDe(params))) ?? naoEncontrado('reconciliação'), { status: 200 });
 
 rota('POST', '/api/reconciliacoes/:id/resolver', ({ db, params, corpo }) => reconciliacao.resolver(db, idDe(params), {
   modo: corpo.modo,

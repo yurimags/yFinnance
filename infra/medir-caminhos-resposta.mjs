@@ -64,7 +64,7 @@ import { ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO } from '../src/core/modo.mjs';
 import { ROTAS } from '../src/http/api.mjs';
 import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
-import { montarHospedado, DOMINIO } from './fixture-hospedado.mjs';
+import { montarHospedado, DOMINIO, montarMultipart } from './fixture-hospedado.mjs';
 
 // ⛔ `DOMINIO`, `SEGREDO_PROV` e `SENHA` vivem em `fixture-hospedado.mjs`, que é
 // quem sobe o app. Duas cópias do mesmo domínio sintético divergiriam no dia em
@@ -191,14 +191,29 @@ export function contemCaminho(texto, raiz) {
  */
 const RELATORIO_VALIDO = 'por_categoria';
 
-function pedir({ porta, caminho, metodo = 'GET', host = DOMINIO, corpo, access, token, origin }) {
+/**
+ * ⚠️ `corpoCru` + `tipo` entraram na Fase R, para o upload de extrato — um
+ * corpo `multipart/form-data` não é serializável em JSON.
+ *
+ * ⛔ E sim, este `pedir` é uma SEGUNDA cópia do de `fixture-hospedado.mjs`. A
+ * duplicação é anterior a esta fase, e ela cobrou o preço exato que a armadilha
+ * 24 promete: a primeira versão deste upload mandou o `tipo` para o `pedir`
+ * errado e a rota respondeu 400 dizendo que o `Content-Type` "veio com outra
+ * coisa" — quando ele simplesmente não tinha viajado. Fica anotado como
+ * dívida; unificá-los é mudança de escopo próprio.
+ */
+function pedir({ porta, caminho, metodo = 'GET', host = DOMINIO, corpo, corpoCru, tipo, access, token, origin }) {
   return new Promise((resolve, reject) => {
     const headers = { Host: host };
     if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = origin ?? `https://${host}`;
     if (access) headers.Authorization = `Bearer ${access}`;
     if (token) headers['X-Token'] = token;
     let dados;
-    if (corpo !== undefined) {
+    if (corpoCru !== undefined) {
+      dados = Buffer.isBuffer(corpoCru) ? corpoCru : Buffer.from(String(corpoCru), 'utf8');
+      headers['Content-Type'] = tipo ?? 'application/octet-stream';
+      headers['Content-Length'] = dados.length;
+    } else if (corpo !== undefined) {
       dados = JSON.stringify(corpo);
       headers['Content-Type'] = 'application/json';
       headers['Content-Length'] = Buffer.byteLength(dados);
@@ -424,14 +439,17 @@ async function varrerParametricas({ porta, host, modo, credenciais, comParametro
  * Elas são chamadas, o corpo é escaneado, e o `501` é registrado como
  * DESLIGADA em vez de falha.
  *
- * ⚠️ Quando o passo Q.4 religar a importação, os dois rótulos de `importar/`
- * saem daqui — e se não saírem, um `501` de regressão passaria calado.
+ * ✅ **As três de `importar/` SAÍRAM daqui na Fase R** (R.3), quando a
+ * importação voltou por `POST /api/importar/upload`. Elas responderam `501` da
+ * Fase L à Fase Q; a partir de agora um `501` nelas é REGRESSÃO, e a varredura
+ * derruba — que é exatamente o ponto de a lista ser fechada.
+ *
+ * ⛔ `POST /api/backup` FICA, e não é esquecimento: ela continua 501 por
+ * decisão própria e permanente (o backup é operação de operador, `pg_dump`, e
+ * não de rota). Ver o cabeçalho dela em `http/api.mjs`.
  */
 const DESLIGADAS_ADR_0062 = new Set([
   'POST /api/backup',
-  'GET /api/importar/arquivos',
-  'POST /api/importar/inspecionar',
-  'POST /api/importar/previa',
 ]);
 
 async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dirImportar }) {
@@ -463,6 +481,23 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
       return null;
     }
     if (r.status >= 300) throw new Error(`varredura de mutação: ${metodo} ${caminho} -> ${r.status} ${r.corpo}`);
+    return r.corpo ? JSON.parse(r.corpo) : null;
+  };
+
+  /**
+   * O mesmo que `chamar`, para corpo que não é JSON.
+   *
+   * ⚠️ Só o upload precisa dele, e ele existe separado em vez de `chamar` ganhar
+   * um `if`: a medição do corpo da RESPOSTA é idêntica nos dois, e o que muda é
+   * só como o corpo da REQUISIÇÃO viaja.
+   */
+  const chamarCru = async (padrao, caminho, { corpo, tipo }) => {
+    const r = await pedir({ porta, host, caminho, metodo: 'POST', origin, corpoCru: corpo, tipo, ...credenciais });
+    visitadas.push(padrao);
+    respostas.push({ padrao, status: r.status });
+    sonda?.({ rotulo: padrao, status: r.status, corpo: r.corpo });
+    if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, raiz)) vazam.push(padrao);
+    if (r.status >= 300) throw new Error(`varredura de mutação: POST ${caminho} -> ${r.status} ${r.corpo}`);
     return r.corpo ? JSON.parse(r.corpo) : null;
   };
   const buscar = async (caminho) => {
@@ -663,52 +698,54 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
   }
 
   /**
-   * As quatro rotas de `importar/`.
+   * O CICLO INTEIRO DE IMPORTAÇÃO — agora com cinco rotas, e sem disco.
    *
-   * A exclusão herdada dizia "exigir bytes de arquivo reais". A regra 6 proíbe
-   * dado financeiro REAL, não fixture — e um CSV sintético de três linhas é
-   * exatamente a fixture que o resto da suíte já usa
-   * (`tests/importadores.test.mjs`, `CSV_PT_BR`). O arquivo é escrito no
-   * `dirImportar` do próprio servidor sob medição, que é uma subpasta do
-   * diretório temporário que a varredura destrói ao final.
+   * ⛔ O que mudou na Fase R: o arquivo era escrito no `dirImportar` do servidor
+   * sob medição e endereçado por NOME. Não há mais diretório — os bytes sobem
+   * por `POST /api/importar/upload`, em `multipart/form-data` de verdade, e daí
+   * em diante o ciclo é endereçado por **id**.
    *
-   * ⚠️ `confirmar` é alimentado pelo que `previa` devolveu — `hash_arquivo`,
-   * `bytes` e os `hash_dedupe` dos itens. Montar esses valores à mão aqui seria
-   * reimplementar o dedupe do importador e medir a fixture, não a rota
-   * (armadilha 19).
+   * ⚠️ Isso não é só uma rota a mais na conta: é a única rota deste app que
+   * recebe multipart, e ela roda ANTES de o conteúdo ser interpretado. Uma
+   * varredura que a pulasse deixaria sem medir justamente o corpo mais fácil de
+   * vazar caminho.
+   *
+   * A fixture continua sintética (regra 6 proíbe dado financeiro REAL, não
+   * fixture), e `confirmar` continua alimentado pelo que `previa` devolveu —
+   * montar `hash_arquivo` e `hash_dedupe` à mão aqui seria reimplementar o
+   * dedupe e medir a fixture, não a rota (armadilha 19).
    */
-  if (dirImportar) {
+  {
     const ARQUIVO = 'extrato-da-varredura.csv';
-    fs.writeFileSync(path.join(dirImportar, ARQUIVO),
-      'Data;Histórico;Valor (R$)\n'
+    const CSV = 'Data;Histórico;Valor (R$)\n'
       + '03/08/2026;MERCADO SINTETICO;-89,90\n'
       + '05/08/2026;SALARIO SINTETICO;5.000,00\n'
-      + '10/08/2026;PIX SINTETICO;-150,55\n', 'utf8');
+      + '10/08/2026;PIX SINTETICO;-150,55\n';
+
+    const enviado = await chamarCru(
+      'POST /api/importar/upload', '/api/importar/upload',
+      montarMultipart({ arquivos: [{ campo: 'arquivo', nome: ARQUIVO, tipo: 'text/csv', conteudo: CSV }] }),
+    );
 
     const inspecao = await chamar('POST /api/importar/inspecionar', '/api/importar/inspecionar',
-      { arquivo: ARQUIVO, delimitador: ';', tem_cabecalho: true });
+      { arquivo_id: enviado.arquivo_id, delimitador: ';', tem_cabecalho: true });
 
-    // `null` = a rota respondeu 501 (ADR-0062). O ciclo inteiro depende do que
-    // ela devolveria, então ele para aqui — e o `desligadas` do relatório diz
-    // por quê, em vez de o medidor imprimir uma cobertura que não teve.
-    const previa = inspecao && await chamar('POST /api/importar/previa', '/api/importar/previa', {
-      arquivo: ARQUIVO, conta_id: contaCorrente.conta_id, formato: 'csv_conta',
+    const previa = await chamar('POST /api/importar/previa', '/api/importar/previa', {
+      arquivo_id: enviado.arquivo_id, conta_id: contaCorrente.conta_id, formato: 'csv_conta',
       mapeamento: inspecao.mapeamento, tem_cabecalho: true, delimitador: ';',
     });
 
-    if (previa) {
-      const lote = await chamar('POST /api/importar/confirmar', '/api/importar/confirmar', {
-        arquivo: ARQUIVO, formato: 'csv_conta', conta_id: contaCorrente.conta_id,
-        bytes: previa.bytes, hash_arquivo: previa.hash_arquivo,
-        itens: previa.itens,
-        hashes_aceitos: previa.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe),
-        observacao: 'lote da varredura de vazamento',
-      });
+    const lote = await chamar('POST /api/importar/confirmar', '/api/importar/confirmar', {
+      arquivo: ARQUIVO, formato: 'csv_conta', conta_id: contaCorrente.conta_id,
+      bytes: previa.bytes, hash_arquivo: previa.hash_arquivo,
+      itens: previa.itens,
+      hashes_aceitos: previa.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe),
+      observacao: 'lote da varredura de vazamento',
+    });
 
-      // Desfaz o mesmo lote que acabou de entrar — reaproveita a fixture, e
-      // deixa o banco da medição como estava (Fase L).
-      await chamar('DELETE /api/importar/lotes/:id', `/api/importar/lotes/${lote.lote_id}`, undefined, 'DELETE');
-    }
+    // Desfaz o mesmo lote que acabou de entrar — reaproveita a fixture, e
+    // deixa o banco da medição como estava (Fase L).
+    await chamar('DELETE /api/importar/lotes/:id', `/api/importar/lotes/${lote.lote_id}`, undefined, 'DELETE');
   }
 
   /**

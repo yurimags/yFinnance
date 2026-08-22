@@ -93,14 +93,63 @@ async function registroTemporario() {
   return banco;
 }
 
-export function pedir({ porta, caminho, metodo = 'GET', host, corpo, access, token, origin }) {
+/**
+ * Monta um corpo `multipart/form-data` byte a byte.
+ *
+ * ⛔ MORA AQUI, e não numa cópia por arquivo que precisa dele. Quem precisa é a
+ * varredura de `infra/` E os testes de ciclo de importação, e duas cópias de um
+ * montador de multipart é a armadilha 24 na sua forma mais chata: a segunda
+ * envelhece calada e passa a montar um corpo que o parser real recusaria — com
+ * o teste ficando verde sobre uma fixture que não existe no mundo.
+ *
+ * ⚠️ `\r\n` e não `\n`: a RFC 7578 manda CRLF. Um montador frouxo produziria
+ * um corpo que só o nosso parser aceita.
+ */
+export function montarMultipart({ arquivos = [], campos = {}, fronteira = '----financasFixture7c3e9a1b' } = {}) {
+  const pedacos = [];
+
+  for (const [nome, valor] of Object.entries(campos)) {
+    pedacos.push(Buffer.from(
+      `--${fronteira}\r\nContent-Disposition: form-data; name="${nome}"\r\n\r\n${valor}\r\n`,
+      'utf8',
+    ));
+  }
+
+  for (const a of arquivos) {
+    let cabecalho = `--${fronteira}\r\nContent-Disposition: form-data; name="${a.campo ?? 'arquivo'}"`;
+    cabecalho += `; filename="${a.nome}"\r\n`;
+    if (a.tipo) cabecalho += `Content-Type: ${a.tipo}\r\n`;
+    cabecalho += '\r\n';
+    pedacos.push(Buffer.from(cabecalho, 'utf8'));
+    pedacos.push(Buffer.isBuffer(a.conteudo) ? a.conteudo : Buffer.from(String(a.conteudo), 'utf8'));
+    pedacos.push(Buffer.from('\r\n', 'utf8'));
+  }
+
+  pedacos.push(Buffer.from(`--${fronteira}--\r\n`, 'utf8'));
+  return { corpo: Buffer.concat(pedacos), tipo: `multipart/form-data; boundary=${fronteira}` };
+}
+
+/**
+ * ⚠️ `corpoCru` + `tipo` entraram na Fase R, para o upload de extrato.
+ *
+ * `corpo` continua sendo o caminho de JSON, e é o de 99% das chamadas. O par
+ * novo existe porque um corpo multipart **não é serializável em JSON** — e a
+ * alternativa (deixar `pedir` montar o multipart sozinho) enterraria a forma do
+ * corpo dentro do transporte, onde nenhum teste conseguiria montar um corpo
+ * malformado de propósito.
+ */
+export function pedir({ porta, caminho, metodo = 'GET', host, corpo, corpoCru, tipo, access, token, origin }) {
   return new Promise((resolve, reject) => {
     const headers = { Host: host };
     if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = origin ?? `http://${host}`;
     if (access) headers.Authorization = `Bearer ${access}`;
     if (token) headers['X-Token'] = token;
     let dados = null;
-    if (corpo !== undefined) {
+    if (corpoCru !== undefined) {
+      dados = Buffer.isBuffer(corpoCru) ? corpoCru : Buffer.from(String(corpoCru), 'utf8');
+      headers['Content-Type'] = tipo ?? 'application/octet-stream';
+      headers['Content-Length'] = dados.length;
+    } else if (corpo !== undefined) {
       dados = JSON.stringify(corpo);
       headers['Content-Type'] = 'application/json';
       headers['Content-Length'] = Buffer.byteLength(dados);

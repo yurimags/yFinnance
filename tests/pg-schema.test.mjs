@@ -78,7 +78,19 @@ test('INVENTÁRIO — 20 tabelas reais, as mesmas 20 do dump do SQLite', () => {
     'usuarios',
   ].sort();
 
-  const criadas = [...TENANT_DDL.matchAll(/create\s+table\s+(\w+)/gi)]
+  /**
+   * ⛔ `(?:if\s+not\s+exists\s+)?` NÃO é zelo — sem ele o portão MENTE.
+   *
+   * `_migrations` nasce de `create table if not exists _migrations`, e o
+   * regex antigo capturava a primeira palavra depois de `create table`: `if`.
+   * O inventário passava então a afirmar duas coisas falsas ao mesmo tempo —
+   * que existe uma tabela chamada `if`, e que `_migrations` não existe —,
+   * e as duas se cancelavam na CONTAGEM, que continuava dando 20.
+   *
+   * É por isso que a lista é NOMINAL e não só numérica, exatamente como o
+   * comentário acima já dizia. O caso nominal pegou o que a contagem escondeu.
+   */
+  const criadas = [...TENANT_DDL.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?(\w+)/gi)]
     .map((m) => m[1]).sort();
 
   assert.deepEqual(criadas, esperadas);

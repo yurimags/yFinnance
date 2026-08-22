@@ -35,6 +35,7 @@ import { criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { ERROS_DO_CLIENTE } from '../src/http/rotas.mjs';
 import { dropSchema } from '../src/core/esquemas.mjs';
 import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
+import { montarMultipart } from '../infra/fixture-hospedado.mjs';
 
 const EMAIL = 'dono@exemplo.invalido';
 const SENHA = 'uma-senha-bem-comprida-9';
@@ -74,13 +75,17 @@ after(async () => {
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
-function pedir({ caminho, metodo = 'GET', corpo, bearer, porta: portaAlvo }) {
+function pedir({ caminho, metodo = 'GET', corpo, corpoCru, tipo, bearer, porta: portaAlvo }) {
   return new Promise((resolve, reject) => {
     const headers = { Host: HOST, 'X-Provisionamento': SEGREDO_PROV };
     if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `https://${HOST}`;
     if (bearer) headers.Authorization = `Bearer ${bearer}`;
     let dados = null;
-    if (corpo !== undefined) {
+    if (corpoCru !== undefined) {
+      dados = Buffer.isBuffer(corpoCru) ? corpoCru : Buffer.from(String(corpoCru), 'utf8');
+      headers['Content-Type'] = tipo ?? 'application/octet-stream';
+      headers['Content-Length'] = dados.length;
+    } else if (corpo !== undefined) {
       dados = JSON.stringify(corpo);
       headers['Content-Type'] = 'application/json';
       headers['Content-Length'] = Buffer.byteLength(dados);
@@ -147,38 +152,103 @@ test('ErroDeData: mês 13 é 400, não 500', async () => {
 });
 
 /**
- * ⛔ `ErroDeCsv`, `ErroDeOfx` e `ErroDePdf` NÃO TÊM ROTA HOJE, e este caso é o
- * fio de tropeço que devolve os três quando ela voltar.
+ * ✅ `ErroDeCsv`, `ErroDeOfx` e `ErroDePdf` VOLTARAM — pela porta nova.
  *
- * Os três casos que existiam aqui alcançavam as classes por
+ * ## O que estava aqui antes, e por quê
+ *
+ * Os três casos originais alcançavam as classes por
  * `POST /api/importar/inspecionar` e `POST /api/importar/previa`, escrevendo um
- * arquivo torto no `dirImportar` do servidor. As duas respondem **501** desde o
- * ADR-0062: elas liam do disco, e não há disco entre requisições numa função do
- * Vercel.
+ * arquivo torto no `dirImportar` do servidor. O ADR-0062 desligou as duas — elas
+ * liam do disco, e não há disco entre requisições numa função Vercel —, e o que
+ * ficou no lugar foi um **fio de tropeço**: um caso que afirmava o `501` e que
+ * REPROVARIA no dia em que a importação voltasse.
  *
- * ⚠️ Reescrevê-los para conferir o 501 seria medir a DECISÃO, não a
- * classificação — e mediria o oposto do que o arquivo existe para medir. É a
- * mesma razão pela qual `ErroMonetario` nunca teve caso aqui (ver o bloco
- * abaixo): fabricar uma rota para exercitar uma classe mede a fixture, não o
- * produto.
+ * Ele reprovou, e este bloco é o conserto que ele cobrava.
  *
- * O que fica é a AFIRMAÇÃO de que a rota está desligada. No dia em que o passo
- * Q.4 religar a importação por upload, este caso REPROVA — e quem o consertar
- * tem de trazer os três de volta, pela porta nova, com bytes de verdade.
+ * ## Como eles alcançam as classes agora
+ *
+ * Os bytes sobem por `POST /api/importar/upload` em `multipart/form-data` de
+ * verdade, e a rota que interpreta recebe o **id**. ⚠️ São bytes REAIS subindo
+ * pela pilha HTTP inteira — não uma chamada direta ao importador —, que é a
+ * única forma de medir o que o `catch` de `rotas.mjs` faz com a exceção.
+ *
+ * ⛔ Cada fixture é o **mínimo** que dispara a classe, e o mínimo é deliberado:
+ * um arquivo elaborado poderia falhar por outro motivo no meio do caminho, e o
+ * caso passaria medindo a classe errada.
  */
-test('IMPORTAÇÃO DESLIGADA: as três classes de arquivo não têm rota — e é por isso que não têm caso', async () => {
-  for (const caminho of ['/api/importar/inspecionar', '/api/importar/previa']) {
-    const r = await pedir({ caminho, metodo: 'POST', bearer: access, corpo: { arquivo: 'qualquer.csv' } });
-    assert.equal(
-      r.status, 501,
-      `${caminho} respondeu ${r.status}: se a importação voltou, os casos de `
-      + 'ErroDeCsv/ErroDeOfx/ErroDePdf têm de voltar com ela, pela porta nova',
-    );
-  }
 
-  // E as três continuam classificadas como do CLIENTE — o que o `catch` fará
-  // com elas no minuto em que uma rota voltar a produzi-las.
-  for (const nome of ['ErroDeCsv', 'ErroDeOfx', 'ErroDePdf']) {
+/** Sobe um arquivo e devolve o `arquivo_id`. */
+async function enviar(nome, conteudo, tipoDeclarado) {
+  const { corpo, tipo } = montarMultipart({
+    arquivos: [{ campo: 'arquivo', nome, tipo: tipoDeclarado, conteudo }],
+  });
+  const r = await pedir({
+    caminho: '/api/importar/upload', metodo: 'POST', bearer: access, corpoCru: corpo, tipo,
+  });
+  assert.equal(r.status, 201, `o upload de "${nome}" falhou: ${r.texto}`);
+  return r.json.arquivo_id;
+}
+
+test('ErroDeCsv: CSV sem conteúdo é 400, não 500', async () => {
+  // Só espaço em branco: `lerCsv` levanta "arquivo vazio". ⚠️ Não pode ser
+  // ZERO byte — o upload recusa antes, e o caso mediria o parser de multipart.
+  const arquivoId = await enviar('vazio.csv', '   \n  \n', 'text/csv');
+  const r = await pedir({
+    caminho: '/api/importar/inspecionar', metodo: 'POST', bearer: access,
+    corpo: { arquivo_id: arquivoId, delimitador: ';', tem_cabecalho: true },
+  });
+  ehDoCliente(r, 'ErroDeCsv', 'CSV sem linha nenhuma');
+});
+
+test('ErroDeCsv: CSV truncado no meio de uma aspa é 400, não 500', async () => {
+  const arquivoId = await enviar('truncado.csv', 'data;desc;valor\n2026-01-02;"MERCADO', 'text/csv');
+  const r = await pedir({
+    caminho: '/api/importar/inspecionar', metodo: 'POST', bearer: access,
+    corpo: { arquivo_id: arquivoId, delimitador: ';', tem_cabecalho: true },
+  });
+  ehDoCliente(r, 'ErroDeCsv', 'CSV que termina com aspas abertas');
+});
+
+test('ErroDeOfx: arquivo sem bloco <OFX> é 400, não 500', async () => {
+  const arquivoId = await enviar('naoeofx.ofx', 'isto aqui nao e um extrato OFX de jeito nenhum', 'application/x-ofx');
+  const r = await pedir({
+    caminho: '/api/importar/previa', metodo: 'POST', bearer: access,
+    corpo: { arquivo_id: arquivoId, conta_id: contaId, formato: 'ofx' },
+  });
+  ehDoCliente(r, 'ErroDeOfx', 'arquivo que não é OFX');
+});
+
+test('ErroDePdf: arquivo que não começa com %PDF- é 400, não 500', async () => {
+  const arquivoId = await enviar('naoepdf.pdf', 'isto aqui nao e um PDF de fatura', 'application/pdf');
+  const r = await pedir({
+    caminho: '/api/importar/previa', metodo: 'POST', bearer: access,
+    corpo: { arquivo_id: arquivoId, conta_id: contaId, formato: 'pdf_fatura' },
+  });
+  ehDoCliente(r, 'ErroDePdf', 'arquivo que não é PDF');
+});
+
+test('ErroDeMultipart: formulário sem fronteira é 400, e DIZ qual campo falta', async () => {
+  /**
+   * ⛔ A classe NOVA da Fase R, e ela precisa do mesmo tratamento das outras:
+   * é do CLIENTE, porque fala do formulário que o cliente montou.
+   *
+   * ⚠️ Sem isto, `ErroDeMultipart` sairia como `500 erro interno do servidor`
+   * para um formulário mal montado — e quem enviasse o arquivo veria o servidor
+   * levar a culpa por um cabeçalho que o navegador dele não mandou.
+   */
+  const { corpo } = montarMultipart({
+    arquivos: [{ campo: 'arquivo', nome: 'x.csv', tipo: 'text/csv', conteudo: 'a;b\n1;2' }],
+  });
+  const r = await pedir({
+    caminho: '/api/importar/upload', metodo: 'POST', bearer: access,
+    corpoCru: corpo, tipo: 'multipart/form-data',
+  });
+  ehDoCliente(r, 'ErroDeMultipart', 'multipart sem boundary');
+  assert.equal(r.json.campo, 'boundary', `o campo que falta tem de ser nomeado: ${r.texto}`);
+});
+
+test('as classes de arquivo continuam classificadas como do CLIENTE', async () => {
+  for (const nome of ['ErroDeCsv', 'ErroDeOfx', 'ErroDePdf', 'ErroDeMultipart']) {
     assert.ok(ERROS_DO_CLIENTE.has(nome), `${nome} saiu de ERROS_DO_CLIENTE`);
   }
 });
