@@ -1,0 +1,496 @@
+# ANDAMENTO — Fase Q
+
+> ## ⛔ ESTE ARQUIVO É O ESTADO DA EXECUÇÃO. ATUALIZE-O EM TEMPO REAL.
+>
+> **Não é um relatório escrito no fim.** É o estado vivo da Fase Q, e a regra é
+> uma só:
+>
+> **Toda vez que um passo muda de estado, este arquivo muda junto — na mesma
+> resposta, antes de começar o passo seguinte.**
+>
+> | evento | o que atualizar |
+> |---|---|
+> | comecei um passo | status → `EM ANDAMENTO`, carimbar hora de início |
+> | terminei um passo | status → `OK`, colar a **evidência** (saída real do comando) |
+> | um passo falhou | status → `FALHOU`, colar o erro **literal**, e abrir linha no §5 |
+> | descobri algo novo | linha no §5 (achados) ou §6 (decisões pendentes) |
+>
+> ⚠️ **Evidência não é descrição.** "os testes passaram" não é evidência; o
+> bloco com `ℹ fail 0` é.
+>
+> ⚠️ **Nunca marque `OK` por antecipação.**
+
+**Fase:** Q — a suíte fica verde, e só então o resto da Fase P acontece
+**Aberta em:** 21/08/2026, no encerramento parcial da Fase P
+**Commit base:** `5b17e54`
+**Prompt:** `PROMPT-SAAS-FASE-Q.md`
+**De onde vem:** `docs/ANDAMENTO-FASE-P.md` (Fase P encerrada com 1 de 9 passos `OK`)
+**Última atualização deste arquivo:** 21/08/2026 23:47 — Q.0 `OK`
+
+---
+
+## 1. A régua: o que é "pronto"
+
+Definida pelo dono na Fase P, e não negociável dentro desta:
+
+| escopo | o que conta como pronto |
+|---|---|
+| **DEV** | ambiente **totalmente pronto e funcional** — suíte 100% verde, app subindo, rotas respondendo |
+| **PRODUÇÃO** | **apenas** o banco de produção criado, espelhando a **estrutura** do de dev. Nada mais |
+| **Deploy** | **somente Vercel**, e **somente preview**. `--prod` está fora |
+| **Stripe** | configurado por inteiro. **Nenhuma cobrança executada** |
+
+⛔ **Fora de escopo:** promover para produção, apontar DNS, vender para cliente
+real, cobrar de alguém. O banco de produção nasce **vazio e estrutural**.
+
+---
+
+## 2. Placar
+
+| # | Passo | Estado | Evidência |
+|---|---|---|---|
+| **Q.0** | Higiene do banco: órfãos derrubados e `banco:limpar-testes` consertado | ✅ `OK` | 119 MB → 10 MB; ferramenta pela porta de sessão |
+| **Q.1** | Ferramentas de frota param de descobrir o mundo sozinhas (injeção) | ⬜ `PENDENTE` | — |
+| **Q.2** | Suíte 100% verde, três rodadas seguidas | ⬜ `PENDENTE` | — |
+| **Q.3** | Os três medidores de `infra/` rodando | ⬜ `PENDENTE` | — |
+| **Q.4** | Religar importação de extratos (upload + `bytea`) | ⬜ `PENDENTE` | — |
+| **Q.5** | Religar assistente do Telegram (polling → webhook) | ⬜ `PENDENTE` | — |
+| **Q.6** | Configurar Stripe (produto, preço, Payment Link, webhook) | ⬜ `PENDENTE` | — |
+| **Q.7** | Deploy Vercel — preview funcional ponta a ponta | ⬜ `PENDENTE` | — |
+| **Q.8** | Banco de PRODUÇÃO criado, espelhando a estrutura do dev | ⬜ `PENDENTE` | — |
+| **Q.9** | Documentação: README, `schema.md`, ADR-0061, ADR da religação, ADR do teto de conexões | ⬜ `PENDENTE` | — |
+
+**Legenda:** ⬜ `PENDENTE` · 🟡 `EM ANDAMENTO` · ✅ `OK` · 🔴 `FALHOU` · ⏸️ `BLOQUEADO`
+
+**Progresso:** 1 de 10 passos em `OK`.
+
+> ### ⛔ Esta tabela decide como a fase termina
+>
+> | o que a tabela mostra | saída |
+> |---|---|
+> | **qualquer** item fora de `OK`, ou decisão aberta no §6 | **A** — gerar a `PROMPT-SAAS-FASE-R.md` e o `docs/ANDAMENTO-FASE-R.md` |
+> | os 10 em `OK`, **cada um com evidência colada no §3** | **B** — imprimir o banner `TERMINAMO YUYUZAO` |
+>
+> ⚠️ **`OK` sem evidência no §3 não é `OK`.** Na dúvida entre A e B, **é A**.
+
+---
+
+## 3. Detalhe por passo
+
+### Q.0 — Higiene do banco
+
+**Estado:** ✅ `OK` (21/08, sessão da Fase Q)
+**Bloqueia:** tudo.
+
+**O que já se sabe (Fase P, 21/08/2026 — não repetir o diagnóstico):**
+
+- `npm run banco:limpar-testes` **não termina** pelo pooler: cai em
+  `canceling statement due to statement timeout`. Pela porta de **sessão**, com
+  `set statement_timeout = '180s'` antes e um `drop schema … cascade` por
+  comando, termina.
+- Uma rodada travada da suíte deixou **61 schemas** de teste órfãos.
+- Há órfãos que a marca `teste-` **não pega**: `manutencao`,
+  `retencao-varredura`, `provisionar` e `isolamento` provisionam assinantes com
+  tenant **sorteado**, com forma de assinante real, e não os derrubam.
+
+**Estado em que a Fase P deixou o banco (21/08/2026, 20:55):**
+
+```
+tenants           : 0
+tamanho           : 148 MB   (eram 30 MB na abertura da Fase P)
+somente_leitura   : off
+```
+
+⚠️ **148 MB com zero assinantes.** O espaço não voltou quando os schemas caíram
+— e essa é a mesma assinatura do incidente que abriu a Fase P. O Q.0 precisa
+descobrir onde ele está antes de a cota estourar de novo (o plano grátis dá 500
+MB).
+
+⚠️ E veja **D-6**: a instância estava estrangulada ao fim da Fase P. Antes de
+qualquer medição, confira se ela recuperou — um teste avulso que leve 2-3 s é o
+sinal de que sim; 100 s é o sinal de que não.
+
+**Evidência:**
+
+**Passo 0 — a instância RECUPEROU.** `tests/conexao.test.mjs` avulso, cronometrado:
+
+```
+✔ smoke — conecta no Postgres de desenvolvimento, roda select 1, fecha (430.1453ms)
+ℹ tests 4
+ℹ pass 4
+ℹ fail 0
+ℹ duration_ms 578.7744
+
+real	0m0.679s
+```
+
+430 ms no caso que toca o banco — a faixa de 2-3 s do critério, com folga. O
+estrangulamento do A-27 **não estava presente** nesta sessão.
+
+**Passo 1 — antes:**
+
+```
+{ de_teste: 0, tenants: 0, tamanho: '119 MB', somente_leitura: 'off',
+  objetos_catalogo: 682 }
+```
+
+**Passo 2 — zero órfãos a derrubar.** Nenhum schema `tenant_teste-%` e nenhum
+schema `tenant_%` de forma nenhuma. A Fase P já os tinha derrubado; o que
+sobrava era espaço, não schema.
+
+**Onde estavam os 119 MB** — medido, e é o achado B-2:
+
+```
+ nspname       | tam       | rels          rel                      | tam
+---------------+-----------+------        --------------------------+--------
+ pg_catalog    | 181 MB    | 188          pg_catalog.pg_attribute   | 34 MB
+ pg_toast      | 2864 kB   | 156          pg_catalog.pg_depend      | 20 MB
+ auth          | 1752 kB   | 114          pg_catalog.pg_class       | 16 MB
+ registro      | 512 kB    |  25          pg_catalog.pg_constraint  | 16 MB
+ storage       | 368 kB    |  25          pg_catalog.pg_trigger     | 13 MB
+```
+
+Nenhum dado de assinante. **Tudo tupla morta de catálogo**, deixada por milhares
+de `create schema`/`drop schema` da suíte.
+
+**Passo 3 — `npm run banco:limpar-testes` consertado e rodado:**
+
+```
+> node --disable-warning=ExperimentalWarning src/ferramentas/limpar-schemas-de-teste.mjs --confirmar
+
+23:46:43  limpeza       conectado pela porta de SESSÃO (5432).
+23:46:43  limpeza       nenhum schema de teste sobrou. O banco está limpo.
+23:46:43  limpeza       recuperando o espaço do catálogo (vacuum full)…
+23:46:47  limpeza       banco agora: 10 MB
+
+real	0m5.264s
+```
+
+**Passo 4 — depois:**
+
+```
+{ de_teste: 0, tenants: 0, tamanho: '11 MB', somente_leitura: 'off' }
+```
+
+**119 MB → 10 MB em 5,3 s**, pela porta de sessão. Pelo pooler, a mesma
+operação não terminava (A-18).
+
+**O que mudou na ferramenta** (`src/ferramentas/limpar-schemas-de-teste.mjs`):
+
+1. conecta pela porta de **SESSÃO** (`DATABASE_URL_SESSAO`), com queda ruidosa
+   para o pooler se a 5432 estiver fora (ela é IPv6-only e intermitente, A-17);
+2. `set statement_timeout = '180s'` antes dos drops, e `= 0` antes do
+   `vacuum full` — um vacuum cancelado no meio não devolve nada;
+3. um `drop schema … cascade` **por comando** (já era, agora está documentado
+   como requisito, não como estilo);
+4. a lista de catálogos do `vacuum full` ganhou `pg_trigger`, `pg_shdepend`,
+   `pg_proc`, `pg_rewrite` e `pg_statistic` — ver achado **B-1**;
+5. passou a **listar** (nunca derrubar) os schemas `tenant_*` sem linha em
+   `registro.assinantes` — a classe de órfão que a marca `teste-` não pega.
+
+---
+
+### Q.1 — Injeção nas ferramentas de frota
+
+**Estado:** ⬜ `PENDENTE`
+**Depende de:** Q.0. **Bloqueia:** Q.2.
+
+**O problema, medido:** `migrarTenants` (`src/manutencao.mjs:86`),
+`varrerRetencao` (`:402`) e `contarAssinantes` (`:528`) chamam
+`listarSchemasDeTenant()` e `assinantes.abrirRegistro()` sem parâmetro. Varrem
+todo schema `tenant_%` do banco e abrem o registro global.
+
+Na era do SQLite o isolamento vinha de graça (cada teste tinha o próprio
+`dirDados`). Em Postgres não há equivalente. Consequência medida:
+
+- `tests/manutencao.test.mjs` tentaria migrar os schemas temporários de qualquer
+  suíte rodando em paralelo;
+- `tests/retencao-varredura.test.mjs` **já está incoerente**: `montar()`
+  provisiona no registro **real** e procura os assinantes num registro
+  **temporário** (`registroMigrado()`). Nunca acha.
+
+**Evidência:** _(colar os cinco arquivos dependentes verdes)_
+
+---
+
+### Q.2 — Suíte 100% verde
+
+**Estado:** ⬜ `PENDENTE`
+**Depende de:** Q.1.
+
+**Linhas de base já medidas (não refazer):**
+
+| momento | tests | pass | fail |
+|---|---|---|---|
+| banco travado (21/08, manhã) | 684 | 356 | 328 |
+| destravado, antes de qualquer conserto | 815 | 493 | 322 |
+| depois dos sete commits da Fase P | _(medir na abertura do Q.2)_ | | |
+
+⛔ **A trava do Postgres NÃO era a causa das falhas em massa.** O vermelho é
+anterior a ela: a Fase O migrou o `src/` e não migrou a suíte.
+
+**As causas, e onde cada uma está:**
+
+| # | causa | ocorrências | estado |
+|---|---|---|---|
+| C-1 | `db.prepare is not a function` | 41 | em grande parte corrigida (`6760e33`) |
+| C-2 | `assert.throws` sobre função async | 18 | parcialmente |
+| C-3 | `int8` chegando como string | 19 | ✅ `c32a03d` |
+| C-4 | `contaId precisa ser inteiro` (cascata da C-3) | 11 | ✅ junto |
+| C-5 | `await` esquecido em teste | ~30 | parcialmente (`43d49ff`) |
+| C-6 | testes da era do disco | 19 arquivos | **em aberto — é o grosso** |
+| C-8 | `await` esquecido no `src/` | 1 | ✅ `77db029` |
+
+**Os 19 arquivos que ainda importam API de disco** (`raizDosTenants`,
+`caminhosDoTenant`, `dirDados`, `:memory:`):
+
+```
+admin  allowlist-tenant  assinantes  entrypoint-hospedado  exclusao-manual
+exclusao  isolamento  manutencao  migracoes  multiassinante  npm-run  portal
+provisionar  retencao-varredura  retencao  sessao-tenant  status-erro  tenant
+vazamento-caminho
+```
+
+⚠️ Alguns deles testam legitimamente as funções de caminho de `core/tenant.mjs`,
+que continuam existindo. A lista é ponto de partida, não sentença.
+
+**Evidência final:** _(colar o bloco `ℹ fail 0` das três rodadas)_
+
+---
+
+### Q.3 — Os medidores de `infra/`
+
+**Estado:** ⬜ `PENDENTE`
+**Depende de:** Q.2.
+
+`infra/medir-frota.mjs` **já foi reescrito** na Fase P e ainda **não foi
+rodado** — o banco estava indisponível. Falta rodá-lo e colar a saída.
+
+Os outros dois (`medir-caminhos-resposta.mjs`, `medir-erro-resposta.mjs`) não
+estão quebrados por um import: eles medem vazamento do **caminho absoluto do
+volume**, e o volume encolheu. Ver achado A-25 da Fase P.
+
+**Evidência:** _(colar os três rodando)_
+
+---
+
+### Q.4 — Religar importação de extratos
+
+**Estado:** ⬜ `PENDENTE`
+**Depende de:** Q.2.
+
+Três rotas respondem `501` de propósito (ADR-0062). Caminho escolhido: bytes em
+`bytea` no próprio Postgres, mais uma rota de upload com parser de multipart
+escrito à mão — porque cabe na regra de uma dependência só.
+
+**Evidência:** _(colar o ciclo completo: upload → prévia → confirmar → desfazer)_
+
+---
+
+### Q.5 — Religar assistente do Telegram
+
+**Estado:** ⬜ `PENDENTE`
+**Depende de:** Q.4, Q.7.
+
+**Evidência:** _(colar uma mensagem de teste virando pendência na caixa de entrada)_
+
+---
+
+### Q.6 — Configurar Stripe
+
+**Estado:** ⬜ `PENDENTE`
+
+**Medido em 21/08/2026 — não reconferir:**
+
+```
+contas disponíveis : acct_1U5DPo2MxD6YAe57  ("yTech")  livemode: true
+produtos           : 0
+preços             : 0
+webhook endpoints  : 0
+```
+
+⛔ Só existe contexto LIVE neste conector. Ver **D-1**.
+
+**Evidência:** _(colar os ids criados: `prod_…`, `price_…`, `plink_…`, `we_…`)_
+
+---
+
+### Q.7 — Deploy Vercel (preview)
+
+**Estado:** ⬜ `PENDENTE`
+**Depende de:** Q.2.
+
+Vercel CLI **não está instalada** nesta máquina. `vercel.json` já está
+configurado (headers de segurança, rewrite de `/api/*`).
+
+**Evidência:** _(colar a URL do preview e as respostas das rotas de fumaça)_
+
+---
+
+### Q.8 — Banco de PRODUÇÃO
+
+**Estado:** ⬜ `PENDENTE`
+**Depende de:** Q.2.
+
+⚠️ `DATABASE_URL_SESSAO` é **IPv6-only** e intermitente sob carga. Não conclua
+que "não funciona" na primeira tentativa — ver achado A-17 da Fase P.
+
+**Evidência:** _(colar o diff estrutural dev × prod dando vazio)_
+
+---
+
+### Q.9 — Documentação
+
+**Estado:** ⬜ `PENDENTE`
+**Depende de:** todos os anteriores.
+
+| arquivo | problema hoje |
+|---|---|
+| `README.md` | descreve o modo local SQLite. Anuncia "433 de 434 testes verdes" |
+| `docs/schema.md` | descreve o schema **SQLite v14** |
+| `docs/decisoes.md` | **ADR-0061 não existe** — a numeração pula 0060 → 0062 |
+| ADR novo | a religação de importação/assistente revoga parte do ADR-0062 |
+| ADR novo | o teto de conexões da suíte (`--test-concurrency=4`, `YF_PG_POOL_MAX=1`) é decisão, não configuração acidental |
+
+**Evidência:** _(colar os portões de documentação verdes)_
+
+---
+
+## 4. Diário de execução
+
+> Uma linha por evento, **a mais recente no topo**.
+
+| quando | passo | o que aconteceu |
+|---|---|---|
+| 21/08 23:47 | Q.0 | ✅ `OK`. Banco 119 MB → **10 MB** em 5,3 s. Ferramenta reescrita para a porta de sessão; achados B-1 e B-2 abertos |
+| 21/08 23:46 | Q.0 | Órfãos: **zero**. Os 119 MB eram `pg_catalog` inchado (34 MB de `pg_attribute`, 20 de `pg_depend`, 13 de `pg_trigger`), não dado |
+| 21/08 23:43 | Q.0 | Passo 0: instância **recuperou** — `conexao.test.mjs` em 430 ms no caso que toca o banco. Segue a fase |
+| 21/08 | Q.0 | Passo 0 iniciado: cronometrando `tests/conexao.test.mjs` avulso para saber se a instância recuperou do estrangulamento (A-27/D-6) |
+| 21/08 20:55 | — | Fase Q aberta no encerramento parcial da Fase P. Diagnóstico transcrito (§3 do prompt). Nada executado ainda |
+| 21/08 20:55 | — | Banco recebido limpo: 0 tenants, 148 MB, leitura-e-escrita. Mas **estrangulado** — ver D-6, que é a decisão que destrava esta fase |
+
+---
+
+## 5. Achados
+
+> Herdados da Fase P (A-1 a A-25) e transcritos aqui porque valem para a
+> execução desta fase. Achados novos entram no fim, a partir de B-1.
+
+| # | achado | onde | impacto |
+|---|---|---|---|
+| A-7 | A trava de somente-leitura vinha de `ALTER SYSTEM` (`postgresql.auto.conf`, linha 3), no **cluster** — não de `ALTER DATABASE`. Por isso o próprio `ALTER DATABASE` era recusado com `25006` | `pg_settings.source = configuration file` | se a trava voltar, é preciso `set … = off` **na sessão** antes do `ALTER DATABASE` |
+| A-9 | A Fase O migrou `src/` para Postgres mas **não migrou a suíte** | `tests/assistente.test.mjs:73` e outros | o trabalho é porte, não ajuste |
+| A-10 | Destravar o banco **não** zerou as falhas: 328 → 322, com `tests` indo de 684 para 815 | comparação das duas linhas de base | a trava fazia a suíte abortar no meio; o vermelho é outro |
+| A-11 | Duas rodadas de `node --test` simultâneas contra o mesmo Postgres produzem erros **falsos** que somem em isolamento | medido em 21/08 | nunca medir a suíte com outra rodada em curso |
+| A-13 | `entrada.receber` chamava `categorizar(db, …)` **sem `await`**. A promessa solta seguia consultando depois do `drop schema` do teardown, e o erro caía num teste seguinte, sem relação | `src/dominio/entrada.mjs:123` | um `await` explicava 15 das 16 falhas de `assistente.test.mjs`. Corrigido em `77db029` |
+| A-14 | O portão `await-esquecido` **varre o `src/`** e ainda assim não pegou o A-13: promessa guardada em variável e usada depois é ponto cego declarado dele | cabeçalho de `tests/await-esquecido.test.mjs` | vale considerar uma quinta forma |
+| A-15 | A suíte em paralelo **esgota o Postgres de dev**: um processo por arquivo × pool de 3 = 24 conexões contra `max_connections = 60`. A suíte trava sem erro | medido em 21/08 | corrigido com `--test-concurrency=4` e `YF_PG_POOL_MAX=1` (`a1cc2f1`) |
+| A-16 | `tests/desempenho.test.mjs` insere 50.000 linhas, uma a uma. Contra Supabase são 50.000 idas de rede e dezenas de MB | leitura do arquivo | ver **D-5** |
+| A-17 | `DATABASE_URL_SESSAO` (5432) é **IPv6-only** e recusa conexão enquanto o banco está sob carga — `ECONNRESET` antes do TLS, depois `timeout expired`. Volta sozinha | medido várias vezes em 21/08 | **o Q.8 depende dela** |
+| A-18 | `npm run banco:limpar-testes` não termina pelo pooler: `statement timeout` | medido com 61 schemas órfãos | é o Q.0.3 |
+| A-19 | Matar `npm test` **não mata os filhos**: 12 processos ficaram vivos segurando conexão, e enquanto ficaram o Postgres recusou conexão de todo mundo — inclusive da API do próprio Supabase | `Get-Process node` | interromper a suíte é matar a árvore |
+| A-20 | `migrarTenants` varre **todos** os schemas `tenant_*`, sem filtro | `src/manutencao.mjs:86` | é o Q.1 |
+| A-21 | `tests/manutencao.test.mjs` provisiona três assinantes reais e **não os derruba** | `after()` do arquivo | fonte de inchaço invisível à limpeza por marca |
+| A-22 | O portão `await-esquecido` só varre `src/`. Apontado para `tests/`, acusa 66 suspeitas — e as 22 de `relatorios.test.mjs` eram **reais**: o cenário não gravava nada | rodada avulsa do portão | é o Q.2.2 |
+| A-23 | **O bloqueio estrutural.** As ferramentas de frota descobrem o mundo sozinhas; cinco arquivos de teste não têm como ficar verdes sem injeção | `src/manutencao.mjs` | é o Q.1 |
+| A-24 | `tests/retencao-varredura.test.mjs` provisiona no registro real e procura no temporário | `montar()`, linhas 57-66 | sintoma do A-23 |
+| A-25 | Dos três medidores de `infra/`, só o `medir-frota` continua medindo o que media | cabeçalhos dos dois outros | é o Q.3.2 |
+| A-27 | **O Postgres de dev está estrangulado.** Depois de um dia de rodadas, o MESMO teste que levava 2-3 s passou a levar **76 a 220 segundos**. Não é o código: é a instância grátis do Supabase com o crédito de burst de CPU/IO esgotado — o catálogo tem só 1311 objetos e o banco 158 MB, então não é inchaço | rodada de 21/08 20:40-20:50 | **medir a suíte estava impossível ao fim da Fase P.** O Q.0 começa conferindo se a instância recuperou. Ver **D-6** |
+| B-1 | A lista de catálogos do `vacuum full` da ferramenta de limpeza estava **incompleta**: faltavam `pg_trigger`, `pg_shdepend`, `pg_proc`, `pg_rewrite` e `pg_statistic`. Com ZERO schemas de tenant, `pg_trigger` sozinho segurava **13 MB** e `pg_shdepend` **3 MB** | medido em 21/08 23:46 | é a explicação do "limpei tudo e o banco continua grande" que abriu o Q.0. Corrigido |
+| B-2 | **Os 119 MB com zero assinantes eram 100% tupla morta de `pg_catalog`** — nenhum dado de cliente, nenhum schema órfão. `pg_attribute` 34 MB, `pg_depend` 20 MB, `pg_class` 16 MB, `pg_constraint` 16 MB, `pg_trigger` 13 MB, contra 682 linhas vivas em `pg_class` | `pg_total_relation_size` por schema e por relação | o inchaço do plano grátis não vem do produto: vem da suíte criar e derrubar schema. A restrição 13 (limpar ao fim de toda sessão) é o que impede a cota de estourar |
+| B-3 | **Toda consulta a `information_schema` lia 181 MB de catálogo morto.** É uma explicação alternativa e mais barata para o A-27 (o "estrangulamento"): não crédito de burst esgotado, e sim varredura de catálogo inchado — a suíte consulta `information_schema` o tempo todo. ⚠️ Não está PROVADO: a instância já estava rápida antes do vacuum nesta sessão | correlação entre o A-27 e a medição do B-2 | pesa na **D-6**: se for isto, a opção (b) — pagar plano — pode ser desnecessária, e a disciplina de limpeza resolve |
+| A-26 | Um `drop schema … cascade` de UM schema de assinante chega a levar **mais de 180 s** no projeto de dev. Derrubar 61 schemas levou mais de 25 minutos | medido em 21/08 | a limpeza não é "rodar um comando no fim": é lenta o bastante para precisar de plano, e piora com o acúmulo. Torna o Q.0 urgente, não higiênico |
+
+---
+
+## 6. Decisões pendentes do dono
+
+> ⛔ Um agente **não decide** nada desta lista. Pare e pergunte.
+
+### D-1 — Stripe: configurar em LIVE, sem sandbox disponível
+
+O conector desta máquina só tem contexto **live** (`acct_1U5DPo2MxD6YAe57`).
+Mas `docs/promocao-live.md §1` manda, com razão, "tudo do repositório verde em
+**test mode** antes de tocar em live".
+
+| opção | custo |
+|---|---|
+| **a)** criar produto/preço/link direto em live | escreve na conta real. Não cobra ninguém, mas o link fica vendável a partir daí |
+| **b)** o dono cria um sandbox no Dashboard e passa a chave de teste | mais seguro, respeita a regra do repo. Custa um passo humano |
+| **c)** adiar o Stripe para o fim da fase | destrava tudo o mais |
+
+**Estado:** ⬜ aguardando o dono.
+
+### D-2 — Assistente do Telegram: webhook exige URL pública estável
+
+A URL de *preview* da Vercel muda a cada deploy, o que quebraria o assistente a
+cada publicação.
+
+**Estado:** ⬜ aguardando o dono — usar um domínio fixo já, ou aceitar
+reconfigurar o webhook a cada deploy enquanto for só dev?
+
+### D-4 — A licença do GSAP num produto que passa a cobrar
+
+O GSAP **não é MIT**. A licença cobre uso sem custo em produto que não cobra do
+usuário final, e este app passa a cobrar. Está avisado em
+`src/web/vendor/LICENCAS.md`.
+
+| opção | custo |
+|---|---|
+| **a)** comprar a licença comercial | dinheiro, recorrente |
+| **b)** trocar a biblioteca | trabalho, e a animação muda |
+| **c)** remover a animação | trabalho pequeno, e o produto perde acabamento |
+
+**Estado:** ⬜ aguardando o dono.
+
+### D-6 — A instância de desenvolvimento aguenta a suíte?
+
+Medido em 21/08 (achado A-27): depois de um dia de rodadas, o mesmo teste que
+levava 2-3 s passou a levar 76 a 220 segundos. Não é inchaço de catálogo (1311
+objetos, 158 MB) — é o crédito de burst da instância grátis esgotado.
+
+A suíte cria e derruba dezenas de schemas por rodada, e cada `drop schema
+cascade` chegou a levar mais de 3 minutos. Enquanto isso durar, **a Fase Q não
+tem como medir nada**.
+
+| opção | custo |
+|---|---|
+| **a)** esperar a instância recuperar entre rodadas | grátis, e transforma cada medição num evento de horas |
+| **b)** subir o projeto de dev para um plano pago | dinheiro mensal, e resolve de fato |
+| **c)** rodar a suíte contra um Postgres local (Docker) e deixar o Supabase só para o que exige nuvem | grátis, mas o Docker já falhou em subir headless nesta máquina (Fase N, P1) |
+
+**Estado:** ⬜ aguardando o dono. ⚠️ Esta é a decisão que destrava a Fase Q — as
+outras podem esperar.
+
+### D-5 — O portão de desempenho, com 50.000 linhas, contra banco remoto
+
+`tests/desempenho.test.mjs` cria 50.000 lançamentos. Em SQLite local era um
+arquivo temporário e alguns segundos. Contra o Supabase de dev são 50.000 idas de
+rede e dezenas de MB no mesmo banco cuja cota estourada abriu a Fase P.
+
+| opção | custo |
+|---|---|
+| **a)** inserção em lote (`unnest`) e manter os 50.000 | mede o que se queria medir; ainda escreve dezenas de MB por rodada |
+| **b)** baixar N para ~5.000 e ajustar os limites | barato e seguro, mas deixa de medir a ordem de grandeza |
+| **c)** tirar o portão da suíte comum e rodá-lo sob demanda | suíte leve, portão que ninguém roda |
+
+**Estado:** ⬜ aguardando o dono.
+
+---
+
+## 7. Portões — o que não pode ser violado
+
+1. **Uma dependência só** (`pg`). Uma segunda exige ADR escrito antes.
+2. **Quatro saídas de rede**, lista fechada: Postgres, Stripe, Telegram, Claude.
+3. **Isolamento por schema**, nunca por coluna `tenant_id`. `search_path` nunca
+   montado por concatenação de string.
+4. **Nenhum segredo versionado.**
+5. **Nenhum dado real** em fixture, teste, log ou commit.
+6. **CSP sem `unsafe-inline`.**
+7. **Migration aplicada é imutável.**
+8. **Regra 11:** vocabulário de cobrança não entra no schema do cliente.
+9. **Dinheiro é inteiro de centavos.**
+10. **Nenhuma PII em log.**
+11. **A suíte nunca roda com outra rodada em curso** (A-11).
+12. **Interromper a suíte é matar a ÁRVORE, não o `npm`** (A-19).
+13. **Toda sessão de testes termina com a limpeza de schemas** (A-18).
