@@ -59,9 +59,18 @@ after(async () => {
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
-const recusa = (fn, oQue) => {
+/**
+ * ⛔ `async`, e o `await` de quem chama não é opcional.
+ *
+ * Ela era síncrona, com `try { fn(); }`. Depois da migração para Postgres as
+ * portas de escrita são `async` e **nunca lançam** — devolvem promessa
+ * rejeitada. O `try` não via nada, `erro` ficava `null`, e o `assert.ok`
+ * reprovava com "foi ACEITO com 31 MB" contra um código que recusa
+ * corretamente. É a causa C-2 da Fase P na função que serve o arquivo inteiro.
+ */
+const recusa = async (fn, oQue) => {
   let erro = null;
-  try { fn(); } catch (e) { erro = e; }
+  try { await fn(); } catch (e) { erro = e; }
   assert.ok(erro instanceof ErroDeDominio, `${oQue} foi ACEITO com 31 MB (erro: ${erro})`);
   assert.equal(erro.status, 400, `${oQue}: texto longo demais é 400, nunca 500`);
   assert.match(erro.message, /muito long/i, `${oQue}: mensagem ilegível — "${erro.message}"`);
@@ -72,8 +81,8 @@ const recusa = (fn, oQue) => {
 // 1. ⛔ O VETOR MEDIDO PELO QA
 // ---------------------------------------------------------------------------
 
-test('ATAQUE: uma descrição de 31 MB é RECUSADA com 400', () => {
-  const e = recusa(
+test('ATAQUE: uma descrição de 31 MB é RECUSADA com 400', async () => {
+  const e = await recusa(
     () => transacoes.criar(db, {
       conta_id: contaId, data: '2026-08-19', valor_centavos: -100, descricao: 'x'.repeat(ATAQUE),
     }),
@@ -83,24 +92,24 @@ test('ATAQUE: uma descrição de 31 MB é RECUSADA com 400', () => {
   assert.ok(e.message.includes(String(LIMITES_DE_TEXTO.descricao)), `a mensagem não diz o teto: "${e.message}"`);
 });
 
-test('ATAQUE: os outros campos livres de um lançamento também recusam', () => {
+test('ATAQUE: os outros campos livres de um lançamento também recusam', async () => {
   const base = { conta_id: contaId, data: '2026-08-19', valor_centavos: -100, descricao: 'ok' };
-  recusa(() => transacoes.criar(db, { ...base, contraparte: 'x'.repeat(ATAQUE) }), 'contraparte');
-  recusa(() => transacoes.criar(db, { ...base, observacao: 'x'.repeat(ATAQUE) }), 'observacao');
-  recusa(() => transacoes.criar(db, { ...base, descricao_original: 'x'.repeat(ATAQUE) }), 'descricao_original');
+  await recusa(() => transacoes.criar(db, { ...base, contraparte: 'x'.repeat(ATAQUE) }), 'contraparte');
+  await recusa(() => transacoes.criar(db, { ...base, observacao: 'x'.repeat(ATAQUE) }), 'observacao');
+  await recusa(() => transacoes.criar(db, { ...base, descricao_original: 'x'.repeat(ATAQUE) }), 'descricao_original');
 });
 
-test('ATAQUE: e as OUTRAS portas de escrita de texto, não só a de lançamentos', () => {
-  recusa(() => categorias.criar(db, { nome: 'x'.repeat(ATAQUE), tipo: 'despesa' }), 'categorias.nome');
-  recusa(() => contas.criar(db, { nome: 'ok', tipo: 'conta_corrente', instituicao: 'x'.repeat(ATAQUE) }), 'contas.instituicao');
-  recusa(
+test('ATAQUE: e as OUTRAS portas de escrita de texto, não só a de lançamentos', async () => {
+  await recusa(() => categorias.criar(db, { nome: 'x'.repeat(ATAQUE), tipo: 'despesa' }), 'categorias.nome');
+  await recusa(() => contas.criar(db, { nome: 'ok', tipo: 'conta_corrente', instituicao: 'x'.repeat(ATAQUE) }), 'contas.instituicao');
+  await recusa(
     () => parcelamentos.criar(db, {
       conta_id: cartaoId, descricao: 'x'.repeat(ATAQUE), valor_total_centavos: -30000,
       numero_parcelas: 3, data_primeira_parcela: '2026-08-19',
     }),
     'parcelamentos.descricao',
   );
-  recusa(
+  await recusa(
     () => assinaturas.criar(db, {
       conta_id: contaId, nome: 'x'.repeat(ATAQUE), valor_centavos: -1000, dia_cobranca: 5, periodicidade: 'mensal',
     }),
@@ -174,7 +183,7 @@ test('COBERTURA: o teto de `nome` continua sendo os 80 que a Fase 1 escolheu', a
   // O padrão que já existia não foi "harmonizado" para um número novo: ele é a
   // origem da faixa, e mudá-lo de carona seria mudar comportamento sem ADR.
   assert.equal(LIMITES_DE_TEXTO.nome, 80);
-  recusa(() => contas.criar(db, { nome: 'n'.repeat(81), tipo: 'conta_corrente' }), 'contas.nome com 81');
+  await recusa(() => contas.criar(db, { nome: 'n'.repeat(81), tipo: 'conta_corrente' }), 'contas.nome com 81');
   const ok = await contas.criar(db, { nome: 'n'.repeat(80), tipo: 'conta_corrente' });
   assert.equal(ok.nome.length, 80);
 });

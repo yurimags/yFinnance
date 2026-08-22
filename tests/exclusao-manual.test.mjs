@@ -39,12 +39,10 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CONFIRMACAO_EXCLUSAO, CONFIRMACAO_EXCLUSAO_OPERADOR, descreverExclusao } from '../src/core/exclusao.mjs';
-import { caminhosDoTenant, raizDosTenants } from '../src/core/tenant.mjs';
+import { criarSchema, dropSchema, schemaExiste } from '../src/core/esquemas.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import {
-  prepararDeTeste, fecharBanco, registroMigrado,
-} from './ajuda.mjs';
+import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COMANDO = path.join(RAIZ, 'src', 'ferramentas', 'excluir-assinante.mjs');
@@ -52,31 +50,61 @@ const COMANDO = path.join(RAIZ, 'src', 'ferramentas', 'excluir-assinante.mjs');
 let dirTemp;
 let registro;
 
+/** Os tenants que esta suíte fez nascer. O `after` derruba o que sobrar. */
+const nascidos = new Set();
+
+/**
+ * ⛔ O REGISTRO AQUI É O GLOBAL, e é a única suíte em que ele tem de ser.
+ *
+ * A ferramenta sob teste roda em SUBPROCESSO (`execFileSync`), e lá dentro
+ * `excluirAssinante` abre o registro por conta própria — o schema `registro` do
+ * banco apontado por `DATABASE_URL`. Um registro temporário aqui seria invisível
+ * para ela: o comando responderia "assinante não está no registro" em todos os
+ * casos, e o arquivo ficaria verde medindo a recusa errada.
+ *
+ * ⚠️ O preço é que esta suíte ESCREVE no registro compartilhado. Por isso todo
+ * tenant criado entra em `nascidos`, e o `after` derruba schema E linha — os
+ * slugs são sorteados, com forma de assinante real, e nenhuma limpeza por marca
+ * os alcança.
+ */
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-exclmanual-'));
-  registro = await registroMigrado();
+  registro = await assinantes.abrirRegistro();
 });
 
 after(async () => {
-  try { await fecharBanco(registro); } catch { /* já fechado */ }
+  for (const t of nascidos) {
+    try { await dropSchema(t); } catch { /* já derrubado pelo caso */ }
+    try { await registro.executar('delete from assinantes where tenant = $1', [t]); } catch { /* idem */ }
+  }
+  try { await fechar(registro); } catch { /* já fechado */ }
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
-/** Um assinante no registro, com diretório de verdade no disco. */
+/**
+ * Um assinante no registro, com SCHEMA de verdade no banco.
+ *
+ * ⛔ Era um diretório com um `financas.db` de mentira dentro. O schema aqui é
+ * criado VAZIO de propósito: a ferramenta derruba o schema inteiro, e migrá-lo
+ * gastaria duas migrations por caso para medir exatamente a mesma coisa.
+ */
 async function assinante(email, estado = 'ativa') {
   const a = await assinantes.criar(registro, { email });
+  nascidos.add(a.tenant);
   await assinantes.definirEstado(registro, a.tenant, estado);
-  const { dir } = caminhosDoTenant(a.tenant, raizDosTenants(dirTemp));
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'financas.db'), 'banco de mentira');
+  await criarSchema(a.tenant);
   return a.tenant;
 }
 
-const existeNoDisco = (t) => fs.existsSync(caminhosDoTenant(t, raizDosTenants(dirTemp)).dir);
+/**
+ * ⛔ `async`, e o `await` de quem chama não é opcional: `assert.ok(promessa)`
+ * passa SEMPRE, e todo caso de recusa deste arquivo ficaria verde mesmo se a
+ * ferramenta tivesse apagado o banco de alguém.
+ */
+const existeOSchema = (t) => schemaExiste(t);
 
 async function noRegistro(t) {
-  const r = await registroMigrado();
-  try { return Boolean(await assinantes.porTenant(r, t)); } finally { fechar(r); }
+  return Boolean(await assinantes.porTenant(registro, t));
 }
 
 /** Roda a ferramenta e devolve `{ codigo, saida, json }`. Nunca lança. */
@@ -108,7 +136,7 @@ test('sem tenant: recusa com saída 4 e não toca em ninguém', async () => {
 
   assert.equal(r.codigo, 4, r.saida);
   assert.ok(/falta o assinante/i.test(r.saida), r.saida);
-  assert.ok(existeNoDisco(t), 'apagou o diretório de alguém sem alvo nomeado');
+  assert.ok(await existeOSchema(t), 'apagou o schema de alguém sem alvo nomeado');
   assert.ok(await noRegistro(t));
 });
 
@@ -118,7 +146,7 @@ test('o DEFAULT é seco: com o tenant e mais nada, sai 2 e nada é apagado', asy
 
   assert.equal(r.codigo, 2, r.saida);
   assert.ok(/SECO/.test(r.saida), r.saida);
-  assert.ok(existeNoDisco(t), 'o modo SECO apagou o diretório');
+  assert.ok(await existeOSchema(t), 'o modo SECO apagou o schema');
   assert.ok(await noRegistro(t), 'o modo SECO apagou a linha do registro');
 });
 
@@ -127,7 +155,7 @@ test('`--aplicar` SEM confirmação: sai 4 e nada é apagado', async () => {
   const r = rodar([t, '--aplicar']);
 
   assert.equal(r.codigo, 4, r.saida);
-  assert.ok(existeNoDisco(t), 'apagou sem a frase de confirmação');
+  assert.ok(await existeOSchema(t), 'apagou sem a frase de confirmação');
   assert.ok(await noRegistro(t));
 });
 
@@ -139,7 +167,7 @@ test('`--aplicar` com a frase do TITULAR: sai 4 e nada é apagado', async () => 
   const r = rodar([t, '--aplicar', `--confirmar=${CONFIRMACAO_EXCLUSAO}`]);
 
   assert.equal(r.codigo, 4, r.saida);
-  assert.ok(existeNoDisco(t), 'a frase do titular apagou pela linha de comando');
+  assert.ok(await existeOSchema(t), 'a frase do titular apagou pela linha de comando');
   assert.ok(await noRegistro(t));
 });
 
@@ -148,7 +176,7 @@ test('confirmação com caixa trocada não serve', async () => {
   const r = rodar([t, '--aplicar', `--confirmar=${CONFIRMACAO_EXCLUSAO_OPERADOR.toLowerCase()}`]);
 
   assert.equal(r.codigo, 4, r.saida);
-  assert.ok(existeNoDisco(t), 'a comparação normalizou a caixa');
+  assert.ok(await existeOSchema(t), 'a comparação normalizou a caixa');
 });
 
 test('tenant que não está no registro: sai 3, e não é confundido com sucesso', () => {
@@ -162,12 +190,12 @@ test('tenant que não está no registro: sai 3, e não é confundido com sucesso
 
 test('com alvo, --aplicar e a frase do operador: apaga disco E registro', async () => {
   const t = await assinante('vai@exemplo.invalido');
-  assert.ok(existeNoDisco(t));
+  assert.ok(await existeOSchema(t));
 
   const r = rodar([t, '--aplicar', `--confirmar=${CONFIRMACAO_EXCLUSAO_OPERADOR}`]);
 
   assert.equal(r.codigo, 0, r.saida);
-  assert.equal(existeNoDisco(t), false, 'o diretório sobreviveu à exclusão');
+  assert.equal(await existeOSchema(t), false, 'o diretório sobreviveu à exclusão');
   assert.equal(await noRegistro(t), false, 'a linha do registro sobreviveu à exclusão');
 });
 
@@ -176,17 +204,17 @@ test('apaga quem está ATIVO — é a exclusão a pedido, não a da retenção',
   // ferramenta existe para o caso que nenhuma das duas cobre (ADR-0047 §3), e
   // um `forcar` que respeitasse o prazo não serviria para nada.
   const t = await assinante('ativo@exemplo.invalido', 'ativa');
-  const plano = await descreverExclusao(dirTemp, t);
+  const plano = await descreverExclusao(t, { registro });
   assert.equal(plano.retencaoVencida, false, 'a fixture não montou o caso: este assinante já venceu');
 
   const r = rodar([t, '--aplicar', `--confirmar=${CONFIRMACAO_EXCLUSAO_OPERADOR}`]);
   assert.equal(r.codigo, 0, r.saida);
-  assert.equal(existeNoDisco(t), false);
+  assert.equal(await existeOSchema(t), false);
 });
 
 test('assinante no registro sem diretório no disco: avisa, e ainda assim apaga a linha', async () => {
   const a = await assinantes.criar(registro, { email: 'sem-dir@exemplo.invalido' });
-  assert.equal(existeNoDisco(a.tenant), false, 'a fixture criou diretório e não devia');
+  assert.equal(await existeOSchema(a.tenant), false, 'a fixture criou diretório e não devia');
 
   const seco = rodar([a.tenant]);
   assert.equal(seco.codigo, 2, seco.saida);

@@ -31,7 +31,9 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { ERROS_DO_CLIENTE } from '../src/http/rotas.mjs';
+import { dropSchema } from '../src/core/esquemas.mjs';
 import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
 
 const EMAIL = 'dono@exemplo.invalido';
@@ -72,7 +74,7 @@ after(async () => {
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
-function pedir({ caminho, metodo = 'GET', corpo, bearer }) {
+function pedir({ caminho, metodo = 'GET', corpo, bearer, porta: portaAlvo }) {
   return new Promise((resolve, reject) => {
     const headers = { Host: HOST, 'X-Provisionamento': SEGREDO_PROV };
     if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `https://${HOST}`;
@@ -83,7 +85,7 @@ function pedir({ caminho, metodo = 'GET', corpo, bearer }) {
       headers['Content-Type'] = 'application/json';
       headers['Content-Length'] = Buffer.byteLength(dados);
     }
-    const req = http.request({ host: ENDERECO, port: porta, path: caminho, method: metodo, headers }, (res) => {
+    const req = http.request({ host: ENDERECO, port: portaAlvo ?? porta, path: caminho, method: metodo, headers }, (res) => {
       let texto = '';
       res.setEncoding('utf8');
       res.on('data', (c) => { texto += c; });
@@ -144,39 +146,41 @@ test('ErroDeData: mês 13 é 400, não 500', async () => {
   ehDoCliente(r, 'ErroDeData', 'mês 13');
 });
 
-test('ErroDeCsv: um CSV vazio é 400, não 500', async () => {
-  fs.mkdirSync(dirImportar, { recursive: true });
-  fs.writeFileSync(path.join(dirImportar, 'vazio.csv'), '');
-  const r = await pedir({
-    caminho: '/api/importar/inspecionar', metodo: 'POST', bearer: access,
-    corpo: { arquivo: 'vazio.csv' },
-  });
-  ehDoCliente(r, 'ErroDeCsv', 'CSV vazio');
-});
+/**
+ * ⛔ `ErroDeCsv`, `ErroDeOfx` e `ErroDePdf` NÃO TÊM ROTA HOJE, e este caso é o
+ * fio de tropeço que devolve os três quando ela voltar.
+ *
+ * Os três casos que existiam aqui alcançavam as classes por
+ * `POST /api/importar/inspecionar` e `POST /api/importar/previa`, escrevendo um
+ * arquivo torto no `dirImportar` do servidor. As duas respondem **501** desde o
+ * ADR-0062: elas liam do disco, e não há disco entre requisições numa função do
+ * Vercel.
+ *
+ * ⚠️ Reescrevê-los para conferir o 501 seria medir a DECISÃO, não a
+ * classificação — e mediria o oposto do que o arquivo existe para medir. É a
+ * mesma razão pela qual `ErroMonetario` nunca teve caso aqui (ver o bloco
+ * abaixo): fabricar uma rota para exercitar uma classe mede a fixture, não o
+ * produto.
+ *
+ * O que fica é a AFIRMAÇÃO de que a rota está desligada. No dia em que o passo
+ * Q.4 religar a importação por upload, este caso REPROVA — e quem o consertar
+ * tem de trazer os três de volta, pela porta nova, com bytes de verdade.
+ */
+test('IMPORTAÇÃO DESLIGADA: as três classes de arquivo não têm rota — e é por isso que não têm caso', async () => {
+  for (const caminho of ['/api/importar/inspecionar', '/api/importar/previa']) {
+    const r = await pedir({ caminho, metodo: 'POST', bearer: access, corpo: { arquivo: 'qualquer.csv' } });
+    assert.equal(
+      r.status, 501,
+      `${caminho} respondeu ${r.status}: se a importação voltou, os casos de `
+      + 'ErroDeCsv/ErroDeOfx/ErroDePdf têm de voltar com ela, pela porta nova',
+    );
+  }
 
-test('ErroDeOfx: um arquivo que não é OFX é 400, não 500', async () => {
-  // ⚠️ Pela PRÉVIA e não pela inspeção: `inspecionar` só fareja o arquivo e
-  // responde 200 com o formato provável. Quem PARSEIA é `previsualizar`, e é
-  // dele que a classe escapa para o `catch` do fim de `rotas.mjs`. A primeira
-  // versão deste caso usava `inspecionar` e passava por 200 — armadilha 19, a
-  // fixture escolhendo qual guarda dispara.
-  fs.mkdirSync(dirImportar, { recursive: true });
-  fs.writeFileSync(path.join(dirImportar, 'quebrado.ofx'), 'isto não é um OFX, é uma frase');
-  const r = await pedir({
-    caminho: '/api/importar/previa', metodo: 'POST', bearer: access,
-    corpo: { arquivo: 'quebrado.ofx', formato: 'ofx', conta_id: contaId },
-  });
-  ehDoCliente(r, 'ErroDeOfx', 'OFX ilegível');
-});
-
-test('ErroDePdf: um PDF que não é PDF é 400, não 500', async () => {
-  fs.mkdirSync(dirImportar, { recursive: true });
-  fs.writeFileSync(path.join(dirImportar, 'quebrado.pdf'), 'isto não é um PDF');
-  const r = await pedir({
-    caminho: '/api/importar/previa', metodo: 'POST', bearer: access,
-    corpo: { arquivo: 'quebrado.pdf', formato: 'pdf_fatura', conta_id: contaId },
-  });
-  ehDoCliente(r, 'ErroDePdf', 'PDF ilegível');
+  // E as três continuam classificadas como do CLIENTE — o que o `catch` fará
+  // com elas no minuto em que uma rota voltar a produzi-las.
+  for (const nome of ['ErroDeCsv', 'ErroDeOfx', 'ErroDePdf']) {
+    assert.ok(ERROS_DO_CLIENTE.has(nome), `${nome} saiu de ERROS_DO_CLIENTE`);
+  }
 });
 
 /**
@@ -218,20 +222,50 @@ test('ErroDeDominio: mês `2026-13` num orçamento é 400, e o corpo é legível
  * Este caso e os de cima só ficam verdes juntos com a classificação EXPLÍCITA
  * por `ERROS_DO_CLIENTE`, que é o ponto do ADR-0058 §4.
  */
-test('RECÍPROCO: um erro do OPERADOR na mesma rota continua 500 e continua genérico', async () => {
-  // O diretório de backups virado ARQUIVO: `fs` lança com o caminho absoluto
-  // dentro da mensagem, e isso é do operador, não do titular.
-  fs.rmSync(dirBackups, { recursive: true, force: true });
-  fs.writeFileSync(dirBackups, 'isto não é um diretório');
+test('RECÍPROCO: um erro do OPERADOR continua 500 e continua genérico', async () => {
+  /**
+   * ⛔ O MECANISMO MUDOU, e a mudança é medição.
+   *
+   * Ele quebrava o diretório de backups e chamava `POST /api/exportar`: o `fs`
+   * lançava com o caminho absoluto dentro. Hoje `POST /api/exportar` devolve a
+   * exportação no CORPO e não escreve arquivo nenhum — medido na Fase Q, com
+   * TODOS os diretórios do volume virados arquivo, nenhuma das 12 rotas que
+   * alcançam `fs` falha por causa de disco.
+   *
+   * A falha de infraestrutura que sobrou é a que importa mais: **o schema do
+   * assinante sumiu debaixo do app**. Ela é do OPERADOR, ela carrega o nome do
+   * schema na mensagem do Postgres, e é exatamente o que acontece quando uma
+   * exclusão é interrompida no meio.
+   *
+   * ⚠️ Num servidor à parte, com um schema descartável: derrubar o schema desta
+   * suíte levaria embora os casos seguintes.
+   */
+  const efemero = await prepararDeTeste();
+  const outro = criarServidor(efemero, { hosts: [HOST], segredoProvisionamento: SEGREDO_PROV });
+  const portaEfemera = await escutar(outro.servidor, 0);
+  outro.ctx.porta = portaEfemera;
   try {
-    const r = await pedir({
-      caminho: '/api/exportar', metodo: 'POST', bearer: access, corpo: {},
+    const reg = await pedir({
+      porta: portaEfemera, caminho: '/api/auth/registrar', metodo: 'POST',
+      corpo: { email: EMAIL, senha: SENHA, nome: 'Dono' },
     });
+    const token = reg.json.access;
+
+    // O schema vai embora debaixo do servidor que ainda o tem em mão.
+    await dropSchema(efemero.db.__slug);
+
+    const r = await pedir({ porta: portaEfemera, caminho: '/api/contas', bearer: token });
     assert.ok(r.status >= 500, `erro de infraestrutura saiu como ${r.status} — ele sumiu do painel: ${r.texto}`);
-    assert.ok(!r.texto.includes(dirTemp), `o corpo carrega o caminho do servidor: ${r.texto}`);
+    // ⚠️ `erro interno` e não `erro interno do servidor`: quando a falha
+    // acontece ANTES do `catch` de rota — na resolução do banco —, quem responde
+    // é a borda de `rotas.mjs`, com um corpo ainda mais curto. As duas formas
+    // são genéricas, que é o que importa aqui.
+    assert.match(r.json?.erro ?? '', /^erro interno/, `a mensagem do operador vazou: ${r.texto}`);
+    assert.ok(!r.texto.includes(efemero.schema), `o corpo carrega o nome do schema: ${r.texto}`);
   } finally {
-    fs.rmSync(dirBackups, { force: true });
-    fs.mkdirSync(dirBackups, { recursive: true });
+    efemero.db.__slug = null; // já derrubado à mão
+    await fecharTudo(outro.servidor, efemero.db);
+    await fecharBanco(efemero.db);
   }
 });
 
