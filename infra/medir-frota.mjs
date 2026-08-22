@@ -45,6 +45,15 @@ import { prepararTenant } from '../src/app.mjs';
 import { dropSchema } from '../src/core/esquemas.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import { fechar as fecharPool } from '../src/core/conexao.mjs';
+import { carregarEnv } from '../src/core/env.mjs';
+
+/**
+ * ⛔ Sem isto o script morre em `DATABASE_URL não está definida`, e a mensagem
+ * manda procurar um `.env` ausente que está lá. Os testes carregam o ambiente
+ * em `tests/setup.mjs`; um script de `infra/` roda fora dele e tem de carregar
+ * o seu.
+ */
+carregarEnv();
 
 const N = Number(process.argv[2] ?? 5);
 const DOMINIO = 'yfinnance.exemplo.com';

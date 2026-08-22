@@ -840,9 +840,12 @@ rota('POST', '/api/admin/login', async ({ ctx, corpo, req }) => {
   return { admin: s.admin, token: s.token, expira_em: s.expira_em, __status: 200 };
 }, { status: 200 });
 
-rota('POST', '/api/admin/logout', ({ ctx, req }) => {
+rota('POST', '/api/admin/logout', async ({ ctx, req }) => {
   const registro = exigirRegistro(ctx);
-  return { ...admins.encerrarSessao(registro, tokenDeAdmin(req)), __status: 200 };
+  // ⛔ `await` antes do espalhamento. Sem ele, `{ ...promessa }` é `{}` — o
+  // logout respondia 200 sem nenhum campo, e a rejeição de uma sessão inválida
+  // saía como `unhandledRejection` longe daqui. Ver `await-esquecido`.
+  return { ...await admins.encerrarSessao(registro, tokenDeAdmin(req)), __status: 200 };
 }, { status: 200 });
 
 rota('GET', '/api/admin/eu', ({ admin }) => ({ admin: admins.publico(admin) }), { status: 200 });
@@ -1376,8 +1379,12 @@ rota('POST', '/api/auth/revogar', async ({ ctx, db, usuario }) => {
  * A volta dele é por WEBHOOK, não por polling — o Telegram entrega, a função
  * responde. Fica para a fase que decidir onde os anexos moram.
  */
-rota('GET', '/api/assistente', ({ db, ctx }) => ({
-  ...assistente.estado(db, { dirAnexos: null }),
+rota('GET', '/api/assistente', async ({ db, ctx }) => ({
+  // ⛔ `await` antes do espalhamento. Sem ele esta rota respondia **200 com o
+  // campo `laco` e mais NADA** — `{ ...promessa }` é `{}` —, e a consulta solta
+  // ia estourar depois, noutro lugar, como `relation … does not exist` quando o
+  // schema já tinha sido derrubado. Medido na Fase Q.
+  ...await assistente.estado(db, { dirAnexos: null }),
   // O laço vive no processo, não no banco: o estado real é o do `ctx`.
   laco: { rodando: Boolean(ctx.laco?.rodando), motivo: ctx.laco?.motivo ?? null },
 }), { status: 200 });

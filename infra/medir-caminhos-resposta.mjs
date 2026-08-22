@@ -12,6 +12,21 @@
  *
  * ## Como ele mede
  *
+ * ## ⛔ QUAL MUNDO ELE AINDA MEDE, depois do Postgres (Fase Q, passo Q.3)
+ *
+ * A pergunta continua a mesma — *o caminho absoluto do servidor sai no corpo de
+ * SUCESSO?* — e o mundo em que ela faz sentido ENCOLHEU. Dizer isto aqui é
+ * obrigatório: um medidor que passasse por não ter mais o que medir seria pior
+ * que medidor nenhum, porque continuaria imprimindo "0 vazam".
+ *
+ *   · numa função do Vercel **não há volume**, e essa metade da pergunta deixou
+ *     de existir;
+ *   · no caminho do **operador** ainda há disco: `DIR_IMPORTAR_PADRAO` e
+ *     `DIR_ANEXOS_PADRAO` continuam em `src/app.mjs`, e é esse mundo que segue
+ *     medido;
+ *   · **o arquivo do banco não existe mais** — o banco é um SCHEMA, e schema não
+ *     tem caminho. Sobrou `dirImportar` e `dirAnexos` por assinante.
+ *
  * Sobe um servidor HOSPEDADO de verdade, com um assinante provisionado num
  * diretório temporário, cria o dono, e faz `GET` em toda rota de `ROTAS` que
  * seja `GET` e não tenha `:parâmetro`. Depois procura, no corpo de cada resposta
@@ -45,17 +60,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
-import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
+import { ENDERECO } from '../src/app.mjs';
+import { HOSPEDADO } from '../src/core/modo.mjs';
 import { ROTAS } from '../src/http/api.mjs';
-import { criarResolvedor } from '../src/http/tenants.mjs';
-import { fechar } from '../src/core/db.mjs';
-import * as assinantes from '../src/core/assinantes.mjs';
 import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
+import { montarHospedado, DOMINIO } from './fixture-hospedado.mjs';
 
-const DOMINIO = 'yfinnance.exemplo.com';
-const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
-const SENHA = 'uma senha bem longa 123';
+// ⛔ `DOMINIO`, `SEGREDO_PROV` e `SENHA` vivem em `fixture-hospedado.mjs`, que é
+// quem sobe o app. Duas cópias do mesmo domínio sintético divergiriam no dia em
+// que uma delas mudasse, e o sintoma seria um 403 de allowlist sem explicação.
 
 /**
  * As rotas que esta varredura visita: `GET`, sem `:parâmetro`.
@@ -393,11 +406,40 @@ async function varrerParametricas({ porta, host, modo, credenciais, comParametro
  * a varredura já destrói ao final — do mesmo jeito que
  * `fabricarFixturasParametricas` já descarta o que cria.
  */
+/**
+ * ⛔ As rotas que respondem `501` DE PROPÓSITO (ADR-0062), e por que elas não
+ * podem derrubar a varredura nem sumir dela.
+ *
+ * O backup virou operação de operador (`pg_dump --schema`), e duas rotas de
+ * importação liam arquivo de um diretório do servidor — que não existe entre
+ * requisições numa função do Vercel. As três continuam declaradas, continuam
+ * roteadas, e continuam devolvendo CORPO. Então:
+ *
+ *   · **derrubar a varredura** (o `throw` de `chamar` em status >= 300) faria
+ *     este medidor parar de medir as ~40 mutações que vêm depois delas. Foi o
+ *     que aconteceu na primeira rodada da Fase Q;
+ *   · **tirá-las da lista** faria o corpo de erro delas deixar de ser
+ *     escaneado, e é justamente um corpo de erro que costuma carregar caminho.
+ *
+ * Elas são chamadas, o corpo é escaneado, e o `501` é registrado como
+ * DESLIGADA em vez de falha.
+ *
+ * ⚠️ Quando o passo Q.4 religar a importação, os dois rótulos de `importar/`
+ * saem daqui — e se não saírem, um `501` de regressão passaria calado.
+ */
+const DESLIGADAS_ADR_0062 = new Set([
+  'POST /api/backup',
+  'GET /api/importar/arquivos',
+  'POST /api/importar/inspecionar',
+  'POST /api/importar/previa',
+]);
+
 async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dirImportar }) {
   const origin = modo === HOSPEDADO ? `https://${host}` : `http://${host}`;
   const visitadas = [];
   const vazam = [];
   const respostas = [];
+  const desligadas = [];
 
   /**
    * Chama a rota e MEDE a mesma resposta que ela devolveria a um cliente —
@@ -413,6 +455,13 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
     respostas.push({ padrao, status: r.status });
     sonda?.({ rotulo: padrao, status: r.status, corpo: r.corpo });
     if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, raiz)) vazam.push(padrao);
+    // ⛔ O corpo da DESLIGADA é escaneado como o de qualquer outra — ver
+    // `DESLIGADAS_ADR_0062`. O que muda é que ela não derruba a varredura.
+    if (r.status === 501 && DESLIGADAS_ADR_0062.has(padrao)) {
+      if (contemCaminho(r.corpo, raiz)) vazam.push(padrao);
+      desligadas.push(padrao);
+      return null;
+    }
     if (r.status >= 300) throw new Error(`varredura de mutação: ${metodo} ${caminho} -> ${r.status} ${r.corpo}`);
     return r.corpo ? JSON.parse(r.corpo) : null;
   };
@@ -639,22 +688,27 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
     const inspecao = await chamar('POST /api/importar/inspecionar', '/api/importar/inspecionar',
       { arquivo: ARQUIVO, delimitador: ';', tem_cabecalho: true });
 
-    const previa = await chamar('POST /api/importar/previa', '/api/importar/previa', {
+    // `null` = a rota respondeu 501 (ADR-0062). O ciclo inteiro depende do que
+    // ela devolveria, então ele para aqui — e o `desligadas` do relatório diz
+    // por quê, em vez de o medidor imprimir uma cobertura que não teve.
+    const previa = inspecao && await chamar('POST /api/importar/previa', '/api/importar/previa', {
       arquivo: ARQUIVO, conta_id: contaCorrente.conta_id, formato: 'csv_conta',
       mapeamento: inspecao.mapeamento, tem_cabecalho: true, delimitador: ';',
     });
 
-    const lote = await chamar('POST /api/importar/confirmar', '/api/importar/confirmar', {
-      arquivo: ARQUIVO, formato: 'csv_conta', conta_id: contaCorrente.conta_id,
-      bytes: previa.bytes, hash_arquivo: previa.hash_arquivo,
-      itens: previa.itens,
-      hashes_aceitos: previa.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe),
-      observacao: 'lote da varredura de vazamento',
-    });
+    if (previa) {
+      const lote = await chamar('POST /api/importar/confirmar', '/api/importar/confirmar', {
+        arquivo: ARQUIVO, formato: 'csv_conta', conta_id: contaCorrente.conta_id,
+        bytes: previa.bytes, hash_arquivo: previa.hash_arquivo,
+        itens: previa.itens,
+        hashes_aceitos: previa.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe),
+        observacao: 'lote da varredura de vazamento',
+      });
 
-    // Desfaz o mesmo lote que acabou de entrar — reaproveita a fixture, e deixa
-    // o banco da medição como estava (Fase L).
-    await chamar('DELETE /api/importar/lotes/:id', `/api/importar/lotes/${lote.lote_id}`, undefined, 'DELETE');
+      // Desfaz o mesmo lote que acabou de entrar — reaproveita a fixture, e
+      // deixa o banco da medição como estava (Fase L).
+      await chamar('DELETE /api/importar/lotes/:id', `/api/importar/lotes/${lote.lote_id}`, undefined, 'DELETE');
+    }
   }
 
   /**
@@ -670,7 +724,7 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
       { confirmacao: CONFIRMACAO_EXCLUSAO, tenant: host.split('.')[0] }, 'DELETE');
   }
 
-  return { visitadas, vazam, respostas };
+  return { visitadas, vazam, respostas, desligadas };
 }
 
 /**
@@ -686,75 +740,42 @@ export async function varrer({ sonda } = {}) {
 }
 
 async function varrerHospedado(sonda) {
-  const modo = HOSPEDADO;
-  const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-caminhos-'));
-  const registro = assinantes.abrirRegistro(dirTemp);
-  const assinante = assinantes.criar(registro, { email: 'medicao@exemplo.com' });
-  assinantes.definirEstado(registro, assinante.tenant, 'ativa');
-
-  const resolvedor = criarResolvedor({
-    dirDados: dirTemp,
-    dominio: DOMINIO,
-    registro,
-    preparar: (opcoes) => prepararBanco({ ...opcoes, comBackupAutomatico: false }),
-  });
-
-  const base = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'base-backups'),
-    dirImportar: path.join(dirTemp, 'base-importar'),
-    dirAnexos: path.join(dirTemp, 'base-anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
-
-  const criado = criarServidor(base, {
-    modo,
-    hosts: [DOMINIO],
-    segredoProvisionamento: SEGREDO_PROV,
-    registro,
-    resolvedor,
-    stripe: { webhookSecret: 'whsec_x', chaveSecreta: 'sk_test_x', priceId: 'price_x' },
-  });
-  const porta = await escutar(criado.servidor, 0);
-  criado.ctx.porta = porta;
-
-  const host = `${assinante.tenant}.${DOMINIO}`;
+  const app = await montarHospedado({ prefixo: 'financas-caminhos-' });
   try {
-    const reg = await pedir({
-      porta, caminho: '/api/auth/registrar', metodo: 'POST', host,
-      corpo: { email: assinante.email, senha: SENHA, nome: 'Dono' },
-    });
-    const access = JSON.parse(reg.corpo)?.access;
-    if (!access) throw new Error(`não consegui criar o dono: ${reg.status} ${reg.corpo}`);
-
     const { visitadas, comParametro, naoGet } = rotasVarridas();
     const vazam = [];
     const respostas = [];
     for (const caminho of visitadas) {
-      const r = await pedir({ porta, caminho, host, access });
+      const r = await pedir({ porta: app.porta, caminho, host: app.host, access: app.access });
       respostas.push({ caminho, status: r.status });
       sonda?.({ rotulo: `GET ${caminho}`, status: r.status, corpo: r.corpo });
-      if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, dirTemp)) vazam.push(caminho);
+      if (r.status >= 200 && r.status < 300 && contemCaminho(r.corpo, app.dirTemp)) vazam.push(caminho);
     }
     const parametricas = await varrerParametricas({
-      porta, host, modo, credenciais: { access }, comParametro, raiz: dirTemp, sonda,
+      porta: app.porta, host: app.host, modo: app.modo, credenciais: { access: app.access },
+      comParametro, raiz: app.dirTemp, sonda,
     });
     const mutacoes = await varrerMutacoes({
-      porta, host, modo, credenciais: { access }, raiz: dirTemp, sonda,
+      porta: app.porta, host: app.host, modo: app.modo, credenciais: { access: app.access },
+      raiz: app.dirTemp, sonda,
       // O `dirImportar` do ASSINANTE, não o do servidor de plataforma: em modo
       // hospedado quem responde é o banco resolvido pelo `Host`, e escrever no
       // `base-importar` faria a rota não achar o arquivo.
-      dirImportar: resolvedor.resolver(host)?.preparado?.dirImportar,
+      dirImportar: app.doTenant.dirImportar,
     });
     return {
-      modo, raiz: dirTemp, visitadas, comParametro, naoGet, respostas, vazam, parametricas, mutacoes,
+      modo: app.modo,
+      raiz: app.dirTemp,
+      visitadas,
+      comParametro,
+      naoGet,
+      respostas,
+      vazam,
+      parametricas,
+      mutacoes,
     };
   } finally {
-    resolvedor.fecharTudo();
-    try { fechar(registro); } catch { /* já fechado */ }
-    await fecharTudo(criado.servidor, base.db);
-    fs.rmSync(dirTemp, { recursive: true, force: true });
+    await app.derrubar();
   }
 }
 
@@ -776,6 +797,9 @@ async function principal() {
     for (const c of cob.fora) console.log(`      fora: ${c}`);
     if (cob.fantasmas.length > 0) {
       console.log(`  ⚠️ RÓTULOS que não casam com rota real (armadilha 46): ${cob.fantasmas.join(', ')}`);
+    }
+    if (r.mutacoes.desligadas.length > 0) {
+      console.log(`  DESLIGADAS por decisão (501, ADR-0062): ${r.mutacoes.desligadas.join(', ')}`);
     }
     console.log(`respostas 2xx entre as varridas: ${ok2xx}`);
     const totalVazam = r.vazam.length + r.parametricas.vazam.length + r.mutacoes.vazam.length;

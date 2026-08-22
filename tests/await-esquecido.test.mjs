@@ -54,7 +54,24 @@ import { fileURLToPath } from 'node:url';
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const relativo = (p) => path.relative(RAIZ, p).replace(/\\/g, '/');
 
-function arquivosDeSrc() {
+/**
+ * ⛔ AS TRÊS ÁRVORES, e não só `src/` (Fase Q, passo Q.2).
+ *
+ * O portão varria apenas `src/`, e a omissão custou caro. Apontado para
+ * `tests/` em 21/08/2026, ele acusou 66 suspeitas — e as 22 de
+ * `relatorios.test.mjs` eram REAIS: o cenário inteiro não gravava nada, e os
+ * relatórios passavam conferidos contra um banco vazio. Um teste que não grava
+ * o que diz gravar é pior que teste nenhum, porque ele produz confiança.
+ *
+ * ⚠️ A resolução por import continua sendo por ARQUIVO, e o mapa de fontes
+ * precisa conter as três árvores: `tests/relatorios.test.mjs` importa de
+ * `../src/dominio/…`, e sem `src/` no mapa nenhum nome seria reconhecido como
+ * `async`. É por isso que o conjunto varrido é um subconjunto do mapa, e não o
+ * mapa inteiro.
+ */
+const ARVORES = ['src', 'tests', 'infra'];
+
+function arquivosMjs(...dirs) {
   const encontrados = [];
   const percorrer = (dir) => {
     for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -63,8 +80,12 @@ function arquivosDeSrc() {
       if (entrada.name.endsWith('.mjs')) encontrados.push(completo);
     }
   };
-  percorrer(path.join(RAIZ, 'src'));
+  for (const d of dirs) percorrer(path.join(RAIZ, d));
   return encontrados.sort();
+}
+
+function arquivosDeSrc() {
+  return arquivosMjs('src');
 }
 
 /**
@@ -198,6 +219,31 @@ export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO, qualifica
    */
   let emBloco = false;
 
+  /**
+   * ⛔ A CAUDA DA LINHA DE CÓDIGO ANTERIOR — e por que uma varredura por linha
+   * precisa dela.
+   *
+   * "Chamada solta" quer dizer *a instrução COMEÇA aqui*. Uma varredura por
+   * linha não sabe disso: ela vê o começo da linha e conclui que nada veio
+   * antes. Duas formas legítimas caem exatamente nesse buraco, e as duas são
+   * comuns:
+   *
+   *     const criarTabela = (banco) =>        // arrow com retorno implícito
+   *       banco.executar(`create table …`);   // ← acusada como solta
+   *
+   *     await assert.rejects(                 // o argumento abre na linha de cima
+   *       transacao(banco, async (b) => {     // ← acusada como solta
+   *
+   * Nas duas, a promessa é devolvida ou entregue a quem a aguarda. Pôr `await`
+   * ali seria ERRADO na segunda — é o mesmo estrago que já custou três testes de
+   * rollback de `banco.test.mjs` (ver a nota de `assert.rejects` abaixo).
+   *
+   * ⚠️ A alternativa era anotar `await-ok` em cada uma, e isso é pior: ensina a
+   * desligar o portão nas formas mais corretas que o projeto tem.
+   */
+  let caudaAnterior = '';
+  const CONTINUA = /(=>|[([,{]|&&|\|\||\?|:|return|await|yield|void)$/;
+
   for (let i = 0; i < linhas.length; i++) {
     const linha = linhas[i];
     if (/await-ok/.test(linha)) continue;
@@ -214,11 +260,35 @@ export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO, qualifica
       if (!linha.slice(0, abre).trim()) continue;
     }
 
-    const semComentario = linha.replace(/\/\*.*?\*\//g, '').replace(/\/\/.*$/, '');
+    /**
+     * ⛔ Os LITERAIS DE TEXTO saem junto com os comentários.
+     *
+     * Uma chamada dentro de aspas nunca é uma chamada — e este arquivo é a
+     * prova viva: os casos do "portão do portão" logo abaixo são strings com
+     * `if (achar(id))` dentro, e a varredura acusava as próprias fixtures que
+     * existem para provar que ela funciona. Anotá-las com `await-ok` seria
+     * ensinar a desligar o portão dentro do teste do portão.
+     *
+     * ⚠️ Só aspas simples e duplas. CRASE FICA: `${listar()}` é interpolação, é
+     * código de verdade, e uma promessa ali sai como `[object Promise]` no meio
+     * de um SQL ou de uma mensagem — exatamente a classe de defeito que este
+     * arquivo persegue.
+     */
+    const semComentario = linha
+      .replace(/\/\*.*?\*\//g, '')
+      .replace(/\/\/.*$/, '')
+      .replace(/'(?:[^'\\]|\\.)*'/g, "''")
+      .replace(/"(?:[^"\\]|\\.)*"/g, '""');
     if (/^\s*(export\s+)?(async\s+)?function\b/.test(semComentario)) continue;
 
     const alvos = [
-      ...[...nomes].map((n) => [n, `(^|[^\\w$.])${n.replace(/[$]/g, '\\$')}\\s*\\(`, false]),
+      // ⛔ O espalhamento entra EXPLICITAMENTE na alternativa da esquerda.
+      // `[^\w$.]` exclui o ponto de propósito — é o que impede `obj.listar(` de
+      // ser confundido com o `listar(` importado. Só que ele excluía junto
+      // `...listar(db)`, que é a forma mais silenciosa de todas: `{ ...promessa }`
+      // é `{}`, e a rota responde 200 sem campo nenhum. Medido na Fase Q, em
+      // `GET /api/assistente` e `POST /api/admin/logout`.
+      ...[...nomes].map((n) => [n, `(^|\\.\\.\\.|[^\\w$.])${n.replace(/[$]/g, '\\$')}\\s*\\(`, false]),
       ...[...metodos].map((n) => [n, `()\\.\\s*${n.replace(/[$]/g, '\\$')}\\s*\\(`, true]),
       // `contas.criar(` — o par INTEIRO, com o ponto no meio. Tratado como
       // MÉTODO para que o receptor seja descartado antes de decidir se houve
@@ -233,8 +303,22 @@ export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO, qualifica
         // (`banco`, `this.#pool`, `ctx.db`) — e o que decide se a promessa foi
         // aguardada está antes DELE. Sem descartar o receptor, `await banco.um()`
         // pareceria terminar em "banco" e todo await legítimo viraria infração.
+        /**
+         * ⛔ O RECEPTOR é descartado — mas NUNCA o `...` que vem antes dele.
+         *
+         * `[\w$#.]+$` engolia os três pontos junto com o nome, porque `.` está
+         * na classe. Consequência medida em 22/08/2026: `...assistente.estado(db)`
+         * — espalhamento de uma função `async` — chegava aqui com `antes` vazio
+         * e escapava de TODAS as formas. E `{ ...promessa }` é `{}`: a rota
+         * `GET /api/assistente` respondia **200 sem nenhum campo**, e a promessa
+         * solta ia estourar noutro lugar, depois.
+         *
+         * O padrão novo exige que a captura COMECE por caractere de palavra, e
+         * por isso ela não pode começar no ponto: `banco.um(` continua tendo o
+         * receptor removido, e `...banco.um(` conserva os três pontos.
+         */
         const antes = ehMetodo
-          ? semComentario.slice(0, m.index).replace(/[\w$#.]+$/, '').trimEnd()
+          ? semComentario.slice(0, m.index).replace(/[\w$#]+(?:\.[\w$#]+)*$/, '').trimEnd()
           : semComentario.slice(0, m.index + m[1].length).trimEnd();
         const depois = semComentario.slice(m.index + m[0].length);
 
@@ -342,11 +426,15 @@ export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO, qualifica
           continue;
         }
 
-        if (antes === '' && /^\s*;?\s*$/.test(cauda)) {
+        // ⛔ Só é SOLTA se a instrução começa aqui. Ver `caudaAnterior`.
+        if (antes === '' && /^\s*;?\s*$/.test(cauda) && !CONTINUA.test(caudaAnterior)) {
           achados.push({ linha: i + 1, nome, motivo: 'chamada solta', texto: linha.trim() });
         }
       }
     }
+
+    const codigo = semComentario.trimEnd();
+    if (codigo.trim()) caudaAnterior = codigo;
   }
   return achados;
 }
@@ -384,21 +472,50 @@ export function nomesAssincronosVisiveis(arquivo, fontes) {
 // O portão em si.
 // ---------------------------------------------------------------------------
 
-test('DoD — nenhuma Promise usada como se fosse o valor em src/ (armadilha 58)', () => {
-  const arquivos = arquivosDeSrc();
-  const fontes = new Map(arquivos.map((a) => [a, fs.readFileSync(a, 'utf8')]));
+/**
+ * O mapa de fontes das três árvores, lido UMA vez.
+ *
+ * ⚠️ Ele é o universo de RESOLUÇÃO, não o de varredura: um arquivo de `tests/`
+ * só reconhece `contas.criar` como `async` porque `src/dominio/contas.mjs` está
+ * neste mapa.
+ */
+function mapaDeFontes() {
+  const arquivos = arquivosMjs(...ARVORES);
+  return { arquivos, fontes: new Map(arquivos.map((a) => [a, fs.readFileSync(a, 'utf8')])) };
+}
 
+function infracoesDe(prefixo) {
+  const { arquivos, fontes } = mapaDeFontes();
   const infracoes = [];
   for (const arquivo of arquivos) {
+    if (!relativo(arquivo).startsWith(`${prefixo}/`)) continue;
     const nomes = nomesAssincronosVisiveis(arquivo, fontes);
     const qualificados = qualificadosAssincronos(arquivo, fontes);
     for (const s of suspeitas(fontes.get(arquivo), nomes, METODOS_DE_BANCO, qualificados)) {
       infracoes.push(`${relativo(arquivo)}:${s.linha} — ${s.motivo} de ${s.nome}(): ${s.texto}`);
     }
   }
+  return infracoes;
+}
 
-  assert.deepEqual(infracoes, [], `await esquecido (ou anote "await-ok" na linha, com a razão):\n${infracoes.join('\n')}`);
-});
+/**
+ * ⛔ UM CASO POR ÁRVORE, e não um só com as três dentro.
+ *
+ * Um `deepEqual` único diria "há 3 infrações" sem dizer onde a disciplina
+ * quebrou — e as três árvores têm donos diferentes: `src/` é o produto,
+ * `tests/` é a suíte que o prova, `infra/` são as ferramentas de medição. Um
+ * vermelho em `src/` é defeito no que o cliente usa; um vermelho em `tests/` é
+ * um portão que aprova sem medir.
+ */
+for (const arvore of ARVORES) {
+  test(`DoD — nenhuma Promise usada como se fosse o valor em ${arvore}/ (armadilha 58)`, () => {
+    const infracoes = infracoesDe(arvore);
+    assert.deepEqual(
+      infracoes, [],
+      `await esquecido em ${arvore}/ (ou anote "await-ok" na linha, com a razão):\n${infracoes.join('\n')}`,
+    );
+  });
+}
 
 // ---------------------------------------------------------------------------
 // O portão do portão.
@@ -423,6 +540,10 @@ test('o portão reprova de verdade — os cinco motivos, um a um', () => {
     ['const n = banco.todos(sql).length;', 'membro do resultado'],
     ['for (const l of banco.todos(sql)) {}', 'iteração do resultado'],
     ['if (!this.#db.um(sql)) return 1;', 'negação do resultado'],
+    // ⛔ O espalhamento. `{ ...promessa }` é `{}` — a rota responde 200 com o
+    // objeto VAZIO, e a promessa solta estoura noutro lugar, depois.
+    ['  ...listar(db),', 'iteração do resultado'],
+    ['  ...banco.todos(sql),', 'iteração do resultado'],
   ];
   for (const [codigo, motivo] of casos) {
     const achados = suspeitas(codigo, NOMES_DE_TESTE);

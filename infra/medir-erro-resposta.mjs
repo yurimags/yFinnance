@@ -40,23 +40,34 @@
  *     quebrá-lo derrubaria a resolução de tenant antes de qualquer rota);
  *   - `e.cause` e `e.stack`, que este app nunca serializou;
  *   - o lado do SUCESSO, que é de `medir-caminhos-resposta.mjs`.
+ *
+ * ## ⛔ QUAL MUNDO ELE AINDA MEDE, depois do Postgres (Fase Q, passo Q.3)
+ *
+ * A pergunta continua sendo a mesma — *o caminho absoluto do servidor sai no
+ * corpo de erro?* — e o mundo em que ela faz sentido ENCOLHEU. Dizer isto aqui
+ * é obrigatório: um medidor que passasse por não ter mais o que medir seria
+ * pior que medidor nenhum, porque continuaria imprimindo "0 vazam".
+ *
+ *   · **numa função do Vercel não há volume.** Essa metade da pergunta deixou
+ *     de existir, e nenhuma linha aqui finge o contrário;
+ *   · **no caminho do OPERADOR ainda há disco.** `DIR_IMPORTAR_PADRAO` e
+ *     `DIR_ANEXOS_PADRAO` continuam em `src/app.mjs`, o contexto continua
+ *     carregando `dirImportar` e `dirAnexos`, e backup/exportação/restauração
+ *     escrevem arquivo de verdade. É esse mundo que segue medido;
+ *   · **eram TRÊS diretórios por assinante, e são DOIS.** `dirBackups` saiu do
+ *     contexto preparado quando o backup virou dump lógico escrito onde o
+ *     operador mandar. Um medidor que continuasse quebrando
+ *     `preparado.dirBackups` quebraria `undefined` e passaria sem medir nada.
+ *     A lista vive em `DIRS_DO_VOLUME`, em `fixture-hospedado.mjs`;
+ *   · **o arquivo do banco não existe mais.** O banco é um SCHEMA, e schema não
+ *     tem caminho — então não há o que vazar por ali, nem o que quebrar.
  */
 import fs from 'node:fs';
-import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 
-import * as assinantes from '../src/core/assinantes.mjs';
-import { fechar } from '../src/core/db.mjs';
-import { HOSPEDADO } from '../src/core/modo.mjs';
-import { criarResolvedor } from '../src/http/tenants.mjs';
-import { criarServidor, escutar, fecharTudo, prepararBanco, ENDERECO } from '../src/app.mjs';
+import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
 import { alcanceFs } from './medir-alcance-fs.mjs';
 import { contemCaminho } from './medir-caminhos-resposta.mjs';
-
-const DOMINIO = 'yfinnance.exemplo.com';
-const SEGREDO_PROV = 'z'.repeat(32);
-const SENHA = 'uma senha bem longa 123';
+import { montarHospedado, pedir } from './fixture-hospedado.mjs';
 
 /**
  * Os códigos de erro de `fs` são reconhecimento por si sós, mesmo sem caminho:
@@ -70,34 +81,26 @@ const CODIGOS_FS = ['EEXIST', 'ENOTDIR', 'ENOENT', 'EPERM', 'EACCES', 'EISDIR'];
  * raiz foi removida da mensagem — foi por isso que o caso da Fase F já os
  * conferia, e não só o caminho absoluto.
  */
-const ESTRUTURA = ['backups', 'anexos'];
-
-function pedir({ porta, caminho, metodo = 'GET', host, corpo, access, token, origin }) {
-  return new Promise((resolve, reject) => {
-    const headers = { Host: host };
-    if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = origin ?? `http://${host}`;
-    if (access) headers.Authorization = `Bearer ${access}`;
-    if (token) headers['X-Token'] = token;
-    let dados = null;
-    if (corpo !== undefined) {
-      dados = JSON.stringify(corpo);
-      headers['Content-Type'] = 'application/json';
-      headers['Content-Length'] = Buffer.byteLength(dados);
-    }
-    const req = http.request(
-      { host: ENDERECO, port: porta, path: caminho, method: metodo, headers },
-      (res) => {
-        let texto = '';
-        res.setEncoding('utf8');
-        res.on('data', (c) => { texto += c; });
-        res.on('end', () => resolve({ status: res.statusCode, corpo: texto }));
-      },
-    );
-    req.on('error', reject);
-    if (dados) req.write(dados);
-    req.end();
-  });
-}
+/**
+ * ⚠️ `backups` SAIU desta lista na Fase Q, e a saída é medida, não estética: o
+ * volume do assinante não tem mais essa subpasta. Mantê-la aqui era pior que
+ * inútil — conferia uma estrutura que não existe, e o portão parecia mais largo
+ * do que é.
+ *
+ * ⛔ E a busca passou a exigir o SEPARADOR DE CAMINHO antes do nome.
+ *
+ * `includes('importar')` acusou, na primeira rodada da Fase Q,
+ * `{"erro":"nenhum lançamento selecionado para importar"}` — uma frase em
+ * português, escrita para uma pessoa ler, que contém o verbo. É o mesmo falso
+ * positivo que o cabeçalho já registra para `backups` dentro do rótulo
+ * "Quantos backups recentes a rotação preserva", e ele voltou pela porta dos
+ * fundos quando a lista mudou.
+ *
+ * Vazar a ESTRUTURA é o nome aparecer como TRECHO DE CAMINHO — `/importar`,
+ * `\importar`. Um portão que acusa a palavra solta ensina a ignorá-lo.
+ */
+const ESTRUTURA = ['importar', 'anexos'];
+const trechoDeCaminho = (corpo, nome) => new RegExp(String.raw`[/\\]${nome}\b`).test(corpo);
 
 /**
  * O corpo que cada uma das 16 recebe. A chave é a identidade CRUA
@@ -197,7 +200,7 @@ async function varrerErros({ porta, host, credenciais, raiz, dirs, ctxPedido, or
       if (erro) {
         if (contemCaminho(r.corpo, raiz)) achados.push('raiz do volume');
         for (const c of CODIGOS_FS) if (r.corpo.includes(c)) achados.push(`código ${c}`);
-        for (const e of ESTRUTURA) if (r.corpo.includes(e)) achados.push(`estrutura "${e}"`);
+        for (const e of ESTRUTURA) if (trechoDeCaminho(r.corpo, e)) achados.push(`estrutura "${e}"`);
       }
       respostas.push({ rotulo, status: r.status, erro, achados });
       if (achados.length > 0) vazam.push({ rotulo, achados, corpo: r.corpo });
@@ -212,59 +215,29 @@ export async function medirErros() {
 }
 
 async function hospedado() {
-  const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-erro-'));
-  const registro = assinantes.abrirRegistro(dirTemp);
-  const assinante = assinantes.criar(registro, { email: 'medicao@exemplo.com' });
-  assinantes.definirEstado(registro, assinante.tenant, 'ativa');
-
-  const resolvedor = criarResolvedor({
-    dirDados: dirTemp,
-    dominio: DOMINIO,
-    registro,
-    preparar: (opcoes) => prepararBanco({ ...opcoes, comBackupAutomatico: false }),
-  });
-  const base = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'base-backups'),
-    dirImportar: path.join(dirTemp, 'base-importar'),
-    dirAnexos: path.join(dirTemp, 'base-anexos'),
-    comBackupAutomatico: false, silencioso: true,
-  });
-  const criado = criarServidor(base, {
-    modo: HOSPEDADO, hosts: [DOMINIO], segredoProvisionamento: SEGREDO_PROV, registro, resolvedor,
-    stripe: { webhookSecret: 'whsec_x', chaveSecreta: 'sk_test_x', priceId: 'price_x' },
-  });
-  const porta = await escutar(criado.servidor, 0);
-  criado.ctx.porta = porta;
-  const host = `${assinante.tenant}.${DOMINIO}`;
-  const origin = `https://${host}`;
+  const app = await montarHospedado({ prefixo: 'financas-erro-' });
   try {
-    const reg = await pedir({
-      porta, host, origin, caminho: '/api/auth/registrar', metodo: 'POST',
-      corpo: { email: assinante.email, senha: SENHA, nome: 'Dono' },
-    });
-    const access = JSON.parse(reg.corpo)?.access;
-    if (!access) throw new Error(`não consegui criar o dono: ${reg.status} ${reg.corpo}`);
-    const credenciais = { access };
-
     const conta = await pedir({
-      porta, host, origin, caminho: '/api/contas', metodo: 'POST', ...credenciais,
+      porta: app.porta, host: app.host, origin: app.origin,
+      caminho: '/api/contas', metodo: 'POST', access: app.access,
       corpo: { nome: 'Conta da varredura de erro', tipo: 'conta_corrente', data_saldo_inicial: '2026-01-01' },
     });
     const contaId = JSON.parse(conta.corpo)?.conta_id;
 
-    const doTenant = resolvedor.resolver(host).preparado;
     const r = await varrerErros({
-      porta, host, origin, credenciais, raiz: dirTemp,
-      dirs: [doTenant.dirBackups, doTenant.dirImportar, doTenant.dirAnexos],
-      ctxPedido: { contaId },
+      porta: app.porta,
+      host: app.host,
+      origin: app.origin,
+      credenciais: { access: app.access },
+      raiz: app.dirTemp,
+      // ⛔ Dois diretórios, não três: `dirBackups` saiu do contexto preparado
+      // quando o backup virou dump lógico. Ver `DIRS_DO_VOLUME` no fixture.
+      dirs: app.dirsDoVolume,
+      ctxPedido: { contaId, tenant: app.assinante.tenant, confirmacao: CONFIRMACAO_EXCLUSAO },
     });
-    return { modo: HOSPEDADO, raiz: dirTemp, ...r };
+    return { modo: app.modo, raiz: app.dirTemp, ...r };
   } finally {
-    resolvedor.fecharTudo();
-    try { fechar(registro); } catch { /* já fechado */ }
-    await fecharTudo(criado.servidor, base.db);
-    fs.rmSync(dirTemp, { recursive: true, force: true });
+    await app.derrubar();
   }
 }
 

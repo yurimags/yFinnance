@@ -52,46 +52,114 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { criarServidor, escutar, fecharTudo, prepararTenant, ENDERECO } from '../src/app.mjs';
 import { ERROS_DO_CLIENTE, ERROS_DO_OPERADOR, statusDoErro } from '../src/http/rotas.mjs';
 import { HOSPEDADO } from '../src/core/modo.mjs';
+import { criarResolvedor } from '../src/http/tenants.mjs';
+import * as assinantes from '../src/core/assinantes.mjs';
 import { medirErros } from '../infra/medir-erro-resposta.mjs';
-import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
+import {
+  prepararDeTeste, fecharBanco, registroMigrado, fecharResolvedor,
+} from './ajuda.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(RAIZ, 'src');
 
 const EMAIL = 'dono@exemplo.invalido';
 const SENHA = 'uma-senha-bem-comprida-9';
-const HOST = 'vazamento-erro.invalid';
+const HOST_BASE = 'vazamento-erro.invalid';
 const SEGREDO_PROV = 'v'.repeat(32);
 
 let servidor;
 let preparado;
 let porta;
 let dirTemp;
-let dirBackups;
-let dirImportar;
+let dirMigrationsQuebrado;
+let registro;
+let resolvedor;
+let assinante;
 let access;
+let HOST_DO_TENANT;
 
 /** Tudo que o servidor escreveu em stderr enquanto o caso rodava. */
 let stderrCapturado = '';
 const stderrOriginal = process.stderr.write.bind(process.stderr);
 
+/** Ligado pelo `before`; o `comInfraQuebrada` o usa. */
+let ligarQuebra = () => {};
+
+/**
+ * ⛔ O MECANISMO DESTE ARQUIVO MUDOU NA FASE Q, e a mudança é medição, não
+ * conveniência.
+ *
+ * Ele produzia o erro de operador quebrando o diretório de backups e chamando
+ * `POST /api/exportar`: o `mkdirSync` esbarrava num arquivo e lançava com o
+ * caminho absoluto dentro. Isso deixou de acontecer, por dois motivos que valem
+ * registrar:
+ *
+ *   · `POST /api/exportar` **não toca mais o disco** — ela devolve a exportação
+ *     no CORPO (`montarExportacao`), e não escreve arquivo nenhum;
+ *   · `POST /api/backup` responde **501** desde o ADR-0062: o backup virou
+ *     `pg_dump --schema`, operação de operador, e saiu da superfície HTTP.
+ *
+ * ⚠️ Medido em 22/08/2026 com `infra/medir-erro-resposta.mjs`, com TODOS os
+ * diretórios do volume virados arquivo: das 12 rotas que a análise estática diz
+ * alcançarem `fs`, **nenhuma falha por causa do disco**. As três que respondem
+ * erro respondem por outra razão (entitlement, corpo inválido, id inexistente).
+ * O volume saiu do caminho de requisição — ele só existe para o operador.
+ *
+ * ## O que substitui, e por que é MAIS honesto
+ *
+ * O erro de operador com caminho absoluto continua existindo, e no lugar mais
+ * real que há: `ErroDeMigracao` diz
+ * `diretório de migrations não encontrado: ${dir}`, com o caminho ABSOLUTO. Um
+ * assinante cujo `prepararTenant` falhe assim é uma falha de infraestrutura de
+ * verdade — a mesma de um deploy com o diretório errado —, e ela chega ao
+ * `catch` genérico de `rotas.mjs` pelo mesmo caminho de sempre.
+ *
+ * ⛔ Não é rota fabricada para o teste (armadilha 19): é o resolvedor de
+ * subdomínio, a mesma injeção que `api/proxy.mjs` usa em produção, apontada
+ * para um diretório que não existe.
+ */
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-vazamento-'));
-  dirBackups = path.join(dirTemp, 'backups');
-  dirImportar = path.join(dirTemp, 'importar');
+  dirMigrationsQuebrado = path.join(dirTemp, 'migrations-que-nao-existem');
+
   preparado = await prepararDeTeste();
-  const criado = criarServidor(preparado, { hosts: [HOST], segredoProvisionamento: SEGREDO_PROV });
+  registro = await registroMigrado();
+
+  let quebrarPreparo = false;
+  ligarQuebra = (v) => { quebrarPreparo = v; };
+
+  resolvedor = criarResolvedor({
+    dominio: HOST_BASE,
+    registro,
+    preparar: ({ tenant, silencioso }) => prepararTenant(tenant, {
+      silencioso,
+      criarSeFaltar: true,
+      ...(quebrarPreparo ? { dirMigrations: dirMigrationsQuebrado } : {}),
+    }),
+  });
+
+  assinante = await assinantes.criar(registro, { email: EMAIL });
+  await assinantes.definirEstado(registro, assinante.tenant, 'ativa');
+  HOST_DO_TENANT = `${assinante.tenant}.${HOST_BASE}`;
+
+  const criado = criarServidor(preparado, {
+    modo: HOSPEDADO,
+    hosts: [HOST_BASE],
+    segredoProvisionamento: SEGREDO_PROV,
+    registro,
+    resolvedor,
+    stripe: { webhookSecret: 'whsec_x', chaveSecreta: 'sk_test_x', priceId: 'price_x' },
+  });
   servidor = criado.servidor;
   porta = await escutar(servidor, 0);
   criado.ctx.porta = porta;
 
   const r = await pedir({
-    caminho: '/api/auth/registrar', metodo: 'POST',
+    caminho: '/api/auth/registrar', metodo: 'POST', host: HOST_DO_TENANT,
     corpo: { email: EMAIL, senha: SENHA, nome: 'Dono' },
-    provisionamento: SEGREDO_PROV,
   });
   assert.equal(r.status, 201, r.texto);
   access = r.json.access;
@@ -99,14 +167,18 @@ before(async () => {
 
 after(async () => {
   process.stderr.write = stderrOriginal;
+  await fecharResolvedor(resolvedor, [assinante?.tenant]);
   await fecharTudo(servidor, preparado.db);
+  await fecharBanco(preparado.db);
+  await fecharBanco(registro);
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
-function pedir({ caminho, metodo = 'GET', corpo, bearer, provisionamento }) {
+function pedir({ caminho, metodo = 'GET', corpo, bearer, provisionamento, host }) {
   return new Promise((resolve, reject) => {
-    const headers = { Host: HOST };
-    if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `https://${HOST}`;
+    const alvo = host ?? HOST_DO_TENANT;
+    const headers = { Host: alvo };
+    if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `https://${alvo}`;
     if (bearer) headers.Authorization = `Bearer ${bearer}`;
     if (provisionamento) headers['X-Provisionamento'] = provisionamento;
     let dados = null;
@@ -132,16 +204,21 @@ function pedir({ caminho, metodo = 'GET', corpo, bearer, provisionamento }) {
 }
 
 /**
- * Torna o diretório de backups um ARQUIVO, roda o pedido, e desfaz.
+ * Faz o preparo do assinante falhar com um erro de operador REAL, roda o
+ * pedido, e desfaz.
  *
- * É a forma mais barata de produzir um erro de `fs` REAL numa rota REAL: o
- * `mkdirSync` de `garantirDiretorio` esbarra num arquivo e lança com o caminho
- * absoluto dentro da mensagem. Não é rota fabricada para o teste (armadilha 19)
- * — é `POST /api/exportar`, uma das 15 medidas.
+ * ⛔ O erro é `ErroDeMigracao: diretório de migrations não encontrado: <caminho
+ * absoluto>` — escrito pelo próprio app, com o caminho dentro, e é uma das três
+ * classes que a seção 3 lista como "embute caminho na própria mensagem". Não há
+ * `fs` monkeypatchado nem exceção fabricada.
+ *
+ * ⚠️ O resolvedor guarda a PROMESSA por tenant, então o cache é limpo antes e
+ * depois — senão o caso receberia o handle bom que o anterior deixou, ou o
+ * quebrado que ele deveria ter descartado.
  */
-async function comDiscoQuebrado(fn) {
-  fs.rmSync(dirBackups, { recursive: true, force: true });
-  fs.writeFileSync(dirBackups, 'isto não é um diretório');
+async function comInfraQuebrada(fn) {
+  await resolvedor.fecharTenant(assinante.tenant);
+  ligarQuebra(true);
   stderrCapturado = '';
   process.stderr.write = (pedaco, ...resto) => {
     stderrCapturado += String(pedaco);
@@ -151,8 +228,8 @@ async function comDiscoQuebrado(fn) {
     return await fn();
   } finally {
     process.stderr.write = stderrOriginal;
-    fs.rmSync(dirBackups, { force: true });
-    fs.mkdirSync(dirBackups, { recursive: true });
+    ligarQuebra(false);
+    await resolvedor.fecharTenant(assinante.tenant);
   }
 }
 
@@ -160,12 +237,12 @@ async function comDiscoQuebrado(fn) {
 // 1. O vazamento: erro de `fs` numa rota real
 // ---------------------------------------------------------------------------
 
-test('erro de fs não devolve o caminho absoluto do servidor no corpo', async () => {
-  const r = await comDiscoQuebrado(() => pedir({ caminho: '/api/exportar', metodo: 'POST', bearer: access, corpo: {} }));
+test('erro de infraestrutura não devolve o caminho absoluto do servidor no corpo', async () => {
+  const r = await comInfraQuebrada(() => pedir({ caminho: '/api/contas', bearer: access }));
 
   assert.equal(r.status, 500, r.texto);
   assert.ok(!r.texto.includes(dirTemp), `o corpo carrega o caminho do servidor: ${r.texto}`);
-  assert.ok(!r.texto.includes('backups'), `o corpo nomeia a estrutura do volume: ${r.texto}`);
+  assert.ok(!r.texto.includes('migrations'), `o corpo nomeia a estrutura do servidor: ${r.texto}`);
   for (const codigo of ['EEXIST', 'ENOTDIR', 'ENOENT', 'EPERM']) {
     assert.ok(!r.texto.includes(codigo), `o corpo carrega o código de erro de fs (${codigo}): ${r.texto}`);
   }
@@ -195,25 +272,34 @@ test('erro de fs não devolve o caminho absoluto do servidor no corpo', async ()
  */
 const NAO_ERRAM_COM_DISCO_QUEBRADO = {
   /**
-   * As rotas que respondem 2xx MESMO com os três diretórios virados arquivo.
+   * As rotas que respondem 2xx MESMO com os diretórios do volume virados
+   * arquivo.
    *
-   * Não é falha da injeção: cada uma tem razão própria — `importar/lotes` e
-   * `importar/perfis` leem do BANCO e só o nome do arquivo, `assistente`
-   * tolera o diretório ausente. As duas diferenças entre os modos são de
-   * AUTORIZAÇÃO, não de disco: `auth/revogar` exige sessão (o modo local usa
-   * token de inicialização, e responde 401 antes de tocar em nada) e
-   * `retencao/exportar` só responde 2xx onde não há registro de assinantes.
+   * ⛔ A lista CRESCEU de 5 para 8 na Fase Q, e o crescimento é o achado, não o
+   * ruído: **o volume saiu do caminho de requisição**. `POST /api/exportar`
+   * passou a devolver a exportação no corpo em vez de escrever arquivo;
+   * `GET /api/estado` e `GET /api/integridade` deixaram de medir disco quando o
+   * banco virou schema. Nenhuma delas falha mais por causa de disco porque
+   * nenhuma delas usa disco.
    *
-   * Cravadas NOMINALMENTE: se uma delas passar a errar, a injeção passou a
-   * alcançá-la e o corpo dela nunca foi conferido; se uma das que hoje erram
+   * ⚠️ Isso NÃO torna a varredura inútil, e a distinção é a razão de a Fase L
+   * existir: as 3 que ainda respondem erro respondem por motivo próprio
+   * (entitlement, corpo inválido, id inexistente), e o corpo delas continua
+   * sendo conferido. "Medimos e deu zero" segue valendo mais que "presumimos".
+   *
+   * Cravadas NOMINALMENTE: se uma delas passar a errar, alguma coisa voltou a
+   * tocar disco e o corpo dela nunca foi conferido; se uma das que hoje erram
    * parar de errar, a cobertura encolheu calada.
    */
   [HOSPEDADO]: [
-  'GET /api/assistente',
-  'GET /api/importar/lotes',
-  'GET /api/importar/perfis',
-  'POST /api/auth/revogar',
-  'POST /api/importar/perfis',
+    'GET /api/assistente',
+    'GET /api/estado',
+    'GET /api/importar/lotes',
+    'GET /api/importar/perfis',
+    'GET /api/integridade',
+    'POST /api/auth/revogar',
+    'POST /api/exportar',
+    'POST /api/importar/perfis',
   ],
 };
 
@@ -223,28 +309,35 @@ for (const modo of [HOSPEDADO]) {
     const r = await medirErros();
 
     assert.deepEqual(
-      r.vazam.map((v) => `${v.rotulo}: ${v.achados.join(", ")}`), [],
-      'corpo de erro carregando caminho, c\u00f3digo de fs ou estrutura do volume',
+      r.vazam.map((v) => `${v.rotulo}: ${v.achados.join(', ')}`), [],
+      'corpo de erro carregando caminho, código de fs ou estrutura do volume',
     );
 
-    // O denominador, afirmado — uma varredura que chamasse zero rotas passaria
-    // no `deepEqual` acima sem medir nada (armadilha 1).
-    assert.equal(r.alcancaveis.length, 16, `rotas que alcan\u00e7am fs mudou para ${r.alcancaveis.length}`);
-    // 15, e n\u00e3o 16: `DELETE /api/assinante` \u00e9 irrevers\u00edvel (regra 7) e n\u00e3o entra
-    // numa varredura que roda 15 vezes.
-    assert.equal(r.respostas.length, 15, `chamou ${r.respostas.length} rotas, n\u00e3o 15`);
+    /**
+     * O denominador, afirmado — uma varredura que chamasse zero rotas passaria
+     * no `deepEqual` acima sem medir nada (armadilha 1).
+     *
+     * ⛔ Era 16, e são 12. `medir-alcance-fs` conta as rotas que ALCANÇAM `fs`,
+     * e quatro saíram do alcance quando o backup virou operação de operador e
+     * as leituras de arquivo viraram 501 (ADR-0062).
+     */
+    assert.equal(r.alcancaveis.length, 12, `rotas que alcançam fs mudou para ${r.alcancaveis.length}`);
+    // 11, e não 12: `DELETE /api/assinante` é irreversível (regra 7) e não entra
+    // numa varredura que roda em cima de um assinante ainda em uso.
+    assert.equal(r.respostas.length, 11, `chamou ${r.respostas.length} rotas, não 11`);
 
     const naoErraram = r.respostas.filter((x) => !x.erro).map((x) => x.rotulo).sort();
     assert.deepEqual(
       naoErraram, NAO_ERRAM_COM_DISCO_QUEBRADO[modo],
-      'mudou o conjunto de rotas que a quebra de disco N\u00c3O alcan\u00e7a',
+      'mudou o conjunto de rotas que a quebra de disco NÃO alcança',
     );
-    // EXATO, nunca piso (armadilha 49): 10 respostas de erro conferidas.
-    assert.equal(r.respostas.filter((x) => x.erro).length, 10, 'deixaram de ser 10 os corpos de erro conferidos');
+    // EXATO, nunca piso (armadilha 49): 3 respostas de erro conferidas.
+    assert.equal(r.respostas.filter((x) => x.erro).length, 3, 'deixaram de ser 3 os corpos de erro conferidos');
   });
 }
+
 test('o corpo do 500 acidental diz que é interno, e não inventa campo', async () => {
-  const r = await comDiscoQuebrado(() => pedir({ caminho: '/api/exportar', metodo: 'POST', bearer: access, corpo: {} }));
+  const r = await comInfraQuebrada(() => pedir({ caminho: '/api/contas', bearer: access }));
 
   assert.equal(r.json.erro, 'erro interno do servidor');
   assert.equal(r.json.campo, null);
@@ -252,11 +345,11 @@ test('o corpo do 500 acidental diz que é interno, e não inventa campo', async 
 });
 
 test('o que sai do corpo ENTRA no log — o operador não pode ficar cego', async () => {
-  await comDiscoQuebrado(() => pedir({ caminho: '/api/exportar', metodo: 'POST', bearer: access, corpo: {} }));
+  await comInfraQuebrada(() => pedir({ caminho: '/api/contas', bearer: access }));
 
-  assert.ok(/ERRO:/.test(stderrCapturado), `nenhum ERRO no stderr: ${stderrCapturado}`);
+  assert.ok(/ERRO/i.test(stderrCapturado), `nenhum ERRO no stderr: ${stderrCapturado}`);
   assert.ok(
-    stderrCapturado.includes(dirBackups),
+    stderrCapturado.includes(dirMigrationsQuebrado),
     `o log perdeu o caminho, e aí a correção só moveu a cegueira: ${stderrCapturado}`,
   );
 });
@@ -300,26 +393,30 @@ test('erro do CLIENTE sem status sai 400 — e continua com a mensagem', async (
   /**
    * ⚠️ Este caso afirmava **500** até o ADR-0058 §4, e o 500 era o defeito, não
    * a decisão: o `catch` do fim de `rotas.mjs` usava `e.status ?? 500`, e as
-   * cinco classes do cliente que não declaram status — `ErroDeCsv`,
-   * `ErroDeData`, `ErroDeOfx`, `ErroDePdf`, `ErroMonetario` — saíam como falha
-   * de servidor com a mensagem certa dentro. A METADE que este arquivo existe
-   * para medir (a mensagem chega ao titular) sempre esteve certa; a outra
-   * metade não.
+   * classes do cliente que não declaram status — `ErroDeCsv`, `ErroDeData`,
+   * `ErroDeOfx`, `ErroDePdf`, `ErroMonetario` — saíam como falha de servidor com
+   * a mensagem certa dentro.
    *
-   * O caso não foi afrouxado: ele ganhou o par que faltava, logo abaixo. Medir
-   * só o 400 permitiria trocar `statusDoErro` por "tudo 400" e ficar verde.
+   * ⛔ O PRODUTOR MUDOU NA FASE Q, e não por gosto: ele era
+   * `POST /api/importar/inspecionar` com um CSV vazio (`ErroDeCsv`), e essa
+   * rota responde **501** desde o ADR-0062 — o corpo que voltava era o aviso da
+   * importação desligada, e o caso media a decisão em vez da classificação.
+   *
+   * O produtor agora é `ErroDeData`, pela mesma porta de sempre: `exigirDataISO`
+   * recusa ano fora de 1900..2100 num filtro de listagem. É classe do CLIENTE,
+   * **não declara `status`**, e é alcançável por uma rota que ninguém desligou.
+   *
+   * ⚠️ Duas tentativas anteriores mediram outra coisa e a medição corrigiu as
+   * duas: `conta_id` inexistente disparava `ErroDeDominio` ("conta não
+   * encontrada"), e um valor `number` disparava a validação da camada de API
+   * (`ErroDeDominio`, COM status) antes de `paraCentavos` ser chamado. Armadilha
+   * 19 duas vezes: a fixture escolhia qual guarda disparava.
    */
-  fs.mkdirSync(dirImportar, { recursive: true });
-  fs.writeFileSync(path.join(dirImportar, 'vazio.csv'), '');
+  const r = await pedir({ caminho: '/api/transacoes?de=1800-01-01', bearer: access });
 
-  const r = await pedir({
-    caminho: '/api/importar/inspecionar', metodo: 'POST', bearer: access,
-    corpo: { arquivo: 'vazio.csv' },
-  });
-
-  assert.equal(r.status, 400, `esperava 400: ErroDeCsv é do CLIENTE (${r.texto})`);
-  assert.equal(r.json.tipo, 'ErroDeCsv', r.texto);
-  assert.equal(r.json.erro, 'arquivo vazio', `a mensagem do titular sumiu: ${r.texto}`);
+  assert.equal(r.status, 400, `esperava 400: ErroDeData é do CLIENTE (${r.texto})`);
+  assert.equal(r.json.tipo, 'ErroDeData', r.texto);
+  assert.match(r.json.erro, /ano/i, `a mensagem do titular sumiu: ${r.texto}`);
 });
 
 /**

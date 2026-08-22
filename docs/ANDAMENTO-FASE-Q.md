@@ -25,7 +25,7 @@
 **Commit base:** `5b17e54`
 **Prompt:** `PROMPT-SAAS-FASE-Q.md`
 **De onde vem:** `docs/ANDAMENTO-FASE-P.md` (Fase P encerrada com 1 de 9 passos `OK`)
-**Última atualização deste arquivo:** 22/08/2026 00:18 — Q.1 `OK`
+**Última atualização deste arquivo:** 22/08/2026 01:10 — Q.3 `OK`
 
 ---
 
@@ -51,8 +51,8 @@ real, cobrar de alguém. O banco de produção nasce **vazio e estrutural**.
 |---|---|---|---|
 | **Q.0** | Higiene do banco: órfãos derrubados e `banco:limpar-testes` consertado | ✅ `OK` | 119 MB → 10 MB; ferramenta pela porta de sessão |
 | **Q.1** | Ferramentas de frota param de descobrir o mundo sozinhas (injeção) | ✅ `OK` | 5 arquivos, 60 casos, `fail 0` |
-| **Q.2** | Suíte 100% verde, três rodadas seguidas | ⬜ `PENDENTE` | — |
-| **Q.3** | Os três medidores de `infra/` rodando | ⬜ `PENDENTE` | — |
+| **Q.2** | Suíte 100% verde, três rodadas seguidas | 🟡 `EM ANDAMENTO` | — |
+| **Q.3** | Os três medidores de `infra/` rodando | ✅ `OK` | os três com saída colada no §3 |
 | **Q.4** | Religar importação de extratos (upload + `bytea`) | ⬜ `PENDENTE` | — |
 | **Q.5** | Religar assistente do Telegram (polling → webhook) | ⬜ `PENDENTE` | — |
 | **Q.6** | Configurar Stripe (produto, preço, Payment Link, webhook) | ⬜ `PENDENTE` | — |
@@ -62,7 +62,7 @@ real, cobrar de alguém. O banco de produção nasce **vazio e estrutural**.
 
 **Legenda:** ⬜ `PENDENTE` · 🟡 `EM ANDAMENTO` · ✅ `OK` · 🔴 `FALHOU` · ⏸️ `BLOQUEADO`
 
-**Progresso:** 2 de 10 passos em `OK`.
+**Progresso:** 3 de 10 passos em `OK`.
 
 > ### ⛔ Esta tabela decide como a fase termina
 >
@@ -241,7 +241,7 @@ depois de aplicada`, a maior distância possível entre sintoma e causa.
 
 ### Q.2 — Suíte 100% verde
 
-**Estado:** ⬜ `PENDENTE`
+**Estado:** 🟡 `EM ANDAMENTO`
 **Depende de:** Q.1.
 
 **Linhas de base já medidas (não refazer):**
@@ -250,7 +250,7 @@ depois de aplicada`, a maior distância possível entre sintoma e causa.
 |---|---|---|---|
 | banco travado (21/08, manhã) | 684 | 356 | 328 |
 | destravado, antes de qualquer conserto | 815 | 493 | 322 |
-| depois dos sete commits da Fase P | _(medir na abertura do Q.2)_ | | |
+| depois dos sete commits da Fase P, do Q.0 e do Q.1 (22/08) | **814** | **628** | **186** |
 
 ⛔ **A trava do Postgres NÃO era a causa das falhas em massa.** O vermelho é
 anterior a ela: a Fase O migrou o `src/` e não migrou a suíte.
@@ -286,7 +286,7 @@ que continuam existindo. A lista é ponto de partida, não sentença.
 
 ### Q.3 — Os medidores de `infra/`
 
-**Estado:** ⬜ `PENDENTE`
+**Estado:** ✅ `OK`
 **Depende de:** Q.2.
 
 `infra/medir-frota.mjs` **já foi reescrito** na Fase P e ainda **não foi
@@ -296,7 +296,63 @@ Os outros dois (`medir-caminhos-resposta.mjs`, `medir-erro-resposta.mjs`) não
 estão quebrados por um import: eles medem vazamento do **caminho absoluto do
 volume**, e o volume encolheu. Ver achado A-25 da Fase P.
 
-**Evidência:** _(colar os três rodando)_
+**Evidência — os três, rodados em 22/08/2026:**
+
+`node infra/medir-frota.mjs` (Q.3.1) — nada saiu `[object Promise]`, `undefined`
+ou `NaN`, e ele derruba o que cria:
+
+```
+assinantes                         5
+provisionar todos                  8909 ms  (1781.8 ms cada)
+1a resolução (vai ao registro)     4298 ms  (859.60 ms cada)
+2a resolução (cache quente)        344 ms  (68.800 ms cada)
+handles no cache                   5
+RSS antes → depois                 66.0 → 68.1 MB  (+2.1)
+por assinante aberto               437 KB de RSS
+```
+
+⚠️ Ele morria em `DATABASE_URL não está definida`: faltava `carregarEnv()`. Os
+testes carregam o ambiente em `tests/setup.mjs`; um script de `infra/` roda fora
+dele.
+
+`node infra/medir-caminhos-resposta.mjs` (Q.3.2):
+
+```
+rotas declaradas em api.mjs: 103
+  GET sem parâmetro (VARRIDAS): 34
+  GET com :parâmetro (VARRIDAS com id fabricado): 7
+  não-GET com mutação sintética (VARRIDAS, 50 chamadas): 38 de 50
+  DESLIGADAS por decisão (501, ADR-0062): POST /api/backup, POST /api/importar/inspecionar
+respostas 2xx entre as varridas: 31
+rotas que devolvem o CAMINHO ABSOLUTO do volume: 0
+```
+
+`node infra/medir-erro-resposta.mjs` (Q.3.2):
+
+```
+rotas que ALCANÇAM fs (denominador honesto): 12
+  chamadas com o disco quebrado: 11
+  das quais responderam ERRO (>=400): 3
+rotas cujo corpo de ERRO carrega caminho, código de fs ou estrutura: 0
+```
+
+**Q.3.2 — qual mundo cada um continua medindo, escrito no cabeçalho de cada um:**
+
+Numa função do Vercel não há volume, e essa metade da pergunta deixou de
+existir. No caminho do **operador** ainda há disco — `DIR_IMPORTAR_PADRAO` e
+`DIR_ANEXOS_PADRAO` seguem em `src/app.mjs` —, e é esse mundo que os dois
+continuam medindo. O que encolheu está escrito: eram três diretórios por
+assinante e são **dois** (`dirBackups` saiu do contexto preparado quando o
+backup virou dump lógico), e o arquivo do banco não existe mais — banco é
+schema, e schema não tem caminho.
+
+⛔ **Achado B-8, medido aqui:** com TODOS os diretórios do volume virados
+arquivo, **nenhuma das 12 rotas falha por causa de disco**. O volume saiu do
+caminho de requisição.
+
+**Fixture nova:** `infra/fixture-hospedado.mjs`. Os dois medidores montavam o
+mesmo cenário em blocos copiados linha a linha; com o Postgres os dois passaram
+a estar errados do mesmo jeito.
 
 ---
 
@@ -388,6 +444,10 @@ que "não funciona" na primeira tentativa — ver achado A-17 da Fase P.
 
 | quando | passo | o que aconteceu |
 |---|---|---|
+| 22/08 01:10 | Q.3 | ✅ `OK`. Os três medidores rodam. Nasce `infra/fixture-hospedado.mjs`; achado B-8 (nenhuma rota falha mais por disco) |
+| 22/08 01:05 | Q.2 | ⛔ **B-7**: `GET /api/assistente` e `POST /api/admin/logout` ESPALHAVAM uma Promise — `{ ...promessa }` é `{}`. As duas respondiam 200 quase vazias. Corrigido, e o portão passou a ver o espalhamento |
+| 22/08 00:35 | Q.2 | Portão `await-esquecido` melhorado: strings literais e linhas de CONTINUAÇÃO deixam de ser falso positivo. `src/` e `tests/` ficam LIMPOS; sobram 8 achados, todos nos dois medidores de `infra/` (Q.3) |
+| 22/08 00:30 | Q.2 | Linha de base: **814 testes, 628 passam, 186 falham** em 31 arquivos (era 322 na abertura da fase). Duração 6m42s |
 | 22/08 00:18 | Q.1 | ✅ `OK`. Cinco arquivos, 60 casos, `fail 0`. Zero schemas órfãos depois de todas as rodadas — o teardown novo segura |
 | 22/08 | Q.1 | B-4 corrigido: `prepararBanco` RECUSA schema inexistente; `criarSeFaltar` só no resolvedor de subdomínio; `util` limpo (23 objetos derrubados); dois portões novos em `banco.test.mjs` |
 | 21/08 | Q.1 | ⛔ **B-4**: schema de assinante inexistente resolve em `util` por `search_path`, e `util` estava com um schema de assinante inteiro dentro. Vazamento entre assinantes. Consertando antes de seguir |
@@ -429,6 +489,8 @@ que "não funciona" na primeira tentativa — ver achado A-17 da Fase P.
 | B-1 | A lista de catálogos do `vacuum full` da ferramenta de limpeza estava **incompleta**: faltavam `pg_trigger`, `pg_shdepend`, `pg_proc`, `pg_rewrite` e `pg_statistic`. Com ZERO schemas de tenant, `pg_trigger` sozinho segurava **13 MB** e `pg_shdepend` **3 MB** | medido em 21/08 23:46 | é a explicação do "limpei tudo e o banco continua grande" que abriu o Q.0. Corrigido |
 | B-2 | **Os 119 MB com zero assinantes eram 100% tupla morta de `pg_catalog`** — nenhum dado de cliente, nenhum schema órfão. `pg_attribute` 34 MB, `pg_depend` 20 MB, `pg_class` 16 MB, `pg_constraint` 16 MB, `pg_trigger` 13 MB, contra 682 linhas vivas em `pg_class` | `pg_total_relation_size` por schema e por relação | o inchaço do plano grátis não vem do produto: vem da suíte criar e derrubar schema. A restrição 13 (limpar ao fim de toda sessão) é o que impede a cota de estourar |
 | B-3 | **Toda consulta a `information_schema` lia 181 MB de catálogo morto.** É uma explicação alternativa e mais barata para o A-27 (o "estrangulamento"): não crédito de burst esgotado, e sim varredura de catálogo inchado — a suíte consulta `information_schema` o tempo todo. ⚠️ Não está PROVADO: a instância já estava rápida antes do vacuum nesta sessão | correlação entre o A-27 e a medição do B-2 | pesa na **D-6**: se for isto, a opção (b) — pagar plano — pode ser desnecessária, e a disciplina de limpeza resolve |
+| B-8 | Com **todos** os diretórios do volume virados arquivo, **nenhuma** das 12 rotas que a análise estática diz alcançarem `fs` falha por causa de disco. As 3 que respondem erro respondem por outra razão (entitlement, corpo inválido, id inexistente) | `infra/medir-erro-resposta.mjs`, 22/08 | o volume saiu do caminho de REQUISIÇÃO — ele só existe para o operador. `tests/vazamento-erro.test.mjs` teve de trocar o mecanismo: o erro de operador com caminho absoluto passa a vir de `ErroDeMigracao`, pelo resolvedor |
+| B-7 | ⛔ **`GET /api/assistente` respondia 200 com um campo só.** `{ ...assistente.estado(db) }` sem `await`: espalhar uma Promise dá `{}`. Idem `POST /api/admin/logout`. E a consulta solta ia estourar depois, longe, como `relation … does not exist` | portão `await-esquecido` com a leitura de espalhamento | o portão descartava o receptor com `[\w$#.]+$`, que engolia os três pontos junto. Duas rotas de produção respondiam quase vazio há uma fase inteira |
 | B-6 | **`restaurarTenant` não restaurava nada**, e o comentário explicava por que funcionava. Ele dizia *"`delete` respeita o trigger"* — mas `audit_log` tem `before delete FOR EACH ROW`, e o `delete` levanta `audit_log e append-only` na primeira linha. Bastava UMA conta criada (que já escreve auditoria) para a restauração abortar | `tests/manutencao.test.mjs`, caso `RESTAURAR` | corrigido: `audit_log` fica FORA da restauração — as linhas vivas ficam e as do dump são descartadas. É a decisão certa por si: se "restaurar" apagasse auditoria, seria o caminho silencioso para zerar o rastro de adulteração |
 | B-5 | `prepararTenant` **ignorava** o `dirMigrations` de quem chamava: o literal vinha DEPOIS do espalhamento. `migrarTenants({ dirMigrations })` documenta o parâmetro, o põe no relatório e nunca o usava | medido com uma migration de teste que jamais era aplicada | a frota migrava sempre pelo diretório embutido, e o relatório afirmava outra coisa. Corrigido |
 | B-4 | ⛔ **VAZAMENTO ENTRE ASSINANTES.** `abrir(schema)` monta `search_path = '<schema>, util, extensions'`. Quando o schema do assinante **não existe**, o Postgres o ignora em silêncio e resolve tudo em `util` — e `util` tinha um schema de assinante INTEIRO materializado dentro (20 tabelas, 4 views, `_migrations` na versão 2, 62 categorias). Todo assinante sem schema lia e escrevia AS MESMAS tabelas | `prepararTenant('teste-…')` num slug inexistente devolveu `versaoSchema: 2`, `aplicadas: 0`, `schemaExiste: false`, e `select count(*) from categorias` respondeu 62 | é o colapso exato que o ADR-0041 e a restrição 3 existem para impedir. E **nada em `src/` cria o schema na primeira requisição**, apesar de dois comentários (`http/api.mjs:1105`, `http/tenants.mjs`) afirmarem que sim: quem cria é só `provisionarAssinante`. Um assinante nascido pelo webhook do Stripe cairia nesse estado |
