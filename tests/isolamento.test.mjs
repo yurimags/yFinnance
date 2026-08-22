@@ -30,9 +30,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { prepararBanco } from '../src/app.mjs';
 import { abrir, fechar, verificarIntegridade } from '../src/core/banco.mjs';
 import { criarBackup, listarBackups } from '../src/core/backup.mjs';
+import { dropSchema, nomeDeSchemaExiste } from '../src/core/esquemas.mjs';
 import { caminhosDoTenant, raizDosTenants, novoIdDeTenant, ErroDeTenant } from '../src/core/tenant.mjs';
 import * as contas from '../src/dominio/contas.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
@@ -65,7 +65,16 @@ async function provisionar(raiz, id, perfil) {
   const conta = await contas.criar(preparado.db, {
     nome: perfil.conta, tipo: 'conta_corrente', data_saldo_inicial: '2026-01-01',
   });
-  perfil.valores.forEach(async (v, i) => {
+  /**
+   * ⛔ `for…of` com `await`, nunca `forEach(async …)`.
+   *
+   * `Array.prototype.forEach` IGNORA o valor de retorno do callback: as cinco
+   * promessas saíam soltas, o `provisionar` retornava antes de qualquer INSERT
+   * ter acontecido, e os casos conferiam somas contra um banco que ainda estava
+   * vazio. Pior: as promessas soltas seguiam escrevendo depois do `drop schema`
+   * do teardown, e o erro caía num teste seguinte, sem relação (achado A-13).
+   */
+  for (const [i, v] of perfil.valores.entries()) {
     await transacoes.criar(preparado.db, {
       conta_id: conta.conta_id,
       data: `2026-02-${String(i + 1).padStart(2, '0')}`,
@@ -73,9 +82,16 @@ async function provisionar(raiz, id, perfil) {
       valor_centavos: v,
       origem: 'manual',
     });
-  });
+  }
 
-  return { ...c, db: preparado.db, soma: perfil.valores.reduce((s, v) => s + v, 0) };
+  return {
+    ...c,
+    db: preparado.db,
+    schema: preparado.db.schema,
+    dirImportar: preparado.dirImportar,
+    dirAnexos: preparado.dirAnexos,
+    soma: perfil.valores.reduce((s, v) => s + v, 0),
+  };
 }
 
 /**
@@ -162,48 +178,91 @@ test('DOIS assinantes reais: nenhum dado de um aparece em NENHUMA consulta do ou
   fs.rmSync(dirDados, { recursive: true, force: true });
 });
 
-test('são DOIS ARQUIVOS: o byte da marca de um não existe no arquivo do outro', async () => {
+/**
+ * ⛔ Era "são DOIS ARQUIVOS", e lia os BYTES de cada `.db` procurando a marca do
+ * outro. Não há mais arquivo: o banco de um assinante é um SCHEMA.
+ *
+ * A tradução não é "leia o schema procurando a marca" — o caso anterior já faz
+ * isso, e repeti-lo seria a armadilha 33. O que o teste de bytes provava e
+ * nenhum outro prova é que os dois **não têm como se ver**: o inventário de um
+ * não contém o outro, e o nome de uma tabela sem qualificação resolve SEMPRE no
+ * próprio schema.
+ *
+ * ⚠️ É a mesma propriedade que o achado B-4 mostrou ser frágil: um schema que
+ * não existe some do `search_path` em silêncio e tudo passa a resolver em
+ * `util`. Por isso o caso confere que os DOIS existem antes de comparar.
+ */
+test('são DOIS SCHEMAS: o inventário de um não enxerga o outro', async () => {
   const dirDados = raizTemp();
   const raiz = raizDosTenants(dirDados);
   const a = await provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
   const b = await provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
-  await fechar(a.db);
-  await fechar(b.db);
 
-  assert.notEqual(a.caminhoBanco, b.caminhoBanco);
-  const bytesA = fs.readFileSync(a.caminhoBanco);
-  const bytesB = fs.readFileSync(b.caminhoBanco);
+  try {
+    assert.notEqual(a.schema, b.schema);
+    assert.equal(await nomeDeSchemaExiste(a.schema), true);
+    assert.equal(await nomeDeSchemaExiste(b.schema), true);
 
-  assert.ok(bytesA.includes(MARCA_A), 'o arquivo da Alice tem de conter os dados dela');
-  assert.ok(bytesB.includes(MARCA_B), 'o arquivo do Bruno tem de conter os dados dele');
-  assert.ok(!bytesA.includes(MARCA_B), 'o arquivo da Alice contém dado do Bruno');
-  assert.ok(!bytesB.includes(MARCA_A), 'o arquivo do Bruno contém dado da Alice');
+    // ⛔ `current_schema()`, e é ele que delimita o assinante. Sem o filtro, a
+    // consulta enxerga o banco INTEIRO e o caso passaria por acidente.
+    const inventario = async (db) => (await db.todos(
+      `select table_name from information_schema.tables
+        where table_schema = current_schema() order by table_name`,
+    )).map((l) => l.table_name);
 
-  fs.rmSync(dirDados, { recursive: true, force: true });
+    const deA = await inventario(a.db);
+    const deB = await inventario(b.db);
+    assert.ok(deA.includes('transacoes'), 'a Alice não enxerga a própria tabela');
+    assert.deepEqual(deA, deB, 'os dois têm o MESMO schema de tabelas — é a mesma migration');
+
+    // E o `search_path` de cada um aponta para o próprio schema, e só.
+    assert.equal((await a.db.um('select current_schema() as s')).s, a.schema);
+    assert.equal((await b.db.um('select current_schema() as s')).s, b.schema);
+
+    // A marca alheia não aparece em coluna nenhuma — nem por qualificação.
+    assert.deepEqual(await procuraEmTodoLugar(a.db, MARCA_B), [], 'o schema da Alice contém dado do Bruno');
+    assert.deepEqual(await procuraEmTodoLugar(b.db, MARCA_A), [], 'o schema do Bruno contém dado da Alice');
+  } finally {
+    await fecharBanco(a.db);
+    await fecharBanco(b.db);
+    fs.rmSync(dirDados, { recursive: true, force: true });
+  }
 });
 
-test('BACKUP de um assinante não contém linha do outro, e não cai no diretório do outro', async () => {
+test('BACKUP de um assinante não contém linha do outro, e diz de QUEM ele é', async () => {
   const dirDados = raizTemp();
   const raiz = raizDosTenants(dirDados);
   const a = await provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
   const b = await provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+  // O diretório por assinante é convenção do OPERADOR: o app não a impõe mais,
+  // porque o backup virou dump lógico escrito onde quem opera mandar.
+  const backupsDeA = path.join(dirDados, 'backups', 'alice');
+  const backupsDeB = path.join(dirDados, 'backups', 'bruno');
 
-  const destino = await criarBackup(a.db, a.dirBackups);
-  assert.ok(destino.startsWith(a.dir + path.sep), 'o backup saiu do diretório da Alice');
+  try {
+    const destino = await criarBackup(a.db, backupsDeA);
+    assert.ok(destino.startsWith(path.resolve(backupsDeA) + path.sep), 'o backup saiu do diretório da Alice');
 
-  // O diretório de backup do Bruno continua vazio: nada é compartilhado.
-  assert.deepEqual(listarBackups(b.dirBackups), []);
-  assert.equal(listarBackups(a.dirBackups).length, 1);
+    // O diretório de backup do Bruno continua vazio: nada é compartilhado.
+    assert.deepEqual(listarBackups(backupsDeB), []);
+    assert.equal(listarBackups(backupsDeA).length, 1);
 
-  const copia = abrir(destino, { somenteLeitura: true });
-  assert.equal((await verificarIntegridade(copia)).ok, true);
-  assert.equal((await transacoes.listar(copia, {})).linhas.length, 3);
-  assert.deepEqual(await procuraEmTodoLugar(copia, MARCA_B), [], 'o backup da Alice contém dado do Bruno');
-  await fechar(copia);
-
-  await fechar(a.db);
-  await fechar(b.db);
-  fs.rmSync(dirDados, { recursive: true, force: true });
+    /**
+     * ⛔ A guarda de pertencimento saiu do CAMINHO e foi para o CONTEÚDO, e ficou
+     * mais forte: em SQLite dois bancos de assinante eram indistinguíveis por
+     * dentro, e mover o arquivo enganava a verificação inteira. O dump lógico se
+     * identifica na primeira linha.
+     */
+    const conteudo = fs.readFileSync(destino, 'utf8');
+    assert.match(conteudo.split('\n')[0], new RegExp(`dump lógico de ${a.schema}$`),
+      'o backup da Alice não se identifica como dela');
+    assert.ok(conteudo.includes(MARCA_A), 'o backup da Alice não tem os dados dela');
+    assert.ok(!conteudo.includes(MARCA_B), 'o backup da Alice contém dado do Bruno');
+  } finally {
+    await fecharBanco(a.db);
+    await fecharBanco(b.db);
+    fs.rmSync(dirDados, { recursive: true, force: true });
+  }
 });
 
 test('EXCLUIR um assinante não toca o outro — e o outro continua íntegro', async () => {
@@ -211,25 +270,31 @@ test('EXCLUIR um assinante não toca o outro — e o outro continua íntegro', a
   const raiz = raizDosTenants(dirDados);
   const a = await provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
   const b = await provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
+  const slugDeA = a.db.__slug;
   await fechar(a.db);
-  await fechar(b.db);
 
-  // Exclusão a pedido do titular: apagar o diretório é a operação inteira.
-  // É esta linha que o ADR-0041 compra ao escolher a arquitetura A.
-  assert.ok(a.dir.startsWith(path.resolve(raiz) + path.sep), 'guarda: só apago dentro da raiz de tenants');
-  fs.rmSync(a.dir, { recursive: true, force: true });
+  try {
+    /**
+     * ⛔ Exclusão a pedido do titular: derrubar o SCHEMA é a operação inteira.
+     * Era `fs.rmSync(a.dir)`, e a guarda era "só apago dentro da raiz de
+     * tenants". A guarda equivalente vive agora em `dropSchema`, que recusa
+     * `INTOCAVEIS` e exige a forma de slug — e é ela que o ADR-0041 compra ao
+     * escolher a arquitetura A.
+     */
+    await dropSchema(slugDeA);
+    a.db.__slug = null; // já derrubado à mão; o teardown não precisa tentar
 
-  assert.equal(fs.existsSync(a.dir), false);
-  assert.equal(fs.existsSync(b.dir), true);
-  assert.equal(fs.existsSync(b.caminhoBanco), true);
+    assert.equal(await nomeDeSchemaExiste(a.schema), false);
+    assert.equal(await nomeDeSchemaExiste(b.schema), true);
 
-  const dbB = abrir(b.caminhoBanco);
-  assert.equal((await verificarIntegridade(dbB)).ok, true, 'o banco do Bruno tem de continuar íntegro');
-  assert.equal((await transacoes.listar(dbB, {})).linhas.length, 5);
-  assert.equal((await transacoes.listar(dbB, {})).linhas.reduce((s, t) => s + t.valor_centavos, 0), b.soma);
-  await fechar(dbB);
-
-  fs.rmSync(dirDados, { recursive: true, force: true });
+    assert.equal((await verificarIntegridade(b.db)).ok, true, 'o schema do Bruno tem de continuar íntegro');
+    const doBruno = await transacoes.listar(b.db, {});
+    assert.equal(doBruno.linhas.length, 5);
+    assert.equal(doBruno.linhas.reduce((s2, t) => s2 + t.valor_centavos, 0), b.soma);
+  } finally {
+    await fecharBanco(b.db);
+    fs.rmSync(dirDados, { recursive: true, force: true });
+  }
 });
 
 test('IMPORTAR e ANEXOS também são por assinante — nada compartilhado', async () => {
@@ -238,6 +303,9 @@ test('IMPORTAR e ANEXOS também são por assinante — nada compartilhado', asyn
   const a = await provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
   const b = await provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
 
+  // ⚠️ Os diretórios agora vêm de `prepararDeTeste`, um por assinante — e é o
+  // que o contexto preparado ainda carrega em produção (`dirImportar`,
+  // `dirAnexos`). O que sumiu foi o arquivo do BANCO, não estes dois.
   fs.writeFileSync(path.join(a.dirImportar, 'extrato.ofx'), MARCA_A);
   fs.writeFileSync(path.join(a.dirAnexos, 'nota.jpg'), MARCA_A);
 

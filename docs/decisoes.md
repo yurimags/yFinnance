@@ -4823,6 +4823,91 @@ virar outra coisa, porque o produto passa a ter uma dependência de verdade.
 
 ---
 
+## ADR-0061 — DESENVOLVIMENTO e PRODUÇÃO são dois projetos Supabase, e o de produção nasce vazio
+
+**Data:** 22/08/2026 · **Estado:** aceito · **Decorre de:** ADR-0060 (o chão
+virou Postgres/Supabase) · **Escrito na:** Fase Q, passo Q.9.3.
+
+### 0. ⛔ Por que este número existe, e por que ele não foi renumerado
+
+A numeração pulava de 0060 para 0062. A lacuna nasceu na Fase O: o ADR-0062 foi
+escrito no meio da fase, com o número que a contagem sugeria, e o 0061 — que
+seria a divisão entre os dois ambientes — nunca chegou a ser escrito porque o
+projeto de produção ainda não existia.
+
+⚠️ **A lacuna não foi fechada renumerando o 0062.** ADR é registro histórico:
+"ADR-0062" já está citado em `src/http/api.mjs`, em três suítes e no README, e
+renumerar transformaria referências corretas em referências a outra decisão. O
+número volta para o lugar dele com o conteúdo que sempre foi dele.
+
+### 1. A decisão
+
+São **dois projetos Supabase distintos**, não dois schemas do mesmo projeto:
+
+| | desenvolvimento | produção |
+|---|---|---|
+| projeto | `qogpfhaeqlgznkrwanjl` (`sa-east-1`) | projeto próprio, `sa-east-1` |
+| quem escreve nele | a suíte, dezenas de vezes por rodada | só o app, e só por assinante real |
+| conteúdo | schemas temporários que nascem e morrem | os schemas dos clientes |
+| como nasce | já existe | **vazio**, com a estrutura aplicada e nada dentro |
+
+⛔ **A separação é de PROJETO, e não de schema.** Um único projeto com
+`registro_dev` ao lado de `registro` seria mais barato e é recusado: o
+isolamento do produto inteiro é por schema (ADR-0041), então um erro de
+`search_path` — ou um `DATABASE_URL` apontado para o lugar errado — deixaria a
+suíte escrevendo no banco de um cliente pagante. O mesmo mecanismo não pode ser
+a fronteira entre assinantes E a fronteira entre ambientes: se ele falhar, falha
+nas duas ao mesmo tempo.
+
+### 2. ⛔ A `DATABASE_URL` de produção NÃO vive no `.env` local
+
+Nem no `.env` local, nem no preview da Vercel, nem colada num andamento.
+
+A razão é medida, não teórica: `tests/setup.mjs` carrega o `.env` **antes** de
+qualquer módulo de suíte ser avaliado, e as suítes criam e derrubam schema o
+tempo todo. Um `.env` apontado para produção não daria erro nenhum — daria uma
+suíte verde e um banco de clientes cheio de `tenant_teste-…`, e a limpeza de
+schemas rodaria em cima dele achando que está limpando desenvolvimento.
+
+O acesso a produção é do OPERADOR, por comando explícito, com a URL passada na
+invocação.
+
+### 3. O que "espelhar a estrutura" quer dizer, e como se prova
+
+Produção recebe, nesta ordem:
+
+```
+src/migrations-pg/bootstrap/001-extensoes-e-util.sql
+src/migrations-pg/registro/001-inicial.sql
+src/migrations-pg/tenant/001-inicial.sql      (no schema `tenant_modelo`)
+src/migrations-pg/tenant/002-semear.sql
+```
+
+E a prova é um **diff vazio**: `information_schema` dos dois bancos —
+tabelas, colunas, tipos, `NOT NULL`, defaults, chaves e índices —, ordenado, e
+comparado. ⚠️ A prova é ESTRUTURAL e não de conteúdo: o dev tem lixo de suíte, e
+produção tem de estar vazia. Um diff que incluísse linhas nunca daria vazio, e
+"quase igual" não é uma resposta que se possa auditar.
+
+### 4. ⚠️ Pela porta de SESSÃO, e ela é intermitente
+
+As migrations vão pela porta 5432 (`DATABASE_URL_SESSAO`), não pelo pooler: o
+pooler opera em modo transação, cancela comando longo por `statement_timeout`, e
+uma migration cancelada no meio é a pior saída possível.
+
+Medido na Fase P: essa porta é **IPv6-only** no Supabase e recusa conexão
+enquanto o banco está sob carga — `ECONNRESET` antes do TLS, depois `timeout
+expired`, e volta sozinha. ⛔ Não conclua que ela "não funciona" na primeira
+tentativa.
+
+### 5. O que esta decisão NÃO decide
+
+Não decide promoção, DNS, domínio nem primeiro cliente. Produção nasce vazia e
+sem tráfego; ligá-la a alguém é decisão de outra fase, e começa por uma decisão
+do dono — não por um comando.
+
+---
+
 ## ADR-0062 — Importação de extratos e assistente do Telegram são DESLIGADOS, e a razão não é técnica no sentido que parece
 
 **Data:** 21/08/2026 · **Estado:** aceito · **Decorre de:** ADR-0060 (a API

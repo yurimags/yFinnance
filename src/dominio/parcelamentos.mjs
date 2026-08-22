@@ -196,7 +196,14 @@ export async function criar(db, entrada, {
   //
   // ⛔ A ARITMÉTICA DO CENTAVO RESIDUAL NÃO MUDOU E NÃO PODE MUDAR: quem decide
   // onde ele cai é `core/money.mjs`, e a conversão para Postgres mexeu só no
-  // dialeto e no `async`. Ver o `TODO(validar)` de lá.
+  // dialeto e no `async`. A suposição pendente é de lá, e está na tabela de
+  // pendências do README como pendência 1.
+  //
+  // ⚠️ Esta frase NÃO repete o marcador de validação, e a omissão é deliberada:
+  // um portão do README exige que todo arquivo com o marcador tenha linha na
+  // tabela, e citá-lo aqui criava um marcador FANTASMA — este arquivo não supõe
+  // nada, ele aponta para quem supõe. É a armadilha 27: escrever sobre um termo
+  // polui a varredura que o procura.
   const valores = ratear(total, n);
   const agora = new Date().toISOString();
 

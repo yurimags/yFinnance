@@ -173,9 +173,9 @@ ls tests/*.test.mjs | wc -l     # 53
 | `camadas.test.mjs` | nenhum módulo de camada importa a raiz de `src/` (ADR-0048 §2) |
 | `cartao.test.mjs` | **regras 3, 4, 5 e 10**, projeção, invariantes |
 | `cobranca.test.mjs` | idempotência do evento e entitlement **derivado** |
+| `banco.test.mjs` | `search_path` por transação, `RETURNING`, `int8` na borda, isolamento entre schemas |
 | `conexao.test.mjs` | a quarta saída (Postgres): host só por variável de ambiente, smoke test |
 | `datas.test.mjs` | fuso, virada de mês/ano, bissexto, ida e volta pt-BR |
-| `db.test.mjs` | PRAGMAs, `STRICT`, `RESTRICT`, atomicidade, `SAVEPOINT` |
 | `deploy.test.mjs` | `Dockerfile` e volume; `migrar:frota` **fora** do entrypoint |
 | `desempenho.test.mjs` | **50.000 lançamentos** |
 | `erro-do-cliente-http.test.mjs` | as 5 classes de erro do CLIENTE que respondiam 500 |
