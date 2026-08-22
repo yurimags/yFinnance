@@ -108,11 +108,22 @@ test('DEPLOY: os comandos de operação existem em `package.json` com o nome que
     assert.ok(PACOTE.scripts[nome], `o comando de operação "${nome}" não existe em package.json`);
   }
 
-  // E cada um aponta para um arquivo que existe.
+  /**
+   * E cada um aponta para um arquivo que existe.
+   *
+   * ⛔ As FLAGS são descartadas, e a linha que faz isso é o conserto de um falso
+   * positivo real: `--import=./tests/setup.mjs` termina em `.mjs` e o portão
+   * concluía que o script `test` apontava para um arquivo chamado
+   * `--import=./tests/setup.mjs`. O caminho de uma flag vem DEPOIS do `=`.
+   */
   for (const [nome, cmd] of Object.entries(PACOTE.scripts)) {
-    const arquivo = cmd.split(/\s+/).find((p) => p.endsWith('.mjs'));
-    if (!arquivo) continue;
-    assert.ok(fs.existsSync(path.join(RAIZ, arquivo)), `o script "${nome}" aponta para ${arquivo}, que não existe`);
+    const alvos = cmd
+      .split(/\s+/)
+      .map((pedaco) => (pedaco.startsWith('--') ? pedaco.split('=').slice(1).join('=') : pedaco))
+      .filter((pedaco) => pedaco.endsWith('.mjs'));
+    for (const arquivo of alvos) {
+      assert.ok(fs.existsSync(path.join(RAIZ, arquivo)), `o script "${nome}" aponta para ${arquivo}, que não existe`);
+    }
   }
 });
 

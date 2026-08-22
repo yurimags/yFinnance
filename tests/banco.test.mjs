@@ -136,19 +136,42 @@ test('RETURNING — o id de um INSERT vem por ele, nunca por lastInsertRowid (ar
     await criarTabela(banco);
     const linha = await banco.um('insert into itens (nome) values ($1) returning item_id', ['x']);
     assert.ok(linha, 'RETURNING tem de devolver linha');
-    assert.equal(typeof linha.item_id, 'string', 'bigint chega como STRING no pg (armadilha 52)');
-    assert.equal(Number(linha.item_id), 1);
+    assert.equal(typeof linha.item_id, 'number', 'o parser de `core/conexao.mjs` converte int8 na BORDA');
+    assert.equal(linha.item_id, 1);
   });
 });
 
-test('bigint — soma volta como string, e "1234" + 1 seria "12341" (armadilha 52)', async (t) => {
+/**
+ * ⛔ ESTE CASO AFIRMAVA O CONTRÁRIO, e a inversão é a correção `c32a03d`.
+ *
+ * O `pg` desserializa `bigint` em STRING por padrão, e a razão dele é boa: o
+ * intervalo de `int8` não cabe no `Number` do JS. O preço, aqui, é que
+ * `valor_centavos` — que o ADR do dinheiro obriga a ser INTEIRO DE CENTAVOS —
+ * chegava como `'-14590'`, e `soma + valor` CONCATENAVA em vez de somar. O
+ * defeito saía como um número plausível num relatório: 19 falhas de
+ * `strictEqual` e 11 de "contaId precisa ser inteiro" tinham esta única causa.
+ *
+ * `core/conexao.mjs` passa a converter no parser de tipo — na BORDA, uma vez,
+ * para todo o app —, e a conversão tem GUARDA: um `int8` fora de
+ * `Number.MAX_SAFE_INTEGER` continua saindo como string, porque perder precisão
+ * em silêncio é exatamente o defeito que o padrão do `pg` existe para evitar.
+ *
+ * Os dois lados são medidos: o que cabe vira número, o que não cabe fica string.
+ */
+test('bigint — o que CABE em Number vira número; o que não cabe continua string (armadilha 52)', async (t) => {
   if (!TEM_BANCO) return t.skip('DATABASE_URL ausente');
   await comSchema(async (banco) => {
     await criarTabela(banco);
     await banco.executar('insert into itens (nome, valor_centavos) values ($1, $2), ($3, $4)', ['a', 1234, 'b', 1]);
     const linha = await banco.um('select sum(valor_centavos)::bigint as total from itens');
-    assert.equal(typeof linha.total, 'string');
-    assert.equal(Number(linha.total), 1235, 'a conversão acontece na BORDA, e o teto é conferido');
+    assert.equal(typeof linha.total, 'number', 'a conversão acontece na BORDA');
+    assert.equal(linha.total, 1235);
+
+    // ⛔ O outro lado da guarda: um valor que estoura `Number.MAX_SAFE_INTEGER`
+    // NÃO é convertido. Quem receber string onde esperava número vê na hora —
+    // um teto de centavos que estoure 9 quatrilhões não é dinheiro, é defeito.
+    const enorme = await banco.um("select '9223372036854775807'::bigint as gigante");
+    assert.equal(typeof enorme.gigante, 'string', 'int8 fora do intervalo seguro perdeu precisão em silêncio');
   });
 });
 

@@ -279,8 +279,22 @@ test('`npm run restaurar:tenant <tenant> <arquivo>` sem `--`: os DOIS posicionai
       saida = `${e.stdout ?? ''}${e.stderr ?? ''}`;
     }
     assert.doesNotMatch(saida, /faltam argumentos/, `um dos dois posicionais foi engolido pelo npm: ${saida}`);
+    /**
+     * ⛔ A MENSAGEM MUDOU porque a GUARDA mudou, e a guarda ficou mais forte.
+     *
+     * Era "este backup não está no diretório deste assinante": em SQLite, dois
+     * bancos de assinante eram indistinguíveis por dentro, e a única coisa que
+     * dizia de quem era um arquivo era a PASTA em que ele estava. O dump lógico
+     * se identifica na primeira linha, e `restaurarTenant` passou a conferir o
+     * CONTEÚDO — um arquivo movido continua sabendo a quem pertence.
+     *
+     * O que este caso mede não mudou: que os DOIS posicionais atravessaram o
+     * `npm run` na ordem certa. A prova disso é a mensagem citar o caminho do
+     * arquivo que veio como segundo argumento — se ele tivesse sido engolido,
+     * a ferramenta teria parado antes, em "faltam argumentos".
+     */
     assert.match(
-      saida, /este backup não está no diretório deste assinante/,
+      saida, /backup não encontrado.*backup-inexistente\.db/s,
       `os dois posicionais deveriam ter chegado a restaurarTenant, e a mensagem não confirma isso: ${saida}`,
     );
   } finally {

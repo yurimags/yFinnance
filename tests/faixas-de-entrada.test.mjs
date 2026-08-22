@@ -62,10 +62,18 @@ after(async () => {
   fs.rmSync(dirTemp, { recursive: true, force: true });
 });
 
-/** Roda `fn` e devolve o erro, ou falha dizendo que NADA foi lançado. */
-function capturar(fn, oQue) {
+/**
+ * Roda `fn` e devolve o erro, ou falha dizendo que NADA foi lançado.
+ *
+ * ⛔ `async`, e o `await` de quem chama não é opcional. Ela era síncrona, com
+ * `try { fn(); }` — e depois da migração para Postgres as portas de escrita são
+ * `async`, que **nunca lançam**: devolvem promessa rejeitada. O `try` não via
+ * nada, e o arquivo reprovava com "foi ACEITO" contra um código que recusa
+ * corretamente. É a causa C-2 da Fase P na função que serve o arquivo inteiro.
+ */
+async function capturar(fn, oQue) {
   let erro = null;
-  try { fn(); } catch (e) { erro = e; }
+  try { await fn(); } catch (e) { erro = e; }
   assert.ok(erro !== null, `${oQue} foi ACEITO — nenhum erro foi lançado`);
   return erro;
 }
@@ -97,11 +105,11 @@ test('PARCELA: o rateio de um centavo em três partes DEVOLVE zeros — o defeit
   assert.deepEqual(ratear(-2, 5).map(semZeroNegativo), [0, 0, 0, -1, -1]);
 });
 
-test('PARCELA: as CINCO combinações do QA são recusadas com 400 legível, não 500', () => {
+test('PARCELA: as CINCO combinações do QA são recusadas com 400 legível, não 500', async () => {
   assert.equal(PEQUENAS_DEMAIS.length, 5, 'o denominador das combinações do QA mudou sem este caso saber');
 
   for (const { total, n } of PEQUENAS_DEMAIS) {
-    const e = capturar(
+    const e = await capturar(
       () => parcelamentos.criar(db, {
         conta_id: contaId, descricao: 'micro', valor_total_centavos: total,
         numero_parcelas: n, data_primeira_parcela: '2026-08-19',
@@ -124,7 +132,7 @@ test('PARCELA: pela porta de FORA também — `parcelar` de um lançamento de �
   const t = await transacoes.criar(db, {
     conta_id: contaId, data: '2026-08-19', descricao: 'compra de um centavo', valor_centavos: -1,
   });
-  const e = capturar(
+  const e = await capturar(
     () => parcelamentos.parcelar(db, t.transacao_id, { numero_parcelas: 3 }),
     'parcelar −1 centavo em 3x',
   );
@@ -166,11 +174,11 @@ test('PARCELA — RECÍPROCO: R$ 100,00 em 3× continua fechando exato', async (
 /** As datas que o QA gravou com 201, e as duas vizinhas do piso e do teto. */
 const FORA_DA_FAIXA = ['0000-01-01', '9999-12-31', '1899-12-31', '2101-01-01'];
 
-test('DATA: as datas fora da faixa são RECUSADAS na escrita de um lançamento', () => {
+test('DATA: as datas fora da faixa são RECUSADAS na escrita de um lançamento', async () => {
   assert.equal(FORA_DA_FAIXA.length, 4, 'o denominador das datas fora da faixa mudou sem este caso saber');
 
   for (const data of FORA_DA_FAIXA) {
-    const e = capturar(
+    const e = await capturar(
       () => transacoes.criar(db, { conta_id: contaId, data, descricao: 'data extrema', valor_centavos: -100 }),
       `lançamento em ${data}`,
     );
@@ -230,8 +238,8 @@ test('DATA: o MÊS tem a mesma faixa — senão sobra a porta lateral do orçame
  */
 const CONTROLES = ['\u0000', '\u0007', '\u001b', '\u007f'];
 
-test('CONTROLE: o byte NUL do QA é RECUSADO em `descricao`, com 400', () => {
-  const e = capturar(
+test('CONTROLE: o byte NUL do QA é RECUSADO em `descricao`, com 400', async () => {
+  const e = await capturar(
     () => transacoes.criar(db, {
       conta_id: contaId, data: '2026-08-19', valor_centavos: -100,
       descricao: `pagamento${CONTROLES[0]} suspeito`,
@@ -244,7 +252,7 @@ test('CONTROLE: o byte NUL do QA é RECUSADO em `descricao`, com 400', () => {
   assert.match(e.message, /controle/i, `mensagem ilegível — "${e.message}"`);
 });
 
-test('CONTROLE: os QUATRO caracteres, e em CADA campo livre do lançamento', () => {
+test('CONTROLE: os QUATRO caracteres, e em CADA campo livre do lançamento', async () => {
   assert.equal(CONTROLES.length, 4, 'o denominador dos controles mudou sem este caso saber');
   const campos = ['descricao', 'contraparte', 'observacao'];
   assert.equal(campos.length, 3, 'o denominador dos campos mudou sem este caso saber');
@@ -252,7 +260,7 @@ test('CONTROLE: os QUATRO caracteres, e em CADA campo livre do lançamento', () 
   for (const c of CONTROLES) {
     for (const campo of campos) {
       const base = { conta_id: contaId, data: '2026-08-19', valor_centavos: -100, descricao: 'ok' };
-      const e = capturar(
+      const e = await capturar(
         () => transacoes.criar(db, { ...base, [campo]: `antes${c}depois` }),
         `${campo} com U+${c.codePointAt(0).toString(16).padStart(4, '0')}`,
       );
@@ -262,21 +270,21 @@ test('CONTROLE: os QUATRO caracteres, e em CADA campo livre do lançamento', () 
   }
 });
 
-test('CONTROLE: o funil vale para os NOVE campos do mapa, não só para os do lançamento', () => {
+test('CONTROLE: o funil vale para os NOVE campos do mapa, não só para os do lançamento', async () => {
   // `limitarTexto` é o ponto único por onde todo texto do domínio passa — a
   // mesma razão pela qual o TETO mora nele. Varrer o mapa é o que garante que
   // um campo novo nasce com a recusa, em vez de precisar lembrarem dele.
   const chaves = Object.keys(LIMITES_DE_TEXTO);
   assert.equal(chaves.length, 9, 'o denominador de LIMITES_DE_TEXTO mudou sem este caso saber');
   for (const campo of chaves) {
-    const e = capturar(() => limitarTexto(`a${CONTROLES[0]}b`, campo), `limitarTexto(${campo})`);
+    const e = await capturar(() => limitarTexto(`a${CONTROLES[0]}b`, campo), `limitarTexto(${campo})`);
     assert.ok(e instanceof ErroDeDominio, `${campo}: veio ${e.name}`);
     assert.equal(e.status, 400, `${campo}: é o texto que está errado, não o servidor`);
   }
 });
 
-test('CONTROLE: a porta HTTP de OUTRO módulo também recusa — conta e categoria', () => {
-  const e = capturar(
+test('CONTROLE: a porta HTTP de OUTRO módulo também recusa — conta e categoria', async () => {
+  const e = await capturar(
     () => contas.criar(db, { nome: `Conta${CONTROLES[0]}`, tipo: 'conta_corrente' }),
     'nome de conta com NUL',
   );
