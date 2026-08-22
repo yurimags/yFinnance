@@ -59,8 +59,8 @@ test('dois usuários com a MESMA senha têm hashes diferentes', () => comBanco(a
   }
 }));
 
-test('senha curta é recusada, e o motivo diz o que fazer', () => comBanco((db) => {
-  assert.throws(() => auth.registrar_(db, { email: 'a@b.com', senha: 'curta' }), /pelo menos 10/);
+test('senha curta é recusada, e o motivo diz o que fazer', () => comBanco(async (db) => {
+  await assert.rejects(() => auth.registrar_(db, { email: 'a@b.com', senha: 'curta' }), /pelo menos 10/);
 }));
 
 test('e-mail é normalizado para minúsculas', () => comBanco(async (db) => {
@@ -86,7 +86,7 @@ test('senha errada e e-mail inexistente dão a MESMA resposta', () => comBanco(a
 test('cinco erros seguidos bloqueiam a conta por um tempo', () => comBanco(async (db) => {
   await criarDono(db);
   for (let i = 0; i < 5; i++) {
-    assert.throws(() => auth.autenticar(db, { email: EMAIL, senha: 'errada mas longa' }));
+    await assert.rejects(() => auth.autenticar(db, { email: EMAIL, senha: 'errada mas longa' }));
   }
   // A senha CERTA também é recusada durante o bloqueio: se ela passasse, o
   // bloqueio não seria bloqueio, seria aviso.
@@ -96,7 +96,7 @@ test('cinco erros seguidos bloqueiam a conta por um tempo', () => comBanco(async
 
 test('login certo zera o contador de falhas', () => comBanco(async (db) => {
   await criarDono(db);
-  assert.throws(() => auth.autenticar(db, { email: EMAIL, senha: 'errada mas longa' }));
+  await assert.rejects(() => auth.autenticar(db, { email: EMAIL, senha: 'errada mas longa' }));
   await auth.autenticar(db, { email: EMAIL, senha: SENHA });
   assert.equal((await db.um('SELECT falhas_seguidas FROM usuarios WHERE email = $1', [EMAIL])).falhas_seguidas, 0);
 }));
@@ -105,7 +105,7 @@ test('a segunda conta é RECUSADA enquanto os dados não forem separados por don
   await criarDono(db);
   // Enquanto nenhuma tabela de domínio tem `usuario_id`, um segundo usuário
   // enxergaria os lançamentos do primeiro. A barreira é código, não anotação.
-  assert.throws(() => auth.registrar_(db, { email: 'outro@x.com', senha: SENHA }), /múltiplos usuários/);
+  await assert.rejects(() => auth.registrar_(db, { email: 'outro@x.com', senha: SENHA }), /múltiplos usuários/);
 }));
 
 // ---------------------------------------------------------------------------
@@ -169,11 +169,11 @@ test('REUSO de refresh derruba a família inteira', () => comBanco(async (db) =>
   const s2 = await auth.renovar(db, s1.refresh.token);
 
   // O atacante usa a cópia velha que roubou.
-  assert.throws(() => auth.renovar(db, s1.refresh.token), /por segurança/);
+  await assert.rejects(() => auth.renovar(db, s1.refresh.token), /por segurança/);
 
   // E o token do DONO, que era legítimo, cai junto: não há como saber qual das
   // duas cópias é a boa, então as duas morrem. É o pior caso aceitável.
-  assert.throws(() => auth.renovar(db, s2.refresh.token), /sessão/);
+  await assert.rejects(() => auth.renovar(db, s2.refresh.token), /sessão/);
 
   const vivas = (await db.um('SELECT count(*) n FROM sessoes WHERE revogada_em IS NULL')).n;
   assert.equal(vivas, 0, 'nenhuma sessão da família sobrevive');
@@ -182,20 +182,20 @@ test('REUSO de refresh derruba a família inteira', () => comBanco(async (db) =>
 test('logout encerra a sessão e ela não renova mais', () => comBanco(async (db) => {
   const u = await criarDono(db);
   const s = await auth.abrirSessao(db, u);
-  assert.equal(await auth.encerrarSessao(db, s.refresh.token).encerradas, 1);
-  assert.throws(() => auth.renovar(db, s.refresh.token), /sessão/);
+  assert.equal((await auth.encerrarSessao(db, s.refresh.token)).encerradas, 1);
+  await assert.rejects(() => auth.renovar(db, s.refresh.token), /sessão/);
 }));
 
 test('refresh expirado não renova', () => comBanco(async (db) => {
   const u = await criarDono(db);
   const s = await auth.abrirSessao(db, u);
   await db.executar("UPDATE sessoes SET expira_em = '2020-01-01T00:00:00Z'");
-  assert.throws(() => auth.renovar(db, s.refresh.token), /expirada/);
+  await assert.rejects(() => auth.renovar(db, s.refresh.token), /expirada/);
 }));
 
 test('token inventado não vira sessão', () => comBanco(async (db) => {
   await criarDono(db);
-  assert.throws(() => auth.renovar(db, 'nao-existe-esse-token'), /inválida/);
+  await assert.rejects(() => auth.renovar(db, 'nao-existe-esse-token'), /inválida/);
 }));
 
 // ---------------------------------------------------------------------------
@@ -210,14 +210,14 @@ test('trocar a senha derruba TODAS as sessões', () => comBanco(async (db) => {
   const r = await auth.trocarSenha(db, u.usuario_id, { atual: SENHA, nova: 'outra senha bem longa' });
   assert.equal(r.sessoes_revogadas, 2, 'é o que torna a troca uma resposta a "invadiram minha conta"');
 
-  assert.throws(() => auth.renovar(db, a.refresh.token), /sessão/);
-  assert.throws(() => auth.renovar(db, b.refresh.token), /sessão/);
+  await assert.rejects(() => auth.renovar(db, a.refresh.token), /sessão/);
+  await assert.rejects(() => auth.renovar(db, b.refresh.token), /sessão/);
   await auth.autenticar(db, { email: EMAIL, senha: 'outra senha bem longa' });
 }));
 
 test('trocar a senha exige a senha atual', () => comBanco(async (db) => {
   const u = await criarDono(db);
-  assert.throws(() => auth.trocarSenha(db, u.usuario_id, { atual: 'errada mas longa', nova: 'outra senha bem longa' }));
+  await assert.rejects(() => auth.trocarSenha(db, u.usuario_id, { atual: 'errada mas longa', nova: 'outra senha bem longa' }));
   // E a senha antiga continua valendo: a tentativa falha inteira, sem meio-termo.
   await auth.autenticar(db, { email: EMAIL, senha: SENHA });
 }));

@@ -211,7 +211,7 @@ test('descricao_original é IMUTÁVEL — o trigger recusa', async () => {
 test('valor zero é recusado', async () => {
   const db = await bancoMigrado();
   const c = await contaCorrente(db);
-  assert.throws(() => lancar(db, c.conta_id, '2026-01-15', 'Nada', 0), /zero/);
+  await assert.rejects(() => lancar(db, c.conta_id, '2026-01-15', 'Nada', 0), /zero/);
   await fecharBanco(db);
 });
 
@@ -233,8 +233,7 @@ test('mesmo hash de importação na mesma conta é recusado pelo BANCO', async (
     conta_id: c.conta_id, data: '2026-01-15', descricao: 'X', valor_centavos: -100,
     origem: 'ofx', hash_dedupe: 'hash-fixo',
   });
-  assert.throws(
-    () => transacoes.criar(db, {
+  await assert.rejects(() => transacoes.criar(db, {
       conta_id: c.conta_id, data: '2026-01-15', descricao: 'X', valor_centavos: -100,
       origem: 'ofx', hash_dedupe: 'hash-fixo',
     }),
@@ -280,7 +279,7 @@ test('PROPRIEDADE vale para qualquer recorte de filtro', async () => {
   const db = await bancoMigrado();
   const c1 = await contaCorrente(db, 'A');
   const c2 = await contaCorrente(db, 'B');
-  const cats = await categorias.listar(db).filter((x) => x.tipo === 'despesa' && x.sistema === 0);
+  const cats = (await categorias.listar(db)).filter((x) => x.tipo === 'despesa' && x.sistema === 0);
 
   // 120 lançamentos sintéticos determinísticos.
   for (let i = 0; i < 120; i++) {
@@ -478,10 +477,10 @@ test('busca full-text acha sem acento e por prefixo', async () => {
   await lancar(db, c.conta_id, '2026-01-11', 'Farmácia São João', '-80,00');
   await lancar(db, c.conta_id, '2026-01-12', 'Posto de gasolina', '-200,00');
 
-  assert.equal(await transacoes.listar(db, { busca: 'acucar' }).total, 1, 'sem acento tem de achar com acento');
-  assert.equal(await transacoes.listar(db, { busca: 'farmacia' }).total, 1);
-  assert.equal(await transacoes.listar(db, { busca: 'gaso' }).total, 1, 'prefixo');
-  assert.equal(await transacoes.listar(db, { busca: 'inexistente' }).total, 0);
+  assert.equal((await transacoes.listar(db, { busca: 'acucar' })).total, 1, 'sem acento tem de achar com acento');
+  assert.equal((await transacoes.listar(db, { busca: 'farmacia' })).total, 1);
+  assert.equal((await transacoes.listar(db, { busca: 'gaso' })).total, 1, 'prefixo');
+  assert.equal((await transacoes.listar(db, { busca: 'inexistente' })).total, 0);
   // Sintaxe do FTS vinda da caixa de busca não pode explodir.
   assert.doesNotThrow(() => transacoes.listar(db, { busca: 'NEAR("a" b) OR *' }));
   await fecharBanco(db);
@@ -491,19 +490,19 @@ test('FTS acompanha edição e exclusão, e ainda acha pelo texto do banco', asy
   const db = await bancoMigrado();
   const c = await contaCorrente(db);
   const t = await lancar(db, c.conta_id, '2026-01-10', 'PADARIA XYZ LTDA', '-15,00');
-  assert.equal(await transacoes.listar(db, { busca: 'padaria' }).total, 1);
+  assert.equal((await transacoes.listar(db, { busca: 'padaria' })).total, 1);
 
   await transacoes.atualizar(db, t.transacao_id, { descricao: 'Pão de manhã' });
-  assert.equal(await transacoes.listar(db, { busca: 'pao' }).total, 1, 'o índice acompanha a descrição editada');
+  assert.equal((await transacoes.listar(db, { busca: 'pao' })).total, 1, 'o índice acompanha a descrição editada');
 
   // E buscar pelo texto ORIGINAL do banco continua achando — é intencional:
   // `descricao_original` é imutável e também está indexada. Quem lembra do
   // nome que apareceu no extrato acha o lançamento mesmo depois de renomear.
-  assert.equal(await transacoes.listar(db, { busca: 'padaria' }).total, 1, 'o texto original segue buscável');
+  assert.equal((await transacoes.listar(db, { busca: 'padaria' })).total, 1, 'o texto original segue buscável');
 
   await transacoes.excluir(db, t.transacao_id);
-  assert.equal(await transacoes.listar(db, { busca: 'pao' }).total, 0);
-  assert.equal(await transacoes.listar(db, { busca: 'padaria' }).total, 0, 'excluir tira do índice');
+  assert.equal((await transacoes.listar(db, { busca: 'pao' })).total, 0);
+  assert.equal((await transacoes.listar(db, { busca: 'padaria' })).total, 0, 'excluir tira do índice');
   await fecharBanco(db);
 });
 
@@ -515,10 +514,10 @@ test('FTS remove o termo antigo quando a descrição muda e não há original ig
     conta_id: c.conta_id, data: '2026-01-10', descricao: 'Padaria',
     descricao_original: 'REF 993821', valor_centavos: -1500,
   });
-  assert.equal(await transacoes.listar(db, { busca: 'padaria' }).total, 1);
+  assert.equal((await transacoes.listar(db, { busca: 'padaria' })).total, 1);
   await transacoes.atualizar(db, t.transacao_id, { descricao: 'Livraria' });
-  assert.equal(await transacoes.listar(db, { busca: 'padaria' }).total, 0, 'o termo antigo saiu do índice');
-  assert.equal(await transacoes.listar(db, { busca: 'livraria' }).total, 1);
+  assert.equal((await transacoes.listar(db, { busca: 'padaria' })).total, 0, 'o termo antigo saiu do índice');
+  assert.equal((await transacoes.listar(db, { busca: 'livraria' })).total, 1);
   await fecharBanco(db);
 });
 
@@ -562,10 +561,10 @@ test('regime caixa usa data_caixa quando existe', async () => {
   // Competência em janeiro, caixa em fevereiro.
   await lancar(db, c.conta_id, '2026-01-28', 'Compra no cartão', '-100,00', { data_caixa: '2026-02-27' });
 
-  assert.equal(await transacoes.listar(db, { mes: '2026-01', regime: 'competencia' }).total, 1);
-  assert.equal(await transacoes.listar(db, { mes: '2026-02', regime: 'competencia' }).total, 0);
-  assert.equal(await transacoes.listar(db, { mes: '2026-02', regime: 'caixa' }).total, 1);
-  assert.equal(await transacoes.listar(db, { mes: '2026-01', regime: 'caixa' }).total, 0);
+  assert.equal((await transacoes.listar(db, { mes: '2026-01', regime: 'competencia' })).total, 1);
+  assert.equal((await transacoes.listar(db, { mes: '2026-02', regime: 'competencia' })).total, 0);
+  assert.equal((await transacoes.listar(db, { mes: '2026-02', regime: 'caixa' })).total, 1);
+  assert.equal((await transacoes.listar(db, { mes: '2026-01', regime: 'caixa' })).total, 0);
   await fecharBanco(db);
 });
 
@@ -589,7 +588,7 @@ test('tags são criadas sob demanda e reaproveitadas', async () => {
   assert.equal(todas.length, 2, 'a tag existente foi reaproveitada');
   assert.equal(todas.find((t) => t.nome === 'viagem-2026').usos, 2);
 
-  assert.equal(await transacoes.listar(db, { tag_id: todas.find((t) => t.nome === 'viagem-2026').tag_id }).total, 2);
+  assert.equal((await transacoes.listar(db, { tag_id: todas.find((t) => t.nome === 'viagem-2026').tag_id })).total, 2);
   await fecharBanco(db);
 });
 
@@ -600,13 +599,13 @@ test('ação em lote é atômica: se uma falha, nenhuma passa', async () => {
   const a = await lancar(db, c.conta_id, '2026-01-10', 'A', '-10,00');
   const b = await lancar(db, c.conta_id, '2026-01-11', 'B', '-20,00');
 
-  assert.throws(() => transacoes.emLote(db, [a.transacao_id, b.transacao_id, 999999], { categoria_id: cat.categoria_id }));
-  assert.equal(await transacoes.porId(db, a.transacao_id).categoria_id, null, 'o lote inteiro tem de ter sido revertido');
-  assert.equal(await transacoes.porId(db, b.transacao_id).categoria_id, null);
+  await assert.rejects(() => transacoes.emLote(db, [a.transacao_id, b.transacao_id, 999999], { categoria_id: cat.categoria_id }));
+  assert.equal((await transacoes.porId(db, a.transacao_id)).categoria_id, null, 'o lote inteiro tem de ter sido revertido');
+  assert.equal((await transacoes.porId(db, b.transacao_id)).categoria_id, null);
 
   const ok = await transacoes.emLote(db, [a.transacao_id, b.transacao_id], { categoria_id: cat.categoria_id });
   assert.equal(ok.alteradas, 2);
-  assert.equal(await transacoes.porId(db, a.transacao_id).categoria_id, cat.categoria_id);
+  assert.equal((await transacoes.porId(db, a.transacao_id)).categoria_id, cat.categoria_id);
   await fecharBanco(db);
 });
 

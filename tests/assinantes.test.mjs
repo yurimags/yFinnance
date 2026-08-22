@@ -154,7 +154,7 @@ test('criar sorteia o tenant, normaliza o e-mail e recusa o duplicado', async ()
 
   // Mesmo e-mail em outra caixa é o MESMO assinante, e é recusado. Aceitar
   // criaria um segundo tenant, um segundo banco, e o dinheiro num deles só.
-  assert.throws(() => assinantes.criar(db, { email: 'ALICE@exemplo.com' }), (e) => e.status === 409);
+  await assert.rejects(() => assinantes.criar(db, { email: 'ALICE@exemplo.com' }), (e) => e.status === 409);
   assert.equal(await assinantes.quantos(db), 2);
 
   await fecharBanco(db);
@@ -165,7 +165,7 @@ test('o e-mail inválido é recusado antes de qualquer escrita', async () => {
   const dir = temp();
   const db = await registroMigrado();
   for (const ruim of ['', 'sem-arroba', 'a@b', '@b.com', 'a b@c.com', null]) {
-    assert.throws(() => assinantes.criar(db, { email: ruim }), /e-mail/i);
+    await assert.rejects(() => assinantes.criar(db, { email: ruim }), /e-mail/i);
   }
   assert.equal(await assinantes.quantos(db), 0);
   await fecharBanco(db);
@@ -300,19 +300,19 @@ test('evento mais VELHO que o último aplicado é ignorado — não ressuscita a
   const a = await assinantes.criar(db, { email: 'alice@exemplo.com' });
 
   await assinantes.definirEstado(db, a.tenant, 'cancelada', { agora: T0, eventoEm: '2026-08-16T12:00:00.000Z' });
-  assert.equal(await assinantes.porTenant(db, a.tenant).estado, 'cancelada');
+  assert.equal((await assinantes.porTenant(db, a.tenant)).estado, 'cancelada');
 
   // O `updated` velho chega atrasado.
   const r = await assinantes.definirEstado(db, a.tenant, 'ativa', {
     agora: maisDias(1), eventoEm: '2026-08-16T11:00:00.000Z',
   });
   assert.equal(r.ignorado, true);
-  assert.equal(await assinantes.porTenant(db, a.tenant).estado, 'cancelada');
+  assert.equal((await assinantes.porTenant(db, a.tenant)).estado, 'cancelada');
   assert.equal(assinantes.temAcesso(await assinantes.porTenant(db, a.tenant), { agora: maisDias(1) }), false);
 
   // Um evento NOVO passa normalmente.
   await assinantes.definirEstado(db, a.tenant, 'ativa', { agora: maisDias(2), eventoEm: '2026-08-18T00:00:00.000Z' });
-  assert.equal(await assinantes.porTenant(db, a.tenant).estado, 'ativa');
+  assert.equal((await assinantes.porTenant(db, a.tenant)).estado, 'ativa');
 
   await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -327,16 +327,15 @@ test('os ids do Stripe são gravados, únicos, e nunca sobrescritos por nulo', a
   await assinantes.definirEstado(db, a.tenant, 'ativa', {
     agora: T0, stripe: { customerId: 'cus_teste_A', subscriptionId: 'sub_teste_A' },
   });
-  assert.equal(await assinantes.porTenant(db, a.tenant).stripe_customer_id, 'cus_teste_A');
-  assert.equal(await assinantes.porCustomerStripe(db, 'cus_teste_A').tenant, a.tenant);
+  assert.equal((await assinantes.porTenant(db, a.tenant)).stripe_customer_id, 'cus_teste_A');
+  assert.equal((await assinantes.porCustomerStripe(db, 'cus_teste_A')).tenant, a.tenant);
 
   // Uma transição posterior sem ids não apaga os que já existem.
   await assinantes.definirEstado(db, a.tenant, 'inadimplente', { agora: maisDias(1) });
-  assert.equal(await assinantes.porTenant(db, a.tenant).stripe_customer_id, 'cus_teste_A');
+  assert.equal((await assinantes.porTenant(db, a.tenant)).stripe_customer_id, 'cus_teste_A');
 
   // O mesmo customer não pode pertencer a dois assinantes.
-  assert.throws(
-    () => assinantes.definirEstado(db, b.tenant, 'ativa', { agora: T0, stripe: { customerId: 'cus_teste_A' } }),
+  await assert.rejects(() => assinantes.definirEstado(db, b.tenant, 'ativa', { agora: T0, stripe: { customerId: 'cus_teste_A' } }),
     /UNIQUE|constraint/i,
   );
 
@@ -349,13 +348,13 @@ test('estado desconhecido é recusado pelo código E pelo banco', async () => {
   const db = await registroMigrado();
   const a = await assinantes.criar(db, { email: 'alice@exemplo.com' });
 
-  assert.throws(() => assinantes.definirEstado(db, a.tenant, 'trialing', { agora: T0 }), /estado desconhecido/);
-  assert.throws(() => assinantes.criar(db, { email: 'c@e.com', estado: 'active' }), /estado desconhecido/);
+  await assert.rejects(() => assinantes.definirEstado(db, a.tenant, 'trialing', { agora: T0 }), /estado desconhecido/);
+  await assert.rejects(() => assinantes.criar(db, { email: 'c@e.com', estado: 'active' }), /estado desconhecido/);
   await assert.rejects(
     async () => await db.executar('UPDATE assinantes SET estado = $1 WHERE tenant = $2', ['active', a.tenant]),
     /CHECK|constraint/i,
   );
-  assert.throws(() => assinantes.definirEstado(db, 'tenant-que-nao-existe', 'ativa', { agora: T0 }), (e) => e.status === 404);
+  await assert.rejects(() => assinantes.definirEstado(db, 'tenant-que-nao-existe', 'ativa', { agora: T0 }), (e) => e.status === 404);
 
   await fecharBanco(db);
   fs.rmSync(dir, { recursive: true, force: true });

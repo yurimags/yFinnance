@@ -322,18 +322,38 @@ export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO, qualifica
           : semComentario.slice(0, m.index + m[1].length).trimEnd();
         const depois = semComentario.slice(m.index + m[0].length);
 
-        // Já aguardada, devolvida, encadeada ou explicitamente descartada.
-        if (/\b(await|return|void|yield|typeof|new)$/.test(antes)) continue;
         if (/\)\s*\.\s*(then|catch|finally)\b/.test(depois)) continue;
         if (/(function|class)\s*$/.test(antes)) continue;
 
         const fecha = fimDaChamada(semComentario, m.index + m[0].length - 1);
         const cauda = fecha === -1 ? '' : semComentario.slice(fecha + 1);
 
+        /**
+         * ⛔ ACESSO A MEMBRO — conferido ANTES do `await`, e a ordem é o ponto.
+         *
+         * `await listar(db).length` **parece** aguardado e não é: `await` tem
+         * precedência MENOR que o acesso a membro, então o motor avalia
+         * `listar(db).length` primeiro — `.length` de uma Promise, que é
+         * `undefined` — e só então aguarda esse `undefined`. O certo é
+         * `(await listar(db)).length`.
+         *
+         * ⚠️ Medido em 22/08/2026 em `tests/recorrencia.test.mjs`:
+         * `await assinaturas.alertas(db, …).aumentos.length` e
+         * `await orcamentos.situacao(db, …).itens[0]`. O sintoma é
+         * `TypeError: Cannot read properties of undefined`, longe da linha, e o
+         * portão estava CEGO para ele — o `await` no começo o fazia pular a
+         * suspeita inteira.
+         *
+         * `(await f()).x` não cai aqui: o `)` do próprio `await` fica na cauda,
+         * e ela não começa por ponto.
+         */
         if (/^\s*\.\s*[A-Za-z_$]/.test(cauda) || /^\s*\[/.test(cauda)) {
           achados.push({ linha: i + 1, nome, motivo: 'membro do resultado', texto: linha.trim() });
           continue;
         }
+
+        // Já aguardada, devolvida ou explicitamente descartada.
+        if (/\b(await|return|void|yield|typeof|new)$/.test(antes)) continue;
         if (/\b(if|while|switch)\s*\($/.test(antes)) {
           achados.push({ linha: i + 1, nome, motivo: 'condição', texto: linha.trim() });
           continue;
@@ -544,6 +564,10 @@ test('o portão reprova de verdade — os cinco motivos, um a um', () => {
     // objeto VAZIO, e a promessa solta estoura noutro lugar, depois.
     ['  ...listar(db),', 'iteração do resultado'],
     ['  ...banco.todos(sql),', 'iteração do resultado'],
+    // ⛔ `await` com precedência menor que o acesso a membro: o `.length`
+    // acontece ANTES do await, sobre a Promise.
+    ['const n = await listar(db).length;', 'membro do resultado'],
+    ['const p = await banco.todos(sql)[0];', 'membro do resultado'],
   ];
   for (const [codigo, motivo] of casos) {
     const achados = suspeitas(codigo, NOMES_DE_TESTE);
@@ -578,6 +602,7 @@ test('o portão NÃO reprova o que é legítimo — e é isso que o mantém liga
     'return banco.todos(sql);',
     'await this.#pool.executar(sql);',
     'const nomes = (await banco.todos(sql)).map((r) => r.nome);',
+    'const n = (await listar(db)).length;',
     'for (const l of await banco.todos(sql)) {}',
   ];
   for (const codigo of limpos) {

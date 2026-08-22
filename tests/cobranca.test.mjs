@@ -229,7 +229,7 @@ test('ATOMICIDADE: efeito que falha não deixa o evento marcado como processado'
     return original.call(this, sql);
   };
 
-  assert.throws(() => aplicarEvento(db, evento, { agora: T0 }), /falha simulada/);
+  await assert.rejects(() => aplicarEvento(db, evento, { agora: T0 }), /falha simulada/);
   db.prepare = original;
 
   assert.equal((await db.um('SELECT count(*) n FROM stripe_eventos')).n, 0,
@@ -271,13 +271,13 @@ test('GRAÇA: TRÊS `payment_failed` não dão nove dias', async () => {
   const { tenant } = await aplicarEvento(db, checkoutPago('quem@pagou.com'), { agora: T0 });
 
   await aplicarEvento(db, eventoDeAssinatura('invoice.payment_failed', { quando: maisDias(1) }), { agora: maisDias(1) });
-  const primeiraGraca = await assinantes.porTenant(db, tenant).graca_ate;
+  const primeiraGraca = (await assinantes.porTenant(db, tenant)).graca_ate;
 
   // Eventos DIFERENTES (ids distintos), mesma situação — é o caso real.
   await aplicarEvento(db, eventoDeAssinatura('invoice.payment_failed', { quando: maisDias(2) }), { agora: maisDias(2) });
   await aplicarEvento(db, eventoDeAssinatura('invoice.payment_failed', { quando: maisDias(3) }), { agora: maisDias(3) });
 
-  assert.equal(await assinantes.porTenant(db, tenant).graca_ate, primeiraGraca, 'a graça foi estendida por reenvio');
+  assert.equal((await assinantes.porTenant(db, tenant)).graca_ate, primeiraGraca, 'a graça foi estendida por reenvio');
   assert.equal(assinantes.temAcesso(await assinantes.porTenant(db, tenant), { agora: maisDias(5) }), false);
 
   fim();
@@ -289,7 +289,7 @@ test('FORA DE ORDEM: um `updated` antigo NÃO ressuscita assinatura cancelada', 
 
   // O cancelamento acontece no dia 5…
   await aplicarEvento(db, eventoDeAssinatura('customer.subscription.deleted', { quando: maisDias(5) }), { agora: maisDias(5) });
-  assert.equal(await assinantes.porTenant(db, tenant).estado, 'cancelada');
+  assert.equal((await assinantes.porTenant(db, tenant)).estado, 'cancelada');
 
   // …e um `updated` do dia 3, atrasado na fila do Stripe, chega depois.
   const r = await aplicarEvento(db, eventoDeAssinatura('customer.subscription.updated', {
@@ -303,7 +303,7 @@ test('FORA DE ORDEM: um `updated` antigo NÃO ressuscita assinatura cancelada', 
   // E a auditoria diz POR QUE não aplicou, em vez de parecer que mudou algo.
   assert.equal(r.aplicado, false);
   assert.equal(r.ignoradoPorOrdem, true);
-  assert.match(await eventoProcessado(db, r.id).motivo, /anterior ao último aplicado/);
+  assert.match((await eventoProcessado(db, r.id)).motivo, /anterior ao último aplicado/);
 
   fim();
 });
@@ -347,7 +347,7 @@ test('ANOMALIA: evento de um cliente desconhecido é registrado, não aplicado',
   assert.equal(r.aplicado, false);
   assert.equal(r.tenant, null);
   assert.equal(await assinantes.quantos(db), 0, 'um payment_failed não pode fazer nascer conta');
-  assert.match(await eventoProcessado(db, r.id).motivo, /nenhum assinante casou/);
+  assert.match((await eventoProcessado(db, r.id)).motivo, /nenhum assinante casou/);
 
   fim();
 });
@@ -356,7 +356,7 @@ test('IGNORADO: tipo não tratado fica registrado com `aplicado = 0`', async () 
   const { db, fim } = await abrir();
   const r = await aplicarEvento(db, eventoDeAssinatura('radar.early_fraud_warning.created'), { agora: T0 });
   assert.equal(r.aplicado, false);
-  assert.equal(await eventoProcessado(db, r.id).aplicado, 0);
+  assert.equal((await eventoProcessado(db, r.id)).aplicado, 0);
   fim();
 });
 
@@ -378,7 +378,7 @@ test('VÍNCULO: o assinante é achado pela ASSINATURA antes do e-mail', async ()
     customer: 'cus_1', quando: maisDias(1),
   }), { agora: maisDias(1) });
   assert.equal(r.tenant, tenant);
-  assert.equal(await assinantes.porTenant(db, tenant).estado, 'inadimplente');
+  assert.equal((await assinantes.porTenant(db, tenant)).estado, 'inadimplente');
 
   fim();
 });
@@ -403,8 +403,8 @@ test('VÍNCULO: com e-mail de UM e cliente de OUTRO, quem manda é o cliente', a
   }, { agora: maisDias(1) });
 
   assert.equal(r.tenant, pagante, 'o efeito caiu no assinante do e-mail, não no do cliente');
-  assert.equal(await assinantes.porTenant(db, pagante).estado, 'inadimplente');
-  assert.equal(await assinantes.porTenant(db, outro.tenant).estado, 'pendente', 'um terceiro foi afetado');
+  assert.equal((await assinantes.porTenant(db, pagante)).estado, 'inadimplente');
+  assert.equal((await assinantes.porTenant(db, outro.tenant)).estado, 'pendente', 'um terceiro foi afetado');
 
   fim();
 });
@@ -426,7 +426,7 @@ test('NASCIMENTO: só um pagamento CONFIRMADO faz nascer — fatura vencida não
 
   assert.equal(await assinantes.quantos(db), 0, 'uma fatura VENCIDA fez nascer um assinante');
   assert.equal(r.aplicado, false);
-  assert.match(await eventoProcessado(db, r.id).motivo, /nenhum assinante casou/);
+  assert.match((await eventoProcessado(db, r.id)).motivo, /nenhum assinante casou/);
 
   fim();
 });

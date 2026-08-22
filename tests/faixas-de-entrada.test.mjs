@@ -54,7 +54,7 @@ before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-faixas-'));
   const preparado = await prepararDeTeste();
   db = preparado.db;
-  contaId = await contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' }).conta_id;
+  contaId = (await contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' })).conta_id;
 });
 
 after(async () => {
@@ -206,13 +206,12 @@ test('DATA: `ehDataISO` continua respondendo SÓ sobre o calendário', () => {
   assert.throws(() => exigirDataISO('0000-01-01'), ErroDeData);
 });
 
-test('DATA: o MÊS tem a mesma faixa — senão sobra a porta lateral do orçamento', () => {
+test('DATA: o MÊS tem a mesma faixa — senão sobra a porta lateral do orçamento', async () => {
   for (const mes of ['0000-01', '9999-12']) {
     assert.throws(() => exigirMesISO(mes), ErroDeData, `exigirMesISO aceitou ${mes}`);
     // Pela porta de escrita de verdade, e não só pela função: o mês é o
     // primeiro argumento que `definir` valida, antes mesmo da categoria.
-    assert.throws(
-      () => orcamentos.definir(db, { mes, categoria_id: 1, valor_centavos: 10000 }),
+    await assert.rejects(() => orcamentos.definir(db, { mes, categoria_id: 1, valor_centavos: 10000 }),
       ErroDeData,
       `um orçamento em ${mes} foi aceito`,
     );

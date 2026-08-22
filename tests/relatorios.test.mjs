@@ -58,8 +58,7 @@ test('relatórios: todos declaram o regime e o período que usaram', async () =>
 
 test('relatório desconhecido é recusado com o campo nomeado', async () => {
   const { db } = await cenario();
-  assert.throws(
-    () => relatorios.gerar(db, 'inventado', JANEIRO),
+  await assert.rejects(() => relatorios.gerar(db, 'inventado', JANEIRO),
     (e) => e.status === 400 && e.campo === 'relatorio',
   );
   await fecharBanco(db);
@@ -69,7 +68,7 @@ test('REGRA 6.3 nos relatórios — pagar a fatura não vira a maior despesa do 
   const { db, cc, cartao: c, cat } = await cenario();
   await lancar(db, c.conta_id, '2026-01-08', 'Compra no cartão', '-900,00', { categoria_id: await cat('Hobbies'), metodo: 'credito' });
   await faturas.vincularCompras(db, c.conta_id, { hoje: HOJE });
-  const f = await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE })[0];
+  const f = (await faturas.listar(db, { contaId: c.conta_id, hoje: HOJE }))[0];
 
   const antes = await relatorios.porCategoria(db, JANEIRO);
   await faturas.registrarPagamento(db, f.fatura_id, { contaOrigemId: cc.conta_id, data: '2026-01-27', hoje: HOJE });

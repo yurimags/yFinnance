@@ -45,7 +45,7 @@ before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-teto-'));
   preparado = await prepararDeTeste();
   db = preparado.db;
-  contaId = await contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' }).conta_id;
+  contaId = (await contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' })).conta_id;
 });
 
 after(async () => {
@@ -70,26 +70,23 @@ test('TETO: MAX_SAFE_INTEGER é RECUSADO como valor de lançamento', async () =>
   assert.ok(erro.message.includes(TETO_BRL), `a mensagem não diz qual é o teto: "${erro.message}"`);
 });
 
-test('TETO: o negativo simétrico também é recusado — o teto é de MAGNITUDE', () => {
-  assert.throws(
-    () => transacoes.criar(db, { conta_id: contaId, data: '2026-08-19', descricao: 'absurdo', valor_centavos: -Number.MAX_SAFE_INTEGER }),
+test('TETO: o negativo simétrico também é recusado — o teto é de MAGNITUDE', async () => {
+  await assert.rejects(() => transacoes.criar(db, { conta_id: contaId, data: '2026-08-19', descricao: 'absurdo', valor_centavos: -Number.MAX_SAFE_INTEGER }),
     ErroDeDominio,
   );
   assert.equal(ehCentavosValidos(-(TETO_CENTAVOS + 1)), false);
   assert.equal(ehCentavosValidos(TETO_CENTAVOS + 1), false);
 });
 
-test('TETO: vale para TODO campo monetário, não só o de transações', () => {
+test('TETO: vale para TODO campo monetário, não só o de transações', async () => {
   // O teto mora em `ehCentavosValidos`, que é o ponto de entrada único de valor
   // do domínio — é por isso que um chamador NOVO nasce com ele. Sem este caso,
   // o teto poderia ter sido escrito só dentro de `transacoes.validar`, e
   // `saldo_inicial` continuaria sendo a porta aberta para o mesmo defeito.
-  assert.throws(
-    () => contas.criar(db, { nome: 'Absurda', tipo: 'conta_corrente', saldo_inicial_centavos: Number.MAX_SAFE_INTEGER }),
+  await assert.rejects(() => contas.criar(db, { nome: 'Absurda', tipo: 'conta_corrente', saldo_inicial_centavos: Number.MAX_SAFE_INTEGER }),
     ErroDeDominio,
   );
-  assert.throws(
-    () => contas.criar(db, { nome: 'Cartão absurdo', tipo: 'cartao_credito', dia_fechamento: 1, dia_vencimento: 10, limite_total_centavos: Number.MAX_SAFE_INTEGER }),
+  await assert.rejects(() => contas.criar(db, { nome: 'Cartão absurdo', tipo: 'cartao_credito', dia_fechamento: 1, dia_vencimento: 10, limite_total_centavos: Number.MAX_SAFE_INTEGER }),
     ErroDeDominio,
   );
 });
@@ -164,7 +161,7 @@ test('INTEGRIDADE: e ela NÃO acusa uma base sadia — o recíproco', async () =
   // reprovaria toda base do mundo. É a armadilha 33.
   const limpo = await prepararDeTeste();
   try {
-    const c = await contas.criar(limpo.db, { nome: 'Sadia', tipo: 'conta_corrente' }).conta_id;
+    const c = (await contas.criar(limpo.db, { nome: 'Sadia', tipo: 'conta_corrente' })).conta_id;
     await transacoes.criar(limpo.db, { conta_id: c, data: '2026-08-19', descricao: 'café', valor_centavos: -800 });
     await transacoes.criar(limpo.db, { conta_id: c, data: '2026-08-19', descricao: 'no teto', valor_centavos: TETO_CENTAVOS });
 

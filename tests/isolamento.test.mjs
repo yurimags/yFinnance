@@ -134,8 +134,8 @@ test('DOIS assinantes reais: nenhum dado de um aparece em NENHUMA consulta do ou
   assert.notEqual(a.soma, b.soma);
   assert.notEqual(FIXTURE.alice.valores.length, FIXTURE.bruno.valores.length);
 
-  const listaA = await transacoes.listar(a.db, {}).linhas;
-  const listaB = await transacoes.listar(b.db, {}).linhas;
+  const listaA = (await transacoes.listar(a.db, {})).linhas;
+  const listaB = (await transacoes.listar(b.db, {})).linhas;
   assert.equal(listaA.length, 3, 'Alice tem 3 transações, e só as dela');
   assert.equal(listaB.length, 5, 'Bruno tem 5 transações, e só as dele');
 
@@ -150,8 +150,8 @@ test('DOIS assinantes reais: nenhum dado de um aparece em NENHUMA consulta do ou
   assert.notEqual(somaA, a.soma + b.soma);
 
   // A conta do outro também não existe.
-  assert.deepEqual(await contas.listar(a.db).map((c) => c.nome), [FIXTURE.alice.conta]);
-  assert.deepEqual(await contas.listar(b.db).map((c) => c.nome), [FIXTURE.bruno.conta]);
+  assert.deepEqual((await contas.listar(a.db)).map((c) => c.nome), [FIXTURE.alice.conta]);
+  assert.deepEqual((await contas.listar(b.db)).map((c) => c.nome), [FIXTURE.bruno.conta]);
 
   // E a varredura completa: nenhuma coluna de nenhuma tabela tem a marca alheia.
   assert.deepEqual(await procuraEmTodoLugar(a.db, MARCA_B), [], 'marca do Bruno apareceu no banco da Alice');
@@ -196,8 +196,8 @@ test('BACKUP de um assinante não contém linha do outro, e não cai no diretór
   assert.equal(listarBackups(a.dirBackups).length, 1);
 
   const copia = abrir(destino, { somenteLeitura: true });
-  assert.equal(await verificarIntegridade(copia).ok, true);
-  assert.equal(await transacoes.listar(copia, {}).linhas.length, 3);
+  assert.equal((await verificarIntegridade(copia)).ok, true);
+  assert.equal((await transacoes.listar(copia, {})).linhas.length, 3);
   assert.deepEqual(await procuraEmTodoLugar(copia, MARCA_B), [], 'o backup da Alice contém dado do Bruno');
   await fechar(copia);
 
@@ -224,9 +224,9 @@ test('EXCLUIR um assinante não toca o outro — e o outro continua íntegro', a
   assert.equal(fs.existsSync(b.caminhoBanco), true);
 
   const dbB = abrir(b.caminhoBanco);
-  assert.equal(await verificarIntegridade(dbB).ok, true, 'o banco do Bruno tem de continuar íntegro');
-  assert.equal(await transacoes.listar(dbB, {}).linhas.length, 5);
-  assert.equal(await transacoes.listar(dbB, {}).linhas.reduce((s, t) => s + t.valor_centavos, 0), b.soma);
+  assert.equal((await verificarIntegridade(dbB)).ok, true, 'o banco do Bruno tem de continuar íntegro');
+  assert.equal((await transacoes.listar(dbB, {})).linhas.length, 5);
+  assert.equal((await transacoes.listar(dbB, {})).linhas.reduce((s, t) => s + t.valor_centavos, 0), b.soma);
   await fechar(dbB);
 
   fs.rmSync(dirDados, { recursive: true, force: true });

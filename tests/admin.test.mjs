@@ -761,12 +761,11 @@ test('BOOTSTRAP: cria o PRIMEIRO admin por ambiente, e nunca o segundo', async (
 
     // Sem as duas variáveis: nada acontece, e o painel fica fechado.
     const vazio = await assinantes.abrirRegistro(fs.mkdtempSync(path.join(os.tmpdir(), 'financas-boot2-')));
-    assert.equal(await admins.garantirAdminInicial(vazio, {}).criado, false);
+    assert.equal((await admins.garantirAdminInicial(vazio, {})).criado, false);
     assert.equal(await admins.quantos(vazio), 0);
 
     // Com metade: erro de configuração, e não "quase configurado".
-    assert.throws(
-      () => admins.garantirAdminInicial(vazio, { ADMIN_EMAIL: 'so-email@exemplo.com' }),
+    await assert.rejects(() => admins.garantirAdminInicial(vazio, { ADMIN_EMAIL: 'so-email@exemplo.com' }),
       /JUNTAS/,
     );
     fechar(vazio);
@@ -783,8 +782,7 @@ test('BOOTSTRAP: senha em TEXTO PURO nunca vira credencial, e o hash é recusado
     // O que se passa por `ADMIN_SENHA_HASH` é HASH. Uma senha crua ali não tem a
     // forma `params$sal$hash` e é recusada — em vez de virar uma credencial que
     // "funciona" e guarda a senha do operador em texto no ambiente.
-    assert.throws(
-      () => admins.garantirAdminInicial(reg, { ADMIN_EMAIL: 'x@exemplo.com', ADMIN_SENHA_HASH: 'minha senha' }),
+    await assert.rejects(() => admins.garantirAdminInicial(reg, { ADMIN_EMAIL: 'x@exemplo.com', ADMIN_SENHA_HASH: 'minha senha' }),
       /formato/,
     );
     assert.equal(await admins.quantos(reg), 0);

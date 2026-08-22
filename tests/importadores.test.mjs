@@ -503,7 +503,7 @@ test('ATOMICIDADE: falha no meio do lote não deixa NADA no banco', async () => 
   // Duplica o hash do 1º item no 4º: o INSERT vai violar UNIQUE no meio.
   const itens = p.itens.map((i, idx) => (idx === 3 ? { ...i, hash_dedupe: p.itens[0].hash_dedupe } : i));
 
-  assert.throws(() => importacao.confirmar(db, {
+  await assert.rejects(() => importacao.confirmar(db, {
     arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens,
     hashesAceitos: itens.map((i) => i.hash_dedupe),
   }), /já existe nesta conta/);
@@ -539,7 +539,7 @@ test('DESFAZER LOTE remove os lançamentos e preserva os que eu editei', async (
   assert.equal(restante[0].descricao, 'Mercado (renomeado por mim)');
   assert.equal(restante[0].lote_importacao_id, null, 'perde o vínculo com o lote');
 
-  assert.throws(() => importacao.desfazer(db, r.lote_id), /já foi desfeito/);
+  await assert.rejects(() => importacao.desfazer(db, r.lote_id), /já foi desfeito/);
 
   fs.rmSync(dir, { recursive: true, force: true });
   await fecharBanco(db);
@@ -610,7 +610,7 @@ test('perfil de mapeamento é salvo e reencontrado pela assinatura', async () =>
     mapeamento: { data: 1, descricao: 0, valor: 2 }, temCabecalho: true, assinatura: lido.assinatura,
   });
   assert.equal(r.atualizado, true);
-  assert.equal(await importacao.listarPerfis(db).length, 1);
+  assert.equal((await importacao.listarPerfis(db)).length, 1);
 
   await fecharBanco(db);
 });
@@ -676,7 +676,7 @@ test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e
   // quando o banco recusa.
   const itens = [item(0, 'hash-a'), item(1, 'hash-b'), item(2, 'hash-a')];
 
-  assert.throws(() => importacao.confirmar(db, {
+  await assert.rejects(() => importacao.confirmar(db, {
     arquivo: 'extrato-interrompido.csv', formato: 'csv_conta', contaId: conta.conta_id,
     bytes: 123, hashArquivo: 'h'.repeat(16),
     itens,

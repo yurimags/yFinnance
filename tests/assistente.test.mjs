@@ -289,7 +289,7 @@ test('no casamento por contido, o termo mais longo ganha', () => comBanco(async 
 
   // Sem a preferência pelo mais longo, "bar" sequestraria "barbearia" — e a
   // memória ficaria PIOR quanto mais eu a usasse.
-  assert.equal(await categorizar(db, { termo: 'barbearia do ze', sentido: 'saida' }).categoriaId, cuidados);
+  assert.equal((await categorizar(db, { termo: 'barbearia do ze', sentido: 'saida' })).categoriaId, cuidados);
 }));
 
 test('trocar de categoria zera a contagem de acertos', () => comBanco(async (db) => {
@@ -298,14 +298,14 @@ test('trocar de categoria zera a contagem de acertos', () => comBanco(async (db)
 
   await aprender(db, { termo: 'quitanda', categoriaId: mercado });
   await aprender(db, { termo: 'quitanda', categoriaId: mercado });
-  assert.equal(await listarAprendido(db).find((t) => t.termo === 'quitanda').acertos, 2);
+  assert.equal((await listarAprendido(db)).find((t) => t.termo === 'quitanda').acertos, 2);
 
   await aprender(db, { termo: 'quitanda', categoriaId: padaria });
-  const depois = await listarAprendido(db).find((t) => t.termo === 'quitanda');
+  const depois = (await listarAprendido(db)).find((t) => t.termo === 'quitanda');
   assert.equal(depois.categoria_id, padaria);
   assert.equal(depois.acertos, 1, 'o mérito da categoria antiga não passa para a nova');
 
-  assert.equal(await esquecer(db, 'quitanda').removidos, 1);
+  assert.equal((await esquecer(db, 'quitanda')).removidos, 1);
 }));
 
 test('confirmar com categoria ensina o assistente', () => comBanco(async (db) => {
@@ -414,7 +414,7 @@ test('escolher a categoria pelo botão lança e ensina', async () => comBanco(as
   const out = await processarToque(db, { dados: `set:${r.entrada_id}:${streaming}` });
   assert.match(out.texto, /Lançado/);
 
-  const t = await transacoes.porId(db, await entrada.porId(db, r.entrada_id).transacao_id);
+  const t = await transacoes.porId(db, (await entrada.porId(db, r.entrada_id)).transacao_id);
   assert.equal(t.categoria_id, streaming);
 
   // E a próxima mensagem igual já chega classificada.
@@ -444,7 +444,7 @@ test('tocar em Descartar não cria lançamento', async () => comBanco(async (db)
   const out = await processarToque(db, { dados: `no:${r.entrada_id}` });
 
   assert.match(out.texto, /Descartado/);
-  assert.equal(await entrada.porId(db, r.entrada_id).situacao, 'descartada');
+  assert.equal((await entrada.porId(db, r.entrada_id)).situacao, 'descartada');
   assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 0);
 }));
 

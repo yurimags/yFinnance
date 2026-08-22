@@ -48,7 +48,7 @@ test('provisionar cria registro, diretório, banco migrado e o dono', async () =
   // O banco existe, está migrado e íntegro.
   assert.equal(fs.existsSync(r.caminhos.caminhoBanco), true);
   const db = abrir(r.caminhos.caminhoBanco);
-  assert.equal(await verificarIntegridade(db).ok, true);
+  assert.equal((await verificarIntegridade(db)).ok, true);
   assert.equal(await auth.quantosUsuarios(db), 1);
   await fecharBanco(db);
 
@@ -98,8 +98,7 @@ test('DENTRO de um assinante, o segundo dono continua RECUSADO', async () => {
   const a = await provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
 
   const db = abrir(a.caminhos.caminhoBanco);
-  assert.throws(
-    () => auth.registrar_(db, { email: 'intruso@exemplo.com', senha: SENHA }),
+  await assert.rejects(() => auth.registrar_(db, { email: 'intruso@exemplo.com', senha: SENHA }),
     (e) => e.status === 409,
     'a barreira do segundo dono por tenant caiu',
   );
@@ -113,8 +112,7 @@ test('e-mail repetido é recusado, e NÃO deixa tenant órfão para trás', asyn
   const dir = temp();
   await provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
 
-  assert.throws(
-    () => provisionarAssinante(dir, { email: 'ALICE@Exemplo.com', senha: SENHA }),
+  await assert.rejects(() => provisionarAssinante(dir, { email: 'ALICE@Exemplo.com', senha: SENHA }),
     (e) => e.status === 409,
   );
 
@@ -136,7 +134,7 @@ test('falha na última etapa desfaz TUDO o que aquela chamada criou', async () =
   await provisionarAssinante(dir, { email: 'alice@exemplo.com', senha: SENHA });
   const antes = listarTenants(raizDosTenants(dir));
 
-  assert.throws(() => provisionarAssinante(dir, { email: 'bruno@exemplo.com', senha: 'curta' }), /senha/i);
+  await assert.rejects(() => provisionarAssinante(dir, { email: 'bruno@exemplo.com', senha: 'curta' }), /senha/i);
 
   assert.deepEqual(listarTenants(raizDosTenants(dir)), antes, 'ficou diretório de uma chamada que falhou');
   const registro = await registroMigrado();
@@ -197,13 +195,13 @@ test('a exclusão A PEDIDO do titular não espera prazo — e não toca o vizinh
   assert.equal(fs.existsSync(b.caminhos.caminhoBanco), true, 'a exclusão da Alice alcançou o Bruno');
 
   const db = abrir(b.caminhos.caminhoBanco);
-  assert.equal(await verificarIntegridade(db).ok, true);
+  assert.equal((await verificarIntegridade(db)).ok, true);
   assert.equal(await auth.quantosUsuarios(db), 1);
   await fecharBanco(db);
 
   const registro = await registroMigrado();
   assert.equal(await assinantes.quantos(registro), 1);
-  assert.equal(await assinantes.porTenant(registro, b.assinante.tenant).email, 'bruno@exemplo.com');
+  assert.equal((await assinantes.porTenant(registro, b.assinante.tenant)).email, 'bruno@exemplo.com');
   assert.equal(await assinantes.porTenant(registro, a.assinante.tenant), null);
   await fecharBanco(registro);
 

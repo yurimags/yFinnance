@@ -59,7 +59,7 @@ before(async () => {
   await auth.registrar_(preparado.db, { email: 'alice@exemplo.com', senha: SENHA });
   const dono = await auth.porEmail(preparado.db, 'alice@exemplo.com');
 
-  tokenDaCasa = await auth.abrirSessao(preparado.db, dono, { tenant: tenantDaCasa }).access.token;
+  tokenDaCasa = (await auth.abrirSessao(preparado.db, dono, { tenant: tenantDaCasa })).access.token;
   // O token do vizinho é assinado pelo MESMO processo — é essa a armadilha.
   // Mesmo `SEGREDO`, mesmo `sub: 1`, e antes da correção da B.1b ele abriria
   // esta casa inteira.
