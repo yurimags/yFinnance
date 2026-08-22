@@ -38,7 +38,9 @@ import { migrar } from '../src/core/migracoes.mjs';
 import { abrir } from '../src/core/banco.mjs';
 import {
   DIR_MIGRATIONS, DIR_MIGRATIONS_REGISTRO, criarServidor, escutar, fecharTudo, ENDERECO,
+  prepararTenant,
 } from '../src/app.mjs';
+import { criarResolvedor } from '../src/http/tenants.mjs';
 import { METODOS_DE_MUTACAO } from '../src/http/seguranca.mjs';
 import * as contas from '../src/dominio/contas.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
@@ -245,6 +247,92 @@ export async function prepararDeTeste({ registro = false } = {}) {
   fs.mkdirSync(preparado.dirImportar, { recursive: true });
   fs.mkdirSync(preparado.dirAnexos, { recursive: true });
   return preparado;
+}
+
+/**
+ * O RESOLVEDOR multi-assinante, montado como o de produção — e limpando atrás.
+ *
+ * ## ⛔ Por que este atalho precisou existir (Fase Q)
+ *
+ * Seis suítes montavam o resolvedor à mão, e as seis o montavam com a assinatura
+ * da era do SQLite:
+ *
+ *     criarResolvedor({ dirDados: dirTemp, dominio, registro,
+ *                       preparar: (o) => prepararBanco({ ...o, comBackupAutomatico: false }) });
+ *
+ * Três coisas erradas de uma vez, e nenhuma delas dava erro na linha em que
+ * estava:
+ *
+ *   1. `dirDados` não existe mais no resolvedor — era ignorado em silêncio;
+ *   2. `preparar` recebe `{ tenant }`, e `prepararBanco` espera `{ schema }`.
+ *      Sem `schema`, ele caía no DEFAULT — que é `registro` — e ia aplicar as
+ *      migrations de ASSINANTE no schema do registro. O erro que saía era
+ *      `a migration "001-inicial.sql" foi editada depois de aplicada`, a
+ *      **maior distância possível** entre o sintoma e a causa;
+ *   3. `comBackupAutomatico` deixou de existir com o volume.
+ *
+ * ## ⚠️ E o schema do assinante NÃO nasce mais na primeira requisição
+ *
+ * Em SQLite nascia: abrir um arquivo que não existe o cria. Em Postgres, quem
+ * cria o schema é `provisionarAssinante`, e mais ninguém. Uma fixture que só
+ * insere a linha no registro (`assinantes.criar`) deixa um assinante SEM
+ * schema, e a primeira requisição dele estoura.
+ *
+ * Este helper faz o que o provisionamento faria — `criarSchema` antes de
+ * `prepararTenant` — e é por isso que ele é fixture e não produção.
+ *
+ * ⛔ E ele VIGIA cada schema que criou. Os tenants aqui são sorteados por
+ * `novoIdDeTenant`, com forma de assinante REAL: eles não carregam a marca
+ * `teste-`, e portanto `npm run banco:limpar-testes` não os pega. Sem esta
+ * vigilância, cada rodada da suíte deixava assinantes órfãos no banco
+ * compartilhado — a fonte de inchaço invisível que o Q.0 da Fase Q teve de
+ * limpar à mão.
+ */
+export function resolvedorDeTeste({ dominio, registro }) {
+  /**
+   * ⛔ Os tenants cujo schema NASCEU por este resolvedor.
+   *
+   * A contabilidade fica aqui, e não em cada suíte, porque `preparar` é o único
+   * ponto por onde um schema de assinante nasce numa suíte — e uma lista que
+   * cada arquivo mantivesse à mão erraria por omissão no primeiro caso novo que
+   * alguém escrevesse. Foi assim que a Fase P encontrou assinantes órfãos com
+   * forma real no banco compartilhado.
+   */
+  const nascidos = new Set();
+  const resolvedor = criarResolvedor({
+    dominio,
+    registro,
+    preparar: ({ tenant, silencioso = true }) => {
+      // ⛔ `criarSeFaltar: true`, exatamente como `api/proxy.mjs` e
+      // `servidor-hospedado.mjs`. Uma fixture que criasse o schema por conta
+      // própria mediria um caminho que produção não tem — e foi assim que o
+      // vazamento do achado B-4 sobreviveu a três fases de suíte verde.
+      vigiar(tenant);
+      nascidos.add(tenant);
+      return prepararTenant(tenant, { silencioso, criarSeFaltar: true });
+    },
+  });
+  resolvedor.nascidos = nascidos;
+  return resolvedor;
+}
+
+/**
+ * Solta os handles do resolvedor e DERRUBA os schemas que ele criou.
+ *
+ * ⛔ `fecharTudo()` é `async`, e as seis suítes o chamavam sem `await` — o
+ * teardown seguia adiante enquanto os handles ainda se soltavam. Aqui ele vai
+ * esperado, e é essa a razão de o helper existir em vez de uma linha solta.
+ *
+ * Tolerante por desenho: um teardown que lança mascara a falha real do teste.
+ */
+export async function fecharResolvedor(resolvedor, tenants = []) {
+  if (!resolvedor) return;
+  try { await resolvedor.fecharTudo(); } catch { /* já solto */ }
+  for (const t of new Set([...(resolvedor.nascidos ?? []), ...tenants])) {
+    if (!t) continue;
+    CRIADOS.delete(t);
+    try { await dropSchema(t); } catch { /* já derrubado */ }
+  }
 }
 
 /**

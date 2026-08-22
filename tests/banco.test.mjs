@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import process from 'node:process';
 import { carregarEnv } from '../src/core/env.mjs';
 import { pool, fechar as fecharPool } from '../src/core/conexao.mjs';
+import { prepararBanco } from '../src/app.mjs';
 import {
   ErroDeBanco,
   abrir,
@@ -259,6 +260,52 @@ test('search_path — `public` fica de fora, e é isso que denuncia objeto criad
     assert.ok(!/\bpublic\b/.test(linha.caminho), `public entrou no search_path: ${linha.caminho}`);
     assert.match(linha.caminho, /util/);
   });
+});
+
+/**
+ * ⛔ O VAZAMENTO QUE O `search_path` FAZ EM SILÊNCIO — achado B-4 da Fase Q.
+ *
+ * Os dois casos acima medem o `search_path` com o schema EXISTINDO. O que não
+ * era medido, e custou caro:
+ *
+ * `caminhoDeBusca` monta `'<schema>, util, extensions'`. Um schema que **não
+ * existe** é ignorado pelo Postgres sem erro nenhum, e todo nome sem
+ * qualificação passa a resolver no PRÓXIMO da lista — `util`. Medido em
+ * 21/08/2026, contra o banco de desenvolvimento: `prepararTenant` de um slug
+ * inexistente devolveu `versaoSchema: 2` e `select count(*) from categorias`
+ * respondeu 62, lendo tabelas que estavam dentro de `util` — um schema de
+ * assinante inteiro, materializado ali por este mesmo defeito.
+ *
+ * ⚠️ O efeito é o colapso do ADR-0041: TODO assinante sem schema compartilharia
+ * as MESMAS tabelas, escrevendo o dado um do outro, sem um erro para denunciar.
+ * E não é hipotético — é o estado em que fica quem paga pelo webhook do Stripe
+ * e ainda não abriu o app.
+ *
+ * São DUAS afirmações, e as duas são necessárias:
+ *
+ *   1. `util` não tem TABELA nenhuma. Enquanto tiver, um schema faltante tem
+ *      onde cair, e o vazamento volta a ser possível;
+ *   2. `prepararBanco` **recusa** um schema que não existe, em vez de abrir um
+ *      handle que resolve noutro lugar.
+ */
+test('ISOLAMENTO — `util` não tem tabela nenhuma, senão o schema faltante cai lá (B-4)', async (t) => {
+  if (!TEM_BANCO) return t.skip('DATABASE_URL ausente');
+  const { rows } = await pool().query(
+    `select table_name from information_schema.tables
+      where table_schema = 'util' order by table_name`,
+  );
+  assert.deepEqual(rows.map((r) => r.table_name), [],
+    'há tabela em `util`: um assinante sem schema resolveria nela, e todos dividiriam o mesmo banco');
+});
+
+test('ISOLAMENTO — `prepararBanco` RECUSA schema inexistente, e não abre handle mudo (B-4)', async (t) => {
+  if (!TEM_BANCO) return t.skip('DATABASE_URL ausente');
+  const fantasma = schemaDoTenant(novoSlug());
+  await assert.rejects(
+    () => prepararBanco({ schema: fantasma, silencioso: true }),
+    /não existe/i,
+    'abriu um schema que não existe — o search_path resolveria em `util`',
+  );
 });
 
 test('verificarIntegridade — os três fatos do B2, no lugar dos PRAGMAs', async (t) => {

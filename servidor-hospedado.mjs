@@ -159,7 +159,10 @@ async function principal() {
     resolvedor = criarResolvedor({
       dominio: config.dominioAssinantes,
       registro,
-      preparar: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso }),
+      // Ver o mesmo ponto em `api/proxy.mjs`: sem `criarSeFaltar`, o assinante
+      // que ainda não tem schema resolve em `util` pelo `search_path` e passa a
+      // dividir o banco com todos os outros (achado B-4 da Fase Q).
+      preparar: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso, criarSeFaltar: true }),
     });
     log.info('app', `MULTI-ASSINANTE ligado: <assinante>.${config.dominioAssinantes}`);
   } else {

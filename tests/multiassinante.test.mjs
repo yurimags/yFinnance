@@ -22,16 +22,16 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { RETENCAO, SEM_ASSINATURA, SEM_TOKEN } from '../src/http/rotas.mjs';
 import { ROTAS } from '../src/http/api.mjs';
-import { criarResolvedor, subdominioDe, hostSemPorta, aceitaHost } from '../src/http/tenants.mjs';
-import { fechar } from '../src/core/banco.mjs';
+import { subdominioDe, hostSemPorta, aceitaHost } from '../src/http/tenants.mjs';
+import { schemaExiste } from '../src/core/esquemas.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import { registroMigrado, fecharBanco } from './ajuda.mjs';
+import {
+  registroMigrado, fecharBanco, prepararDeTeste, resolvedorDeTeste, fecharResolvedor,
+} from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -43,35 +43,27 @@ let porta;
 let base;
 let registro;
 let resolvedor;
-let dirTemp;
 let alice;
 let bruno;
 
+/** Os tenants sorteados que esta suíte fez nascer — o `after` os derruba. */
+const nascidos = new Set();
+
 before(async () => {
-  dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-multi-'));
   registro = await registroMigrado();
 
   alice = await assinantes.criar(registro, { email: 'alice@exemplo.com' });
   bruno = await assinantes.criar(registro, { email: 'bruno@exemplo.com' });
-  for (const a of [alice, bruno]) assinantes.definirEstado(registro, a.tenant, 'ativa');
+  for (const a of [alice, bruno]) {
+    nascidos.add(a.tenant);
+    await assinantes.definirEstado(registro, a.tenant, 'ativa');
+  }
 
-  resolvedor = criarResolvedor({
-    dirDados: dirTemp,
-    dominio: DOMINIO,
-    registro,
-    preparar: (opcoes) => prepararBanco({ ...opcoes, comBackupAutomatico: false }),
-  });
+  resolvedor = resolvedorDeTeste({ dominio: DOMINIO, registro });
 
   // O banco BASE. Ele existe e não é de ninguém — e é justamente o que não pode
   // ser servido por engano quando o `Host` não traz subdomínio.
-  base = await prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'base-backups'),
-    dirImportar: path.join(dirTemp, 'base-importar'),
-    dirAnexos: path.join(dirTemp, 'base-anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  base = await prepararDeTeste();
 
   const criado = criarServidor(base, {
     modo: HOSPEDADO,
@@ -88,10 +80,10 @@ before(async () => {
 });
 
 after(async () => {
-  resolvedor.fecharTudo();
-  try { fechar(registro); } catch { /* já fechado */ }
+  await fecharResolvedor(resolvedor, nascidos);
   await fecharTudo(servidor, base.db);
-  fs.rmSync(dirTemp, { recursive: true, force: true });
+  await fecharBanco(base.db);
+  await fecharBanco(registro);
 });
 
 const hostDe = (tenant) => `${tenant}.${DOMINIO}`;
@@ -293,8 +285,8 @@ test('ENTITLEMENT: dentro da GRAÇA o acesso continua; fora dela, cai', async ()
 
   // A graça no passado: a porta fecha. Escrito direto porque `definirEstado`
   // não recalcula data já gravada — e é isso que impede reenvio de estender.
-  registro.prepare('UPDATE assinantes SET graca_ate = ? WHERE tenant = ?')
-    .run('2020-01-01T00:00:00.000Z', davi.tenant);
+  await registro.executar('update assinantes set graca_ate = $1 where tenant = $2',
+    ['2020-01-01T00:00:00.000Z', davi.tenant]);
 
   const fora = await pedir({ caminho: '/api/contas', host: hostDe(davi.tenant), access: token });
   assert.equal(fora.status, 402);
@@ -449,24 +441,36 @@ test('CADASTRO: assinatura PENDENTE não cria dono nenhum', async () => {
 // 5. O banco do assinante nasce preguiçosamente, e só para quem está no registro
 // ---------------------------------------------------------------------------
 
-test('DISCO: o diretório do assinante nasce na PRIMEIRA requisição, não no webhook', async () => {
+/**
+ * ⛔ Era `DISCO`, e media `fs.existsSync(dirDados/tenants/<t>/financas.db)`.
+ * O que ele afirmava continua valendo, e a coisa afirmada mudou de matéria: o
+ * banco de um assinante é um SCHEMA, e a pergunta é `schemaExiste`.
+ *
+ * ⚠️ E este caso deixou de ser decorativo. Enquanto media disco, ele ficava
+ * verde enquanto `src/` **não criava schema nenhum** na primeira requisição —
+ * o schema faltante resolvia em `util` pelo `search_path` e todo assinante
+ * nesse estado dividia o mesmo banco (achado B-4). Medindo o schema, ele
+ * reprova.
+ */
+test('SCHEMA: o banco do assinante nasce na PRIMEIRA requisição, não no webhook', async () => {
   const joana = await assinantes.criar(registro, { email: 'joana@exemplo.com' });
+  nascidos.add(joana.tenant);
   await assinantes.definirEstado(registro, joana.tenant, 'ativa');
 
-  const dir = path.join(dirTemp, 'tenants', joana.tenant);
-  assert.equal(fs.existsSync(dir), false, 'o disco nasceu antes de a pessoa aparecer');
+  assert.equal(await schemaExiste(joana.tenant), false, 'o schema nasceu antes de a pessoa aparecer');
 
   await pedir({ caminho: '/api/auth/estado', host: hostDe(joana.tenant) });
 
-  assert.equal(fs.existsSync(path.join(dir, 'financas.db')), true, 'o banco não nasceu na primeira requisição');
+  assert.equal(await schemaExiste(joana.tenant), true, 'o schema não nasceu na primeira requisição');
 });
 
-test('DISCO: um tenant FORA do registro não faz nascer diretório nenhum', async () => {
-  // A ordem é a garantia: registro primeiro, disco depois. Inverter deixaria
-  // qualquer `Host` bem-formado criar um diretório no volume.
+test('SCHEMA: um tenant FORA do registro não faz nascer schema nenhum', async () => {
+  // A ordem é a garantia: registro primeiro, schema depois. Inverter deixaria
+  // qualquer `Host` bem-formado criar um schema no banco — e um `create schema`
+  // por requisição forjada é negação de serviço contra a cota do projeto.
   const fantasma = 't11111111111111111111111111111111';
   await pedir({ caminho: '/api/auth/estado', host: hostDe(fantasma) });
-  assert.equal(fs.existsSync(path.join(dirTemp, 'tenants', fantasma)), false);
+  assert.equal(await schemaExiste(fantasma), false);
 });
 
 // ---------------------------------------------------------------------------

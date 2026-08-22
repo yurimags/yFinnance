@@ -132,7 +132,12 @@ async function montarContexto() {
       // segunda instância disputando um schema que ainda não existia. Um
       // assinante novo sem as migrations seria um schema vazio — sem as 62
       // categorias, sem `_saude`, sem nada.
-      preparar: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso }),
+      // ⛔ `criarSeFaltar` é o que torna VERDADE o "o schema nasce na primeira
+      // requisição" que este app afirma em dois comentários desde a Fase O — e
+      // que nenhuma linha de código cumpria. Sem ele, quem pagou pelo webhook e
+      // nunca apareceu chega aqui sem schema, o `search_path` resolve em `util`
+      // e o banco dele passa a ser o de todo mundo (achado B-4 da Fase Q).
+      preparar: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso, criarSeFaltar: true }),
     });
     log.info('app', `MULTI-ASSINANTE ligado: <assinante>.${cfg.dominioAssinantes}`);
   } else {

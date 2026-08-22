@@ -131,6 +131,34 @@ export async function schemaExiste(slug, { pool = null } = {}) {
 }
 
 /**
+ * ⛔ Um NOME DE SCHEMA existe? Não é o mesmo que `schemaExiste`, e a diferença
+ * é o que evita o vazamento do achado B-4.
+ *
+ * `schemaExiste` recebe o SLUG de um assinante e o converte. Esta recebe o nome
+ * já montado — `registro`, `tenant_x`, o que for — porque quem precisa dela é
+ * `prepararBanco`, que trabalha em nomes de schema e não em slugs.
+ *
+ * ## Por que ela nasceu
+ *
+ * `abrir(schema)` monta `search_path = '<schema>, util, extensions'`. Um schema
+ * que NÃO EXISTE é ignorado em silêncio pelo Postgres, e todo nome sem
+ * qualificação passa a resolver no PRÓXIMO da lista: `util`. Medido em
+ * 21/08/2026 — `prepararTenant` de um slug inexistente devolveu
+ * `versaoSchema: 2` e `select count(*) from categorias` respondeu 62, lendo as
+ * tabelas de `util`. Todo assinante nesse estado compartilharia o MESMO banco,
+ * que é o colapso que o ADR-0041 existe para impedir.
+ *
+ * ⚠️ Não há como o `search_path` denunciar isso sozinho: silêncio é o
+ * comportamento documentado do Postgres para schema inexistente no caminho. A
+ * conferência tem de ser explícita, e tem de estar ANTES da primeira consulta.
+ */
+export async function nomeDeSchemaExiste(nome, { pool = null } = {}) {
+  const p = pool ?? poolPadrao();
+  const r = await p.query('select 1 from pg_namespace where nspname = $1', [String(nome ?? '')]);
+  return r.rowCount > 0;
+}
+
+/**
  * Os slugs de todos os assinantes que têm schema. Substitui `listarTenants`.
  *
  * ⚠️ Lê do CATÁLOGO, e não de `registro.assinantes`: a diferença entre as duas

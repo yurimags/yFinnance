@@ -25,19 +25,16 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { PLATAFORMA, RETENCAO, SEM_ASSINATURA, SEM_ORIGEM, SEM_TOKEN } from '../src/http/rotas.mjs';
 import { ROTAS } from '../src/http/api.mjs';
-import { criarResolvedor } from '../src/http/tenants.mjs';
 import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
-import { caminhosDoTenant, raizDosTenants } from '../src/core/tenant.mjs';
-import { fechar } from '../src/core/banco.mjs';
+import { schemaExiste } from '../src/core/esquemas.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import { registroMigrado, fecharBanco } from './ajuda.mjs';
+import {
+  registroMigrado, fecharBanco, prepararDeTeste, resolvedorDeTeste, fecharResolvedor,
+} from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -49,27 +46,24 @@ let porta;
 let base;
 let registro;
 let resolvedor;
-let dirTemp;
+
+/**
+ * ⛔ Os tenants que esta suíte fez nascer, para o `after` derrubar.
+ *
+ * Eles são SORTEADOS por `novoIdDeTenant` e têm forma de assinante real — não
+ * carregam a marca `teste-`, e `npm run banco:limpar-testes` não os pega. Uma
+ * suíte que não os derrube deixa dado no banco compartilhado para sempre.
+ */
+const nascidos = new Set();
 
 before(async () => {
-  dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-exclusao-'));
   registro = await registroMigrado();
+  resolvedor = resolvedorDeTeste({ dominio: DOMINIO, registro });
 
-  resolvedor = criarResolvedor({
-    dirDados: dirTemp,
-    dominio: DOMINIO,
-    registro,
-    preparar: (opcoes) => prepararBanco({ ...opcoes, comBackupAutomatico: false }),
-  });
-
-  base = await prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'base-backups'),
-    dirImportar: path.join(dirTemp, 'base-importar'),
-    dirAnexos: path.join(dirTemp, 'base-anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  // O banco BASE: o schema de um assinante temporário, servido no domínio raiz.
+  // Era `:memory:`, que em Postgres não quer dizer nada — e `prepararBanco` sem
+  // `schema` cai no do REGISTRO, aplicando nele as migrations de assinante.
+  base = await prepararDeTeste();
 
   const criado = criarServidor(base, {
     modo: HOSPEDADO,
@@ -85,14 +79,22 @@ before(async () => {
 });
 
 after(async () => {
-  resolvedor.fecharTudo();
-  try { fechar(registro); } catch { /* já fechado */ }
+  await fecharResolvedor(resolvedor, nascidos);
   await fecharTudo(servidor, base.db);
-  fs.rmSync(dirTemp, { recursive: true, force: true });
+  await fecharBanco(base.db);
+  await fecharBanco(registro);
 });
 
 const hostDe = (tenant) => `${tenant}.${DOMINIO}`;
-const existeNoDisco = (tenant) => fs.existsSync(caminhosDoTenant(tenant, raizDosTenants(dirTemp)).dir);
+
+/**
+ * ⛔ Era `fs.existsSync(caminhosDoTenant(...).dir)`. Em Postgres o dado do
+ * assinante não é um diretório: é um SCHEMA. E a diferença que importa para
+ * este arquivo é que a pergunta virou `async` — `assert.ok(schemaExiste(t))`
+ * sem `await` recebe uma Promise, que é sempre verdadeira, e todo caso de
+ * recusa daqui passaria mesmo se a rota tivesse apagado o banco.
+ */
+const existeOSchema = (tenant) => schemaExiste(tenant);
 
 function pedir({ caminho = CAMINHO, metodo = 'DELETE', host, corpo, access } = {}) {
   return new Promise((resolve, reject) => {
@@ -124,6 +126,7 @@ function pedir({ caminho = CAMINHO, metodo = 'DELETE', host, corpo, access } = {
 /** Um assinante ATIVO, com dono e uma conta bancária dentro — e o token dele. */
 async function assinanteAtivo(email, nomeDaConta) {
   const a = await assinantes.criar(registro, { email });
+  nascidos.add(a.tenant);
   await assinantes.definirEstado(registro, a.tenant, 'ativa');
 
   const r = await pedir({
@@ -138,7 +141,7 @@ async function assinanteAtivo(email, nomeDaConta) {
     corpo: { nome: nomeDaConta, tipo: 'conta_corrente' },
   });
   assert.equal(conta.status, 201, conta.corpo);
-  assert.ok(existeNoDisco(a.tenant), 'a fixture não criou o diretório do assinante');
+  assert.ok(await existeOSchema(a.tenant), 'a fixture não criou o schema do assinante');
 
   return { assinante: a, access };
 }
@@ -149,7 +152,7 @@ const confirmacaoDe = (tenant) => ({ confirmacao: CONFIRMACAO_EXCLUSAO, tenant }
 // 1. O que o titular pediu, acontecendo
 // ---------------------------------------------------------------------------
 
-test('EXCLUSÃO: o titular apaga a própria conta — o diretório sai, e a linha do registro também', async () => {
+test('EXCLUSÃO: o titular apaga a própria conta — o schema sai, e a linha do registro também', async () => {
   const { assinante: a, access } = await assinanteAtivo('vai-embora@exemplo.com', 'Conta Que Some');
 
   const r = await pedir({ host: hostDe(a.tenant), access, corpo: confirmacaoDe(a.tenant) });
@@ -159,8 +162,8 @@ test('EXCLUSÃO: o titular apaga a própria conta — o diretório sai, e a linh
   assert.equal(r.json.reversivel, false, 'a resposta não avisa que não há volta');
 
   // ⛔ O DISCO, não o corpo da resposta.
-  assert.equal(existeNoDisco(a.tenant), false, 'a rota respondeu 200 e o diretório continua no volume');
-  assert.equal(await assinantes.porTenant(registro, a.tenant), null, 'a linha do registro sobreviveu — o diretório ficaria órfão');
+  assert.equal(await existeOSchema(a.tenant), false, 'a rota respondeu 200 e o schema continua no banco');
+  assert.equal(await assinantes.porTenant(registro, a.tenant), null, 'a linha do registro sobreviveu — o schema ficaria órfão');
 });
 
 test('EXCLUSÃO: o REENVIO não dá 500 — o subdomínio deixou de pertencer a alguém', async () => {
@@ -185,7 +188,7 @@ test('EXCLUSÃO: o REENVIO não dá 500 — o subdomínio deixou de pertencer a 
 // 2. As duas provas de intenção — e o disco INTACTO depois de cada recusa
 // ---------------------------------------------------------------------------
 
-test('EXCLUSÃO: `DELETE` SEM corpo não apaga nada — 400, e o diretório fica', async () => {
+test('EXCLUSÃO: `DELETE` SEM corpo não apaga nada — 400, e o schema fica', async () => {
   /**
    * ⛔ A sabotagem que este caso vê: remover a exigência de confirmação e deixar
    * o método `DELETE` como única barreira. A suíte inteira ficaria verde — nenhum
@@ -199,7 +202,7 @@ test('EXCLUSÃO: `DELETE` SEM corpo não apaga nada — 400, e o diretório fica
   assert.equal(r.json.campo, 'confirmacao');
   assert.match(r.json.erro, new RegExp(CONFIRMACAO_EXCLUSAO), 'o erro não ensina o que enviar');
 
-  assert.ok(existeNoDisco(a.tenant), 'um DELETE sem confirmação apagou o diretório');
+  assert.ok(await existeOSchema(a.tenant), 'um DELETE sem confirmação apagou o schema');
   assert.ok(await assinantes.porTenant(registro, a.tenant), 'um DELETE sem confirmação apagou a linha do registro');
 });
 
@@ -213,7 +216,7 @@ test('EXCLUSÃO: a frase de confirmação é LITERAL — caixa diferente não va
     const r = await pedir({ host: hostDe(a.tenant), access, corpo: { confirmacao: frase, tenant: a.tenant } });
     assert.equal(r.status, 400, `"${frase}" foi aceita como confirmação`);
   }
-  assert.ok(existeNoDisco(a.tenant));
+  assert.ok(await existeOSchema(a.tenant));
 });
 
 test('EXCLUSÃO: o `tenant` do corpo tem de ser o DESTA conta', async () => {
@@ -235,8 +238,8 @@ test('EXCLUSÃO: o `tenant` do corpo tem de ser o DESTA conta', async () => {
   // ⛔ NENHUM dos dois foi apagado. Um `tenant` de corpo que virasse o ALVO da
   // exclusão seria a sabotagem do portal da Fase D outra vez (armadilha 22), e
   // pior: apagaria o banco de outra pessoa em vez de só o mostrar.
-  assert.ok(existeNoDisco(um.assinante.tenant), 'a conta que pediu foi apagada apesar do 400');
-  assert.ok(existeNoDisco(dois.assinante.tenant), 'o `tenant` do CORPO decidiu quem morre');
+  assert.ok(await existeOSchema(um.assinante.tenant), 'a conta que pediu foi apagada apesar do 400');
+  assert.ok(await existeOSchema(dois.assinante.tenant), 'o `tenant` do CORPO decidiu quem morre');
 });
 
 // ---------------------------------------------------------------------------
@@ -248,7 +251,7 @@ test('EXCLUSÃO: sem credencial não passa — ela não entrou em `SEM_TOKEN`', 
 
   const r = await pedir({ host: hostDe(a.tenant), corpo: confirmacaoDe(a.tenant) });
   assert.equal(r.status, 401, r.corpo);
-  assert.ok(existeNoDisco(a.tenant), 'uma requisição sem credencial apagou o diretório');
+  assert.ok(await existeOSchema(a.tenant), 'uma requisição sem credencial apagou o schema');
 });
 
 test('EXCLUSÃO: o token de um NÃO apaga a conta de OUTRO', async () => {
@@ -262,7 +265,7 @@ test('EXCLUSÃO: o token de um NÃO apaga a conta de OUTRO', async () => {
     corpo: confirmacaoDe(dois.assinante.tenant),
   });
   assert.equal(r.status, 401, r.corpo);
-  assert.ok(existeNoDisco(dois.assinante.tenant), 'o token de um assinante apagou o banco de outro');
+  assert.ok(await existeOSchema(dois.assinante.tenant), 'o token de um assinante apagou o banco de outro');
 });
 
 test('EXCLUSÃO: sem `Origin` não passa — ela NÃO entrou em `SEM_ORIGEM`', async () => {
@@ -288,7 +291,7 @@ test('EXCLUSÃO: sem `Origin` não passa — ela NÃO entrou em `SEM_ORIGEM`', a
   });
 
   assert.equal(r.status, 403, 'um DELETE sem Origin passou');
-  assert.ok(existeNoDisco(a.tenant));
+  assert.ok(await existeOSchema(a.tenant));
 });
 
 test('EXCLUSÃO: o CANCELADO leva 402 — ela não está em `SEM_ASSINATURA` nem em `RETENCAO`', async () => {
@@ -309,7 +312,7 @@ test('EXCLUSÃO: o CANCELADO leva 402 — ela não está em `SEM_ASSINATURA` nem
   const r = await pedir({ host: hostDe(a.tenant), access, corpo: confirmacaoDe(a.tenant) });
   assert.equal(r.status, 402, r.corpo);
   assert.equal(r.json.assinatura, 'cancelada');
-  assert.ok(existeNoDisco(a.tenant), 'o 402 apagou o diretório do cancelado — a retenção de 90 dias foi ignorada');
+  assert.ok(await existeOSchema(a.tenant), 'o 402 apagou o diretório do cancelado — a retenção de 90 dias foi ignorada');
 });
 
 test('EXCLUSÃO: GET no caminho dá 405, não 404 — ela é mutação conhecida', async () => {
@@ -325,7 +328,7 @@ test('EXCLUSÃO: GET no caminho dá 405, não 404 — ela é mutação conhecida
    * STATUS, e a rota nunca chega a ser escolhida.
    */
   assert.match(r.json.erro, /GET/);
-  assert.ok(existeNoDisco(a.tenant));
+  assert.ok(await existeOSchema(a.tenant));
 });
 
 // ---------------------------------------------------------------------------

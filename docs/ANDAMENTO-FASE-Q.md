@@ -25,7 +25,7 @@
 **Commit base:** `5b17e54`
 **Prompt:** `PROMPT-SAAS-FASE-Q.md`
 **De onde vem:** `docs/ANDAMENTO-FASE-P.md` (Fase P encerrada com 1 de 9 passos `OK`)
-**Última atualização deste arquivo:** 21/08/2026 23:47 — Q.0 `OK`
+**Última atualização deste arquivo:** 22/08/2026 00:18 — Q.1 `OK`
 
 ---
 
@@ -50,7 +50,7 @@ real, cobrar de alguém. O banco de produção nasce **vazio e estrutural**.
 | # | Passo | Estado | Evidência |
 |---|---|---|---|
 | **Q.0** | Higiene do banco: órfãos derrubados e `banco:limpar-testes` consertado | ✅ `OK` | 119 MB → 10 MB; ferramenta pela porta de sessão |
-| **Q.1** | Ferramentas de frota param de descobrir o mundo sozinhas (injeção) | ⬜ `PENDENTE` | — |
+| **Q.1** | Ferramentas de frota param de descobrir o mundo sozinhas (injeção) | ✅ `OK` | 5 arquivos, 60 casos, `fail 0` |
 | **Q.2** | Suíte 100% verde, três rodadas seguidas | ⬜ `PENDENTE` | — |
 | **Q.3** | Os três medidores de `infra/` rodando | ⬜ `PENDENTE` | — |
 | **Q.4** | Religar importação de extratos (upload + `bytea`) | ⬜ `PENDENTE` | — |
@@ -62,7 +62,7 @@ real, cobrar de alguém. O banco de produção nasce **vazio e estrutural**.
 
 **Legenda:** ⬜ `PENDENTE` · 🟡 `EM ANDAMENTO` · ✅ `OK` · 🔴 `FALHOU` · ⏸️ `BLOQUEADO`
 
-**Progresso:** 1 de 10 passos em `OK`.
+**Progresso:** 2 de 10 passos em `OK`.
 
 > ### ⛔ Esta tabela decide como a fase termina
 >
@@ -192,7 +192,7 @@ operação não terminava (A-18).
 
 ### Q.1 — Injeção nas ferramentas de frota
 
-**Estado:** ⬜ `PENDENTE`
+**Estado:** ✅ `OK`
 **Depende de:** Q.0. **Bloqueia:** Q.2.
 
 **O problema, medido:** `migrarTenants` (`src/manutencao.mjs:86`),
@@ -209,7 +209,33 @@ Na era do SQLite o isolamento vinha de graça (cada teste tinha o próprio
   provisiona no registro **real** e procura os assinantes num registro
   **temporário** (`registroMigrado()`). Nunca acha.
 
-**Evidência:** _(colar os cinco arquivos dependentes verdes)_
+**Evidência — os cinco arquivos dependentes, juntos:**
+
+```
+node --test --test-concurrency=4 tests/manutencao.test.mjs tests/retencao-varredura.test.mjs      tests/retencao.test.mjs tests/multiassinante.test.mjs tests/exclusao.test.mjs
+
+ℹ tests 60
+ℹ pass 60
+ℹ fail 0
+```
+
+**O que mudou em `src/manutencao.mjs` (Q.1.1 e Q.1.2):**
+
+`migrarTenants`, `varrerRetencao` e `contarAssinantes` aceitam `registro` e
+`tenants`. Nulos, o comportamento é o de sempre. `tenants` é **lista**, nunca
+prefixo de texto — um filtro por prefixo convidaria alguém a escrever `teste-`
+num comando de produção. Uma lista injetada **vazia** continua saindo com
+`ok: false` (portão do Q.1.2, medido em `FROTA: lista VAZIA não diz "tudo
+certo"`). Quem injeta o registro é dono dele: as funções não o fecham.
+
+**Helper novo em `tests/ajuda.mjs`:** `resolvedorDeTeste` e `fecharResolvedor`.
+Seis suítes montavam o resolvedor com a assinatura da era do SQLite
+(`dirDados`, `preparar: (o) => prepararBanco({...o})`), e o `preparar` sem
+`schema` caía no DEFAULT — o do **registro** — indo aplicar as migrations de
+assinante lá. O erro que saía era `a migration "001-inicial.sql" foi editada
+depois de aplicada`, a maior distância possível entre sintoma e causa.
+
+**Três defeitos de produção encontrados no caminho** — B-4, B-5 e B-6 no §5.
 
 ---
 
@@ -362,6 +388,10 @@ que "não funciona" na primeira tentativa — ver achado A-17 da Fase P.
 
 | quando | passo | o que aconteceu |
 |---|---|---|
+| 22/08 00:18 | Q.1 | ✅ `OK`. Cinco arquivos, 60 casos, `fail 0`. Zero schemas órfãos depois de todas as rodadas — o teardown novo segura |
+| 22/08 | Q.1 | B-4 corrigido: `prepararBanco` RECUSA schema inexistente; `criarSeFaltar` só no resolvedor de subdomínio; `util` limpo (23 objetos derrubados); dois portões novos em `banco.test.mjs` |
+| 21/08 | Q.1 | ⛔ **B-4**: schema de assinante inexistente resolve em `util` por `search_path`, e `util` estava com um schema de assinante inteiro dentro. Vazamento entre assinantes. Consertando antes de seguir |
+| 21/08 | Q.1 | `exclusao` e `retencao` verdes depois do porte. Helper `resolvedorDeTeste`/`fecharResolvedor` em `tests/ajuda.mjs` |
 | 21/08 23:47 | Q.0 | ✅ `OK`. Banco 119 MB → **10 MB** em 5,3 s. Ferramenta reescrita para a porta de sessão; achados B-1 e B-2 abertos |
 | 21/08 23:46 | Q.0 | Órfãos: **zero**. Os 119 MB eram `pg_catalog` inchado (34 MB de `pg_attribute`, 20 de `pg_depend`, 13 de `pg_trigger`), não dado |
 | 21/08 23:43 | Q.0 | Passo 0: instância **recuperou** — `conexao.test.mjs` em 430 ms no caso que toca o banco. Segue a fase |
@@ -399,6 +429,9 @@ que "não funciona" na primeira tentativa — ver achado A-17 da Fase P.
 | B-1 | A lista de catálogos do `vacuum full` da ferramenta de limpeza estava **incompleta**: faltavam `pg_trigger`, `pg_shdepend`, `pg_proc`, `pg_rewrite` e `pg_statistic`. Com ZERO schemas de tenant, `pg_trigger` sozinho segurava **13 MB** e `pg_shdepend` **3 MB** | medido em 21/08 23:46 | é a explicação do "limpei tudo e o banco continua grande" que abriu o Q.0. Corrigido |
 | B-2 | **Os 119 MB com zero assinantes eram 100% tupla morta de `pg_catalog`** — nenhum dado de cliente, nenhum schema órfão. `pg_attribute` 34 MB, `pg_depend` 20 MB, `pg_class` 16 MB, `pg_constraint` 16 MB, `pg_trigger` 13 MB, contra 682 linhas vivas em `pg_class` | `pg_total_relation_size` por schema e por relação | o inchaço do plano grátis não vem do produto: vem da suíte criar e derrubar schema. A restrição 13 (limpar ao fim de toda sessão) é o que impede a cota de estourar |
 | B-3 | **Toda consulta a `information_schema` lia 181 MB de catálogo morto.** É uma explicação alternativa e mais barata para o A-27 (o "estrangulamento"): não crédito de burst esgotado, e sim varredura de catálogo inchado — a suíte consulta `information_schema` o tempo todo. ⚠️ Não está PROVADO: a instância já estava rápida antes do vacuum nesta sessão | correlação entre o A-27 e a medição do B-2 | pesa na **D-6**: se for isto, a opção (b) — pagar plano — pode ser desnecessária, e a disciplina de limpeza resolve |
+| B-6 | **`restaurarTenant` não restaurava nada**, e o comentário explicava por que funcionava. Ele dizia *"`delete` respeita o trigger"* — mas `audit_log` tem `before delete FOR EACH ROW`, e o `delete` levanta `audit_log e append-only` na primeira linha. Bastava UMA conta criada (que já escreve auditoria) para a restauração abortar | `tests/manutencao.test.mjs`, caso `RESTAURAR` | corrigido: `audit_log` fica FORA da restauração — as linhas vivas ficam e as do dump são descartadas. É a decisão certa por si: se "restaurar" apagasse auditoria, seria o caminho silencioso para zerar o rastro de adulteração |
+| B-5 | `prepararTenant` **ignorava** o `dirMigrations` de quem chamava: o literal vinha DEPOIS do espalhamento. `migrarTenants({ dirMigrations })` documenta o parâmetro, o põe no relatório e nunca o usava | medido com uma migration de teste que jamais era aplicada | a frota migrava sempre pelo diretório embutido, e o relatório afirmava outra coisa. Corrigido |
+| B-4 | ⛔ **VAZAMENTO ENTRE ASSINANTES.** `abrir(schema)` monta `search_path = '<schema>, util, extensions'`. Quando o schema do assinante **não existe**, o Postgres o ignora em silêncio e resolve tudo em `util` — e `util` tinha um schema de assinante INTEIRO materializado dentro (20 tabelas, 4 views, `_migrations` na versão 2, 62 categorias). Todo assinante sem schema lia e escrevia AS MESMAS tabelas | `prepararTenant('teste-…')` num slug inexistente devolveu `versaoSchema: 2`, `aplicadas: 0`, `schemaExiste: false`, e `select count(*) from categorias` respondeu 62 | é o colapso exato que o ADR-0041 e a restrição 3 existem para impedir. E **nada em `src/` cria o schema na primeira requisição**, apesar de dois comentários (`http/api.mjs:1105`, `http/tenants.mjs`) afirmarem que sim: quem cria é só `provisionarAssinante`. Um assinante nascido pelo webhook do Stripe cairia nesse estado |
 | A-26 | Um `drop schema … cascade` de UM schema de assinante chega a levar **mais de 180 s** no projeto de dev. Derrubar 61 schemas levou mais de 25 minutos | medido em 21/08 | a limpeza não é "rodar um comando no fim": é lenta o bastante para precisar de plano, e piora com o acúmulo. Torna o Q.0 urgente, não higiênico |
 
 ---

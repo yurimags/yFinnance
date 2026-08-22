@@ -17,17 +17,14 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { prepararBanco, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { RETENCAO, SEM_ASSINATURA, SEM_TOKEN } from '../src/http/rotas.mjs';
 import { ROTAS } from '../src/http/api.mjs';
-import { criarResolvedor } from '../src/http/tenants.mjs';
-import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import { registroMigrado, fecharBanco } from './ajuda.mjs';
+import {
+  registroMigrado, fecharBanco, prepararDeTeste, resolvedorDeTeste, fecharResolvedor,
+} from './ajuda.mjs';
 
 const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
@@ -39,27 +36,16 @@ let porta;
 let base;
 let registro;
 let resolvedor;
-let dirTemp;
+
+/** Os tenants sorteados que esta suíte fez nascer — o `after` os derruba. */
+const nascidos = new Set();
 
 before(async () => {
-  dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-retencao-'));
   registro = await registroMigrado();
-
-  resolvedor = criarResolvedor({
-    dirDados: dirTemp,
-    dominio: DOMINIO,
-    registro,
-    preparar: (opcoes) => prepararBanco({ ...opcoes, comBackupAutomatico: false }),
-  });
-
-  base = prepararBanco({
-    caminhoBanco: ':memory:',
-    dirBackups: path.join(dirTemp, 'base-backups'),
-    dirImportar: path.join(dirTemp, 'base-importar'),
-    dirAnexos: path.join(dirTemp, 'base-anexos'),
-    comBackupAutomatico: false,
-    silencioso: true,
-  });
+  resolvedor = resolvedorDeTeste({ dominio: DOMINIO, registro });
+  // Era `:memory:` sem `await`. Duas coisas de uma vez: `:memory:` não existe
+  // em Postgres, e `prepararBanco` é `async` — `base.db` era `undefined`.
+  base = await prepararDeTeste();
 
   const criado = criarServidor(base, {
     modo: HOSPEDADO,
@@ -75,10 +61,10 @@ before(async () => {
 });
 
 after(async () => {
-  resolvedor.fecharTudo();
-  try { fechar(registro); } catch { /* já fechado */ }
+  await fecharResolvedor(resolvedor, nascidos);
   await fecharTudo(servidor, base.db);
-  fs.rmSync(dirTemp, { recursive: true, force: true });
+  await fecharBanco(base.db);
+  await fecharBanco(registro);
 });
 
 const hostDe = (tenant) => `${tenant}.${DOMINIO}`;
@@ -119,8 +105,9 @@ function pedir({ caminho = CAMINHO, metodo = 'GET', host, corpo, access } = {}) 
  * justamente a variável sob teste.
  */
 async function assinanteComDado(email, nomeDaConta) {
-  const a = assinantes.criar(registro, { email });
-  assinantes.definirEstado(registro, a.tenant, 'ativa');
+  const a = await assinantes.criar(registro, { email });
+  nascidos.add(a.tenant);
+  await assinantes.definirEstado(registro, a.tenant, 'ativa');
 
   const r = await pedir({
     caminho: '/api/auth/registrar', metodo: 'POST', host: hostDe(a.tenant),
@@ -149,7 +136,7 @@ test('RETENÇÃO: o CANCELADO dentro do prazo exporta, e o que sai são os dados
   const { assinante: a, access } = await assinanteComDado('cancelada@exemplo.com', 'Conta Que Leva Embora');
 
   // Antes de cancelar, a rota é recusada — ver o caso do ativo logo abaixo.
-  cancelar(a.tenant);
+  await cancelar(a.tenant);
 
   const r = await pedir({ host: hostDe(a.tenant), access });
   assert.equal(r.status, 200, r.corpo);
@@ -163,7 +150,7 @@ test('RETENÇÃO: e as rotas de DADOS continuam fechadas para ele', async () => 
   // ⛔ Reter para exportar é obrigação; não é permissão de uso. Se este caso
   // reprovar, a rota nova virou uma porta lateral para o produto inteiro.
   const { assinante: a, access } = await assinanteComDado('ainda-fechada@exemplo.com', 'Conta X');
-  cancelar(a.tenant);
+  await cancelar(a.tenant);
 
   assert.equal((await pedir({ caminho: '/api/contas', host: hostDe(a.tenant), access })).status, 402);
   assert.equal((await pedir({ caminho: '/api/estado', host: hostDe(a.tenant), access })).status, 402);
@@ -195,7 +182,7 @@ test('RETENÇÃO: o assinante ATIVO é RECUSADO — 403, e o texto manda usar /a
 
 test('RETENÇÃO: INADIMPLENTE também é recusado — estado que não é cancelamento não retém nada', async () => {
   const { assinante: a, access } = await assinanteComDado('inadimplente@exemplo.com', 'Conta Z');
-  assinantes.definirEstado(registro, a.tenant, 'inadimplente', { eventoEm: '2030-01-01T00:00:00.000Z' });
+  await assinantes.definirEstado(registro, a.tenant, 'inadimplente', { eventoEm: '2030-01-01T00:00:00.000Z' });
 
   const r = await pedir({ host: hostDe(a.tenant), access });
   assert.equal(r.status, 403, r.corpo);
@@ -210,12 +197,12 @@ test('RETENÇÃO: com o prazo VENCIDO a porta fecha — 410, e não 200 nem 403'
    * verdade.
    */
   const { assinante: a, access } = await assinanteComDado('vencida@exemplo.com', 'Conta W');
-  cancelar(a.tenant);
+  await cancelar(a.tenant);
 
   // Escrito direto no registro: `definirEstado` não recalcula data já gravada,
   // e é isso que impede um reenvio do Stripe de esticar o prazo.
-  registro.prepare('UPDATE assinantes SET retencao_ate = ? WHERE tenant = ?')
-    .run('2020-01-01T00:00:00.000Z', a.tenant);
+  await registro.executar('update assinantes set retencao_ate = $1 where tenant = $2',
+    ['2020-01-01T00:00:00.000Z', a.tenant]);
 
   const r = await pedir({ host: hostDe(a.tenant), access });
   assert.equal(r.status, 410, r.corpo);
@@ -228,7 +215,7 @@ test('RETENÇÃO: com o prazo VENCIDO a porta fecha — 410, e não 200 nem 403'
 
 test('RETENÇÃO: sem credencial não passa — ela não entrou em `SEM_TOKEN`', async () => {
   const { assinante: a } = await assinanteComDado('sem-token@exemplo.com', 'Conta V');
-  cancelar(a.tenant);
+  await cancelar(a.tenant);
 
   const r = await pedir({ host: hostDe(a.tenant) });
   assert.equal(r.status, 401, r.corpo);
@@ -240,8 +227,8 @@ test('RETENÇÃO: o token de um cancelado não exporta o banco de OUTRO', async 
   // token diz se pode. Uma rota nova é onde se esquece de conferir o segundo.
   const um = await assinanteComDado('vizinho-um@exemplo.com', 'Conta do Um');
   const dois = await assinanteComDado('vizinho-dois@exemplo.com', 'Conta do Dois');
-  cancelar(um.assinante.tenant);
-  cancelar(dois.assinante.tenant);
+  await cancelar(um.assinante.tenant);
+  await cancelar(dois.assinante.tenant);
 
   const r = await pedir({ host: hostDe(dois.assinante.tenant), access: um.access });
   assert.equal(r.status, 401, r.corpo);

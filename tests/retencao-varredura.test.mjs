@@ -15,95 +15,111 @@
  * ## ⚠️ SÃO TRÊS ASSINANTES, e é por isso que este arquivo prova algo
  *
  * Com só o vencido na fixture, *"apagou o certo"* e *"apagou todos"* são a MESMA
- * medição — as duas dão `apagados: 1` e as duas deixam o disco como se estivesse
+ * medição — as duas dão `apagados: 1` e as duas deixam o banco como se estivesse
  * certo. Por isso a fixture tem:
  *
  *   1. um CANCELADO com a retenção VENCIDA        → tem de sair;
  *   2. um CANCELADO ainda DENTRO dos 90 dias      → tem de FICAR;
  *   3. um ATIVO, que está pagando                 → tem de FICAR.
  *
- * E o que os casos afirmam é o disco, não o relatório: um relatório pode dizer
- * `apagados: 1` enquanto o `rmSync` levou o diretório do vizinho.
+ * E o que os casos afirmam é o BANCO, não o relatório: um relatório pode dizer
+ * `apagados: 1` enquanto o `drop schema` levou o schema do vizinho.
+ *
+ * ## ⛔ A FROTA É INJETADA, e antes da Fase Q este arquivo era INCOERENTE
+ *
+ * `montar()` provisionava no registro **real** (a chamada antiga tinha um
+ * diretório como primeiro argumento posicional, que a assinatura nova lê como
+ * o objeto de opções — e o e-mail chegava `undefined`) e depois procurava os
+ * assinantes num registro **temporário**. Nunca achava.
+ *
+ * Agora tudo — provisionamento, varredura e contagem — passa pelo MESMO
+ * registro temporário, e ele vai por parâmetro. Sem isso, `varrerRetencao()`
+ * varreria o registro global e `contarAssinantes()` compararia com todo schema
+ * `tenant_%` do banco de desenvolvimento, que é compartilhado por todas as
+ * suítes.
+ *
+ * ⚠️ E cada fixture DERRUBA o que criou. Os tenants são sorteados, com forma de
+ * assinante real: `npm run banco:limpar-testes` não os alcança pela marca, e a
+ * Fase P os encontrou acumulados no banco compartilhado.
  */
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { varrerRetencao, contarAssinantes } from '../src/manutencao.mjs';
 import { provisionarAssinante, excluirAssinante } from '../src/provisionar.mjs';
-import { raizDosTenants, caminhosDoTenant } from '../src/core/tenant.mjs';
-import { fechar } from '../src/core/banco.mjs';
+import { criarSchema, dropSchema, schemaExiste } from '../src/core/esquemas.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import {
-  prepararDeTeste, fecharBanco, registroMigrado,
-} from './ajuda.mjs';
+import { fecharBanco, registroMigrado, slugDeTeste } from './ajuda.mjs';
 
 const SENHA = 'uma senha bem longa 123';
 const VENCIDO_EM = '2020-01-01T00:00:00.000Z';
 
-let dirTemp;
-let alvo; // { vencido, dentro, ativo } → tenant
+let fixtura; // a do `before`, usada pelos casos NÃO destrutivos
 
 /**
- * Cada caso destrutivo monta a SUA fixture, num diretório próprio.
+ * Cada caso destrutivo monta a SUA fixture, com registro próprio.
  *
  * ⚠️ Não é preferência de estilo: metade dos casos APAGA assinante, que é a
  * variável sob teste. Um `before` único faria o segundo caso medir o que o
  * primeiro deixou — a armadilha 18 — e aqui o sintoma seria o pior possível: um
- * caso verde porque o diretório que ele procurava já não existia.
+ * caso verde porque o schema que ele procurava já não existia.
  */
 async function montar() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-varredura-'));
-  for (const email of ['vencido@exemplo.com', 'dentro@exemplo.com', 'ativo@exemplo.com']) {
-    provisionarAssinante(dir, { email, senha: SENHA, nome: 'Dono' });
+  const registro = await registroMigrado();
+  const mapa = {};
+  for (const [chave, email] of [
+    ['vencido', 'vencido@exemplo.com'],
+    ['dentro', 'dentro@exemplo.com'],
+    ['ativo', 'ativo@exemplo.com'],
+  ]) {
+    const r = await provisionarAssinante({ email, senha: SENHA, nome: 'Dono', registro });
+    mapa[chave] = r.assinante.tenant;
   }
 
-  const registro = await registroMigrado();
-  const tenantDe = (email) => assinantes.porEmail(registro, email).tenant;
-  const mapa = {
-    vencido: tenantDe('vencido@exemplo.com'),
-    dentro: tenantDe('dentro@exemplo.com'),
-    ativo: tenantDe('ativo@exemplo.com'),
-  };
-
-  assinantes.definirEstado(registro, mapa.ativo, 'ativa');
-  for (const t of [mapa.vencido, mapa.dentro]) assinantes.definirEstado(registro, t, 'cancelada');
+  await assinantes.definirEstado(registro, mapa.ativo, 'ativa');
+  for (const t of [mapa.vencido, mapa.dentro]) await assinantes.definirEstado(registro, t, 'cancelada');
 
   // O vencido é envelhecido no registro, e não por relógio de teste: `agora`
   // entra por parâmetro em `varrerRetencao`, mas mover `agora` 91 dias à frente
   // moveria os DOIS cancelados junto e a fixture perderia o contraste.
-  await registro.executar('UPDATE assinantes SET retencao_ate = $1 WHERE tenant = $2', [VENCIDO_EM, mapa.vencido]);
-  await fecharBanco(registro);
+  await registro.executar('update assinantes set retencao_ate = $1 where tenant = $2', [VENCIDO_EM, mapa.vencido]);
 
-  return { dir, mapa };
+  return { registro, mapa, tenants: Object.values(mapa) };
 }
 
-const existeNoDisco = (dir, tenant) =>
-  fs.existsSync(caminhosDoTenant(tenant, raizDosTenants(dir)).dir);
+/** Derruba tudo o que `montar` fez nascer. Tolerante: o caso pode ter apagado. */
+async function desmontar({ registro, tenants }) {
+  for (const t of tenants) {
+    try { await dropSchema(t); } catch { /* já derrubado pelo caso */ }
+  }
+  await fecharBanco(registro);
+}
 
-before(() => {
-  const m = montar();
-  dirTemp = m.dir;
-  alvo = m.mapa;
+/** A frota de UMA fixture, por parâmetro. Nenhuma chamada aqui descobre nada. */
+const frotaDe = (f, extra = {}) => ({
+  registro: f.registro, tenants: f.tenants, silencioso: true, ...extra,
 });
 
-after(() => {
-  fs.rmSync(dirTemp, { recursive: true, force: true });
+before(async () => {
+  fixtura = await montar();
+});
+
+after(async () => {
+  if (fixtura) await desmontar(fixtura);
 });
 
 // ---------------------------------------------------------------------------
 // 1. O modo SECO — o default, e ele não pode apagar nada
 // ---------------------------------------------------------------------------
 
-test('VARREDURA: o modo SECO é o DEFAULT e não apaga NADA, mas nomeia quem venceu', () => {
+test('VARREDURA: o modo SECO é o DEFAULT e não apaga NADA, mas nomeia quem venceu', async () => {
   /**
    * ⛔ Sabotagem que este caso vê: trocar o default de `aplicar` para `true`, ou
    * deixar a chamada de exclusão fora do `if (aplicar)`. As duas deixariam a
    * função "funcionando" — e a primeira execução exploratória em produção
    * apagaria banco de cliente.
    */
-  const r = varrerRetencao(dirTemp, { silencioso: true });
+  const r = await varrerRetencao(frotaDe(fixtura));
 
   assert.equal(r.seco, true, 'o default de `aplicar` deixou de ser seco');
   assert.equal(r.total, 3);
@@ -112,18 +128,18 @@ test('VARREDURA: o modo SECO é o DEFAULT e não apaga NADA, mas nomeia quem ven
   assert.equal(r.ok, true);
   assert.match(r.motivo ?? '', /--aplicar/, 'o seco não disse como aplicar de verdade');
 
-  assert.deepEqual(r.assinantes.map((a) => a.tenant), [alvo.vencido]);
+  assert.deepEqual(r.assinantes.map((a) => a.tenant), [fixtura.mapa.vencido]);
   assert.equal(r.assinantes[0].apagado, false);
 
-  for (const t of Object.values(alvo)) {
-    assert.ok(existeNoDisco(dirTemp, t), `o modo SECO apagou o diretório de ${t}`);
+  for (const t of fixtura.tenants) {
+    assert.ok(await schemaExiste(t), `o modo SECO apagou o schema de ${t}`);
   }
 });
 
-test('VARREDURA: o relatório não carrega e-mail nem nada de PII', () => {
+test('VARREDURA: o relatório não carrega e-mail nem nada de PII', async () => {
   // Ele é impresso em stdout de deploy e vai para agregador de log. O `tenant` é
   // sorteado justamente para poder aparecer lá — o e-mail não (regra 15).
-  const texto = JSON.stringify(varrerRetencao(dirTemp, { silencioso: true }));
+  const texto = JSON.stringify(await varrerRetencao(frotaDe(fixtura)));
   for (const proibido of ['@exemplo.com', 'email', 'senha']) {
     assert.ok(!texto.includes(proibido), `o relatório da varredura carrega "${proibido}"`);
   }
@@ -134,9 +150,9 @@ test('VARREDURA: o relatório não carrega e-mail nem nada de PII', () => {
 // ---------------------------------------------------------------------------
 
 test('VARREDURA: com --aplicar o VENCIDO sai, e o de DENTRO do prazo e o ATIVO ficam', async () => {
-  const { dir, mapa } = montar();
+  const f = await montar();
   try {
-    const r = varrerRetencao(dir, { aplicar: true, silencioso: true });
+    const r = await varrerRetencao(frotaDe(f, { aplicar: true }));
 
     assert.equal(r.seco, false);
     assert.equal(r.vencidos, 1);
@@ -144,32 +160,32 @@ test('VARREDURA: com --aplicar o VENCIDO sai, e o de DENTRO do prazo e o ATIVO f
     assert.equal(r.falharam, 0);
     assert.equal(r.ok, true);
 
-    // ⛔ O DISCO, e não o relatório. `apagados: 1` é compatível com ter levado o
-    // diretório errado embora.
-    assert.equal(existeNoDisco(dir, mapa.vencido), false, 'o vencido continua no volume');
-    assert.ok(existeNoDisco(dir, mapa.dentro), 'apagou um CANCELADO que ainda está nos 90 dias');
-    assert.ok(existeNoDisco(dir, mapa.ativo), 'apagou o banco de um assinante PAGANTE');
+    // ⛔ O BANCO, e não o relatório. `apagados: 1` é compatível com ter levado o
+    // schema errado embora.
+    assert.equal(await schemaExiste(f.mapa.vencido), false, 'o vencido continua no banco');
+    assert.ok(await schemaExiste(f.mapa.dentro), 'apagou um CANCELADO que ainda está nos 90 dias');
+    assert.ok(await schemaExiste(f.mapa.ativo), 'apagou o banco de um assinante PAGANTE');
 
-    // …e a linha do registro saiu junto. Diretório sem linha é dado de cliente
-    // que nenhuma listagem por assinante encontra (ver `diretoriosOrfaos`).
-    const registro = await registroMigrado();
-    try {
-      assert.equal(assinantes.porTenant(registro, mapa.vencido), null);
-      assert.ok(assinantes.porTenant(registro, mapa.dentro));
-      assert.ok(assinantes.porTenant(registro, mapa.ativo));
-    } finally {
-      await fecharBanco(registro);
-    }
+    // …e a linha do registro saiu junto. Schema sem linha é dado de cliente que
+    // nenhuma listagem por assinante encontra (ver `esquemasOrfaos`).
+    assert.equal(await assinantes.porTenant(f.registro, f.mapa.vencido), null);
+    assert.ok(await assinantes.porTenant(f.registro, f.mapa.dentro));
+    assert.ok(await assinantes.porTenant(f.registro, f.mapa.ativo));
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await desmontar(f);
   }
 });
 
-test('VARREDURA: rodar de novo depois de apagar não acha nada e continua verde', () => {
-  const { dir } = montar();
+test('VARREDURA: rodar de novo depois de apagar não acha nada e continua verde', async () => {
+  const f = await montar();
   try {
-    varrerRetencao(dir, { aplicar: true, silencioso: true });
-    const r = varrerRetencao(dir, { aplicar: true, silencioso: true });
+    await varrerRetencao(frotaDe(f, { aplicar: true }));
+    /**
+     * ⚠️ A segunda passada NÃO repassa `tenants`: o vencido já não existe, e a
+     * lista teria de encolher junto. Passar o registro sozinho é o que se quer
+     * medir — a frota é quem está no registro, e ele acabou de perder uma linha.
+     */
+    const r = await varrerRetencao({ registro: f.registro, silencioso: true, aplicar: true });
 
     assert.equal(r.total, 2, 'o registro não perdeu exatamente uma linha');
     assert.equal(r.vencidos, 0);
@@ -177,7 +193,7 @@ test('VARREDURA: rodar de novo depois de apagar não acha nada e continua verde'
     assert.equal(r.ok, true, 'zero vencidos se declarou falha — é o caso NORMAL');
     assert.equal(r.motivo, null);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await desmontar(f);
   }
 });
 
@@ -185,7 +201,7 @@ test('VARREDURA: rodar de novo depois de apagar não acha nada e continua verde'
 // 3. A SEGUNDA guarda, que existe porque a primeira é um `filter`
 // ---------------------------------------------------------------------------
 
-test('VARREDURA: `excluirAssinante` recusa sozinha quem não venceu — a varredura NÃO passa `forcar`', () => {
+test('VARREDURA: `excluirAssinante` recusa sozinha quem não venceu — a varredura NÃO passa `forcar`', async () => {
   /**
    * ⛔ A armadilha 10 em forma pura: a redundância só é redundância enquanto a
    * guarda anterior estiver certa, e a anterior aqui é um `filter` a uma
@@ -196,15 +212,20 @@ test('VARREDURA: `excluirAssinante` recusa sozinha quem não venceu — a varred
    * ⚠️ Ele afirma a AUSÊNCIA de `forcar` no caminho da varredura pelo efeito, e
    * não pelo texto do código: `forcar: true` faria esta chamada apagar em vez de
    * lançar, e é isso que se mede.
+   *
+   * ⛔ `assert.rejects`, e não `assert.throws`: `excluirAssinante` é `async`, e
+   * uma função async **nunca lança** — ela devolve uma promessa rejeitada.
+   * `assert.throws` sobre ela passa sempre, inclusive quando a guarda foi
+   * removida. Era uma das 18 ocorrências da causa C-2 da Fase P.
    */
-  const { dir, mapa } = montar();
+  const f = await montar();
   try {
-    assert.throws(() => excluirAssinante(dir, mapa.dentro), /reten/i);
-    assert.throws(() => excluirAssinante(dir, mapa.ativo), /reten/i);
-    assert.ok(existeNoDisco(dir, mapa.dentro));
-    assert.ok(existeNoDisco(dir, mapa.ativo));
+    await assert.rejects(() => excluirAssinante(f.mapa.dentro, { registro: f.registro }), /reten/i);
+    await assert.rejects(() => excluirAssinante(f.mapa.ativo, { registro: f.registro }), /reten/i);
+    assert.ok(await schemaExiste(f.mapa.dentro));
+    assert.ok(await schemaExiste(f.mapa.ativo));
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await desmontar(f);
   }
 });
 
@@ -213,7 +234,7 @@ test('VARREDURA: `forcar` não aparece no corpo de `varrerRetencao` — portão 
    * ⛔ ARMADILHA 26, medida aqui. Esta é a única sabotagem da Fase E que passou
    * por 9 casos verdes:
    *
-   *     const r = excluirAssinante(dirDados, a.tenant, { agora, forcar: true });
+   *     const r = excluirAssinante(a.tenant, { agora, registro: reg, forcar: true });
    *
    * Ela é diferente das duas formas já conhecidas, e o discriminante das duas não
    * a classifica:
@@ -240,16 +261,16 @@ test('VARREDURA: `forcar` não aparece no corpo de `varrerRetencao` — portão 
    * ## ⚠️ O QUE ESTE PORTÃO NÃO PEGA
    *
    * Ele lê TEXTO. `const opcoes = { agora, forcar: true }` numa linha e
-   * `excluirAssinante(dirDados, a.tenant, opcoes)` noutra passa por ele sem
-   * ruído se as duas caírem fora da janela recortada — e um objeto montado em
-   * outra função passa sempre. É a armadilha 25: portão parcial que se declara
-   * completo mente, então este diz onde é cego.
+   * `excluirAssinante(a.tenant, opcoes)` noutra passa por ele sem ruído se as
+   * duas caírem fora da janela recortada — e um objeto montado em outra função
+   * passa sempre. É a armadilha 25: portão parcial que se declara completo
+   * mente, então este diz onde é cego.
    */
   const fonte = fs.readFileSync(new URL('../src/manutencao.mjs', import.meta.url), 'utf8');
 
-  const inicio = fonte.indexOf('export function varrerRetencao');
+  const inicio = fonte.indexOf('export async function varrerRetencao');
   assert.ok(inicio > 0, '`varrerRetencao` não está mais neste arquivo; se foi movida, mova este portão junto');
-  const fim = fonte.indexOf('\nexport function contarAssinantes');
+  const fim = fonte.indexOf('export async function contarAssinantes');
   assert.ok(fim > inicio, 'o corpo de `varrerRetencao` não foi delimitado — o portão mediria o arquivo inteiro');
 
   const corpo = fonte.slice(inicio, fim);
@@ -263,25 +284,30 @@ test('VARREDURA: `forcar` não aparece no corpo de `varrerRetencao` — portão 
 // 4. Registro vazio — e por que ele significa outra coisa aqui
 // ---------------------------------------------------------------------------
 
-test('VARREDURA: registro VAZIO falha fechado, como na frota', () => {
+test('VARREDURA: registro VAZIO falha fechado, como na frota', async () => {
   /**
    * ⚠️ Duas ausências diferentes, e confundi-las é o defeito:
    *
-   *   · nenhum assinante NO REGISTRO  → suspeito de `YF_DIR_DADOS` errado;
+   *   · nenhum assinante NO REGISTRO  → suspeito de `DATABASE_URL` errada;
    *   · nenhum assinante VENCIDO      → caso NORMAL, e o caso acima o cobre.
    *
    * Tratar o segundo como erro treinaria quem opera a ignorar a saída, que é o
    * jeito mais rápido de perder um portão.
+   *
+   * ⛔ O registro vazio é INJETADO, e é a única forma honesta de medir isto
+   * agora: enquanto a função abria o registro global, este caso dependia de o
+   * banco de desenvolvimento não ter assinante nenhum — o que deixa de ser
+   * verdade no dia em que houver o primeiro cliente.
    */
-  const vazio = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-varr-vazio-'));
+  const vazio = await registroMigrado();
   try {
-    const r = varrerRetencao(vazio, { aplicar: true, silencioso: true });
+    const r = await varrerRetencao({ registro: vazio, aplicar: true, silencioso: true });
     assert.equal(r.total, 0);
     assert.equal(r.vazio, true);
     assert.equal(r.ok, false, 'registro vazio se declarou sucesso');
-    assert.match(r.motivo ?? '', /YF_DIR_DADOS/);
+    assert.match(r.motivo ?? '', /DATABASE_URL/);
   } finally {
-    fs.rmSync(vazio, { recursive: true, force: true });
+    await fecharBanco(vazio);
   }
 });
 
@@ -289,8 +315,8 @@ test('VARREDURA: registro VAZIO falha fechado, como na frota', () => {
 // 5. A contagem (§5.3) — sobre a MESMA fixture, porque é a mesma pergunta
 // ---------------------------------------------------------------------------
 
-test('CONTAGEM: os números saem do registro, e o estado com zero aparece como 0', () => {
-  const r = contarAssinantes(dirTemp);
+test('CONTAGEM: os números saem do registro, e o estado com zero aparece como 0', async () => {
+  const r = await contarAssinantes(frotaDe(fixtura));
 
   assert.equal(r.total, 3);
   // A amostra vem de `ESTADOS`, não das linhas: um estado sem ninguém tem de
@@ -305,38 +331,43 @@ test('CONTAGEM: os números saem do registro, e o estado com zero aparece como 0
   assert.equal(r.emRetencao, 1, 'só o cancelado DENTRO do prazo está em retenção');
   assert.equal(r.retencaoVencida, 1);
 
-  // Os três apareceram pelo subdomínio na hora do provisionamento, então há
-  // diretório para todos e nenhum órfão.
-  assert.deepEqual(r.diretoriosOrfaos, [], 'há dado de cliente sem linha no registro');
-  assert.deepEqual(r.semDiretorio, []);
+  // Os três nasceram pelo provisionamento, então há schema para todos e nenhum
+  // órfão. ⚠️ Os nomes MUDARAM com o Postgres — `diretoriosOrfaos` virou
+  // `esquemasOrfaos` e `semDiretorio` virou `semEsquema`, porque a coisa que
+  // eles descrevem deixou de ser diretório.
+  assert.deepEqual(r.esquemasOrfaos, [], 'há dado de cliente sem linha no registro');
+  assert.deepEqual(r.semEsquema, []);
 });
 
-test('CONTAGEM: o número de `retencaoVencida` é o MESMO que a varredura apagaria', () => {
+test('CONTAGEM: o número de `retencaoVencida` é o MESMO que a varredura apagaria', async () => {
   /**
    * ⛔ Duas contas escritas à mão para o mesmo conjunto: a segunda envelhece
    * calada (armadilha 24). Este caso amarra as duas ao mesmo predicado — se
    * `contarAssinantes` e `varrerRetencao` divergirem, o painel diria "3 para
    * apagar" e o comando apagaria 2, e ninguém saberia qual dos dois mente.
    */
-  const contagem = contarAssinantes(dirTemp);
-  const varredura = varrerRetencao(dirTemp, { silencioso: true });
+  const contagem = await contarAssinantes(frotaDe(fixtura));
+  const varredura = await varrerRetencao(frotaDe(fixtura));
   assert.equal(contagem.retencaoVencida, varredura.vencidos);
 });
 
-test('CONTAGEM: um diretório ÓRFÃO é acusado — é o único dado que nenhuma listagem acha', () => {
-  const { dir } = montar();
+test('CONTAGEM: um SCHEMA órfão é acusado — é o único dado que nenhuma listagem acha', async () => {
+  const f = await montar();
+  const orfao = slugDeTeste();
   try {
-    // O resíduo possível de uma exclusão interrompida entre o `rmSync` e o
-    // `DELETE`. Aqui é fabricado ao contrário (diretório sem linha), que é o
-    // mesmo estado final.
-    const orfao = 'f'.repeat(32);
-    fs.mkdirSync(path.join(raizDosTenants(dir), orfao), { recursive: true });
+    // O resíduo possível de uma exclusão interrompida entre o `drop schema` e o
+    // `delete`. Aqui é fabricado ao contrário (schema sem linha), que é o mesmo
+    // estado final.
+    await criarSchema(orfao);
 
-    const r = contarAssinantes(dir);
-    assert.deepEqual(r.diretoriosOrfaos, [orfao], 'o órfão passou invisível');
+    const r = await contarAssinantes({
+      registro: f.registro, tenants: [...f.tenants, orfao],
+    });
+    assert.deepEqual(r.esquemasOrfaos, [orfao], 'o órfão passou invisível');
     assert.equal(r.total, 3, 'o órfão foi contado como assinante — ele não está no registro');
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    try { await dropSchema(orfao); } catch { /* já derrubado */ }
+    await desmontar(f);
   }
 });
 
@@ -350,9 +381,6 @@ test('CONTAGEM: um diretório ÓRFÃO é acusado — é o único dado que nenhum
  * relato incremental cai. Medindo antes de escrever:
  *
  *     grep -n "log\[" src/manutencao.mjs
- *     91:  log[r.erro ? 'erro' : 'info']('frota', …)
- *     101: log[linha.erro ? 'erro' : 'info']('frota', `${tenant}: …`)
- *     437: log[linha.erro ? 'erro' : 'info']('retencao', `${a.tenant}: …`)
  *
  * As DUAS já relatam linha a linha, dentro do laço, desde que existem — e no
  * destino que a §5.3 chutava ("stdout linha a linha, e o host que redirecione").
@@ -369,7 +397,7 @@ test('CONTAGEM: um diretório ÓRFÃO é acusado — é o único dado que nenhum
  *
  * ## ⚠️ O que estes casos NÃO pegam (armadilha 25)
  *
- *   - **a interrupção de verdade.** Matar o processo no meio e conferir o disco
+ *   - **a interrupção de verdade.** Matar o processo no meio e conferir o banco
  *     exigiria subprocesso e sinal, e no Windows `SIGKILL` não tem equivalente
  *     fiel. O que se afirma aqui é a ORDEM (o relato precede o ato) e o CANAL —
  *     que são as duas propriedades das quais a garantia depende;
@@ -378,10 +406,10 @@ test('CONTAGEM: um diretório ÓRFÃO é acusado — é o único dado que nenhum
  */
 test('RELATO: a linha "APAGANDO" precede a exclusão no CÓDIGO, e não obedece `silencioso`', () => {
   const fonte = fs.readFileSync(new URL('../src/manutencao.mjs', import.meta.url), 'utf8');
-  const corpo = fonte.slice(fonte.indexOf('export function varrerRetencao'));
+  const corpo = fonte.slice(fonte.indexOf('export async function varrerRetencao'));
 
   const iAviso = corpo.indexOf("log.aviso('retencao', `APAGANDO");
-  const iExcluir = corpo.indexOf('excluirAssinante(dirDados, a.tenant');
+  const iExcluir = corpo.indexOf('excluirAssinante(a.tenant');
   assert.ok(iAviso > 0, 'sumiu o relato antecipado da exclusão');
   assert.ok(iExcluir > 0, 'sumiu a chamada de exclusão — este portão parou de medir o que diz medir');
   assert.ok(iAviso < iExcluir, 'o relato passou a vir DEPOIS do ato: uma interrupção apaga sem registro');

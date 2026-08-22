@@ -28,7 +28,7 @@ import {
   migrar, versaoDoSchema, pendentes as migracoesPendentes,
   DIR_MIGRATIONS_TENANT, DIR_MIGRATIONS_REGISTRO as DIR_REG, DIR_MIGRATIONS_BOOTSTRAP as DIR_BOOT,
 } from './core/migracoes.mjs';
-import { SCHEMA_REGISTRO } from './core/esquemas.mjs';
+import { SCHEMA_REGISTRO, criarSchema, nomeDeSchemaExiste } from './core/esquemas.mjs';
 import { criarManipulador } from './http/rotas.mjs';
 import { verificar as verificarInvariantes } from './dominio/invariantes.mjs';
 import * as log from './core/log.mjs';
@@ -70,11 +70,24 @@ export const DIR_MIGRATIONS_BOOTSTRAP = DIR_BOOT;
 export const DIR_IMPORTAR_PADRAO = path.join(RAIZ, 'importar');
 export const DIR_ANEXOS_PADRAO = path.join(RAIZ, 'dados', 'anexos');
 
+/**
+ * ⛔ A MENSAGEM CARREGA OS PROBLEMAS, e antes não carregava.
+ *
+ * Ela dizia só *"o banco falhou na verificação de integridade"*, e a lista ficava
+ * num campo `problemas` que só quem inspeciona o objeto enxerga. Todo lugar que
+ * imprime `e.message` — o log de deploy, o relatório de `migrarTenants`, o
+ * `catch` de `migrarUm` que guarda `e.message` e nada além — mostrava uma
+ * mensagem sem informação nenhuma sobre o que estava errado.
+ *
+ * ⚠️ Nenhum `problema` carrega PII: são nomes de schema (sorteados, e por isso
+ * publicáveis — regra 15) e nomes de tabela.
+ */
 export class ErroDeIntegridade extends Error {
   constructor(problemas) {
-    super('o banco falhou na verificação de integridade');
+    const lista = Array.isArray(problemas) ? problemas : [String(problemas)];
+    super(`o banco falhou na verificação de integridade: ${lista.join(' · ')}`);
     this.name = 'ErroDeIntegridade';
-    this.problemas = problemas;
+    this.problemas = lista;
   }
 }
 
@@ -119,9 +132,39 @@ export async function prepararBanco({
   dirAnexos = DIR_ANEXOS_PADRAO,
   antesDeAplicar = null,
   aplicarMigrations = true,
+  criarSeFaltar = false,
   pool = null,
   silencioso = false,
 } = {}) {
+  /**
+   * ⛔ O SCHEMA TEM DE EXISTIR ANTES DA PRIMEIRA CONSULTA. Não é zelo.
+   *
+   * `abrir` monta `search_path = '<schema>, util, extensions'`, e o Postgres
+   * IGNORA EM SILÊNCIO um schema que não existe: todo nome sem qualificação
+   * passa a resolver em `util`. Medido em 21/08/2026 — `prepararTenant` de um
+   * slug inexistente devolveu `versaoSchema: 2`, `migracoesAplicadas: []` e
+   * `select count(*) from categorias` respondeu 62, porque `util` tinha um
+   * schema de assinante inteiro dentro, deixado por este mesmo defeito.
+   *
+   * ⚠️ O efeito é o colapso do ADR-0041: **todo** assinante sem schema
+   * compartilharia as MESMAS tabelas, lendo e escrevendo o dado um do outro,
+   * sem um único erro para denunciá-lo.
+   *
+   * `criarSeFaltar` é para UM caminho só: o resolvedor de subdomínio, onde o
+   * schema de quem pagou e nunca apareceu nasce na primeira requisição dele.
+   * Em qualquer outro, faltar schema é defeito, e defeito tem de doer.
+   */
+  if (!(await nomeDeSchemaExiste(schema, { pool }))) {
+    if (!criarSeFaltar) {
+      throw new ErroDeIntegridade([
+        `o schema "${schema}" não existe. Sem ele, o search_path resolveria em `
+        + '`util` e o banco deste assinante seria o de todos os outros.',
+      ]);
+    }
+    if (schema === SCHEMA_REGISTRO) throw new ErroDeIntegridade(['o schema do registro não existe']);
+    await criarSchema(schema.slice('tenant_'.length), { pool });
+  }
+
   const banco = abrir(schema, { pool });
 
   const resultadoMigracao = aplicarMigrations
@@ -167,9 +210,20 @@ export async function prepararBanco({
   };
 }
 
-/** Atalho: prepara o schema de um assinante a partir do slug. */
-export function prepararTenant(slug, opcoes = {}) {
-  return prepararBanco({ ...opcoes, schema: schemaDoTenant(slug), dirMigrations: DIR_MIGRATIONS });
+/**
+ * Atalho: prepara o schema de um assinante a partir do slug.
+ *
+ * ⛔ `dirMigrations` é DEFAULT, não imposição — e essa palavra estava trocada.
+ *
+ * A versão anterior escrevia `{ ...opcoes, dirMigrations: DIR_MIGRATIONS }`, com
+ * o literal DEPOIS do espalhamento: o `dirMigrations` de quem chamava era
+ * sobrescrito em silêncio. `migrarTenants({ dirMigrations })` documenta o
+ * parâmetro, o põe no relatório como `dirMigrations` e **nunca o usava** — a
+ * frota migrava sempre pelo diretório embutido, e o relatório afirmava outra
+ * coisa. Medido na Fase Q, com uma migration de teste que jamais era aplicada.
+ */
+export function prepararTenant(slug, { dirMigrations = DIR_MIGRATIONS, ...opcoes } = {}) {
+  return prepararBanco({ ...opcoes, schema: schemaDoTenant(slug), dirMigrations });
 }
 
 /** Atalho: prepara o schema da plataforma. */

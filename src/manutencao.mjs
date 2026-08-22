@@ -33,6 +33,35 @@
  *      migrar sem cópia. Quem chama daqui injeta o dump;
  *   4. **lista vazia não é sucesso.** Ver `migrarTenants`.
  *
+ * ## ⛔ A FROTA É INJETADA, e por que isso deixou de ser opcional (Fase Q)
+ *
+ * `migrarTenants`, `varrerRetencao` e `contarAssinantes` aceitam `registro` e
+ * `tenants`. Nulos, o comportamento é o de sempre: abrir o registro global e
+ * varrer todo schema `tenant_%` do banco.
+ *
+ * Na era do SQLite o isolamento vinha DE GRAÇA: cada teste tinha o próprio
+ * `dirDados`, e "a frota" era o que estivesse naquele diretório. Em Postgres
+ * não há equivalente — o banco de desenvolvimento é UM só, compartilhado por
+ * todas as suítes e por quem estiver operando. Sem injeção, um
+ * `migrarTenants()` disparado por um teste migra os schemas temporários de
+ * qualquer outra suíte que esteja rodando ao mesmo tempo, e o resultado é uma
+ * falha que não se reproduz em isolamento.
+ *
+ * ⛔ `tenants` é uma LISTA, nunca um prefixo de texto. A tentação é oferecer
+ * `filtro: 'teste-'`, e ela está recusada: um filtro por prefixo convida
+ * alguém a escrever a marca de teste num comando de produção, e a distinção
+ * entre schema de teste e schema de cliente pagante voltaria a ser uma
+ * comparação de strings — que é como se apaga banco de cliente sem desfazer.
+ *
+ * ⛔ E a injeção NÃO afrouxa a regra 4: uma lista injetada VAZIA continua
+ * saindo com `ok: false`. Uma frota vazia é suspeita venha de onde vier, e
+ * "migrei todos os zero clientes" é a mensagem exatamente ao contrário do que
+ * quem opera precisa ouvir.
+ *
+ * ⚠️ Quem injeta um `registro` é DONO dele: estas funções não o fecham. Fechar
+ * um handle que se recebeu deixaria o chamador com um `db` morto na mão sem
+ * nunca ter pedido isso.
+ *
  * ## O que ele NÃO faz
  *
  * Não roda em paralelo. ⚠️ O motivo MUDOU e vale registrar: antes era disputa
@@ -44,8 +73,9 @@
  */
 import path from 'node:path';
 import process from 'node:process';
-import { prepararTenant, prepararRegistro, DIR_MIGRATIONS } from './app.mjs';
+import { prepararTenant, prepararRegistro, DIR_MIGRATIONS, DIR_MIGRATIONS_REGISTRO } from './app.mjs';
 import { abrir, fechar, transacao, tabelasDeUsuario } from './core/banco.mjs';
+import { migrar } from './core/migracoes.mjs';
 import { criarBackup, dumpLogico, ErroDeBackup } from './core/backup.mjs';
 import { listarSchemasDeTenant, schemaExiste } from './core/esquemas.mjs';
 import { validarTenant } from './core/tenant.mjs';
@@ -76,7 +106,8 @@ function resguardo(dirBackups) {
  * a regra 1 ao contrário: a primeira exceção levaria embora a informação sobre
  * todos os outros, que é justamente o que se veio buscar.
  *
- * ⛔ `ok: false` quando a lista está VAZIA, e isso é decisão, não desleixo. Numa
+ * ⛔ `ok: false` quando a lista está VAZIA — venha ela da descoberta ou de
+ * `tenants` —, e isso é decisão, não desleixo. Numa
  * máquina de produção, a causa esmagadoramente mais provável de não haver schema
  * de assinante nenhum é `DATABASE_URL` apontando para o banco errado — e
  * responder "tudo certo, migrei todos os zero clientes" é verdadeiro e é a
@@ -88,8 +119,10 @@ export async function migrarTenants({
   dirBackups = null,
   silencioso = false,
   aoTerminarTenant = null,
+  registro = null,
+  tenants = null,
 } = {}) {
-  const encontrados = await listarSchemasDeTenant();
+  const encontrados = tenants ? tenants.map(validarTenant) : await listarSchemasDeTenant();
 
   const relatorio = {
     dirMigrations: path.resolve(dirMigrations),
@@ -107,7 +140,7 @@ export async function migrarTenants({
   // O REGISTRO primeiro. Ele não é um tenant — tem sequência própria de
   // migrations — e é o schema que diz quem é a frota. Deixá-lo de fora faria
   // "migrei a frota" pular justamente a lista da frota.
-  relatorio.registro = await migrarRegistro({ dirBackups });
+  relatorio.registro = await migrarRegistro({ dirBackups, registro });
   if (!silencioso) {
     const r = relatorio.registro;
     log[r.erro ? 'erro' : 'info']('frota', `registro: ${r.erro ?? `${r.aplicadas.length} migration(s)`}`);
@@ -174,9 +207,27 @@ async function migrarUm(tenant, dirMigrations, dirBackups) {
   return linha;
 }
 
-/** O schema do registro. Mede o antes e o depois do histórico. */
-async function migrarRegistro({ dirBackups = null } = {}) {
-  const linha = { schema: 'registro', aplicadas: [], erro: null };
+/**
+ * O schema do registro. Mede o antes e o depois do histórico.
+ *
+ * ⛔ Com `registro` INJETADO, migra o handle recebido — e NÃO o schema
+ * `registro` global. A alternativa (migrar o global de qualquer jeito) faria um
+ * teste com registro temporário tocar o registro compartilhado do banco de
+ * desenvolvimento, que é exatamente o vazamento que a injeção veio fechar.
+ */
+async function migrarRegistro({ dirBackups = null, registro = null } = {}) {
+  const linha = { schema: registro?.schema ?? 'registro', aplicadas: [], erro: null };
+  if (registro) {
+    try {
+      const r = await migrar(registro, DIR_MIGRATIONS_REGISTRO, { antesDeAplicar: resguardo(dirBackups) });
+      linha.aplicadas = r.aplicadas.map((m) => m.nome);
+    } catch (e) {
+      linha.erro = String(e?.message ?? e);
+    }
+    // ⛔ Não fecha: o handle é de quem injetou, e fechá-lo aqui deixaria o
+    // chamador com um `db` morto na mão sem nunca ter pedido isso.
+    return linha;
+  }
   let preparado = null;
   try {
     preparado = await prepararRegistro({
@@ -200,6 +251,25 @@ async function migrarRegistro({ dirBackups = null } = {}) {
 
 /** O prefixo da cópia de segurança que a restauração tira antes de sobrescrever. */
 export const PREFIXO_PRE_RESTAURACAO = 'pre-restauracao';
+
+/**
+ * A tabela que a restauração NÃO toca. Ver a seção 4 de `restaurarTenant`.
+ *
+ * ⛔ Nomeada numa constante para que quem procurar por `audit_log` neste arquivo
+ * encontre os dois pontos de uma vez — o `delete` que não acontece e o `insert`
+ * que é descartado. Separados, um deles sobreviveria a uma refatoração sozinho.
+ */
+const TABELA_AUDITORIA = 'audit_log';
+
+/**
+ * As linhas do dump que repõem auditoria — descartadas na restauração.
+ *
+ * ⚠️ Ancorada em `^…$` com `m`: casa a LINHA inteira, e as linhas de `insert`
+ * que `dumpLogico` gera são de uma linha cada, por construção. Um dump com
+ * `insert` quebrado em várias linhas escaparia daqui, e é por isso que o
+ * gerador e este filtro moram no mesmo par de arquivos e no mesmo comentário.
+ */
+const RE_INSERT_DE_AUDITORIA = new RegExp(`^insert into "${TABELA_AUDITORIA}" .*$`, 'gm');
 
 /** A primeira linha de todo dump lógico, e o que faz a guarda de pertencimento. */
 const RE_CABECALHO_DUMP = /^--\s*yFinnance — dump lógico de (tenant_[a-z0-9-]+)\s*$/m;
@@ -288,19 +358,44 @@ export async function restaurarTenant(tenant, caminhoBackup, { agora = new Date(
 
     // 4. A troca, dentro de UMA transação.
     //
-    // ⛔ `delete` e não `truncate`: `audit_log` tem trigger que barra TRUNCATE
-    // (é tabela append-only), e um `truncate` aqui abortaria a restauração
-    // inteira no meio. `delete` respeita o trigger e é revertível pelo rollback.
+    // ⛔ `delete` e não `truncate`, e o motivo escrito aqui ESTAVA ERRADO — a
+    // restauração não funcionava, e o comentário explicava por que funcionava.
+    //
+    // A versão anterior dizia: *"`audit_log` tem trigger que barra TRUNCATE, e
+    // `delete` respeita o trigger"*. São três triggers, não um: `before delete
+    // FOR EACH ROW`, `before update` e `before truncate`. `delete from
+    // audit_log` levanta `audit_log e append-only` na primeira linha, e a
+    // restauração inteira aborta. Medido na Fase Q: com uma única conta criada
+    // — que já escreve auditoria —, `restaurarTenant` falhava sempre.
+    //
+    // `truncate` continua fora por outro motivo: ele não é revertível por
+    // rollback em toda situação e derrubaria a garantia de "nunca metade".
+    //
+    // ## ⛔ `audit_log` NÃO ENTRA NA RESTAURAÇÃO, e isso é a decisão certa
+    //
+    // Ela é append-only porque é a evidência de adulteração de um ledger
+    // financeiro. Restaurar um schema a um estado anterior **não pode** apagar
+    // o rastro do que aconteceu desde então — se pudesse, "restaurar" seria o
+    // caminho silencioso para zerar a auditoria, que é exatamente o buraco que
+    // o terceiro trigger foi criado para fechar.
+    //
+    // Então: as linhas de auditoria vivas FICAM, e as do dump são descartadas.
+    // Descartar é obrigatório e não é escolha — o dump é um retrato anterior
+    // DESTE mesmo schema, suas linhas já estão lá, e reinseri-las colidiria na
+    // chave de identidade.
     const tabelas = await tabelasDeUsuario(banco);
     const resultado = await transacao(banco, async (b) => {
       for (const t of tabelas) {
-        if (t === '_migrations') continue;
+        if (t === '_migrations' || t === TABELA_AUDITORIA) continue;
         await b.exec(`delete from "${t}"`);
       }
       // O dump traz o próprio `begin;`/`commit;`. Eles são retirados: já
       // estamos DENTRO de uma transação, e um `commit;` no meio dela fecharia a
       // transação cedo demais — deixando o resto dos `insert`s fora dela.
-      const corpo = sql.replace(/^begin;$/m, '').replace(/^commit;$/m, '');
+      const corpo = sql
+        .replace(/^begin;$/m, '')
+        .replace(/^commit;$/m, '')
+        .replace(RE_INSERT_DE_AUDITORIA, '');
       await b.exec(corpo);
       return { tabelas: tabelas.length };
     });
@@ -399,8 +494,10 @@ async function recomporSequencias(banco) {
  * de deploy e vai para agregador de log; o `tenant` é sorteado justamente para
  * poder aparecer ali (regra 15).
  */
-export async function varrerRetencao({ agora = new Date(), aplicar = false, silencioso = false } = {}) {
-  const registro = await assinantes.abrirRegistro();
+export async function varrerRetencao({
+  agora = new Date(), aplicar = false, silencioso = false, registro = null, tenants = null,
+} = {}) {
+  const reg = registro ?? await assinantes.abrirRegistro();
 
   const relatorio = {
     seco: !aplicar,
@@ -416,7 +513,11 @@ export async function varrerRetencao({ agora = new Date(), aplicar = false, sile
   };
 
   try {
-    const todos = await assinantes.listar(registro);
+    const listados = await assinantes.listar(reg);
+    // `tenants` restringe a frota à lista INJETADA. Nunca é um filtro por
+    // prefixo de texto: ver o cabeçalho do módulo.
+    const alvo = tenants ? new Set(tenants.map(validarTenant)) : null;
+    const todos = alvo ? listados.filter((a) => alvo.has(a.tenant)) : listados;
 
     relatorio.total = todos.length;
     relatorio.vazio = todos.length === 0;
@@ -456,7 +557,7 @@ export async function varrerRetencao({ agora = new Date(), aplicar = false, sile
           // ⛔ Só o tenant e o instante. A exclusão confere o prazo POR SI, e é
           // essa segunda conferência que faz a regra ter dois guardas
           // independentes — ver o cabeçalho.
-          const r = await excluirAssinante(a.tenant, { agora, registro });
+          const r = await excluirAssinante(a.tenant, { agora, registro: reg });
           linha.apagado = true;
           linha.schema = r.schema;
         } catch (e) {
@@ -476,7 +577,8 @@ export async function varrerRetencao({ agora = new Date(), aplicar = false, sile
       }
     }
   } finally {
-    try { await fechar(registro); } catch { /* já solto */ }
+    // ⛔ Só fecha o que ABRIU. Um registro injetado é do chamador.
+    if (!registro) { try { await fechar(reg); } catch { /* já solto */ } }
   }
 
   relatorio.terminadoEm = new Date().toISOString();
@@ -525,13 +627,14 @@ export async function varrerRetencao({ agora = new Date(), aplicar = false, sile
  * o nome antigo faria o relatório de diagnóstico da frota descrever um objeto
  * que não existe mais.
  */
-export async function contarAssinantes({ agora = new Date() } = {}) {
-  const registro = await assinantes.abrirRegistro();
+export async function contarAssinantes({ agora = new Date(), registro = null, tenants = null } = {}) {
+  const reg = registro ?? await assinantes.abrirRegistro();
   let todos;
   try {
-    todos = await assinantes.listar(registro);
+    todos = await assinantes.listar(reg);
   } finally {
-    try { await fechar(registro); } catch { /* já solto */ }
+    // ⛔ Só fecha o que ABRIU. Um registro injetado é do chamador.
+    if (!registro) { try { await fechar(reg); } catch { /* já solto */ } }
   }
 
   // A amostra sai de `ESTADOS`, e não das linhas: derivar do que existe faria um
@@ -544,7 +647,7 @@ export async function contarAssinantes({ agora = new Date() } = {}) {
     else porEstado[a.estado] = (porEstado[a.estado] ?? 0) + 1;
   }
 
-  const noBanco = new Set(await listarSchemasDeTenant());
+  const noBanco = new Set(tenants ? tenants.map(validarTenant) : await listarSchemasDeTenant());
   const noRegistro = new Set(todos.map((a) => a.tenant));
 
   return {

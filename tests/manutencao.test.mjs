@@ -3,65 +3,102 @@
  *
  * ⛔ O risco que este arquivo mede é o maior que o app tem hoje, e ele não é
  * "a migration está errada": é **metade dos clientes numa versão de schema e
- * metade noutra**. Até aqui, o banco de cada assinante era migrado *quando ele
- * aparecia* — na primeira requisição de cada um, uma por vez, sem ninguém saber
- * quantos faltavam nem qual falhou.
+ * metade noutra**. Até a Fase D, o banco de cada assinante era migrado *quando
+ * ele aparecia* — na primeira requisição de cada um, uma por vez, sem ninguém
+ * saber quantos faltavam nem qual falhou.
  *
  * Os três casos que dão o nome ao arquivo:
  *
  *   1. **falha num tenant não aborta os outros**, e o relatório NOMEIA quem
  *      falhou. Abortar deixaria a frota partida ao meio, que é a pior de todas
  *      as saídas — pior que não ter migrado ninguém;
- *   2. **lista vazia NÃO é sucesso.** O motivo mais provável de a raiz dos
- *      tenants estar vazia em produção é `YF_DIR_DADOS` apontando para o volume
- *      errado, e um "tudo certo" ali é a mensagem exatamente ao contrário do
- *      que se precisa ouvir;
- *   3. **o backup de um assinante cai no diretório DELE.** Hoje isso é verdade
- *      por construção (`caminhosDoTenant` é a única função que monta caminho),
- *      e nada o afirmava.
+ *   2. **lista vazia NÃO é sucesso.** Em produção, a causa esmagadoramente mais
+ *      provável de não haver assinante nenhum é `DATABASE_URL` apontando para o
+ *      banco errado, e um "tudo certo" ali é a mensagem exatamente ao contrário
+ *      do que se precisa ouvir;
+ *   3. **o backup pré-migração de um assinante é DELE**, e o arquivo diz de
+ *      quem é.
  *
  * ⚠️ São TRÊS tenants, e o quebrado é o do MEIO. Com dois, "não abortou" e
  * "falhou no último" são indistinguíveis.
+ *
+ * ## ⛔ A FROTA DESTE ARQUIVO É INJETADA, e sem isso ele não tem como passar
+ *
+ * Na era do SQLite, "a frota" era o que estivesse em `dirTemp/tenants` — e cada
+ * suíte tinha o seu `dirTemp`. O isolamento vinha de graça.
+ *
+ * Em Postgres o banco de desenvolvimento é UM só, compartilhado por todas as
+ * suítes. `migrarTenants()` sem parâmetro varre **todo** schema `tenant_%` do
+ * banco: este arquivo tentaria migrar os schemas temporários de qualquer outra
+ * suíte rodando ao mesmo tempo, e o caso da "lista vazia" nunca veria uma lista
+ * vazia. Por isso o registro e a lista de tenants vão por parâmetro, e por isso
+ * o `after` derruba tudo o que o `before` fez nascer — os tenants aqui são
+ * SORTEADOS, com forma de assinante real, e `npm run banco:limpar-testes` não
+ * os pega pela marca.
  */
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { migrarTenants, restaurarTenant } from '../src/manutencao.mjs';
 import { provisionarAssinante } from '../src/provisionar.mjs';
 import { DIR_MIGRATIONS } from '../src/app.mjs';
-import { raizDosTenants, caminhosDoTenant } from '../src/core/tenant.mjs';
 import { abrir, fechar, verificarIntegridade } from '../src/core/banco.mjs';
+import { dropSchema } from '../src/core/esquemas.mjs';
 import { criarBackup, listarBackups } from '../src/core/backup.mjs';
-import * as assinantes from '../src/core/assinantes.mjs';
-import {
-  prepararDeTeste, fecharBanco, registroMigrado,
-} from './ajuda.mjs';
+import { tempDir, fecharBanco, registroMigrado } from './ajuda.mjs';
 
 const SENHA = 'uma senha bem longa 123';
 
 let dirTemp;
 let dirMig; // as migrations REAIS, mais as que os casos acrescentam
-let tenants; // [alice, bruno, carla] — ordenados como `listarTenants` devolve
+let registro; // ⛔ TEMPORÁRIO. Ver o cabeçalho: o registro global é de todos.
+let tenants; // [três slugs sorteados] — ordenados, para o `deepEqual` não medir ordem
+
+/** O diretório de backups DESTE tenant. Convenção do operador, não do app. */
+const backupsDe = (tenant) => path.join(dirTemp, 'backups', tenant);
 
 before(async () => {
-  dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-manut-'));
-  dirMig = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-mig-'));
+  dirTemp = tempDir('financas-manut-');
+  /**
+   * ⛔ O diretório temporário TEM DE SE CHAMAR `tenant`, e isso não é estilo.
+   *
+   * `_migrations.alvo` guarda o NOME DO CONJUNTO — o último trecho do caminho —
+   * e o executor recusa migrar um schema com um conjunto de nome diferente do
+   * que o produziu. É a guarda que impede aplicar o schema de assinante sobre o
+   * do registro, e ela é maior que este teste: a cópia aqui é do conjunto
+   * `tenant`, então ela se chama `tenant`.
+   */
+  dirMig = path.join(tempDir('financas-mig-'), 'tenant');
+  fs.mkdirSync(dirMig, { recursive: true });
   for (const nome of fs.readdirSync(DIR_MIGRATIONS).filter((n) => n.endsWith('.sql'))) {
     fs.copyFileSync(path.join(DIR_MIGRATIONS, nome), path.join(dirMig, nome));
   }
+
+  registro = await registroMigrado();
+  const criados = [];
   for (const email of ['alice@exemplo.com', 'bruno@exemplo.com', 'carla@exemplo.com']) {
-    await provisionarAssinante(dirTemp, { email, senha: SENHA, nome: 'Dono' });
+    const r = await provisionarAssinante({ email, senha: SENHA, nome: 'Dono', registro });
+    criados.push(r.assinante.tenant);
   }
-  const registro = await registroMigrado();
-  tenants = await assinantes.listar(registro).map((a) => a.tenant).sort();
-  await fecharBanco(registro);
+  tenants = criados.sort();
   assert.equal(tenants.length, 3);
 });
 
-after(() => {
-  for (const d of [dirTemp, dirMig]) fs.rmSync(d, { recursive: true, force: true });
+after(async () => {
+  // ⛔ Primeiro os schemas, depois o registro. Os três nasceram com forma de
+  // assinante REAL — sem esta linha eles ficam no banco de desenvolvimento para
+  // sempre, e nenhuma limpeza por marca os alcança.
+  for (const t of tenants ?? []) {
+    try { await dropSchema(t); } catch { /* já derrubado pelo caso */ }
+  }
+  await fecharBanco(registro);
+  for (const d of [dirTemp, path.dirname(dirMig)]) fs.rmSync(d, { recursive: true, force: true });
+});
+
+/** A frota deste arquivo, e só ela. Todo caso passa isto. */
+const frota = (extra = {}) => ({
+  dirMigrations: dirMig, silencioso: true, registro, tenants, ...extra,
 });
 
 /**
@@ -81,14 +118,27 @@ function acrescentarMigration(sufixo, sql) {
   return nome;
 }
 
-const abrirTenant = (tenant) => abrir(caminhosDoTenant(tenant, raizDosTenants(dirTemp)).caminhoBanco);
+const abrirTenant = (tenant) => abrir(`tenant_${tenant}`);
 
+/**
+ * ⛔ Era `sqlite_master`, e vira `information_schema` — **sempre** limitado a
+ * `current_schema()`.
+ *
+ * Sem esse limite a pergunta muda de sentido: `information_schema.tables` sem
+ * filtro enxerga o banco INTEIRO, e "o tenant do meio tem a tabela nova"
+ * ficaria verde porque o tenant do lado a tem. É a armadilha desta fase.
+ */
 async function temTabela(tenant, tabela) {
   const db = abrirTenant(tenant);
   try {
-    return (await db.um("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name = $1", [tabela])).n === 1;
+    const r = await db.um(
+      `select count(*)::int as n from information_schema.tables
+        where table_schema = current_schema() and table_name = $1`,
+      [tabela],
+    );
+    return r.n === 1;
   } finally {
-    await fecharBanco(db);
+    await fechar(db);
   }
 }
 
@@ -97,9 +147,9 @@ async function temTabela(tenant, tabela) {
 // ---------------------------------------------------------------------------
 
 test('FROTA: a migration nova é aplicada em TODOS os assinantes, e o relatório nomeia cada um', async () => {
-  const nova = acrescentarMigration('fase-d-um', 'CREATE TABLE teste_frota_um (id INTEGER PRIMARY KEY);\n');
+  const nova = acrescentarMigration('fase-d-um', 'create table teste_frota_um (id bigint primary key);\n');
 
-  const r = await migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
+  const r = await migrarTenants(frota({ dirBackups: path.join(dirTemp, 'frota-um') }));
 
   assert.equal(r.vazio, false);
   assert.equal(r.ok, true, JSON.stringify(r.tenants, null, 2));
@@ -116,60 +166,75 @@ test('FROTA: a migration nova é aplicada em TODOS os assinantes, e o relatório
 });
 
 test('FROTA: rodar de novo não aplica nada e continua verde — é idempotente', async () => {
-  const r = await migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
-
+  const r = await migrarTenants(frota());
   assert.equal(r.ok, true);
   assert.equal(r.falharam, 0);
   for (const linha of r.tenants) assert.deepEqual(linha.aplicadas, []);
 });
 
-test('FROTA: o backup PRÉ-MIGRAÇÃO nasce no diretório DAQUELE assinante', async () => {
-  acrescentarMigration('fase-d-dois', 'CREATE TABLE teste_frota_dois (id INTEGER PRIMARY KEY);\n');
-  const raiz = raizDosTenants(dirTemp);
+/**
+ * ⛔ Era "o backup nasce no DIRETÓRIO daquele assinante", e a garantia mudou de
+ * lugar — para melhor.
+ *
+ * Em SQLite, dois bancos de assinante eram indistinguíveis por conteúdo (mesmo
+ * schema, mesmo `usuario_id = 1`), e a ÚNICA coisa que dizia de quem era um
+ * backup era a pasta em que ele estava. Mover o arquivo enganava a guarda.
+ *
+ * O dump lógico diz de quem ele é, na PRIMEIRA LINHA:
+ * `-- yFinnance — dump lógico de tenant_<slug>`. É a mesma garantia que
+ * `restaurarTenant` passou a exigir, e é estritamente mais forte: um arquivo
+ * movido continua sabendo a quem pertence.
+ */
+test('FROTA: o backup PRÉ-MIGRAÇÃO de cada assinante diz de QUEM ele é', async () => {
+  acrescentarMigration('fase-d-dois', 'create table teste_frota_dois (id bigint primary key);\n');
+  const dirBackups = path.join(dirTemp, 'frota-dois');
 
-  const r = await migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
-  assert.equal(r.ok, true);
+  const r = await migrarTenants(frota({ dirBackups }));
+  assert.equal(r.ok, true, JSON.stringify(r.tenants, null, 2));
 
   for (const linha of r.tenants) {
-    assert.ok(linha.backup, `${linha.tenant} migrou um banco com histórico e NÃO gerou backup`);
-    const meu = caminhosDoTenant(linha.tenant, raiz).dirBackups;
-    assert.equal(path.dirname(path.resolve(linha.backup)), path.resolve(meu),
-      'o backup de um assinante caiu fora do diretório dele');
+    assert.ok(linha.backup, `${linha.tenant} migrou um schema com histórico e NÃO gerou backup`);
     assert.ok(fs.existsSync(linha.backup));
-
+    const cabecalho = fs.readFileSync(linha.backup, 'utf8').split('\n')[0];
+    assert.match(cabecalho, new RegExp(`dump lógico de tenant_${linha.tenant}$`),
+      `o backup de ${linha.tenant} não se identifica como dele`);
   }
 
-  /**
-   * …e o recíproco: os N backups são N caminhos DISTINTOS.
-   *
-   * ⚠️ A primeira versão deste recíproco comparava o NOME do arquivo entre os
-   * diretórios, e reprovou — corretamente, e medindo a coisa errada. Os três
-   * backups pré-migração nascem no mesmo segundo, da mesma migration, e por
-   * isso têm o mesmo `basename` (`pre-migracao-015-<carimbo>.db`) em três
-   * diretórios diferentes. Isso não é vazamento: é a nomenclatura sendo
-   * relativa ao diretório, que é o desenho. É a armadilha 8 outra vez — o
-   * portão acusando a minha classificação.
-   */
+  // …e o recíproco: os N backups são N ARQUIVOS distintos. Nascem no mesmo
+  // segundo, da mesma migration e no mesmo diretório — o desempate por sufixo
+  // de `criarBackup` é o que impede um de sobrescrever o outro.
   const caminhos = r.tenants.map((t) => path.resolve(t.backup));
   assert.equal(new Set(caminhos).size, 3, 'dois assinantes escreveram no MESMO arquivo de backup');
 });
 
-test('FROTA: um banco QUEBRADO no meio não impede os outros, e o relatório diz qual falhou', async () => {
+test('FROTA: um schema QUEBRADO no meio não impede os outros, e o relatório diz qual falhou', async () => {
   /**
    * ⛔ O caso que dá nome ao arquivo. O quebrado é o do MEIO — com ele no fim,
    * "não abortou" e "falhou por último" seriam a mesma medição.
+   *
+   * ⚠️ Como se quebra UM assinante em Postgres, sem tocar nos outros: não dá
+   * para corromper bytes de arquivo, porque não há arquivo. O que quebra a
+   * migração de um schema só é o **histórico divergente** — uma linha de
+   * `_migrations` com checksum que não bate com o arquivo. `planejar` recusa, e
+   * recusa exatamente pelo motivo pelo qual a imutabilidade existe (restrição
+   * 7). É reversível: some com o `delete` do `finally`.
    */
-  const raiz = raizDosTenants(dirTemp);
   const quebrado = tenants[1];
-  const caminho = caminhosDoTenant(quebrado, raiz).caminhoBanco;
-  const original = fs.readFileSync(caminho);
-  fs.writeFileSync(caminho, 'isto definitivamente nao e um banco sqlite', 'utf8');
+  const db = abrirTenant(quebrado);
+  let checksumReal;
+  try {
+    checksumReal = (await db.um('select checksum from _migrations where nome = $1', ['001-inicial.sql'])).checksum;
+    await db.executar('update _migrations set checksum = $1 where nome = $2',
+      ['checksum-que-nao-bate-com-arquivo-nenhum', '001-inicial.sql']);
+  } finally {
+    await fechar(db);
+  }
 
   try {
-    const nova = acrescentarMigration('fase-d-tres', 'CREATE TABLE teste_frota_tres (id INTEGER PRIMARY KEY);\n');
-    const r = await migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
+    const nova = acrescentarMigration('fase-d-tres', 'create table teste_frota_tres (id bigint primary key);\n');
+    const r = await migrarTenants(frota({ dirBackups: path.join(dirTemp, 'frota-tres') }));
 
-    assert.equal(r.ok, false, 'a frota com um banco quebrado NÃO pode se declarar verde');
+    assert.equal(r.ok, false, 'a frota com um schema quebrado NÃO pode se declarar verde');
     assert.equal(r.total, 3);
     assert.equal(r.falharam, 1);
 
@@ -184,120 +249,145 @@ test('FROTA: um banco QUEBRADO no meio não impede os outros, e o relatório diz
       assert.ok(await temTabela(t, 'teste_frota_tres'));
     }
   } finally {
-    fs.writeFileSync(caminho, original);
+    // Desfaz o sabotamento: o assinante volta ao histórico verdadeiro.
+    const conserto = abrirTenant(quebrado);
+    try {
+      await conserto.executar('update _migrations set checksum = $1 where nome = $2',
+        [checksumReal, '001-inicial.sql']);
+    } finally {
+      await fechar(conserto);
+    }
   }
 });
 
 test('FROTA: lista VAZIA não diz "tudo certo" — falha fechado', async () => {
   /**
-   * ⛔ O motivo mais provável de a raiz dos tenants estar vazia em produção é
-   * `YF_DIR_DADOS` apontando para o volume errado. Responder `ok: true` ali é
-   * dizer "migrei todos os zero clientes", que é verdade e é a mensagem
-   * exatamente ao contrário do que se precisa ouvir.
+   * ⛔ Em produção, a causa esmagadoramente mais provável de não haver schema de
+   * assinante nenhum é `DATABASE_URL` apontando para o banco errado. Responder
+   * `ok: true` ali é dizer "migrei todos os zero clientes", que é verdade e é a
+   * mensagem exatamente ao contrário do que se precisa ouvir.
+   *
+   * ⚠️ E a lista vem INJETADA vazia, não descoberta vazia — de propósito. A
+   * injeção do Q.1 não pode afrouxar esta regra: uma frota vazia é suspeita
+   * venha de onde vier. Enquanto a lista era descoberta, este caso dependia de
+   * o banco de desenvolvimento não ter assinante nenhum no instante da rodada,
+   * o que nunca foi verdade com outra suíte no ar.
    */
-  const vazio = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-vazio-'));
-  try {
-    const r = await migrarTenants(vazio, { dirMigrations: DIR_MIGRATIONS, silencioso: true });
-    assert.equal(r.total, 0);
-    assert.equal(r.vazio, true);
-    assert.equal(r.ok, false, 'lista vazia se declarou sucesso');
-    assert.match(r.motivo ?? '', /nenhum assinante/i);
-  } finally {
-    fs.rmSync(vazio, { recursive: true, force: true });
-  }
+  const r = await migrarTenants({
+    dirMigrations: DIR_MIGRATIONS, silencioso: true, registro, tenants: [],
+  });
+  assert.equal(r.total, 0);
+  assert.equal(r.vazio, true);
+  assert.equal(r.ok, false, 'lista vazia se declarou sucesso');
+  assert.match(r.motivo ?? '', /nenhum schema de assinante/i);
 });
 
 test('FROTA: o REGISTRO de assinantes também é migrado, e aparece separado no relatório', async () => {
-  // Ele não é um tenant e tem sequência própria de migrations (`migrations-assinantes`).
-  // Sem esta linha, "migrei a frota" deixaria de fora justamente o banco que diz
-  // quem é a frota.
-  const r = await migrarTenants(dirTemp, { dirMigrations: dirMig, silencioso: true });
+  // Ele não é um tenant e tem sequência própria de migrations. Sem esta linha,
+  // "migrei a frota" deixaria de fora justamente o schema que diz quem é a frota.
+  const r = await migrarTenants(frota());
   assert.ok(r.registro, 'o registro não foi migrado nem reportado');
   assert.equal(r.registro.erro, null);
   assert.ok(Array.isArray(r.registro.aplicadas));
+  // ⛔ E é o registro INJETADO, não o global. Migrar o `registro` do banco
+  // compartilhado a partir de uma suíte é tocar o estado de todo mundo.
+  assert.equal(r.registro.schema, registro.schema);
 });
 
 // ---------------------------------------------------------------------------
 // 2. Restauração
 // ---------------------------------------------------------------------------
 
-test('RESTAURAR: o banco volta ao conteúdo do backup, e o estado atual é guardado antes', async () => {
-  const raiz = raizDosTenants(dirTemp);
+const inserirConta = (db, nome) => db.executar(
+  `insert into contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em)
+   values ($1, 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+  [nome],
+);
+
+test('RESTAURAR: o schema volta ao conteúdo do backup, e o estado atual é guardado antes', async () => {
   const alvo = tenants[0];
-  const caminhos = caminhosDoTenant(alvo, raiz);
+  const dirBackups = backupsDe(alvo);
 
   // Estado A: uma conta chamada ANTES.
   let db = abrirTenant(alvo);
-  await db.executar("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('ANTES', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')");
-  const backup = await criarBackup(db, caminhos.dirBackups, { prefixo: 'financas' });
+  await inserirConta(db, 'ANTES');
+  const backup = await criarBackup(db, dirBackups, { prefixo: 'financas' });
   // Estado B: outra conta, que a restauração tem de desfazer.
-  await db.executar("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('DEPOIS', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')");
-  await fecharBanco(db);
+  await inserirConta(db, 'DEPOIS');
+  await fechar(db);
 
-  const r = await restaurarTenant(dirTemp, alvo, backup);
+  const r = await restaurarTenant(alvo, backup, { dirBackups });
   assert.equal(r.tenant, alvo);
   assert.ok(r.seguranca, 'a restauração jogou fora o estado atual sem guardar cópia');
   assert.ok(fs.existsSync(r.seguranca));
 
   db = abrirTenant(alvo);
-  const nomes = (await db.todos('SELECT nome FROM contas ORDER BY nome')).map((l) => l.nome);
-  await fecharBanco(db);
+  const nomes = (await db.todos('select nome from contas order by nome')).map((l) => l.nome);
+  await fechar(db);
   assert.ok(nomes.includes('ANTES'));
   assert.ok(!nomes.includes('DEPOIS'), 'a restauração não desfez o estado posterior ao backup');
 });
 
-test('RESTAURAR: backup CORROMPIDO é recusado ANTES de encostar no banco vivo', async () => {
+test('RESTAURAR: backup CORROMPIDO é recusado ANTES de encostar no schema vivo', async () => {
   /**
-   * ⛔ A ordem é a garantia inteira. Copiar primeiro e conferir depois troca um
-   * backup ruim pelo banco bom — a única operação deste app que destrói dado de
+   * ⛔ A ordem é a garantia inteira. Aplicar primeiro e conferir depois troca um
+   * backup ruim pelo schema bom — a única operação deste app que destrói dado de
    * cliente sem volta.
    */
-  const raiz = raizDosTenants(dirTemp);
   const alvo = tenants[2];
-  const caminhos = caminhosDoTenant(alvo, raiz);
+  const dirBackups = backupsDe(alvo);
 
   let db = abrirTenant(alvo);
-  await db.executar("INSERT INTO contas (nome, tipo, data_saldo_inicial, criado_em, atualizado_em) VALUES ('INTOCADA', 'conta_corrente', '2026-01-01', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')");
-  await fecharBanco(db);
+  await inserirConta(db, 'INTOCADA');
+  await fechar(db);
 
-  const ruim = path.join(caminhos.dirBackups, 'financas-20200101-000000.db');
-  fs.writeFileSync(ruim, 'isto nao e um banco', 'utf8');
+  fs.mkdirSync(dirBackups, { recursive: true });
+  const ruim = path.join(dirBackups, 'financas-20200101-000000.sql');
+  fs.writeFileSync(ruim, 'isto nao e um dump logico', 'utf8');
 
-  assert.throws(() => restaurarTenant(dirTemp, alvo, ruim), /backup/i);
+  await assert.rejects(() => restaurarTenant(alvo, ruim, { dirBackups }), /backup|dump/i);
 
   db = abrirTenant(alvo);
   const ok = await verificarIntegridade(db);
-  const achou = (await db.um("SELECT count(*) AS n FROM contas WHERE nome = 'INTOCADA'")).n;
-  await fecharBanco(db);
-  assert.equal(ok.ok, true, 'o banco vivo foi corrompido por um backup ruim');
-  assert.equal(achou, 1, 'o banco vivo perdeu dado por causa de um backup ruim');
+  const achou = (await db.um("select count(*)::int as n from contas where nome = 'INTOCADA'")).n;
+  await fechar(db);
+  assert.equal(ok.ok, true, 'o schema vivo foi corrompido por um backup ruim');
+  assert.equal(achou, 1, 'o schema vivo perdeu dado por causa de um backup ruim');
 
   fs.rmSync(ruim, { force: true });
 });
 
-test('RESTAURAR: backup de OUTRO assinante é recusado pelo caminho, não pelo conteúdo', async () => {
+test('RESTAURAR: backup de OUTRO assinante é recusado pelo CONTEÚDO, não pelo caminho', async () => {
   /**
-   * ⚠️ Dois bancos de assinante são indistinguíveis por conteúdo — mesmo schema,
-   * e o `usuario_id = 1` de cada um. Nenhuma inspeção do arquivo separa os dois:
-   * o que separa é ONDE ele está, e é por isso que a guarda é de caminho.
+   * ⛔ Aqui a garantia ficou mais forte com o Postgres, e vale registrar.
+   *
+   * Em SQLite, dois bancos de assinante eram indistinguíveis por dentro, e a
+   * única separação possível era a pasta. Mover o arquivo de lugar enganava a
+   * guarda inteira.
+   *
+   * O dump lógico se identifica na primeira linha, e `restaurarTenant` compara
+   * essa linha com o alvo. Por isso este caso põe o backup de C **dentro do
+   * diretório de A**: pelo caminho, ele passaria. Pelo conteúdo, não passa.
    */
-  const raiz = raizDosTenants(dirTemp);
   const [a, , c] = tenants;
+  const dirDeA = backupsDe(a);
   const db = abrirTenant(c);
   let doOutro;
   try {
-    doOutro = await criarBackup(db, caminhosDoTenant(c, raiz).dirBackups, { prefixo: 'financas' });
+    doOutro = await criarBackup(db, dirDeA, { prefixo: 'de-outro' });
   } finally {
-    await fecharBanco(db);
+    await fechar(db);
   }
 
-  assert.throws(() => restaurarTenant(dirTemp, a, doOutro), /assinante/i);
+  await assert.rejects(() => restaurarTenant(a, doOutro, { dirBackups: dirDeA }), /assinante|tenant/i);
 });
 
 test('RESTAURAR: a rotação por assinante conta só os arquivos DELE', () => {
-  const raiz = raizDosTenants(dirTemp);
+  // O diretório por assinante é convenção do OPERADOR — o app não a impõe mais,
+  // porque não há volume. O que este caso guarda é que ela continua funcionando:
+  // um `listarBackups` apontado ao diretório de um não enxerga o de outro.
   for (const t of tenants) {
-    const dir = caminhosDoTenant(t, raiz).dirBackups;
+    const dir = backupsDe(t);
     for (const b of listarBackups(dir)) {
       assert.equal(path.resolve(path.dirname(b.caminho)), path.resolve(dir));
     }
