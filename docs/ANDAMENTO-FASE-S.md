@@ -73,7 +73,7 @@ vender para cliente real, cobrar de alguém.
 | **S.2** | As seis fumaças passam | ✅ `OK` | §3: **7 de 7** (as seis + o recíproco do `x-forwarded-host`), e o console do navegador limpo |
 | **S.3** | Religar assistente do Telegram (polling → webhook) | ✅ `OK` | §3: 15 casos verdes + entrega sintética viva virando pendência |
 | **S.4** | Configurar Stripe (produto, preço, Payment Link, webhook) | ⏸️ `BLOQUEADO` | §3: sem conector, sem CLI e sem chave. **Adiado para a Fase T pelo dono** |
-| **S.5** | Documentação: README e quatro ADRs | ⬜ `PENDENTE` | — |
+| **S.5** | Documentação: README e **cinco** ADRs | 🟡 `EM ANDAMENTO` | §3: escrito e com portões verdes; falta a rodada tripla |
 
 **Legenda:** ⬜ `PENDENTE` · 🟡 `EM ANDAMENTO` · ✅ `OK` · 🔴 `FALHOU` · ⏸️ `BLOQUEADO`
 
@@ -401,21 +401,59 @@ executada. É este parágrafo, e o registro do achado E-1 no §5.)_
 
 ### S.5 — Documentação
 
-**Estado:** ⬜ `PENDENTE`
+**Estado:** 🟡 `EM ANDAMENTO` — README e ADRs escritos; aguardando as três rodadas
 **Depende de:** todos os anteriores.
 
-⚠️ **`docs/schema.md` já foi reescrito** na Fase R, para o Postgres. **Não o
-refaça.**
+⚠️ **`docs/schema.md` NÃO foi refeito** — só ganhou a linha da migration
+`tenant/004-telegram-updates.sql` e a versão do conjunto `tenant` subiu para v4.
 
-| arquivo | o que falta |
+**S.5.1 — o `README.md` reescrito.** Saiu tudo o que mentia:
+
+| o que saía | o que entrou |
 |---|---|
-| `README.md` | ainda descreve o modo local SQLite |
-| ADR novo | a religação da importação (revoga parte do 0062) |
-| ADR novo | o teto de conexões da suíte |
-| ADR novo | o vazamento por `search_path` — e o **resíduo** que ele deixou (C-20) |
-| ADR novo | o alvo único de um comando (C-21) |
+| "duplo clique em `iniciar.bat`" | `npm ci` → `banco:preparar` → `npm test` → `vercel deploy` |
+| "433 testes verdes" e "777 testes, 776 verdes" | ⛔ **nenhum número escrito à mão** — o documento manda rodar |
+| "Nada a instalar. `dependencies: {}`" | uma dependência, exatamente `pg`, e o que "uma" significa |
+| "seus dados ficam em `dados/financas.db`, só nesta máquina" | um schema Postgres por assinante, com retenção e expurgo |
+| "três saídas de rede" | **quatro** — Postgres, Stripe, Telegram, Claude |
+| "Segurança do servidor **local**", com `listen(127.0.0.1)` | o terceiro modelo de ameaça: qualquer pessoa na internet |
+| o assistente por long polling, "sem URL pública" | o webhook, e a razão de o polling ter parado de ser possível |
+| a estrutura com `iniciar.bat`, `servidor.mjs` e `src/migrations/` | `api/proxy.mjs`, os três conjuntos de migrations, `infra/` |
+| nada sobre cobrança | uma seção inteira: Payment Link, webhook como fonte de verdade, 402 |
 
-**Evidência:** _(colar os portões de documentação verdes)_
+⛔ **As duas tabelas DERIVADAS foram preservadas byte a byte** — a de suítes
+(bijeção com `tests/*.test.mjs`) e a de pendências de validação (bijeção com os
+`TODO(validar)` de `src/`). Reescrevê-las à mão seria criar a próxima tabela que
+envelhece calada, que é exatamente o que os portões delas existem para impedir.
+
+⚠️ **O GSAP (D-4): a licença comercial NÃO foi comprada**, e o dono confirmou
+isso em 25/08/2026. O README declara **a pendência**, e não a licença: *"o
+produto usa o GSAP sob uma licença que não cobre o uso que ele faz"*. Declarar a
+compra seria a documentação mentindo de novo, no mesmo dia em que ela parou.
+
+**S.5.2 a S.5.5 — os ADRs.** Foram **cinco**, e não quatro:
+
+| ADR | o quê |
+|---|---|
+| **0063** | a religação da importação por `bytea` e o assistente por webhook. ⛔ **O ADR-0062 NÃO foi editado** — ele continua dizendo o que dizia, e estava certo quando disse |
+| **0064** | o teto de conexões da suíte: `--test-concurrency=4` e um pool por processo. Decisão, não configuração acidental |
+| **0065** | o vazamento por `search_path` (B-4) — **com o capítulo novo do resíduo** (C-20): corrigir o furo não desfaz o que ele escreveu |
+| **0066** | um comando não pode ter dois alvos (C-21) — e a §4 mostra a mesma regra virando variável de ambiente na Fase S |
+| **0067** | ⚠️ **não estava no prompt**: `YF_ASSINANTE`, o modo de um assinante que nunca soube dizer QUEM. É o achado E-2, e deixá-lo sem ADR faria a documentação nascer mentindo de novo |
+
+**Evidência:**
+
+```
+✔ DoD — cada migration no disco está documentada em docs/schema.md
+✔ DoD — a numeração dos ADRs não tem lacuna
+✔ README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs
+✔ README — todo `TODO(validar)` de src/ tem linha na tabela de pendências
+ℹ tests 28 · ℹ pass 28 · ℹ fail 0     (tests/local.test.mjs)
+```
+
+⚠️ Um `grep` por `iniciar.bat`, `node:sqlite`, `financas.db`, `YF_DIR_DADOS`,
+`nesta máquina`, `433 testes`, `777 testes` e `dependencies: {}` no README novo
+devolve **uma** linha — a do bloco que explica que o modo local morreu.
 
 ---
 
@@ -425,6 +463,7 @@ refaça.**
 
 | quando | passo | o que aconteceu |
 |---|---|---|
+| 25/08 18:40 | S.5 | README reescrito por inteiro (as duas tabelas derivadas preservadas byte a byte) e **cinco** ADRs escritos — 0063 a 0067. O 0067 não estava no prompt: é o `YF_ASSINANTE`, e sem ele a documentação nasceria mentindo de novo |
 | 25/08 18:05 | S.3 | ⛔ Achado **E-12**: o dump de `migrar:frota` apareceu em `git status` — `backups/` não estava em NENHUM dos dois ignores. Corrigidos os dois, e o portão do `.vercelignore` passou a exigir a linha |
 | 25/08 17:52 | S.3 | ✅ **S.3 `OK`**. 15 casos verdes, e a entrega sintética viva virou pendência no banco do preview: valor lido certo, reentrega sem 2ª linha, estranho ignorado, `transacoes: 0` |
 | 25/08 17:40 | S.3 | ⛔ Achado **E-11**: `configHospedado` ganhou `telegram` e **nenhum dos dois entrypoints a repassava** — a rota respondia 404 em tudo, e a suíte ficava verde porque a fixture monta o contexto direto. Portão novo: *nenhuma chave de `configHospedado` fica sem leitor* |

@@ -4991,3 +4991,434 @@ quê. Removê-la faria a tela pedir e receber 404, que é indistinguível de
 - ⛔ **se a escolha acrescentar pacote, o ADR vem ANTES de afrouxar o portão** de
   `tests/local.test.mjs`, e o portão passa a NOMEAR o segundo pacote — nunca a
   virar lista aberta.
+
+---
+
+## ADR-0063 — A importação volta por `bytea`, o assistente volta por webhook, e o que o ADR-0062 desligou passa a ter data de volta
+
+**Data:** 25/08/2026 · **Estado:** aceito · **Decorre de:** ADR-0062 (que
+desligou as duas) e ADR-0060 (a API dentro do Vercel) · **Revoga em parte:** o
+ADR-0062 §1 e §6 — o que ele deixou como "quando for a hora" aconteceu.
+
+⚠️ **O ADR-0062 NÃO foi editado.** Ele continua dizendo o que dizia, e estava
+certo quando disse: desligar era a decisão correta em 21/08/2026, com uma
+migração em curso e nenhuma das duas features convertida. Reescrevê-lo para
+fingir que a decisão sempre foi esta apagaria a única coisa que um ADR tem de
+preservar — a ordem em que se soube das coisas.
+
+### 1. A pergunta que o 0062 deixou aberta, e a resposta
+
+O ADR-0062 §6 listou o que a volta exigia, e a primeira linha era a decisão
+inteira: **onde os bytes moram**. Ele ofereceu duas saídas —
+`bytea` no próprio Postgres, ou um armazenamento externo (Vercel Blob,
+Supabase Storage).
+
+**Escolhido: `bytea`.** A razão é a **regra 8** — uma dependência de NPM,
+exatamente `pg`. Blob e Storage exigiriam um cliente novo, e portanto um ADR
+revogando aquela regra, para comprar uma capacidade que este produto não tem:
+os arquivos são pequenos, vivem poucos dias e nunca são servidos ao público.
+
+⛔ **E o `bytea` traz de graça três coisas que o armazenamento externo cobraria
+caro**, cada uma por já existir:
+
+| o que | por que sai de graça |
+|---|---|
+| isolamento (ADR-0041) | os bytes nascem DENTRO do schema do assinante |
+| resguardo | `pg_dump --schema` já os leva junto |
+| expurgo | `drop schema … cascade` da retenção já os apaga |
+
+Um bucket externo teria de repetir as três, e cada repetição é uma chance de
+esquecer uma — e a que se esquece é sempre a terceira.
+
+### 2. O prazo é 30 dias, e ele é COLUNA e não constante
+
+`arquivos_importados.expira_em` guarda a data de expurgo em cada linha.
+
+Os bytes são uma **ponte**, não um arquivo: existem para atravessar quatro
+requisições (`upload` → `inspecionar` → `previa` → `confirmar`), e depois disso
+o produto não precisa deles — o que vale são os lançamentos, e o `desfazer` de
+um lote usa `lotes_importacao`, nunca o conteúdo original.
+
+Trinta dias é generoso de propósito: dá margem para refazer uma importação que
+deu errado e para investigar uma queixa de *"isto importou torto"* com o arquivo
+real na mão.
+
+⛔ **Por que COLUNA:** com a data na linha, mudar o prazo no futuro não reescreve
+o destino dos arquivos que já existem, e qualquer um responde *"quando isto sai
+daqui?"* olhando a linha. Uma constante em JS deixaria a resposta dependendo de
+qual versão do código rodar a varredura.
+
+### 3. O assistente volta por WEBHOOK, e o polling parou de ser possível
+
+`iniciarLaco` mantém uma conexão de saída aberta por 60 segundos esperando
+mensagem. Isso exige um **processo** — e desde o ADR-0060 o alvo é uma função,
+que não existe entre invocações.
+
+⚠️ Isso não é preferência de desenho. O comentário original de
+`integracoes/telegram.mjs` dizia que o polling era *"a única forma de ter bot sem
+desmontar a restrição"* de escutar só em `127.0.0.1`. Aquela restrição morreu com
+o modo local: o app **é** uma URL pública agora. A razão do polling caiu junto, e
+o que sobrou foi a impossibilidade.
+
+Entra `POST /api/telegram/webhook`, com quatro decisões:
+
+1. **autenticação própria.** Rota pública sem sessão — a segunda deste app,
+   depois do webhook do Stripe. Quem autentica é o `secret_token` do Telegram,
+   no header `X-Telegram-Bot-Api-Secret-Token`, comparado em **tempo constante**
+   com `tokensIguais`. Mínimo de 32 caracteres, pela mesma régua do segredo de
+   provisionamento: ele não tem freio de tentativas próprio, e o único custo de
+   um ataque é a rede;
+2. **idempotência por `update_id`**, gravada ANTES do trabalho, em
+   `telegram_updates`. Mesma decisão de `stripe_eventos.event_id`: reprocessar
+   vira violação de chave primária, e não uma consulta que alguém tem de lembrar
+   de fazer. ⚠️ Gravar DEPOIS faria a reentrega de uma mensagem que derrubou a
+   função ser processada de novo, e de novo, para sempre;
+3. **remetente desconhecido é ignorado EM SILÊNCIO.** O token identifica o BOT,
+   não o interlocutor: qualquer pessoa que descubra o nome do bot pode escrever
+   para ele. ⛔ E não se responde nada — *"não autorizado"* confirmaria a um
+   estranho que o bot é de alguém e está ativo;
+4. **nada vira lançamento sozinho.** Quem decide é `entrada.receber`, que já
+   exigia valor, conta, categoria **e** confiança ≥ 80, com
+   `assistente_lancar_direto` ligado. O webhook não afrouxa nada disso, e há um
+   caso de teste para cada uma das quatro condições.
+
+### 4. ⛔ A rota NÃO existe no modo multi-assinante, e responde 404
+
+Um bot do Telegram tem UM token e UM `TELEGRAM_CHAT_ID`. Ele não carrega
+subdomínio, não carrega `Host` de assinante e não tem como dizer de quem é a
+mensagem. Servi-la num deploy multi-assinante exigiria escolher um schema sem
+nenhuma informação para escolher — e escolher errado grava a despesa de alguém
+dentro do extrato de outro, que é o ADR-0041 desfeito.
+
+⚠️ Ligar um bot por assinante é um produto diferente, com tabela de bots e
+roteamento por token. É decisão, não extensão.
+
+**404 e não 401**, tanto no modo multi-assinante quanto quando
+`TELEGRAM_WEBHOOK_SECRET` não é declarada: uma rota pública que responde 401
+confirma que existe algo atrás dela. Para quem não configurou o assistente, ela
+simplesmente não está lá — e essa é a verdade, não um disfarce.
+
+### 5. O anexo vai para a MESMA tabela do extrato
+
+`telegram.baixarBytes` substituiu `baixarArquivo`: ela não toca disco e devolve
+os bytes, que `importacao.guardarArquivo` grava em `arquivos_importados`.
+
+⛔ **Mesma tabela, e não uma nova.** Duas tabelas de bytes com prazos diferentes
+é como se descobre, meses depois, que só uma estava sendo limpa. O expurgo de 30
+dias já existe e já roda; o anexo do assistente entra debaixo dele sem uma linha
+a mais.
+
+⚠️ A lista de EXTENSÕES, porém, é outra (`EXTENSOES_DE_ANEXO`). São duas
+perguntas diferentes — *"isto é um extrato?"* e *"isto é um anexo de mensagem?"*
+— e uma lista só responderia mal às duas: alargar `EXTENSOES` para caber a foto
+do assistente ofereceria um JPEG ao parser de extrato.
+
+⚠️ E `entrada_mensagens.anexo` passou a guardar `arquivo:<id>`, não um nome. Um
+id inteiro não tem `../`, não colide entre assinantes, e não promete um arquivo
+que não está lá — que era exatamente o que o nome de um arquivo escrito em disco
+efêmero fazia.
+
+---
+
+## ADR-0064 — O teto de conexões da suíte: `--test-concurrency=4` e um pool por processo
+
+**Data:** 25/08/2026 · **Estado:** aceito · **Decorre de:** ADR-0060 (Postgres
+com pooler no lugar de arquivo local) · **Origem:** medição de 21/08/2026, com a
+suíte TRAVADA.
+
+### 1. O que aconteceu, e não é lentidão
+
+`node --test` roda os arquivos em **paralelo** — um processo por arquivo, tantos
+quantos forem os núcleos. Cada processo abre o próprio pool, e o pool padrão de
+`pg` é `max: 3`. Com 8 arquivos em voo são **24 conexões de um lado só**, contra
+um `max_connections` de 60 medido no projeto de desenvolvimento.
+
+Medido em 21/08/2026: a suíte inteira **travou** — parou de emitir resultado e
+ficou pendurada. E, com ela pendurada, uma conexão nova pela porta de sessão era
+recusada com `ECONNRESET` **antes mesmo do TLS**.
+
+⛔ Isso não se parece com falta de conexão. Parece rede quebrada, ou banco fora
+do ar — e foi diagnosticado como as duas coisas antes de ser diagnosticado como
+o que é: a fila do pooler cheia, e `pool.connect()` esperando por vaga que não
+vem.
+
+### 2. A decisão, em duas metades
+
+| onde | valor | por quê |
+|---|---|---|
+| `package.json` | `--test-concurrency=4` | teto de arquivos em voo, independente do número de núcleos da máquina |
+| `tests/setup.mjs` | `YF_PG_POOL_MAX=1` | **um** pool por processo de teste |
+
+Um pool por processo basta: dentro de um arquivo os casos rodam em sequência,
+então a segunda e a terceira conexões nunca serviram para nada aqui — só
+ocupavam vaga do arquivo vizinho.
+
+⚠️ **Não confunda com o teto de PRODUÇÃO.** Lá o pool serve requisições
+concorrentes na mesma instância, e 3 é o número certo. Quem manda em produção é
+o default de `core/conexao.mjs`, e ele **não muda** por causa desta linha.
+
+### 3. ⛔ Por que isto é DECISÃO, e não configuração acidental
+
+Os dois números parecem afrouxamento de performance — o tipo de linha que
+alguém remove numa limpeza, para "deixar a suíte usar a máquina toda". Removê-los
+não deixa a suíte mais rápida: deixa-a **pendurada**, com um erro que fala de
+rede.
+
+E o custo de diagnosticar de novo já é conhecido, porque foi pago: o sintoma
+aponta para o lugar errado, e a máquina onde ele aparece é a que tem mais
+núcleos — isto é, quase nunca a de quem escreveu a mudança.
+
+### 4. O que este ADR NÃO promete
+
+Ele não elimina contenção: quatro arquivos ainda disputam o mesmo Postgres, e a
+suíte de **desempenho** continua sendo a única que sofre de verdade com vizinho
+(medido na Fase R — as outras 29 falhas daquele momento não eram interferência,
+e rodar os quatro arquivos sozinhos deu as mesmas 29).
+
+O que ele garante é que a disputa não vira **fila cheia**, que é a diferença
+entre uma suíte lenta e uma suíte que não termina.
+
+---
+
+## ADR-0065 — Um schema de assinante que não existe resolve em `util`, em silêncio — e o vazamento deixa resíduo
+
+**Data:** 25/08/2026 · **Estado:** aceito · **Decorre de:** ADR-0041 (isolamento
+por schema) · **Origem:** achado B-4 da Fase Q, medido em 21/08/2026, e o achado
+C-20 da Fase R, que mostrou o rastro.
+
+### 1. ⛔ O defeito, e por que ele é o pior desta série
+
+`abrir` monta `search_path = '<schema>, util, extensions'`. O Postgres **ignora
+em silêncio** um schema que não existe no `search_path`: ele não avisa, não
+lança, não registra. Todo nome sem qualificação passa a resolver no próximo da
+lista — `util`.
+
+Medido em 21/08/2026: `prepararTenant` de um slug **inexistente** devolveu
+`versaoSchema: 2`, `migracoesAplicadas: []`, e `select count(*) from categorias`
+respondeu **62**. Porque `util` tinha um schema de assinante inteiro dentro,
+deixado por este mesmo defeito.
+
+⛔ **O efeito é o colapso do ADR-0041:** *todo* assinante sem schema
+compartilharia as MESMAS tabelas, lendo e escrevendo o dado um do outro, **sem um
+único erro para denunciá-lo**. Não há mensagem, não há 500, não há linha de log.
+O app funciona, e funciona errado.
+
+### 2. A correção, em duas cintas
+
+1. **`prepararBanco` RECUSA** um schema que não existe, com `ErroDeIntegridade` e
+   a razão escrita. Faltar schema é defeito, e defeito tem de doer;
+2. **`criarSeFaltar`** é a exceção, e ela é NOMEADA. Vale para os caminhos em que
+   o schema de quem pagou e nunca apareceu nasce na primeira requisição — o
+   resolvedor de subdomínio, e o assinante único do ADR-0067.
+
+⛔ Há **dois portões** em `tests/banco.test.mjs`, e eles não podem ser
+afrouxados. Afrouxá-los devolve o vazamento inteiro, e ele volta calado.
+
+### 3. ⛔ O CAPÍTULO NOVO: o vazamento deixa RESÍDUO
+
+Isto é o que a Fase R acrescentou, e é a parte que ninguém procurava.
+
+Corrigir o vazamento **não desfaz o que ele escreveu**. Enquanto ele esteve
+ativo, tudo o que deveria ter nascido no schema de um assinante nasceu em `util`
+— e continuou lá depois da correção, invisível, porque nada compara um banco com
+o que ele deveria ser.
+
+O achado **C-20** encontrou **duas funções órfãs** em `util`, e só as encontrou
+porque alguém comparou o banco de desenvolvimento com um banco limpo. Nenhum
+teste as via: elas não quebravam nada, não apareciam em consulta nenhuma, e o
+`search_path` já não passava por ali.
+
+⚠️ **A lição operacional, e ela vale para qualquer vazamento de isolamento:**
+depois de fechar o furo, *procure o rastro*. Um defeito de isolamento tem duas
+metades — o caminho errado, e o que o caminho errado escreveu — e a segunda não
+se conserta consertando a primeira.
+
+### 4. O parente próximo, e por que ele mora aqui
+
+O achado **C-7** é o mesmo tipo de mentira, por outro caminho: um `await`
+faltando faz o Postgres **mentir sobre o schema**. `transacao()` guarda o cliente
+emprestado num slot único do handle, e `set_config('search_path', …, true)` é
+**local à transação**. Chamadas concorrentes sobre o mesmo handle disputam o
+slot, e quem reusa o cliente depois do `commit` roda **sem `search_path`**.
+
+O erro que sai é `relation "categorias" does not exist`, apontando para um schema
+íntegro — e o defeito está num `await` esquecido, em outro arquivo, num teste que
+já passou.
+
+⛔ **As duas coisas juntas dão a regra:** neste app, `relation … does not exist`
+quase nunca é sobre a relação. É sobre o `search_path`, e o `search_path` quase
+nunca está onde se está olhando.
+
+---
+
+## ADR-0066 — Um comando não pode ter dois alvos
+
+**Data:** 25/08/2026 · **Estado:** aceito · **Origem:** achado C-21 da Fase R,
+um defeito de PRODUÇÃO.
+
+### 1. O que aconteceu
+
+`npm run banco:preparar` recebe o alvo por argumento — a URL do banco que se
+quer preparar. Ele fazia duas coisas: o **bootstrap** (extensões e `util`) e as
+**migrations**.
+
+O bootstrap ia para o alvo escolhido. As migrations iam para o `DATABASE_URL` do
+`.env`.
+
+⛔ **Um comando, uma execução, DOIS BANCOS DIFERENTES.** Rodado contra produção,
+ele criava as extensões em produção e aplicava as migrations em desenvolvimento
+— e não dizia nada, porque as duas metades funcionaram.
+
+### 2. A causa, e ela é banal
+
+`abrir()` sem pool cai no `DATABASE_URL` do `.env`. A função de migração abria o
+banco sem receber o pool do alvo, então ela pegava o default — que é o do
+ambiente, não o do argumento.
+
+⚠️ O default não estava errado. O que estava errado era **existir um default num
+caminho onde o alvo já tinha sido escolhido**. Um valor de fallback é uma
+resposta para "não me disseram qual"; aqui tinham dito, e ninguém repassou.
+
+### 3. A regra
+
+⛔ **Um comando que recebe o alvo numa variável não pode ter um passo que
+pergunta o alvo a outra.**
+
+Todo passo de um comando herda o alvo de quem o invocou, por parâmetro, até o
+fim. Se um passo precisa abrir conexão, ele recebe a conexão — nunca a procura.
+
+Há portão em `tests/npm-run.test.mjs`.
+
+### 4. ⛔ A mesma regra, na forma de variável de ambiente
+
+A Fase S encontrou o parente deste defeito em outro lugar, e a regra pegou:
+`YF_ASSINANTE` e `YF_DOMINIO_ASSINANTES` declaradas **juntas** seriam dois alvos
+para a mesma pergunta ("de quem é o banco que esta instância serve?"). O domínio
+venceria, em silêncio, e o schema nomeado em `YF_ASSINANTE` nunca seria servido —
+o operador leria a própria configuração e concluiria o contrário do que está
+rodando.
+
+`configHospedado` recusa subir com as duas. Ver ADR-0067 §3.
+
+### 5. Por que a família toda cabe aqui
+
+Este defeito é da mesma família de dois outros já registrados, e o que os une é
+mais útil que cada um isolado:
+
+- **C-21** (este): dois alvos, e o segundo passo não sabe do primeiro;
+- **B-4 / ADR-0065**: um `search_path` que resolve noutro lugar em silêncio;
+- **E-11** (Fase S): uma chave de configuração declarada, validada, documentada
+  e **nunca lida** — o valor chegava ao deploy e não chegava ao contexto.
+
+Nos três, **nada falha**. Cada metade funciona, e a costura entre elas é que não
+existe. É por isso que nenhum deles apareceu em teste de unidade, e os três só
+foram vistos quando alguém comparou o que o sistema fazia com o que ele dizia
+fazer.
+
+---
+
+## ADR-0067 — `YF_ASSINANTE`: o modo de um assinante por processo passa a dizer QUEM
+
+**Data:** 25/08/2026 · **Estado:** aceito · **Decorre de:** ADR-0040 (um
+assinante por processo) e ADR-0060 (o banco vira schema) · **Origem:** achado
+E-2 da Fase S, um defeito de PRODUÇÃO medido no preview em 25/08/2026 · **Decisão
+do dono** em 25/08/2026, entre três opções apresentadas.
+
+### 1. O buraco, e ele atravessou uma migração inteira
+
+O ADR-0042 §7 registra que `YF_DOMINIO_ASSINANTES` é opt-in: *"ausente, o app
+roda no modo de um assinante por processo do ADR-0040"*. Esse modo existia, era
+logado na subida, e tinha teste.
+
+O que ele **nunca teve**, depois do Postgres, foi uma forma de dizer **qual
+schema servir**.
+
+Em SQLite a pergunta não existia: um assinante por processo era um ARQUIVO, e o
+caminho vinha de `YF_DIR_DADOS`. Quando o banco virou schema, a variável que
+respondia "qual" morreu junto com o volume, e **nada tomou o lugar dela**.
+
+O resultado: os dois entrypoints entregavam o handle do **registro** como se
+fosse o banco do cliente. `ctx.db` passava a ser o schema que tem `assinantes`,
+`admins` e `stripe_eventos` — e não tem `usuarios`, `contas` nem `transacoes`.
+
+### 2. ⛔ O sintoma, e por que ele demorou duas fases para aparecer
+
+A primeira coisa que `rotas.mjs` faz numa rota de API é `quantosUsuarios(ctx.db)`
+— antes de `avaliar`, antes da autenticação. E `usuarios` não existe no registro:
+
+```
+error: relation "usuarios" does not exist
+    at async quantosUsuarios (src/dominio/auth.mjs:272)
+    at async manipular (src/http/rotas.mjs:583)
+```
+
+**500 em toda rota de dados**, com uma mensagem que fala de tabela e não de
+configuração.
+
+⚠️ Ele não apareceu antes porque o achado **C-24** o escondia por completo: o
+adaptador do Vercel derrubava *toda* requisição com `ERR_INVALID_URL`, e nenhuma
+chegava fundo o bastante para tocar no banco. Consertar o primeiro foi o que
+tornou o segundo visível — e é por isso que *"o preview responde"* não é a mesma
+coisa que *"o preview funciona"*.
+
+⚠️ E a suíte inteira estava verde: as fixtures **sempre** preparam um tenant e
+passam ELE. A suíte media um caminho que nenhum entrypoint percorria.
+
+### 3. A decisão: `YF_ASSINANTE`, e EXATAMENTE UM dos dois modos
+
+O dono escolheu, entre três opções, a **variável explícita**:
+
+| | o quê | custo |
+|---|---|---|
+| **(a)** | **`YF_ASSINANTE` nomeando o schema — ESCOLHIDA** | uma linha de configuração; o log da subida passa a dizer QUEM a instância serve |
+| (b) | derivar do registro (se há exatamente 1 assinante, é ele) | sem variável nova, mas mais código: recusar com 0 ou 2+, e o provisionamento passa a ter de criar o schema |
+| (c) | não resolver — exigir sempre multi-assinante | precisaria de um domínio de verdade, que está fora do escopo desta fase |
+
+`configHospedado` passou a exigir **exatamente um** dos dois modos:
+
+- ⛔ **nenhum não é estado seguro, é estado quebrado.** O app sobe, o log diz que
+  está tudo bem, e toda rota de dados responde 500. É a configuração PELA METADE
+  que `core/modo.mjs` inteiro existe para recusar;
+- ⛔ **os dois juntos é o ADR-0066 em forma de variável de ambiente.** Um alvo
+  declarado em dois lugares, e o domínio venceria em silêncio.
+
+### 4. O que fica de fora, e por quê
+
+**A FORMA do slug não é conferida em `configHospedado`.** `FORMA_TENANT` mora em
+`core/tenant.mjs`, que importa `ErroDeConfiguracao` de `core/modo.mjs`; trazê-la
+para lá fecharia um ciclo `modo → tenant → modo` para comprar uma segunda opinião
+sobre o que é um slug válido. Copiar o regex seria pior: duas listas para o mesmo
+conjunto, e a segunda envelhecendo calada.
+
+É a mesma divisão já feita com `DATABASE_URL`: a **presença** é assunto de
+configuração, a **forma** é de quem usa o valor. Um slug malformado morre na
+subida, em `validarTenant`, com uma mensagem melhor do que a que caberia ali.
+
+### 5. ⛔ A migration roda só no boot que CRIA o schema
+
+`prepararTenant` migra por default, e deixar assim contradiria o cabeçalho de
+`api/proxy.mjs` em cheio — *"esta função não aplica migration"*. N instâncias
+sobem num pico, todas tentam a mesma migration pendente, e o `insert into
+_migrations` de duas colide na chave primária.
+
+A pergunta *"o schema já existia?"* é feita antes, e a resposta decide:
+
+- **não existia** → este boot o cria, e migra o que acabou de criar. Não há
+  segunda instância disputando um schema que não existia até agora;
+- **já existia** → não migra. `prepararBanco` ainda VERIFICA e recusa servir com
+  `ErroDeIntegridade` (503) se houver pendência. Quem migra é passo de deploy.
+
+⚠️ No `servidor-hospedado.mjs` a migration continua rodando na subida, e a
+diferença não é inconsistência: é a **contagem de subidas**. Um processo sobe uma
+vez, e migrar na subida serializa naturalmente.
+
+### 6. A janela que sobra, declarada
+
+A primeira requisição depois de um `YF_ASSINANTE` novo paga pela criação do
+schema, e uma segunda instância subindo em paralelo pode ver o schema existindo
+com as migrations em voo — e responder 500. Medido uma vez em 25/08/2026;
+estabilizou nas três chamadas seguintes.
+
+É a mesma corrida que o modo multi-assinante já aceita por decisão (ADR-0065 §2),
+e a janela é de **um boot por assinante novo**. Fica registrada, e não escondida:
+quem vir esse 500 na estreia de um assinante saberá que é isto, e não outra coisa.

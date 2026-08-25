@@ -1,55 +1,79 @@
 # yFinnance
 
-Controle financeiro pessoal, SaaS hospedado (ADR-0060). O modo local morreu na
-Fase O — o resto deste documento ainda descreve a fase anterior e será
-reescrito por inteiro na O.8.
+Controle financeiro pessoal, entregue como **SaaS hospedado**: uma função no
+Vercel, Postgres no Supabase, um schema por assinante, cobrança pelo Stripe.
 
-**Estado: Fases 0 a 7 concluídas.** **433 testes verdes** de 434 — o único
-vermelho é `DoD — zero dependência de NPM`, e é ambiente, não código: existe um
-`node_modules/` com `sharp` (29 MB) nesta máquina, e **nada no repositório o
-referencia**. `rm -rf node_modules` devolve o portão ao verde.
+**Uma dependência de NPM, exatamente uma: `pg`.** Quatro saídas de rede, e a
+lista é fechada por teste: Postgres, Stripe, Telegram e Claude.
 
-> ⛔ **O modo local não existe mais.** As linhas acima e abaixo ainda descrevem
-> a promessa antiga ("seus dados, nesta máquina") — ela saiu do produto na
-> Fase O (ADR-0060 §1) e a reescrita completa deste README é a O.8.
-
-> ⚠️ **E a linha "sem hospedagem, sem cloud" saiu daqui, porque deixou de ser
-> verdade** (ADR-0040). O app agora **pode** ser hospedado: a interface no
-> Vercel, a API num host com disco persistente. **Isso é opcional e não é o
-> default** — sem `YF_MODO=hospedado`, todo caminho continua preso a
-> `127.0.0.1`, e `core/modo.mjs` falha fechado em qualquer outro valor.
+> ⛔ **O modo local não existe mais.** Até a Fase O este app rodava na máquina do
+> dono, com `iniciar.bat`, `node:sqlite` e a promessa de *"seus dados, nesta
+> máquina"*. O ADR-0060 §1 matou esse modo — não o depreciou, matou: o banco
+> virou Postgres, a API virou função, e o disco deixou de existir entre
+> requisições.
 >
-> Hospedar troca o modelo de ameaça inteiro. Antes de fazer isso, leia o
-> **ADR-0040 §2**: enquanto não existe conta cadastrada, o app local libera
-> tudo de propósito — e público, isso entregaria seu financeiro a quem achasse
-> a URL. O modo hospedado fecha essa janela exigindo um segredo de
-> provisionamento para criar o dono. **Não hospede sem entender esse parágrafo.**
+> Se você chegou aqui procurando o `.bat`, ele não está mais aqui, e o histórico
+> do git é o lugar de encontrá-lo.
 
 ---
 
-## Como usar
+## Como isto roda
 
-Duplo clique em **`iniciar.bat`**. O navegador abre no app. Feche a janela do
-console para encerrar.
-
-Único pré-requisito: **Node.js 22 LTS ou superior**
-([nodejs.org](https://nodejs.org/pt-br/download)). Se faltar, o `.bat` diz
-exatamente isso, em português, sem stack trace.
-
-| Arquivo | O que faz |
-|---|---|
-| `iniciar.bat` | sobe o app e abre o navegador |
-| `backup-agora.bat` | backup manual. `/json` gera também a exportação legível |
-
-Para zerar os dados e recomeçar (faz backup antes, e sem `--confirmar` só
-mostra o que seria apagado):
+Não há duplo clique. O produto é um deploy.
 
 ```bash
-node --disable-warning=ExperimentalWarning src/ferramentas/limpar.mjs
+npm ci                      # instala a única dependência
+npm run banco:preparar      # bootstrap + migrations, contra o alvo escolhido
+npm test                    # a suíte, contra um Postgres de verdade
+vercel deploy               # publica a função e a interface
 ```
 
-As 62 categorias e as configurações são **preservadas** — apagá-las exigiria
-recriar o banco, e não é isso que "começar limpo" quer dizer.
+⚠️ **`npm run banco:preparar` recebe o alvo por ARGUMENTO, e não do `.env`.** Um
+comando que recebe o alvo numa variável não pode ter um passo que pergunta o
+alvo a outra — isso já aconteceu, preparou dois bancos diferentes na mesma
+execução, e está registrado no **ADR-0066**.
+
+**Pré-requisito:** Node 22 ou superior, e um Postgres alcançável em
+`DATABASE_URL`. Tudo o que precisa ser declarado está em **`.env.example`**, com
+a razão de cada variável escrita ao lado.
+
+### ⛔ O modo, e ele não tem default
+
+O app serve **um** assinante ou **muitos**, e a escolha é obrigatória:
+
+| variável | modo |
+|---|---|
+| `YF_ASSINANTE` | um assinante por instância (ADR-0040). O schema dele nasce na subida se ainda não existir |
+| `YF_DOMINIO_ASSINANTES` | multi-assinante: `<assinante>.<domínio>` resolve contra o registro |
+
+⛔ **Nenhuma das duas não é um modo — é um app quebrado que sobe dizendo que
+está bem.** Sem saber de quem é o banco, o entrypoint servia o schema do
+REGISTRO como se fosse o do cliente, e toda rota de dados respondia 500 falando
+de uma tabela ausente. Medido no preview em 25/08/2026; a história inteira está
+no **ADR-0067**.
+
+⛔ **As duas juntas também é erro**, e pela razão do ADR-0066: um alvo declarado
+em dois lugares é um comando que não sabe qual é o dele.
+
+### Manutenção
+
+| comando | o que faz |
+|---|---|
+| `npm run banco:preparar` | bootstrap e migrations do alvo escolhido |
+| `npm run migrar:frota` | aplica as migrations em **todos** os schemas de assinante |
+| `npm run backup` | resguardo manual |
+| `npm run retencao:varrer` | expurga o que passou do prazo |
+| `npm run assinantes:contar` | quantos, e em que estado |
+| `npm run admin:senha -- "..."` | gera o hash do operador do painel |
+| `npm run banco:limpar-testes -- --confirmar` | derruba os schemas que a suíte deixou |
+
+⚠️ **O `--` de `admin:senha` não é decorativo:** sem ele o npm engole argumentos
+que comecem com `-` antes de chegarem ao script. Medido — `tests/npm-run.test.mjs`.
+
+⛔ **`migrar:frota` grava um `pg_dump` por schema antes de migrar**, em
+`backups/`. É o que torna a operação reversível, e o executor **recusa** migrar
+schema povoado sem ele. Esse diretório está fora do git e fora do deploy, e há
+portão exigindo as duas coisas.
 
 ### Atalhos de teclado
 
@@ -59,13 +83,40 @@ primeiro Tab da página oferece "pular para o conteúdo".
 
 ---
 
+## Como o dinheiro entra: a cobrança
+
+O produto é pago, e a cobrança é **hospedada pelo Stripe** (ADR-0045). O app
+**nunca vê cartão**, e isso é decisão de desenho, não conveniência:
+
+- quem cobra é um **Payment Link** em modo assinatura. O app não cria sessão de
+  checkout;
+- o **e-mail** que o link coleta é a chave que liga o pagamento à conta
+  (ADR-0042 §7.1);
+- a **única fonte de verdade** sobre quem pagou é o webhook
+  `POST /api/stripe/webhook`. Nem parâmetro, nem cabeçalho, nem "o checkout
+  redirecionou com sucesso";
+- o webhook autentica por **HMAC-SHA256 do corpo cru**, com janela de replay de
+  300 s e comparação em tempo constante. Ele aceita **mais de um segredo** ao
+  mesmo tempo, que é o que torna possível rotacionar sem janela cega (ADR-0047 §4).
+
+⛔ **`temAcesso` é chamado num lugar só**, na resolução da requisição, e ele
+deriva do cliente **nada**: só a linha do registro, que só o webhook escreve.
+Sem assinatura válida a resposta é **402** — e não 403, porque o significado é
+"pague", não "você não é você".
+
+⚠️ **O que ainda NÃO existe:** produto, preço, Payment Link e endpoint de
+webhook não estão criados na conta do Stripe. As três variáveis do preview
+carregam **placeholders sintéticos**. Ver `docs/ANDAMENTO-FASE-S.md` §3 (S.4).
+
+---
+
 ## As 11 regras financeiras
 
 São elas que separam um app correto de um errado. Cada uma tem suíte própria.
 
 | # | Regra | Onde é garantida |
 |---:|---|---|
-| 1 | Dinheiro é `INTEGER` de centavos; `ratear` fecha exato | `money.mjs` · ADR-0004 |
+| 1 | Dinheiro é inteiro de centavos; `ratear` fecha exato | `money.mjs` · ADR-0004 |
 | 2 | Transferência interna não é receita nem despesa | `v_transacoes.conta_no_resultado` |
 | 3 | **Pagamento de fatura NÃO é despesa** | `faturas.registrarPagamento` · ADR-0013 |
 | 4 | Competência vs. caixa, com o regime sempre visível | `data` / `data_caixa` · seletor no cabeçalho |
@@ -75,62 +126,71 @@ São elas que separam um app correto de um errado. Cada uma tem suíte própria.
 | 8 | Fuso `America/Sao_Paulo`, datas puras como string | `datas.mjs` · ADR-0014 |
 | 9 | Nenhum total derivado de outro total | `transacoes.totais` |
 | 10 | Reconciliação contra o saldo do extrato | `reconciliacao.mjs` · ADR-0016 |
-| 11 | **A assinatura do app NÃO é transação do usuário** | `core/assinantes.mjs` · ADR-0041 |
+| 11 | **A assinatura do app NÃO é transação do usuário** | schema `registro` · ADR-0041 |
 
 A regra 3 é a fonte nº 1 de contagem dupla em app financeiro, e tem o teste que
 o Definition of Done nomeia: **o total de despesas do mês não muda ao registrar
 o pagamento da fatura.**
 
-A regra 11 é a mesma classe de erro da 3, um nível acima: o que o cliente paga
-*a você* não é despesa *dele*. Ela nasce com o modo pago, e é garantida por
-separação física — a cobrança vive em `<YF_DIR_DADOS>/assinantes.db`, e o banco
-financeiro do cliente **não tem nenhuma tabela nem nenhuma coluna** com
-vocabulário de cobrança (`tests/assinantes.test.mjs` deriva a lista do próprio
-banco e falha se aparecer uma).
+A regra 11 é a mesma classe de erro, um nível acima: o que o cliente paga *a
+você* não é despesa *dele*.
 
-Violá-la não daria erro: daria backup do cliente com o `stripe_customer_id`
-dentro, exportação JSON com ele, e a mensalidade a um `JOIN` de virar linha no
-extrato — somada ao mercado e à conta de luz no fluxo de caixa doméstico.
+⛔ **Em Postgres a separação ficou FÍSICA**, e em SQLite era convenção. A
+cobrança vive no schema `registro`; o financeiro de cada cliente vive em
+`tenant_<slug>`. Eles **nunca** entram no mesmo `search_path`, não têm FK entre
+si e não há `JOIN` possível. O portão de `tests/assinantes.test.mjs` deriva a
+lista de tabelas do schema de cliente que de fato NASCE, e reprova se aparecer
+vocabulário de cobrança nele.
+
+⚠️ Esse portão já mediu a coisa errada uma vez: até a Fase R ele lia
+`src/migrations/` — o diretório do SQLite, morto — e nunca conferiu o schema que
+o produto cria. Achado C-2.
 
 ---
 
 ## O que o app faz
 
 **Contas e lançamentos.** Plano de contas hierárquico com 62 categorias
-semeadas, filtro composto, busca full-text com acento opcional ("acucar" acha
-"açúcar"), tabela virtualizada, edição em lote e log de auditoria
-*append-only*.
+semeadas, filtro composto, busca com acento opcional ("acucar" acha "açúcar"),
+tabela virtualizada, edição em lote e log de auditoria *append-only*.
 
 **Importação.** OFX (SGML e XML, ISO-8859-1 e UTF-8), CSV com mapeamento
 assistido de colunas salvo como perfil reutilizável, e PDF de fatura — sem
-biblioteca de PDF, só `node:zlib`. Deduplicação por `FITID` + hash +
-`UNIQUE` no banco. Pré-visualização obrigatória, lote atômico, **desfazer com
-um clique**.
+biblioteca de PDF, só `node:zlib`. Deduplicação por `FITID` + hash + `UNIQUE` no
+banco. Pré-visualização obrigatória, lote atômico, **desfazer com um clique**.
 
-**Cartão de crédito.** Linha do tempo de faturas (fechadas, aberta,
-projetadas), drill-down mostrando **qual parcela de qual parcelamento** compõe
-cada fatura, registro e desfazimento do pagamento. Parcelamentos cuja soma
-fecha exata, e cuja edição propaga **somente** para parcelas futuras não
-conciliadas. O número de parcelas se informa **no próprio lançamento**, com
-prévia do rateio antes de salvar; e um lançamento à vista que já existe pode
-ser dividido depois, sem contar a compra duas vezes (ADR-0033).
+⛔ Os bytes do extrato chegam por `POST /api/importar/upload` e ficam em
+`arquivos_importados` — coluna `bytea`, **dentro do schema do assinante**, com
+prazo de expurgo de **30 dias gravado na própria linha**. Não há disco entre
+requisições, e a partir do upload cada arquivo é endereçado por **id**, nunca por
+nome: um id inteiro não tem `../`. Ver **ADR-0063**.
 
-**Recorrência.** Assinaturas que **projetam** cobranças sem criar lançamento,
-com histórico de preço, alerta de aumento e alerta de assinatura zumbi.
-Orçamentos por categoria e mês, com rollover opcional e alerta de ritmo ("70%
-do orçamento com 40% do mês decorrido").
+**Cartão de crédito.** Linha do tempo de faturas (fechadas, aberta, projetadas),
+drill-down mostrando **qual parcela de qual parcelamento** compõe cada fatura,
+registro e desfazimento do pagamento. Parcelamentos cuja soma fecha exata, e cuja
+edição propaga **somente** para parcelas futuras não conciliadas.
+
+**Recorrência.** Assinaturas que **projetam** cobranças sem criar lançamento, com
+histórico de preço, alerta de aumento e alerta de assinatura zumbi. Orçamentos
+por categoria e mês, com rollover opcional e alerta de ritmo.
 
 **Projeção.** Fatura projetada de 12 meses e fluxo de caixa de 12 meses, ambos
-separando o que é **realizado**, **agendado** e **estimado** — e sempre
-dizendo o grau de confiança.
+separando o que é **realizado**, **agendado** e **estimado** — e sempre dizendo o
+grau de confiança.
 
 **Relatórios.** Sete análises: por categoria, da receita para o gasto, série
 temporal, essencial vs. discricionário, comparativo período a período, maiores
-contrapartes e por dia da semana. Todos respeitam o regime ativo, declaram-no
-na tela, e exportam CSV.
+contrapartes e por dia da semana. Todos respeitam o regime ativo, declaram-no na
+tela, e exportam CSV.
 
-**Conferência.** Você informa o saldo do extrato numa data; o app compara,
-mostra o delta e lista os candidatos. Nada é corrigido sozinho.
+**Conferência.** Você informa o saldo do extrato numa data; o app compara, mostra
+o delta e lista os candidatos. Nada é corrigido sozinho.
+
+**Painel de administração** (`/admin`, ADR-0057). Identidade separada da do
+titular, sessão própria, e trilha de auditoria escrita na mesma transação do
+efeito. ⚠️ Sem `ADMIN_EMAIL` e `ADMIN_SENHA_HASH` ele não abre para ninguém, que
+é o estado seguro — mas declarar só uma das duas **derruba a subida**, porque
+configuração pela metade promete uma porta protegida que não existe.
 
 ---
 
@@ -140,21 +200,41 @@ mostra o delta e lista os candidatos. Nada é corrigido sozinho.
 npm test
 ```
 
-**777 testes, 776 verdes** (medido em 19/08/2026, Node 24.19.0, ~8,6 s). A única
-falha é ambiental: `local.test.mjs` exige ausência de `node_modules`, e este
-checkout tem um.
+⛔ **A suíte exige um Postgres de verdade.** Não há banco em memória: o produto é
+Postgres, e um teste contra outro motor mediria outro produto.
+
+⚠️ **Este documento não escreve o número de testes.** Ele muda a cada suíte nova,
+e travá-lo faria toda tarefa reprovar aqui por último, em vez de falhar onde
+importa. Para saber o número, rode. Para saber quantas suítes existem:
 
 ```bash
-ls tests/*.test.mjs | wc -l     # 53
+ls tests/*.test.mjs | wc -l
 ```
+
+### ⛔ Quatro coisas que a suíte exige de quem a roda
+
+Cada uma custou um diagnóstico perdido, e as quatro estão no `docs/decisoes.md`:
+
+1. **nunca duas rodadas ao mesmo tempo** contra o mesmo Postgres. Elas produzem
+   erros **inventados** (`relation … does not exist`) que somem em isolamento;
+2. **interromper a suíte é matar a ÁRVORE**, não o `npm`. `node --test` deixa um
+   processo por arquivo, e cada um segura conexão. ⚠️ `nohup npm test &` é a
+   mesma armadilha por uma porta nova: a suíte segue rodando invisível;
+3. **`npm test | tail -N` perde o placar** — a lista de falhas vem DEPOIS dos
+   totais. Rodada longa vai para arquivo inteiro, e o `grep` vem depois;
+4. **toda sessão termina com a limpeza:** `npm run banco:limpar-testes -- --confirmar`.
+
+O teto de conexões (`--test-concurrency=4` e um pool por processo) é **decisão**,
+e não configuração acidental: sem ele a suíte não fica lenta, fica **pendurada**,
+com um erro que fala de rede. **ADR-0064**.
 
 > ⚠️ **Esta tabela não envelhece calada.** Ela já envelheceu uma vez — entre
 > 12/08/2026 e 17/08/2026 ficou com 18 linhas para 44 arquivos, listando uma
-> suíte que não existe mais (`pluggy.test.mjs`) e nenhuma das de SaaS. Reescrevê-la
-> à mão criaria a próxima tabela defasada, então ela virou **derivada**: o caso
-> `README — a tabela de suítes é uma bijeção com tests/` em `local.test.mjs`
-> reprova a suíte inteira se sobrar ou faltar uma linha. Suíte nova sem linha
-> aqui é `npm test` vermelho.
+> suíte que não existe mais (`pluggy.test.mjs`) e nenhuma das de SaaS.
+> Reescrevê-la à mão criaria a próxima tabela defasada, então ela virou
+> **derivada**: o caso `README — a tabela de suítes é uma bijeção com tests/` em
+> `local.test.mjs` reprova a suíte inteira se sobrar ou faltar uma linha. Suíte
+> nova sem linha aqui é `npm test` vermelho.
 
 | Suíte | Cobre |
 |---|---|
@@ -231,57 +311,49 @@ npm run iniciar:sem-navegador
 
 ## Definition of Done
 
-Automatizados em `tests/local.test.mjs` e nas demais suítes:
+Verificado **por teste**, e não por leitura:
 
-- [x] `netstat` confirma bind apenas em `127.0.0.1` — e **toda** chamada de
-      `listen` usa a constante
-- [x] `Host` forjado → 403; sem token → 401; mutação via GET → 405
-- [x] Nenhuma URL externa fora de `src/integracoes/` e da documentação. São
-      **três** saídas, e a lista é fechada — uma quarta exige ADR:
-      ```bash
-      grep -rn "https://api\." src/ --include=*.mjs
-      # src/integracoes/ia.mjs:23        https://api.anthropic.com/v1/messages
-      # src/integracoes/stripe.mjs:36    https://api.stripe.com
-      # src/integracoes/telegram.mjs:22  https://api.telegram.org
-      ```
-- [x] Nenhuma chamada de rede fora de `src/integracoes/`, e a fronteira recebe o
-      `fetch` por parâmetro — nenhum teste chama a rede de verdade
-- [x] CSP sem `unsafe-inline`; nenhum script, style ou handler inline no HTML
-- [x] Zero dependência de terceiro
-- [x] Nenhum segredo versionado; `.env` ignorado; `.env.example` vazio
+- [x] Uma dependência de NPM, exatamente `pg` — uma segunda exige ADR escrito
+      **antes** da linha que a usa
+- [x] Quatro saídas de rede, lista fechada: Postgres, Stripe, Telegram, Claude.
+      Só `src/integracoes/` fala com a rede, e a fronteira recebe o `fetch`
+      **por parâmetro**
+- [x] Nenhum segredo versionado; `.env` fora do git; `.env.example` sem valor real
+- [x] Isolamento por **schema** Postgres, nunca por coluna `tenant_id`;
+      `search_path` nunca montado por concatenação
 - [x] Importar OFX → categorizar → fechar → reabrir → dados intactos
 - [x] Reimportar o mesmo arquivo → zero duplicatas
 - [x] **Total de despesas do mês não muda ao registrar pagamento de fatura**
-- [x] Matar o processo no meio de uma importação não corrompe o banco
 - [x] `node --test` passa inteiro
 - [x] "Verificar integridade" reporta zero inconsistências, incluindo as
-      invariantes de regra (soma de parcelas, fatura no mês certo, pernas do
-      pagamento somando zero)
+      invariantes de regra
 - [x] Tabela de transações fluida com **50.000 registros sintéticos**
-- [x] Backup automático funcionando; restauração testada de verdade
-- [x] `docs/schema.md` e `docs/decisoes.md` batendo com o código — **verificado
-      por teste**
+- [x] Migration aplicada é **imutável** (checksum); corrige-se com migration nova
+- [x] `docs/schema.md` e `docs/decisoes.md` batendo com o código
 - [x] Nenhum dado real em fixture, teste, log ou commit
+- [x] CSP sem `unsafe-inline` — nenhum script, style ou handler inline no HTML
 
-Dependem de você, e **não** dá para automatizar aqui:
+Dependem de uma pessoa, e **não** dá para automatizar aqui:
 
-- [ ] **`iniciar.bat` numa máquina limpa**, sem Node instalado, para ver a
-      mensagem de pré-requisito
-- [ ] **Desconectar a internet e usar o app inteiro.** Os portões acima provam
-      que não há para onde ligar; só o cabo desligado prova que não liga.
+- [ ] **uma assinatura real de ponta a ponta**, do Payment Link ao webhook
+- [ ] **uma mensagem digitada no Telegram de verdade** virando pendência. O
+      webhook está pronto e provado com entrega sintética contra o preview; o
+      que falta é o token de um bot real
 
 ---
 
 ## Dependências
 
-**Nada a instalar.** `dependencies: {}` e `devDependencies: {}`, verificado por
-teste — `npm ci` não roda e `node_modules` não deve existir.
+**Uma, e ela é `pg` 8.23.0.** Não há bundler, não há framework, não há
+transpilador. O runner é `node --test`, nativo.
 
-O backend é só a stdlib do Node 22 (`node:sqlite`, `node:http`, `node:crypto`,
-`node:zlib`, `node:fs`); o runner é `node --test`, nativo. Não há binding
-nativo — portanto não há `node-gyp`, que é onde projetos assim quebram no
-Windows (ADR-0001). A extração de texto de PDF foi resolvida com `node:zlib`
-(ADR-0021).
+⛔ **A regra é "exatamente uma", e não "poucas".** Uma segunda dependência exige
+um ADR **escrito e commitado antes** da linha de código que a usa. O portão de
+`tests/local.test.mjs` reprova na segunda, seja qual for o nome dela.
+
+⚠️ `pg` traz dependências transitivas próprias (`pg-pool`, `pg-protocol`,
+`pg-types`, e as delas). Isso é o que "uma dependência" significa aqui: uma
+escolha nossa, não um `node_modules` vazio.
 
 **No frontend há três bibliotecas de animação, versionadas** em
 `src/web/vendor/` e servidas pelo próprio app (ADR-0030):
@@ -292,117 +364,105 @@ Windows (ADR-0001). A extração de texto de PDF foi resolvida com `node:zlib`
 | `anime.js` | animejs 4.5.0 | MIT | 115,3 KB |
 | `gsap.js` | gsap 3.15.0 | *Standard "no charge"* ⚠️ | 71,2 KB |
 
-Nenhuma vem de CDN — a CSP tem `script-src 'self'` e o app funciona offline.
-Quatro portões substituem a garantia de "zero dependência":
+Mais o `three`, em dois arquivos (o build principal importa `three.core.min.js`
+pela URL do próprio módulo — servir só o primeiro daria um 404 tardio, dentro do
+`import()`, que o `catch` trataria como "sem malha").
 
-1. nada a instalar nem resolver (`package.json` vazio, sem `node_modules`);
-2. a lista é **fechada**: exatamente três, nomeadas. Uma quarta reprova;
-3. **nenhuma contém primitiva de rede** — `fetch`, `XMLHttpRequest`,
-   `WebSocket`, `sendBeacon`, `EventSource`. Medido, não presumido;
+Nenhuma vem de CDN — a CSP tem `script-src 'self'`. Quatro portões:
+
+1. a lista é **fechada**: exatamente estas, nomeadas. Uma a mais reprova;
+2. as três de animação **não contêm primitiva de rede** — medido, não presumido;
+3. o `three` **contém** uma ocorrência de `fetch(`, dentro do `FileLoader`. A
+   isenção não fica sozinha: nosso código nunca instancia um Loader (a malha é
+   gerada em memória), e a CSP declara `connect-src 'self'`;
 4. o HTML carrega tudo por caminho relativo; nenhum `src` aponta para fora.
 
-⚠️ **O GSAP não é MIT.** Cobre uso sem custo em produto que não cobra do
-usuário final — este app está dentro, mas isso **muda se ele virar produto
-pago**. Detalhes em `src/web/vendor/LICENCAS.md`.
+### ⛔ O GSAP não é MIT, e o produto virou pago
+
+A licença *Standard "no charge"* cobre uso em produto que **não cobra do usuário
+final**. Este app **cobra** — o que estava dentro da licença enquanto ele era
+local deixou de estar quando ele virou SaaS pago.
+
+⚠️ **A licença comercial foi DECIDIDA e ainda NÃO foi comprada** (decisão D-4,
+22/08/2026). Enquanto a compra não sair, esta linha é a verdade do estado: o
+produto usa o GSAP sob uma licença que não cobre o uso que ele faz. Detalhes em
+`src/web/vendor/LICENCAS.md`.
 
 `src/web/anim.js` é a única coisa que toca essas bibliotecas. Nenhuma animação
 pode atrasar nem corromper a leitura de um número: o valor final vai para o DOM
 **antes** de animar, a aba oculta não anima, e um temporizador de segurança
-restaura o valor se a animação travar (medido: com a aba em segundo plano o
-motor roda ~2 quadros por segundo).
-
-Toda dependência futura precisa de justificativa escrita **aqui** e de ADR.
+restaura o valor se a animação travar.
 
 ---
 
-## Segurança do servidor local
+## Segurança
 
-Um servidor em `localhost` sem cuidado é alcançável por **qualquer página aberta
-no seu navegador**. Cinco camadas independentes, cada uma barrando o ataque
-sozinha:
+⛔ **O modelo de ameaça mudou duas vezes, e este é o terceiro.** As cinco camadas
+de `seguranca.mjs` foram desenhadas contra o primeiro — *"qualquer aba aberta no
+meu navegador"* —, e quem lê o código sem esta seção conclui que elas cobrem os
+outros dois. O modelo de hoje é **"qualquer pessoa na internet"**, e está inteiro
+no ADR-0043.
 
 | # | Camada | Falha vira |
 |---|---|---|
-| 1 | `listen(porta, '127.0.0.1')` explícito | inalcançável de fora |
-| 2 | guarda de loopback no socket | `403` |
-| 3 | allowlist do header `Host` (anti DNS rebinding) | `403` |
-| 4 | token de sessão por inicialização | `401` |
+| 1 | TLS terminado na plataforma; a função não escuta porta | — |
+| 2 | guarda de método e caminho | `404` / `405` |
+| 3 | allowlist do header `Host` (`YF_HOSTS`) | `403` |
+| 4 | access token de titular, vinculado ao assinante | `401` |
 | 5 | `Origin` + método em mutação (anti CSRF) | `403` / `405` |
 
-Mais: CSP sem `unsafe-inline`, `nosniff`, `no-referrer`, `X-Frame-Options:
-DENY`, `no-store` nas rotas de dados, e **nenhum** `Access-Control-Allow-Origin`.
+⛔ **O `Host` vem de `x-forwarded-host` quando ele existe**, porque a plataforma
+reescreve o `host` para o domínio interno do deploy. Isso só é seguro porque a
+**borda sobrescreve** esse header — se o valor do cliente chegasse, forjá-lo
+atravessaria a camada 3 inteira. Isso é comportamento de terceiro, então virou
+**fumaça permanente** em `infra/medir-fumacas.mjs`, para acusar no dia em que
+mudar.
 
-O token vai no **fragmento** da URL (`#token=`), não na query: fragmento não é
-enviado ao servidor, não entra em log e não vaza por `Referer` (ADR-0003).
+**Duas rotas públicas, e só duas.** As duas são chamadas por servidores de
+terceiros, que não têm sessão nossa, e as duas pagam o mesmo preço:
+autenticação própria, conferida na própria rota, em tempo constante.
 
-Arquivos estáticos vêm de um mapa explícito de rota → arquivo. Não existe
-caminho arbitrário a percorrer, então não existe path traversal (ADR-0009).
+| rota | o que autentica |
+|---|---|
+| `POST /api/stripe/webhook` | HMAC-SHA256 do corpo cru, janela de 300 s |
+| `POST /api/telegram/webhook` | `secret_token` no header, mínimo de 32 caracteres |
 
-### E quando ele é hospedado e pago
+A pertinência exata dessas listas (`SEM_TOKEN`, `PLATAFORMA`, `SEM_ORIGEM`) tem
+portão próprio. ⚠️ **Mudar qualquer uma delas torna uma rota pública**, é decisão
+de segurança e exige ADR — o teste vai reprovar, e a reprovação é o portão
+funcionando, não um teste a amansar.
 
-O app tem **três** modelos de ameaça, não um, e a tabela acima é do primeiro.
-`ADR-0043` traz os três lado a lado; o resumo:
+### O que a suíte de fumaça mede no preview
 
-| | Adversário | O que ele quer |
-|---|---|---|
-| local | qualquer **aba** aberta no seu navegador | ler o financeiro pela porta do `localhost` |
-| hospedado | qualquer pessoa na internet | achar a URL antes de você criar a senha |
-| **pago** | **um cliente pagante** | ver o financeiro de **outro** cliente; usar sem pagar |
-
-O terceiro adversário **tem conta**, e as cinco camadas não dizem nada sobre
-ele: elas decidem se a requisição chega, e a pergunta passa a ser *de quem é o
-dado que ela alcança*. Quem responde isso:
-
-- **um banco por assinante**, num diretório próprio (`ADR-0041`). Nada é
-  compartilhado — nem importação, nem anexos, nem backup;
-- o **subdomínio** (`<assinante>.<domínio>`) diz *qual banco abrir*; o **access
-  token**, vinculado a um assinante só, diz *se pode*. Apontar o endereço para
-  a conta de outro cliente dá `401`;
-- o **entitlement** (`402`) deriva do estado de assinatura, que **só o webhook
-  do Stripe escreve** — nunca o redirect do checkout, nunca um parâmetro.
-
-⚠️ **Nenhum dado de cartão entra neste app.** A cobrança é Stripe **hospedada**:
-não existe tela de cobrança própria, e não existe parâmetro por onde um número de
-cartão pudesse passar. Uma tela que não existe é uma superfície que não existe.
-A primeira venda é um **Payment Link** do painel do Stripe (o app nem cria a
-sessão — `ADR-0045 §2`); trocar cartão, ver faturas e cancelar acontecem no
-**portal do Stripe**, aberto por `POST /api/cobranca/portal`. Essa rota funciona
-mesmo com a assinatura vencida: quem teve o cartão recusado precisa conseguir
-chegar lá para voltar a pagar.
-
-**Cancelou? os dados ficam 90 dias, e você consegue levá-los embora.**
-`GET /api/retencao/exportar` devolve o banco inteiro em JSON, e ela é a única
-rota deste app feita para quem **não** tem mais direito de uso — quem ainda paga
-recebe `403` e usa `/api/exportar`. Passados os 90 dias, `410`.
-
-**Operação da frota** (`ADR-0044`), com o serviço parado e `YF_DIR_DADOS`
-apontando para o volume certo:
-
-```
-npm run migrar:frota            # aplica as migrations em TODOS os assinantes
-npm run migrar:frota -- --json  # o mesmo, em JSON, para guardar como evidência
-npm run restaurar:tenant <assinante> <backup.db>
+```bash
+node infra/medir-fumacas.mjs https://<host-do-preview>
 ```
 
-A migração **não aborta** quando um assinante falha — ela nomeia quem falhou e
-segue. E se ela não encontrar assinante nenhum, sai com código **3** em vez de
-dizer "tudo certo": em produção, uma raiz vazia quase sempre é o volume errado.
+Sete verificações: a interface carrega, rota de dados sem token dá 401, `Host`
+forjado é recusado, `x-forwarded-host` forjado não atravessa a borda, mutação por
+`GET` dá 405, os quatro cabeçalhos de resposta estão lá (com a CSP sem
+`unsafe-inline`), e o webhook do Stripe com assinatura inválida dá 400.
 
-⚠️ **O identificador do seu endereço NÃO é uma senha.** Ele tem 128 bits e é
-inadivinhável, mas viaja — vai por e-mail, fica no histórico, aparece num print.
-É por isso que criar a conta exige o **e-mail da assinatura**, e não só conhecer
-o endereço (`ADR-0042 §7.1`).
+⚠️ **Ela não avalia CSP nem executa script** — `fetch` não é navegador. Um script
+inline bloqueado chegaria ali como um 200 impecável. Essa parte continua sendo um
+passo com navegador de verdade.
 
 ---
 
 ## Seus dados
 
-- Ficam em `dados/financas.db`. Só nesta máquina.
-- `dados/`, `importar/` e `.env` estão no `.gitignore`.
-- Nenhum dado real entra em teste, fixture, log ou commit. As fixtures são
-  100% sintéticas.
-- Backups em `dados/backups/`. **`dados/` não é versionado — copie para um
-  disco externo se quiser cópia fora da máquina.**
+- Ficam num **schema Postgres só seu** (`tenant_<slug>`), no projeto Supabase do
+  deploy. Nunca em `public`, nunca misturados com os de outro assinante.
+- O que a cobrança sabe fica no schema `registro`, separado por construção
+  (regra 11).
+- Os bytes de um extrato enviado ficam **dentro do seu schema**, com data de
+  expurgo na própria linha (30 dias).
+- Cancelou? A retenção é de **90 dias com exportação disponível**, e depois o
+  schema inteiro cai — `drop schema … cascade` leva tudo junto, inclusive os
+  anexos, porque eles nunca estiveram fora dele.
+- Nenhum dado real entra em teste, fixture, log ou commit. As fixtures são 100%
+  sintéticas.
+- **Nenhuma PII em log.** Nem e-mail de titular, nem e-mail de operador.
 
 ---
 
@@ -433,35 +493,46 @@ entender um formato, descreva a estrutura ou gere um arquivo anonimizado.
 
 ## Assistente do Telegram — opt-in, DESLIGADO por padrão
 
-Mande **"Uber 23"** no chat e o lançamento aparece no app, categorizado. Vale
-texto, foto de comprovante e áudio (o áudio chega como anexo).
+Mande **"Uber 23"** no chat e o lançamento aparece na *Caixa de entrada*,
+categorizado. Vale texto, foto de comprovante e áudio.
 
-> ⚠️ **É a única parte do app que fala com a internet.** Ligado, ele mantém
-> uma conexão de **saída** com a API do Telegram. Nenhuma porta é aberta: o
-> servidor continua escutando só em `127.0.0.1`. É por isso que é Telegram e
-> não WhatsApp — o WhatsApp Cloud API exigiria um **webhook com URL pública**,
-> ou seja, expor este app.
+> ⛔ **Ele funcionava por LONG POLLING, e não funciona mais assim.** O parágrafo
+> antigo dizia que o polling era *"a única forma de ter bot sem expor este app,
+> que escuta só em 127.0.0.1"*. Aquela restrição morreu com o modo local: o app
+> **é** uma URL pública agora — e uma função serverless não pode manter uma
+> conexão aberta por 60 segundos, porque não existe processo entre invocações.
+>
+> O que entra no lugar é `POST /api/telegram/webhook`. **ADR-0063 §3.**
 
-**Como ligar** (a tela *Caixa de entrada* tem o mesmo passo a passo, marcando o
-que já está feito):
+**Como ligar:**
 
 1. no Telegram, fale com **@BotFather** e mande `/newbot` → ele devolve o token;
 2. fale com **@userinfobot** → ele devolve o seu id numérico;
-3. ponha os dois no `.env`, na raiz do projeto:
+3. gere um segredo de webhook com 32 caracteres ou mais;
+4. declare as três variáveis (ver `.env.example`, que traz o `curl` do
+   `setWebhook` pronto):
 
 ```
 TELEGRAM_BOT_TOKEN=123456:AAH...
 TELEGRAM_CHAT_ID=987654321
+TELEGRAM_WEBHOOK_SECRET=<32+ caracteres>
 ```
 
-4. em **Ajustes**, ligue `assistente_ativo`, e reinicie o app.
+5. registre o webhook no Telegram, apontando para `https://<host>/api/telegram/webhook`;
+6. em **Ajustes**, ligue `assistente_ativo`.
 
-O `TELEGRAM_CHAT_ID` não é opcional: sem ele, **qualquer pessoa** que descubra
-o bot lançaria despesa no seu banco. Mensagem de outro remetente é ignorada em
-silêncio — responder "não autorizado" confirmaria a um estranho que o bot é de
-alguém e está ativo.
+⛔ **`TELEGRAM_CHAT_ID` não é opcional.** O token identifica o **bot**, não o
+interlocutor: sem ele, qualquer pessoa que descubra o nome do bot lança despesa
+no seu banco. Mensagem de outro remetente é ignorada **em silêncio** — responder
+"não autorizado" confirmaria a um estranho que o bot é de alguém e está ativo.
 
-**O que ele faz com a mensagem:**
+⚠️ **Sem `TELEGRAM_WEBHOOK_SECRET` a rota responde 404, e não 401.** Uma rota
+pública que responde 401 confirma que existe algo atrás dela.
+
+⚠️ **A rota só existe no modo de um assinante.** Um bot tem um token e um chat, e
+não carrega de quem é a mensagem; num deploy multi-assinante ela responde 404.
+
+**O que ele entende:**
 
 | Você manda | Ele entende |
 |---|---|
@@ -475,18 +546,28 @@ alguém e está ativo.
 confere e confirma — e é aí que ele **aprende**: a categoria que você corrigir
 passa a valer para as próximas mensagens parecidas, sem modelo e sem rede.
 Quem quiser o contrário liga `assistente_lancar_direto`, e mesmo assim só vai
-direto o que tiver valor, conta, categoria **e** confiança ≥ 80.
+direto o que tiver valor, conta, categoria **e** confiança ≥ 80. Há um caso de
+teste para cada uma das quatro condições.
+
+⛔ **A reentrega não duplica.** O Telegram reenvia tudo o que não for 2xx, e a
+plataforma pode invocar a função duas vezes para a mesma entrega. O `update_id`
+é gravado **antes** do trabalho, em `telegram_updates`, e reprocessar vira
+violação de chave primária.
 
 ### Leitura de foto de nota por IA — opt-in dentro do opt-in
 
 Desligada em dois níveis: `assistente_ia` nas configurações **e**
-`ANTHROPIC_API_KEY` no `.env`. Faltando qualquer um, a foto vira pendência com
-o arquivo guardado em `dados/anexos/` para você preencher à mão.
+`ANTHROPIC_API_KEY`. Faltando qualquer um, a foto vira pendência com o anexo
+guardado para você preencher à mão.
 
-Ligada, o que sai desta máquina é **a imagem da nota e o texto da mensagem** —
+⛔ **O anexo vai para `arquivos_importados`** — a mesma tabela `bytea` do
+extrato, dentro do seu schema, com o mesmo prazo de 30 dias. E não para uma
+tabela nova: duas tabelas de bytes com prazos diferentes é como se descobre,
+meses depois, que só uma estava sendo limpa.
+
+Ligada, o que sai desta instância é **a imagem da nota e o texto da mensagem** —
 e nada mais: saldo, extrato, nomes de conta e histórico não são enviados. A
-categoria continua saindo do **seu** histórico, aqui dentro; o modelo só lê o
-que está na foto.
+categoria continua saindo do **seu** histórico; o modelo só lê o que está na foto.
 
 ---
 
@@ -495,27 +576,21 @@ que está na foto.
 Houve um plano de integrar a Pluggy para trazer lançamentos do banco
 automaticamente. **Ele foi abandonado, e o app não tem essa integração.**
 
-O cliente que falaria com `api.pluggy.ai` saiu na Fase 7, quando o dono pediu
-para desfazer a conexão com o banco. O resíduo — três tabelas vazias, três
-chaves de configuração e as variáveis do `.env` — saiu na Fase L, pela
-migration 014. A decisão está no **ADR-0054**.
+O cliente que falaria com `api.pluggy.ai` saiu na Fase 7; o resíduo — três
+tabelas vazias, três chaves de configuração e as variáveis do `.env` — saiu na
+Fase L. A decisão está no **ADR-0054**.
 
-Por que isso importa mais do que parece: ativar a Pluggy faria os dados
-financeiros **transitarem e ficarem armazenados** na infraestrutura dela, o que
-contraria o requisito de "tudo local" deste projeto. A integração nasceu
-opt-in e desligada por causa disso, e acabou não nascendo.
-
-**Como os lançamentos entram, então:** pelos importadores de arquivo (OFX, CSV
-de conta, CSV de fatura, PDF de fatura), pelo assistente de entrada, ou
-digitados. Todos passam pela mesma pré-visualização e pelo mesmo dedupe.
+**Como os lançamentos entram, então:** pelos importadores de arquivo (OFX, CSV de
+conta, CSV de fatura, PDF de fatura), pelo assistente, ou digitados. Todos passam
+pela mesma pré-visualização e pelo mesmo dedupe.
 
 Não existe API oficial do Nubank para pessoa física, e a `pynubank` está morta
 desde ago/2023 — o banco passou a exigir verificação facial. **Não vou tentar
 usá-la**: não funciona e cria risco de bloqueio da conta.
 
-Há dois portões que impedem a volta: nenhum identificador da Pluggy em código
-(`local.test.mjs`), e a lista fechada de três saídas de rede, que reprova na
-quarta seja qual for o nome dela.
+Há dois portões que impedem a volta: nenhum identificador da Pluggy em código, e
+a lista fechada de **quatro** saídas de rede, que reprova na quinta seja qual for
+o nome dela.
 
 ---
 
@@ -523,33 +598,39 @@ quarta seja qual for o nome dela.
 
 ```
 financas/
-├─ iniciar.bat            ENTRADA
-├─ backup-agora.bat
-├─ servidor.mjs           bootstrap: valida, prepara, escuta, abre o navegador
+├─ api/proxy.mjs          A FUNÇÃO — a API inteira, num arquivo
+│                          ⚠️ o nome ficou; ele deixou de ser proxy na Fase O
+├─ servidor-hospedado.mjs  o mesmo app como PROCESSO (o segundo alvo, não legado)
+├─ vercel.json             rewrites de /api/* e os cabeçalhos de segurança
 ├─ src/
-│  ├─ app.mjs             montagem (usado pelo bootstrap e pelos testes)
-│  ├─ core/               money · datas · db · migracoes · backup · log · env
-│  ├─ migrations/         001…014  (uma transação cada, checksum imutável)
+│  ├─ app.mjs             montagem: prepararBanco, criarContexto, criarServidor
+│  ├─ core/               money · datas · banco · conexao · esquemas · tenant
+│  │                      migracoes · backup · exclusao · assinantes · modo · log
+│  ├─ migrations-pg/      bootstrap/ · registro/ · tenant/
+│  │                      ⛔ três conjuntos, numeração INDEPENDENTE
 │  ├─ dominio/            contas · categorias · transacoes · importacao
-│  │                      faturas · parcelamentos · reconciliacao
-│  │                      assinaturas · orcamentos · fluxo · relatorios
-│  │                      invariantes · auditoria
+│  │                      faturas · parcelamentos · reconciliacao · assinaturas
+│  │                      orcamentos · fluxo · relatorios · invariantes
+│  │                      auditoria · auth · admin · cobranca
 │  │                      entrada · interpretar · categorizar · assistente
 │  ├─ importadores/       ofx · csv · pdf-fatura · dedupe
 │  ├─ integracoes/        stripe · telegram · ia
 │  │                      ← os TRÊS únicos módulos que podem falar com a rede,
-│  │                        e a lista é fechada por teste
-│  ├─ http/               seguranca.mjs · rotas.mjs · api.mjs
-│  ├─ ferramentas/        backup-agora.mjs · limpar.mjs
-│  └─ web/                index.html · app.js · telas.js · componentes.js
-│     │                   formato.js · anim.js · estilo.css  (sem bundler)
-│     └─ vendor/          motion · gsap · anime  + LICENCAS.md
-├─ dados/                 financas.db + backups/ + anexos/   [gitignored]
-├─ importar/              onde você joga OFX/CSV/PDF  [gitignored]
-├─ tests/                 394 testes, node --test
+│  │                        e cada um recebe o `fetch` por parâmetro
+│  ├─ http/               seguranca.mjs · rotas.mjs · api.mjs · tenants.mjs
+│  ├─ ferramentas/        preparar-banco · migrar-frota · backup-agora
+│  │                      varrer-retencao · senha-admin · limpar-schemas-de-teste
+│  └─ web/                index.html · admin.html · app.js · telas.js  (sem bundler)
+│     └─ vendor/          motion · gsap · anime · three  + LICENCAS.md
+├─ infra/                 medidores: espelho, fumaças, alcance de fs, frota
+├─ tests/                 node --test, contra um Postgres de verdade
 ├─ fixtures/              100% sintéticas
-└─ docs/                  schema.md · decisoes.md (32 ADRs)
+└─ docs/                  schema.md · decisoes.md · admin.md · ANDAMENTO-FASE-*.md
 ```
+
+⚠️ **`src/migrations/` (SQLite) não existe mais no caminho do produto.** Dois
+portões liam dele até a Fase R, e por isso nunca conferiram o schema que de fato
+nasce — achado C-2.
 
 ---
 
@@ -557,10 +638,13 @@ financas/
 
 | Fase | Escopo | Estado |
 |---|---|---|
-| **0** | `.bat`, servidor endurecido, banco, migrations, backups, money, datas | **✅** |
-| **1** | contas, transações, categorias, tabela virtualizada, FTS5, audit log | **✅** |
-| **2** | importadores OFX + CSV + PDF, mapeamento, dedupe, desfazer lote | **✅** |
-| **3** | faturas, parcelamentos, competência vs. caixa, reconciliação | **✅** |
-| **4** | assinaturas, orçamentos, projeção de fluxo, alertas | **✅** |
-| **5** | relatórios, exportação CSV | **✅** |
-| **6** | acessibilidade, 50.000 registros, DoD como teste | **✅** |
+| **0–7** | o app local completo: banco, importadores, faturas, projeção, relatórios, assistente | **✅** |
+| **A–L** | SaaS: assinantes, cobrança, autenticação, painel, retenção, exclusão | **✅** |
+| **M–O** | a troca do chão: Postgres/Supabase, a API dentro do Vercel, o modo local morre | **✅** |
+| **P–Q** | isolamento medido, e o vazamento por `search_path` (B-4) | **✅** |
+| **R** | a suíte volta ao verde, a importação religa por `bytea`, o banco de produção nasce | **✅** |
+| **S** | o preview responde, o assistente volta por webhook, a documentação para de mentir | **✅ parcial** |
+
+**O estado vivo da fase corrente está em `docs/ANDAMENTO-FASE-S.md`** — placar,
+evidências, achados e as decisões que ainda esperam o dono. Este README descreve
+o produto; aquele arquivo descreve a execução.
