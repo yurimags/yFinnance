@@ -1510,19 +1510,28 @@ rota('POST', '/api/auth/revogar', async ({ ctx, db, usuario }) => {
  * runtime de `infra/medir-caminhos-resposta.mjs` que o achou.
  */
 /**
- * ⛔ O ASSISTENTE DO TELEGRAM ESTÁ DESLIGADO EM PRODUÇÃO (ADR-0062).
+ * ⛔ O ASSISTENTE VOLTOU, e por webhook (ADR-0063 §3).
  *
- * Duas coisas dele não sobrevivem à função: `iniciarLaco()` é POLLING de
- * longa duração — um `while` que fica escutando o Telegram, e uma função não
- * fica de pé entre requisições —, e `processar()` grava fotos de comprovante
- * com `mkdirSync` num diretório que some.
+ * O que este bloco dizia até a Fase S: *"está desligado em produção (ADR-0062);
+ * `iniciarLaco()` é polling de longa duração e `processar()` grava fotos com
+ * `mkdirSync` num diretório que some"*. As duas metades eram verdade, e as duas
+ * foram resolvidas:
  *
- * ⚠️ Esta rota de ESTADO continua respondendo, e é de propósito: ela diz que
- * o assistente está desligado e por quê. Removê-la faria a tela pedir e
- * receber 404, que é indistinguível de "servidor antigo".
+ *   · o polling deu lugar a `POST /api/telegram/webhook` — o Telegram entrega, a
+ *     função responde, e nada precisa ficar de pé entre requisições;
+ *   · `processar()` não toca disco: os bytes vão para `arquivos_importados`, o
+ *     `bytea` dentro do schema do assinante, com o mesmo prazo de 30 dias do
+ *     extrato.
  *
- * A volta dele é por WEBHOOK, não por polling — o Telegram entrega, a função
- * responde. Fica para a fase que decidir onde os anexos moram.
+ * ⚠️ Esta rota de ESTADO continua sendo de estado, e continua respondendo mesmo
+ * com o assistente desligado nas configurações. Ela diz o que falta ligar —
+ * removê-la faria a tela pedir e receber 404, que é indistinguível de "servidor
+ * antigo".
+ *
+ * ⚠️ `dirAnexos: null` é cravado, e não é resíduo: `estado` ECOA o valor que
+ * recebe, e a resposta desta API não carrega caminho de disco nenhum
+ * (invariante 23). Ele sobrevive à assinatura porque a tela ainda pergunta —
+ * e a resposta honesta, desde que o disco sumiu, é `null`.
  */
 rota('GET', '/api/assistente', async ({ db, ctx }) => ({
   // ⛔ `await` antes do espalhamento. Sem ele esta rota respondia **200 com o
