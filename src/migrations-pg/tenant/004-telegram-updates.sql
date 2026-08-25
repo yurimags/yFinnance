@@ -26,10 +26,17 @@
 -- ===========================================================================
 -- ⛔ A CHAVE É O `update_id`, E ELE É DO TELEGRAM
 --
--- Mesma decisão de `stripe_eventos.event_id`: reprocessar vira violação de
--- chave primária, e não uma consulta que alguém tem de lembrar de fazer antes.
--- A diferença é o tipo — o Telegram numera `update_id` como inteiro crescente,
--- e não como string com prefixo.
+-- Mesma decisão que a tabela de eventos do REGISTRO usa para a idempotência da
+-- cobrança: reprocessar vira violação de chave primária, e não uma consulta que
+-- alguém tem de lembrar de fazer antes. A diferença é o tipo — o Telegram numera
+-- `update_id` como inteiro crescente, e não como string com prefixo.
+--
+-- ⛔ E o nome daquela tabela NÃO é escrito aqui, de propósito. Este arquivo é
+-- migration do schema do CLIENTE, e a regra 11 diz que o vocabulário de cobrança
+-- não entra nele — inclusive em comentário, porque `comment on table` vira texto
+-- DENTRO do banco e viaja no `pg_dump` do assinante. O portão de
+-- `tests/cobranca.test.mjs` varre este arquivo inteiro, e ele reprovou aqui: a
+-- primeira versão citava a tabela pelo nome.
 --
 -- ⚠️ `bigint` e não `integer`: o `update_id` é global do bot e só cresce. Um
 -- `integer` estouraria em 2.147.483.647, o que parece distante até se lembrar

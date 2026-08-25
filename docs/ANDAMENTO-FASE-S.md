@@ -77,7 +77,7 @@ vender para cliente real, cobrar de alguém.
 
 **Legenda:** ⬜ `PENDENTE` · 🟡 `EM ANDAMENTO` · ✅ `OK` · 🔴 `FALHOU` · ⏸️ `BLOQUEADO`
 
-**Progresso:** 0 de 5 passos em `OK`.
+**Progresso:** **4 de 5** passos em `OK`. O S.4 está `BLOQUEADO` por falta de ferramenta, e foi adiado para a Fase T por decisão do dono.
 
 > ### ⛔ Esta tabela decide como a fase termina
 >
@@ -318,39 +318,43 @@ dono, §6 D-9), em `https://yfinnance-preview.vercel.app`:
 { "recebido": true } 200
 ```
 
-**Evidência 3 — ⛔ o que isso escreveu no banco de PRODUÇÃO do preview:**
+⚠️ O caso 2 usa um segredo do **mesmo comprimento** do certo, de propósito: um
+segredo de tamanho diferente poderia ser recusado por um `length` antes da
+comparação, e o caso passaria sem provar nada sobre a comparação.
+
+**Evidência 3 — ⛔ o que isso escreveu no banco do preview:**
 
 ```
 entrada_mensagens:
-   {"entrada_id":1,"origem_msg_id":"555000111:9201","texto":"mercado 45,80 no nubank hoje","valor_centavos":-4580,"confianca":40,"situacao":"pendente"}
-   {"entrada_id":2,"origem_msg_id":"555000111:9401","texto":"padaria 12,50 hoje","valor_centavos":-1250,"confianca":40,"situacao":"pendente"}
+   {"entrada_id":1,"origem_msg_id":"555000111:9501","texto":"padaria 12,50 hoje","valor_centavos":-1250,"confianca":40,"situacao":"pendente"}
 telegram_updates:
-   {"update_id":770201,"desfecho":"erro","entrada_id":null}
-   {"update_id":770202,"desfecho":"ignorado","entrada_id":null}
-   {"update_id":770401,"desfecho":"erro","entrada_id":2}
-   {"update_id":770402,"desfecho":"ignorado","entrada_id":null}
+   {"update_id":880101,"desfecho":"erro","entrada_id":1}
+   {"update_id":880102,"desfecho":"ignorado","entrada_id":null}
 transacoes: 0
 ```
 
 Linha por linha, e cada uma prova uma coisa diferente:
 
-- **a mensagem virou pendência**, com o valor lido certo (`-4580`, `-1250`) e
+- **a mensagem virou pendência**, com o valor lido certo (`-1250`) e
   `situacao: pendente`. É o critério de encerramento do S.3;
-- **a reentrega não criou uma segunda linha.** Duas entregas de `770401`, uma
+- **a reentrega não criou uma segunda linha.** Duas entregas de `880101`, uma
   pendência. A idempotência funciona contra a plataforma real, e não só em teste;
-- **o estranho foi ignorado** (`770202`, `770402`): `desfecho: ignorado`,
-  `entrada_id: null`, nenhuma pendência e nenhuma resposta;
-- ⛔ **`transacoes: 0`** — nada virou lançamento sozinho, que é o S.3.4.
+- **o estranho foi ignorado** (`880102`): `desfecho: ignorado`, `entrada_id:
+  null`, nenhuma pendência e nenhuma resposta;
+- ⛔ **`transacoes: 0`** — nada virou lançamento sozinho, que é o S.3.4;
+- ✅ **`880101` aponta para `entrada_id: 1`** mesmo com desfecho `erro`. É a
+  correção do achado **E-10**: antes dela a trilha dizia `erro` com `entrada_id`
+  nulo, mandando quem investiga procurar no lugar errado.
 
-⚠️ **`desfecho: 'erro'` nas duas do dono é ESPERADO e está certo.** Não há
+⚠️ **`desfecho: 'erro'` na mensagem do dono é ESPERADO e está certo.** Não há
 `TELEGRAM_BOT_TOKEN` neste deploy (decisão do dono: entrega sintética), então a
 mensagem é recebida e a RESPOSTA ao chat falha. O recebimento acontece antes, e
 é por isso que a pendência existe assim mesmo.
 
-⛔ **E as duas linhas mostram um defeito sendo corrigido dentro da própria
-tabela:** `770201` tem `entrada_id: null` — a trilha dizia `erro` sem apontar
-para a pendência que nascera, mandando quem investiga procurar no lugar errado.
-`770401`, depois da correção, aponta para a `entrada_id: 2`. É o achado **E-10**.
+⛔ **Esta é a SEGUNDA medição.** A primeira, às 17:52, mostrava
+`entrada_id: null` no desfecho `erro` — o achado **E-10**, corrigido em seguida.
+O banco do preview foi recriado do zero às 18:10 (ver achado **E-13**), e a
+medição acima é a de depois: o vínculo está lá desde a primeira linha.
 
 **O que esta evidência NÃO prova**, e é honesto dizer: uma mensagem digitada por
 uma pessoa no Telegram de verdade. Isso exige `TELEGRAM_BOT_TOKEN` e o
@@ -463,6 +467,7 @@ devolve **uma** linha — a do bloco que explica que o modo local morreu.
 
 | quando | passo | o que aconteceu |
 |---|---|---|
+| 25/08 18:12 | S.3 | ⛔ Achados **E-13** e **E-14**: o portão da regra 11 reprovou a `tenant/004` (citava `stripe_eventos` num comentário), corrigir mudou o checksum de uma migration **já aplicada**, e a instância quente do deploy antigo recriou o schema com o texto velho. Schema derrubado e renascido; evidência do S.3 refeita |
 | 25/08 18:40 | S.5 | README reescrito por inteiro (as duas tabelas derivadas preservadas byte a byte) e **cinco** ADRs escritos — 0063 a 0067. O 0067 não estava no prompt: é o `YF_ASSINANTE`, e sem ele a documentação nasceria mentindo de novo |
 | 25/08 18:05 | S.3 | ⛔ Achado **E-12**: o dump de `migrar:frota` apareceu em `git status` — `backups/` não estava em NENHUM dos dois ignores. Corrigidos os dois, e o portão do `.vercelignore` passou a exigir a linha |
 | 25/08 17:52 | S.3 | ✅ **S.3 `OK`**. 15 casos verdes, e a entrega sintética viva virou pendência no banco do preview: valor lido certo, reentrega sem 2ª linha, estranho ignorado, `transacoes: 0` |
@@ -542,8 +547,10 @@ devolve **uma** linha — a do bloco que explica que o modo local morreu.
 | **E-6** | ⛔ **`fetch` DESCARTA um `Host` posto pelo cliente, em silêncio.** É *forbidden header name* na especificação; o undici remove sem erro e sem aviso. A primeira versão de `medir-fumacas.mjs` mediu "Host forjado" com `fetch`, recebeu 401 e ia relatar que a allowlist deixou passar — quando o header nunca saiu da máquina | uma medição que não mede é pior que nenhuma: ela parece evidência. Refeita com `node:https`, que manda o que se mandar |
 | **E-7** | ✅ **A borda do Vercel SOBRESCREVE `x-forwarded-host`.** Medido mandando `x-forwarded-host: invasor.exemplo.test`: o app viu o host real e respondeu 401, não 403 | é o que torna segura a confiança do adaptador nesse header. ⚠️ É comportamento de TERCEIRO — virou fumaça permanente (3b), para acusar no dia em que mudar |
 | **E-9** | ⚠️ **Depois de reapontar o alias, a PRIMEIRA requisição ainda pode cair na instância quente do deploy ANTIGO.** Medido: o mesmo caso deu 404 na primeira chamada e 401 nas duas seguintes, sem nenhuma mudança | uma medição feita logo após `vercel alias set` pode estar medindo o código anterior. Aquecer com um `GET /api/saude` antes de medir |
-| **E-10** | ⛔ **A trilha mentia quando só a CONVERSA falhava.** A mensagem virava pendência, `responder` falhava, e `telegram_updates` guardava `desfecho: 'erro'` com `entrada_id` NULO — mandando quem investiga procurar no lugar errado | corrigido: o id viaja pendurado no erro. As linhas `770201` (null) e `770401` (2) mostram o antes e o depois na mesma tabela |
+| **E-10** | ⛔ **A trilha mentia quando só a CONVERSA falhava.** A mensagem virava pendência, `responder` falhava, e `telegram_updates` guardava `desfecho: 'erro'` com `entrada_id` NULO — mandando quem investiga procurar no lugar errado | corrigido: o id viaja pendurado no erro. Achado na PRIMEIRA entrega sintética viva, não em teste — a suíte media a rota, e este defeito mora no caminho de exceção dela |
 | **E-11** | ⛔⛔ **Chave de configuração declarada, validada, documentada e NUNCA LIDA.** `configHospedado` passou a devolver `telegram`, e nenhum dos dois entrypoints a repassava a `criarContexto`: a rota do webhook respondia 404 em tudo — indistinguível de "assistente não configurado" | ⚠️ A suíte ficou VERDE: a fixture monta o contexto passando `telegram` direto, então media a rota, não o FIO até ela. Só a entrega contra o preview acusou. Portão novo em `entrypoint-hospedado.test.mjs` |
+| **E-13** | ⛔ **A regra 7 (migration aplicada é imutável) pegou a MIM.** O portão da **regra 11** reprovou a `tenant/004`: ela citava `stripe_eventos` num COMENTÁRIO, e o portão varre o arquivo inteiro — com razão, porque `comment on table` vira texto DENTRO do banco e viaja no `pg_dump` do assinante. Corrigir o comentário mudou o checksum de uma migration **já aplicada**, e o app recusou subir: `503`, com a mensagem certa | ⚠️ Só foi recuperável porque o único banco que a tinha era o `tenant_preview` **sintético**, criado no mesmo dia. Bastou derrubar o schema e deixá-lo renascer. ⛔ Com um assinante real, não haveria essa saída — e é exatamente por isso que a regra existe |
+| **E-14** | ⚠️ **O E-9 mordeu de novo, e pior.** Depois de derrubar o schema, a instância quente do deploy ANTIGO o recriou com o texto VELHO da migration, antes de o deploy novo pegar a primeira requisição — e o checksum divergiu de novo | a instância antiga não some no `vercel alias set`. Derrubar schema e publicar código na mesma janela exige conferir **qual** deploy respondeu, e não só que alguém respondeu |
 | **E-12** | ⛔ **`backups/` na RAIZ escapava dos DOIS ignores** — nem `.gitignore`, nem `.vercelignore`. `migrar:frota` grava um `pg_dump` por schema antes de migrar, e a ordem recomendada é migrar ANTES de publicar: o dump nasce justamente a tempo de entrar no deploy | é o **C-23 pela outra porta**. O comentário do `.vercelignore` já dizia "backups/", mas falava do `dados/backups/` da era local, barrado de graça por `dados/`. Os dois ignores foram corrigidos, e o portão de `deploy.test.mjs` passou a exigir a linha |
 | **E-8** | ⚠️ **A primeira requisição depois de um `YF_ASSINANTE` novo pode responder 500.** O schema nasce nessa requisição (`criarSeFaltar`), e uma segunda instância subindo em paralelo vê o schema existindo com as migrations em voo. Medido uma vez, às 10:37; estabilizou em 401 nas três seguintes | janela de UM boot por assinante novo. É a mesma corrida que o cabeçalho de `proxy.mjs` descreve para migrations, e o modo multi-assinante já a aceita por decisão (B-4). Fica registrada, não escondida |
 
