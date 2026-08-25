@@ -36,6 +36,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import http from 'node:http';
 import net from 'node:net';
 import fs from 'node:fs';
@@ -43,10 +44,32 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SEGREDO_MINIMO } from '../src/core/modo.mjs';
+import { dropSchema } from '../src/core/esquemas.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ENTRYPOINT = path.join(RAIZ, 'servidor-hospedado.mjs');
 const DOMINIO = 'yf.exemplo.test';
+
+/**
+ * ⛔ O slug do assinante único, e por que ele carrega a marca `teste-`.
+ *
+ * `YF_ASSINANTE` passou a ser OBRIGATÓRIA no modo de um assinante (achado E-2
+ * da Fase S): sem ela o entrypoint recusa subir, porque não sabe de qual schema
+ * servir. Este arquivo sobe o processo DE VERDADE, então o schema nasce de
+ * verdade — e `criarSeFaltar` o cria na subida.
+ *
+ * A marca `teste-` não é cosmética: é por ela que `npm run banco:limpar-testes`
+ * reconhece o que pode derrubar. Um slug de assinante real é `t` + 32 hex e
+ * **não tem hífen** — ver o cabeçalho de `limpar-schemas-de-teste.mjs`. Sem a
+ * marca, este schema ficaria para trás em toda rodada, e a limpeza não teria
+ * como distinguí-lo de um cliente.
+ */
+const assinantesNascidos = new Set();
+const slugDeTeste = () => {
+  const slug = `teste-entry-${crypto.randomBytes(6).toString('hex')}`;
+  assinantesNascidos.add(slug);
+  return slug;
+};
 
 const temporarios = [];
 const processos = [];
@@ -86,6 +109,14 @@ after(async () => {
    */
   for (const d of temporarios) {
     fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+  }
+
+  // ⛔ O schema do assinante único nasce numa SUBIDA de verdade, então ele fica
+  // no banco depois que o processo morre. Limpar aqui é a regra 13 do prompt
+  // aplicada ao que esta suíte cria — e não deixar para a limpeza global é o
+  // que impede a instância de dev de engordar a cada rodada (achado C-1).
+  for (const slug of assinantesNascidos) {
+    try { await dropSchema(slug); } catch { /* nunca nasceu, ou já caiu */ }
   }
 });
 
@@ -129,7 +160,11 @@ async function subir({ multiassinante }) {
     STRIPE_SECRET_KEY: 'sk_test_stub_que_nunca_e_uma_chave_real',
     STRIPE_PRICE_ID: 'price_stub',
   };
+  // ⛔ Exatamente UM dos dois modos, e `configHospedado` recusa subir sem
+  // escolha. Declarar os dois é erro de configuração, e tem caso próprio em
+  // `tests/local.test.mjs`.
   if (multiassinante) env.YF_DOMINIO_ASSINANTES = DOMINIO;
+  else env.YF_ASSINANTE = slugDeTeste();
 
   const filho = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', ENTRYPOINT], {
     cwd: RAIZ, env, stdio: ['ignore', 'pipe', 'pipe'],

@@ -339,12 +339,29 @@ test('MODO — o modo hospedado RECUSA subir sem cada variável que o protege', 
     STRIPE_WEBHOOK_SECRET: 'whsec_placeholder',
     STRIPE_SECRET_KEY: 'sk_test_placeholder',
     STRIPE_PRICE_ID: 'price_placeholder',
+    /**
+     * ⛔ `YF_ASSINANTE` entrou na Fase S, e ela custou um defeito de PRODUÇÃO
+     * (achado E-2).
+     *
+     * O modo de um assinante por processo (ADR-0040) atravessou a migração para
+     * Postgres sem nunca dizer QUAL schema servir. O entrypoint entregava o
+     * handle do registro como se fosse o banco do cliente, e a primeira rota de
+     * API perguntava `quantosUsuarios` — tabela que não existe lá. Medido no
+     * preview em 25/08/2026: **500 em toda rota de dados**, com o log falando de
+     * uma relação ausente e não de configuração.
+     *
+     * ⚠️ Por isso ela está na lista de OBRIGATÓRIAS logo abaixo, e não aqui como
+     * enfeite: "ausente" não era um modo seguro, era um app quebrado que subia
+     * dizendo que estava bem.
+     */
+    YF_ASSINANTE: 'teste-assinante-unico',
   };
   assert.doesNotThrow(() => configHospedado(completo));
 
   for (const chave of [
     'YF_HOSTS', 'DATABASE_URL', 'YF_SEGREDO_PROVISIONAMENTO',
     'STRIPE_WEBHOOK_SECRET', 'STRIPE_SECRET_KEY', 'STRIPE_PRICE_ID',
+    'YF_ASSINANTE',
   ]) {
     const sem = { ...completo };
     delete sem[chave];
@@ -395,19 +412,49 @@ test('MODO — o modo hospedado RECUSA subir sem cada variável que o protege', 
     /forma de chave secreta/,
   );
 
-  // O domínio dos assinantes é opt-in, e a AUSÊNCIA dele é um modo, não um erro.
+  /**
+   * ⛔ EXATAMENTE UM DOS DOIS MODOS. Nem nenhum, nem os dois.
+   *
+   * `YF_DOMINIO_ASSINANTES` continua sendo opt-in, e a ausência dele continua
+   * sendo um MODO — mas o outro modo agora tem de dizer o próprio nome. O que
+   * deixou de ser aceito é a configuração que não escolhe: ela subia, logava
+   * bem, e respondia 500 em toda rota de dados (achado E-2).
+   */
+  const soDominio = { ...completo, YF_DOMINIO_ASSINANTES: 'exemplo.com' };
+  delete soDominio.YF_ASSINANTE;
+
   assert.doesNotThrow(() => configHospedado(completo));
   assert.equal(configHospedado(completo).dominioAssinantes, null);
+  assert.equal(configHospedado(completo).assinante, 'teste-assinante-unico');
+  assert.doesNotThrow(() => configHospedado(soDominio));
+  assert.equal(configHospedado(soDominio).dominioAssinantes, 'exemplo.com');
   assert.equal(
-    configHospedado({ ...completo, YF_DOMINIO_ASSINANTES: 'exemplo.com' }).dominioAssinantes,
-    'exemplo.com',
+    configHospedado(soDominio).assinante, null,
+    'no modo multi-assinante quem responde por uma requisição é o resolvedor, e `assinante` tem de ser null',
+  );
+
+  /**
+   * ⛔ E os DOIS juntos é erro — o achado C-21 em forma de variável de ambiente.
+   *
+   * Um alvo declarado em dois lugares é um comando que não sabe qual é o dele.
+   * Aqui venceria o domínio, em silêncio, e o schema nomeado em `YF_ASSINANTE`
+   * nunca seria servido: o operador leria a própria configuração e concluiria o
+   * contrário do que está rodando.
+   */
+  assert.throws(
+    () => configHospedado({ ...completo, YF_DOMINIO_ASSINANTES: 'exemplo.com' }),
+    (e) => e.name === 'ErroDeConfiguracao' && /mutuamente exclusiv/.test(e.message),
+    'declarar os DOIS modos ao mesmo tempo tinha de recusar subir',
   );
 
   // ⛔ Mas declarado FORA de `YF_HOSTS` é erro, e é um erro que só apareceria em
   // produção: o webhook do Stripe chega no domínio RAIZ, não num subdomínio, e
   // sem ele na camada 3 todo evento levaria 403 antes de qualquer coisa.
+  // ⚠️ Sobre `soDominio`, e não sobre `completo`: com as duas variáveis
+  // declaradas o erro de exclusividade entra na mesma lista, e o caso passaria
+  // pela razão errada — verde por causa de um defeito que não é o medido aqui.
   assert.throws(
-    () => configHospedado({ ...completo, YF_DOMINIO_ASSINANTES: 'outro.app' }),
+    () => configHospedado({ ...soDominio, YF_DOMINIO_ASSINANTES: 'outro.app' }),
     /tem de estar também em YF_HOSTS/,
   );
 });

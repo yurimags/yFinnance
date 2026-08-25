@@ -117,7 +117,28 @@ async function montarContexto() {
   }
 
   let resolvedor = null;
-  let preparado = registroPreparado;
+  /**
+   * ⛔ `preparado` É O BANCO DO CLIENTE, e ele NÃO pode ser o do registro.
+   *
+   * Aqui morava o achado E-2 da Fase S: esta variável nascia valendo
+   * `registroPreparado` e, no modo de um assinante, ficava assim. `ctx.db`
+   * passava a ser o schema do REGISTRO — que tem `assinantes`, `admins` e
+   * `stripe_eventos`, e não tem `usuarios`, `contas` nem `transacoes`. A
+   * primeira coisa que `rotas.mjs` faz numa rota de API é `quantosUsuarios`, e
+   * o resultado era `relation "usuarios" does not exist`: **500 em toda rota de
+   * dados**, com uma mensagem que fala de tabela e não de configuração.
+   *
+   * ⚠️ Não é defeito do Vercel: `servidor-hospedado.mjs` tinha a mesma
+   * montagem. O que o Vercel fez foi ser o primeiro lugar onde o modo de um
+   * assinante rodou de verdade — no resto, as fixtures sempre preparavam um
+   * tenant e passavam ELE, então a suíte inteira media um caminho que nenhum
+   * entrypoint percorria.
+   *
+   * Sem valor inicial de propósito: `configHospedado` garante que exatamente um
+   * dos dois modos foi escolhido, e cada ramo abaixo atribui o seu. Um default
+   * aqui seria o mesmo erro de novo, escrito de outro jeito.
+   */
+  let preparado;
 
   if (cfg.dominioAssinantes) {
     resolvedor = criarResolvedor({
@@ -140,15 +161,40 @@ async function montarContexto() {
       preparar: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso, criarSeFaltar: true }),
     });
     log.info('app', `MULTI-ASSINANTE ligado: <assinante>.${cfg.dominioAssinantes}`);
+    // No modo multi-assinante o banco base não é de ninguém: quem responde por
+    // uma requisição é o resolvedor, e `ctx.db` nunca é lido para dado de
+    // cliente. O registro serve de base porque é o handle que já está aberto.
+    preparado = registroPreparado;
   } else {
     log.info('app', 'multi-assinante DESLIGADO (YF_DOMINIO_ASSINANTES não declarada) —');
-    log.info('app', 'esta função serve UM assinante, e o cadastro exige X-Provisionamento.');
+    log.info('app', `esta função serve UM assinante: ${cfg.assinante}.`);
+    /**
+     * ⛔ `criarSeFaltar: true`, pelo mesmo motivo do ramo de cima e por mais um.
+     *
+     * O de cima: um schema que não existe resolve em `util` pelo `search_path`,
+     * em silêncio, e o banco de um passa a ser o de todos (achado B-4).
+     *
+     * O daqui: este é o PRIMEIRO deploy de um assinante único, e exigir que
+     * alguém crie o schema à mão antes da primeira requisição faria a subida
+     * depender de um passo que não está escrito em lugar nenhum — e a falha
+     * seria justamente o 500 opaco que o D-2 acabou de custar.
+     */
+    preparado = await prepararTenant(cfg.assinante, { silencioso: true, criarSeFaltar: true });
   }
 
   const ctx = criarContexto(preparado, {
     porta: 0,
     hosts: cfg.hosts,
     segredoProvisionamento: cfg.segredo,
+    /**
+     * ⛔ `tenant` NÃO é rótulo: é o que vincula o access token ao assinante.
+     *
+     * Sem ele, `verificarAccess` recusaria todo token de titular no modo de um
+     * assinante — o vínculo que `emitirAccess` grava não teria contra o que ser
+     * conferido. `null` continua sendo o certo no modo multi-assinante, onde
+     * quem preenche isto é a resolução por `Host`, requisição a requisição.
+     */
+    tenant: cfg.assinante,
     registro,
     resolvedor,
     stripe: cfg.stripe,
@@ -172,14 +218,66 @@ function contexto() {
 }
 
 // ---------------------------------------------------------------------------
-// O ADAPTADOR — `Request`/`Response` da Web ↔ o `(req, res)` que `rotas.mjs` fala
+// O ADAPTADOR — a fronteira entre a plataforma e o `(req, res)` que `rotas.mjs` fala
 //
 // ⛔ A superfície é MINÚSCULA de propósito, e foi medida antes de escrever:
 // `rotas.mjs` usa de `req` só `headers`, `method`, `url`, `on` e `destroy`; e de
 // `res` só `writeHead`, `end`, `statusCode` e `headersSent`. Reescrever o
 // roteador para falar Web nativamente custaria tocar 103 rotas já testadas para
-// comprar nada — o adaptador cabe em 60 linhas e não muda o que já está provado.
+// comprar nada.
+//
+// ## ⛔ ELE ATENDE ÀS DUAS FORMAS, e a razão é um defeito de produção (C-24)
+//
+// A versão anterior atendia a UMA: `servir(request)`, um argumento, um `Request`
+// da Web. O runtime do Vercel invoca no estilo **Node**, `(req, res)` — e a
+// diferença não aparece na subida, aparece em cada requisição:
+//
+//   TypeError: Invalid URL
+//       at comoRequisicaoNode (file:///var/task/api/proxy.mjs:192:15)
+//       code: 'ERR_INVALID_URL', input: '/api/contas'
+//
+// `req.url` de um `IncomingMessage` é o CAMINHO, não uma URL absoluta. O app
+// subia inteiro — o log de duas fases prova — e toda rota de API respondia 500.
+//
+// ⛔ No estilo Node o adaptador não adapta NADA: `req` e `res` vão direto ao
+// roteador, porque ele já os fala nativamente. Traduzir Node → Web → Node seria
+// trabalho para desfazer trabalho, e cada tradução é uma chance a mais de perder
+// corpo, header ou status.
+//
+// ⚠️ O caminho Web fica vivo mesmo sem a plataforma usá-lo hoje: ele é o que um
+// runtime de borda entregaria, e apagá-lo trocaria um 500 diagnosticado por um
+// 500 novo no dia em que a invocação mudar. Ele custa 20 linhas e tem portão
+// (`tests/adaptador.test.mjs`).
 // ---------------------------------------------------------------------------
+
+/**
+ * A forma da invocação, decidida pelo SEGUNDO argumento e não pelo primeiro.
+ *
+ * ⚠️ Perguntar ao primeiro (`entrada instanceof Request`) seria frágil: o
+ * `Request` global existe no Node 22 e um `IncomingMessage` não é instância de
+ * nada reconhecível. Quem responde sem ambiguidade é `res`: no estilo Node ele
+ * existe e sabe `writeHead`; no estilo Web ele não existe.
+ */
+function ehRespostaNode(saida) {
+  return Boolean(saida) && typeof saida.writeHead === 'function' && typeof saida.end === 'function';
+}
+
+/**
+ * ⛔ O `Host` vem de `x-forwarded-host` quando ele existe.
+ *
+ * A plataforma reescreve `host` para o domínio interno do deploy, e a camada 3
+ * de `seguranca.mjs` confere `Host` contra a allowlist — com o valor reescrito,
+ * TODA requisição levaria 403. Pior que o 403: a resolução de assinante por
+ * subdomínio leria o host errado e serviria o schema de outro.
+ *
+ * Vale nas duas formas de invocação, e por isso mora numa função só: duas
+ * cópias divergiriam, e a que divergisse seria a que ninguém está olhando.
+ */
+function corrigirHost(cabecalhos) {
+  const encaminhado = cabecalhos['x-forwarded-host'];
+  if (encaminhado) cabecalhos.host = encaminhado;
+  return cabecalhos;
+}
 
 /**
  * `Request` da Web → algo com cara de `http.IncomingMessage`.
@@ -187,27 +285,22 @@ function contexto() {
  * ⚠️ `Readable.fromWeb` só entra quando há corpo. Um GET tem `request.body`
  * nulo, e `fromWeb(null)` lança — o que transformaria toda leitura em erro
  * antes mesmo de a rota existir.
+ *
+ * ⛔ A BASE do `new URL` não é decoração. Ela é o que torna esta linha imune ao
+ * C-24: com base, tanto uma URL absoluta quanto um caminho relativo resolvem, e
+ * `ERR_INVALID_URL` deixa de ser possível. A base é descartada logo em seguida
+ * — só `pathname` e `search` seguem adiante. Há portão de texto sobre isto em
+ * `tests/adaptador.test.mjs`.
  */
 function comoRequisicaoNode(request) {
-  const url = new URL(request.url);
+  const url = new URL(request.url, 'http://adaptador.invalido');
   const temCorpo = request.body && !['GET', 'HEAD'].includes(request.method.toUpperCase());
   const fluxo = temCorpo ? Readable.fromWeb(request.body) : Readable.from([]);
 
   const cabecalhos = Object.create(null);
   for (const [nome, valor] of request.headers) cabecalhos[nome.toLowerCase()] = valor;
 
-  /**
-   * ⛔ O `Host` vem de `x-forwarded-host` quando ele existe.
-   *
-   * A plataforma reescreve `host` para o domínio interno do deploy, e a camada
-   * 3 de `seguranca.mjs` confere `Host` contra a allowlist — com o valor
-   * reescrito, TODA requisição levaria 403. Pior: a resolução de assinante por
-   * subdomínio leria o host errado e serviria o schema errado.
-   */
-  const encaminhado = cabecalhos['x-forwarded-host'];
-  if (encaminhado) cabecalhos.host = encaminhado;
-
-  fluxo.headers = cabecalhos;
+  fluxo.headers = corrigirHost(cabecalhos);
   fluxo.method = request.method;
   fluxo.url = url.pathname + url.search;
   // `socket` existe porque código que loga conexão costuma tocá-lo. Uma função
@@ -218,8 +311,11 @@ function comoRequisicaoNode(request) {
 
 /**
  * Algo com cara de `http.ServerResponse` que, no `end`, resolve uma `Response`.
+ *
+ * ⚠️ Exportado para `tests/adaptador.test.mjs`, e só para isso: o tratamento de
+ * `Set-Cookie` em array é a parte que um teste de rota não alcança.
  */
-function coletorDeResposta() {
+export function coletorDeResposta() {
   let resolver;
   const pronta = new Promise((r) => { resolver = r; });
 
@@ -251,14 +347,81 @@ function coletorDeResposta() {
   return { res, pronta };
 }
 
-function erroDeInfra(status, mensagem) {
-  return new Response(JSON.stringify({ erro: mensagem }), {
-    status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-  });
+const CABECALHOS_DE_ERRO = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'no-store',
+};
+
+/**
+ * O erro de infraestrutura, nas DUAS formas.
+ *
+ * ⛔ Isto é o que a correção do C-24 não podia esquecer: os caminhos de erro
+ * devolviam `Response`, e uma `Response` devolvida de um handler invocado no
+ * estilo Node não vira resposta nenhuma — a plataforma ignora o retorno e o
+ * cliente fica pendurado até o timeout. O 503 mais bem escrito do mundo não
+ * chega a ninguém se sair pela porta errada.
+ */
+function erroDeInfra(saida, status, mensagem) {
+  const corpo = JSON.stringify({ erro: mensagem });
+  if (!ehRespostaNode(saida)) {
+    return new Response(corpo, { status, headers: CABECALHOS_DE_ERRO });
+  }
+  if (!saida.headersSent) {
+    saida.writeHead(status, CABECALHOS_DE_ERRO);
+    saida.end(corpo);
+  }
+  return undefined;
 }
 
-export default async function servir(request) {
+/**
+ * A fronteira, sem o contexto: recebe o manipulador POR PARÂMETRO.
+ *
+ * ⛔ Exportada para ser medida. `servir` resolve o contexto — banco, migrations,
+ * bootstrap do painel — e nada disso pode ser pré-requisito para provar que uma
+ * requisição atravessa a fronteira. É a mesma injeção que as integrações fazem
+ * com `fetch`, um nível acima.
+ *
+ * No estilo Node devolve `undefined` (a resposta já foi escrita em `res`); no
+ * estilo Web devolve a `Response`.
+ */
+export async function atender(manipular, entrada, saida) {
+  if (ehRespostaNode(saida)) {
+    // ⛔ Nada é traduzido: `rotas.mjs` já fala Node. Só o `Host` é corrigido —
+    // e é corrigido no lugar, porque o objeto que segue adiante é o mesmo.
+    if (entrada?.headers) corrigirHost(entrada.headers);
+    try {
+      // ⛔ O `await` não é cerimônia: o roteador é `async`, e devolver antes de
+      // ele terminar entrega a instância de volta à plataforma com a resposta
+      // pela metade. `manipular` já trata o próprio erro e resolve — o `catch`
+      // aqui cobre o que explodir ANTES de o despacho começar.
+      await manipular(entrada, saida);
+    } catch (e) {
+      log.erro('http', `exceção na fronteira do roteador: ${e?.stack ?? e}`);
+      // ⚠️ A mensagem vai para o LOG, não para o corpo: o que escapa de todos
+      // os catch é justamente o erro que ninguém classificou.
+      erroDeInfra(saida, 500, 'erro interno');
+    }
+    return undefined;
+  }
+
+  const req = comoRequisicaoNode(entrada);
+  const { res, pronta } = coletorDeResposta();
+  try {
+    manipular(req, res);
+  } catch (e) {
+    log.erro('http', `exceção síncrona no roteador: ${e.message}`);
+    return erroDeInfra(null, 500, 'erro interno');
+  }
+  return pronta;
+}
+
+/**
+ * ⛔ DOIS ARGUMENTOS, e o segundo é o que o Vercel entrega.
+ *
+ * Ver o cabeçalho do adaptador: o runtime invoca no estilo Node. `saida` fica
+ * `undefined` quando quem invoca fala Web, e é assim que a forma é decidida.
+ */
+export default async function servir(entrada, saida) {
   let alvo;
   try {
     alvo = await contexto();
@@ -267,11 +430,12 @@ export default async function servir(request) {
     // Um deploy sem variável e um banco atrasado exigem ações diferentes de
     // quem está de plantão, e "500 Internal Server Error" não diz qual é qual.
     if (e instanceof ErroDeConfiguracao) {
-      return erroDeInfra(503, `configuração incompleta neste deploy:\n${e.message}`);
+      return erroDeInfra(saida, 503, `configuração incompleta neste deploy:\n${e.message}`);
     }
     if (e instanceof ErroDeIntegridade) {
       const pendentes = e.problemas.filter((p) => p.tipo === 'migracao_pendente').map((p) => p.detalhe);
       return erroDeInfra(
+        saida,
         503,
         pendentes.length
           ? `o banco está atrás do código: migration(s) pendente(s) — ${pendentes.join(', ')}. `
@@ -282,18 +446,8 @@ export default async function servir(request) {
     log.erro('app', `falha ao montar o contexto: ${e.message}`);
     // ⚠️ A mensagem do erro NÃO vai para o cliente: ela pode carregar host,
     // caminho ou detalhe de driver. O log do servidor tem; a resposta, não.
-    return erroDeInfra(503, 'o serviço não conseguiu iniciar. O erro está no log do servidor.');
+    return erroDeInfra(saida, 503, 'o serviço não conseguiu iniciar. O erro está no log do servidor.');
   }
 
-  const req = comoRequisicaoNode(request);
-  const { res, pronta } = coletorDeResposta();
-
-  try {
-    alvo.manipular(req, res);
-  } catch (e) {
-    log.erro('http', `exceção síncrona no roteador: ${e.message}`);
-    return erroDeInfra(500, 'erro interno');
-  }
-
-  return pronta;
+  return atender(alvo.manipular, entrada, saida);
 }

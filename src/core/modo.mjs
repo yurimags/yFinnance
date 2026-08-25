@@ -178,6 +178,64 @@ export function configHospedado(env = process.env) {
     );
   }
 
+  /**
+   * ⛔ `YF_ASSINANTE` — QUEM é o assinante servido no modo de um por processo.
+   *
+   * ## O buraco que ela fecha (achado E-2 da Fase S)
+   *
+   * O parágrafo acima descreve dois modos, e o segundo — o do ADR-0040 —
+   * atravessou a migração para Postgres **sem nunca dizer qual schema servir**.
+   * O sintoma foi medido no preview, em 25/08/2026: sem `YF_DOMINIO_ASSINANTES`,
+   * o entrypoint entregava o handle do REGISTRO como se fosse o banco do
+   * cliente, e a primeira coisa que `rotas.mjs` faz numa rota de API é perguntar
+   * `quantosUsuarios` — tabela que não existe no registro. **500 em toda rota de
+   * dados**, com a mensagem falando de uma relação ausente e não de
+   * configuração.
+   *
+   * Em SQLite a pergunta não existia: um assinante por processo era um ARQUIVO,
+   * e o caminho vinha de `YF_DIR_DADOS`. Quando o banco virou schema, a variável
+   * que respondia "qual" morreu junto com o volume e nada tomou o lugar dela.
+   *
+   * ## ⛔ EXATAMENTE UM dos dois modos, e o app recusa subir sem escolha
+   *
+   * Nem "nenhum" nem "os dois":
+   *
+   *   - **nenhum** não é estado seguro, é estado quebrado. O app sobe, o log diz
+   *     que está tudo bem, e toda rota de dados responde 500. É a configuração
+   *     PELA METADE que este arquivo inteiro existe para recusar;
+   *   - **os dois** é o achado **C-21** em forma de variável de ambiente: um
+   *     alvo declarado em dois lugares, e ninguém sabendo qual vence. Aqui
+   *     venceria o `dominioAssinantes`, em silêncio, e o schema nomeado em
+   *     `YF_ASSINANTE` nunca seria servido.
+   *
+   * ## ⚠️ A FORMA do slug NÃO é conferida aqui, e isso é decisão
+   *
+   * `FORMA_TENANT` mora em `core/tenant.mjs`, que importa `ErroDeConfiguracao`
+   * DESTE arquivo. Trazê-la para cá fecharia um ciclo `modo → tenant → modo`
+   * para comprar uma segunda opinião sobre o que é um slug válido — e a que
+   * valeria seria a de lá de qualquer jeito, porque `prepararTenant` chama
+   * `validarTenant` antes de tocar no banco. Copiar o regex seria pior ainda:
+   * duas listas para o mesmo conjunto, e a segunda envelhecendo calada.
+   *
+   * É a mesma divisão já feita com `DATABASE_URL` no topo deste arquivo: a
+   * PRESENÇA é assunto de configuração, a FORMA é assunto de quem usa o valor.
+   * Um slug malformado morre na subida, em `validarTenant`, com uma mensagem
+   * que distingue `../` de "o regex quebrou" — melhor do que a que caberia aqui.
+   */
+  const assinante = String(env.YF_ASSINANTE ?? '').trim().toLowerCase();
+  if (assinante && dominioAssinantes) {
+    faltando.push(
+      'YF_ASSINANTE e YF_DOMINIO_ASSINANTES foram declaradas JUNTAS, e os dois modos são '
+      + 'mutuamente exclusivos: declare o domínio (multi-assinante) OU o assinante único, nunca ambos',
+    );
+  } else if (!assinante && !dominioAssinantes) {
+    faltando.push(
+      'YF_ASSINANTE (o assinante único servido por esta instância) ou YF_DOMINIO_ASSINANTES '
+      + '(o domínio do modo multi-assinante) — sem uma das duas o app sobe e responde 500 em '
+      + 'toda rota de dados, porque não sabe de quem é o banco',
+    );
+  }
+
   if (faltando.length > 0) {
     throw new ErroDeConfiguracao(
       ['o app exige variáveis que não estão definidas:', '', ...faltando.map((f) => `  · ${f}`)].join('\n'),
@@ -189,7 +247,7 @@ export function configHospedado(env = process.env) {
   // `process.env` dentro de `core/conexao.mjs`, num lugar só. Devolvê-la num
   // objeto de config a faria aparecer no primeiro `JSON.stringify(config)` que
   // alguém puser num log.
-  return { hosts, segredo, porta, stripe, dominioAssinantes: dominioAssinantes || null };
+  return { hosts, segredo, porta, stripe, dominioAssinantes: dominioAssinantes || null, assinante: assinante || null };
 }
 
 /**

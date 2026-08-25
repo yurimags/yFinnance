@@ -158,6 +158,7 @@ ls tests/*.test.mjs | wc -l     # 53
 
 | Suíte | Cobre |
 |---|---|
+| `adaptador.test.mjs` | a fronteira da função do Vercel: as duas formas de invocação (C-24) |
 | `admin.test.mjs` | o painel de administração: sessão própria, escrita e trilha |
 | `agregar.test.mjs` | as contas que a tela faz sozinha, sem passar pelo servidor |
 | `allowlist-tenant.test.mjs` | o recíproco da allowlist, agora **com** assinante |

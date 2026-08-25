@@ -55,6 +55,12 @@ function ambiente(webhookSecret) {
   return {
     YF_HOSTS: 'yfinnance.exemplo.com',
     DATABASE_URL: 'postgresql://naoexiste:naoexiste@127.0.0.1:5432/naoexiste',
+    // ⛔ `YF_ASSINANTE` entrou na Fase S (achado E-2): exatamente um dos dois
+    // modos tem de ser escolhido, ou `configHospedado` recusa subir. Sem esta
+    // linha, todo caso deste arquivo morreria em `ErroDeConfiguracao` e o
+    // portão da rotação voltaria a não medir rotação nenhuma — o mesmo defeito
+    // que o `YF_DIR_DADOS` desta fixture já causou uma vez, logo acima.
+    YF_ASSINANTE: 'teste-rotacao',
     YF_SEGREDO_PROVISIONAMENTO: 'z'.repeat(SEGREDO_MINIMO),
     PORT: '8080',
     STRIPE_WEBHOOK_SECRET: webhookSecret,

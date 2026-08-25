@@ -24,7 +24,7 @@
 **Aberta em:** 22/08/2026, no encerramento parcial da Fase R
 **Prompt:** `PROMPT-SAAS-FASE-S.md`
 **De onde vem:** `docs/ANDAMENTO-FASE-R.md` (Fase R encerrada com 5 de 9 passos `OK`)
-**Última atualização deste arquivo:** 22/08/2026 — abertura, nada executado
+**Última atualização deste arquivo:** 25/08/2026 10:45 — S.1 e S.2 `OK`; D-2 corrigido nos dois entrypoints
 
 ---
 
@@ -69,8 +69,8 @@ vender para cliente real, cobrar de alguém.
 
 | # | Passo | Estado | Evidência |
 |---|---|---|---|
-| **S.1** | O preview responde: consertar `api/proxy.mjs` | ⬜ `PENDENTE` | — |
-| **S.2** | As seis fumaças passam | ⬜ `PENDENTE` | — |
+| **S.1** | O preview responde: consertar `api/proxy.mjs` | ✅ `OK` | §3: log da função **sem** o `TypeError`, e o webhook respondendo 400 real |
+| **S.2** | As seis fumaças passam | ✅ `OK` | §3: **7 de 7** (as seis + o recíproco do `x-forwarded-host`), e o console do navegador limpo |
 | **S.3** | Religar assistente do Telegram (polling → webhook) | ⬜ `PENDENTE` | — |
 | **S.4** | Configurar Stripe (produto, preço, Payment Link, webhook) | ⬜ `PENDENTE` | — |
 | **S.5** | Documentação: README e quatro ADRs | ⬜ `PENDENTE` | — |
@@ -94,7 +94,7 @@ vender para cliente real, cobrar de alguém.
 
 ### S.1 — O preview responde
 
-**Estado:** ⬜ `PENDENTE`
+**Estado:** ✅ `OK` — 25/08/2026 10:26
 **Bloqueia:** tudo.
 
 **O que já se sabe (Fase R — não repetir o diagnóstico):**
@@ -114,14 +114,63 @@ entrega `(req, res)` do Node.
 ⚠️ Duas saídas, e a segunda é provavelmente melhor: **modo duplo**, ou **passar
 `(req, res)` direto** para `rotas.mjs`, que já fala Node nativamente.
 
-**Evidência:** _(colar o log da função SEM o `TypeError`)_
+**O que foi feito:** `api/proxy.mjs` passou a atender às DUAS formas de invocação.
+No estilo Node — o que o Vercel usa — `(req, res)` vão **direto** ao roteador, que
+já os fala nativamente (saída **(b)** do prompt). Os caminhos de erro foram junto:
+`erroDeInfra` escreve em `res` no modo Node, porque uma `Response` devolvida a um
+handler Node não vira resposta nenhuma. A base do `new URL` tornou o
+`ERR_INVALID_URL` impossível de escrever, e há portão de texto sobre isso.
+
+**Evidência 1 — `tests/adaptador.test.mjs`, suíte nova, 13 casos:**
+
+```
+✔ C-24: requisição no estilo Node, com `url` de CAMINHO, atravessa (2.6942ms)
+✔ modo Node: a querystring chega inteira ao roteador (0.4534ms)
+✔ modo Node: `Host` vem de `x-forwarded-host` quando ele existe (0.4152ms)
+✔ modo Node: sem `x-forwarded-host`, o `Host` original é preservado (0.3846ms)
+✔ modo Node: o corpo de um POST chega INTEIRO (0.5234ms)
+✔ modo Node: um GET sem corpo não quebra (0.3436ms)
+✔ modo Node: `atender` espera o roteador terminar antes de devolver (19.8839ms)
+✔ modo Node: exceção do roteador vira 500 sem vazar a mensagem (14.5216ms)
+✔ modo Web: um `Request` com URL absoluta atravessa e devolve `Response` (4.2411ms)
+✔ modo Web: o corpo de um POST chega inteiro, e o GET sem corpo não lança (1.839ms)
+✔ modo Web: `Host` também vem de `x-forwarded-host` (0.5805ms)
+✔ modo Web: `Set-Cookie` em array vira uma linha por cookie (0.2766ms)
+✔ C-24: `api/proxy.mjs` nunca constrói `new URL` sem base (0.8079ms)
+ℹ tests 13 · ℹ pass 13 · ℹ fail 0
+```
+
+**Evidência 2 — o deploy e o alias:**
+
+```
+Deployment yfinnance-p9ke81z3m-yurimags21.vercel.app ready.  (readyState READY, target null)
+> Success! https://yfinnance-preview.vercel.app now points to yfinnance-p9ke81z3m-yurimags21.vercel.app [2s]
+```
+
+**Evidência 3 — ⛔ o log da função, SEM o `TypeError`.** A subida é a mesma; o que
+sumiu é o `ERR_INVALID_URL` em `comoRequisicaoNode`, que aparecia em TODA
+requisição:
+
+```
+10:26:31  app   yFinnance v0.2.0 — função do Vercel
+10:26:31  app   hosts aceitos: yfinnance-preview.vercel.app, yfinnance-git-master-yurimags21.vercel.app, …
+10:26:37  app   multi-assinante DESLIGADO (YF_DOMINIO_ASSINANTES não declarada) —
+10:26:39  http  AVISO: POST /api/stripe/webhook -> 400 (assinatura fora da janela de tolerância)
+10:26:39  http  POST /api/stripe/webhook -> 400 (2ms)
+```
+
+⛔ **A linha do webhook é a prova mais forte, e não o silêncio do `TypeError`.**
+Ela era **500** na Fase R e agora é **400 com diagnóstico** — o que significa que
+os bytes do corpo atravessaram a fronteira inteiros e a rota conferiu a
+assinatura de verdade. A pergunta "a plataforma consome o corpo antes do
+handler?" fica respondida com medição: **não consome**.
 
 ---
 
 ### S.2 — As seis fumaças
 
-**Estado:** ⬜ `PENDENTE`
-**Depende de:** S.1.
+**Estado:** ✅ `OK` — 25/08/2026 10:44
+**Depende de:** S.1 (feito).
 
 **Medido na Fase R, em `https://yfinnance-preview.vercel.app`:**
 
@@ -138,7 +187,72 @@ entrega `(req, res)` do Node.
 recusa host desconhecido **antes** de a função ser invocada, então a allowlist do
 app nunca opina. Decida qual é a resposta certa e **escreva a razão**.
 
-**Evidência:** _(colar as seis respostas, e o console do navegador sem erro de CSP)_
+**Primeira medição (10:26), com o D-2 ainda de pé:** 3 de 6 — `/api/contas` 500,
+`Host` forjado 500, mutação por GET 500. A causa foi achada e corrigida (D-2, §5).
+
+**⛔ Medição final, 25/08/2026 10:44**, com `node infra/medir-fumacas.mjs https://yfinnance-preview.vercel.app`:
+
+```
+OK   1. a interface carrega          200 text/html; charset=utf-8 (169ms)
+OK   2. rota de dados SEM token      401 (1391ms) {"erro":"este servidor ainda não tem dono cadastrado"}
+OK   3. `Host` forjado               404 (54ms) The deployment could not be found on Vercel. DEPLOYMENT_NOT_FOUND
+                                     recusado pela BORDA, antes da função
+OK   3b. `x-forwarded-host` forjado NÃO atravessa a borda
+                                     401 (663ms) — a borda sobrescreveu o header
+OK   4. mutação via GET              405 (677ms) {"erro":"esta rota altera estado e não aceita GET"}
+OK   5. cabeçalhos de resposta       os quatro presentes, CSP sem `unsafe-inline`
+OK   6. webhook, assinatura inválida 400 (173ms) {"erro":"assinatura fora da janela de tolerância",…}
+
+— 7 de 7 fumaças bateram com o esperado.
+```
+
+### ⛔ A DECISÃO sobre o `Host` forjado, e a razão dela
+
+O prompt pede que se decida entre **403 do app** e **404 da borda**, e que a razão
+fique escrita. **Decidido: o 404 da borda é aceito**, por três motivos medidos:
+
+1. **a borda recusa mais cedo e mais barato.** Um `Host` fora dos aliases do
+   projeto nunca chega à função — 54 ms, sem invocação, sem conexão de banco.
+   Uma barreira que age antes é melhor que uma que age depois, e ela não é
+   nossa para desligar;
+2. **a allowlist do app não virou código morto.** Ela continua sendo a camada 3
+   de `seguranca.mjs`, com portão próprio em `tests/seguranca.test.mjs`. O que
+   ela deixou de ser é *alcançável pela borda* — e exercitá-la exigiria um host
+   que a borda aceite e o app recuse, isto é, um alias do projeto fora de
+   `YF_HOSTS`: uma configuração que não existe e que ninguém deve criar;
+3. ⛔ **e ela só é confiável porque a borda sobrescreve `x-forwarded-host`** — o
+   que a fumaça **3b** passou a medir. O adaptador confia nesse header para
+   descobrir o `Host` real; se o valor do CLIENTE chegasse, forjá-lo atravessaria
+   a camada 3 inteira. Medido: não chega. **Este é o caso que substitui o 403 na
+   suíte de fumaça**, e ele mede uma coisa que a Fase R não media.
+
+⚠️ **O 404 desta medição NÃO é o mesmo 404 da Fase R.** Lá ele apareceu porque o
+alias ainda não existia; aqui a borda conhece o alias e recusa o host forjado
+nominalmente. O corpo (`DEPLOYMENT_NOT_FOUND`) é a prova de quem recusou.
+
+### S.2.2 — o console do navegador, sem erro de CSP
+
+⚠️ `curl` não executa script nem avalia CSP; isto exigiu navegador de verdade.
+Medido no navegador embutido, em `https://yfinnance-preview.vercel.app`:
+
+```
+console:  (vazio — nenhuma mensagem, nenhum erro de CSP)
+denominador: console.log('SONDA-DENOMINADOR: …') → [log] SONDA-DENOMINADOR: a captura de console funciona
+```
+
+⛔ **O denominador foi afirmado de propósito.** "Nenhuma mensagem" e "a captura
+está quebrada" são indistinguíveis num relatório — a sonda prova que o canal
+funcionava e que o silêncio é do produto.
+
+E a restrição 6 medida no DOM, e não no texto do HTML:
+
+```
+scripts: 4   ·  scripts inline: 0  ·  <style> inline: 0  ·  handlers on*: 0
+```
+
+**Rede: 40 requisições, TODAS 200** — os 4 módulos, os 3 vendors de animação, os
+dois arquivos do three, as 6 fontes, os 2 CSS, e `GET /api/auth/estado → 200`,
+que é uma rota de API respondendo ao app de verdade, do navegador.
 
 ---
 
@@ -209,13 +323,30 @@ refaça.**
 
 | quando | passo | o que aconteceu |
 |---|---|---|
+| 25/08 10:44 | S.2 | ✅ **S.2 `OK`: 7 de 7 fumaças**, e o console do navegador limpo com denominador afirmado. A decisão sobre o `Host` forjado está escrita no §3 |
+| 25/08 10:40 | S.2 | ⚠️ Achado **E-6**: a fumaça do `Host` forjado não media nada — `fetch` DESCARTA um `Host` do cliente em silêncio. Refeita com `node:https`. E o achado **E-7**: a borda sobrescreve `x-forwarded-host`, que é o que torna a confiança do adaptador segura |
+| 25/08 10:37 | S.2 | D-2 corrigido nos DOIS entrypoints, com `YF_ASSINANTE`. Deploy `yfinnance-2p2yiiaj2`, alias reapontado. O log agora diz **`esta função serve UM assinante: preview.`** e `/api/contas` responde **401** |
+| 25/08 10:33 | S.2 | Dono decidiu o D-2 pela **variável `YF_ASSINANTE`**. `configHospedado` passou a exigir EXATAMENTE UM dos dois modos |
+| 25/08 10:30 | S.2 | ⛔ **Achado D-2**: no modo de UM assinante o `ctx.db` da função é o schema do **REGISTRO**, e `usuarios` não mora lá. Três fumaças travadas. Ver §5 e §6 (D-9) |
+| 25/08 10:26 | S.1 | ✅ **S.1 `OK`**. Deploy `yfinnance-p9ke81z3m`, alias reapontado, e o log da função **sem** o `TypeError`. O webhook do Stripe saiu de **500** para **400 com diagnóstico** — prova de que o corpo do POST atravessa a fronteira inteiro |
+| 25/08 10:12 | S.1 | ⛔ **Rodada A: `ℹ tests 877 · ℹ pass 877 · ℹ fail 0`** — 864 herdados + 13 do `adaptador.test.mjs` |
+| 25/08 09:35 | S.1 | ⛔ **Rodada 1 medida: `ℹ tests 864 · ℹ pass 863 · ℹ fail 1`** — a contagem herdada da Fase R estava CERTA. A única falha foi a bijeção do README disparando sobre `adaptador.test.mjs`, criado 4 min DEPOIS de a rodada começar e antes de a linha existir. Não é defeito: é o portão funcionando dentro de uma corrida que eu criei. Rodada A refeita com tudo no lugar |
+| 25/08 09:30 | S.1.2 | `api/proxy.mjs` passou a atender às DUAS formas. No estilo Node, `(req, res)` vão **direto** ao roteador (saída (b) do prompt); `erroDeInfra` ganhou as duas formas — uma `Response` devolvida a um handler Node não vira resposta nenhuma |
+| 25/08 09:29 | S.1.1 | `tests/adaptador.test.mjs` criado (13 casos) e verde sozinho: `ℹ pass 13 · ℹ fail 0`. Linha acrescentada à tabela de suítes do README (a bijeção de `local.test.mjs`) |
+| 25/08 09:24 | S.1 | S.1 aberto. Rodada 1 da suíte disparada para medir o número real (a linha de 864 da Fase R era CONTAGEM, não medição) |
 | 22/08 | — | Fase S aberta no encerramento parcial da Fase R (5 de 9 `OK`). Diagnóstico do S.1 transcrito. Nada executado ainda |
 
 ---
 
 ## 5. Achados
 
-> Herdados das Fases P, Q e R. Achados novos entram no fim, a partir de D-1.
+> Herdados das Fases P, Q e R. Os achados da Fase S entram no fim.
+>
+> ⚠️ **Eles são `E-n`, e não `D-n` como a abertura desta fase previa.** A letra
+> `D` já estava tomada pelas DECISÕES do §6 (D-1, D-4, D-6, D-8), e dois `D-2`
+> diferentes no mesmo arquivo é a ambiguidade que envelhece pior: quem lê um
+> comentário de código dizendo "achado D-2" não teria como saber qual dos dois.
+> A série de achados segue em `E`; o §6 continua em `D`.
 
 ### Os que mudam como se trabalha
 
@@ -250,6 +381,19 @@ refaça.**
 | C-5 | ⛔ **O portão de desempenho não media desempenho**: `medir()` era síncrono e o cronômetro parava na criação da Promise |
 | C-9 | `try/catch` **síncrono** sobre função async não captura nada — e `assert.equal(a, b, 401)` passa o 401 como MENSAGEM |
 | C-12 | `assert.throws` **devolve `undefined`** — é o C-9 na forma síncrona |
+
+### Os achados da Fase S
+
+| # | achado | impacto |
+|---|---|---|
+| **E-1** | ⛔ **Não há Stripe nesta sessão.** O conector que a Fase R usou não está conectado, não existe `stripe` CLI na máquina, e o `.env` tem só as duas URLs de banco (confirma o C-16) | o **S.4 é inexecutável aqui**, e não por decisão adiada. O dono escolheu **adiar para a Fase T** |
+| **E-2** | ⛔⛔ **PRODUÇÃO — o modo de UM assinante nunca teve schema para servir.** Sem `YF_DOMINIO_ASSINANTES`, `api/proxy.mjs` entrega `registroPreparado` como `preparado`, e `ctx.db` passa a ser o schema do **registro**. `rotas.mjs:583` chama `quantosUsuarios(ctx.db)` antes de `avaliar`, e `usuarios` não existe ali: **500 em toda rota de API que não seja de plataforma** | é o que trava 3 das 6 fumaças. ⚠️ `servidor-hospedado.mjs` tem a **mesma** montagem — não é defeito do Vercel |
+| **E-3** | O C-24 escondia o E-2 por completo: enquanto toda requisição morria no adaptador, nenhuma chegava fundo o bastante para tocar no banco | defeito atrás de defeito. Consertar o primeiro é o que torna o segundo visível — e é por isso que "o preview responde" não é a mesma coisa que "o preview funciona" |
+| **E-4** | ⚠️ A borda do Vercel **mudou de resposta** para o `Host` forjado: 404 na Fase R, 500 agora. Ela aceitou o host desconhecido e entregou à função | a decisão do S.2 sobre 403 × 404 não pode ser tomada sobre a medição da Fase R: a barreira que a justificava não se comportou igual duas vezes |
+| **E-5** | ✅ **A plataforma NÃO consome o corpo do POST antes do handler.** Medido pelo webhook do Stripe respondendo 400 com diagnóstico de assinatura, o que exige os bytes crus | derruba a suspeita sobre `@vercel/node` pré-parsear corpo. O webhook do Stripe e o do Telegram podem confiar nos bytes |
+| **E-6** | ⛔ **`fetch` DESCARTA um `Host` posto pelo cliente, em silêncio.** É *forbidden header name* na especificação; o undici remove sem erro e sem aviso. A primeira versão de `medir-fumacas.mjs` mediu "Host forjado" com `fetch`, recebeu 401 e ia relatar que a allowlist deixou passar — quando o header nunca saiu da máquina | uma medição que não mede é pior que nenhuma: ela parece evidência. Refeita com `node:https`, que manda o que se mandar |
+| **E-7** | ✅ **A borda do Vercel SOBRESCREVE `x-forwarded-host`.** Medido mandando `x-forwarded-host: invasor.exemplo.test`: o app viu o host real e respondeu 401, não 403 | é o que torna segura a confiança do adaptador nesse header. ⚠️ É comportamento de TERCEIRO — virou fumaça permanente (3b), para acusar no dia em que mudar |
+| **E-8** | ⚠️ **A primeira requisição depois de um `YF_ASSINANTE` novo pode responder 500.** O schema nasce nessa requisição (`criarSeFaltar`), e uma segunda instância subindo em paralelo vê o schema existindo com as migrations em voo. Medido uma vez, às 10:37; estabilizou em 401 nas três seguintes | janela de UM boot por assinante novo. É a mesma corrida que o cabeçalho de `proxy.mjs` descreve para migrations, e o modo multi-assinante já a aceita por decisão (B-4). Fica registrada, não escondida |
 
 ### Os de operação
 

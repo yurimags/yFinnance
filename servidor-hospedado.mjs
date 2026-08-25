@@ -154,6 +154,14 @@ async function principal() {
     process.exit(9);
   }
 
+  /**
+   * ⛔ Ver o mesmo bloco em `api/proxy.mjs`: o achado E-2 da Fase S morava
+   * nos DOIS entrypoints. `criarServidor` recebia `registroPreparado`, e no modo
+   * de um assinante o `ctx.db` virava o schema do registro — onde `usuarios` não
+   * existe. Este arquivo nunca foi flagrado porque o modo de um assinante nunca
+   * rodou aqui: as fixtures sempre preparam um tenant e passam ELE.
+   */
+  let preparado;
   let resolvedor = null;
   if (config.dominioAssinantes) {
     resolvedor = criarResolvedor({
@@ -165,20 +173,36 @@ async function principal() {
       preparar: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso, criarSeFaltar: true }),
     });
     log.info('app', `MULTI-ASSINANTE ligado: <assinante>.${config.dominioAssinantes}`);
+    preparado = registroPreparado;
   } else {
     // Um modo que se escolhe em silêncio é um modo que ninguém sabe em qual
     // está. Sem `YF_DOMINIO_ASSINANTES`, este processo serve UM dono, e o
     // segredo de provisionamento continua sendo a barreira.
     log.info('app', 'multi-assinante DESLIGADO (YF_DOMINIO_ASSINANTES não declarada) —');
-    log.info('app', 'este processo serve UM assinante, e o cadastro exige X-Provisionamento.');
+    log.info('app', `este processo serve UM assinante: ${config.assinante}.`);
+    try {
+      preparado = await prepararTenant(config.assinante, { criarSeFaltar: true });
+    } catch (e) {
+      // ⛔ Aqui o processo MORRE, e no Vercel a montagem vira 503. A diferença é
+      // do formato, não da regra: um assinante que não se consegue preparar é
+      // configuração errada, e servir mesmo assim seria servir o schema errado.
+      log.fatal('Não foi possível preparar o schema do assinante', [
+        `YF_ASSINANTE="${config.assinante}"`,
+        ...String(e.message).split('\n'),
+      ]);
+      process.exit(10);
+    }
   }
 
   const porta = config.porta || PORTA_PADRAO;
 
-  const { servidor, ctx } = criarServidor(registroPreparado, {
+  const { servidor, ctx } = criarServidor(preparado, {
     porta,
     hosts: config.hosts,
     segredoProvisionamento: config.segredo,
+    // Ver o mesmo campo em `api/proxy.mjs`: não é rótulo, é o que vincula o
+    // access token ao assinante.
+    tenant: config.assinante,
     registro,
     resolvedor,
     stripe: config.stripe,
