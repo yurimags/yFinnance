@@ -42,6 +42,7 @@ const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
 const WEBHOOK_SECRET = 'whsec_teste_que_nunca_e_uma_chave_real';
 const CAMINHO = '/api/stripe/webhook';
 const SAUDE = '/api/saude';
+const TELEGRAM = '/api/telegram/webhook';
 
 let servidor;
 let ctx;
@@ -207,7 +208,7 @@ test('WEBHOOK: assinatura de OUTRO segredo não passa', async () => {
 // 3. ⛔ O RECÍPROCO — a exceção não vazou
 // ---------------------------------------------------------------------------
 
-test('EXCEÇÃO: `SEM_ORIGEM` tem exatamente UM caminho, e `PLATAFORMA` exatamente DOIS', () => {
+test('EXCEÇÃO: `SEM_ORIGEM` tem exatamente DOIS caminhos, e `PLATAFORMA` exatamente DOIS', () => {
   // ⚠️ Mudar qualquer um destes dois conjuntos é decisão de segurança e exige
   // ADR. Não atualize a lista para o teste passar — ver `allowlist.test.mjs`.
   //
@@ -221,9 +222,27 @@ test('EXCEÇÃO: `SEM_ORIGEM` tem exatamente UM caminho, e `PLATAFORMA` exatamen
   // alguém edite a linha de cima.
   assert.deepEqual([...PLATAFORMA].sort(), [CAMINHO, SAUDE].sort());
   assert.equal(PLATAFORMA.size, 2, 'o denominador de `PLATAFORMA` é DOIS');
-  assert.deepEqual([...SEM_ORIGEM], [CAMINHO]);
-  assert.equal(SEM_ORIGEM.size, 1, 'o denominador de `SEM_ORIGEM` continua UM');
+
+  /**
+   * ⛔ `SEM_ORIGEM` PASSOU DE UM PARA DOIS na Fase S, e a segunda entrada é o
+   * webhook do Telegram (S.3).
+   *
+   * A dispensa de `Origin` é pela mesma razão exata: é POST de servidor, não
+   * existe navegador, e exigir `Origin` faria toda entrega levar 403. O que
+   * autentica no lugar da credencial é o `secret_token`, comparado em tempo
+   * constante na própria rota.
+   *
+   * ⛔ E o ponto do recíproco continua sendo o mesmo: `PLATAFORMA` NÃO cresceu
+   * junto. As duas listas medem coisas diferentes, e é fácil confundi-las — o
+   * webhook do Telegram escreve na caixa de entrada do DONO, isto é, no banco
+   * de um assinante, então ele pergunta sim de quem é o banco. Se alguém um dia
+   * o puser em `PLATAFORMA` "por simetria", este caso reprova.
+   */
+  assert.deepEqual([...SEM_ORIGEM].sort(), [CAMINHO, TELEGRAM].sort());
+  assert.equal(SEM_ORIGEM.size, 2, 'o denominador de `SEM_ORIGEM` é DOIS');
+  assert.ok(!PLATAFORMA.has(TELEGRAM), 'o webhook do Telegram NÃO é rota de plataforma: ele escreve no banco de um assinante');
   assert.ok(SEM_TOKEN.has(CAMINHO), 'o webhook não apresenta credencial deste app');
+  assert.ok(SEM_TOKEN.has(TELEGRAM), 'o webhook do Telegram não apresenta credencial deste app');
 });
 
 /**

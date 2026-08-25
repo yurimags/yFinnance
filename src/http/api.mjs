@@ -31,7 +31,7 @@ import * as entrada from '../dominio/entrada.mjs';
 import * as assistente from '../dominio/assistente.mjs';
 import * as auth from '../dominio/auth.mjs';
 import { listarAprendido, esquecer } from '../dominio/categorizar.mjs';
-import { cookieDeRefresh, cookieApagado, lerCookie, tokenDeAdmin } from './seguranca.mjs';
+import { cookieDeRefresh, cookieApagado, lerCookie, tokenDeAdmin, tokensIguais } from './seguranca.mjs';
 /**
  * ⚠️ De `core/exclusao.mjs`, e NÃO de `provisionar.mjs` — que a reexporta.
  * Importar `provisionar.mjs` aqui fecharia o ciclo `api → provisionar → app →
@@ -846,6 +846,103 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
    * o Stripe usa — nada — mais o mínimo para um log de entrega ser legível.
    */
   log.info('cobranca', `${r.tipo} ${r.id} -> ${r.novo ? (r.aplicado ? 'aplicado' : 'sem efeito') : 'repetido'}`);
+  return { recebido: true, __status: 200 };
+}, { status: 200, corpoCru: true });
+
+// ---------------------------------------------------------------------------
+// O WEBHOOK DO TELEGRAM — o assistente volta por aqui (S.3, Fase S)
+// ---------------------------------------------------------------------------
+
+/**
+ * ⛔ ROTA PÚBLICA SEM SESSÃO, e a exceção é ESTREITA.
+ *
+ * Ela é a segunda rota deste app que não pede credencial nenhuma do titular — a
+ * primeira é o webhook do Stripe. As duas existem pela mesma razão: quem chama
+ * é um servidor de terceiro, que não tem como ter uma sessão nossa. E as duas
+ * pagam o mesmo preço por isso: **autenticação própria, conferida na própria
+ * rota, em tempo constante**.
+ *
+ * As quatro diferenças em relação a uma rota comum, cada uma sendo uma decisão:
+ *
+ *   1. **não pede `Origin`** — é POST de servidor, não existe navegador;
+ *   2. **não pede token de sessão** — quem autentica é o `secret_token`;
+ *   3. **não pede assinatura ativa** — a mensagem chega antes de qualquer
+ *      pergunta sobre cobrança, e recusá-la por isso perderia o lançamento de
+ *      alguém cujo cartão falhou ontem;
+ *   4. **responde 200 quase sempre** — ver `atenderWebhook`. O Telegram
+ *      reentrega tudo o que não for 2xx.
+ *
+ * ## ⛔ POR QUE ELA NÃO EXISTE NO MODO MULTI-ASSINANTE
+ *
+ * Um bot do Telegram tem UM token e UM `TELEGRAM_CHAT_ID`. Ele não carrega
+ * subdomínio, não carrega `Host` de assinante e não tem como dizer de quem é a
+ * mensagem. Servi-la num deploy multi-assinante exigiria escolher um schema
+ * sem nenhuma informação para escolher — e escolher errado grava a despesa de
+ * alguém dentro do extrato de outro, que é o ADR-0041 desfeito.
+ *
+ * Então ela é do modo de UM assinante, e responde 404 no outro. ⚠️ Ligar um bot
+ * por assinante é um produto diferente, com uma tabela de bots e um roteamento
+ * por token — e é decisão, não extensão.
+ */
+rota('POST', '/api/telegram/webhook', async ({ ctx, db, corpo, req }) => {
+  /**
+   * ⛔ 404 nos dois casos em que a rota não deve existir, e nunca 401.
+   *
+   * Uma rota pública que responde 401 confirma que existe algo atrás dela. Para
+   * um deploy sem assistente configurado, ou para um deploy multi-assinante,
+   * ela simplesmente não está lá — e essa é a verdade, não um disfarce.
+   */
+  if (ctx.resolvedor || !ctx.telegram?.segredoWebhook) {
+    const e = new Error('rota não encontrada');
+    e.status = 404;
+    throw e;
+  }
+
+  /**
+   * ⛔ A COMPARAÇÃO É EM TEMPO CONSTANTE.
+   *
+   * `tokensIguais` (`http/seguranca.mjs`) é a mesma primitiva que o segredo de
+   * provisionamento e o token de admin usam. Comparar com `===` sai no primeiro
+   * byte diferente, e a diferença de tempo é mensurável pela rede — este
+   * segredo não tem freio de tentativas próprio, então o único custo de um
+   * ataque é a rede.
+   *
+   * ⚠️ O header é `X-Telegram-Bot-Api-Secret-Token`, e o valor é o mesmo que se
+   * registra no `setWebhook`. Ele chega em toda entrega; ausente, é 401.
+   */
+  const apresentado = req.headers['x-telegram-bot-api-secret-token'] ?? '';
+  if (!tokensIguais(apresentado, ctx.telegram.segredoWebhook)) {
+    // ⚠️ O log NÃO leva o valor apresentado, nem um prefixo dele: seria escrever
+    // uma tentativa de segredo num arquivo que muita gente lê.
+    log.aviso('assistente', 'webhook recusado: `secret_token` ausente ou incorreto');
+    const e = new Error('não autorizado');
+    e.status = 401;
+    throw e;
+  }
+
+  let update;
+  try {
+    update = JSON.parse(corpo.toString('utf8'));
+  } catch {
+    // ⚠️ 400 e não 200: um corpo ilegível não é uma mensagem que se perdeu, é
+    // uma chamada malformada — e quem a mandou tem o `secret_token`, ou seja é
+    // o Telegram com um contrato diferente do que este código espera. Vale
+    // saber, e vale reentregar.
+    const e = new Error('corpo do webhook não é JSON válido');
+    e.status = 400;
+    throw e;
+  }
+
+  const r = await assistente.atenderWebhook(db, update, { buscar: ctx.buscarTelegram ?? undefined });
+
+  /**
+   * ⚠️ A resposta é DELIBERADAMENTE magra, como a do Stripe.
+   *
+   * Ela volta para a internet por uma rota pública. Nada do conteúdo da
+   * mensagem, nenhum id de entrada, nenhum motivo detalhado: quem tem o
+   * `secret_token` já sabe o que mandou, e quem não tem não pode aprender nada
+   * aqui — nem sequer se o remetente era o dono.
+   */
   return { recebido: true, __status: 200 };
 }, { status: 200, corpoCru: true });
 

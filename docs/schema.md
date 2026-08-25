@@ -74,13 +74,14 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 ## Migrations — `tenant`
 
 `src/migrations-pg/tenant/` · aplicado **uma vez por assinante**, dentro de
-`tenant_<slug>`. Versão atual: **v3**
+`tenant_<slug>`. Versão atual: **v4**
 
 | arquivo | o que traz |
 |---|---|
 | `001-inicial.sql` | 20 tabelas, 35 índices, 4 views, 4 triggers e a coluna gerada `transacoes.busca` |
 | `002-semear.sql` | 62 categorias, 15 configurações e a linha única de `_saude` |
 | `003-arquivos-importados.sql` | a tabela `arquivos_importados` e 2 índices — os bytes do extrato, entre o upload e o confirmar |
+| `004-telegram-updates.sql` | a tabela `telegram_updates` e 1 índice — a idempotência do webhook do assistente, sem PII |
 
 ⚠️ A numeração de cada conjunto é **independente** e começa em `001`. Os três
 têm um `001-inicial.sql`, e é por isso que `_migrations` ganhou a coluna `alvo`:

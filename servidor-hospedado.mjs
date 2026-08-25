@@ -181,7 +181,15 @@ async function principal() {
     log.info('app', 'multi-assinante DESLIGADO (YF_DOMINIO_ASSINANTES não declarada) —');
     log.info('app', `este processo serve UM assinante: ${config.assinante}.`);
     try {
-      preparado = await prepararTenant(config.assinante, { criarSeFaltar: true });
+      // ⚠️ Aqui `aplicarMigrations` fica LIGADO (o default), e a diferença para
+      // `api/proxy.mjs` não é inconsistência: é a contagem de subidas. Este
+      // processo sobe UMA vez, e migrar na subida serializa naturalmente — é a
+      // mesma razão escrita no bloco de `migrarNaSubida`, acima. A função sobe N
+      // vezes em paralelo, e lá a migration só roda no boot que CRIA o schema.
+      preparado = await prepararTenant(config.assinante, {
+        criarSeFaltar: true,
+        aplicarMigrations: migrarNaSubida,
+      });
     } catch (e) {
       // ⛔ Aqui o processo MORRE, e no Vercel a montagem vira 503. A diferença é
       // do formato, não da regra: um assinante que não se consegue preparar é
@@ -206,6 +214,7 @@ async function principal() {
     registro,
     resolvedor,
     stripe: config.stripe,
+    telegram: config.telegram,
   });
 
   try {

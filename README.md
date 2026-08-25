@@ -214,6 +214,7 @@ ls tests/*.test.mjs | wc -l     # 53
 | `status-erro.test.mjs` | erro de disco na resolução de tenant é 500, não 404 |
 | `stripe.test.mjs` | HMAC em tempo constante, janela de replay, rotação |
 | `teto-monetario.test.mjs` | o teto de magnitude por lançamento, e a soma que não estoura |
+| `telegram-webhook.test.mjs` | o assistente pela porta nova: segredo, idempotência e o estranho ignorado |
 | `tenant.test.mjs` | a forma do identificador e a montagem do caminho, falhando fechado |
 | `vazamento-caminho.test.mjs` | nenhuma resposta 2xx carrega o caminho do volume |
 | `vazamento-erro.test.mjs` | o corpo de erro classificado por **destinatário** |

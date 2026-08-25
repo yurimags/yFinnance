@@ -53,7 +53,8 @@ import {
   ErroDeIntegridade,
   DIR_MIGRATIONS_REGISTRO,
 } from '../src/app.mjs';
-import { SCHEMA_REGISTRO } from '../src/core/esquemas.mjs';
+import { SCHEMA_REGISTRO, nomeDeSchemaExiste } from '../src/core/esquemas.mjs';
+import { schemaDoTenant } from '../src/core/banco.mjs';
 import { criarManipulador } from '../src/http/rotas.mjs';
 import { carregarEnv } from '../src/core/env.mjs';
 import { configHospedado, ErroDeConfiguracao } from '../src/core/modo.mjs';
@@ -177,9 +178,38 @@ async function montarContexto() {
      * O daqui: este é o PRIMEIRO deploy de um assinante único, e exigir que
      * alguém crie o schema à mão antes da primeira requisição faria a subida
      * depender de um passo que não está escrito em lugar nenhum — e a falha
-     * seria justamente o 500 opaco que o D-2 acabou de custar.
+     * seria justamente o 500 opaco que o E-2 acabou de custar.
      */
-    preparado = await prepararTenant(cfg.assinante, { silencioso: true, criarSeFaltar: true });
+    /**
+     * ## ⛔ E `aplicarMigrations` SÓ quando este boot cria o schema
+     *
+     * `prepararTenant` migra por default, e deixar assim contradiria o
+     * cabeçalho deste arquivo em cheio: N instâncias sobem num pico, todas
+     * tentariam aplicar a mesma migration pendente, e o `insert into
+     * _migrations` de duas delas colidiria na chave primária. A que perdesse
+     * devolveria 500 por uma corrida que não é do cliente.
+     *
+     * A pergunta "o schema já existia?" é feita ANTES, e a resposta decide:
+     *
+     *   · **não existia** → este boot o cria, e migra o que acabou de criar.
+     *     Não há segunda instância disputando um schema que não existia até
+     *     agora. É a mesma exceção, pela mesma razão, do ramo de cima;
+     *   · **já existia**  → NÃO migra. `prepararBanco` ainda VERIFICA, e recusa
+     *     servir com `ErroDeIntegridade` (503) se houver pendência. Quem migra
+     *     é passo de deploy: `npm run banco:preparar` e `npm run migrar:frota`.
+     *
+     * ⚠️ Sem esta divisão, TODA subida de TODA instância rodaria as migrations
+     * — não só depois de um deploy com migration nova, mas sempre. Foi o que o
+     * achado E-8 pegou: um 500 na primeiríssima requisição, com o schema
+     * nascendo debaixo dela.
+     */
+    const schemaJaExistia = await nomeDeSchemaExiste(schemaDoTenant(cfg.assinante));
+    preparado = await prepararTenant(cfg.assinante, {
+      silencioso: true,
+      criarSeFaltar: true,
+      aplicarMigrations: !schemaJaExistia,
+    });
+    if (!schemaJaExistia) log.aviso('app', `schema do assinante ${cfg.assinante} CRIADO nesta subida`);
   }
 
   const ctx = criarContexto(preparado, {
@@ -198,6 +228,7 @@ async function montarContexto() {
     registro,
     resolvedor,
     stripe: cfg.stripe,
+    telegram: cfg.telegram,
   });
 
   return { ctx, manipular: criarManipulador(ctx) };

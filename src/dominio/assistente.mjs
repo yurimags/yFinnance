@@ -14,13 +14,12 @@
  * Ele nasce desligado (`assistente_ativo = '0'` na migration 010) e não sobe
  * sem token no .env. Desligado, o app é exatamente o que era: local.
  */
-import fs from 'node:fs';
-import path from 'node:path';
 import { agoraISO, hojeISO } from '../core/datas.mjs';
 import { formatarBRL } from '../core/money.mjs';
 import * as telegram from '../integracoes/telegram.mjs';
 import * as ia from '../integracoes/ia.mjs';
 import * as entrada from './entrada.mjs';
+import { guardarArquivo, EXTENSOES_DE_ANEXO } from './importacao.mjs';
 import * as log from '../core/log.mjs';
 
 const ESPERA_APOS_ERRO_MS = 15_000;
@@ -70,7 +69,7 @@ async function gravarOffset(db, offset) {
  * chat — e ela existe porque um assistente que engole a mensagem em silêncio é
  * indistinguível de um assistente quebrado.
  */
-export async function processar(db, msg, { dirAnexos, hoje = hojeISO() } = {}) {
+export async function processar(db, msg, { hoje = hojeISO(), buscar } = {}) {
   const cfg = await entrada.configuracao(db);
 
   let leitura = '';
@@ -78,12 +77,45 @@ export async function processar(db, msg, { dirAnexos, hoje = hojeISO() } = {}) {
   let anexo = '';
 
   if (msg.fileId && (msg.tipo === 'foto' || msg.tipo === 'documento')) {
-    fs.mkdirSync(dirAnexos, { recursive: true });
-    const arquivo = await telegram.baixarArquivo(msg.fileId, dirAnexos, {
+    /**
+     * ⛔ OS BYTES VÃO PARA O BANCO, e `dirAnexos` saiu daqui.
+     *
+     * A versão anterior escrevia em disco e guardava o NOME do arquivo em
+     * `entrada_mensagens.anexo`. Numa função serverless não há disco entre
+     * requisições: o arquivo sumia com a instância e o nome guardado apontava
+     * para nada — um anexo que a tela promete e que ninguém consegue abrir.
+     *
+     * O destino é `arquivos_importados`, a tabela `bytea` que o R.3 criou, e
+     * NÃO uma tabela nova. É o S.3.2 do prompt, e a razão dele é de operação:
+     * duas tabelas de bytes com prazos diferentes é como se descobre, meses
+     * depois, que só uma estava sendo varrida. Aqui o expurgo de 30 dias já
+     * existe, já roda, e passa a cobrir o anexo do assistente de graça.
+     *
+     * ⚠️ `anexo` guarda `arquivo:<id>` e não um nome. Um id inteiro não tem
+     * `../`, não colide entre assinantes e não promete um arquivo que não está
+     * lá — quem quiser os bytes pede por `arquivoPorId`, dentro do schema.
+     */
+    const arquivo = await telegram.baixarBytes(msg.fileId, {
       nomeBase: `${msg.origemMsgId.replace(/[^0-9a-z]/gi, '-')}`,
+      buscar,
     });
     if (arquivo) {
-      anexo = path.basename(arquivo.caminho);
+      try {
+        const guardado = await guardarArquivo(db, {
+          nome: arquivo.nome,
+          tipoDeclarado: arquivo.tipoMime,
+          conteudo: arquivo.conteudo,
+          extensoesAceitas: EXTENSOES_DE_ANEXO,
+        });
+        anexo = `arquivo:${guardado.arquivo_id}`;
+      } catch (e) {
+        // ⚠️ Guardar o anexo falhar NÃO derruba a mensagem. A legenda pode ser
+        // tudo o que interessa ("almoço 32,90"), e perder o lançamento porque
+        // a foto veio num formato inesperado seria trocar o essencial pelo
+        // acessório. O log diz o que se perdeu.
+        log.aviso('assistente', `anexo de ${msg.origemMsgId} não foi guardado: ${e.message}`);
+      }
+
       if (ia.disponivel(cfg) && arquivo.tipoMime.startsWith('image/')) {
         const lido = await ia.lerImagem(arquivo.base64, arquivo.tipoMime, { texto: msg.texto });
         if (lido) {
@@ -274,6 +306,196 @@ export async function processarToque(db, msg) {
 }
 
 // ---------------------------------------------------------------------------
+// O WEBHOOK — a porta pela qual o assistente volta (S.3, Fase S)
+// ---------------------------------------------------------------------------
+
+/**
+ * ⛔ POR QUE O POLLING NÃO SERVE MAIS, e o que o substitui.
+ *
+ * `iniciarLaco` mantém uma conexão de saída aberta por 60 segundos esperando
+ * mensagem. Isso exige um PROCESSO — e desde a Fase O o alvo é uma função, que
+ * não existe entre invocações. O laço não foi trocado por preferência: ele
+ * deixou de ser executável no lugar onde o produto roda.
+ *
+ * O que entra no lugar é `POST /api/telegram/webhook`, e ele carrega quatro
+ * decisões que o laço não precisava tomar:
+ *
+ *   1. **autenticação própria.** É rota pública sem sessão. Quem autentica é o
+ *      `secret_token` do Telegram, comparado em TEMPO CONSTANTE — a conferência
+ *      mora na rota, junto das outras camadas de transporte;
+ *   2. **idempotência por `update_id`**, gravada ANTES do trabalho. O Telegram
+ *      reentrega tudo o que não for 2xx, e a plataforma pode invocar duas vezes
+ *      a mesma entrega. Sem isto, uma reentrega vira lançamento duplicado;
+ *   3. **remetente desconhecido é ignorado EM SILÊNCIO** — a mesma regra do
+ *      laço, e pela mesma razão: responder "não autorizado" confirmaria a um
+ *      estranho que o bot existe e está vivo;
+ *   4. **nada vira lançamento sozinho.** Quem decide isso é `entrada.receber`,
+ *      e ele já exigia valor, conta, categoria E confiança ≥ 80, com
+ *      `assistente_lancar_direto` ligado. O webhook não afrouxa nada disso, e
+ *      há portão medindo cada uma das quatro condições.
+ *
+ * ⛔ **`buscar` NÃO tem default aqui, e a ausência é a decisão.** Escrever
+ * `buscar = globalThis.fetch` neste arquivo poria uma referência a `fetch`
+ * dentro de `dominio/` — e o portão `DoD — só os módulos de integração chamam a
+ * rede` reprova, com razão. O domínio REPASSA quem executa; quem tem o default
+ * é `integracoes/telegram.mjs`, que é o único lugar onde a rede existe.
+ * `undefined` atravessa e cai no default de lá, que é exatamente o desejado.
+ *
+ * ⚠️ **O tratamento de um update é COMPARTILHADO com o laço** (`tratarUpdate`).
+ * Uma segunda implementação aqui divergiria da primeira na correção seguinte, e
+ * este repositório já pagou por isso uma vez — quatro cópias da mesma função
+ * `pedir`, achado C-13 da Fase R.
+ */
+
+/** O que um update virou. Espelha o CHECK de `telegram_updates.desfecho`. */
+export const DESFECHOS = ['recebida', 'toque', 'ignorado', 'sem_interesse', 'erro'];
+
+/**
+ * Reserva o `update_id`. Devolve `true` se ele é NOVO.
+ *
+ * ⛔ A reserva acontece antes do trabalho, e é uma escrita: um `select` seguido
+ * de `insert` teria janela entre os dois, e duas invocações concorrentes da
+ * mesma entrega — que é justamente o caso a cobrir — passariam as duas.
+ * `on conflict do nothing` resolve isso no banco, onde a chave primária já
+ * decide quem chegou primeiro.
+ */
+async function reservarUpdate(db, updateId) {
+  const r = await db.um(
+    `insert into telegram_updates (update_id, desfecho, recebido_em)
+     values ($1, 'recebida', $2)
+     on conflict (update_id) do nothing
+     returning update_id`,
+    [updateId, agoraISO()],
+  );
+  return Boolean(r);
+}
+
+async function anotarDesfecho(db, updateId, desfecho, entradaId = null) {
+  await db.executar(
+    'update telegram_updates set desfecho = $1, entrada_id = $2 where update_id = $3',
+    [desfecho, entradaId, updateId],
+  );
+}
+
+/**
+ * Trata UM update já traduzido e já autorizado. Compartilhado pelo laço e pelo
+ * webhook — ver o aviso acima.
+ *
+ * Devolve `{ desfecho, entradaId }`. Ele fala com o Telegram (responder,
+ * editar, confirmar toque) através de `buscar`, que é injetável.
+ */
+async function tratarUpdate(db, msg, { buscar } = {}) {
+  if (msg.tipo === 'toque') {
+    // O `answer` vem PRIMEIRO e sempre: enquanto ele não chega, o Telegram
+    // deixa um relógio girando no botão. Mesmo que o tratamento abaixo falhe,
+    // o botão já parou de "carregar".
+    await telegram.confirmarToque(msg.callbackId, null, { buscar }).catch(() => {});
+    const r = await processarToque(db, msg);
+    if (r) await telegram.editarMensagem(msg.chatId, msg.messageId, r.texto, { botoes: r.botoes, buscar });
+    log.info('assistente', `toque ${msg.dados} tratado`);
+    return { desfecho: 'toque', entradaId: null };
+  }
+
+  const { entrada: registro, resposta } = await processar(db, msg, { buscar });
+  const entradaId = registro.entrada_id ?? null;
+
+  /**
+   * ⛔ A partir daqui a MENSAGEM JÁ EXISTE no banco, e o que pode falhar é só a
+   * conversa. Se `responder` lançar — token errado, Telegram fora do ar —, o
+   * `catch` de `atenderWebhook` anotaria `desfecho: 'erro'` com `entrada_id`
+   * NULO, e a trilha passaria a dizer que nada foi recebido.
+   *
+   * Isso não é detalhe de arrumação: `telegram_updates` existe para responder
+   * "por que esta mensagem não apareceu?", e uma linha que diz `erro` sem
+   * apontar para a pendência que nasceu manda quem investiga procurar no lugar
+   * errado. Medido em 25/08/2026, na primeira entrega sintética contra o
+   * preview: a pendência estava lá, e a trilha dizia `erro` com `entrada_id`
+   * nulo.
+   *
+   * O id viaja PENDURADO no erro porque é a única coisa que atravessa um
+   * `throw` sem mudar a forma de quem chama.
+   */
+  try {
+    if (resposta) await telegram.responder(msg.chatId, resposta.texto, { botoes: resposta.botoes, buscar });
+  } catch (e) {
+    e.entradaId = entradaId;
+    throw e;
+  }
+
+  log.info('assistente', `mensagem ${msg.origemMsgId} → ${registro.situacao}`);
+  return { desfecho: 'recebida', entradaId };
+}
+
+/**
+ * O corpo do webhook, já em objeto. Devolve `{ tratado, motivo, entradaId }`.
+ *
+ * ⛔ ELE NUNCA LANÇA POR CULPA DO CONTEÚDO, e isso é o contrato do Telegram do
+ * avesso: qualquer resposta que não seja 2xx agenda reentrega com recuo, por
+ * horas. Uma mensagem que o app não sabe tratar voltaria para sempre. O que
+ * falha é ANOTADO (`desfecho = 'erro'`) e respondido com 200 — o operador vê no
+ * log e na tabela, e o Telegram segue em frente.
+ *
+ * ⚠️ Falha de INFRAESTRUTURA é outra coisa e sobe: banco fora do ar merece a
+ * reentrega, porque a mensagem de fato não foi recebida. A diferença é quem
+ * consegue consertar esperando.
+ */
+export async function atenderWebhook(db, update, { buscar } = {}) {
+  const updateId = Number(update?.update_id);
+  if (!Number.isInteger(updateId) || updateId <= 0) {
+    // Sem `update_id` não há idempotência possível, e um corpo assim não veio
+    // do Telegram. 200 mesmo assim: reentregar não vai fazê-lo nascer.
+    log.aviso('assistente', 'update sem `update_id` — ignorado');
+    return { tratado: false, motivo: 'sem update_id', entradaId: null };
+  }
+
+  if (!(await reservarUpdate(db, updateId))) {
+    log.info('assistente', `update ${updateId} repetido — ignorado`);
+    return { tratado: false, motivo: 'repetido', entradaId: null };
+  }
+
+  const msg = telegram.traduzir(update);
+  if (!msg) {
+    await anotarDesfecho(db, updateId, 'sem_interesse');
+    return { tratado: false, motivo: 'sem interesse', entradaId: null };
+  }
+
+  /**
+   * ⛔ O remetente, conferido contra `TELEGRAM_CHAT_ID`, e o silêncio é a
+   * resposta.
+   *
+   * O token identifica o BOT, não o interlocutor: qualquer pessoa que descubra
+   * o nome do bot pode escrever para ele. Sem esta linha, um estranho lança
+   * despesa no banco do dono.
+   *
+   * ⚠️ E não se responde nada. "Não autorizado" confirmaria a um desconhecido
+   * que o bot é de alguém e está ativo; o silêncio é indistinguível de um bot
+   * morto, que é exatamente o que ele deve parecer.
+   */
+  const { chatId: chatPermitido } = telegram.credenciais();
+  if (!chatPermitido || String(msg.remetente) !== String(chatPermitido)) {
+    await anotarDesfecho(db, updateId, 'ignorado');
+    log.aviso('assistente', `update ${updateId} ignorado: remetente não é o chat configurado`);
+    return { tratado: false, motivo: 'remetente desconhecido', entradaId: null };
+  }
+
+  try {
+    const r = await tratarUpdate(db, msg, { buscar });
+    await anotarDesfecho(db, updateId, r.desfecho, r.entradaId);
+    return { tratado: true, motivo: null, entradaId: r.entradaId };
+  } catch (e) {
+    // ⚠️ `e.entradaId` vem de `tratarUpdate` quando a mensagem JÁ virou
+    // pendência e o que falhou foi a conversa. Sem ele, a trilha diria `erro`
+    // sem apontar para o que de fato foi recebido — ver o bloco lá.
+    await anotarDesfecho(db, updateId, 'erro', e.entradaId ?? null);
+    log.erro('assistente', `falha ao tratar update ${updateId}: ${e.message}`);
+    await telegram
+      .responder(msg.chatId, `⚠️ Não consegui registrar: ${e.message}`, { buscar })
+      .catch(() => {});
+    return { tratado: false, motivo: 'erro no tratamento', entradaId: null };
+  }
+}
+
+// ---------------------------------------------------------------------------
 // O laço
 // ---------------------------------------------------------------------------
 
@@ -285,7 +507,7 @@ export async function processarToque(db, msg) {
  * queda de wi-fi é um assistente que eu descubro estar morto uma semana
  * depois, quando faltarem lançamentos.
  */
-export async function iniciarLaco(db, { dirAnexos, aoErro = null } = {}) {
+export async function iniciarLaco(db, { aoErro = null } = {}) {
   const cfg = await entrada.configuracao(db);
   if (!cfg.ativo) return { parar() {}, rodando: false, motivo: 'desligado nas configurações' };
   if (!telegram.configurado()) {
@@ -317,20 +539,11 @@ export async function iniciarLaco(db, { dirAnexos, aoErro = null } = {}) {
           }
 
           try {
-            if (msg.tipo === 'toque') {
-              // O `answer` vem PRIMEIRO e sempre: enquanto ele não chega, o
-              // Telegram deixa um relógio girando no botão. Mesmo que o
-              // tratamento abaixo falhe, o botão já parou de "carregar".
-              await telegram.confirmarToque(msg.callbackId).catch(() => {});
-              const r = await processarToque(db, msg);
-              if (r) await telegram.editarMensagem(msg.chatId, msg.messageId, r.texto, { botoes: r.botoes });
-              log.info('assistente', `toque ${msg.dados} tratado`);
-              continue;
-            }
-
-            const { entrada: registro, resposta } = await processar(db, msg, { dirAnexos });
-            if (resposta) await telegram.responder(msg.chatId, resposta.texto, { botoes: resposta.botoes });
-            log.info('assistente', `mensagem ${msg.origemMsgId} → ${registro.situacao}`);
+            // ⛔ O MESMO `tratarUpdate` do webhook, e não uma segunda cópia.
+            // Duas implementações do que fazer com um update divergiriam na
+            // primeira correção — e o defeito apareceria só num dos dois
+            // caminhos, que é a pior forma de ele existir.
+            await tratarUpdate(db, msg);
           } catch (e) {
             log.erro('assistente', `falha ao processar ${msg.origemMsgId ?? msg.dados}: ${e.message}`);
             await telegram.responder(msg.chatId, `⚠️ Não consegui registrar: ${e.message}`).catch(() => {});

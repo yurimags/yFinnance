@@ -306,10 +306,8 @@ const NAO_ERRAM_COM_DISCO_QUEBRADO = {
    * parar de errar, a cobertura encolheu calada.
    */
   [HOSPEDADO]: [
-    'GET /api/assistente',
     'GET /api/estado',
     'GET /api/integridade',
-    'POST /api/auth/revogar',
     'POST /api/exportar',
   ],
 };
@@ -328,21 +326,29 @@ for (const modo of [HOSPEDADO]) {
      * O denominador, afirmado — uma varredura que chamasse zero rotas passaria
      * no `deepEqual` acima sem medir nada (armadilha 1).
      *
-     * ⛔ Era 16, virou 12 e agora são **7**. `medir-alcance-fs` conta as rotas
-     * que ALCANÇAM `fs`: quatro saíram quando o backup virou operação de
-     * operador e as leituras de arquivo viraram 501 (ADR-0062), e outras cinco
-     * saíram na Fase R, quando `dominio/importacao.mjs` deixou de importar
-     * `node:fs` — os bytes do extrato foram para `bytea` (R.3).
+     * ⛔ Era 16, virou 12, virou 7, e agora são **5**. `medir-alcance-fs` conta
+     * as rotas que ALCANÇAM `fs`: quatro saíram quando o backup virou operação
+     * de operador e as leituras de arquivo viraram 501 (ADR-0062), cinco saíram
+     * na Fase R, quando `dominio/importacao.mjs` deixou de importar `node:fs`
+     * — os bytes do extrato foram para `bytea` (R.3) —, e as duas últimas
+     * saíram na Fase S, quando `dominio/assistente.mjs` deixou de importar
+     * `node:fs`: o anexo do Telegram passou a ir para o mesmo `bytea` (S.3.2).
+     *
+     * ⚠️ As duas que saíram foram `GET /api/assistente` e
+     * `POST /api/auth/revogar`. A segunda surpreende, e a surpresa é
+     * informativa: ela não lia arquivo nenhum — ela ALCANÇAVA `fs` pelo grafo
+     * de importação, através do assistente. É por isso que este denominador é
+     * medido e não estimado.
      *
      * ⚠️ Um denominador que cai costuma ser cobertura perdida. Aqui é o
      * contrário, e o recíproco está na lista nominal acima: as duas coisas
      * caíram JUNTAS, que é a assinatura do disco saindo do caminho de
      * requisição — e não de uma medição que parou de medir.
      */
-    assert.equal(r.alcancaveis.length, 7, `rotas que alcançam fs mudou para ${r.alcancaveis.length}`);
-    // 6, e não 7: `DELETE /api/assinante` é irreversível (regra 7) e não entra
+    assert.equal(r.alcancaveis.length, 5, `rotas que alcançam fs mudou para ${r.alcancaveis.length}`);
+    // 4, e não 5: `DELETE /api/assinante` é irreversível (regra 7) e não entra
     // numa varredura que roda em cima de um assinante ainda em uso.
-    assert.equal(r.respostas.length, 6, `chamou ${r.respostas.length} rotas, não 6`);
+    assert.equal(r.respostas.length, 4, `chamou ${r.respostas.length} rotas, não 4`);
 
     const naoErraram = r.respostas.filter((x) => !x.erro).map((x) => x.rotulo).sort();
     assert.deepEqual(

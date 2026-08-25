@@ -71,8 +71,8 @@ vender para cliente real, cobrar de alguém.
 |---|---|---|---|
 | **S.1** | O preview responde: consertar `api/proxy.mjs` | ✅ `OK` | §3: log da função **sem** o `TypeError`, e o webhook respondendo 400 real |
 | **S.2** | As seis fumaças passam | ✅ `OK` | §3: **7 de 7** (as seis + o recíproco do `x-forwarded-host`), e o console do navegador limpo |
-| **S.3** | Religar assistente do Telegram (polling → webhook) | ⬜ `PENDENTE` | — |
-| **S.4** | Configurar Stripe (produto, preço, Payment Link, webhook) | ⬜ `PENDENTE` | — |
+| **S.3** | Religar assistente do Telegram (polling → webhook) | ✅ `OK` | §3: 15 casos verdes + entrega sintética viva virando pendência |
+| **S.4** | Configurar Stripe (produto, preço, Payment Link, webhook) | ⏸️ `BLOQUEADO` | §3: sem conector, sem CLI e sem chave. **Adiado para a Fase T pelo dono** |
 | **S.5** | Documentação: README e quatro ADRs | ⬜ `PENDENTE` | — |
 
 **Legenda:** ⬜ `PENDENTE` · 🟡 `EM ANDAMENTO` · ✅ `OK` · 🔴 `FALHOU` · ⏸️ `BLOQUEADO`
@@ -258,24 +258,110 @@ que é uma rota de API respondendo ao app de verdade, do navegador.
 
 ### S.3 — O assistente do Telegram
 
-**Estado:** ⬜ `PENDENTE`
-**Depende de:** S.2.
+**Estado:** ✅ `OK` — 25/08/2026 17:52
+**Depende de:** S.2 (feito).
 
-A URL estável **já existe**: `https://yfinnance-preview.vercel.app`.
+**O que foi feito.** O polling virou webhook — e não por gosto: `iniciarLaco`
+mantém uma conexão de saída aberta por 60 s, o que exige um PROCESSO, e desde a
+Fase O o alvo é uma função que não existe entre invocações.
 
-⚠️ **O alias de branch da D-2 não se aplica**: ele pertence a deploys do git, e
-este projeto publica por CLI. O que existe é um alias fixo criado à mão.
+| peça | onde |
+|---|---|
+| a rota, com `secret_token` em tempo constante | `src/http/api.mjs` |
+| a idempotência por `update_id` | `src/migrations-pg/tenant/004-telegram-updates.sql` |
+| o despacho, COMPARTILHADO com o laço | `assistente.tratarUpdate` |
+| o `fetch` por parâmetro | `src/integracoes/telegram.mjs` |
+| o anexo no `bytea` do R.3 | `telegram.baixarBytes` + `importacao.guardarArquivo` |
 
-⛔ Anexos vão para `arquivos_importados`, a tabela que o R.3 criou — e **não**
-para uma tabela nova.
+⛔ **`TELEGRAM_WEBHOOK_SECRET` desliga a rota quando ausente, e ela some como
+404 — não 401.** Uma rota pública que responde 401 confirma que existe algo
+atrás dela.
 
-**Evidência:** _(colar uma mensagem de teste virando pendência na caixa de entrada)_
+⛔ **Ela não existe no modo multi-assinante.** Um bot tem UM token e UM
+`TELEGRAM_CHAT_ID`, e não carrega de quem é a mensagem; escolher um schema sem
+informação para escolher gravaria a despesa de um no extrato de outro.
+
+**Evidência 1 — `tests/telegram-webhook.test.mjs`, 15 casos, nenhum toca a rede:**
+
+```
+✔ PORTA: sem segredo configurado, o webhook responde 404 e não 401
+✔ PORTA: sem o header `secret_token`, é 401 e nada é gravado
+✔ PORTA: com o `secret_token` ERRADO, é 401 e nada é gravado
+✔ PORTA: o segredo errado tem o MESMO comprimento do certo
+✔ ENTRADA: uma mensagem do dono vira PENDÊNCIA, e o bot responde no chat
+✔ IDEMPOTÊNCIA: o MESMO `update_id` duas vezes gera UMA pendência só
+✔ IDEMPOTÊNCIA: `update_id` ausente é ignorado, e ainda assim 200
+✔ ESTRANHO: mensagem de outro chat não grava nada e NÃO recebe resposta
+✔ ANEXO: a foto vira linha em `arquivos_importados`, e o disco não é tocado
+✔ TRILHA: falha só ao responder mantém a pendência E o vínculo com ela
+✔ DIRETO: desligado (default), nem a mensagem mais completa vira lançamento
+✔ DIRETO: ligado, falta de CONTA segura o lançamento
+✔ DIRETO: ligado, falta de VALOR segura o lançamento
+✔ DIRETO: ligado e com tudo presente, a mensagem VIRA lançamento
+✔ SANIDADE: existe categoria para "mercado", ou o recíproco acima mede o vazio
+ℹ tests 15 · ℹ pass 15 · ℹ fail 0
+```
+
+**Evidência 2 — ⛔ entrega SINTÉTICA contra o preview de verdade** (decisão do
+dono, §6 D-9), em `https://yfinnance-preview.vercel.app`:
+
+```
+1) SEM o secret_token                       -> esperado 401
+   401
+2) secret_token ERRADO, mesmo comprimento   -> esperado 401
+   401
+3) secret_token CERTO                       -> esperado 200
+{ "recebido": true } 200
+4) REENTREGA do mesmo update_id             -> esperado 200, sem 2a pendencia
+{ "recebido": true } 200
+5) ESTRANHO (outro chat)                    -> esperado 200, nada gravado
+{ "recebido": true } 200
+```
+
+**Evidência 3 — ⛔ o que isso escreveu no banco de PRODUÇÃO do preview:**
+
+```
+entrada_mensagens:
+   {"entrada_id":1,"origem_msg_id":"555000111:9201","texto":"mercado 45,80 no nubank hoje","valor_centavos":-4580,"confianca":40,"situacao":"pendente"}
+   {"entrada_id":2,"origem_msg_id":"555000111:9401","texto":"padaria 12,50 hoje","valor_centavos":-1250,"confianca":40,"situacao":"pendente"}
+telegram_updates:
+   {"update_id":770201,"desfecho":"erro","entrada_id":null}
+   {"update_id":770202,"desfecho":"ignorado","entrada_id":null}
+   {"update_id":770401,"desfecho":"erro","entrada_id":2}
+   {"update_id":770402,"desfecho":"ignorado","entrada_id":null}
+transacoes: 0
+```
+
+Linha por linha, e cada uma prova uma coisa diferente:
+
+- **a mensagem virou pendência**, com o valor lido certo (`-4580`, `-1250`) e
+  `situacao: pendente`. É o critério de encerramento do S.3;
+- **a reentrega não criou uma segunda linha.** Duas entregas de `770401`, uma
+  pendência. A idempotência funciona contra a plataforma real, e não só em teste;
+- **o estranho foi ignorado** (`770202`, `770402`): `desfecho: ignorado`,
+  `entrada_id: null`, nenhuma pendência e nenhuma resposta;
+- ⛔ **`transacoes: 0`** — nada virou lançamento sozinho, que é o S.3.4.
+
+⚠️ **`desfecho: 'erro'` nas duas do dono é ESPERADO e está certo.** Não há
+`TELEGRAM_BOT_TOKEN` neste deploy (decisão do dono: entrega sintética), então a
+mensagem é recebida e a RESPOSTA ao chat falha. O recebimento acontece antes, e
+é por isso que a pendência existe assim mesmo.
+
+⛔ **E as duas linhas mostram um defeito sendo corrigido dentro da própria
+tabela:** `770201` tem `entrada_id: null` — a trilha dizia `erro` sem apontar
+para a pendência que nascera, mandando quem investiga procurar no lugar errado.
+`770401`, depois da correção, aponta para a `entrada_id: 2`. É o achado **E-10**.
+
+**O que esta evidência NÃO prova**, e é honesto dizer: uma mensagem digitada por
+uma pessoa no Telegram de verdade. Isso exige `TELEGRAM_BOT_TOKEN` e o
+`setWebhook` registrado, e o dono escolheu a entrega sintética. O procedimento de
+registro está no `.env.example`, pronto para o dia em que o token existir.
 
 ---
 
 ### S.4 — Stripe
 
-**Estado:** ⬜ `PENDENTE`
+**Estado:** ⏸️ `BLOQUEADO` — adiado para a Fase T por decisão do dono (25/08/2026)
 
 **Medido em 21/08/2026 — não reconferir:**
 
@@ -286,14 +372,30 @@ preços             : 0
 webhook endpoints  : 0
 ```
 
-⛔ Só existe contexto LIVE neste conector. A **D-1** adiou este passo para o fim
-da fase R; o adiamento acabou. ⚠️ **Pergunte de novo ao dono** se ele prefere um
-sandbox — a resposta pode mudar agora que a decisão deixou de ser adiável.
+⛔ **O bloqueio NÃO é a D-1, e isso é o achado E-1.** A D-1 tinha adiado o passo
+por causa do contexto LIVE; o adiamento acabaria aqui. O que impede não é mais a
+decisão: é a **ferramenta**. Verificado em 25/08/2026:
 
-⚠️ As três variáveis do Stripe estão no preview com **placeholders sintéticos**
-(decisão **D-7**). Trocá-las exige **redeploy** e reapontar o alias.
+- o **conector do Stripe não está conectado** nesta sessão — nenhuma ferramenta
+  `stripe` está disponível;
+- **não existe `stripe` CLI** na máquina (`which stripe` → nada);
+- o **`.env` tem só as duas URLs de banco** (confirma o C-16), e o Vercel guarda
+  as três do Stripe como *Sensitive*, que não se leem de volta.
 
-**Evidência:** _(colar os ids criados: `prod_…`, `price_…`, `plink_…`, `we_…`)_
+Com isso, criar produto, preço, Payment Link e endpoint de webhook é
+**inexecutável aqui** — não por escolha, e sim por falta de acesso.
+
+**Perguntado ao dono, e respondido em 25/08/2026:** entre *adiar para a Fase T*,
+*ele criar no Dashboard e me passar os ids* e *reconectar o conector*, ele
+escolheu **adiar para a Fase T**.
+
+⚠️ As três variáveis do Stripe continuam no preview com **placeholders
+sintéticos** (decisão **D-7**), e é por isso que a fumaça 6 responde 400 com
+diagnóstico de assinatura em vez de aceitar um evento. Isso é o esperado, e não
+um defeito pendente.
+
+**Evidência:** _(não há ids a colar — nada foi criado, e nenhuma cobrança foi
+executada. É este parágrafo, e o registro do achado E-1 no §5.)_
 
 ---
 
@@ -323,6 +425,13 @@ refaça.**
 
 | quando | passo | o que aconteceu |
 |---|---|---|
+| 25/08 18:05 | S.3 | ⛔ Achado **E-12**: o dump de `migrar:frota` apareceu em `git status` — `backups/` não estava em NENHUM dos dois ignores. Corrigidos os dois, e o portão do `.vercelignore` passou a exigir a linha |
+| 25/08 17:52 | S.3 | ✅ **S.3 `OK`**. 15 casos verdes, e a entrega sintética viva virou pendência no banco do preview: valor lido certo, reentrega sem 2ª linha, estranho ignorado, `transacoes: 0` |
+| 25/08 17:40 | S.3 | ⛔ Achado **E-11**: `configHospedado` ganhou `telegram` e **nenhum dos dois entrypoints a repassava** — a rota respondia 404 em tudo, e a suíte ficava verde porque a fixture monta o contexto direto. Portão novo: *nenhuma chave de `configHospedado` fica sem leitor* |
+| 25/08 17:38 | S.3 | `migrar:frota` aplicou a migration `tenant/004` no `tenant_preview`: `assinantes: 1 · migrados: 1 · falharam: 0` |
+| 25/08 17:20 | S.3 | ⚠️ `YF_SEGREDO_PROVISIONAMENTO` **rotacionada** no preview: o Vercel guarda variável *Sensitive* e não a devolve, e sem ela não havia como cadastrar o dono sintético. O valor antigo nunca criara conta nenhuma |
+| 25/08 16:10 | S.3 | Dono decidiu (**D-9**): prova por entrega **sintética** no preview, sem token de bot real |
+| 25/08 15:30 | S.4 | ⏸️ **S.4 BLOQUEADO e adiado para a Fase T pelo dono** — achado **E-1**: não há conector Stripe, nem CLI, nem chave nesta sessão |
 | 25/08 10:44 | S.2 | ✅ **S.2 `OK`: 7 de 7 fumaças**, e o console do navegador limpo com denominador afirmado. A decisão sobre o `Host` forjado está escrita no §3 |
 | 25/08 10:40 | S.2 | ⚠️ Achado **E-6**: a fumaça do `Host` forjado não media nada — `fetch` DESCARTA um `Host` do cliente em silêncio. Refeita com `node:https`. E o achado **E-7**: a borda sobrescreve `x-forwarded-host`, que é o que torna a confiança do adaptador segura |
 | 25/08 10:37 | S.2 | D-2 corrigido nos DOIS entrypoints, com `YF_ASSINANTE`. Deploy `yfinnance-2p2yiiaj2`, alias reapontado. O log agora diz **`esta função serve UM assinante: preview.`** e `/api/contas` responde **401** |
@@ -393,6 +502,10 @@ refaça.**
 | **E-5** | ✅ **A plataforma NÃO consome o corpo do POST antes do handler.** Medido pelo webhook do Stripe respondendo 400 com diagnóstico de assinatura, o que exige os bytes crus | derruba a suspeita sobre `@vercel/node` pré-parsear corpo. O webhook do Stripe e o do Telegram podem confiar nos bytes |
 | **E-6** | ⛔ **`fetch` DESCARTA um `Host` posto pelo cliente, em silêncio.** É *forbidden header name* na especificação; o undici remove sem erro e sem aviso. A primeira versão de `medir-fumacas.mjs` mediu "Host forjado" com `fetch`, recebeu 401 e ia relatar que a allowlist deixou passar — quando o header nunca saiu da máquina | uma medição que não mede é pior que nenhuma: ela parece evidência. Refeita com `node:https`, que manda o que se mandar |
 | **E-7** | ✅ **A borda do Vercel SOBRESCREVE `x-forwarded-host`.** Medido mandando `x-forwarded-host: invasor.exemplo.test`: o app viu o host real e respondeu 401, não 403 | é o que torna segura a confiança do adaptador nesse header. ⚠️ É comportamento de TERCEIRO — virou fumaça permanente (3b), para acusar no dia em que mudar |
+| **E-9** | ⚠️ **Depois de reapontar o alias, a PRIMEIRA requisição ainda pode cair na instância quente do deploy ANTIGO.** Medido: o mesmo caso deu 404 na primeira chamada e 401 nas duas seguintes, sem nenhuma mudança | uma medição feita logo após `vercel alias set` pode estar medindo o código anterior. Aquecer com um `GET /api/saude` antes de medir |
+| **E-10** | ⛔ **A trilha mentia quando só a CONVERSA falhava.** A mensagem virava pendência, `responder` falhava, e `telegram_updates` guardava `desfecho: 'erro'` com `entrada_id` NULO — mandando quem investiga procurar no lugar errado | corrigido: o id viaja pendurado no erro. As linhas `770201` (null) e `770401` (2) mostram o antes e o depois na mesma tabela |
+| **E-11** | ⛔⛔ **Chave de configuração declarada, validada, documentada e NUNCA LIDA.** `configHospedado` passou a devolver `telegram`, e nenhum dos dois entrypoints a repassava a `criarContexto`: a rota do webhook respondia 404 em tudo — indistinguível de "assistente não configurado" | ⚠️ A suíte ficou VERDE: a fixture monta o contexto passando `telegram` direto, então media a rota, não o FIO até ela. Só a entrega contra o preview acusou. Portão novo em `entrypoint-hospedado.test.mjs` |
+| **E-12** | ⛔ **`backups/` na RAIZ escapava dos DOIS ignores** — nem `.gitignore`, nem `.vercelignore`. `migrar:frota` grava um `pg_dump` por schema antes de migrar, e a ordem recomendada é migrar ANTES de publicar: o dump nasce justamente a tempo de entrar no deploy | é o **C-23 pela outra porta**. O comentário do `.vercelignore` já dizia "backups/", mas falava do `dados/backups/` da era local, barrado de graça por `dados/`. Os dois ignores foram corrigidos, e o portão de `deploy.test.mjs` passou a exigir a linha |
 | **E-8** | ⚠️ **A primeira requisição depois de um `YF_ASSINANTE` novo pode responder 500.** O schema nasce nessa requisição (`criarSeFaltar`), e uma segunda instância subindo em paralelo vê o schema existindo com as migrations em voo. Medido uma vez, às 10:37; estabilizou em 401 nas três seguintes | janela de UM boot por assinante novo. É a mesma corrida que o cabeçalho de `proxy.mjs` descreve para migrations, e o modo multi-assinante já a aceita por decisão (B-4). Fica registrada, não escondida |
 
 ### Os de operação

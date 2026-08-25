@@ -222,6 +222,32 @@ export function configHospedado(env = process.env) {
    * Um slug malformado morre na subida, em `validarTenant`, com uma mensagem
    * que distingue `../` de "o regex quebrou" — melhor do que a que caberia aqui.
    */
+  /**
+   * ⛔ O SEGREDO DO WEBHOOK DO TELEGRAM — opt-in, e a ausência DESLIGA a rota.
+   *
+   * Ele não é obrigatório como os três do Stripe, e a diferença é a mesma que o
+   * bloco daquele grupo descreve: ali a ausência desliga a COBRANÇA em silêncio;
+   * aqui ela desliga um recurso, e o app diz que desligou. Sem este valor,
+   * `POST /api/telegram/webhook` responde 404 — a rota não existe neste deploy.
+   *
+   * ⚠️ 404 e não 401: uma rota pública que responde 401 confirma que existe algo
+   * atrás dela. Para quem não configurou o assistente, ela simplesmente não está
+   * lá, e é essa a verdade.
+   *
+   * ⛔ E ele é o `secret_token` que se registra no `setWebhook` do Telegram — o
+   * MESMO valor dos dois lados. Não é derivado do `TELEGRAM_BOT_TOKEN`: o token
+   * do bot nunca deve viajar num header de requisição de entrada.
+   */
+  const telegramSegredo = String(env.TELEGRAM_WEBHOOK_SECRET ?? '').trim();
+  if (telegramSegredo && telegramSegredo.length < SEGREDO_MINIMO) {
+    // Mesma régua do segredo de provisionamento, e pela mesma razão: ele é
+    // comparado em tempo constante, não tem freio de tentativas, e o único
+    // custo de um ataque é a rede.
+    faltando.push(
+      `TELEGRAM_WEBHOOK_SECRET tem ${telegramSegredo.length} caracteres; o mínimo é ${SEGREDO_MINIMO}`,
+    );
+  }
+
   const assinante = String(env.YF_ASSINANTE ?? '').trim().toLowerCase();
   if (assinante && dominioAssinantes) {
     faltando.push(
@@ -247,7 +273,15 @@ export function configHospedado(env = process.env) {
   // `process.env` dentro de `core/conexao.mjs`, num lugar só. Devolvê-la num
   // objeto de config a faria aparecer no primeiro `JSON.stringify(config)` que
   // alguém puser num log.
-  return { hosts, segredo, porta, stripe, dominioAssinantes: dominioAssinantes || null, assinante: assinante || null };
+  return {
+    hosts,
+    segredo,
+    porta,
+    stripe,
+    telegram: { segredoWebhook: telegramSegredo || null },
+    dominioAssinantes: dominioAssinantes || null,
+    assinante: assinante || null,
+  };
 }
 
 /**

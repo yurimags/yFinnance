@@ -189,7 +189,20 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
    * ⛔ `exclusaoCobertas` é agora **10 de 10**: toda rota DELETE deste app é
    * varrida.
    */
-  assert.equal(cob.total, 51, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  /**
+   * ## ⛔ A FASE S SOMOU UMA, e ela nasce FORA da varredura
+   *
+   * `POST /api/telegram/webhook` (S.3) entrou no inventário: 51 → **52**. Ele
+   * não é coberto, e a razão é a mesma das outras nove — não há como um agente
+   * de varredura alcançá-lo sem violar uma regra. Aqui a regra é a credencial:
+   * a rota exige o `secret_token` do Telegram no header, e a varredura não o
+   * tem; sem ele a resposta é 401, que não é 2xx e portanto não carrega corpo
+   * nenhum para inspecionar.
+   *
+   * ⚠️ O número que NÃO muda é `cob.cobertas`, e é isso que prova que a rota
+   * nova entrou como não-coberta em vez de ter deslocado alguma coberta.
+   */
+  assert.equal(cob.total, 52, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
   assert.equal(cob.cobertas, 42, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 42`);
   assert.equal(cob.escritaCobertas, 32, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 32`);
   assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10`);
@@ -223,6 +236,9 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
     'POST /api/auth/senha',
     'POST /api/cobranca/portal',
     'POST /api/stripe/webhook',
+    // ⛔ Fase S: exige o `secret_token` do Telegram, que a varredura não tem.
+    // Sem ele a resposta é 401 — não é 2xx, e não há corpo a inspecionar.
+    'POST /api/telegram/webhook',
   ], `o conjunto do que fica FORA da varredura mudou: ${cob.fora.join(", ")}`);
 });
 

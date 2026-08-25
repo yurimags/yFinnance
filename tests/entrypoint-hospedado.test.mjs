@@ -43,7 +43,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SEGREDO_MINIMO } from '../src/core/modo.mjs';
+import { SEGREDO_MINIMO, configHospedado } from '../src/core/modo.mjs';
 import { dropSchema } from '../src/core/esquemas.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -317,4 +317,68 @@ test('PORTÃO: o healthcheck interno bate no domínio RAIZ, e é isso que exige 
   const app = fs.readFileSync(path.join(RAIZ, 'src', 'app.mjs'), 'utf8');
   assert.match(app, /Host: `127\.0\.0\.1:\$\{porta\}`/, 'o `Host` do healthcheck mudou — reveja o ADR-0058 §1');
   assert.match(app, /path: '\/api\/saude'/, 'o healthcheck deixou de usar /api/saude');
+});
+
+/**
+ * ⛔ TODA CHAVE QUE `configHospedado` DEVOLVE É LIDA PELOS DOIS ENTRYPOINTS.
+ *
+ * ## O defeito que este portão existe para não deixar repetir
+ *
+ * Na Fase S, `configHospedado` ganhou `telegram: { segredoWebhook }`. A
+ * variável foi declarada, validada, documentada no `.env.example`, configurada
+ * no preview — e **nenhum dos dois entrypoints a repassava para
+ * `criarContexto`**. O contexto nascia com `telegram: null`, e a rota do webhook
+ * respondia **404 em tudo**, que é exatamente o que ela responde quando o
+ * assistente não está configurado.
+ *
+ * ⚠️ E a suíte inteira ficou VERDE. `tests/telegram-webhook.test.mjs` monta o
+ * contexto pela fixture, passando `telegram` direto — ele mede a rota, e a rota
+ * estava certa. O que ninguém media era o FIO entre a configuração e o
+ * contexto, que é onde o valor se perdia. Só a entrega sintética contra o
+ * preview de verdade acusou.
+ *
+ * ## Por que ele é textual, e o que isso custa
+ *
+ * Ele lê o texto dos dois arquivos e procura `<var>.<chave>`. Não executa nada.
+ * Isso o torna cego para um repasse ERRADO — `telegram: cfg.stripe` passaria
+ * daqui inteiro. O que ele pega é o caso que aconteceu de verdade: a chave que
+ * ninguém leu.
+ *
+ * ⚠️ `porta` fica de fora, e é a única exceção: a função do Vercel não escuta
+ * em porta nenhuma (`porta: 0`, cravado), então exigir que ela leia `cfg.porta`
+ * seria cobrar dela a arquitetura do container.
+ */
+test('PORTÃO: nenhuma chave de `configHospedado` fica sem leitor nos entrypoints', () => {
+  const ambiente = {
+    YF_HOSTS: 'exemplo.test',
+    DATABASE_URL: 'postgresql://naoexiste:naoexiste@127.0.0.1:5432/naoexiste',
+    YF_SEGREDO_PROVISIONAMENTO: 'q'.repeat(SEGREDO_MINIMO),
+    YF_ASSINANTE: 'teste-portao-de-chaves',
+    STRIPE_WEBHOOK_SECRET: 'whsec_x',
+    STRIPE_SECRET_KEY: 'sk_test_x',
+    STRIPE_PRICE_ID: 'price_x',
+  };
+
+  const chaves = Object.keys(configHospedado(ambiente)).filter((k) => k !== 'porta');
+  // O denominador: um `configHospedado` que devolvesse `{}` faria este caso
+  // passar sem medir nada.
+  assert.ok(chaves.length >= 5, `configHospedado devolveu só ${chaves.length} chaves — o portão está medindo o vazio`);
+
+  const alvos = [
+    { arquivo: 'api/proxy.mjs', variavel: 'cfg' },
+    { arquivo: 'servidor-hospedado.mjs', variavel: 'config' },
+  ];
+
+  const semLeitor = [];
+  for (const { arquivo, variavel } of alvos) {
+    const fonte = fs.readFileSync(path.join(RAIZ, arquivo), 'utf8');
+    for (const chave of chaves) {
+      if (!fonte.includes(`${variavel}.${chave}`)) semLeitor.push(`${arquivo}: ${variavel}.${chave}`);
+    }
+  }
+
+  assert.deepEqual(
+    semLeitor, [],
+    'chave de configuração declarada, validada e NUNCA LIDA — ela chega ao deploy e não chega ao contexto',
+  );
 });

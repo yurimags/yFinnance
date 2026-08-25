@@ -247,8 +247,10 @@ export function criarContexto(preparado, {
   tenant = null,
   registro = null,
   stripe = null,
+  telegram = null,
   resolvedor = null,
   buscarStripe = null,
+  buscarTelegram = null,
 } = {}) {
   const ctx = {
     db: preparado.db,
@@ -286,6 +288,28 @@ export function criarContexto(preparado, {
      * variável virar um 500 na primeira cobrança, e não um erro de boot.
      */
     stripe,
+    /**
+     * A configuração do Telegram: `{ segredoWebhook }`, ou `null`.
+     *
+     * ⛔ `null` DESLIGA `POST /api/telegram/webhook`, e a rota responde 404 — não
+     * 401. Uma rota pública que responde 401 confirma que existe algo atrás
+     * dela; para quem não configurou o assistente, ela não está lá.
+     *
+     * ⚠️ Guardada no contexto e não lida de `process.env` dentro da rota, pela
+     * mesma razão de `stripe` e de `segredoProvisionamento`: a configuração é
+     * validada na SUBIDA, e ler tarde faria a falta de uma variável virar um 500
+     * na primeira mensagem em vez de um erro de boot.
+     */
+    telegram,
+    /**
+     * O `fetch` que a borda do Telegram usa, ou `null`.
+     *
+     * `null` significa "o de verdade" — `integracoes/telegram.mjs` tem
+     * `globalThis.fetch` como default de parâmetro. Ele existe para que o teste
+     * exercite a ROTA inteira sem tocar a Bot API, exatamente como
+     * `buscarStripe` faz do outro lado.
+     */
+    buscarTelegram,
     /**
      * O `fetch` que a borda do Stripe usa, ou `null`.
      *

@@ -42,6 +42,26 @@ import { diffDias } from '../core/datas.mjs';
 const EXTENSOES = new Set(['.ofx', '.qfx', '.csv', '.txt', '.pdf']);
 
 /**
+ * ⛔ O que o ASSISTENTE pode guardar, e por que é uma lista diferente.
+ *
+ * Um anexo do Telegram não é um extrato: quase sempre é a FOTO de uma nota
+ * fiscal, que a IA lê para achar valor e estabelecimento. Ele passa pela mesma
+ * porta (`guardarArquivo`) e mora na mesma tabela, e essa é a decisão do S.3.2
+ * do prompt: *"duas tabelas de bytes com prazos diferentes é como se descobre,
+ * meses depois, que só uma estava sendo limpa"*.
+ *
+ * ⚠️ Mas a lista de extensões NÃO podia ser a mesma. `EXTENSOES` existe para
+ * impedir que alguém mande um JPEG para a IMPORTAÇÃO, onde ele seria oferecido
+ * a um parser de extrato; alargá-la para caber a foto do assistente abriria
+ * exatamente esse caminho. São duas perguntas diferentes — "isto é um extrato?"
+ * e "isto é um anexo de mensagem?" — e uma lista só responderia mal às duas.
+ *
+ * `.pdf` está nas duas porque está mesmo nas duas: a fatura do cartão chega
+ * pelos dois caminhos.
+ */
+export const EXTENSOES_DE_ANEXO = new Set(['.jpg', '.jpeg', '.png', '.webp', '.pdf', '.ofx', '.qfx', '.csv', '.txt']);
+
+/**
  * ⛔ O prazo de vida dos bytes: 30 dias. O MESMO número da migration
  * `tenant/003`, e a igualdade tem portão em `tests/importacao-upload.test.mjs`.
  *
@@ -72,15 +92,26 @@ const emDias = (agora, dias) => new Date(agora.getTime() + dias * 86400000).toIS
  * formato de verdade continua vindo do que o titular escolhe na prévia, e os
  * leitores (`lerOfx`, `lerCsv`, `lerPdfFatura`) olham os bytes.
  */
-export async function guardarArquivo(db, { nome, tipoDeclarado = '', conteudo, agora = new Date() }) {
+export async function guardarArquivo(db, {
+  nome, tipoDeclarado = '', conteudo, agora = new Date(), extensoesAceitas = EXTENSOES,
+}) {
   if (!Buffer.isBuffer(conteudo) || conteudo.length === 0) {
     throw new ErroDeDominio('arquivo vazio', { campo: 'arquivo' });
   }
 
+  /**
+   * ⚠️ `extensoesAceitas` é PARÂMETRO, com o default do caminho de importação.
+   *
+   * O default é o que mantém a rota de upload exatamente como estava — nenhum
+   * chamador dela mudou. Quem passa outra lista é o assistente, e ele passa
+   * porque a pergunta dele é outra (ver `EXTENSOES_DE_ANEXO`). Deixar a lista
+   * fixa aqui obrigaria a alargá-la, e alargá-la ofereceria um JPEG ao parser
+   * de extrato.
+   */
   const extensao = path.extname(String(nome ?? '')).toLowerCase();
-  if (!EXTENSOES.has(extensao)) {
+  if (!extensoesAceitas.has(extensao)) {
     throw new ErroDeDominio(
-      `extensão "${extensao || '(nenhuma)'}" não é de extrato; aceito ${[...EXTENSOES].join(', ')}`,
+      `extensão "${extensao || '(nenhuma)'}" não é aceita; aceito ${[...extensoesAceitas].join(', ')}`,
       { campo: 'arquivo' },
     );
   }

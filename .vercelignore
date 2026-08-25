@@ -24,6 +24,23 @@ dados/
 *.db-shm
 *.db-wal
 
+# ⛔ OS RESGUARDOS DE MIGRATION, e este diretório é NOVO no caminho do deploy.
+#
+# `migrar:frota` grava um `pg_dump` de cada schema ANTES de migrar — é o que
+# torna a operação reversível, e o executor recusa migrar schema povoado sem
+# ele. O arquivo é o dado financeiro de um cliente, inteiro, em texto.
+#
+# ⚠️ O comentário do topo já falava de `backups/`, mas falava do `dados/backups/`
+# da era local — barrado de graça por `dados/`. Este é OUTRO: fica na RAIZ, e
+# nasce toda vez que alguém roda `migrar:frota` antes de um deploy, que é
+# exatamente a ordem recomendada. Descoberto em 25/08/2026, na Fase S: o dump da
+# `tenant/004` apareceu solto na raiz, fora dos dois ignores.
+#
+# É o C-23 pela outra porta — e a lição é a mesma: a barreira só existe depois
+# de virar arquivo e o arquivo virar portão.
+backups/
+*.sql.gz
+
 # A planilha de origem do dono — dado real também.
 yFinnance.xlsx
 

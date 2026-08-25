@@ -119,9 +119,35 @@ const PUBLICAS_PRETENDIDAS = [
    * herdou nenhuma das quatro.
    */
   '/api/stripe/webhook',
+  /**
+   * ⛔ A OITAVA: o webhook do Telegram (S.3 da Fase S).
+   *
+   * Ela chegou aqui pelo mesmo caminho da sétima, e a ordem foi a mesma: este
+   * arquivo REPROVOU com `+ '/api/telegram/webhook'` no diff, a reprovação foi
+   * lida como decisão de segurança, e só então a linha entrou.
+   *
+   * O que a protege no lugar da credencial é o `secret_token` do Telegram, no
+   * header `X-Telegram-Bot-Api-Secret-Token`, comparado em TEMPO CONSTANTE com
+   * `tokensIguais`. Mínimo de 32 caracteres, conferido em `configHospedado`
+   * junto do segredo de provisionamento e pela mesma razão: ele não tem freio
+   * de tentativas próprio.
+   *
+   * ⚠️ As diferenças em relação à do Stripe, e nenhuma é acidental:
+   *
+   *   · ela NÃO entra em `PLATAFORMA`. O webhook do Stripe não pertence a
+   *     assinante nenhum e escreve no registro; este escreve na caixa de
+   *     entrada do DONO, isto é, no banco de um assinante;
+   *   · ela existe SÓ no modo de um assinante por processo. Um bot tem um token
+   *     e um `TELEGRAM_CHAT_ID`, e não carrega de quem é a mensagem — a rota
+   *     responde 404 quando há resolvedor;
+   *   · ela some quando `TELEGRAM_WEBHOOK_SECRET` não é declarada, e some como
+   *     **404** e não 401: uma rota pública que responde 401 confirma que
+   *     existe algo atrás dela.
+   */
+  '/api/telegram/webhook',
 ];
 
-test('ALLOWLIST: `SEM_TOKEN` tem exatamente estes 7 caminhos', () => {
+test('ALLOWLIST: `SEM_TOKEN` tem exatamente estes 8 caminhos', () => {
   // ⚠️ Mudar esta lista TORNA UMA ROTA PÚBLICA. Não a atualize para fazer o
   // teste passar: se a mudança é intencional, ela é decisão de segurança e
   // exige ADR — e é aqui que o ADR fica registrado.

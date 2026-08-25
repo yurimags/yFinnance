@@ -134,6 +134,23 @@ export const SEM_TOKEN = new Set([
    * o ADR, nunca antes dele — é o §5.3 do prompt da Fase C.
    */
   '/api/stripe/webhook',
+  /**
+   * O webhook do Telegram (S.3 da Fase S). Entra aqui pela mesma razão do
+   * anterior, e com o mesmo preço pago: quem chama é um servidor de terceiro,
+   * que não tem sessão nossa, e o que ele apresenta é o `secret_token`
+   * registrado no `setWebhook` — conferido na própria rota, em tempo constante.
+   *
+   * ⚠️ Acrescentar esta linha FAZ `tests/allowlist.test.mjs` REPROVAR até a
+   * lista de lá ser atualizada, e a reprovação é o portão funcionando. A regra
+   * é a mesma do webhook do Stripe: a lista muda JUNTO com o ADR, nunca antes.
+   *
+   * ⛔ Ela NÃO entra em `PLATAFORMA`. A diferença importa: o webhook do Stripe
+   * não pertence a assinante nenhum e escreve no registro; este escreve na
+   * CAIXA DE ENTRADA do dono, isto é, no banco de um assinante. Ele existe só
+   * no modo de um assinante por processo, e a própria rota responde 404 quando
+   * há resolvedor.
+   */
+  '/api/telegram/webhook',
 ]);
 
 const ehRotaDeAuth = (caminho) => caminho.startsWith('/api/auth/');
@@ -208,7 +225,7 @@ export const PLATAFORMA = new Set([
 ]);
 
 /** As rotas dispensadas da EXIGÊNCIA de `Origin`. Ver `avaliar` em seguranca.mjs. */
-export const SEM_ORIGEM = new Set(['/api/stripe/webhook']);
+export const SEM_ORIGEM = new Set(['/api/stripe/webhook', '/api/telegram/webhook']);
 
 /**
  * As rotas que um assinante SEM assinatura válida ainda alcança.

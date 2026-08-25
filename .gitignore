@@ -48,3 +48,18 @@ desktop.ini
 # a ser ignorado. Ele sobrevive hoje só porque já está rastreado; quem clonasse
 # e o recriasse o perderia em silêncio.
 !.env.example
+
+# ---------------------------------------------------------------------------
+# ⛔ OS RESGUARDOS DE MIGRATION, e por que eles nunca entram no git.
+#
+# `migrar:frota` grava um dump ANTES de migrar cada schema — é o que torna a
+# operação reversível, e o executor RECUSA migrar schema povoado sem ele. O
+# arquivo é um `pg_dump` do schema de um assinante: dado financeiro de cliente,
+# inteiro, em texto.
+#
+# ⚠️ Descoberto em 25/08/2026 (Fase S), ao rodar `migrar:frota` para aplicar a
+# `tenant/004`: o dump apareceu em `git status` como arquivo novo a commitar.
+# `.vercelignore` já barrava `backups/` do DEPLOY desde o C-23; o `.gitignore`
+# não barrava do REPOSITÓRIO — a mesma lição, pela outra porta.
+# ---------------------------------------------------------------------------
+backups/

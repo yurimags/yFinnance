@@ -6,16 +6,30 @@
  * separação é o que permite trocar o canal (WhatsApp, e-mail, o que for) sem
  * tocar em uma linha do que vira lançamento.
  *
- * Por que Telegram e não WhatsApp: o WhatsApp Cloud API exige conta Meta
- * Business verificada, número dedicado e um WEBHOOK com URL pública — isto é,
- * exigiria expor este app, que escuta só em 127.0.0.1 por decisão de segurança
- * (restrição 2.2). O Telegram funciona por LONG POLLING: o app abre uma
- * conexão de SAÍDA e espera. Nenhuma porta é aberta, nenhum túnel, nenhum
- * endereço público. É a única forma de ter bot sem desmontar a restrição.
+ * ## ⛔ O LONG POLLING DEIXOU DE SER A ÚNICA FORMA, e a razão mudou de lado
+ *
+ * O parágrafo original dizia: *"o WhatsApp exigiria um WEBHOOK com URL pública,
+ * isto é, expor este app, que escuta só em 127.0.0.1"*. Aquilo era verdade
+ * enquanto o app era local. Não é mais: desde a Fase O ele É uma URL pública,
+ * e uma função serverless **não pode** manter uma conexão de saída aberta por
+ * 60 segundos esperando mensagem — não há processo entre invocações.
+ *
+ * Então o polling não foi trocado por gosto: ele parou de ser possível. O que
+ * o substitui é `POST /api/telegram/webhook`, com autenticação própria
+ * (`secret_token`), idempotência por `update_id` e nenhuma sessão.
+ *
+ * ⚠️ `receberAtualizacoes` CONTINUA aqui, e não é resíduo: `servidor-hospedado.mjs`
+ * é um processo de verdade e pode fazer polling. Os dois caminhos entram no
+ * mesmo `traduzir` e no mesmo domínio, e é isso que os mantém equivalentes.
+ *
+ * ## ⛔ O `fetch` ENTRA POR PARÂMETRO (restrição 2)
+ *
+ * Nenhum teste toca a rede real. `buscar` tem `globalThis.fetch` como default,
+ * exatamente como `integracoes/stripe.mjs` faz — a fronteira é o único lugar
+ * onde a rede existe, e ela recebe quem a executa de fora.
  *
  * Zero dependência: `fetch` e `FormData` são nativos no Node 22.
  */
-import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -37,11 +51,11 @@ export function configurado() {
   return Boolean(c.token && c.chatId);
 }
 
-async function chamar(metodo, corpo = null, { sinal = null } = {}) {
+async function chamar(metodo, corpo = null, { sinal = null, buscar = globalThis.fetch } = {}) {
   const { token } = credenciais();
   if (!token) throw new Error('TELEGRAM_BOT_TOKEN ausente no .env');
 
-  const resposta = await fetch(`${BASE}/bot${token}/${metodo}`, {
+  const resposta = await buscar(`${BASE}/bot${token}/${metodo}`, {
     method: corpo ? 'POST' : 'GET',
     signal: sinal,
     headers: corpo ? { 'content-type': 'application/json' } : {},
@@ -69,7 +83,7 @@ async function chamar(metodo, corpo = null, { sinal = null } = {}) {
  * `offset` é o ack: mandar `ultimo + 1` confirma tudo até ali. Sem isso o
  * Telegram reentrega as mesmas mensagens para sempre.
  */
-export async function receberAtualizacoes(offset, { sinal = null } = {}) {
+export async function receberAtualizacoes(offset, { sinal = null, buscar = globalThis.fetch } = {}) {
   return chamar('getUpdates', {
     offset: Number(offset) > 0 ? Number(offset) : undefined,
     timeout: 60,
@@ -80,17 +94,17 @@ export async function receberAtualizacoes(offset, { sinal = null } = {}) {
     // `callback_query` entra porque a confirmação acontece NO CHAT, por botão
     // na própria mensagem: sem ele, o toque no botão não chega aqui.
     allowed_updates: ['message', 'callback_query'],
-  }, { sinal: sinal ?? AbortSignal.timeout(TEMPO_LIMITE_MS) });
+  }, { sinal: sinal ?? AbortSignal.timeout(TEMPO_LIMITE_MS), buscar });
 }
 
-export async function responder(chatId, texto, { markdown = true, botoes = null } = {}) {
+export async function responder(chatId, texto, { markdown = true, botoes = null, buscar = globalThis.fetch } = {}) {
   return chamar('sendMessage', {
     chat_id: chatId,
     text: texto,
     parse_mode: markdown ? 'Markdown' : undefined,
     disable_web_page_preview: true,
     reply_markup: botoes ? { inline_keyboard: botoes } : undefined,
-  });
+  }, { buscar });
 }
 
 /**
@@ -101,7 +115,7 @@ export async function responder(chatId, texto, { markdown = true, botoes = null 
  * mensagem. Também é o que apaga os botões — sem isso, tocar de novo no
  * "Confirmar" de uma mensagem antiga tentaria lançar duas vezes.
  */
-export async function editarMensagem(chatId, messageId, texto, { markdown = true, botoes = null } = {}) {
+export async function editarMensagem(chatId, messageId, texto, { markdown = true, botoes = null, buscar = globalThis.fetch } = {}) {
   return chamar('editMessageText', {
     chat_id: chatId,
     message_id: messageId,
@@ -109,7 +123,7 @@ export async function editarMensagem(chatId, messageId, texto, { markdown = true
     parse_mode: markdown ? 'Markdown' : undefined,
     disable_web_page_preview: true,
     reply_markup: botoes ? { inline_keyboard: botoes } : { inline_keyboard: [] },
-  });
+  }, { buscar });
 }
 
 /**
@@ -119,40 +133,62 @@ export async function editarMensagem(chatId, messageId, texto, { markdown = true
  * o cliente mostra um relógio girando no botão por até 30 s. É a diferença
  * entre "travou" e "funcionou" na percepção de quem tocou.
  */
-export async function confirmarToque(callbackId, texto = null) {
-  return chamar('answerCallbackQuery', { callback_query_id: callbackId, text: texto ?? undefined });
+export async function confirmarToque(callbackId, texto = null, { buscar = globalThis.fetch } = {}) {
+  return chamar('answerCallbackQuery', { callback_query_id: callbackId, text: texto ?? undefined }, { buscar });
 }
 
 /**
- * Baixa um arquivo (foto/áudio) para `destino`.
+ * ⛔ Baixa os bytes de um arquivo e NÃO TOCA EM DISCO.
  *
- * O arquivo vai para o DISCO, não para o banco: um .db que engorda com JPEG
- * estraga o backup automático de 24 h, que copia o arquivo inteiro.
+ * ## Por que ela substituiu `baixarArquivo` no caminho hospedado
  *
- * Devolve `{ caminho, bytes, tipoMime }` ou `null` se falhar — falha ao baixar
- * anexo não pode derrubar o recebimento da mensagem.
+ * A versão antiga escrevia em `destinoDir` e devolvia um `caminho`. Isso era
+ * correto quando o app rodava na máquina do dono, com volume; numa função
+ * serverless não há disco entre requisições — o arquivo escrito some junto com
+ * a instância, e o `anexo` gravado em `entrada_mensagens` viraria o nome de um
+ * arquivo que não existe em lugar nenhum.
+ *
+ * O comentário que ela carregava — *"o arquivo vai para o DISCO, não para o
+ * banco: um .db que engorda com JPEG estraga o backup de 24 h"* — era uma razão
+ * de SQLite, onde o backup copiava o arquivo inteiro. Em Postgres o resguardo é
+ * `pg_dump --schema`, e os bytes no `bytea` do schema do assinante trazem de
+ * graça o isolamento, o backup e o expurgo por `drop schema` (ver o cabeçalho
+ * de `tenant/003-arquivos-importados.sql`).
+ *
+ * Devolve `{ nome, bytes, conteudo, base64, tipoMime }` ou `null` se falhar —
+ * falha ao baixar anexo não pode derrubar o recebimento da mensagem, porque a
+ * legenda dela pode ser tudo o que interessa.
+ *
+ * ⚠️ `conteudo` é `Buffer`, e `base64` existe só para a IA, que recebe imagem
+ * assim. Duas formas dos mesmos bytes é desperdício aceito aqui: a alternativa
+ * seria a chamada de IA reconverter, e a conversão ficaria longe de quem sabe
+ * o tipo do arquivo.
  */
-export async function baixarArquivo(fileId, destinoDir, { nomeBase = 'anexo' } = {}) {
+export async function baixarBytes(fileId, { nomeBase = 'anexo', buscar = globalThis.fetch } = {}) {
   try {
     const { token } = credenciais();
-    const info = await chamar(`getFile?file_id=${encodeURIComponent(fileId)}`);
+    const info = await chamar(`getFile?file_id=${encodeURIComponent(fileId)}`, null, { buscar });
     if (!info?.file_path) return null;
 
-    const resposta = await fetch(`${BASE}/file/bot${token}/${info.file_path}`, {
+    const resposta = await buscar(`${BASE}/file/bot${token}/${info.file_path}`, {
       signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
     });
     if (!resposta.ok) return null;
 
-    const bytes = Buffer.from(await resposta.arrayBuffer());
-    // A extensão vem do CAMINHO devolvido pelo Telegram, e é saneada: ela é
-    // dado de fora, e concatenar dado de fora num caminho de arquivo é como se
-    // escreve um path traversal sem querer.
+    const conteudo = Buffer.from(await resposta.arrayBuffer());
+    /**
+     * A extensão vem do CAMINHO devolvido pelo Telegram, e é saneada.
+     *
+     * ⚠️ Ela continua sendo saneada mesmo sem sistema de arquivos por baixo, e
+     * a razão mudou de lugar: o nome vai para `arquivos_importados.nome` e para
+     * a tela. Um `../` ali não faz traversal nenhum hoje — mas o dia em que
+     * alguém escrever esse nome em disco (uma exportação, um anexo de e-mail) é
+     * o dia em que faria, e a barreira estaria a três arquivos de distância.
+     */
     const ext = (path.extname(info.file_path).toLowerCase().match(/^\.[a-z0-9]{1,5}$/) ?? ['.bin'])[0];
-    const nome = `${nomeBase}${ext}`;
-    const caminho = path.join(destinoDir, nome);
-    fs.writeFileSync(caminho, bytes);
+    const nome = `${String(nomeBase).replace(/[^0-9a-z._-]/gi, '-').slice(0, 200)}${ext}`;
 
-    return { caminho, nome, bytes: bytes.length, base64: bytes.toString('base64'), tipoMime: mime(ext) };
+    return { nome, bytes: conteudo.length, conteudo, base64: conteudo.toString('base64'), tipoMime: mime(ext) };
   } catch {
     return null;
   }

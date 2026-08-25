@@ -66,7 +66,19 @@ test('DEPLOY: `.vercelignore` existe e barra o volume de dado real', () => {
   // que só procurasse padrões, sem barrar nada.
   assert.ok(linhas.length >= 8, `\`.vercelignore\` tem só ${linhas.length} regras — ele foi esvaziado?`);
 
-  for (const obrigatoria of ['dados/', 'node_modules/', 'tests/', 'yFinnance.xlsx']) {
+  /**
+   * ⛔ `backups/` entrou na Fase S, e ele é OUTRO diretório.
+   *
+   * O comentário do topo do `.vercelignore` já falava de `backups/` — mas
+   * falava do `dados/backups/` da era local, barrado de graça por `dados/`.
+   * Este fica na RAIZ e nasce toda vez que `migrar:frota` roda antes de um
+   * deploy, que é a ordem recomendada. Ele guarda um `pg_dump` por schema: o
+   * dado financeiro de um cliente, inteiro, em texto.
+   *
+   * ⚠️ Ele escapava dos DOIS ignores até 25/08/2026 — nem git, nem deploy.
+   * É o C-23 pela outra porta.
+   */
+  for (const obrigatoria of ['dados/', 'node_modules/', 'tests/', 'yFinnance.xlsx', 'backups/']) {
     assert.ok(
       linhas.includes(obrigatoria),
       `\`.vercelignore\` deixou de barrar "${obrigatoria}" — e é justamente o que não pode subir`,

@@ -418,7 +418,12 @@ const SENHA_DE_TESTE = 'uma senha sintetica de teste 123';
  *
  * ⛔ `fechar()` derruba o schema temporário. Chame-o em `after`/`finally`.
  */
-export async function servidorDeTeste({ comConta = true, comRegistro = false } = {}) {
+export async function servidorDeTeste({
+  comConta = true,
+  comRegistro = false,
+  telegram = null,
+  buscarTelegram = null,
+} = {}) {
   const dir = tempDir('financas-http-');
   const banco = await bancoMigrado();
   const registro = comRegistro ? await registroMigrado() : null;
@@ -438,13 +443,24 @@ export async function servidorDeTeste({ comConta = true, comRegistro = false } =
     segredoProvisionamento: SEGREDO_PROV_PADRAO,
     registro,
     tenant: banco.__slug,
+    /**
+     * ⚠️ `telegram` e `buscarTelegram` são `null` por default, e é isso que
+     * mantém `POST /api/telegram/webhook` respondendo 404 para toda suíte que
+     * não pediu por ele. Quem os passa é `tests/telegram-webhook.test.mjs`, e a
+     * injeção de `buscarTelegram` é o que garante que nenhum teste toca a Bot
+     * API de verdade (restrição 2).
+     */
+    telegram,
+    buscarTelegram,
   });
   const porta = await escutar(servidor, 0);
   ctx.porta = porta;
 
   let access = null;
 
-  const pedir = (caminho, { metodo = 'GET', corpo = null, corpoCru = null, tipo = null, semAuth = false } = {}) => new Promise((resolve, reject) => {
+  const pedir = (caminho, {
+    metodo = 'GET', corpo = null, corpoCru = null, tipo = null, semAuth = false, cabecalhos = null,
+  } = {}) => new Promise((resolve, reject) => {
     const headers = { Host: HOST_DE_TESTE, Accept: 'application/json' };
     // Origin vai em TODA mutação, com ou sem corpo. Um DELETE sem corpo
     // também é mutação, e a camada recusa com 403 se ele vier sem Origin —
@@ -463,6 +479,12 @@ export async function servidorDeTeste({ comConta = true, comRegistro = false } =
       headers['Content-Type'] = 'application/json';
       headers['Content-Length'] = String(dados.length);
     }
+    // ⚠️ Depois do corpo, e não antes: um caso que precise mandar um
+    // `Content-Type` próprio (ou omitir o `Authorization`) tem de conseguir
+    // sobrescrever o que foi montado acima, senão o cabeçalho testado nunca é o
+    // que sai na requisição.
+    if (cabecalhos) Object.assign(headers, cabecalhos);
+
     const req = http.request({ host: ENDERECO, port: porta, path: caminho, method: metodo, headers }, (res) => {
       let texto = '';
       res.setEncoding('utf8');
