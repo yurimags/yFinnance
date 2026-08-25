@@ -9,7 +9,7 @@
 `OK`. Ela consertou o adaptador que derrubava toda requisição de API, achou e
 consertou um segundo defeito de produção que estava **escondido atrás** do
 primeiro, religou o assistente do Telegram por webhook, e reescreveu a
-documentação inteira. Apareceram **doze** achados, três deles de produção.
+documentação inteira. Apareceram **quatorze** achados, três deles de produção.
 
 ⛔ **NÃO refaça nenhum diagnóstico do §4.** Está tudo medido, com data e número.
 
@@ -257,6 +257,17 @@ webhook endpoints  : 0
 - **E-10** — a trilha do Telegram mentia quando só a **conversa** falhava:
   `desfecho: 'erro'` com `entrada_id` nulo.
 
+**E dois sobre a própria disciplina:**
+
+- **E-13** — ⛔ **a regra 7 pegou quem a escreveu.** O portão da regra 11 reprovou
+  a `tenant/004` por citar a tabela de eventos da cobrança num COMENTÁRIO — e com
+  razão, porque `comment on table` vira texto dentro do banco e viaja no
+  `pg_dump` do assinante. Corrigir o comentário mudou o checksum de uma migration
+  **já aplicada**, e o app recusou subir. ⚠️ Só foi recuperável porque o único
+  banco que a tinha era o tenant **sintético** do preview;
+- **E-14** — o **E-9 pela segunda vez, e pior**: depois de derrubar o schema, a
+  instância quente do deploy ANTIGO o recriou com o texto VELHO da migration.
+
 **E sete de contexto:** **E-1** (não há Stripe nesta sessão), **E-3** (o C-24
 escondia o E-2 por completo), **E-4** (a borda do Vercel mudou de resposta para o
 `Host` forjado entre duas fases), **E-5** (✅ a plataforma **não** consome o corpo
@@ -274,13 +285,15 @@ requisição depois de um `YF_ASSINANTE` novo pode dar 500 — o schema nasce ne
 
 ```
 T.1 Stripe  ──┐
-              ├──> T.4 encerramento
-T.2 Telegram ─┤
+              │
+T.2 Telegram ─┼──> T.4 rodada tripla ──> encerramento
               │
 T.3 compras ──┘
 ```
 
-Os três são **independentes**, e os três começam com uma ação do dono.
+Os três primeiros são **independentes**, e os três começam com uma ação do dono.
+O **T.4** vem por último de propósito: ele mede a suíte, e medir a suíte antes de
+o código parar de mudar é medir outra coisa.
 
 ---
 
@@ -379,14 +392,45 @@ registrar a resposta, e fazer a parte técnica que a compra destrava.
 
 ---
 
+## T.4 — A rodada tripla, com a instância DESCANSADA
+
+**Depende de:** T.1, T.2 e T.3 (o código tem de parar de mudar antes).
+⛔ **Herdado da Fase S, que não conseguiu fechá-lo.**
+
+O código está verde: a terceira rodada da Fase S fechou **893/893, `fail 0`**. O
+que não fechou foi o CRITÉRIO — três seguidas.
+
+```
+final-1.txt    ℹ tests 893 ℹ pass 871 ℹ fail 22
+final-2.txt    ℹ tests 893 ℹ pass 892 ℹ fail 1
+final-3.txt    ℹ tests 893 ℹ pass 893 ℹ fail 0
+```
+
+As 23 falhas são **infraestrutura**, com a assinatura do achado **C-1** — uma
+página de 400 linhas em **15.509 ms** contra um teto de 1.600 ms, mais seis
+`Connection terminated unexpectedly`. ⚠️ E elas se concentram nas duas primeiras
+rodadas e somem na terceira, que é o oposto do que um defeito de código faria.
+
+- [ ] **T.4.1 — rode as três com a instância DESCANSADA.** ⛔ Não as rode
+      seguidas depois de um dia inteiro de suítes: foi assim que a Fase S falhou
+      este critério. A recuperação é por repouso e leva horas (C-1).
+- [ ] **T.4.2 — se ainda falhar por desempenho, NÃO afrouxe o teto.** O
+      `desempenho.test.mjs` mede desempenho, e já foi consertado uma vez por
+      medir a coisa errada (C-5). Um teto movido para caber é um portão morto.
+- [ ] **T.4.3 — a D-6 resolve isto de vez.** O plano pago tira o teto de burst,
+      e é a mesma compra do T.3.1.
+- [ ] **T.4.4 — andamento:** `OK`, com as três rodadas coladas.
+
+---
+
 ## §6 — Encerramento
 
 A Fase T está fechada quando, e só quando:
 
 - [ ] os passos estão `OK` no `docs/ANDAMENTO-FASE-T.md`, **cada um com
       evidência colada**;
-- [ ] `npm test` fecha `ℹ fail 0` em **três rodadas seguidas**, com o mesmo
-      número de testes nas três;
+- [ ] ⛔ `npm test` fecha `ℹ fail 0` em **três rodadas seguidas**, com o mesmo
+      número de testes nas três — é o **T.4**, e a Fase S NÃO conseguiu fechá-lo;
 - [ ] o Stripe tem produto, preço, Payment Link e webhook, e **nenhuma cobrança
       foi executada**;
 - [ ] o assistente recebeu uma mensagem **de uma pessoa**, virou pendência, e a

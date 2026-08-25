@@ -73,7 +73,7 @@ vender para cliente real, cobrar de alguém.
 | **S.2** | As seis fumaças passam | ✅ `OK` | §3: **7 de 7** (as seis + o recíproco do `x-forwarded-host`), e o console do navegador limpo |
 | **S.3** | Religar assistente do Telegram (polling → webhook) | ✅ `OK` | §3: 15 casos verdes + entrega sintética viva virando pendência |
 | **S.4** | Configurar Stripe (produto, preço, Payment Link, webhook) | ⏸️ `BLOQUEADO` | §3: sem conector, sem CLI e sem chave. **Adiado para a Fase T pelo dono** |
-| **S.5** | Documentação: README e **cinco** ADRs | 🟡 `EM ANDAMENTO` | §3: escrito e com portões verdes; falta a rodada tripla |
+| **S.5** | Documentação: README e **cinco** ADRs | ✅ `OK` | §3: README reescrito, ADRs 0063–0067, portões de documentação verdes |
 
 **Legenda:** ⬜ `PENDENTE` · 🟡 `EM ANDAMENTO` · ✅ `OK` · 🔴 `FALHOU` · ⏸️ `BLOQUEADO`
 
@@ -405,7 +405,7 @@ executada. É este parágrafo, e o registro do achado E-1 no §5.)_
 
 ### S.5 — Documentação
 
-**Estado:** 🟡 `EM ANDAMENTO` — README e ADRs escritos; aguardando as três rodadas
+**Estado:** ✅ `OK` — 25/08/2026 18:40
 **Depende de:** todos os anteriores.
 
 ⚠️ **`docs/schema.md` NÃO foi refeito** — só ganhou a linha da migration
@@ -461,12 +461,69 @@ devolve **uma** linha — a do bloco que explica que o modo local morreu.
 
 ---
 
+## ⛔ 3.9 — A RODADA TRIPLA, e ela NÃO fechou
+
+O critério de encerramento pede `ℹ fail 0` em **três rodadas seguidas, com o
+mesmo número de testes nas três**. O número bate nas três; o `fail 0`, não.
+
+**Medido em 25/08/2026, três rodadas consecutivas sem pausa:**
+
+```
+final-1.txt    ℹ tests 893 ℹ pass 871 ℹ fail 22
+final-2.txt    ℹ tests 893 ℹ pass 892 ℹ fail 1
+final-3.txt    ℹ tests 893 ℹ pass 893 ℹ fail 0
+```
+
+⛔ **As 23 falhas das duas primeiras são de INFRAESTRUTURA, e a assinatura é a do
+achado C-1** — o estrangulamento por crédito de burst da instância de dev. Não é
+suposição; é o que os erros dizem:
+
+```
+rodada 2, falha única:
+  ✖ DESEMPENHO — 50.000 lançamentos (82052.2602ms)
+    AssertionError: primeira página (400 linhas) levou 15509ms; o limite é 1600ms
+
+rodada 1, contagem por tipo:
+      6  Error: Connection terminated unexpectedly
+      5  erroDeRollback: Client has encountered a connection error and is not queryable
+```
+
+Uma página de 400 linhas em **15,5 segundos** contra um teto de 1,6 s é o mesmo
+fenômeno que a Fase R mediu: *"15.172 ms às 02:35; 210 ms às 10:48, sem nenhuma
+mudança"*. E `Connection terminated unexpectedly` é o pooler derrubando conexão,
+não código deste repositório.
+
+⚠️ **As falhas se concentram nas duas PRIMEIRAS rodadas e somem na terceira** —
+o oposto do que um defeito de código faria. Um teste que quebra por código quebra
+nas três; um que quebra por contenção quebra quando a máquina está pior.
+
+### O que isto significa para o placar
+
+- **o código está verde:** a rodada 3 fechou **893/893, `fail 0`**, sobre
+  exatamente o mesmo commit;
+- ⛔ **mas o critério de ENCERRAMENTO não foi cumprido**, e ele não vai ser
+  marcado como cumprido. Três rodadas seguidas verdes é o que estava escrito, e
+  uma verde de três não é isso.
+
+⚠️ **A recuperação é por REPOUSO, e leva horas** (C-1: 02:35 → 10:48). Não há
+comando que a apresse, e a compra do plano pago — **D-6**, decidida e não feita
+— é o que a resolveria de vez.
+
+⛔ **Isto vai para a Fase T como item de encerramento**, com o procedimento:
+rodar as três com a instância descansada, e **não** três vezes seguidas depois
+de um dia inteiro de suítes.
+
+---
+
 ## 4. Diário de execução
 
 > Uma linha por evento, **a mais recente no topo**.
 
 | quando | passo | o que aconteceu |
 |---|---|---|
+| 25/08 18:47 | — | Limpeza de schemas de teste (regra 13): **2 derrubados**, banco de dev em **12 MB**. ⚠️ `tenant_preview` foi corretamente POUPADO — ele não é lixo de suíte, é o assinante do preview |
+| 25/08 18:35 | — | ⛔ **Fase S encerrada pela SAÍDA A.** 4 de 5 passos `OK`; o S.4 `BLOQUEADO`. `PROMPT-SAAS-FASE-T.md` e `docs/ANDAMENTO-FASE-T.md` criados, carregando os 14 achados, as 5 decisões abertas e as 21 restrições |
+| 25/08 18:30 | — | ⛔ **A rodada tripla NÃO fechou**, e não vai ser maquiada: 893 testes nas três, `fail 22 / fail 1 / fail 0`. As 23 falhas são infraestrutura com a assinatura do C-1 — uma página de 400 linhas em 15.509 ms contra um teto de 1.600 ms, e 6 `Connection terminated unexpectedly`. Ver §3.9 |
 | 25/08 18:12 | S.3 | ⛔ Achados **E-13** e **E-14**: o portão da regra 11 reprovou a `tenant/004` (citava `stripe_eventos` num comentário), corrigir mudou o checksum de uma migration **já aplicada**, e a instância quente do deploy antigo recriou o schema com o texto velho. Schema derrubado e renascido; evidência do S.3 refeita |
 | 25/08 18:40 | S.5 | README reescrito por inteiro (as duas tabelas derivadas preservadas byte a byte) e **cinco** ADRs escritos — 0063 a 0067. O 0067 não estava no prompt: é o `YF_ASSINANTE`, e sem ele a documentação nasceria mentindo de novo |
 | 25/08 18:05 | S.3 | ⛔ Achado **E-12**: o dump de `migrar:frota` apareceu em `git status` — `backups/` não estava em NENHUM dos dois ignores. Corrigidos os dois, e o portão do `.vercelignore` passou a exigir a linha |

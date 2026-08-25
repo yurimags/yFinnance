@@ -73,17 +73,18 @@ vender para cliente real, cobrar de alguém.
 | **T.1** | Stripe: produto, preço, Payment Link e webhook | ⬜ `PENDENTE` | — |
 | **T.2** | O assistente prova ponta a ponta, com bot real | ⬜ `PENDENTE` | — |
 | **T.3** | As três compras: D-4, D-6, D-8 | ⬜ `PENDENTE` | — |
+| **T.4** | A rodada tripla verde, com a instância DESCANSADA | ⬜ `PENDENTE` | — |
 
 **Legenda:** ⬜ `PENDENTE` · 🟡 `EM ANDAMENTO` · ✅ `OK` · 🔴 `FALHOU` · ⏸️ `BLOQUEADO`
 
-**Progresso:** 0 de 3 passos em `OK`.
+**Progresso:** 0 de 4 passos em `OK`.
 
 > ### ⛔ Esta tabela decide como a fase termina
 >
 > | o que a tabela mostra | saída |
 > |---|---|
 > | **qualquer** item fora de `OK`, ou decisão aberta no §6 | **A** — gerar a `PROMPT-SAAS-FASE-U.md` e o `docs/ANDAMENTO-FASE-U.md` |
-> | os 3 em `OK`, **cada um com evidência colada no §3** | **B** — imprimir o banner `TERMINAMO YUYUZAO` |
+> | os 4 em `OK`, **cada um com evidência colada no §3** | **B** — imprimir o banner `TERMINAMO YUYUZAO` |
 >
 > ⚠️ **`OK` sem evidência no §3 não é `OK`.** Na dúvida entre A e B, **é A**.
 
@@ -172,6 +173,45 @@ fazer a parte técnica que a compra destrava.
 
 ---
 
+### T.4 — A rodada tripla, com a instância descansada
+
+**Estado:** ⬜ `PENDENTE` — **herdado da Fase S, e ela não conseguiu fechá-lo.**
+
+⛔ **O código está verde.** Medido em 25/08/2026, sobre o commit final da Fase S:
+
+```
+final-1.txt    ℹ tests 893 ℹ pass 871 ℹ fail 22
+final-2.txt    ℹ tests 893 ℹ pass 892 ℹ fail 1
+final-3.txt    ℹ tests 893 ℹ pass 893 ℹ fail 0
+```
+
+A rodada 3 fechou **893/893**. As 23 falhas das duas primeiras são de
+**infraestrutura**, com a assinatura do achado **C-1**:
+
+```
+✖ DESEMPENHO — primeira página (400 linhas) levou 15509ms; o limite é 1600ms
+    6  Error: Connection terminated unexpectedly
+    5  Client has encountered a connection error and is not queryable
+```
+
+⚠️ **As falhas se concentram nas duas primeiras rodadas e somem na terceira** —
+o oposto do que um defeito de código faria.
+
+**O que fazer, e o que NÃO fazer:**
+
+- ⛔ **não rode as três seguidas depois de um dia inteiro de suítes.** Foi assim
+  que a Fase S falhou este critério: a instância chega estrangulada na primeira;
+- ✅ **rode com a instância DESCANSADA.** A recuperação é por repouso e leva
+  horas (C-1: 15.172 ms às 02:35 → 210 ms às 10:48, sem nenhuma mudança);
+- ⛔ **não afrouxe o teto do `desempenho.test.mjs` para caber.** Ele mede
+  desempenho, e já foi consertado uma vez por medir a coisa errada (C-5);
+- ✅ **a D-6 resolve isto de vez.** O plano pago tira o teto de burst.
+
+**Evidência:** _(colar as TRÊS rodadas, com o mesmo número de testes e `fail 0`
+nas três)_
+
+---
+
 ## 4. Diário de execução
 
 > Uma linha por evento, **a mais recente no topo**.
@@ -179,6 +219,7 @@ fazer a parte técnica que a compra destrava.
 | quando | passo | o que aconteceu |
 |---|---|---|
 | 25/08 | — | Fase T aberta no encerramento parcial da Fase S (4 de 5 `OK`). Diagnósticos transcritos. Nada executado ainda |
+| 25/08 | T.4 | Herdado da Fase S: a rodada tripla não fechou. 893 testes nas três, `fail 22 / 1 / 0`. Infraestrutura, não código — ver §3 (T.4) |
 
 ---
 
