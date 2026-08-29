@@ -1,8 +1,19 @@
 # Administração da plataforma
 
-> Painel de operação do modo **hospedado multi-assinante**. Ele não existe no
-> app local, e não existe num processo de um assinante só — nos dois casos não há
-> registro de assinantes para administrar, e toda rota abaixo responde **404**.
+> Painel de operação do modo **hospedado**. Ele não existe no app local: lá
+> `criarApp` recebe `registro = null` (`src/app.mjs`), não há registro de
+> assinantes para administrar, e toda rota abaixo responde **404**.
+>
+> ⚠️ **Num processo de um assinante só, o painel FUNCIONA.** Esta linha já disse
+> o contrário, e estava errada desde a migração para Postgres (Fase O):
+> `api/proxy.mjs` abre o schema do registro **sempre**, mesmo sem
+> multi-assinante, porque é ele que o webhook do Stripe escreve — e a cobrança
+> existe nos dois modos. O que `YF_DOMINIO_ASSINANTES` liga é a resolução por
+> `Host`, não o registro. Medido em 28/08/2026 contra `yfinnance.vercel.app`,
+> que roda com `YF_ASSINANTE=preview`: `/admin` responde 200 e o login entra.
+>
+> O que decide o 404 é `ctx.registro` estar vazio (`exigirRegistro`, em
+> `src/http/api.mjs`) — não a contagem de assinantes.
 
 Endereço: **`/admin`**, no **domínio raiz** (nunca no subdomínio de um cliente).
 API: **`/api/admin/…`**. Decisão: **ADR-0057**. Suíte: `tests/admin.test.mjs`.
