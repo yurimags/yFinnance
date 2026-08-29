@@ -39,6 +39,9 @@ let catalogo = { planos: [], estados: [], acoes_de_licenca: [] };
 // Cliente HTTP
 // ---------------------------------------------------------------------------
 
+/** Teto de espera de qualquer requisição do painel. Ver `pedir()`. */
+const TETO_DE_ESPERA_MS = 45_000;
+
 /**
  * ⚠️ CAMINHO RELATIVO, sempre. Nenhuma URL absoluta neste arquivo — é a mesma
  * regra que `tests/local.test.mjs` crava para `app.js` ("o app só fala com a
@@ -58,14 +61,49 @@ async function pedir(caminho, { metodo = 'GET', corpo = null, query = null } = {
     if (s) url += `?${s}`;
   }
 
-  const opcoes = { method: metodo, headers: { Accept: 'application/json' }, cache: 'no-store' };
+  const opcoes = {
+    method: metodo,
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    /**
+     * ⛔ TETO DE ESPERA. Sem ele, `fetch` espera o que o navegador quiser — e a
+     * função da Vercel só desiste aos 300 s. Uma rota pendurada deixava o painel
+     * parado num `await` que nunca voltava, sem nada na tela dizendo isso: o
+     * operador via a mesma tela de antes do clique e concluía que o botão estava
+     * morto. Um erro que não aparece é o defeito que este arquivo já pagou caro.
+     *
+     * O valor não é apertado de propósito. A partida a frio desta função, medida
+     * em produção em 28/08/2026, levou 12,7 s (o Postgres do plano gratuito em
+     * `sa-east-1` acorda junto); a quente, 3,2 s. 45 s dá folga larga sobre o
+     * pior caso conhecido e ainda assim garante que a espera TERMINA.
+     */
+    signal: AbortSignal.timeout(TETO_DE_ESPERA_MS),
+  };
   if (sessao) opcoes.headers.Authorization = `Bearer ${sessao}`;
   if (corpo !== null) {
     opcoes.headers['Content-Type'] = 'application/json';
     opcoes.body = JSON.stringify(corpo);
   }
 
-  const r = await fetch(url, opcoes);
+  let r;
+  try {
+    r = await fetch(url, opcoes);
+  } catch (falha) {
+    /**
+     * ⚠️ A MENSAGEM DO NAVEGADOR NÃO SERVE PARA A TELA. `fetch` rejeita com
+     * "Failed to fetch" / "signal timed out" — em inglês, e sem dizer o que
+     * fazer. Ela ia direto para o `.campo__erro` e para o `aviso()`, que é onde
+     * o operador procura o motivo. Traduzir aqui, e não em cada chamador, é o
+     * que garante que TODA falha de rede do painel vira texto legível.
+     */
+    const e = new Error(falha?.name === 'TimeoutError'
+      ? `o servidor não respondeu em ${Math.round(TETO_DE_ESPERA_MS / 1000)}s; tente de novo`
+      : 'não consegui falar com o servidor; verifique a conexão');
+    e.status = 0;
+    e.causa = falha;
+    throw e;
+  }
+
   const bruto = await r.text();
   let dados = null;
   try { dados = bruto ? JSON.parse(bruto) : null; } catch { dados = { erro: bruto }; }
@@ -184,9 +222,28 @@ function desenharEntrada(mensagem = null) {
   // aparecer num compartilhamento de tela e o que ativa o gerenciador de senhas.
   const senha = el('input', { type: 'password', name: 'senha', class: 'entrada', autocomplete: 'current-password' });
   const erro = el('p', { class: 'campo__erro' });
+  const enviar = el('button', { type: 'submit', class: 'botao botao--forte', texto: 'Entrar' });
+
+  /**
+   * ⛔ A ESPERA PRECISA APARECER. Este login demora: 12,7 s na partida a frio da
+   * função e 3,2 s a quente, medidos em produção em 28/08/2026 — o Postgres do
+   * plano gratuito em `sa-east-1` acorda junto com a função.
+   *
+   * Antes disto, `entrar()` limpava o erro, entrava no `await` e não tocava em
+   * mais nada: por até treze segundos a tela ficava PIXEL A PIXEL igual à de
+   * antes do clique. Quem clicava concluía que o botão estava morto — e clicava
+   * de novo, disparando um segundo login por cima do primeiro.
+   *
+   * O botão é o lugar certo para dizer isso porque é onde o olho já está.
+   */
+  let emVoo = false;
 
   const entrar = async () => {
+    if (emVoo) return;
+    emVoo = true;
     erro.textContent = '';
+    enviar.disabled = true;
+    enviar.textContent = 'Entrando…';
     try {
       const r = await pedir('/api/admin/login', {
         metodo: 'POST',
@@ -196,6 +253,9 @@ function desenharEntrada(mensagem = null) {
       eu = r.admin;
       senha.value = '';
       desenharTopo();
+      // A lista também demora, e o botão continua sendo o único sinal na tela
+      // até ela chegar. Só devolvo "Entrar" no `finally`, depois de tudo.
+      enviar.textContent = 'Carregando…';
       await abrirLista();
       aviso('Bem-vindo ao painel.');
     } catch (e) {
@@ -204,6 +264,10 @@ function desenharEntrada(mensagem = null) {
       // e-mails são de operador. O painel não a melhora.
       erro.textContent = e.message;
       senha.select?.();
+    } finally {
+      emVoo = false;
+      enviar.disabled = false;
+      enviar.textContent = 'Entrar';
     }
   };
 
@@ -218,9 +282,7 @@ function desenharEntrada(mensagem = null) {
     campo('E-mail', email),
     campo('Senha', senha),
     erro,
-    el('div', { class: 'entrar__acao' }, [
-      el('button', { type: 'submit', class: 'botao botao--forte', texto: 'Entrar' }),
-    ]),
+    el('div', { class: 'entrar__acao' }, [enviar]),
   ]);
 
   desenhar(el('div', { class: 'entrar' }, [formulario]));
@@ -257,12 +319,27 @@ async function abrirLista() {
     ...catalogo.planos.map((p) => ({ valor: p.nome, rotulo: p.rotulo })),
   ], filtros.plano);
 
+  /**
+   * ⛔ O `catch` É OBRIGATÓRIO AQUI. `aplicar` é chamada de três lugares que
+   * NÃO esperam por ela — o `onsubmit` do formulário e os dois `change` dos
+   * seletores. Sem este `catch`, a rejeição virava `unhandledRejection`: filtrar
+   * com o servidor fora deixava a lista velha na tela, sem uma palavra dizendo
+   * que o filtro não pegou, e o operador lia a lista errada achando que era a
+   * filtrada. É o mesmo defeito do login mudo, com outra fachada.
+   *
+   * `botao('Limpar', …)` já é coberto — `botao()` avisa sozinho —, mas passa por
+   * aqui também, e um aviso repetido é melhor do que um caminho sem aviso.
+   */
   const aplicar = async (mudanca) => {
     Object.assign(filtros, mudanca);
     // Toda mudança de filtro volta para a página 1: manter a página faria uma
     // busca de 3 resultados abrir vazia na página 4 e parecer "não achou nada".
     if (!('pagina' in mudanca)) filtros.pagina = 1;
-    await abrirLista();
+    try {
+      await abrirLista();
+    } catch (e) {
+      aviso(e.message, 'erro');
+    }
   };
 
   const barra = el('form', {
