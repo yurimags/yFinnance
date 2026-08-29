@@ -805,3 +805,65 @@ test('BOOTSTRAP: senha em TEXTO PURO nunca vira credencial, e o hash é recusado
     await fecharBanco(reg);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Criar operador pelo painel
+// ---------------------------------------------------------------------------
+
+test('OPERADOR: o painel cria, a senha sai UMA vez e nunca em texto no banco', async () => {
+  const email = `novo-${Date.now()}@exemplo.com`;
+  const r = await pedir({
+    caminho: '/api/admin/admins', metodo: 'POST', bearer: sessaoAdmin,
+    corpo: { email, nome: 'Operador Novo' },
+  });
+
+  assert.equal(r.status, 201, `criar operador falhou: ${r.corpo}`);
+  assert.equal(r.json.admin.email, email);
+
+  // A senha sorteada volta UMA vez, e é longa de verdade.
+  const senha = r.json.senha_inicial;
+  assert.ok(typeof senha === 'string' && senha.length >= 20, `senha inicial fraca ou ausente: ${senha}`);
+
+  // ⛔ O QUE VALE: ela abre o painel de fato. Uma senha que volta bonita e não
+  // autentica seria pior que erro, porque só apareceria com o operador na mão.
+  const entrada = await pedir({ caminho: '/api/admin/login', metodo: 'POST', corpo: { email, senha } });
+  assert.equal(entrada.status, 200, `a senha devolvida não entra: ${entrada.corpo}`);
+
+  // ⛔ E ela NÃO fica recuperável: nem a listagem nem a ficha a devolvem, e o
+  // banco só tem hash. Sem isto, "mostrar uma vez" seria teatro.
+  const lista = await pedir({ caminho: '/api/admin/admins', bearer: sessaoAdmin });
+  assert.equal(lista.status, 200);
+  assert.ok(!lista.corpo.includes(senha), 'a senha inicial vazou na listagem de operadores');
+  for (const proibido of ['senha_hash', 'senha_sal', 'senha_params']) {
+    assert.ok(!lista.corpo.includes(proibido), `${proibido} vazou na listagem`);
+  }
+
+  const linha = await registro.um('SELECT * FROM admins WHERE email = $1', [email]);
+  assert.ok(!Object.values(linha).includes(senha), 'a senha inicial foi gravada em texto puro');
+});
+
+test('OPERADOR: e-mail repetido é 409, e não um segundo operador com o mesmo login', async () => {
+  const email = `repetido-${Date.now()}@exemplo.com`;
+  const um = await pedir({ caminho: '/api/admin/admins', metodo: 'POST', bearer: sessaoAdmin, corpo: { email } });
+  assert.equal(um.status, 201);
+
+  const dois = await pedir({ caminho: '/api/admin/admins', metodo: 'POST', bearer: sessaoAdmin, corpo: { email } });
+  assert.equal(dois.status, 409, `o segundo cadastro passou: ${dois.corpo}`);
+
+  const n = await registro.um('SELECT count(*)::int AS n FROM admins WHERE email = $1', [email]);
+  assert.equal(n.n, 1, 'ficaram dois operadores com o mesmo e-mail');
+});
+
+test('OPERADOR: criar operador entra na trilha, e a senha NÃO', async () => {
+  const email = `trilha-${Date.now()}@exemplo.com`;
+  const r = await pedir({ caminho: '/api/admin/admins', metodo: 'POST', bearer: sessaoAdmin, corpo: { email } });
+  assert.equal(r.status, 201);
+
+  const t = await pedir({ caminho: '/api/admin/auditoria?limite=200', bearer: sessaoAdmin });
+  assert.equal(t.status, 200);
+  // ⚠️ `depois` volta PARSEADO (`listarAdmin` faz o JSON.parse), então a busca é
+  // por campo — não por substring, que num objeto daria "[object Object]".
+  const evento = t.json.registros.find((x) => x.acao === 'criar_operador' && x.depois?.email === email);
+  assert.ok(evento, 'a criação do operador não entrou na trilha');
+  assert.ok(!t.corpo.includes(r.json.senha_inicial), 'a senha inicial vazou para a trilha de auditoria');
+});

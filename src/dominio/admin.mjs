@@ -151,6 +151,30 @@ export function formatarHash(senha) {
   return `${ROTULO_PARAMS}$${sal}$${derivar(senha, sal)}`;
 }
 
+/**
+ * Sorteia a senha inicial de um operador novo.
+ *
+ * ⛔ EXISTE PARA QUE NINGUÉM ESCOLHA A SENHA DE OUTRO. Quando o painel ganhou a
+ * criação de operador, a alternativa era um campo de senha no formulário — e ela
+ * põe a senha de um operador dentro de um corpo JSON, no teclado de quem digitou
+ * e, na prática, num "Yfin2026!" que passa em qualquer validação e não resiste a
+ * nada. Aqui o servidor sorteia, mostra UMA vez a quem criou, e nunca mais: o
+ * que fica no banco é só o hash, como para qualquer outro operador.
+ *
+ * 18 bytes → 24 caracteres em base64url, 144 bits de entropia. `base64url` e não
+ * `hex` porque hex gastaria 36 caracteres para os mesmos bits; e não um alfabeto
+ * "amigável" escrito à mão, porque toda tabela de caracteres sem ambiguidade que
+ * eu escrevesse seria uma redução de entropia decidida por mim.
+ *
+ * ⚠️ `randomBytes`, nunca `Math.random()` — que é previsível e não é para isto.
+ * O resultado passa em `validarSenha` por construção (24 > 10 caracteres, e
+ * base64url de bytes aleatórios não sai um caractere repetido), mas quem o usa
+ * chama `formatarHash`, que valida de novo. A redundância é de graça.
+ */
+export function sortearSenha() {
+  return crypto.randomBytes(18).toString('base64url');
+}
+
 export function lerHash(texto) {
   const partes = String(texto ?? '').trim().split('$');
   if (partes.length !== 3 || !partes.every(Boolean)) {

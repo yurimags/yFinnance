@@ -995,6 +995,68 @@ rota('POST', '/api/admin/logout', async ({ ctx, req }) => {
 
 rota('GET', '/api/admin/eu', ({ admin }) => ({ admin: admins.publico(admin) }), { status: 200 });
 
+// ---------------------------------------------------------------------------
+// Operadores — quem tem a chave do painel
+// ---------------------------------------------------------------------------
+
+rota('GET', '/api/admin/admins', async ({ ctx }) => {
+  const registro = exigirRegistro(ctx);
+  return { admins: await admins.listar(registro) };
+}, { status: 200 });
+
+/**
+ * ⛔ CRIAR OPERADOR — e a senha SAI UMA VEZ, no corpo desta resposta.
+ *
+ * Até aqui o único jeito de existir um segundo operador era um script com
+ * `formatarHash` + `criar` rodado à mão contra o banco (foi como o
+ * `admin@ytech.com` nasceu). Isso não escala e, pior, empurra quem precisa de um
+ * acesso novo para editar o banco de produção direto.
+ *
+ * ## A senha é SORTEADA, não recebida
+ *
+ * Esta rota não aceita `senha` no corpo, de propósito. Um campo de senha aqui
+ * poria a credencial de um operador dentro de um corpo JSON, no histórico do
+ * teclado de quem digitou e — o desfecho real — numa senha curta que passa na
+ * validação e não resiste a nada. `sortearSenha` devolve 144 bits, e o servidor
+ * é quem decide.
+ *
+ * ⚠️ `senha_inicial` é a ÚNICA vez que ela existe em texto. Não há rota que a
+ * leia de novo, e o banco só guarda o hash: se o operador que criou fechar a
+ * tela sem copiar, o caminho é apagar e criar outro. É o preço de não guardar
+ * senha recuperável, e é o preço certo.
+ *
+ * ⛔ E ela NÃO ENTRA EM LOG, nem o e-mail — regra 15, com portão automático em
+ * `tests/observabilidade.test.mjs`. O `log.aviso` abaixo cita o id e mais nada,
+ * exatamente como o do login.
+ *
+ * ⚠️ A trilha grava a CRIAÇÃO, não a senha. `antes: null` porque não havia nada,
+ * e `depois` é o operador público — que por construção (`publico`) não tem hash.
+ */
+rota('POST', '/api/admin/admins', async ({ ctx, corpo, admin }) => {
+  const registro = exigirRegistro(ctx);
+  const senhaInicial = admins.sortearSenha();
+
+  const criado = await transacao(registro, async (b) => {
+    const novo = await admins.criar(b, {
+      email: corpo?.email,
+      senhaHash: admins.formatarHash(senhaInicial),
+      nome: corpo?.nome ?? '',
+    });
+    await auditoria.registrarAdmin(b, {
+      adminId: admin.admin_id,
+      adminEmail: admin.email,
+      acao: 'criar_operador',
+      antes: null,
+      depois: novo,
+      contexto: `operador #${novo.admin_id} criado pelo painel`,
+    });
+    return novo;
+  });
+
+  log.aviso('admin', `operador criado: #${criado.admin_id} (por admin #${admin.admin_id})`);
+  return { admin: criado, senha_inicial: senhaInicial, __status: 201 };
+}, { status: 201 });
+
 /** Os planos que existem, para o painel não escrever a lista de novo. */
 rota('GET', '/api/admin/planos', () => ({
   planos: Object.entries(assinantes.PLANOS).map(([nome, p]) => ({ nome, rotulo: p.rotulo, limites: p.limites })),
