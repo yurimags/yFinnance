@@ -199,6 +199,7 @@ function desenharTopo() {
   topoAcoes.append(
     el('span', { class: 'hud-rotulo', texto: eu.email }),
     botao('Assinantes', () => abrirLista(), { classe: 'botao--fantasma' }),
+    botao('Operadores', () => abrirOperadores(), { classe: 'botao--fantasma' }),
     botao('Trilha', () => abrirTrilha(), { classe: 'botao--fantasma' }),
     botao('Sair', async () => {
       try { await pedir('/api/admin/logout', { metodo: 'POST', corpo: {} }); } catch { /* já saiu */ }
@@ -287,6 +288,122 @@ function desenharEntrada(mensagem = null) {
 
   desenhar(el('div', { class: 'entrar' }, [formulario]));
   email.focus();
+}
+
+// ---------------------------------------------------------------------------
+// Operadores
+// ---------------------------------------------------------------------------
+
+async function abrirOperadores() {
+  const r = await pedir('/api/admin/admins');
+
+  const colunas = [
+    { chave: 'email', rotulo: 'E-mail' },
+    { rotulo: 'Nome', render: (o) => o.nome || '—' },
+    { rotulo: 'Situação', render: (o) => (o.ativo ? pill('ATIVO', 'pos') : pill('DESATIVADO', 'neg')) },
+    { rotulo: 'Último acesso', render: (o) => quando(o.ultimo_acesso_em) },
+    { rotulo: 'Desde', render: (o) => dia(o.criado_em) },
+  ];
+
+  desenhar(el('div', {}, [
+    el('div', { class: 'tela__cabecalho' }, [
+      el('h1', { class: 'tela__titulo', texto: 'Operadores' }),
+      el('p', {
+        class: 'tela__subtitulo',
+        texto: 'Quem tem a chave deste painel. Cada operador enxerga a base inteira de clientes.',
+      }),
+    ]),
+    el('div', { class: 'acoes-linha' }, [
+      botao('Novo operador', () => abrirNovoOperador(), { classe: 'botao--forte' }),
+    ]),
+    secao(`${r.admins.length} operador(es)`, tabela(colunas, r.admins, { vazio: 'Nenhum operador.' })),
+  ]));
+}
+
+/**
+ * ⛔ A SENHA APARECE UMA VEZ, E O MODAL DIZ ISSO ANTES DE FECHAR.
+ *
+ * O servidor sorteia e devolve `senha_inicial` só nesta resposta; não há rota
+ * que a leia de novo, e o banco só guarda o hash. Um modal que fechasse sozinho
+ * depois de criar — que é o que as outras ações daqui fazem — perderia a
+ * credencial no clique, e o único conserto seria apagar o operador e criar
+ * outro.
+ *
+ * Por isso o fluxo tem DOIS passos: o formulário, e depois uma tela de entrega
+ * que só sai com um "Fechar" deliberado. É a diferença entre uma senha entregue
+ * e uma senha exibida.
+ */
+function abrirNovoOperador() {
+  const email = texto('email', '', { autocomplete: 'off', inputmode: 'email' });
+  const nome = texto('nome', '');
+  const erro = el('p', { class: 'campo__erro' });
+
+  modal('Novo operador', el('div', {}, [
+    campo('E-mail', email),
+    campo('Nome', nome, { dica: 'Opcional — aparece na trilha de auditoria.' }),
+    erro,
+    el('p', {
+      class: 'campo__dica',
+      texto: 'A senha é sorteada pelo servidor e mostrada UMA vez na próxima tela.'
+        + ' Não há como recuperá-la depois: se perder, apague o operador e crie outro.',
+    }),
+  ]), {
+    acoes: [
+      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
+      botao('Criar', async () => {
+        erro.textContent = '';
+        try {
+          const r = await pedir('/api/admin/admins', {
+            metodo: 'POST', corpo: { email: email.value.trim(), nome: nome.value.trim() },
+          });
+          fecharModal();
+          mostrarSenhaUmaVez(r.admin, r.senha_inicial);
+        } catch (e) {
+          // Fica no modal, e não some num `aviso` flutuante: o operador precisa
+          // corrigir o e-mail que ele já digitou, e a mensagem tem de estar ao
+          // lado do campo que a causou.
+          erro.textContent = e.message;
+        }
+      }, { classe: 'botao--forte' }),
+    ],
+  });
+}
+
+function mostrarSenhaUmaVez(operador, senha) {
+  // ⚠️ `readonly` e não `disabled`: os dois impedem a edição, mas texto de campo
+  // desabilitado não é selecionável em todo navegador — e selecionar para copiar
+  // é a única coisa que esta tela existe para permitir.
+  const campoSenha = el('input', { type: 'text', class: 'entrada', value: senha, readonly: 'readonly' });
+
+  modal('Operador criado', el('div', {}, [
+    el('p', { class: 'modal__texto', texto: `${operador.email} já pode entrar no painel.` }),
+    campo('Senha inicial', campoSenha),
+    el('p', {
+      class: 'campo__dica',
+      texto: 'Copie agora. Esta é a única vez que ela aparece — o banco guarda só o hash,'
+        + ' e nenhuma tela ou rota consegue mostrá-la de novo.',
+    }),
+  ]), {
+    acoes: [
+      botao('Copiar', async () => {
+        campoSenha.select();
+        // `clipboard` pode não existir (contexto não seguro) ou ser negado. O
+        // `select()` acima já deixou tudo marcado, então o Ctrl+C continua
+        // valendo — e o aviso diz qual dos dois aconteceu em vez de fingir.
+        try {
+          await navigator.clipboard.writeText(senha);
+          aviso('Senha copiada.');
+        } catch {
+          aviso('Não consegui copiar; a senha está selecionada, use Ctrl+C.', 'erro');
+        }
+      }, {}),
+      botao('Fechar', async () => {
+        fecharModal();
+        await abrirOperadores();
+      }, { classe: 'botao--forte' }),
+    ],
+  });
+  campoSenha.select();
 }
 
 // ---------------------------------------------------------------------------
@@ -435,6 +552,7 @@ async function abrirFicha(tenant) {
   const acoes = el('div', { class: 'acoes-linha' }, [
     botao('Trocar plano', () => abrirTrocaDePlano(a), { classe: 'botao--forte' }),
     botao('Licença', () => abrirLicenca(a), {}),
+    botao('Estado', () => abrirEstado(a), {}),
     a.suspenso
       ? botao('Reativar', () => agir(a, 'reativar', 'Reativar assinante', 'O acesso volta imediatamente.'), {})
       : botao('Suspender', () => agir(a, 'suspender', 'Suspender assinante', 'O acesso é cortado imediatamente, sem tocar na cobrança.'), { classe: 'botao--perigo' }),
@@ -560,6 +678,48 @@ function abrirTrocaDePlano(a) {
           fecharModal();
           await abrirFicha(a.tenant);
           aviso('Plano trocado. O limite novo vale na próxima requisição do cliente.');
+        } catch (e) {
+          aviso(e.message, 'erro');
+        }
+      }, { classe: 'botao--forte' }),
+    ],
+  });
+}
+
+/**
+ * O estado da assinatura, à mão.
+ *
+ * ⚠️ O AVISO DO STRIPE FICA NA TELA, pelo mesmo motivo do de `abrirTrocaDePlano`:
+ * esta é a única ação do painel que escreve uma coluna reservada ao webhook, e
+ * quem opera não lê `docs/admin.md` nem o comentário da rota — lê este
+ * parágrafo. Ele diz a verdade inteira: vale agora, e cai no próximo evento
+ * real da cobrança.
+ */
+function abrirEstado(a) {
+  const escolha = selecao('estado', catalogo.estados.map((e) => ({ valor: e, rotulo: e })), a.estado);
+  const motivo = texto('motivo', '');
+
+  modal('Estado da assinatura', el('div', {}, [
+    el('p', { class: 'modal__texto', texto: `Conta: ${a.email}` }),
+    el('p', { class: 'modal__texto', texto: `Hoje: ${a.estado}` }),
+    campo('Novo estado', escolha),
+    campo('Motivo', motivo),
+    el('p', {
+      class: 'campo__dica',
+      texto: 'Normalmente quem escreve o estado é o webhook do Stripe. Esta mudança vale imediatamente,'
+        + ' mas o próximo evento real da cobrança sobrescreve o que você puser aqui.',
+    }),
+  ]), {
+    acoes: [
+      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
+      botao('Definir', async () => {
+        try {
+          await pedir(`/api/admin/assinantes/${encodeURIComponent(a.tenant)}/estado`, {
+            metodo: 'PUT', corpo: { estado: escolha.value, motivo: motivo.value.trim() },
+          });
+          fecharModal();
+          await abrirFicha(a.tenant);
+          aviso('Estado definido.');
         } catch (e) {
           aviso(e.message, 'erro');
         }
