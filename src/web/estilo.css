@@ -381,6 +381,20 @@ p { text-wrap: pretty; }
  */
 .app--sem-lateral { grid-template-columns: minmax(0, 1fr); }
 
+/**
+ * ⚠️ E a folha precisa CENTRALIZAR quando não há lateral.
+ *
+ * `.folha` tem `max-width: 92rem` e nenhuma margem automática: no app do
+ * titular ela encosta à esquerda da coluna dela, e quem a empurra para perto do
+ * centro óptico é a lateral de 16rem ao lado. Sem lateral esse contrapeso some
+ * e a folha gruda na borda esquerda da janela — numa tela de 1920px a caixa de
+ * entrada parava em x=528, com o centro em 752.
+ *
+ * Só sob a modificadora: no app do titular a folha continua exatamente onde
+ * estava, porque lá o contrapeso existe.
+ */
+.app--sem-lateral .folha { margin-inline: auto; }
+
 .principal { display: flex; flex-direction: column; min-width: 0; }
 
 .folha {
