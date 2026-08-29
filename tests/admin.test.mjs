@@ -867,3 +867,64 @@ test('OPERADOR: criar operador entra na trilha, e a senha NÃO', async () => {
   assert.ok(evento, 'a criação do operador não entrou na trilha');
   assert.ok(!t.corpo.includes(r.json.senha_inicial), 'a senha inicial vazou para a trilha de auditoria');
 });
+
+// ---------------------------------------------------------------------------
+// Estado pelo painel
+// ---------------------------------------------------------------------------
+
+test('ESTADO: o painel move pendente -> ativa, e o acesso abre junto', async () => {
+  const carla = await assinantes.criar(registro, { email: `carla-${Date.now()}@exemplo.com` });
+  try {
+    // Nasce `pendente`, que é o beco sem saída que esta rota existe para abrir.
+    assert.equal((await assinantes.porTenant(registro, carla.tenant)).estado, 'pendente');
+
+    const r = await pedir({
+      caminho: `/api/admin/assinantes/${carla.tenant}/estado`, metodo: 'PUT', bearer: sessaoAdmin,
+      corpo: { estado: 'ativa', motivo: 'liberado sem cobrança' },
+    });
+    assert.equal(r.status, 200, `definir estado falhou: ${r.corpo}`);
+    assert.equal(r.json.assinante.estado, 'ativa');
+    assert.equal(r.json.assinante.tem_acesso, true, 'mudou o estado mas o acesso não abriu');
+  } finally {
+    await registro.executar('DELETE FROM assinantes WHERE tenant = $1', [carla.tenant]);
+  }
+});
+
+/**
+ * ⛔ O CASO QUE PROTEGE A EXCEÇÃO. `core/assinantes.mjs` reserva `estado` ao
+ * webhook, e a rota do painel abre uma exceção declarada a essa regra. O que
+ * impede a exceção de virar buraco é ela NÃO tocar `ultimo_evento_em`: se
+ * tocasse, o próximo evento real do Stripe cairia na guarda de idempotência e
+ * seria ignorado para sempre — o operador silenciaria a cobrança com um clique.
+ */
+test('ESTADO: a mão do operador NÃO silencia o Stripe depois', async () => {
+  const davi = await assinantes.criar(registro, { email: `davi-${Date.now()}@exemplo.com` });
+  try {
+    const antes = await assinantes.porTenant(registro, davi.tenant);
+
+    await pedir({
+      caminho: `/api/admin/assinantes/${davi.tenant}/estado`, metodo: 'PUT', bearer: sessaoAdmin,
+      corpo: { estado: 'ativa' },
+    });
+
+    const depois = await assinantes.porTenant(registro, davi.tenant);
+    assert.equal(depois.ultimo_evento_em, antes.ultimo_evento_em,
+      'a rota do painel mexeu em ultimo_evento_em e vai silenciar o Stripe');
+
+    // E a prova viva: um evento do Stripe DEPOIS ainda manda.
+    await assinantes.definirEstado(registro, davi.tenant, 'cancelada', { eventoEm: new Date().toISOString() });
+    assert.equal((await assinantes.porTenant(registro, davi.tenant)).estado, 'cancelada',
+      'o Stripe não conseguiu sobrescrever o que o operador tinha posto');
+  } finally {
+    await registro.executar('DELETE FROM assinantes WHERE tenant = $1', [davi.tenant]);
+  }
+});
+
+test('ESTADO: estado desconhecido é recusado, e o assinante não muda', async () => {
+  const r = await pedir({
+    caminho: `/api/admin/assinantes/${alice.tenant}/estado`, metodo: 'PUT', bearer: sessaoAdmin,
+    corpo: { estado: 'inventado' },
+  });
+  assert.ok(r.status >= 400 && r.status < 500, `estado inválido devolveu ${r.status}`);
+  assert.equal((await assinantes.porTenant(registro, alice.tenant)).estado, 'ativa');
+});

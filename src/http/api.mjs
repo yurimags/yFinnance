@@ -1163,6 +1163,53 @@ rota('POST', '/api/admin/assinantes/:tenant/reativar', async ({ ctx, params, cor
 }, { status: 200 });
 
 /**
+ * ⛔ ESTADO PELO OPERADOR — e esta rota ABRE UMA EXCEÇÃO DECLARADA.
+ *
+ * `core/assinantes.mjs` diz, em maiúsculas, que `estado`, `graca_ate` e
+ * `retencao_ate` são escritas pelo WEBHOOK e só por ele (§5.5 da Fase C). O
+ * motivo é bom e continua valendo: o entitlement deriva de *quem pagou*, não de
+ * *quem mexeu por último*, e um operador marcando "ativa" o que o Stripe já
+ * cancelou entrega o produto de graça sem nenhum erro aparecer.
+ *
+ * ⚠️ A exceção existe porque a regra pressupõe um Stripe DE PÉ, e neste deploy
+ * ele está em placeholder. Sem esta rota, `pendente` é um beco sem saída: um
+ * assinante recém-criado nunca teria acesso, e `reativar` não resolve — ela só
+ * limpa `suspenso_em`, que é outra coluna e outra pergunta.
+ *
+ * ## O que contém o estrago, e é o ponto do desenho
+ *
+ * Ela NÃO passa `eventoEm` nem `stripe`. Isso é deliberado e é o que impede a
+ * exceção de virar buraco: `ultimo_evento_em` fica como estava, então o próximo
+ * evento REAL do Stripe não cai na guarda de idempotência e sobrescreve o que o
+ * operador decidiu. Ou seja — a mão do operador vale ATÉ a cobrança falar, e
+ * nunca contra ela. Passar `eventoEm` aqui inverteria isso e silenciaria o
+ * Stripe para sempre; é a única linha desta rota que não se pode mexer.
+ *
+ * ⚠️ `definirEstado` abre a própria `transacao`, e ela é ANINHADA na de
+ * `comTrilha` por savepoint (`core/banco.mjs`). O efeito e a trilha continuam
+ * atômicos, que é a razão de `comTrilha` existir.
+ */
+rota('PUT', '/api/admin/assinantes/:tenant/estado', async ({ ctx, params, corpo, admin }) => {
+  const registro = exigirRegistro(ctx);
+  const tenant = String(params.tenant);
+  const estado = String(corpo?.estado ?? '').trim();
+  const motivo = String(corpo?.motivo ?? '').trim();
+
+  const r = await comTrilha(
+    registro, admin,
+    { acao: 'estado', tenant, contexto: motivo ? `para ${estado}: ${motivo}` : `para ${estado}` },
+    async (b) => {
+      const antes = await assinantes.porTenant(b, tenant);
+      if (!antes) throw Object.assign(new Error('assinante não encontrado'), { status: 404 });
+      return { antes, depois: await assinantes.definirEstado(b, tenant, estado) };
+    },
+  );
+
+  log.aviso('admin', `estado de ${r.depois.tenant} -> ${r.depois.estado} (admin #${admin.admin_id})`);
+  return { assinante: fichaDoAssinante(r.depois), __status: 200 };
+}, { status: 200 });
+
+/**
  * ⛔ EXCLUSÃO PELO OPERADOR — a rota mais destrutiva que este app tem.
  *
  * Ela REUSA `excluirAssinante` de `core/exclusao.mjs`, a mesma que a exclusão a
