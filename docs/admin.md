@@ -111,13 +111,21 @@ ADMIN_SENHA_HASH=scrypt:16384:8:1:64$<sal>$<hash>
 
 ### Perdi a senha do único operador
 
-Não há recuperação automática, e é de propósito. O caminho é manual, com o
-serviço parado e acesso ao volume:
+Não há recuperação automática, e é de propósito. O caminho é manual, e exige
+acesso ao banco:
 
-```bash
-sqlite3 "$YF_DIR_DADOS/assinantes.db" "DELETE FROM admins WHERE email = 'operador@…';"
-# declare ADMIN_EMAIL/ADMIN_SENHA_HASH de novo e reinicie
+⚠️ O comando que estava aqui era `sqlite3` sobre `$YF_DIR_DADOS/assinantes.db`,
+e ele morreu na migração para Postgres (Fase O): não há arquivo, e os operadores
+vivem em `registro.admins`. O caminho hoje é SQL contra o banco:
+
+```sql
+delete from registro.admins where email = 'operador@…';
+-- declare ADMIN_EMAIL/ADMIN_SENHA_HASH de novo e reinicie: o bootstrap
+-- recria o PRIMEIRO operador quando a tabela fica vazia
 ```
+
+Com **outro** operador de pé, isso deixou de ser o único caminho: o painel cria
+operador (§4), e a senha do perdido simplesmente deixa de importar.
 
 ---
 
@@ -143,6 +151,8 @@ Todas exigem sessão de admin, exceto `POST /api/admin/login`. Mutação exige
 | `POST` | `/api/admin/login` | e-mail + senha → token de sessão (8 h). Freio de 5 tentativas, bloqueio de 15 min |
 | `POST` | `/api/admin/logout` | revoga a sessão **agora** |
 | `GET` | `/api/admin/eu` | quem está operando |
+| `GET` | `/api/admin/admins` | os operadores do painel |
+| `POST` | `/api/admin/admins` | `{ email, nome }` → cria operador. **A senha é sorteada** e volta em `senha_inicial`, uma vez só |
 | `GET` | `/api/admin/planos` | catálogo de planos, estados e ações de licença |
 | `GET` | `/api/admin/assinantes` | lista: `?busca=&estado=&plano=&pagina=&tamanho=` |
 | `GET` | `/api/admin/assinantes/:tenant` | ficha: plano, licença, datas, **uso** e a trilha da conta |
@@ -150,6 +160,7 @@ Todas exigem sessão de admin, exceto `POST /api/admin/login`. Mutação exige
 | `PUT` | `/api/admin/assinantes/:tenant/licenca` | `{ acao: estender\|renovar\|revogar, dias, motivo }` |
 | `POST` | `/api/admin/assinantes/:tenant/suspender` | `{ motivo }` — obrigatório |
 | `POST` | `/api/admin/assinantes/:tenant/reativar` | `{ motivo }` |
+| `PUT` | `/api/admin/assinantes/:tenant/estado` | `{ estado, motivo }` — exceção declarada à regra do webhook, ver §5 |
 | `DELETE` | `/api/admin/assinantes/:tenant` | `{ confirmacao, tenant, motivo }` — ver §6 |
 | `GET` | `/api/admin/auditoria` | trilha: `?tenant=&acao=&admin_id=&desde=&limite=` |
 
@@ -180,7 +191,7 @@ O que decide o acesso são **quatro** perguntas independentes, nesta ordem
 
 | Coisa | Quem escreve | Sobrevive a um evento do Stripe? |
 |---|---|---|
-| `estado`, `graca_ate`, `retencao_ate` | **só o webhook** | é ele que os escreve |
+| `estado`, `graca_ate`, `retencao_ate` | o webhook, **e o painel por exceção** (abaixo) | é ele que os escreve — **não** |
 | `plano` | só o painel | **sim** |
 | `licenca_inicio`, `licenca_fim` | só o painel | **sim** |
 | `suspenso_em`, `suspensao_motivo` | só o painel | **sim** |
@@ -189,6 +200,23 @@ Essa separação é a razão de a suspensão ser **coluna própria** e não um e
 novo: o próximo `customer.subscription.updated` reescreve `estado`, e uma
 suspensão que morasse ali seria desfeita em silêncio por um evento que ninguém
 dispara à mão. `tests/admin.test.mjs` mede exatamente isso.
+
+### ⛔ A exceção: `PUT /api/admin/assinantes/:tenant/estado`
+
+A regra acima pressupõe um Stripe **de pé**. Enquanto ele está em placeholder,
+`pendente` é um beco sem saída: um assinante recém-criado nunca ganharia acesso,
+e `reativar` não resolve — ela só limpa `suspenso_em`, que é outra coluna e outra
+pergunta. Por isso o painel pode escrever `estado`.
+
+**O que contém o estrago:** a rota **não** passa `eventoEm`. `ultimo_evento_em`
+fica como estava, então o próximo evento **real** do Stripe não cai na guarda de
+idempotência e sobrescreve o que o operador pôs. Ou seja — a mão do operador vale
+**até** a cobrança falar, e nunca contra ela.
+
+⚠️ Passar `eventoEm` ali inverteria isso e silenciaria o Stripe para sempre. É a
+única linha daquela rota que não se pode mexer, e `tests/admin.test.mjs` monta a
+armadilha (muda pelo painel, depois manda um evento) para provar que não está
+armada.
 
 ### Planos e limites
 
@@ -293,8 +321,11 @@ pedido de uma decisão.
 
 - **criar assinante pelo painel** — quem cria é o webhook do Stripe, e continua
   sendo. Uma segunda porta daria duas versões de "como um assinante nasce";
-- **trocar a senha de um operador pelo painel**, e **criar o segundo operador**.
-  Hoje os dois passam por `admins.criar` com hash pronto;
+- **trocar a senha de um operador pelo painel**. Continua fora: `admins.mjs` não
+  tem `trocarSenha`, e quem perde a senha é recriado como operador novo;
+- ~~**criar o segundo operador**~~ — **existe desde a Fase T**, em
+  `POST /api/admin/admins`. A senha é sorteada pelo servidor e mostrada uma vez;
+  não há como relê-la, porque o banco só guarda o hash;
 - **níveis de permissão entre operadores** (leitura vs. escrita). Todo admin pode
   tudo. É o mesmo não-objetivo dos papéis dentro de um assinante, no ADR-0056 §2;
 - **a interface não tem teste automatizado** — nenhum teste deste projeto abre
