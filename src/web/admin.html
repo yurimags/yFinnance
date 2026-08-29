@@ -27,7 +27,12 @@
 <body>
   <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 
-  <div class="app">
+  <!--
+    ⚠️ `app--sem-lateral` NÃO é decoração. `.app` é uma grade de duas colunas
+    feita para a lateral do app do titular; sem a modificadora, esta `.principal`
+    cai na coluna DELA e o painel inteiro nasce com 16rem de largura.
+  -->
+  <div class="app app--sem-lateral">
     <div class="principal">
       <header class="topo">
         <a class="marca" href="/admin" aria-label="yFinnance — administração">

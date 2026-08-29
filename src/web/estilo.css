@@ -361,6 +361,26 @@ p { text-wrap: pretty; }
    -------------------------------------------------------------------------- */
 
 .app { display: grid; grid-template-columns: var(--lateral-largura) 1fr; min-height: 100vh; }
+
+/**
+ * ⛔ PARA QUEM NÃO TEM LATERAL — hoje, o painel `/admin`.
+ *
+ * A regra acima declara DUAS colunas e conta com dois filhos: a `<aside class="lateral">`
+ * e a `.principal`. O `admin.html` só tem a segunda, e sem esta modificadora ela
+ * era auto-posicionada na coluna da LATERAL: a `.principal` inteira nascia com
+ * `--lateral-largura` (16rem) e o resto da janela ficava vazio.
+ *
+ * Medido em 29/08/2026 numa janela de 1920px: colunas `256px 1649px`, a
+ * `.principal` com 256px e a caixa de entrada espremida em 207px — com 1649px
+ * de tela em branco ao lado. Não é "apertado num monitor grande": quanto MAIOR
+ * a tela, maior o vazio, porque a coluna errada tem largura fixa.
+ *
+ * `minmax(0, 1fr)` e não `1fr`: o mínimo automático de uma faixa de grid é
+ * `auto`, e uma tabela larga (a de assinantes) empurraria a coluna para além da
+ * janela em vez de rolar dentro dela.
+ */
+.app--sem-lateral { grid-template-columns: minmax(0, 1fr); }
+
 .principal { display: flex; flex-direction: column; min-width: 0; }
 
 .folha {
