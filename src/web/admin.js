@@ -76,8 +76,22 @@ async function pedir(caminho, { metodo = 'GET', corpo = null, query = null } = {
      * de entrada, não mostrar um aviso vermelho sobre uma tela que já não pode
      * carregar nada. Sem isto, o operador veria a lista antiga na tela com um
      * erro por cima, e toda ação seguinte falharia pelo mesmo motivo invisível.
+     *
+     * ⛔ SÓ COM SESSÃO NA MÃO. Sem esta guarda, o 401 de "e-mail ou senha
+     * incorretos" — que é o 401 do PRÓPRIO login — caía aqui e redesenhava a
+     * tela de entrada: o e-mail digitado sumia, a dica mentia "a sessão
+     * expirou" (não havia sessão nenhuma), e o `catch` de `entrar()` escrevia a
+     * mensagem de verdade num `.campo__erro` JÁ DESACOPLADO do documento.
+     *
+     * O sintoma era o pior possível: senha errada não dizia nada. A tela ficava
+     * idêntica, sem erro visível, e o painel parecia inerte em vez de ter
+     * recusado a credencial. Com uma senha de 24 caracteres aleatórios, um
+     * errinho de digitação bastava para produzir isso.
+     *
+     * `sessao === null` responde a pergunta certa: sem credencial guardada, um
+     * 401 não pode ser "a sua expirou" — é "a que você acabou de mandar não vale".
      */
-    if (r.status === 401) {
+    if (r.status === 401 && sessao !== null) {
       sessao = null;
       eu = null;
       desenharEntrada('a sessão expirou; entre de novo');
