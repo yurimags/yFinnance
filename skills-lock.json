@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "skills": {
+    "api-idempotency-retry": {
+      "source": "samber/developer-platform-skills",
+      "sourceType": "github",
+      "skillPath": "skills/api-idempotency-retry/SKILL.md",
+      "computedHash": "c814b2d3140d97b9b7a348d4867ec92bdb6bce67301553e3aea577fb61c696b1"
+    },
+    "differential-review": {
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "skillPath": "plugins/differential-review/skills/differential-review/SKILL.md",
+      "computedHash": "9f254dc8193c5720ff54f0848619713d3cc1093d5d9b606de64d4dee55416b98"
+    },
+    "lgpd": {
+      "source": "sushegaad/claude-skills-governance-risk-and-compliance",
+      "sourceType": "github",
+      "skillPath": "plugins/lgpd/skills/lgpd/SKILL.md",
+      "computedHash": "d832b21af038efdf49878501d49d1649bbb408a4f5eaafc24a8b81a5f64fc707"
+    },
+    "llm-prompt-injection": {
+      "source": "yaklang/hack-skills",
+      "sourceType": "github",
+      "skillPath": "skills/llm-prompt-injection/SKILL.md",
+      "computedHash": "a5515198efc7210129c7d071a57cdf68f75d9dd5aeb83828f44213b28ce9612f"
+    },
+    "multi-tenant-safety-checker": {
+      "source": "patricio0312rev/skills",
+      "sourceType": "github",
+      "skillPath": "db-management/multi-tenant-safety-checker/SKILL.md",
+      "computedHash": "7ca68da5bf8f07cf467d43be909c1a3ba8b480a2302d1c45ee8cad8e0c5a187c"
+    },
+    "node": {
+      "source": "mcollina/skills",
+      "sourceType": "github",
+      "skillPath": "skills/node/SKILL.md",
+      "computedHash": "c92b3da4a4ea153207eb72d8f6a77c0e9f7b98d29f5092433143195d154d58c9"
+    },
+    "offensive-business-logic": {
+      "source": "snailsploit/claude-red",
+      "sourceType": "github",
+      "skillPath": "skills/web/offensive-business-logic/SKILL.md",
+      "computedHash": "924f12df3975da9b636b00936422c959d6b234e0be4fc361ca623bb1c45ede9d"
+    },
+    "property-based-testing": {
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "skillPath": "plugins/property-based-testing/skills/property-based-testing/SKILL.md",
+      "computedHash": "47a3aa897f836b327698a900d4bc38bed802406b902db1301f64a3e76c6e87d2"
+    },
+    "security-threat-model": {
+      "source": "openai/skills",
+      "sourceType": "github",
+      "skillPath": "skills/.curated/security-threat-model/SKILL.md",
+      "computedHash": "76fad9d4726561fce7442e965bfaf318e8db1b369a7aa95e6a2be241d11a1a9f"
+    },
+    "sharp-edges": {
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "skillPath": "plugins/sharp-edges/skills/sharp-edges/SKILL.md",
+      "computedHash": "4f66a4f2edbb3e196a2a1a09393320d98eddbf2e6561754d4361a31b6286319f"
+    },
+    "stripe-best-practices": {
+      "source": "stripe/ai",
+      "sourceType": "github",
+      "skillPath": "skills/stripe-best-practices/SKILL.md",
+      "computedHash": "9b7203299b22a8c623b15cfdc65bfe41a8f88b5eaa4a720aafc922b4578f72b8"
+    },
+    "test-guard": {
+      "source": "amelnagdy/guard-skills",
+      "sourceType": "github",
+      "skillPath": "skills/test-guard/SKILL.md",
+      "computedHash": "1822498db8c41906ee9eb12c76018a9645e1979fbb5d0335fe27c113b5593330"
+    }
+  }
+}
