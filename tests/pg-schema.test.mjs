@@ -51,6 +51,19 @@ function ddl(sql) {
 
 const TENANT_DDL = ddl(TENANT);
 
+/**
+ * ⛔ AS REGRAS VALEM PARA TODAS AS MIGRATIONS, e não só para a `001` (AUD-016).
+ *
+ * Migration aplicada é imutável (`core/migracoes.mjs`: checksum divergente
+ * aborta). Logo, toda mudança futura de schema nasce num arquivo NOVO, e os
+ * portões das regras 1, 18, 19 e 20 liam só a `001`: uma `005` com
+ * `valor_centavos numeric`, `tenant_id` ou `references registro.admins` passava
+ * verde nos quatro. O inventário histórico continua lendo a `001`, de propósito.
+ */
+const DIR_TENANT = path.join(DIR_PG, 'tenant');
+const ARQUIVOS_TENANT = fs.readdirSync(DIR_TENANT).filter((n) => n.endsWith('.sql')).sort();
+const TENANT_TUDO_DDL = ddl(ARQUIVOS_TENANT.map((n) => fs.readFileSync(path.join(DIR_TENANT, n), 'utf8')).join('\n'));
+
 /** Ocorrências de um regex global. */
 const quantos = (texto, re) => (texto.match(re) ?? []).length;
 
@@ -136,6 +149,13 @@ test('INVENTÁRIO — 4 triggers: os 3 que sobreviveram, mais o do TRUNCATE', ()
 // 2. AS INVARIANTES DE SEGURANÇA (§8.2 do plano)
 // ---------------------------------------------------------------------------
 
+test('AUD-016: os portões de regra leem TODAS as migrations do assinante, e não só a 001', () => {
+  assert.ok(ARQUIVOS_TENANT.length > 1, 'esperava mais de uma migration de assinante');
+  assert.ok(ARQUIVOS_TENANT.includes('001-inicial.sql'));
+  // Uma marca que só existe fora da 001 tem de aparecer no texto que as regras medem.
+  assert.match(TENANT_TUDO_DDL, /arquivos_importados/, 'a 003 não entrou no texto medido pelas regras');
+});
+
 test('REGRA 19 — nenhuma coluna `tenant_id`, em tabela nenhuma', () => {
   /**
    * O isolamento é o SCHEMA. Um `WHERE tenant_id = ?` esquecido vaza a base
@@ -143,11 +163,11 @@ test('REGRA 19 — nenhuma coluna `tenant_id`, em tabela nenhuma', () => {
    * propósito. Se este portão reprovar, alguém reabriu o buraco que o ADR-0041
    * fechou — e a correção não é ajustar o portão.
    */
-  assert.equal(quantos(TENANT_DDL, /\btenant_id\b/gi), 0);
+  assert.equal(quantos(TENANT_TUDO_DDL, /\btenant_id\b/gi), 0);
 });
 
 test('REGRA 1 — toda coluna de centavos é `bigint`, e nenhuma é ponto flutuante', () => {
-  const colunas = [...TENANT_DDL.matchAll(/^\s*(\w*centavos\w*)\s+(\w+)/gim)];
+  const colunas = [...TENANT_TUDO_DDL.matchAll(/^\s*(\w*centavos\w*)\s+(\w+)/gim)];
   assert.ok(colunas.length >= 13, `esperava ao menos 13 colunas de centavos, achei ${colunas.length}`);
 
   for (const [, nome, tipo] of colunas) {
@@ -156,7 +176,7 @@ test('REGRA 1 — toda coluna de centavos é `bigint`, e nenhuma é ponto flutua
   }
 
   for (const proibido of [/\bnumeric\b/gi, /\breal\b/gi, /\bdouble\s+precision\b/gi, /\bmoney\b/gi]) {
-    assert.equal(quantos(TENANT_DDL, proibido), 0,
+    assert.equal(quantos(TENANT_TUDO_DDL, proibido), 0,
       `tipo de ponto flutuante ou decimal no schema: ${proibido}`);
   }
 });
@@ -177,10 +197,10 @@ test('REGRA 1 — toda soma de centavos nas views volta para `bigint`', () => {
    *      and table_name like 'v_%';
    *   -- as 14 colunas de centavos das 4 views: bigint, todas
    */
-  const somas = [...TENANT_DDL.matchAll(/sum\s*\(\s*t\.valor_centavos\s*\)/gi)];
+  const somas = [...TENANT_TUDO_DDL.matchAll(/sum\s*\(\s*t\.valor_centavos\s*\)/gi)];
   assert.equal(somas.length, 4, 'mudou o número de somas de centavos nas views; reveja o cast de cada uma');
 
-  const casts = quantos(TENANT_DDL, /\)::bigint/gi);
+  const casts = quantos(TENANT_TUDO_DDL, /\)::bigint/gi);
   assert.equal(casts, 4, 'as 4 expressões de soma das views precisam de `::bigint`');
 });
 
@@ -189,9 +209,9 @@ test('REGRA 20 — nada liga `usuarios` a `registro.admins`', () => {
    * `registro.admins` é a plataforma; `usuarios` é o titular. Nenhuma FK,
    * nenhum JOIN, nunca (ADR-0057, ADR-0060 §4).
    */
-  assert.equal(quantos(TENANT_DDL, /\bregistro\s*\./gi), 0,
+  assert.equal(quantos(TENANT_TUDO_DDL, /\bregistro\s*\./gi), 0,
     'o schema do tenant não pode nomear o schema `registro`');
-  assert.equal(quantos(TENANT_DDL, /\badmins\b/gi), 0);
+  assert.equal(quantos(TENANT_TUDO_DDL, /\badmins\b/gi), 0);
 });
 
 test('REGRA 18 — o schema do tenant não nomeia `public`, e não cria schema nenhum', () => {
@@ -201,8 +221,8 @@ test('REGRA 18 — o schema do tenant não nomeia `public`, e não cria schema n
    * injeção de schema; e uma referência a `public` poria tabela do produto no
    * único schema que o PostgREST publica com a chave anônima.
    */
-  assert.equal(quantos(TENANT_DDL, /\bpublic\s*\./gi), 0);
-  assert.equal(quantos(TENANT_DDL, /create\s+schema/gi), 0);
+  assert.equal(quantos(TENANT_TUDO_DDL, /\bpublic\s*\./gi), 0);
+  assert.equal(quantos(TENANT_TUDO_DDL, /create\s+schema/gi), 0);
 });
 
 // ---------------------------------------------------------------------------
