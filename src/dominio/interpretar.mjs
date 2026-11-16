@@ -81,9 +81,18 @@ function acharValor(texto) {
 
   // "R$ 1.234,56", "1.234,56", "23,90", "23.90", "23 reais", "23"
   const padroes = [
-    /r\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i,
+    // ⛔ O grupo de milhar é `+`, e não `*` (AUD-002). Com `*` a primeira
+    // alternativa casava "123" em "R$ 1234,56" e parava ali: R$ 123,00 gravado
+    // com confiança cheia. Com `+` ela só vale quando HÁ milhar, e o resto cai
+    // na segunda alternativa, que lê o número inteiro.
+    /r\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i,
     /(\d{1,3}(?:\.\d{3})+,\d{2})/,
     /(\d+,\d{1,2})\b/,
+    // Milhar com ponto e SEM centavos: "1.250", "25.000", "1.250.000". Sem este
+    // padrão a frase caía no último recurso e "aluguel 1.250" virava R$ 1,00.
+    // Os lookarounds impedem casar um pedaço de um número maior. Vem DEPOIS do
+    // padrão com vírgula: em "pizza 40,00 tel 11.999.888" o dinheiro é o 40,00.
+    /(?<![\d.,])(\d{1,3}(?:\.\d{3})+)(?![\d.,]\d)/,
     /(\d+(?:\.\d{2})?)\s*(?:reais|real|pila|conto)\b/i,
     /(\d+\.\d{2})\b/,
     /\b(\d+)\b/,
@@ -95,7 +104,11 @@ function acharValor(texto) {
     const bruto = m[1];
     // Ponto como separador de milhar só quando há vírgula decimal junto; senão
     // "23.90" é vinte e três e noventa, não vinte e três mil e noventa.
-    const normal = bruto.includes(',')
+    // ⚠️ E ponto seguido de EXATAMENTE três dígitos é milhar mesmo sem vírgula:
+    // "1.250" é mil duzentos e cinquenta, e "145.90" continua cento e quarenta
+    // e cinco e noventa.
+    const soMilhar = /^\d{1,3}(?:\.\d{3})+$/.test(bruto);
+    const normal = bruto.includes(',') || soMilhar
       ? bruto.replace(/\./g, '').replace(',', '.')
       : bruto;
     const n = Number(normal);

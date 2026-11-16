@@ -28,6 +28,48 @@ test('lê as formas de escrever dinheiro que se usa num chat', () => {
   assert.equal(ler('R$ 1.234,56 conserto').valorCentavos, -123456);
 });
 
+/**
+ * AUD-002 (A5-01, A11-02). Com "R$" na frente e sem ponto de milhar, a
+ * primeira alternativa da regex casava só os três primeiros dígitos:
+ * "R$ 1234,56" virava R$ 123,00, e "R$ 25000,00" virava R$ 250,00, com a
+ * mesma confiança de uma leitura certa. É a forma que a IA devolve e a que
+ * as pessoas digitam.
+ */
+test('AUD-002: "R$" sem ponto de milhar lê o número inteiro, e não os três primeiros dígitos', () => {
+  assert.equal(ler('R$ 1234,56 mercado').valorCentavos, -123456);
+  assert.equal(ler('R$ 25000,00 carro').valorCentavos, -2500000);
+  assert.equal(ler('R$1000 aluguel').valorCentavos, -100000);
+  assert.equal(ler('R$ 1234 conserto').valorCentavos, -123400);
+  // Mesma causa, outra face: o ponto decimal depois de "R$" era cortado.
+  assert.equal(ler('R$ 23.90 lanche').valorCentavos, -2390);
+});
+
+/**
+ * Achado ao sondar os vizinhos da AUD-002, em 16/11/2026 (N-3 da triagem).
+ * Milhar com ponto e SEM centavos não tinha padrão nenhum: "aluguel 1.250"
+ * caía no último recurso e virava R$ 1,00, e "R$ 1.234" virava R$ 1,23.
+ * Em português, ponto seguido de exatamente três dígitos é milhar.
+ */
+test('AUD-002: milhar com ponto e sem centavos é milhar, com ou sem "R$"', () => {
+  assert.equal(ler('aluguel 1.250').valorCentavos, -125000);
+  assert.equal(ler('R$ 1.234 conserto').valorCentavos, -123400);
+  assert.equal(ler('carro 25.000').valorCentavos, -2500000);
+  assert.equal(ler('apartamento 1.250.000').valorCentavos, -125000000);
+  // Com um valor em vírgula na frase, é ele o dinheiro, e não o número pontuado.
+  assert.equal(ler('pizza 40,00 tel 11.999.888').valorCentavos, -4000);
+  // Dois dígitos depois do ponto continuam sendo centavos.
+  assert.equal(ler('mercado 145.90').valorCentavos, -14590);
+});
+
+test('AUD-002: as formas com "R$" que já eram lidas certo continuam iguais', () => {
+  assert.equal(ler('R$ 1.234,56 conserto').valorCentavos, -123456);
+  assert.equal(ler('R$ 23 uber').valorCentavos, -2300);
+  assert.equal(ler('R$ 23,90 lanche').valorCentavos, -2390);
+  assert.equal(ler('R$ 999,99 celular').valorCentavos, -99999);
+  assert.equal(ler('R$20 gasolina').valorCentavos, -2000);
+  assert.equal(ler('20 gasolina').valorCentavos, -2000);
+});
+
 test('sem número reconhecível, o valor é NULO — nunca zero', () => {
   const r = ler('lembrar de pagar o condomínio');
   assert.equal(r.valorCentavos, null);

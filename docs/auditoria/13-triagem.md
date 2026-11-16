@@ -48,7 +48,7 @@ com ADR?" por achado, e a resposta é "não" em todos.
 | # | origem | onde | o que acontece, em linguagem direta | decisão |
 |---|---|---|---|---|
 | **AUD-001** | A12-202 | `tests/npm-run.test.mjs:296-307` | Rodar a suíte de testes dispara a varredura de retenção **de verdade**, com `--aplicar`, no banco apontado pelo `.env`. Vem primeiro porque torna arriscado rodar `npm test`. | ✅ corrigido em 16/11/2026: a ferramenta anuncia o modo antes de abrir o banco, e o caso roda contra uma URL inalcançável |
-| **AUD-002** | A5-01, A11-02 | `src/dominio/interpretar.mjs:84` | "R$ 1234,56" é lançado como R$ 123,00, com confiança 95. Qualquer valor de R$ 1.000 ou mais escrito com "R$" e sem ponto de milhar é gravado errado. É o caminho do bot. **Proponho promover a Crítica.** | corrigir agora |
+| **AUD-002** | A5-01, A11-02 | `src/dominio/interpretar.mjs:84` | "R$ 1234,56" é lançado como R$ 123,00, com confiança 95. Qualquer valor de R$ 1.000 ou mais escrito com "R$" e sem ponto de milhar é gravado errado. É o caminho do bot. **Proponho promover a Crítica.** | ✅ corrigido em 16/11/2026: o grupo de milhar da regex passou de `*` para `+`; e o vizinho N-3 (milhar com ponto e sem centavos, "aluguel 1.250" virava R$ 1,00) corrigido junto |
 | **AUD-003** | A3-01 | `src/core/banco.mjs:380-390` | Excluir um assinante com uma transação dele em andamento pode fazer outro assinante ler e gravar nos dados de um terceiro. | corrigir agora |
 | **AUD-004** | A1-01, A4-01 | `src/cobranca.mjs:93-95` | Uma compra nova com o e-mail de um assinante existente religa a cobrança dele a outro cliente do Stripe, e a compra duplicada deixa o cliente pagando duas assinaturas. | corrigir agora |
 | **AUD-005** | A8-01 | `src/http/api.mjs:782` | O cliente exclui a conta e **continua sendo cobrado**; a renovação recria o cadastro dele. | **decisão do dono** (D-3) |
@@ -153,3 +153,4 @@ AUD-002.
 |---|---|---|
 | N-1 | `GET /api/auth/eu` sem sessão responde `200 {"usuario":null,"modo":"local"}` no modo hospedado. Conferir se "local" é o rótulo certo para "não autenticado". | prova do login, O-5 |
 | N-2 | A resposta de `api/proxy.mjs` com o banco pausado (pooler respondendo `tenant/user not found`) não tem caso de teste. Relacionado ao A2-05 e ao A12-203. | O-6 |
+| N-3 | **Corrigido junto da AUD-002.** Milhar com ponto e sem centavos não tinha padrão: "aluguel 1.250" virava R$ 1,00 e "R$ 1.234" virava R$ 1,23. Fica aberto, como Baixa: "ifood 23.5" (um dígito depois do ponto) é lido como R$ 23,00. | sondagem dos vizinhos da AUD-002 |
