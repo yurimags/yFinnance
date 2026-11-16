@@ -42,6 +42,7 @@ import {
   horasDesdeUltimoBackup,
   backupAutomatico,
   exportarJson,
+  montarExportacao,
 } from '../src/core/backup.mjs';
 import { slugDeTeste } from './ajuda.mjs';
 
@@ -320,4 +321,48 @@ test('exportação JSON é legível e completa', async () => {
     await derrubar(db);
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---------------------------------------------------------------------------
+// AUD-012 (A8-02): a exportação com anexo cabe na resposta e é legível
+// ---------------------------------------------------------------------------
+
+/** Um handle falso, só o que `montarExportacao` usa. Sem banco. */
+function handleComAnexo(foto) {
+  return {
+    schema: 'tenant_exportacao',
+    async todos(sql) {
+      if (/information_schema/.test(sql)) return [{ table_name: 'arquivos_importados' }];
+      return [{ arquivo_id: 7, nome: 'comprovante.jpg', bytes: foto.length, conteudo: foto, enviado_em: '2026-08-01T10:00:00.000Z' }];
+    },
+  };
+}
+
+test('AUD-012: uma foto de 300 KB não faz a exportação passar do teto da função (era 4,9 MiB)', async () => {
+  const foto = Buffer.alloc(300 * 1024);
+  for (let i = 0; i < foto.length; i++) foto[i] = (i * 31 + 7) % 256;
+
+  const saida = await montarExportacao(handleComAnexo(foto));
+  // O MESMO `JSON.stringify` do roteador (`src/http/rotas.mjs`), que é quem
+  // escreve o corpo de `GET /api/retencao/exportar`.
+  const corpo = JSON.stringify(saida, null, 2);
+
+  assert.ok(
+    corpo.length < 600 * 1024,
+    `a resposta ficou com ${(corpo.length / 1024 / 1024).toFixed(1)} MiB para um anexo de 0,3 MiB`,
+  );
+});
+
+test('AUD-012: o anexo sai em base64 com o tamanho, e volta byte a byte', async () => {
+  const foto = Buffer.from([0, 1, 2, 250, 251, 252, 253, 254, 255, 137, 80, 78, 71]);
+
+  const saida = await montarExportacao(handleComAnexo(foto));
+  const linha = JSON.parse(JSON.stringify(saida)).dados.arquivos_importados[0];
+
+  assert.deepEqual(Object.keys(linha.conteudo).sort(), ['base64', 'bytes'], 'o anexo precisa dizer em que formato está');
+  assert.equal(linha.conteudo.bytes, foto.length);
+  assert.ok(Buffer.from(linha.conteudo.base64, 'base64').equals(foto), 'o anexo não voltou igual');
+  // O resto da linha não muda de forma.
+  assert.equal(linha.nome, 'comprovante.jpg');
+  assert.equal(linha.arquivo_id, 7);
 });

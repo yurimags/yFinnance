@@ -254,13 +254,35 @@ export async function backupAutomatico(db, dirBackups, { horas = 24, agora = new
  * Não usa streaming de propósito — um banco pessoal cabe em memória com folga, e
  * a saída precisa ser um JSON válido único.
  */
+/**
+ * Uma linha pronta para virar JSON: `bytea` sai em base64 (AUD-012, A8-02).
+ *
+ * O `pg` devolve `bytea` como `Buffer`, e `JSON.stringify` escreve `Buffer`
+ * como `{"type":"Buffer","data":[137,80,...]}`: um número por byte, e com a
+ * indentação do roteador um número por LINHA. Uma foto de 300 KB virava 4,9 MiB
+ * de resposta, acima do que a função entrega, e a exportação do titular (a
+ * única porta que o cancelado tem, ADR-0045 §1) falhava inteira.
+ *
+ * Em base64 o anexo cresce um terço, e sai com o tamanho ao lado, que é o que
+ * deixa quem recebe o arquivo conferir e reabrir o anexo.
+ */
+function linhaExportavel(linha) {
+  const saida = {};
+  for (const [coluna, valor] of Object.entries(linha)) {
+    saida[coluna] = Buffer.isBuffer(valor)
+      ? { bytes: valor.length, base64: valor.toString('base64') }
+      : valor;
+  }
+  return saida;
+}
+
 export async function montarExportacao(db, { agora = new Date() } = {}) {
   const tabelas = await tabelasDeUsuario(db);
   const dados = {};
   for (const t of tabelas) {
     // ⛔ O nome da tabela vem de `information_schema` filtrado pelo schema
     // deste handle, nunca de entrada do usuário. Ver `tabelasDeUsuario`.
-    dados[t] = (await db.todos(`select * from "${t}"`)).map((linha) => ({ ...linha }));
+    dados[t] = (await db.todos(`select * from "${t}"`)).map(linhaExportavel);
   }
   return {
     formato: 'financas-export-v1',
