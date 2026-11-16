@@ -8,6 +8,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -75,4 +76,27 @@ test('smoke — conecta no Postgres de desenvolvimento, roda select 1, fecha', a
   } finally {
     await fechar();
   }
+});
+
+// ---------------------------------------------------------------------------
+// AUD-009 (A9-01): uma conexão perdida não pode derrubar o processo
+// ---------------------------------------------------------------------------
+
+test('AUD-009: `error` no pool (conexão OCIOSA perdida) tem ouvinte, e não vira exceção não tratada', async (t) => {
+  if (!process.env.DATABASE_URL) return t.skip('DATABASE_URL ausente');
+  const p = pool();
+  // Sem ouvinte, `emit('error')` de um EventEmitter LANÇA, e no processo real
+  // isso é `uncaughtException`: a instância cai com todas as requisições dela.
+  assert.ok(p.listenerCount('error') > 0, 'o pool não tem ouvinte de `error`');
+  assert.doesNotThrow(() => p.emit('error', Object.assign(new Error('Connection terminated unexpectedly'), { code: 'ECONNRESET' })));
+});
+
+test('AUD-009: `error` num cliente EMPRESTADO tem ouvinte desde o `connect`', async (t) => {
+  if (!process.env.DATABASE_URL) return t.skip('DATABASE_URL ausente');
+  const p = pool();
+  const cliente = new EventEmitter();
+  // O pg-pool emite `connect` com cada cliente novo. É ali que o ouvinte entra.
+  p.emit('connect', cliente);
+  assert.ok(cliente.listenerCount('error') > 0, 'o cliente novo ficou sem ouvinte de `error`');
+  assert.doesNotThrow(() => cliente.emit('error', new Error('Connection terminated unexpectedly')));
 });
