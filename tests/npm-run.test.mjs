@@ -269,14 +269,28 @@ test('`npm run assinante:excluir tenant --aplicar` SEM `--`: a flag é engolida 
  * sem medição que a versão anterior deste arquivo fazia sobre ele.
  */
 test('`npm run retencao:varrer --aplicar` SEM `--`: cai em modo SECO, silenciosamente', () => {
-  const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-npmrun-retencao-'));
+  /**
+   * ⛔ AUD-001 (A12-202): este caso NÃO pode alcançar banco nenhum.
+   *
+   * Até 16/11/2026 o filho herdava a `DATABASE_URL` do `.env` e o recíproco
+   * com `--` rodava a varredura DE VERDADE, com `--aplicar`, no registro
+   * global: rodar a suíte apagava assinante vencido. O "isolamento" era
+   * `YF_DIR_DADOS`, que nenhum código lê desde a Fase O.
+   *
+   * O que se mede aqui é a travessia da flag pelo npm, e para isso basta a
+   * linha de modo, que a ferramenta anuncia ANTES de abrir o banco. As duas
+   * URLs apontam para uma porta que recusa conexão: se a ferramenta voltar a
+   * tocar o banco antes de anunciar o modo, o caso fica vermelho em vez de
+   * destruir dado.
+   */
+  const BANCO_INALCANCAVEL = 'postgres://ninguem:ninguem@127.0.0.1:1/nada';
   const opcoes = {
     cwd: RAIZ,
-    env: { ...process.env, YF_DIR_DADOS: dirTemp },
+    env: { ...process.env, DATABASE_URL: BANCO_INALCANCAVEL, DATABASE_URL_SESSAO: BANCO_INALCANCAVEL },
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   };
-  try {
+  {
     const linhaSemSeparador = 'npm run retencao:varrer --aplicar';
     let saida;
     try {
@@ -292,7 +306,7 @@ test('`npm run retencao:varrer --aplicar` SEM `--`: cai em modo SECO, silenciosa
     );
     assert.doesNotMatch(saida, /modo APLICAR/, `--aplicar chegou ao script sem o --, e não deveria: ${saida}`);
 
-    // O RECÍPROCO, com `--`: o mesmo comando em modo de verdade.
+    // O RECÍPROCO, com `--`: a flag chega ao script. Nada é apagado: não há banco.
     const linhaComSeparador = 'npm run retencao:varrer -- --aplicar';
     let saidaComSeparador;
     try {
@@ -306,8 +320,6 @@ test('`npm run retencao:varrer --aplicar` SEM `--`: cai em modo SECO, silenciosa
       saidaComSeparador, /modo APLICAR/,
       `com -- a flag deveria chegar e o log dizer "modo APLICAR": ${saidaComSeparador}`,
     );
-  } finally {
-    fs.rmSync(dirTemp, { recursive: true, force: true });
   }
 });
 

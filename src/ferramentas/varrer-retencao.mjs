@@ -39,13 +39,27 @@ carregarEnv();
 const comJson = process.argv.includes('--json');
 const aplicar = process.argv.includes('--aplicar');
 
+/**
+ * ⛔ O MODO É ANUNCIADO ANTES DE ABRIR O BANCO (AUD-001).
+ *
+ * Ele saía depois da varredura, junto do resumo. Duas consequências: quem
+ * opera só descobria em que modo estava depois de o estrago estar feito, e o
+ * teste da travessia da flag pelo npm precisava deixar a varredura RODAR para
+ * ler a linha, com `--aplicar`, contra o banco do `.env`.
+ *
+ * O modo vem de `aplicar`, que é o que `varrerRetencao` recebe; o relatório
+ * devolve o mesmo valor em `seco`.
+ */
+if (!comJson) {
+  log.info('retencao', aplicar ? 'modo APLICAR — os vencidos SERÃO apagados' : 'modo SECO — nada será apagado (use --aplicar)');
+}
+
 const relatorio = await varrerRetencao({ aplicar, silencioso: comJson });
 
 if (comJson) {
   process.stdout.write(`${JSON.stringify(relatorio, null, 2)}\n`);
 } else {
   log.info('retencao', `dados: ${relatorio.dirDados}`);
-  log.info('retencao', relatorio.seco ? 'modo SECO — nada será apagado (use --aplicar)' : 'modo APLICAR — os vencidos SERÃO apagados');
   log.info('retencao', `assinantes: ${relatorio.total} · vencidos: ${relatorio.vencidos} · apagados: ${relatorio.apagados} · falharam: ${relatorio.falharam}`);
   for (const a of relatorio.assinantes.filter((x) => x.erro)) log.erro('retencao', `${a.tenant}: ${a.erro}`);
   if (relatorio.motivo) log.aviso('retencao', relatorio.motivo);
