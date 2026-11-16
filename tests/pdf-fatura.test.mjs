@@ -210,3 +210,62 @@ test('pdf: data impossível é descartada, não vira 30 de fevereiro', () => {
   assert.equal(r.lancamentos.length, 1);
   assert.equal(r.lancamentos[0].descricao_original, 'COMPRA VALIDA');
 });
+
+// ---------------------------------------------------------------------------
+// AUD-011 (A9-03): teto de descompressão e varredura linear no leitor de PDF
+// ---------------------------------------------------------------------------
+
+/** Roda `fn`, devolve o tempo em ms e o erro (se houve). */
+function cronometrarPdf(fn) {
+  const inicio = process.hrtime.bigint();
+  let erro = null;
+  try { fn(); } catch (e) { erro = e; }
+  return { ms: Number(process.hrtime.bigint() - inicio) / 1e6, erro };
+}
+
+/** Um PDF mínimo com um único stream FlateDecode, com os bytes dados. */
+function pdfComStream(comprimido) {
+  return Buffer.concat([
+    Buffer.from('%PDF-1.4\n', 'latin1'),
+    Buffer.from(`1 0 obj\n<< /Length ${comprimido.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'),
+    comprimido,
+    Buffer.from('\nendstream\nendobj\n%%EOF\n', 'latin1'),
+  ]);
+}
+
+test('AUD-011: bomba de descompressão é recusada com ErroDePdf, sem inflar o arquivo inteiro', () => {
+  // 64 MB de espaços cabem em ~64 KB comprimidos. Sem teto, 10 MiB assim pedem ~10 GB.
+  const bomba = pdfComStream(zlib.deflateSync(Buffer.alloc(64 * 1024 * 1024, 0x20)));
+  assert.ok(bomba.length < 200_000, 'a bomba do teste deveria ser pequena');
+
+  const { ms, erro } = cronometrarPdf(() => extrairTexto(bomba));
+
+  assert.ok(erro instanceof ErroDePdf, `esperava ErroDePdf, veio: ${erro?.name ?? 'nenhum erro'}: ${erro?.message ?? ''}`);
+  assert.match(erro.message, /grande demais/i, 'a mensagem tem de dizer por que recusou');
+  assert.ok(ms < 1500, `levou ${ms.toFixed(0)} ms para recusar a bomba; o teto é 1500 ms`);
+});
+
+test('AUD-011: uma fatura comum de 2 MB de texto continua sendo lida (o teto não pega arquivo legítimo)', () => {
+  const linhas = Array.from({ length: 40_000 }, (_, i) => `10/08 COMPRA SINTETICA NUMERO ${i} 12,34`);
+  const r = extrairTexto(pdfSintetico(linhas));
+  assert.equal(r.linhas.length, 40_000);
+});
+
+test('AUD-011: 150 KB de dígitos depois de %PDF- não recuam a varredura a cada posição', () => {
+  // Com `(\d+)\s+(\d+)\s+obj`, 40 KB levavam 0,7 s e dobrar quadruplicava.
+  const hostil = Buffer.from(`%PDF-${'7'.repeat(150_000)}`, 'latin1');
+  const { ms } = cronometrarPdf(() => extrairTexto(hostil));
+  assert.ok(ms < 1000, `levou ${ms.toFixed(0)} ms em 150 KB de dígitos; o teto é 1000 ms`);
+});
+
+test('AUD-011: 300 mil "1 0 obj" sem nenhum endobj não releem o arquivo a cada ocorrência', () => {
+  const hostil = Buffer.from(`%PDF-1.4\n${'1 0 obj\n'.repeat(300_000)}`, 'latin1');
+  const { ms } = cronometrarPdf(() => extrairTexto(hostil));
+  assert.ok(ms < 1000, `levou ${ms.toFixed(0)} ms com 300 mil aberturas sem fechamento; o teto é 1000 ms`);
+});
+
+test('AUD-011: 300 mil aberturas e UM endobj lá no fim também não custam uma busca cada', () => {
+  const hostil = Buffer.from(`%PDF-1.4\n${'1 0 obj\n'.repeat(300_000)}endobj\n`, 'latin1');
+  const { ms } = cronometrarPdf(() => extrairTexto(hostil));
+  assert.ok(ms < 2000, `levou ${ms.toFixed(0)} ms com 300 mil aberturas e um fechamento; o teto é 2000 ms`);
+});
