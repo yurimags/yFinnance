@@ -56,7 +56,7 @@ suíte inteira em `fail 0` no fim.
 | **A.9** | `node` | ✅ `OK` | `docs/auditoria/09-node.md`: 0 Crítica, 3 Altas, 1 Média, 3 Baixas; A9-01 conferido pelo coordenador (nenhum `on('error')` em `conexao.mjs`/`banco.mjs`) |
 | **A.10** | `differential-review` | ✅ `OK` | `docs/auditoria/10-differential-review.md`: base `47f629e`, 22 commits revisados; 0 Crítica, 0 Alta, 3 Médias; A10-01 conferido pelo coordenador (`src/http/api.mjs:1571`, `encerrarSessao` sem `await`) |
 | **A.11** | `property-based-testing` | ✅ `OK` | `tests/propriedades.test.mjs`: **14 de 14** (`ℹ pass 14 · ℹ fail 0`, 22,3 s); `docs/auditoria/11-property-based-testing.md`: 3 contraexemplos viraram achados (1 Alta, 1 Média, 1 Baixa) |
-| **A.12** | `test-guard` | ⬜ `PENDENTE` | |
+| **A.12** | `test-guard` | ✅ `OK` | `docs/auditoria/12-test-guard.md`: 65 arquivos revisados; 0 Crítica, 5 Altas, 9 Médias, 5 Baixas; seis execuções, todas sobre cópias no scratchpad |
 | **A.13** | Triagem e ponto de parada | ⬜ `PENDENTE` | |
 | **A.14** | Correções | ⬜ `PENDENTE` | |
 | **A.15** | Encerramento | ⬜ `PENDENTE` | |
@@ -148,6 +148,10 @@ saúde do banco foi medida e registrada.
 | 30/09/2026 | A.11 | exploração no scratchpad (≈20 mil casos por propriedade + calendário 1900-2100): 2 contraexemplos puros (valor `R$` sem milhar; vencimento = fechamento em mês curto) |
 | 30/09/2026 | A.11 | 1ª rodada da suíte: 13 de 14; a de importação achou o 3º contraexemplo (linha repetida no extrato → 409 e nada importado), reduzido ao caso mínimo contra o banco. Entrou na suíte a versão sem repetição, com o comentário apontando o achado |
 | 30/09/2026 | A.11 | 2ª rodada: **14 de 14**; portões do §7 conferidos (sem segredo real nos relatórios, `git diff master -- src/ package.json` vazio); `OK` |
+| 16/11/2026 | retomada | projeto parado desde 30/09; o dono relatou que não conseguia fazer login. Supabase de dev `INACTIVE` de novo (O-1); `restore_project` → `{"success":true}`, `ACTIVE_HEALTHY` em cerca de 8 min. Plano da retomada: `docs/superpowers/plans/2026-11-16-voltar-a-funcionar.md` |
+| 16/11/2026 | login | `conexao.test.mjs`: **4 de 4**, smoke em 608 ms → instância saudável. `auth.test.mjs` + `auth-http.test.mjs` + `sessao-tenant.test.mjs`: `ℹ tests 48 · ℹ pass 48 · ℹ fail 0`, 63 s |
+| 16/11/2026 | login | app hospedado de pé em `localhost:8734` (assinante único `dev-conferencia-local`, 4 migrations de tenant aplicadas na subida). Fluxo pela API, com conta de teste: `registrar 201` → `eu 200 modo sessao` → `logout 200` (cookie `Max-Age=0`) → `eu 200 usuario null` → `login senha errada 401` → `login 200` → `refresh 200` → `eu 200` → `estado {precisa_criar_conta:false, exige_login:true}` |
+| 16/11/2026 | login | preview `yfinnance-preview.vercel.app`: `/api/saude 200` (10,9 s, cold start), `/api/auth/estado 200 {precisa_criar_conta:false, exige_login:true}`, `/ 200`. **A entrada pelo navegador com a conta do dono não foi feita pelo agente** (a senha é do dono); fica como conferência dele (O-4) |
 
 ---
 
@@ -159,6 +163,9 @@ saúde do banco foi medida e registrada.
 
 | # | achado | impacto |
 |---|---|---|
+| O-6 | Banco fora do ar com o app de pé não foi reproduzido ao vivo: o processo hospedado **recusa subir** sem banco (saída 4), e reproduzir no Vercel exigiria pausar o projeto. Lido no código: `ErroDeConexao` está em `ERROS_DO_OPERADOR` (corpo genérico) e a montagem do contexto em `api/proxy.mjs` não fica em cache quando falha | candidato a caso de teste na triagem: a resposta do `proxy.mjs` com o pooler respondendo `tenant/user not found`. `api/proxy.mjs:464` devolve a mensagem de `ErroDeConfiguracao` no corpo do 503; conferir contra os ADRs se isso é deliberado |
+| O-5 | No modo hospedado **não há login pelo navegador em `http://localhost`**: a camada anti-CSRF só aceita `Origin` HTTPS da allowlist (`src/http/seguranca.mjs:238`), e a tela responde `403 Origin não permitido`. Não é defeito, é o desenho; o modo local morreu na Fase O | conferência de tela é no preview (HTTPS). Para API local, mandar `Origin: https://localhost:8734`. O lançador está em `.claude/dev-hospedado.mjs` |
+| O-4 | A causa do "não consigo fazer login" de 16/11 foi o banco pausado, e ele **vai pausar de novo** a cada semana sem uso enquanto o plano for o grátis | decisão de infraestrutura do dono antes de vender: plano pago do Supabase. Até lá, reativar com `restore_project` |
 | O-3 | Nove auditores em paralelo esgotam o limite de uso da conta: seis caíram com HTTP 429 no meio da leitura | se cair de novo, retomar em lotes menores; o relatório só conta quando está gravado e completo em disco |
 | O-2 | Os relatórios por skill usam ID provisório `A<N>-NN`; o `AUD-NNN` do §6 só nasce na triagem do A.13, depois da deduplicação | evita renumerar doze arquivos quando duas skills acharem a mesma causa |
 | O-1 | O projeto Supabase de dev está **pausado** (`INACTIVE`), e o pooler responde `tenant/user ... not found`, um erro que parece credencial errada | A.11 e A.12 não rodam teste de banco sem reativar; o sintoma é outro que o do estrangulamento (falha em 1 s, não em 100 s) |
