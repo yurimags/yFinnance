@@ -143,6 +143,9 @@ class Banco {
     if (this.#cliente) return fn(this.#cliente);
 
     const cliente = await this.#pool.connect();
+    // ⛔ A soltura é guardada AGORA, e não lida no `finally` (AUD-003). A razão
+    // inteira está em `transacao()`.
+    const soltarEmprestimo = cliente.release;
     try {
       await cliente.query('begin');
       await cliente.query("select set_config('search_path', $1, true)", [caminhoDeBusca(this.#schema)]);
@@ -158,7 +161,7 @@ class Banco {
       }
       throw e;
     } finally {
-      cliente.release();
+      soltarEmprestimo();
     }
   }
 
@@ -249,6 +252,22 @@ export async function transacao(banco, fn) {
 
   if (i.profundidade === 0) {
     const cliente = await i.pool.connect();
+    /**
+     * ⛔ A SOLTURA É GUARDADA NA HORA DO EMPRÉSTIMO, e não lida no `finally`
+     * (AUD-003, achado A3-01).
+     *
+     * O pg-pool troca `client.release` a CADA empréstimo, por uma função que
+     * só vale uma vez. Lida no `finally`, ela é a do empréstimo que estiver em
+     * curso naquele momento: se qualquer outro código devolveu este cliente
+     * antes da hora, o próximo assinante já o tomou, e o `finally` daqui
+     * soltaria o empréstimo DELE, com a transação dele aberta. O terceiro
+     * assinante receberia o cliente, mudaria o `search_path`, e o segundo
+     * passaria a ler e gravar no schema do terceiro.
+     *
+     * Guardada aqui, uma segunda soltura LANÇA (`already been released`) em vez
+     * de liberar o que é de outro. Falhar alto é a única saída certa.
+     */
+    const soltarEmprestimo = cliente.release;
     i.assumir(cliente);
     try {
       await cliente.query('begin');
@@ -271,7 +290,7 @@ export async function transacao(banco, fn) {
       return resultado;
     } finally {
       i.soltar();
-      cliente.release();
+      soltarEmprestimo();
     }
   }
 
@@ -378,13 +397,21 @@ export async function tamanhoDoBancoBytes(banco) {
  * instância.
  */
 export async function fechar(banco) {
-  const i = banco?.[INTERNO];
-  if (!i?.cliente) return;
-  try {
-    await i.cliente.query('rollback');
-  } catch {
-    // Sem transação aberta, ou conexão já perdida: soltar o cliente é o que importa.
-  }
-  i.cliente.release();
-  i.soltar();
+  /**
+   * ⛔ `fechar()` NÃO TOCA EM CLIENTE NENHUM (AUD-003, achado A3-01).
+   *
+   * Ela mandava `rollback` e devolvia `i.cliente` ao pool. Só que o handle só
+   * segura cliente DENTRO de `transacao()`, então `i.cliente` preenchido quer
+   * dizer exatamente uma coisa: há uma transação em voo, de OUTRA requisição,
+   * neste handle compartilhado (`fecharTenant` chama isto no handle do cache,
+   * na exclusão de um assinante). Devolver esse cliente entregava-o ao próximo
+   * assinante com a transação original ainda viva no código.
+   *
+   * Quem solta o cliente de uma transação é o `finally` dela, e mais ninguém.
+   * Fora de transação o handle não segura conexão, e não há o que soltar.
+   *
+   * A validação do argumento fica: `fechar(algoQueNãoÉHandle)` continua sendo
+   * um não-fazer silencioso, como sempre foi.
+   */
+  void banco?.[INTERNO];
 }
