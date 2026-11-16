@@ -484,3 +484,83 @@ test('SEPARAÇÃO: `stripe_eventos` vive no registro, e NUNCA no banco do client
     assert.ok(!/stripe/i.test(sql), `${nome} menciona Stripe — o banco do cliente não pode conhecê-lo`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// AUD-004 (A1-01, A4-01): o e-mail não religa quem já tem cliente no Stripe
+// ---------------------------------------------------------------------------
+
+test('AUD-004: compra nova com o e-mail de um assinante ATIVO não troca o cliente nem a assinatura dele', async () => {
+  const { db, fim } = await abrir();
+  const nasceu = await aplicarEvento(db, checkoutPago('v@x.com', { customer: 'cus_V', subscription: 'sub_V' }), { agora: T0 });
+
+  const id = evt();
+  const r = await aplicarEvento(
+    db,
+    checkoutPago('v@x.com', { id, quando: maisDias(1), customer: 'cus_NOVO', subscription: 'sub_NOVO' }),
+    { agora: maisDias(1) },
+  );
+
+  assert.equal(r.aplicado, false, 'o segundo checkout não pode ser aplicado sobre o assinante vinculado');
+  const a = await assinantes.porTenant(db, nasceu.tenant);
+  assert.equal(a.stripe_customer_id, 'cus_V', 'o cliente do Stripe do assinante foi trocado pelo e-mail');
+  assert.equal(a.stripe_subscription_id, 'sub_V', 'a assinatura do assinante foi trocada pelo e-mail');
+  assert.equal(a.estado, 'ativa');
+  assert.equal(await assinantes.quantos(db), 1, 'a compra duplicada não pode fazer nascer um segundo assinante com o mesmo e-mail');
+
+  const linha = await db.um('select aplicado, motivo, tenant from stripe_eventos where event_id = $1', [id]);
+  assert.equal(Number(linha.aplicado), 0);
+  assert.match(linha.motivo, /já vinculado a outro cliente/, 'o operador precisa saber por que o evento não entrou');
+  assert.equal(linha.tenant, nasceu.tenant, 'e de qual assinante se trata, para reembolsar a excedente');
+
+  fim();
+});
+
+test('AUD-004: cancelar a assinatura excedente não derruba o acesso de quem continua pagando a primeira', async () => {
+  const { db, fim } = await abrir();
+  const nasceu = await aplicarEvento(db, checkoutPago('v@x.com', { customer: 'cus_V', subscription: 'sub_V' }), { agora: T0 });
+  await aplicarEvento(
+    db,
+    checkoutPago('v@x.com', { quando: maisDias(1), customer: 'cus_NOVO', subscription: 'sub_NOVO' }),
+    { agora: maisDias(1) },
+  );
+
+  await aplicarEvento(
+    db,
+    eventoDeAssinatura('customer.subscription.deleted', {
+      quando: maisDias(2), status: 'canceled', customer: 'cus_NOVO', subscription: 'sub_NOVO',
+    }),
+    { agora: maisDias(2) },
+  );
+
+  const a = await assinantes.porTenant(db, nasceu.tenant);
+  assert.equal(a.estado, 'ativa', 'o cancelamento da excedente cancelou o assinante que paga a primeira');
+  assert.equal(assinantes.temAcesso(a, { agora: maisDias(2) }), true);
+
+  fim();
+});
+
+test('AUD-004: quem CANCELOU e compra de novo com o mesmo e-mail volta, com o cliente novo', async () => {
+  const { db, fim } = await abrir();
+  const nasceu = await aplicarEvento(db, checkoutPago('v@x.com', { customer: 'cus_V', subscription: 'sub_V' }), { agora: T0 });
+  await aplicarEvento(
+    db,
+    eventoDeAssinatura('customer.subscription.deleted', {
+      quando: maisDias(5), status: 'canceled', customer: 'cus_V', subscription: 'sub_V',
+    }),
+    { agora: maisDias(5) },
+  );
+
+  const r = await aplicarEvento(
+    db,
+    checkoutPago('v@x.com', { quando: maisDias(10), customer: 'cus_VOLTA', subscription: 'sub_VOLTA' }),
+    { agora: maisDias(10) },
+  );
+
+  assert.equal(r.aplicado, true, 'a recompra de quem cancelou tem de entrar');
+  const a = await assinantes.porTenant(db, nasceu.tenant);
+  assert.equal(a.estado, 'ativa');
+  assert.equal(a.stripe_customer_id, 'cus_VOLTA');
+  assert.equal(a.stripe_subscription_id, 'sub_VOLTA');
+
+  fim();
+});

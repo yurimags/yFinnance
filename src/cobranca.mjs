@@ -92,10 +92,34 @@ async function acharAssinante(db, intencao) {
   }
   if (intencao.email) {
     const porEmail = await assinantes.porEmail(db, intencao.email);
-    if (porEmail) return porEmail;
+    if (porEmail) {
+      /**
+       * ⛔ O E-MAIL NÃO RELIGA QUEM JÁ TEM CLIENTE NO STRIPE (AUD-004).
+       *
+       * Chegar aqui quer dizer que a assinatura e o cliente do evento NÃO são
+       * os do assinante. Se ele já está vinculado a outro cliente e a
+       * assinatura dele não foi cancelada, este evento é de OUTRA compra com o
+       * mesmo e-mail: uma compra duplicada, ou alguém digitando o e-mail
+       * alheio no Payment Link. Aplicá-lo trocava os ids do assinante, e daí
+       * em diante o cancelamento da compra excedente derrubava o acesso de
+       * quem continuava pagando a primeira.
+       *
+       * ⚠️ `cancelada` passa, de propósito: quem cancelou e compra de novo
+       * recebe um cliente novo do Payment Link, e é pelo e-mail que volta.
+       */
+      const vinculadoAOutro = porEmail.stripe_customer_id
+        && intencao.customerId
+        && porEmail.stripe_customer_id !== intencao.customerId
+        && porEmail.estado !== 'cancelada';
+      if (vinculadoAOutro) return { ...porEmail, [CONFLITO_DE_VINCULO]: true };
+      return porEmail;
+    }
   }
   return null;
 }
+
+/** Marca, no retorno de `acharAssinante`, o casamento por e-mail recusado. */
+const CONFLITO_DE_VINCULO = Symbol('cobranca.conflitoDeVinculo');
 
 /**
  * Aplica UM evento já verificado. Devolve o que aconteceu, sem lançar por
@@ -143,6 +167,20 @@ export async function aplicarEvento(db, evento, { agora = new Date() } = {}) {
       await registrar(b, { motivo: 'em processamento' });
 
       let assinante = await acharAssinante(b, intencao);
+
+      if (assinante?.[CONFLITO_DE_VINCULO]) {
+        // Registrado COM o tenant: é por ele que o operador acha de quem é a
+        // cobrança excedente, para reembolsar e cancelar no Dashboard.
+        await b.executar(
+          'update stripe_eventos set tenant = $1, motivo = $2 where event_id = $3',
+          [
+            assinante.tenant,
+            'e-mail casou com assinante já vinculado a outro cliente (possível compra duplicada)',
+            intencao.id,
+          ],
+        );
+        return { ...intencao, novo: true, aplicado: false, tenant: assinante.tenant, conflitoDeVinculo: true };
+      }
 
       /**
        * O nascimento de um assinante pagante.
