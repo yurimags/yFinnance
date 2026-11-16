@@ -232,7 +232,10 @@ test('armadilha 60 — o cliente volta ao pool só DEPOIS do commit: transação
     // acabariam na mesma conexão e o ROLLBACK de uma apagaria a outra.
     const outro = abrir(schema);
 
-    const boa = await transacao(banco, async (b) => {
+    // ⛔ SEM `await` aqui (AUD-015, A12-101). Com ele a transação boa terminava
+    // inteira antes de a ruim ser chamada: as duas rodavam em SÉRIE, e o caso
+    // ficava verde com um `transacao()` que devolve o cliente antes do commit.
+    const boa = transacao(banco, async (b) => { // await-ok: fica em voo de propósito; é esperada mais abaixo
       await b.executar('insert into itens (nome) values ($1)', ['sobrevivente']);
       // Segura a transação aberta enquanto a outra falha, para que as duas se
       // sobreponham de verdade — sem isso o teste passaria por acidente.
