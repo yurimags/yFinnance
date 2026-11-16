@@ -57,7 +57,7 @@ suíte inteira em `fail 0` no fim.
 | **A.10** | `differential-review` | ✅ `OK` | `docs/auditoria/10-differential-review.md`: base `47f629e`, 22 commits revisados; 0 Crítica, 0 Alta, 3 Médias; A10-01 conferido pelo coordenador (`src/http/api.mjs:1571`, `encerrarSessao` sem `await`) |
 | **A.11** | `property-based-testing` | ✅ `OK` | `tests/propriedades.test.mjs`: **14 de 14** (`ℹ pass 14 · ℹ fail 0`, 22,3 s); `docs/auditoria/11-property-based-testing.md`: 3 contraexemplos viraram achados (1 Alta, 1 Média, 1 Baixa) |
 | **A.12** | `test-guard` | ✅ `OK` | `docs/auditoria/12-test-guard.md`: 65 arquivos revisados; 0 Crítica, 5 Altas, 9 Médias, 5 Baixas; seis execuções, todas sobre cópias no scratchpad |
-| **A.13** | Triagem e ponto de parada | ⬜ `PENDENTE` | |
+| **A.13** | Triagem e ponto de parada | 🟡 `EM ANDAMENTO` | `docs/auditoria/13-triagem.md`: 79 achados com ID, 77 causas depois de fundir A4-01 em A1-01 e A11-02 em A5-01; 18 Altos em ordem (AUD-001 a AUD-018), 59 pendências; **parado nas decisões D-3 a D-6 do dono** |
 | **A.14** | Correções | ⬜ `PENDENTE` | |
 | **A.15** | Encerramento | ⬜ `PENDENTE` | |
 
@@ -152,6 +152,7 @@ saúde do banco foi medida e registrada.
 | 16/11/2026 | login | `conexao.test.mjs`: **4 de 4**, smoke em 608 ms → instância saudável. `auth.test.mjs` + `auth-http.test.mjs` + `sessao-tenant.test.mjs`: `ℹ tests 48 · ℹ pass 48 · ℹ fail 0`, 63 s |
 | 16/11/2026 | login | app hospedado de pé em `localhost:8734` (assinante único `dev-conferencia-local`, 4 migrations de tenant aplicadas na subida). Fluxo pela API, com conta de teste: `registrar 201` → `eu 200 modo sessao` → `logout 200` (cookie `Max-Age=0`) → `eu 200 usuario null` → `login senha errada 401` → `login 200` → `refresh 200` → `eu 200` → `estado {precisa_criar_conta:false, exige_login:true}` |
 | 16/11/2026 | login | preview `yfinnance-preview.vercel.app`: `/api/saude 200` (10,9 s, cold start), `/api/auth/estado 200 {precisa_criar_conta:false, exige_login:true}`, `/ 200`. **A entrada pelo navegador com a conta do dono não foi feita pelo agente** (a senha é do dono); fica como conferência dele (O-4) |
+| 16/11/2026 | A.13 | triagem escrita. Reconferência: zero commits em `src/` e `api/` desde 29/09, então todo achado segue de pé; A5-01 reexecutado (`R$ 1234,56` → R$ 123,00) e A9-01 conferido por busca. Nenhum Alto conflita com ADR. Ponto de parada: D-3 a D-6 |
 
 ---
 

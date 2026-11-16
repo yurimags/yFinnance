@@ -54,7 +54,15 @@ teste de exemplo, que ele já tem.
 
 Os anos do calendário (1900, 2000, 2024, 2026, 2100) cobrem os quatro tipos de
 fevereiro do calendário gregoriano, então os doze meses dão todo mês de 28, 29, 30
-e 31 dias. A propriedade 13 tem a asserção recíproca (o valor muda o hash) porque
+e 31 dias.
+
+> ⚠️ **Corrigido pelo A.12 (achado A12-209 em `12-test-guard.md`):** as
+> propriedades 11 e 12 tiram a duração do mês de `datas.ultimoDiaDoMes`, que é
+> a mesma expressão do código sob teste. Elas provam que o calendário do cartão
+> é coerente com `ultimoDiaDoMes`, e **não** que `ultimoDiaDoMes` está certo:
+> junho sabotado com 31 dias passa nas duas. A frase acima vale para os meses
+> que o gerador visita, não para a duração deles. O oráculo independente (tabela
+> literal das doze durações) é a correção proposta lá. A propriedade 13 tem a asserção recíproca (o valor muda o hash) porque
 sem ela um hash constante passaria.
 
 **Evidência:**
