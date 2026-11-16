@@ -16,6 +16,7 @@ import * as entrada from '../src/dominio/entrada.mjs';
 import { categorizar, aprender, listarAprendido, esquecer } from '../src/dominio/categorizar.mjs';
 import { redigirResposta, processarToque } from '../src/dominio/assistente.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
+import { abrir as abrirBanco } from '../src/core/banco.mjs';
 
 const HOJE = '2026-08-12';
 
@@ -457,4 +458,33 @@ test('resumo conta o que espera decisão', () => comBanco(async (db) => {
   const r = await entrada.resumo(db);
   assert.equal(r.pendentes, 1);
   assert.equal(r.lancadas, 1);
+}));
+
+// ---------------------------------------------------------------------------
+// AUD-006 (A7-02): dois toques em "Lançar" gravam UM lançamento
+// ---------------------------------------------------------------------------
+
+test('AUD-006: duas confirmações simultâneas da mesma pendência gravam um lançamento, e a outra leva 409', () => comBanco(async (db) => {
+  await contaCorrente(db);
+  const r = await entrada.receber(db, { origemMsgId: '1:606', texto: 'padaria 18,50', hoje: HOJE });
+  assert.equal(r.situacao, 'pendente', 'o cenário exige uma pendência');
+
+  // Dois handles do MESMO schema: são duas requisições, cada uma com a sua
+  // conexão. Num handle só as duas dividiriam a transação e o caso mediria
+  // outra coisa.
+  const outro = abrirBanco(db.schema);
+  const resultados = await Promise.allSettled([
+    entrada.confirmar(db, r.entrada_id),
+    entrada.confirmar(outro, r.entrada_id),
+  ]);
+
+  const deramCerto = resultados.filter((x) => x.status === 'fulfilled');
+  const recusadas = resultados.filter((x) => x.status === 'rejected');
+  assert.equal(deramCerto.length, 1, 'as duas confirmações gravaram');
+  assert.equal(recusadas.length, 1);
+  assert.match(recusadas[0].reason.message, /já virou lançamento/);
+  assert.equal(recusadas[0].reason.status, 409);
+
+  const n = await db.um("select count(*)::int as n from transacoes where descricao ilike '%padaria%'");
+  assert.equal(n.n, 1, 'o toque duplo virou duas despesas');
 }));
