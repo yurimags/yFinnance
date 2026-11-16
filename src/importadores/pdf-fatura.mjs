@@ -140,8 +140,16 @@ function conteudoDoStream(buffer, bruto, obj, orcamento) {
   if (bruto[inicio] === '\r') inicio += 1;
   if (bruto[inicio] === '\n') inicio += 1;
 
+  // ⚠️ Uma busca que não acha `endstream` vale para tudo o que vem DEPOIS dela:
+  // sem lembrar disso, cada objeto com `stream` e sem fechamento relia o
+  // arquivo até o fim (revisão final da AUD-011: 430 KB levavam 2 s, e dobrar
+  // quadruplicava).
+  if (orcamento.semEndstreamAPartirDe !== undefined && inicio >= orcamento.semEndstreamAPartirDe) return null;
   const fimRelativo = bruto.indexOf('endstream', inicio);
-  if (fimRelativo === -1) return null;
+  if (fimRelativo === -1) {
+    orcamento.semEndstreamAPartirDe = inicio;
+    return null;
+  }
   const dados = buffer.subarray(inicio, fimRelativo);
 
   const filtros = /\/Filter\s*(\[[^\]]*\]|\/\w+)/.exec(dicionario)?.[1] ?? '';

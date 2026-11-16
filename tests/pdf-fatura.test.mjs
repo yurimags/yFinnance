@@ -269,3 +269,10 @@ test('AUD-011: 300 mil aberturas e UM endobj lá no fim também não custam uma 
   const { ms } = cronometrarPdf(() => extrairTexto(hostil));
   assert.ok(ms < 2000, `levou ${ms.toFixed(0)} ms com 300 mil aberturas e um fechamento; o teto é 2000 ms`);
 });
+
+test('AUD-011: milhares de objetos com `stream` e sem `endstream` não releem o arquivo a cada um (revisão final, I1)', () => {
+  // 430 KB disto levavam 2,1 s, e dobrar quadruplicava.
+  const hostil = Buffer.from(`%PDF-1.4\n${'1 0 obj\nstream\nendobj\n'.repeat(80_000)}`, 'latin1');
+  const { ms } = cronometrarPdf(() => extrairTexto(hostil));
+  assert.ok(ms < 1000, `levou ${ms.toFixed(0)} ms com 80 mil streams sem fechamento; o teto é 1000 ms`);
+});
