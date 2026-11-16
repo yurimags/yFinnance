@@ -777,6 +777,39 @@ rota('DELETE', '/api/assinante', async ({ ctx, corpo }) => {
    * comportamento geral de erro de `fs` subindo pelo roteador, não desta rota, e
    * está no backlog da Fase F — mas é bom saber que era assim que se descobria.
    */
+  /**
+   * ⛔ A ASSINATURA É CANCELADA NO STRIPE ANTES DE QUALQUER COISA SER APAGADA
+   * (AUD-005, achado A8-01, decisão D-3 do dono em 16/11/2026).
+   *
+   * Sem isto o titular excluía a conta e continuava sendo cobrado; a renovação
+   * seguinte trazia o e-mail dele e recriava o cadastro no registro.
+   *
+   * A ordem é a garantia: se o Stripe falha, NADA é apagado e a resposta diz
+   * por quê. O contrário (apagar e depois tentar cancelar) deixaria, na falha,
+   * uma cobrança viva sem conta nenhuma por onde o titular pudesse cancelá-la.
+   *
+   * ⚠️ `cancelada` não chama o Stripe: a assinatura já acabou do lado de lá.
+   */
+  const assinaturaStripe = ctx.assinante.stripe_subscription_id;
+  if (assinaturaStripe && ctx.assinante.estado !== 'cancelada') {
+    try {
+      await stripe.cancelarAssinatura({
+        chave: ctx.stripe?.chaveSecreta ?? '',
+        subscriptionId: assinaturaStripe,
+        buscar: ctx.buscarStripe ?? undefined,
+      });
+    } catch (causa) {
+      // O texto do Stripe fica no LOG. Ao titular vai o que ele pode fazer.
+      log.erro('assinante', `cancelamento no Stripe falhou na exclusão de ${ctx.tenant}: ${causa?.message ?? causa}`);
+      const e = new Error(
+        'Não foi possível cancelar a assinatura no Stripe, e por isso a conta NÃO foi excluída. '
+        + 'Tente de novo em alguns minutos, ou cancele a assinatura pelo portal de cobrança e repita a exclusão.',
+      );
+      e.status = 502;
+      throw e;
+    }
+  }
+
   await ctx.resolvedor.fecharTenant(ctx.tenant);
 
   const r = await excluirAssinante(ctx.tenant, { forcar: true, registro: ctx.registro });

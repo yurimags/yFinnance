@@ -370,9 +370,37 @@ export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', bu
 
   if (!resposta.ok) {
     const motivo = dados?.error?.message ?? `HTTP ${resposta.status}`;
-    throw new ErroDeStripe(`Stripe recusou: ${motivo}`, { status: 502 });
+    const erro = new ErroDeStripe(`Stripe recusou: ${motivo}`, { status: 502 });
+    // O status que o STRIPE devolveu, à parte do `status` que este app responde.
+    // `cancelarAssinatura` precisa distinguir "não existe mais" de "falhou".
+    erro.statusDoStripe = resposta.status;
+    throw erro;
   }
   return dados;
+}
+
+/**
+ * Cancela uma assinatura, agora (AUD-005, decisão D-3 do dono em 16/11/2026).
+ *
+ * Existe para a exclusão a pedido do titular: sem isto ele apagava a conta e
+ * continuava sendo cobrado, e a renovação seguinte recriava o cadastro dele
+ * com o mesmo e-mail. É a mesma saída de rede do portal, e nenhuma outra.
+ *
+ * ⚠️ Um 404 do Stripe quer dizer que a assinatura já não existe do lado de lá
+ * (cancelada pelo portal, ou apagada no Dashboard). O objetivo já está
+ * cumprido, e travar a exclusão por isso prenderia o titular numa conta que
+ * ele tem o direito de apagar. Qualquer outra falha sobe.
+ */
+export async function cancelarAssinatura({ chave, subscriptionId, ...resto } = {}) {
+  const id = String(subscriptionId ?? '').trim();
+  if (!id) throw new ErroDeStripe('assinatura do Stripe ausente', { status: 500 });
+  try {
+    await chamar(`/v1/subscriptions/${encodeURIComponent(id)}`, { chave, metodo: 'DELETE', ...resto });
+    return { cancelada: true, jaNaoExistia: false };
+  } catch (e) {
+    if (e instanceof ErroDeStripe && e.statusDoStripe === 404) return { cancelada: false, jaNaoExistia: true };
+    throw e;
+  }
 }
 
 /**

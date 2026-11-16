@@ -33,6 +33,7 @@ import { SEM_ASSINATURA, SEM_TOKEN } from '../src/http/rotas.mjs';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as stripe from '../src/integracoes/stripe.mjs';
+import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
 import {
   registroMigrado, fecharBanco, prepararDeTeste, resolvedorDeTeste, fecharResolvedor,
 } from './ajuda.mjs';
@@ -49,6 +50,7 @@ let registro;
 let resolvedor;
 let dirTemp;
 let chamadas;
+let respostaDoStripe = null;
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-portal-'));
@@ -73,6 +75,8 @@ before(async () => {
     // não vê teste, só produção.
     buscarStripe: async (url, opcoes) => {
       chamadas.push({ url, opcoes });
+      // AUD-005: um caso pode trocar a resposta do Stripe, uma vez.
+      if (respostaDoStripe) return respostaDoStripe(url, opcoes);
       return {
         ok: true,
         status: 200,
@@ -267,4 +271,88 @@ test('CHECKOUT: `criarSessaoDeCheckout` NÃO existe mais, e não pode voltar sem
    */
   assert.equal(stripe.criarSessaoDeCheckout, undefined,
     'voltou a existir uma sessão de checkout; ela precisa de rota e de teste de rota, não só de teste de módulo');
+});
+
+// ---------------------------------------------------------------------------
+// AUD-005 (A8-01): excluir a conta cancela a assinatura no Stripe (decisão D-3)
+// ---------------------------------------------------------------------------
+
+// A frase vem do código, e não escrita à mão aqui: uma cópia envelheceria calada.
+const CONFIRMACAO = CONFIRMACAO_EXCLUSAO;
+
+/** Um assinante ATIVO com dono, cliente E assinatura do Stripe. */
+async function comAssinatura(email, customerId, subscriptionId) {
+  const { assinante, access } = await comCustomer(email, customerId);
+  await assinantes.definirEstado(registro, assinante.tenant, 'ativa', {
+    stripe: { customerId, subscriptionId },
+  });
+  return { assinante: await assinantes.porTenant(registro, assinante.tenant), access };
+}
+
+const excluir = ({ assinante, access }) => pedir({
+  caminho: '/api/assinante', metodo: 'DELETE', host: hostDe(assinante.tenant), access,
+  corpo: { confirmacao: CONFIRMACAO, tenant: assinante.tenant },
+});
+
+const respostaHttp = (status, corpo) => async () => ({
+  ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(corpo),
+});
+
+test('AUD-005: excluir a conta com assinatura ativa CANCELA a assinatura no Stripe antes de apagar', async () => {
+  const dono = await comAssinatura('some@exemplo.com', 'cus_some', 'sub_some');
+  assert.equal(dono.assinante.stripe_subscription_id, 'sub_some');
+  const antes = chamadas.length;
+
+  const r = await excluir(dono);
+
+  assert.equal(r.status, 200, r.corpo);
+  const novas = chamadas.slice(antes);
+  assert.equal(novas.length, 1, 'esperava exatamente uma chamada ao Stripe');
+  assert.equal(novas[0].url, 'https://api.stripe.com/v1/subscriptions/sub_some');
+  assert.equal(novas[0].opcoes.method, 'DELETE');
+  assert.equal(await assinantes.porTenant(registro, dono.assinante.tenant), null, 'a conta não foi excluída');
+});
+
+test('AUD-005: se o Stripe falha no cancelamento, NADA é apagado e o titular recebe erro legível', async () => {
+  const dono = await comAssinatura('fica@exemplo.com', 'cus_fica', 'sub_fica');
+  respostaDoStripe = respostaHttp(500, { error: { message: 'An unknown error occurred' } });
+  let r;
+  try {
+    r = await excluir(dono);
+  } finally {
+    respostaDoStripe = null;
+  }
+
+  assert.equal(r.status, 502, r.corpo);
+  assert.match(r.json?.erro ?? '', /cancelar a assinatura/i, 'o titular precisa saber o que não deu certo');
+  const depois = await assinantes.porTenant(registro, dono.assinante.tenant);
+  assert.ok(depois, 'a conta foi apagada com a assinatura ainda cobrando');
+  assert.equal(depois.estado, 'ativa');
+
+  const eu = await pedir({ caminho: '/api/auth/eu', metodo: 'GET', host: hostDe(dono.assinante.tenant), access: dono.access });
+  assert.equal(eu.status, 200, 'os dados do titular deixaram de ser servidos depois de uma exclusão que falhou');
+});
+
+test('AUD-005: assinatura que o Stripe já não conhece (404) não impede a exclusão', async () => {
+  const dono = await comAssinatura('ja-foi@exemplo.com', 'cus_jafoi', 'sub_jafoi');
+  respostaDoStripe = respostaHttp(404, { error: { code: 'resource_missing', message: 'No such subscription' } });
+  let r;
+  try {
+    r = await excluir(dono);
+  } finally {
+    respostaDoStripe = null;
+  }
+
+  assert.equal(r.status, 200, r.corpo);
+  assert.equal(await assinantes.porTenant(registro, dono.assinante.tenant), null);
+});
+
+test('AUD-005: conta sem assinatura no Stripe é excluída sem chamada de rede', async () => {
+  const dono = await comCustomer('sem-sub@exemplo.com', null);
+  const antes = chamadas.length;
+
+  const r = await excluir(dono);
+
+  assert.equal(r.status, 200, r.corpo);
+  assert.equal(chamadas.length, antes, 'chamou o Stripe sem ter assinatura para cancelar');
 });

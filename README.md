@@ -254,6 +254,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `camadas.test.mjs` | nenhum módulo de camada importa a raiz de `src/` (ADR-0048 §2) |
 | `cartao.test.mjs` | **regras 3, 4, 5 e 10**, projeção, invariantes |
 | `cobranca.test.mjs` | idempotência do evento e entitlement **derivado** |
+| `banco-emprestimo.test.mjs` | de quem é o cliente emprestado do pool: `fechar()` no meio de uma transação não cruza o schema de dois assinantes |
 | `banco.test.mjs` | `search_path` por transação, `RETURNING`, `int8` na borda, isolamento entre schemas |
 | `conexao.test.mjs` | a quarta saída (Postgres): host só por variável de ambiente, smoke test |
 | `datas.test.mjs` | fuso, virada de mês/ano, bissexto, ida e volta pt-BR |
@@ -282,6 +283,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `pdf-fatura.test.mjs` | extração sem dependência, **virada de ano** |
 | `pg-schema.test.mjs` | o schema Postgres portado: inventário exato, centavos em `bigint`, auditoria à prova de `TRUNCATE` |
 | `portal.test.mjs` | o portal de cobrança, e o `customer` que **não** vem do corpo |
+| `propriedades.test.mjs` | 14 propriedades sobre dinheiro, datas, fatura e importação, com gerador próprio de semente fixa |
 | `provisionar.test.mjs` | nasce um assinante, e a barreira do segundo dono fica de pé |
 | `recorrencia.test.mjs` | assinaturas, orçamentos, fluxo de caixa |
 | `relatorios.test.mjs` | os sete relatórios, regime declarado |
