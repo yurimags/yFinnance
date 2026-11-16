@@ -426,7 +426,25 @@ export async function confirmar(db, {
   if (!conta) throw new ErroDeDominio('conta de destino não encontrada', { campo: 'conta_id' });
 
   const aceitos = new Set(hashesAceitos ?? []);
-  const paraGravar = itens.filter((i) => aceitos.has(i.hash_dedupe));
+  /**
+   * ⛔ NO MÁXIMO UM ITEM POR HASH (AUD-008, achado A11-01).
+   *
+   * Duas linhas idênticas no mesmo extrato (duas corridas de R$ 15,00 no mesmo
+   * dia) têm o MESMO hash: a prévia marca a primeira `nova` e a cópia
+   * `duplicada`. Filtrar só por hash trazia as duas de volta, a segunda violava
+   * a unicidade e o extrato INTEIRO era recusado, com uma mensagem dizendo que
+   * o lançamento "já existe" (ele não existia; estava repetido no arquivo).
+   *
+   * ⚠️ A segunda corrida legítima continua sem entrar pela importação: o hash
+   * por campos a declara duplicada. Fazer a ordem de ocorrência entrar no hash
+   * é decisão do dono (D-7 da triagem), e não é tomada aqui.
+   */
+  const jaEscolhidos = new Set();
+  const paraGravar = itens.filter((i) => {
+    if (!aceitos.has(i.hash_dedupe) || jaEscolhidos.has(i.hash_dedupe)) return false;
+    jaEscolhidos.add(i.hash_dedupe);
+    return true;
+  });
   if (paraGravar.length === 0) throw new ErroDeDominio('nenhum lançamento selecionado para importar');
 
   const catPadrao = categoriaPadraoId ?? await idDeSistema(db, 'categoria_nao_categorizado_id');
