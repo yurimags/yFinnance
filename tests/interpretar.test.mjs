@@ -185,3 +185,34 @@ test('a confiança sobe com o que foi LIDO, não com o tamanho da frase', () => 
   assert.ok(ler('Uber 23').confianca >= 55, 'valor sozinho já vale a maior parte');
   assert.ok(ler('ontem 23,90 uber no crédito').confianca > ler('uber 23').confianca);
 });
+
+/**
+ * Revisão final da AUD-002 (achado C1). O padrão de milhar sem centavos, posto
+ * para ler "aluguel 1.250", passou a vencer o valor certo quando a frase traz
+ * OUTRO número pontuado que não é dinheiro: quilometragem, agência, CEP, peso,
+ * ano. Eram entradas que funcionavam antes.
+ */
+test('AUD-002: número pontuado que não é dinheiro não vence o valor da frase', () => {
+  assert.equal(ler('pix 200 gasolina km 45.300').valorCentavos, -20000);
+  assert.equal(ler('pix 300 deposito agencia 1.234').valorCentavos, -30000);
+  assert.equal(ler('debito frete 25 cep 01.310-100').valorCentavos, -2500);
+  assert.equal(ler('carne 80 2.500kg').valorCentavos, -8000);
+  assert.equal(ler('ipva 900 de 2.026').valorCentavos, -90000);
+});
+
+test('AUD-002: com dois números candidatos a valor, a leitura NÃO é confiante o bastante para lançar sozinha', () => {
+  // 80 é o piso do lançamento automático (`entrada.mjs`). Abaixo dele vira
+  // pendência, e a pessoa confere o valor antes de gravar.
+  for (const frase of ['pix 200 gasolina km 45.300', 'pix 300 deposito agencia 1.234', 'ipva 900 de 2.026']) {
+    assert.ok(ler(frase).confianca < 80, `"${frase}" saiu com confiança ${ler(frase).confianca}`);
+  }
+  // Um número só continua confiante como antes.
+  assert.ok(ler('pix aluguel 1.250').confianca >= 80);
+  assert.ok(ler('pix 200 gasolina').confianca >= 80);
+});
+
+test('AUD-002: o milhar exige grupos de exatamente três dígitos', () => {
+  // "1.0000" não é mil: é um número malformado, e não pode virar R$ 1.000,00.
+  assert.notEqual(ler('teste 1.0000').valorCentavos, -100000);
+  assert.equal(ler('apartamento 1.250.000').valorCentavos, -125000000);
+});
