@@ -556,3 +556,29 @@ test('só `corpoDoErro` põe `message` num corpo de resposta, em todo src/http/'
   );
   assert.ok(suspeitas[0].startsWith('rotas.mjs:'), `o único lugar tem de ser rotas.mjs; é ${suspeitas[0]}`);
 });
+
+/**
+ * AUD-017 (A12-203): `api/proxy.mjs` é a função de PRODUÇÃO, e o portão acima
+ * nunca a lia. Ela monta corpo de erro por conta própria (`erroDeInfra`), e em
+ * TEMPLATE, forma que o regex de cima não casaria nem dentro de `src/http/`.
+ *
+ * ⚠️ A exceção é NOMEADA, e é uma só: o 503 de configuração incompleta devolve
+ * a mensagem de `ErroDeConfiguracao`. É o achado A2-05 (Baixa), em aberto na
+ * triagem. Ele fica registrado aqui para não crescer: um segundo `message` num
+ * corpo montado em `api/` reprova.
+ */
+test('AUD-017: em api/, só a exceção nomeada põe `message` num corpo de resposta', () => {
+  const DIR_API = path.join(SRC, '..', 'api');
+  const achados = [];
+  for (const nome of fs.readdirSync(DIR_API)) {
+    if (!nome.endsWith('.mjs')) continue;
+    fs.readFileSync(path.join(DIR_API, nome), 'utf8').split('\n').forEach((linha, i) => {
+      if (/^\s*(\*|\/\/)/.test(linha)) return; // comentário
+      if (/\blog\.\w+\(/.test(linha)) return;   // log não é corpo de resposta
+      if (/\.message\b/.test(linha)) achados.push(`${nome}: ${linha.trim()}`);
+    });
+  }
+  assert.deepEqual(achados, [
+    'proxy.mjs: return erroDeInfra(saida, 503, `configuração incompleta neste deploy:\\n${e.message}`);',
+  ], `corpo de erro com \`message\` em api/ fora da exceção nomeada:\n${achados.join('\n')}`);
+});

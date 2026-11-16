@@ -61,7 +61,8 @@
  */
 import process from 'node:process';
 import pg from 'pg';
-import { carregarEnv, exigirAlvoDoEnv, ErroDeAlvo } from '../core/env.mjs';
+import { carregarEnv, exigirAlvoDoEnv } from '../core/env.mjs';
+import { ErroDeConfiguracao } from '../core/modo.mjs';
 import * as log from '../core/log.mjs';
 
 /** A marca. ⛔ Espelha `MARCA_DE_TESTE` de `tests/ajuda.mjs`. */
@@ -90,7 +91,7 @@ carregarEnv();
 try {
   exigirAlvoDoEnv();
 } catch (e) {
-  if (!(e instanceof ErroDeAlvo)) throw e;
+  if (!(e instanceof ErroDeConfiguracao)) throw e;
   log.fatal('Limpeza recusada', [e.message]);
   process.exit(9);
 }

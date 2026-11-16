@@ -17,6 +17,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
+import { ErroDeConfiguracao } from './modo.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -53,14 +54,10 @@ export function carregarEnv({ raiz = RAIZ } = {}) {
  *
  * ⚠️ As mensagens levam o NOME da variável e nunca o valor: a URL carrega a
  * senha do banco.
+ *
+ * O erro é `ErroDeConfiguracao`, e não uma classe nova: é o que ele é, e a
+ * classe já está classificada em `ERROS_DO_OPERADOR`.
  */
-export class ErroDeAlvo extends Error {
-  constructor(mensagem) {
-    super(mensagem);
-    this.name = 'ErroDeAlvo';
-  }
-}
-
 const VARIAVEIS_DE_BANCO = ['DATABASE_URL', 'DATABASE_URL_SESSAO'];
 
 /** Os nomes das variáveis de banco cujo valor no ambiente não é o do `.env`. */
@@ -80,11 +77,11 @@ export function divergenciasDoEnv({ raiz = RAIZ, ambiente = process.env } = {}) 
   });
 }
 
-/** Lança `ErroDeAlvo` se o alvo não é o do `.env`, ou se é o projeto de produção. */
+/** Lança `ErroDeConfiguracao` se o alvo não é o do `.env`, ou se é o projeto de produção. */
 export function exigirAlvoDoEnv({ raiz = RAIZ, ambiente = process.env } = {}) {
   const divergentes = divergenciasDoEnv({ raiz, ambiente });
   if (divergentes.length > 0) {
-    throw new ErroDeAlvo(
+    throw new ErroDeConfiguracao(
       `${divergentes.join(' e ')} está definida no ambiente com um valor DIFERENTE do \`.env\`. `
       + 'A variável do terminal vence o arquivo, e este comando só pode rodar contra o banco de desenvolvimento. '
       + 'Limpe a variável (ou abra outra janela) e rode de novo.',
@@ -94,7 +91,7 @@ export function exigirAlvoDoEnv({ raiz = RAIZ, ambiente = process.env } = {}) {
   if (refDeProducao) {
     const apontam = VARIAVEIS_DE_BANCO.filter((nome) => String(ambiente[nome] ?? '').includes(refDeProducao));
     if (apontam.length > 0) {
-      throw new ErroDeAlvo(
+      throw new ErroDeConfiguracao(
         `${apontam.join(' e ')} aponta para o projeto de produção (YF_REF_PRODUCAO). `
         + 'Este comando só pode rodar contra o banco de desenvolvimento.',
       );

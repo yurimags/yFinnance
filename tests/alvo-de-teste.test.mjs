@@ -18,7 +18,8 @@ import path from 'node:path';
 import process from 'node:process';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { divergenciasDoEnv, exigirAlvoDoEnv, ErroDeAlvo } from '../src/core/env.mjs';
+import { divergenciasDoEnv, exigirAlvoDoEnv } from '../src/core/env.mjs';
+import { ErroDeConfiguracao } from '../src/core/modo.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEV = 'postgres://dev:segredo-dev@dev.exemplo.test:6543/postgres';
@@ -37,7 +38,7 @@ test('AUD-014: variável do shell diferente da do `.env` é acusada pelo NOME, n
 
   assert.throws(
     () => exigirAlvoDoEnv({ raiz, ambiente: { DATABASE_URL: PROD, DATABASE_URL_SESSAO: DEV } }),
-    (e) => e instanceof ErroDeAlvo
+    (e) => e instanceof ErroDeConfiguracao
       && /DATABASE_URL/.test(e.message)
       && !e.message.includes('segredo')
       && !e.message.includes('exemplo.test'),
@@ -69,7 +70,7 @@ test('AUD-014: sem `.env` não há com o que comparar, e a trava do ref de produ
       raiz,
       ambiente: { DATABASE_URL: 'postgres://postgres.abcprodref:x@pooler.exemplo.test:6543/postgres', YF_REF_PRODUCAO: 'abcprodref' },
     }),
-    (e) => e instanceof ErroDeAlvo && /produção/.test(e.message) && !e.message.includes('abcprodref'),
+    (e) => e instanceof ErroDeConfiguracao && /produção/.test(e.message) && !e.message.includes('abcprodref'),
   );
 });
 

@@ -48,6 +48,10 @@ function arquivosDeCodigo() {
       else if (e.name.endsWith('.mjs')) achados.push(p);
     }
   }(path.join(RAIZ, 'src')));
+  // AUD-017: `api/` é a função de produção, e o log dela também não leva PII.
+  for (const nome of fs.readdirSync(path.join(RAIZ, 'api'))) {
+    if (nome.endsWith('.mjs')) achados.push(path.join(RAIZ, 'api', nome));
+  }
   achados.push(path.join(RAIZ, 'servidor-hospedado.mjs'));
   return achados;
 }

@@ -33,7 +33,8 @@
  * passarem a depender da ordem em que rodam.
  */
 import process from 'node:process';
-import { carregarEnv, exigirAlvoDoEnv, ErroDeAlvo } from '../src/core/env.mjs';
+import { carregarEnv, exigirAlvoDoEnv } from '../src/core/env.mjs';
+import { ErroDeConfiguracao } from '../src/core/modo.mjs';
 
 carregarEnv();
 
@@ -47,7 +48,7 @@ carregarEnv();
 try {
   exigirAlvoDoEnv();
 } catch (e) {
-  if (!(e instanceof ErroDeAlvo)) throw e;
+  if (!(e instanceof ErroDeConfiguracao)) throw e;
   process.stderr.write(`
 ⛔ suíte recusada: ${e.message}
 
