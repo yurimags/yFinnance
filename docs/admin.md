@@ -322,7 +322,7 @@ pedido de uma decisão.
 - **criar assinante pelo painel** — quem cria é o webhook do Stripe, e continua
   sendo. Uma segunda porta daria duas versões de "como um assinante nasce";
 - **trocar a senha de um operador pelo painel**. Continua fora: `admins.mjs` não
-  tem `trocarSenha`, e quem perde a senha é recriado como operador novo;
+  tem `trocarSenha`, e quem perde a senha é recriado como operador novo, e o antigo é desativado por `POST /api/admin/admins/:id/desativar` (AUD-013), que fecha o login dele e revoga as sessões abertas;
 - ~~**criar o segundo operador**~~ — **existe desde a Fase T**, em
   `POST /api/admin/admins`. A senha é sorteada pelo servidor e mostrada uma vez;
   não há como relê-la, porque o banco só guarda o hash;

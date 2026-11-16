@@ -453,3 +453,44 @@ export async function limparSessoes(db) {
   );
   return { removidas: r.linhas };
 }
+
+/**
+ * Desativa um operador e derruba as sessões dele (AUD-013, achado A4-02).
+ *
+ * ⛔ Antes disto nada em `src/` ESCREVIA `ativo`, e `revogarTudo` não tinha
+ * chamador em rota. Com a senha de um operador vazada (ou com ele desligado),
+ * a única reação possível era SQL manual no `registro` de produção, e o
+ * procedimento documentado de senha perdida ("recriar como operador novo")
+ * deixava a credencial antiga válida para sempre.
+ *
+ * As três coisas acontecem JUNTAS, e quem chama abre a transação: `ativo = 0`
+ * fecha o login, `revogarTudo` derruba a sessão que já está aberta (sem ela, o
+ * invasor continuaria dentro até o token expirar), e a rota registra a trilha.
+ *
+ * ⚠️ Duas recusas, pelas duas formas de alguém ficar trancado para fora:
+ * ninguém desativa a si mesmo, e o último operador ativo não pode ser
+ * desativado.
+ */
+export async function desativar(db, adminId, { por } = {}) {
+  const alvo = comoId(adminId);
+  if (alvo === null) throw new ErroDeAdmin('operador não encontrado', { status: 404 });
+  if (alvo === comoId(por)) {
+    throw new ErroDeAdmin('não é possível desativar a própria conta; peça a outro operador', { status: 409 });
+  }
+
+  const antes = await db.um('select * from admins where admin_id = $1 for update', [alvo]);
+  if (!antes) throw new ErroDeAdmin('operador não encontrado', { status: 404 });
+
+  if (antes.ativo) {
+    const ativos = await db.um('select count(*)::int as n from admins where ativo = 1');
+    if (Number(ativos.n) <= 1) {
+      throw new ErroDeAdmin('este é o último operador ativo; crie outro antes de desativá-lo', { status: 409 });
+    }
+    await db.executar('update admins set ativo = 0 where admin_id = $1', [alvo]);
+  }
+  // Mesmo já desativado, as sessões são revogadas de novo: repetir o pedido
+  // nunca pode deixar uma sessão viva para trás.
+  const sessoesRevogadas = await revogarTudo(db, alvo, 'operador desativado pelo painel');
+  const depois = await db.um('select * from admins where admin_id = $1', [alvo]);
+  return { antes: publico(antes), depois: publico(depois), sessoesRevogadas };
+}
