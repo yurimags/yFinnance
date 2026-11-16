@@ -167,18 +167,55 @@ test('REGRA 19 — nenhuma coluna `tenant_id`, em tabela nenhuma', () => {
 });
 
 test('REGRA 1 — toda coluna de centavos é `bigint`, e nenhuma é ponto flutuante', () => {
-  const colunas = [...TENANT_TUDO_DDL.matchAll(/^\s*(\w*centavos\w*)\s+(\w+)/gim)];
+  const colunas = colunasDeCentavos(TENANT_TUDO_DDL);
   assert.ok(colunas.length >= 13, `esperava ao menos 13 colunas de centavos, achei ${colunas.length}`);
 
-  for (const [, nome, tipo] of colunas) {
+  for (const { nome, tipo } of colunas) {
     assert.equal(tipo.toLowerCase(), 'bigint',
       `${nome} é ${tipo}; dinheiro é bigint — nunca numeric, real ou double precision`);
   }
 
-  for (const proibido of [/\bnumeric\b/gi, /\breal\b/gi, /\bdouble\s+precision\b/gi, /\bmoney\b/gi]) {
-    assert.equal(quantos(TENANT_TUDO_DDL, proibido), 0,
-      `tipo de ponto flutuante ou decimal no schema: ${proibido}`);
-  }
+  assert.deepEqual(tiposProibidos(TENANT_TUDO_DDL), [], 'tipo de ponto flutuante ou decimal no schema');
+});
+
+/**
+ * As colunas de centavos que um DDL declara, com o tipo de cada uma.
+ *
+ * ⛔ Três formas, e não só a de `create table` (revisão final da AUD-016, I5).
+ * Toda mudança futura de schema é um `alter table`, e o portão só lia
+ * `nome tipo` no começo da linha: `add column x_centavos integer` e
+ * `alter column x_centavos type int4` passavam verdes.
+ */
+function colunasDeCentavos(sql) {
+  const formas = [
+    /^\s*(\w*centavos\w*)\s+(\w+)/gim,
+    /\badd\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?(\w*centavos\w*)\s+(\w+)/gi,
+    /\balter\s+(?:column\s+)?(\w*centavos\w*)\s+(?:set\s+data\s+)?type\s+(\w+)/gi,
+  ];
+  return formas.flatMap((re) => [...sql.matchAll(re)].map(([, nome, tipo]) => ({ nome, tipo })));
+}
+
+/** Os tipos de ponto flutuante ou decimal que um DDL cita, em qualquer coluna. */
+function tiposProibidos(sql) {
+  const proibidos = [
+    /\bnumeric\b/gi, /\bdecimal\b/gi, /\breal\b/gi, /\bdouble\s+precision\b/gi,
+    /\bfloat\d*\b/gi, /\bmoney\b/gi,
+  ];
+  return proibidos.filter((re) => quantos(sql, re) > 0).map(String);
+}
+
+test('AUD-016: a regra 1 ACUSA dinheiro fora de `bigint` também em `alter table` (revisão final, I5)', () => {
+  const tipoDe = (sql) => colunasDeCentavos(ddl(sql)).map((c) => `${c.nome}:${c.tipo}`);
+
+  assert.deepEqual(tipoDe('alter table t add column x_centavos integer;'), ['x_centavos:integer']);
+  assert.deepEqual(tipoDe('alter table t add column if not exists x_centavos int4 not null;'), ['x_centavos:int4']);
+  assert.deepEqual(tipoDe('alter table t alter column valor_centavos type int4;'), ['valor_centavos:int4']);
+  assert.deepEqual(tipoDe('alter table t alter column valor_centavos set data type integer;'), ['valor_centavos:integer']);
+  assert.deepEqual(tipoDe('create table t (\n  valor_centavos bigint not null\n);'), ['valor_centavos:bigint']);
+
+  assert.equal(tiposProibidos(ddl('alter table t add column taxa float8;')).length, 1);
+  assert.equal(tiposProibidos(ddl('alter table t add column taxa decimal(12,2);')).length, 1);
+  assert.equal(tiposProibidos(ddl('alter table t add column n bigint;')).length, 0);
 });
 
 test('REGRA 1 — toda soma de centavos nas views volta para `bigint`', () => {
