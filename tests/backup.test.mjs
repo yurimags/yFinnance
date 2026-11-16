@@ -366,3 +366,27 @@ test('AUD-012: o anexo sai em base64 com o tamanho, e volta byte a byte', async 
   assert.equal(linha.nome, 'comprovante.jpg');
   assert.equal(linha.arquivo_id, 7);
 });
+
+test('AUD-012: anexo VENCIDO sai só com os metadados, sem os bytes (revisão final, I4)', async () => {
+  const foto = Buffer.alloc(1024, 7);
+  const db = {
+    schema: 'tenant_exportacao',
+    async todos(sql) {
+      if (/information_schema/.test(sql)) return [{ table_name: 'arquivos_importados' }];
+      return [
+        { arquivo_id: 1, nome: 'velho.pdf', conteudo: foto, expira_em: '2026-01-01T00:00:00.000Z' },
+        { arquivo_id: 2, nome: 'novo.pdf', conteudo: foto, expira_em: '2026-12-01T00:00:00.000Z' },
+      ];
+    },
+  };
+
+  const saida = await montarExportacao(db, { agora: new Date('2026-11-16T12:00:00.000Z') });
+  const [velho, novo] = saida.dados.arquivos_importados;
+
+  // O expurgo de 30 dias (A8-04) ainda não roda: sem isto, a exportação carrega
+  // todo arquivo que o titular já enviou, e a soma volta a passar do teto.
+  assert.deepEqual(velho.conteudo, { bytes: 1024, expirado: true });
+  assert.equal(velho.nome, 'velho.pdf', 'o metadado do arquivo vencido continua na exportação');
+  assert.equal(novo.conteudo.bytes, 1024);
+  assert.ok(Buffer.from(novo.conteudo.base64, 'base64').equals(foto));
+});

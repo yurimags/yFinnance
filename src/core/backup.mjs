@@ -266,12 +266,19 @@ export async function backupAutomatico(db, dirBackups, { horas = 24, agora = new
  * Em base64 o anexo cresce um terço, e sai com o tamanho ao lado, que é o que
  * deixa quem recebe o arquivo conferir e reabrir o anexo.
  */
-function linhaExportavel(linha) {
+function linhaExportavel(linha, agora) {
+  // ⚠️ Linha com `expira_em` vencido leva só os metadados (revisão final, I4).
+  // Os bytes de um arquivo enviado são "ponte, não arquivo" (ADR-0063 §2) e
+  // deveriam ter sido expurgados em 30 dias; enquanto o expurgo não roda
+  // (A8-04, em aberto), exportá-los todos faria a soma voltar a passar do teto.
+  const fim = linha.expira_em ? Date.parse(linha.expira_em) : NaN;
+  const expirado = Number.isFinite(fim) && fim <= agora.getTime();
+
   const saida = {};
   for (const [coluna, valor] of Object.entries(linha)) {
-    saida[coluna] = Buffer.isBuffer(valor)
-      ? { bytes: valor.length, base64: valor.toString('base64') }
-      : valor;
+    if (!Buffer.isBuffer(valor)) saida[coluna] = valor;
+    else if (expirado) saida[coluna] = { bytes: valor.length, expirado: true };
+    else saida[coluna] = { bytes: valor.length, base64: valor.toString('base64') };
   }
   return saida;
 }
@@ -282,7 +289,7 @@ export async function montarExportacao(db, { agora = new Date() } = {}) {
   for (const t of tabelas) {
     // ⛔ O nome da tabela vem de `information_schema` filtrado pelo schema
     // deste handle, nunca de entrada do usuário. Ver `tabelasDeUsuario`.
-    dados[t] = (await db.todos(`select * from "${t}"`)).map(linhaExportavel);
+    dados[t] = (await db.todos(`select * from "${t}"`)).map((linha) => linhaExportavel(linha, new Date(agora)));
   }
   return {
     formato: 'financas-export-v1',
