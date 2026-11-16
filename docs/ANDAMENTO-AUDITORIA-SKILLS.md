@@ -57,9 +57,9 @@ suíte inteira em `fail 0` no fim.
 | **A.10** | `differential-review` | ✅ `OK` | `docs/auditoria/10-differential-review.md`: base `47f629e`, 22 commits revisados; 0 Crítica, 0 Alta, 3 Médias; A10-01 conferido pelo coordenador (`src/http/api.mjs:1571`, `encerrarSessao` sem `await`) |
 | **A.11** | `property-based-testing` | ✅ `OK` | `tests/propriedades.test.mjs`: **14 de 14** (`ℹ pass 14 · ℹ fail 0`, 22,3 s); `docs/auditoria/11-property-based-testing.md`: 3 contraexemplos viraram achados (1 Alta, 1 Média, 1 Baixa) |
 | **A.12** | `test-guard` | ✅ `OK` | `docs/auditoria/12-test-guard.md`: 65 arquivos revisados; 0 Crítica, 5 Altas, 9 Médias, 5 Baixas; seis execuções, todas sobre cópias no scratchpad |
-| **A.13** | Triagem e ponto de parada | 🟡 `EM ANDAMENTO` | `docs/auditoria/13-triagem.md`: 79 achados com ID, 77 causas depois de fundir A4-01 em A1-01 e A11-02 em A5-01; 18 Altos em ordem (AUD-001 a AUD-018), 59 pendências; **parado nas decisões D-3 a D-6 do dono** |
-| **A.14** | Correções | ⬜ `PENDENTE` | |
-| **A.15** | Encerramento | ⬜ `PENDENTE` | |
+| **A.13** | Triagem e ponto de parada | ✅ `OK` | `docs/auditoria/13-triagem.md`: 79 achados, 77 causas, 18 Altos; D-3 a D-6 decididas pelo dono em 16/11/2026 |
+| **A.14** | Correções | ✅ `OK` | os 18 Altos (AUD-001 a AUD-018) corrigidos com teste, um commit cada; revisão independente da branch: 1 Crítico e 4 de 5 Importantes corrigidos, o quinto virou N-8. Suíte inteira depois de tudo: `ℹ tests 965 · ℹ pass 965 · ℹ fail 0` |
+| **A.15** | Encerramento | 🟡 `EM ANDAMENTO` | falta só a incorporação à `master`, que espera o sim do dono |
 
 **Legenda:** ⬜ `PENDENTE` · 🟡 `EM ANDAMENTO` · ✅ `OK` · 🔴 `FALHOU` · ⏸️ `BLOQUEADO`
 
@@ -153,6 +153,8 @@ saúde do banco foi medida e registrada.
 | 16/11/2026 | login | app hospedado de pé em `localhost:8734` (assinante único `dev-conferencia-local`, 4 migrations de tenant aplicadas na subida). Fluxo pela API, com conta de teste: `registrar 201` → `eu 200 modo sessao` → `logout 200` (cookie `Max-Age=0`) → `eu 200 usuario null` → `login senha errada 401` → `login 200` → `refresh 200` → `eu 200` → `estado {precisa_criar_conta:false, exige_login:true}` |
 | 16/11/2026 | login | preview `yfinnance-preview.vercel.app`: `/api/saude 200` (10,9 s, cold start), `/api/auth/estado 200 {precisa_criar_conta:false, exige_login:true}`, `/ 200`. **A entrada pelo navegador com a conta do dono não foi feita pelo agente** (a senha é do dono); fica como conferência dele (O-4) |
 | 16/11/2026 | A.13 | triagem escrita. Reconferência: zero commits em `src/` e `api/` desde 29/09, então todo achado segue de pé; A5-01 reexecutado (`R$ 1234,56` → R$ 123,00) e A9-01 conferido por busca. Nenhum Alto conflita com ADR. Ponto de parada: D-3 a D-6 |
+| 16/11/2026 | A.14 | plano em `docs/superpowers/plans/2026-11-16-correcoes-da-auditoria.md`. 18 correções, cada uma com o teste vermelho antes; os quatro testes cegos (AUD-015 a 018) provados contra sabotagem. Suíte inteira: 958 de 958 |
+| 16/11/2026 | A.14 | revisão independente da branch inteira: achou regressão crítica na AUD-002 (número pontuado que não é dinheiro vencia o valor) e cinco importantes; corrigidos, menos o I2, que é a causa-raiz do qa-postgres A e virou N-8. Em aberto para o dono: D-7 e N-3 a N-8 no fim da triagem |
 
 ---
 
