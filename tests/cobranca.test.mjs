@@ -564,3 +564,26 @@ test('AUD-004: quem CANCELOU e compra de novo com o mesmo e-mail volta, com o cl
 
   fim();
 });
+
+test('AUD-004: o INADIMPLENTE que compra de novo com o mesmo e-mail volta a ter acesso (revisão final, I3)', async () => {
+  const { db, fim } = await abrir();
+  const nasceu = await aplicarEvento(db, checkoutPago('v@x.com', { customer: 'cus_V', subscription: 'sub_V' }), { agora: T0 });
+  await assinantes.definirEstado(db, nasceu.tenant, 'inadimplente', { agora: maisDias(1) });
+
+  // O cartão dele falhou; em vez de trocar o cartão no portal, ele paga de novo
+  // pelo Payment Link. O Stripe cria um cliente novo. Recusar esse evento o
+  // deixaria pagando a assinatura nova e sem acesso depois da graça.
+  const r = await aplicarEvento(
+    db,
+    checkoutPago('v@x.com', { quando: maisDias(2), customer: 'cus_NOVO', subscription: 'sub_NOVO' }),
+    { agora: maisDias(2) },
+  );
+
+  assert.equal(r.aplicado, true, 'a recompra do inadimplente foi recusada');
+  const a = await assinantes.porTenant(db, nasceu.tenant);
+  assert.equal(a.estado, 'ativa');
+  assert.equal(a.stripe_customer_id, 'cus_NOVO');
+  assert.equal(assinantes.temAcesso(a, { agora: maisDias(10) }), true);
+
+  fim();
+});

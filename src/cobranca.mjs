@@ -30,6 +30,7 @@ import { transacao } from './core/banco.mjs';
 import * as assinantes from './core/assinantes.mjs';
 import { interpretarEvento } from './integracoes/stripe.mjs';
 import { agoraISO } from './core/datas.mjs';
+import * as log from './core/log.mjs';
 
 /**
  * `unique_violation` do Postgres. O CÓDIGO SQLSTATE, e não a mensagem.
@@ -104,13 +105,16 @@ async function acharAssinante(db, intencao) {
        * em diante o cancelamento da compra excedente derrubava o acesso de
        * quem continuava pagando a primeira.
        *
-       * ⚠️ `cancelada` passa, de propósito: quem cancelou e compra de novo
-       * recebe um cliente novo do Payment Link, e é pelo e-mail que volta.
+       * ⚠️ A recusa vale só para quem está `ativa`, de propósito. Quem cancelou
+       * e quem está inadimplente (o cartão falhou e ele pagou de novo pelo
+       * Payment Link, em vez de trocar o cartão no portal) recebem um cliente
+       * novo do Stripe, e é pelo e-mail que voltam. Recusar ali deixaria a
+       * pessoa pagando a assinatura nova e sem acesso (revisão final, I3).
        */
       const vinculadoAOutro = porEmail.stripe_customer_id
         && intencao.customerId
         && porEmail.stripe_customer_id !== intencao.customerId
-        && porEmail.estado !== 'cancelada';
+        && porEmail.estado === 'ativa';
       if (vinculadoAOutro) return { ...porEmail, [CONFLITO_DE_VINCULO]: true };
       return porEmail;
     }
@@ -179,6 +183,10 @@ export async function aplicarEvento(db, evento, { agora = new Date() } = {}) {
             intencao.id,
           ],
         );
+        // ⚠️ E no LOG, com o tenant (que é sorteado e pode aparecer; o e-mail
+        // nunca): não há tela para `stripe_eventos`, e uma cobrança excedente
+        // que ninguém vê é um cliente pagando em dobro até reclamar.
+        log.aviso('cobranca', `evento ${intencao.id} recusado: e-mail de assinante já vinculado a outro cliente do Stripe (tenant ${assinante.tenant}); possível compra duplicada a reembolsar`);
         return { ...intencao, novo: true, aplicado: false, tenant: assinante.tenant, conflitoDeVinculo: true };
       }
 
