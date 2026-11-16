@@ -2,7 +2,7 @@
 
 **Data:** 16/11/2026
 **Fonte:** os doze relatórios `01` a `12` desta pasta.
-**Estado:** aguardando a decisão do dono. Nada em `src/` foi alterado.
+**Estado:** decidida pelo dono em 16/11/2026: as quatro recomendações do §4 foram aceitas (D-3 (b), D-4 sim, D-5 sim, D-6 sim). Correções em `docs/superpowers/plans/2026-11-16-correcoes-da-auditoria.md`.
 
 ## 1. Contagem
 
