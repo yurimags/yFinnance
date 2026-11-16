@@ -787,3 +787,42 @@ test('AUD-008: duas compras idênticas no mesmo dia não derrubam a importação
 
   await fecharBanco(db);
 });
+
+// ---------------------------------------------------------------------------
+// AUD-010 (A9-02): o leitor de OFX é linear no tamanho da entrada
+// ---------------------------------------------------------------------------
+
+/** Roda `fn` e devolve quantos ms levou, tenha lançado ou não. */
+function cronometrar(fn) {
+  const inicio = process.hrtime.bigint();
+  try { fn(); } catch { /* arquivo hostil pode ser recusado; o que se mede é o tempo */ }
+  return Number(process.hrtime.bigint() - inicio) / 1e6;
+}
+
+test('AUD-010: 1 MiB de espaços depois de uma tag não segura o laço de eventos', () => {
+  // Com o regex antigo, 160 KB disso levavam 15 s, e dobrar quadruplicava.
+  const hostil = `<OFX><A>${' '.repeat(1024 * 1024)}x`;
+  const ms = cronometrar(() => lerOfx(Buffer.from(hostil, 'latin1')));
+  assert.ok(ms < 1000, `lerOfx levou ${ms.toFixed(0)} ms em 1 MiB hostil; o teto é 1000 ms`);
+});
+
+test('AUD-010: milhares de <STMTTRN> abertos e nunca fechados não são relidos até o fim a cada um', () => {
+  const hostil = `<OFX>${'<STMTTRN><TRNAMT>-1.00\n'.repeat(40_000)}`;
+  const ms = cronometrar(() => lerOfx(Buffer.from(hostil, 'latin1')));
+  assert.ok(ms < 1000, `lerOfx levou ${ms.toFixed(0)} ms com 40 mil blocos sem fechamento; o teto é 1000 ms`);
+});
+
+test('AUD-010: valor seguido de espaços e quebra de linha continua sendo lido, com e sem tag de fechamento', () => {
+  const ofx = [
+    'OFXHEADER:100', '', '<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS>',
+    '<BANKACCTFROM><ACCTID>123   ', '</BANKACCTFROM>',
+    '<BANKTRANLIST>',
+    '<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260803<TRNAMT>-15.00   ', '<FITID>A1<MEMO>UBER  SINTETICO  ', '</STMTTRN>',
+    '<STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20260804</DTPOSTED><TRNAMT>-9.90</TRNAMT><FITID>A2</FITID><MEMO>PADARIA</MEMO></STMTTRN>',
+    '</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>', '',
+  ].join('\r\n');
+  const r = lerOfx(Buffer.from(ofx, 'latin1'));
+  const lancamentos = r.transacoes ?? r.lancamentos ?? r.itens;
+  assert.equal(lancamentos.length, 2);
+  assert.deepEqual(lancamentos.map((l) => l.valor_centavos ?? l.valorCentavos), [-1500, -990]);
+});
