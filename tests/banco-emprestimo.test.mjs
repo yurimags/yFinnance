@@ -80,7 +80,7 @@ test('AUD-003: fechar() com transação em voo NÃO devolve o cliente dela ao po
   const { rastro, pool, a } = montar();
   const segura = portao();
 
-  const deA = transacao(a, async (banco) => {
+  const deA = transacao(a, async (banco) => { // await-ok: fica em voo de propósito; é esperada mais abaixo
     await banco.executar('insert into x values (1)');
     await segura.espera;
     return 'a terminou';
@@ -107,7 +107,7 @@ test('AUD-003: com fechar() no meio da transação de A, B nunca lê no schema d
   const seguraA = portao();
   const seguraB = portao();
 
-  const deA = transacao(a, async (banco) => {
+  const deA = transacao(a, async (banco) => { // await-ok: fica em voo de propósito; é esperada mais abaixo
     await banco.executar('insert into x values (1)');
     await seguraA.espera;
   });
@@ -116,7 +116,7 @@ test('AUD-003: com fechar() no meio da transação de A, B nunca lê no schema d
   await fechar(a);
 
   const leiturasDeB = [];
-  const deB = transacao(b, async (banco) => {
+  const deB = transacao(b, async (banco) => { // await-ok: fica em voo de propósito; é esperada mais abaixo
     leiturasDeB.push(await onde(banco));
     await seguraB.espera;
     leiturasDeB.push(await onde(banco));
@@ -127,7 +127,7 @@ test('AUD-003: com fechar() no meio da transação de A, B nunca lê no schema d
   await deA;
   await respirar();
 
-  const deC = transacao(c, async (banco) => onde(banco));
+  const deC = transacao(c, async (banco) => onde(banco)); // await-ok: fica em voo de propósito; é esperada mais abaixo
   await respirar();
 
   seguraB.abrir();
@@ -143,7 +143,7 @@ test('AUD-003: a transação solta o PRÓPRIO empréstimo; uma segunda soltura l
   const seguraA = portao();
   const seguraB = portao();
 
-  const deA = transacao(a, async (banco) => {
+  const deA = transacao(a, async (banco) => { // await-ok: fica em voo de propósito; é esperada mais abaixo
     await banco.executar('insert into x values (1)');
     await seguraA.espera;
   });
@@ -155,7 +155,7 @@ test('AUD-003: a transação solta o PRÓPRIO empréstimo; uma segunda soltura l
   // hora de soltar pega a do empréstimo seguinte, que é o de B.
   pool._clients[0].release();
 
-  const deB = transacao(b, async () => { await seguraB.espera; });
+  const deB = transacao(b, async () => { await seguraB.espera; }); // await-ok: fica em voo de propósito; é esperada mais abaixo
   await respirar();
 
   seguraA.abrir();

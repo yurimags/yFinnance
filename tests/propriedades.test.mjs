@@ -238,7 +238,7 @@ test('PROP fatura: toda compra do mês cai na fatura do mês até o fechamento, 
 test('PROP dedupe: caixa, acento e espaço não mudam a identidade de um lançamento', () => {
   const BASES = ['Padaria Pão Quente', 'UBER *TRIP', 'Mercado São João', 'Posto 24 Horas', 'iFood'];
   paraTodo(5_000, (g) => ({
-    base: g.um(BASES), maiuscula: g.inteiro(0, 1) === 1, valor: centavos(g), data: dataISO(g),
+    base: g.um(BASES), maiuscula: g.inteiro(0, 1) === 1, valor: centavos(g), data: dataISO(g), // await-ok: `g.um` é o sorteio síncrono do gerador, não o `um()` do banco
   }), ({ base, maiuscula, valor, data }) => {
     const variante = (maiuscula ? base.toUpperCase() : base.toLowerCase())
       .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ /g, '   ');

@@ -473,8 +473,31 @@ export async function criar(db, entrada, { contexto = '' } = {}) {
   //
   // ⚠️ `hash_dedupe` é `not null` no schema: esta é a única fonte dele, e um
   // insert que o perdesse falharia com 23502 em vez de gravar nada.
+  /**
+   * ⛔ CHAVE DE IDEMPOTÊNCIA DO LANÇAMENTO MANUAL (AUD-007, achado A7-01).
+   *
+   * O `nonce` sorteado por chamada resolve "dois cafés de R$ 8,00 no mesmo dia
+   * são dois eventos", e cria o defeito oposto: o MESMO café enviado duas
+   * vezes (Enter repetido, ou a rede que cai depois do commit e o cliente
+   * tenta de novo) também vira dois lançamentos, porque cada envio sorteia o
+   * seu.
+   *
+   * Com `chave_idempotencia` (sorteada pelo cliente UMA vez, quando o
+   * formulário abre, e reenviada em toda nova tentativa) a identidade do
+   * lançamento passa a ser a chave, e SÓ ela: o hash não leva data, valor nem
+   * descrição. É isso que deixa a `unique (conta_id, hash_dedupe)` ser a
+   * reivindicação atômica, no mesmo `insert` do efeito, e que deixa distinguir
+   * o reenvio (mesmo conteúdo: devolve o que já existe) do engano (mesma chave,
+   * outro conteúdo: 409).
+   *
+   * ⚠️ Sem chave nada muda: o `nonce` sorteado continua valendo.
+   */
+  const chave = entrada.hash_dedupe || t.origem !== 'manual' ? null : lerChaveDeIdempotencia(entrada.chave_idempotencia);
   const nonce = entrada.hash_dedupe ? null : t.origem === 'manual' ? crypto.randomUUID() : null;
   const hash = entrada.hash_dedupe
+    ?? (chave ? hashDedupe({
+      contaId: t.conta_id, data: '', valorCentavos: 0, descricaoOriginal: '', nonce: `idempotencia:${chave}`,
+    }) : null)
     ?? hashDedupe({
       contaId: t.conta_id,
       data: t.data,
@@ -484,7 +507,30 @@ export async function criar(db, entrada, { contexto = '' } = {}) {
       nonce,
     });
 
-  return transacao(db, async () => {
+  try {
+    return await gravar();
+  } catch (e) {
+    if (!(e instanceof ReenvioComChave)) throw e;
+    // Fora da transação que falhou: no Postgres ela ficou abortada pelo
+    // `unique_violation`, e ler dentro dela devolveria 25P02.
+    const existente = await db.um(
+      'select transacao_id from transacoes where conta_id = $1 and hash_dedupe = $2',
+      [t.conta_id, hash],
+    );
+    const anterior = existente ? await porId(db, Number(existente.transacao_id)) : null;
+    const mesmoConteudo = anterior
+      && Number(anterior.valor_centavos) === Number(t.valor_centavos)
+      && String(anterior.data) === String(t.data)
+      && String(anterior.descricao ?? '') === String(t.descricao ?? '');
+    if (mesmoConteudo) return anterior;
+    throw new ErroDeDominio(
+      'esta chave de idempotência já foi usada em outro lançamento desta conta; abra o formulário de novo',
+      { status: 409, campo: 'chave_idempotencia' },
+    );
+  }
+
+  function gravar() {
+    return transacao(db, async () => {
     let id;
     try {
       // ⛔ `um()` com `returning`, e nunca `executar()`: em Postgres não existe
@@ -512,6 +558,7 @@ export async function criar(db, entrada, { contexto = '' } = {}) {
       id = Number(r.transacao_id);
     } catch (e) {
       if (e.code === UNIQUE_VIOLATION) {
+        if (chave) throw new ReenvioComChave();
         throw new ErroDeDominio('este lançamento já existe nesta conta (mesma identidade de deduplicação)', { status: 409 });
       }
       throw e;
@@ -522,7 +569,28 @@ export async function criar(db, entrada, { contexto = '' } = {}) {
     const criada = await porId(db, id);
     await registrar(db, { entidade: 'transacao', entidadeId: id, acao: 'criar', depois: criada, contexto });
     return criada;
-  });
+    });
+  }
+}
+
+/** Sinal interno de `criar`: o `insert` colidiu numa chave de idempotência. */
+class ReenvioComChave extends Error {}
+
+/**
+ * Confere a forma da chave de idempotência. `undefined`/`null` quer dizer "sem
+ * chave"; qualquer outra coisa tem de ser um identificador opaco de 8 a 100
+ * caracteres. A forma é fechada porque a chave entra num hash e num log, e uma
+ * chave vazia ou de um caractere viraria colisão entre formulários diferentes.
+ */
+function lerChaveDeIdempotencia(valor) {
+  if (valor === undefined || valor === null) return null;
+  if (typeof valor !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(valor)) {
+    throw new ErroDeDominio(
+      'chave de idempotência inválida: use de 8 a 100 letras, dígitos, hífen ou sublinhado',
+      { campo: 'chave_idempotencia' },
+    );
+  }
+  return valor;
 }
 
 export async function atualizar(db, id, entrada, { contexto = '' } = {}) {
