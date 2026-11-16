@@ -33,9 +33,27 @@
  * passarem a depender da ordem em que rodam.
  */
 import process from 'node:process';
-import { carregarEnv } from '../src/core/env.mjs';
+import { carregarEnv, exigirAlvoDoEnv, ErroDeAlvo } from '../src/core/env.mjs';
 
 carregarEnv();
+
+/**
+ * ⛔ A SUÍTE NÃO SOBE CONTRA UM BANCO QUE NÃO É O DO `.env` (AUD-014).
+ *
+ * Uma `DATABASE_URL` esquecida na janela do terminal vence o `.env` em
+ * silêncio. A suíte cria e derruba schema e escreve no registro: contra a
+ * produção, isso é dano. Sai aqui, antes de qualquer teste abrir conexão.
+ */
+try {
+  exigirAlvoDoEnv();
+} catch (e) {
+  if (!(e instanceof ErroDeAlvo)) throw e;
+  process.stderr.write(`
+⛔ suíte recusada: ${e.message}
+
+`);
+  process.exit(9);
+}
 
 /**
  * ⛔ O TETO DE CONEXÕES DA SUÍTE, e por que ele mora aqui.
