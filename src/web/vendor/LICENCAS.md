@@ -126,24 +126,14 @@ SOFTWARE.
 
 # Fontes
 
-Arquivos em `src/web/fontes/`, servidos pelo próprio app. **As três são OFL 1.1**
-— a licença permite hospedar, e é por isso que elas podem existir aqui em vez de
-virem do Google Fonts. O download aconteceu **uma vez**, em desenvolvimento, por
-`infra/baixar-fontes.mjs`; em runtime a CSP declara `font-src 'self'` e nada sai
-desta máquina.
+As duas famílias são SIL Open Font License 1.1, hospedadas pelo app.
+Download de desenvolvimento: `infra/baixar-fontes.mjs`. Sem rede em runtime.
 
 | Família | Uso | Pesos | Subsets | Origem |
 |---|---|---|---|---|
-| Chakra Petch | `--fonte-titulo` | 600, 700 | latin, latin-ext | https://github.com/cadsondemak/Chakra-Petch |
-| Space Grotesk | `--fonte-ui` | 400, 500, 700 | latin, latin-ext | https://github.com/floriankarsten/space-grotesk |
-| JetBrains Mono | `--fonte-mono` | 400, 500 | latin, latin-ext | https://github.com/JetBrains/JetBrainsMono |
+| Fraunces | títulos e números de destaque | 600, 700 | latin, latin-ext | https://github.com/undercasetype/Fraunces |
+| Source Sans 3 | texto e números tabulares | 400, 600, 700 | latin, latin-ext | https://github.com/adobe-fonts/source-sans |
 
-**14 arquivos, 272 KB somados.** O `latin-ext` não é opcional: sem ele os glifos
-de português e espanhol caem para a pilha do sistema **no meio de uma palavra**,
-e o resultado é pior que não ter a fonte.
-
-> **SIL Open Font License 1.1**, as três. O texto integral acompanha cada
-> repositório de origem acima. O que ela exige e é cumprido aqui: as fontes não
-> são vendidas isoladamente, o nome reservado de cada família não foi alterado, e
-> nenhum arquivo `.woff2` foi modificado — são os artefatos que o Google Fonts
-> serve, byte a byte.
+10 arquivos originais, sem alteração. As fontes não são vendidas isoladamente.
+Os nomes reservados foram preservados. A SIL Open Font License 1.1 integral
+acompanha os repositórios de origem acima.

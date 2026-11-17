@@ -1,5 +1,5 @@
 /**
- * Baixa as tres fontes OFL do yTech (latin + latin-ext) e gera `fontes.css`
+ * Baixa as duas fontes OFL do yFinnance (latin + latin-ext) e gera `fontes.css`
  * local. Rodado UMA VEZ, em desenvolvimento: o app em runtime nao fala com
  * ninguem (CSP `font-src 'self'`).
  */
@@ -8,9 +8,9 @@ import path from 'node:path';
 
 const DEST = process.argv[2];
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
-const URL_CSS = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap';
+const URL_CSS = 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Source+Sans+3:wght@400;600;700&display=swap';
 
-const APELIDO = { 'Chakra Petch': 'chakra-petch', 'Space Grotesk': 'space-grotesk', 'JetBrains Mono': 'jetbrains-mono' };
+const APELIDO = { 'Fraunces': 'fraunces', 'Source Sans 3': 'source-sans-3' };
 const SUBSETS = new Set(['latin', 'latin-ext']);
 
 const css = await fetch(URL_CSS, { headers: { 'User-Agent': UA } }).then((r) => r.text());
@@ -44,7 +44,7 @@ for (const [, subset, bloco] of blocos) {
 const cabecalho = `/* ==========================================================================
    fontes.css — GERADO. Nao edite a mao.
 
-   As tres vozes da identidade yTech, hospedadas AQUI. O download aconteceu uma
+   As duas vozes da identidade yFinnance, hospedadas AQUI. O download aconteceu uma
    vez, em desenvolvimento (\`infra/baixar-fontes.mjs\`); o app em runtime nao
    fala com origem nenhuma — a CSP declara \`font-src 'self'\` e a restricao 2.1
    do projeto continua valendo ao pe da letra.

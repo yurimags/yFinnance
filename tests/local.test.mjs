@@ -777,21 +777,22 @@ test('VENDOR — as bibliotecas são carregadas do próprio app, nunca de CDN', 
  * app só quebraria — em silêncio, caindo para a pilha do sistema — na máquina
  * de quem não tem. Que é exatamente o usuário que a restrição 2.1 protege.
  */
-test('FONTES — as três vozes são servidas por este processo', () => {
+test('FONTES — as duas vozes são servidas por este processo', () => {
   const dir = path.join(RAIZ, 'src', 'web', 'fontes');
   const arquivos = fs.readdirSync(dir).filter((n) => n.endsWith('.woff2'));
-  assert.ok(arquivos.length >= 12, `esperava os 14 .woff2, achei ${arquivos.length}`);
+  assert.ok(arquivos.length >= 10, `esperava os 14 .woff2, achei ${arquivos.length}`);
 
   // As três famílias, e os dois subsets. O `latin-ext` não é opcional: sem ele
   // os glifos de português caem para a pilha do sistema NO MEIO de uma palavra
   // acentuada, o que é pior que não ter a fonte.
-  for (const familia of ['chakra-petch', 'space-grotesk', 'jetbrains-mono']) {
+  for (const familia of ['fraunces', 'source-sans-3']) {
     for (const subset of ['latin', 'latin-ext']) {
       assert.ok(arquivos.some((a) => a.startsWith(familia) && a.includes(subset)),
         `falta ${familia} / ${subset}`);
     }
   }
 
+  assert.ok(!arquivos.some((n) => /^(chakra-petch|space-grotesk|jetbrains-mono)/.test(n)));
   const css = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'fontes.css'), 'utf8');
   assert.ok(!/https?:/.test(css), 'fontes.css aponta para fora');
   for (const url of css.match(/url\('([^']+)'\)/g) ?? []) {
@@ -799,6 +800,8 @@ test('FONTES — as três vozes são servidas por este processo', () => {
   }
 
   const licencas = fs.readFileSync(path.join(DIR_VENDOR, 'LICENCAS.md'), 'utf8');
+  assert.match(licencas, /Fraunces/);
+  assert.match(licencas, /Source Sans 3/);
   assert.match(licencas, /Open Font License/, 'a OFL das três fontes precisa continuar declarada');
 });
 
