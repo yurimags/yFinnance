@@ -144,6 +144,7 @@ async (page) => {
   const mais = page.locator('.barra-inferior__novo');
   await mais.click();
   await folhaAberta().waitFor();
+  conferir('No celular a folha sobe de baixo', await page.evaluate(() => Math.abs(document.querySelector('dialog.folha-lancamento').getBoundingClientRect().bottom - innerHeight) <= 2));
   conferir('+ por toque abre a folha com foco no valor', await page.evaluate(() => document.activeElement?.name === 'valor' && document.activeElement.inputMode === 'decimal'));
   conferir('Valor e descrição vêm antes das opções', await page.evaluate(() => {
     const f = document.querySelector('dialog.folha-lancamento');
@@ -159,6 +160,10 @@ async (page) => {
   await page.locator('body').press('n');
   await folhaAberta().waitFor();
   conferir('N abre a folha pelo teclado', await page.evaluate(() => document.activeElement?.name === 'valor'));
+  conferir('No computador a folha fica centralizada', await page.evaluate(() => {
+    const r = document.querySelector('dialog.folha-lancamento').getBoundingClientRect();
+    return Math.abs(r.left - (document.documentElement.clientWidth - r.right)) <= 2 && r.top > 0;
+  }));
   await page.locator('dialog.folha-lancamento .folha-modal__topo button').focus();
   await page.keyboard.press('n');
   conferir('N dentro da folha não abre outra', await page.locator('dialog.folha-lancamento').count() === 1);
