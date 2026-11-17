@@ -39,6 +39,7 @@
  * ⛔ E o `search_path` NUNCA é concatenado (regra 20): vai como parâmetro `$1`
  * de `set_config`, e o schema é validado por forma antes de sair daqui.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { pool as poolPadrao } from './conexao.mjs';
 
 export class ErroDeBanco extends Error {
@@ -92,6 +93,36 @@ function validarSchema(schema) {
 const INTERNO = Symbol('banco.interno');
 
 /**
+ * ⛔ O ESTADO DA TRANSAÇÃO É DA REQUISIÇÃO, e não do handle (N-8 da triagem,
+ * a causa-raiz registrada como qa-postgres A).
+ *
+ * O cliente emprestado e a profundidade moravam em campos do `Banco`. Só que o
+ * `Banco` de um assinante é UM por instância (`http/tenants.mjs` o guarda em
+ * cache), e todas as requisições dele o compartilham. A segunda requisição que
+ * chegava com a transação da primeira aberta via `profundidade > 0` e entrava
+ * NELA: virava SAVEPOINT na mesma conexão, as duas se intercalavam, e as duas
+ * falhavam (`current transaction is aborted`, `savepoint "sp_3" does not
+ * exist`). Uma leitura solta de outra requisição também rodava dentro da
+ * transação alheia, vendo trabalho não commitado.
+ *
+ * `AsyncLocalStorage` dá a cada cadeia assíncrona o próprio mapa
+ * `handle → { cliente, profundidade }`. Quem está DENTRO de uma `transacao()`
+ * enxerga o cliente dela, inclusive nas chamadas aninhadas; quem vem de outra
+ * requisição não enxerga nada e toma a própria conexão.
+ *
+ * ⚠️ `encerrado` existe porque o contexto sobrevive à transação em tudo o que
+ * foi disparado de dentro dela e não foi esperado (um timer, uma promessa
+ * solta). Sem a marca, esse código usaria um cliente que já voltou ao pool e
+ * que pode estar na mão de outro assinante.
+ */
+const CONTEXTO = new AsyncLocalStorage();
+
+function estadoDe(banco) {
+  const estado = CONTEXTO.getStore()?.get(banco);
+  return estado && !estado.encerrado ? estado : null;
+}
+
+/**
  * Um handle de banco: um schema e o pool de onde se toma conexão emprestada.
  *
  * ⛔ NÃO é uma conexão. Guardar conexão por handle furaria a armadilha 64 — o
@@ -100,10 +131,6 @@ const INTERNO = Symbol('banco.interno');
 class Banco {
   #schema;
   #pool;
-  /** O cliente EMPRESTADO enquanto há transação aberta. `null` fora dela. */
-  #cliente = null;
-  /** Profundidade de aninhamento, para os SAVEPOINTs. */
-  #profundidade = 0;
 
   constructor(schema, pool) {
     this.#schema = schema;
@@ -115,20 +142,14 @@ class Banco {
   }
 
   /**
-   * A superfície que `transacao()` e `fechar()` usam. Atrás de um Symbol para
-   * não virar API pública por acidente: nada fora deste módulo deve tocar o
-   * cliente emprestado.
+   * A superfície que `transacao()` usa. Atrás de um Symbol para não virar API
+   * pública por acidente. ⚠️ Não há cliente nem profundidade aqui: eles são da
+   * requisição, e moram em `CONTEXTO`.
    */
   get [INTERNO]() {
     return {
       pool: this.#pool,
-      cliente: this.#cliente,
-      profundidade: this.#profundidade,
       caminhoDeBusca: () => caminhoDeBusca(this.#schema),
-      assumir: (cliente) => { this.#cliente = cliente; },
-      soltar: () => { this.#cliente = null; },
-      entrar: () => { this.#profundidade += 1; },
-      sair: () => { this.#profundidade -= 1; },
     };
   }
 
@@ -140,7 +161,8 @@ class Banco {
    * ela que torna o `set_config` local (ver o cabeçalho).
    */
   async #comCliente(fn) {
-    if (this.#cliente) return fn(this.#cliente);
+    const estado = estadoDe(this);
+    if (estado) return fn(estado.cliente);
 
     const cliente = await this.#pool.connect();
     // ⛔ A soltura é guardada AGORA, e não lida no `finally` (AUD-003). A razão
@@ -249,8 +271,9 @@ export function schemaDoTenant(slug) {
  */
 export async function transacao(banco, fn) {
   const i = interno(banco);
+  const estado = estadoDe(banco);
 
-  if (i.profundidade === 0) {
+  if (!estado) {
     const cliente = await i.pool.connect();
     /**
      * ⛔ A SOLTURA É GUARDADA NA HORA DO EMPRÉSTIMO, e não lida no `finally`
@@ -268,16 +291,19 @@ export async function transacao(banco, fn) {
      * de liberar o que é de outro. Falhar alto é a única saída certa.
      */
     const soltarEmprestimo = cliente.release;
-    i.assumir(cliente);
+    // O estado desta transação. Só quem roda DENTRO de `fn` o enxerga (N-8).
+    const proprio = { cliente, profundidade: 1, encerrado: false };
     try {
       await cliente.query('begin');
       await cliente.query("select set_config('search_path', $1, true)", [i.caminhoDeBusca()]);
-      i.entrar();
+      // O mapa é COPIADO: uma transação em outro handle, aberta mais acima na
+      // mesma requisição, continua visível aqui dentro.
+      const mapa = new Map(CONTEXTO.getStore() ?? []);
+      mapa.set(banco, proprio);
       let resultado;
       try {
-        resultado = await fn(banco);
+        resultado = await CONTEXTO.run(mapa, () => fn(banco));
       } catch (e) {
-        i.sair();
         try {
           await cliente.query('rollback');
         } catch (eRollback) {
@@ -285,24 +311,23 @@ export async function transacao(banco, fn) {
         }
         throw e;
       }
-      i.sair();
       await cliente.query('commit');
       return resultado;
     } finally {
-      i.soltar();
+      proprio.encerrado = true;
       soltarEmprestimo();
     }
   }
 
-  const ponto = `sp_${i.profundidade}`;
-  const cliente = i.cliente;
+  const ponto = `sp_${estado.profundidade}`;
+  const { cliente } = estado;
   await cliente.query(`savepoint ${ponto}`);
-  i.entrar();
+  estado.profundidade += 1;
   let resultado;
   try {
     resultado = await fn(banco);
   } catch (e) {
-    i.sair();
+    estado.profundidade -= 1;
     try {
       await cliente.query(`rollback to ${ponto}`);
       await cliente.query(`release ${ponto}`);
@@ -311,13 +336,21 @@ export async function transacao(banco, fn) {
     }
     throw e;
   }
-  i.sair();
+  estado.profundidade -= 1;
   await cliente.query(`release ${ponto}`);
   return resultado;
 }
 
+/**
+ * Há transação aberta neste handle, NA REQUISIÇÃO QUE PERGUNTA?
+ *
+ * ⚠️ A resposta é da cadeia assíncrona que chama, e não do handle (N-8). Uma
+ * requisição que não abriu transação ouve "não", mesmo com outra em voo no
+ * mesmo handle; ouvir "sim" a faria rodar sem transação própria.
+ */
 export function emTransacao(banco) {
-  return interno(banco).profundidade > 0;
+  interno(banco);
+  return estadoDe(banco) !== null;
 }
 
 /**

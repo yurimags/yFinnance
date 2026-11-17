@@ -488,3 +488,25 @@ test('AUD-006: duas confirmações simultâneas da mesma pendência gravam um la
   const n = await db.um("select count(*)::int as n from transacoes where descricao ilike '%padaria%'");
   assert.equal(n.n, 1, 'o toque duplo virou duas despesas');
 }));
+
+test('N-8: dois toques na MESMA instância (um handle só, como no cache de assinantes) gravam um lançamento, e o outro leva 409', () => comBanco(async (db) => {
+  await contaCorrente(db);
+  const r = await entrada.receber(db, { origemMsgId: '1:607', texto: 'farmacia 31,90', hoje: HOJE });
+  assert.equal(r.situacao, 'pendente', 'o cenário exige uma pendência');
+
+  // `http/tenants.mjs` guarda UM `Banco` por assinante. O segundo toque chega
+  // com a transação do primeiro já aberta, no MESMO handle. Antes da N-8 ele
+  // entrava nela como SAVEPOINT, e os dois falhavam (medido em 16/11/2026:
+  // "current transaction is aborted" e "savepoint sp_3 does not exist").
+  const primeiro = entrada.confirmar(db, r.entrada_id); // await-ok: fica em voo de propósito; é esperada mais abaixo
+  await new Promise((resolve) => { setTimeout(resolve, 300); });
+  const resultados = await Promise.allSettled([primeiro, entrada.confirmar(db, r.entrada_id)]);
+
+  const recusadas = resultados.filter((x) => x.status === 'rejected');
+  assert.equal(resultados.filter((x) => x.status === 'fulfilled').length, 1, `esperava uma confirmação aceita: ${recusadas.map((x) => x.reason.message).join(' | ')}`);
+  assert.equal(recusadas.length, 1);
+  assert.equal(recusadas[0].reason.status, 409, recusadas[0].reason.message);
+
+  const n = await db.um("select count(*)::int as n from transacoes where descricao ilike '%farmacia%'");
+  assert.equal(n.n, 1);
+}));
