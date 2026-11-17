@@ -1,6 +1,10 @@
 /* Lançamentos: lista por dia no celular e no computador, nunca tabela. */
 .lancamentos { display: grid; gap: 20px; min-width: 0; }
 .lancamentos__titulo { margin: 0; font-size: clamp(30px, 6vw, 40px); }
+.lancamentos__topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.lancamentos__acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.lancamentos__subtitulo { margin: 0; }
+.lancamentos__hospedada { min-width: 0; }
 .lancamentos__abas .pilula { display: inline-flex; align-items: center; gap: 8px; min-height: var(--toque); text-decoration: none; }
 .lancamentos__abas .pilula[aria-current='page'] { background: var(--acao); color: var(--sobre-acao); }
 .lancamentos__contagem { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--noite); color: var(--papel); font-size: 14px; font-weight: 700; }
@@ -46,6 +50,14 @@
 .lanc-item__valor { font-weight: 600; white-space: nowrap; }
 .lancamentos__rodape { display: grid; justify-items: start; gap: 8px; }
 .lancamentos__rodape p { margin: 0; }
+/* Trilha de etapas da importação (peça antiga sem estilo desde a parte 1). */
+.trilha-caixa { margin-bottom: 16px; }
+.trilha-caixa .trilha { display: none; }
+.trilha__rotulos { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; counter-reset: etapa; font-size: 15px; }
+.trilha__rotulo { counter-increment: etapa; color: var(--texto-suave); }
+.trilha__rotulo::before { content: counter(etapa) '. '; }
+.trilha__rotulo[data-estado='vencida'] { color: var(--texto); }
+.trilha__rotulo[data-estado='atual'] { color: var(--texto); font-weight: 700; text-decoration: underline; text-decoration-color: var(--acao); text-decoration-thickness: 3px; text-underline-offset: 4px; }
 @media (min-width: 900px) {
   .lancamentos__item { grid-template-columns: 44px minmax(0, 1fr); }
   .lanc-item__caixa { display: grid; place-items: center; width: 44px; min-height: var(--toque); cursor: pointer; }

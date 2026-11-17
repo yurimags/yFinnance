@@ -172,6 +172,50 @@ async (page) => {
   await page.evaluate(() => localStorage.setItem('financas.tema', 'claro'));
   await soltarLista();
 
+  // 12. Abas da área: Tudo, Faturas e Importar navegam por URL e marcam a ativa.
+  for (const [hash, ativa] of [['transacoes', 'Tudo'], ['transacoes/faturas', 'Faturas'], ['transacoes/importar', 'Importar']]) {
+    await abrir(hash, `aba-${ativa}`);
+    const abas = page.locator('nav.lancamentos__abas');
+    const atual = await abas.locator('[aria-current="page"]').allTextContents();
+    conferir(`Aba ${ativa} marcada em #/${hash}`, await abas.count() === 1 && atual.length === 1 && atual[0].startsWith(ativa)
+      && await abas.getByRole('link', { name: 'Tudo' }).count() === 1 && await abas.getByRole('link', { name: 'Faturas' }).count() === 1
+      && await abas.getByRole('link', { name: 'Importar' }).count() === 1, atual);
+    conferir(`Sem cabeçalho antigo Movimento em #/${hash}`, await page.locator('#conteudo .tela__titulo', { hasText: 'Movimento' }).count() === 0 && await page.locator('#conteudo .segmentado').count() === 0);
+  }
+  for (const tema of ['claro', 'escuro']) {
+    await page.evaluate((t) => localStorage.setItem('financas.tema', t), tema);
+    for (const vista of ['faturas', 'importar']) {
+      await abrir(`transacoes/${vista}`, `${vista}-${tema}`);
+      conferir(`${vista} em 375 px sem rolagem horizontal, tema ${tema}`, await semRolagemHorizontal());
+    }
+  }
+  await page.evaluate(() => localStorage.setItem('financas.tema', 'claro'));
+
+  // 13. Prévia de importação: cópia repetida no arquivo não é "já existe" (AUD-008).
+  const linhaPrevia = (indice, situacao, hash, motivo) => ({ indice, situacao, motivo, conflito: null, hash_dedupe: hash, data: '2026-11-10', descricao_original: `COMPRA ${indice}`, valor_centavos: -4290 });
+  await page.route((u) => u.pathname === '/api/importar/arquivos', (rota) => rota.fulfill({ json: { diretorio: null, arquivos: [{ nome: 'extrato.ofx', formato_provavel: 'ofx', bytes: 2048, modificado_em: '2026-11-17T10:00:00Z' }] } }));
+  await page.route((u) => u.pathname === '/api/importar/previa', (rota) => rota.fulfill({ json: {
+    arquivo: 'extrato.ofx', formato: 'ofx', conta: { conta_id: 1, nome: 'Conta do dia a dia' }, bytes: 2048, hash_arquivo: 'x', ja_importado: [], meta: { avisos: [], rejeitadas: [] },
+    resumo: { novas: 1, duplicadas: 3, suspeitas: 0 },
+    itens: [linhaPrevia(0, 'nova', 'h1', ''), linhaPrevia(1, 'duplicada', 'h1', 'linha repetida dentro do próprio lote (igual à linha 1)'),
+      linhaPrevia(2, 'duplicada', 'h1', 'linha repetida dentro do próprio lote (igual à linha 1)'), linhaPrevia(3, 'duplicada', 'h9', 'mesma conta, data, valor e descrição já existem')],
+  } }));
+  await abrir('transacoes/importar', 'previa');
+  await page.locator('#conteudo tr', { hasText: 'extrato.ofx' }).getByRole('button', { name: 'Importar', exact: true }).click();
+  await page.getByRole('button', { name: 'Pré-visualizar' }).click();
+  await page.locator('.previa__linha').first().waitFor();
+  const situacoes = await page.locator('.previa__linha').evaluateAll((ls) => ls.map((l) => l.querySelector('td:nth-child(2)').textContent.trim()));
+  conferir('Prévia marca as cópias do arquivo como repetidas no arquivo', situacoes[1] === 'repetida no arquivo' && situacoes[2] === 'repetida no arquivo', situacoes);
+  conferir('Prévia marca o duplicado do banco como já existe', situacoes[3] === 'já existe' && situacoes[0] === 'nova', situacoes);
+  const resumoPrevia = await page.locator('.previa__resumo').textContent();
+  conferir('Resumo da prévia separa repetidas no arquivo de já existem', resumoPrevia.includes('2 repetidas no arquivo') && resumoPrevia.includes('1 já existe'), resumoPrevia);
+  conferir('Prévia explica que a cópia repetida não é lançamento que já existia', (await page.locator('.previa__repetidas').textContent()).includes('não é um lançamento que já existia'));
+  conferir('Prévia sem null, undefined ou NaN', !/\bnull\b|\bundefined\b|NaN/.test(await page.locator('.modal').last().textContent()));
+  await page.keyboard.press('Escape');
+  await page.unroute((u) => u.pathname === '/api/importar/arquivos').catch(() => {});
+  await page.unroute((u) => u.pathname === '/api/importar/previa').catch(() => {});
+  await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+
   // 10. Computador: seleção com barra de lote.
   await page.setViewportSize({ width: 1280, height: 900 });
   await abrir('lancamentos', 'computador');

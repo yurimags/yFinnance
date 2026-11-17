@@ -12,7 +12,8 @@ import * as F from './formato.js';
 import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
 import { abrirLancamento } from './lancamento.js';
-import { renderLancamentos } from './lancamentos.js';
+import { renderLancamentos, abasDeLancamentos } from './lancamentos.js';
+import { marcarRepetidas } from './lancamentos-dados.js';
 import { filtroDeAtalho, contextoDeAnalise, analisePermitida } from './resumo-dados.js';
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
@@ -767,7 +768,7 @@ TELAS.transacoes = {
   },
 };
 
-/** A faixa de vistas de Movimento. Navega por URL, então o voltar do navegador funciona. */
+/** LIMPEZA: só a tabela antiga usa; a área nova usa `abasDeLancamentos`. */
 function abasDoMovimento(atual) {
   return el('div', { class: 'abas' }, [
     segmentado(VISTAS_MOVIMENTO, atual, (v) => irPara(v === 'lancamentos' ? 'transacoes' : `transacoes/${v}`),
@@ -785,12 +786,15 @@ function abasDoMovimento(atual) {
 async function movimentoEmOutraVista(vista, args) {
   const tela = vista === 'faturas' ? TELAS.faturas : TELAS.importar;
   const { no, acoes, subtitulo } = await comoVista(tela, args);
-
-  const raiz = el('div', {});
-  raiz.appendChild(cabecalhoDeTela('Movimento', subtitulo, acoes));
-  raiz.appendChild(abasDoMovimento(vista));
-  raiz.appendChild(no);
-  return raiz;
+  return el('div', { class: `lancamentos lancamentos--${vista}` }, [
+    el('div', { class: 'lancamentos__topo' }, [
+      el('h1', { class: 'lancamentos__titulo', texto: 'Lançamentos' }),
+      acoes ? el('div', { class: 'lancamentos__acoes' }, [acoes]) : null,
+    ]),
+    abasDeLancamentos(vista, { pendentes: estado.pendentesConferir }),
+    subtitulo ? el('p', { class: 'texto-suave lancamentos__subtitulo', texto: subtitulo }) : null,
+    el('div', { class: 'lancamentos__hospedada' }, [no]),
+  ]);
 }
 
 function montarFiltro(aoMudar) {
@@ -1506,7 +1510,14 @@ async function assistenteDeImportacao(arquivo) {
   });
 }
 
+const SITUACAO_DA_PREVIA = { nova: 'nova', suspeita: 'suspeita', duplicada: 'já existe' };
+
 function telaDePrevia(previa) {
+  // AUD-008: a cópia repetida DENTRO do arquivo não é lançamento que já
+  // existia. Só a primeira entra (D-7 continua decisão do dono).
+  const itens = marcarRepetidas(previa.itens);
+  const repetidas = itens.filter((i) => i.repetidaNoArquivo).length;
+  const jaExistem = Math.max(0, Number(previa.resumo.duplicadas ?? 0) - repetidas);
   const aceitos = new Set(previa.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe));
   const corpo = el('div', {}, [
     trilha([
@@ -1520,10 +1531,11 @@ function telaDePrevia(previa) {
   const areaTabela = el('div', { class: 'rolagem previa__lista' });
 
   function desenhar() {
-    areaResumo.replaceChildren(
+    areaResumo.replaceChildren(...[
       el('div', { class: 'previa__resumo' }, [
         el('span', { class: 'previa__n previa__n--nova' }, [el('strong', { texto: String(previa.resumo.novas) }), ' novas']),
-        el('span', { class: 'previa__n previa__n--dup' }, [el('strong', { texto: String(previa.resumo.duplicadas) }), ' duplicadas (ignoradas)']),
+        el('span', { class: 'previa__n previa__n--dup' }, [el('strong', { texto: String(jaExistem) }), ` já ${jaExistem === 1 ? 'existe' : 'existem'} (ignoradas)`]),
+        el('span', { class: 'previa__n previa__n--dup' }, [el('strong', { texto: String(repetidas) }), ` ${repetidas === 1 ? 'repetida' : 'repetidas'} no arquivo (ignoradas)`]),
         el('span', { class: 'previa__n previa__n--sus' }, [el('strong', { texto: String(previa.resumo.suspeitas) }), ' possíveis duplicatas (você decide)']),
         el('span', { class: 'previa__n' }, [el('strong', { texto: String(aceitos.size) }), ' marcadas para importar']),
       ]),
@@ -1533,6 +1545,13 @@ function telaDePrevia(previa) {
           `Última vez em ${F.instante(previa.ja_importado[0].importado_em)}, com ${previa.ja_importado[0].qtd_novas} lançamento(s).`,
         ])
         : null,
+      repetidas
+        ? el('div', { class: 'aviso previa__repetidas' }, [
+          el('strong', { texto: `${repetidas} ${repetidas === 1 ? 'linha aparece repetida' : 'linhas aparecem repetidas'} neste arquivo. ` }),
+          'Uma cópia repetida no arquivo não é um lançamento que já existia: só a primeira entra. '
+          + 'Se foram mesmo duas compras iguais, lance a outra à mão depois de importar.',
+        ])
+        : null,
       ...(previa.meta.avisos ?? []).map((a) => el('div', { class: 'aviso', texto: a })),
       previa.meta.rejeitadas?.length
         ? el('div', { class: 'aviso aviso--erro' }, [
@@ -1540,7 +1559,7 @@ function telaDePrevia(previa) {
           previa.meta.rejeitadas.slice(0, 5).map((r) => `linha ${r.linha} (${r.motivo})`).join('; '),
         ])
         : null,
-    );
+    ].filter(Boolean));
 
     areaTabela.replaceChildren(el('table', { class: 'tabela' }, [
       el('thead', {}, [el('tr', {}, [
@@ -1557,7 +1576,7 @@ function telaDePrevia(previa) {
         el('th', { texto: 'Situação' }), el('th', { texto: 'Data' }), el('th', { texto: 'Descrição' }),
         el('th', { class: 'num', texto: 'Valor' }), el('th', { texto: 'Motivo' }),
       ])]),
-      el('tbody', {}, previa.itens.map((i) => {
+      el('tbody', {}, itens.map((i) => {
         const c = el('input', { type: 'checkbox', class: 'caixa' });
         c.checked = aceitos.has(i.hash_dedupe);
         c.disabled = i.situacao === 'duplicada';
@@ -1568,7 +1587,8 @@ function telaDePrevia(previa) {
         });
         return el('tr', { class: `previa__linha previa__linha--${i.situacao}` }, [
           el('td', {}, [c]),
-          el('td', {}, [marca(i.situacao, i.situacao === 'nova' ? 'ok' : i.situacao === 'suspeita' ? 'atencao' : 'neutra')]),
+          el('td', {}, [marca(i.repetidaNoArquivo ? 'repetida no arquivo' : (SITUACAO_DA_PREVIA[i.situacao] ?? i.situacao),
+            i.situacao === 'nova' ? 'ok' : i.situacao === 'suspeita' ? 'atencao' : 'neutra')]),
           el('td', { texto: F.data(i.data) }),
           el('td', { texto: i.descricao_original }),
           el('td', { class: `num ${F.classeValor(i.valor_centavos)}`, texto: F.brl(i.valor_centavos) }),
