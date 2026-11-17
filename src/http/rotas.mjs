@@ -50,6 +50,7 @@ const ESTATICOS = new Map([
 for (const [nome, tipo] of [
   ['base.css', 'text/css; charset=utf-8'],
   ['periodo.js', 'text/javascript; charset=utf-8'],
+  ['tema.js', 'text/javascript; charset=utf-8'],
   ['telas.js', 'text/javascript; charset=utf-8'],
   ['admin.js', 'text/javascript; charset=utf-8'],
   ['componentes.js', 'text/javascript; charset=utf-8'],

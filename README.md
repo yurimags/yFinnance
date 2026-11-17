@@ -275,6 +275,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `limites-texto.test.mjs` | todo campo de texto livre tem teto, e a lista não envelhece |
 | `identidade.test.mjs` | tokens e contraste AA da identidade, claro e escuro |
 | `periodo.test.mjs` | períodos civis, semanas, bissextos e rótulos |
+| `tema.test.mjs` | padrão claro e migração da preferência de aparência |
 | `local.test.mjs` | o Definition of Done, como portão — e esta tabela |
 | `manutencao.test.mjs` | migração da frota, restauração de tenant, contagem |
 | `migracoes.test.mjs` | ordem, checksum, lacuna, falha revertida, backup prévio |

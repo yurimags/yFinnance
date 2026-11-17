@@ -7,6 +7,7 @@
 import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal, decodificar } from './componentes.js';
 import { TELAS, ORDEM_TELAS, GRUPOS_MENU } from './telas.js';
 import * as anim from './anim.js';
+import { TEMAS, CHAVE, lerPreferencia, aplicar } from './tema.js';
 import * as substrato from './substrato.js';
 import * as hud from './hud.js';
 import * as som from './som.js';
@@ -322,184 +323,28 @@ function telaDeErro(e) {
 // Tema
 // ---------------------------------------------------------------------------
 
-/**
- * ⚠️ O PADRÃO INVERTEU: o escuro é a identidade da casa.
- *
- * O ciclo começa nele, e `iniciarTema` cai nele quando não há preferência
- * gravada. `auto` continua existindo e continua sendo o último do ciclo — quem
- * o escolhe está pedindo explicitamente para seguir o sistema, e é o único
- * caso em que o app devolve o claro sozinho.
- *
- * ⚠️ Quem já tinha 'auto' gravado CONTINUA em 'auto'. A inversão vale para
- * quem chega sem preferência; reescrever a escolha de quem já escolheu seria
- * decidir por ele.
- */
-const CICLO = ['escuro', 'claro', 'auto'];
-const NOMES = { auto: 'automático', claro: 'claro', escuro: 'escuro' };
-
-/**
- * As seis cores de marca.
- *
- * ⚠️ O `hex` SAIU, e isso agora é possível.
- *
- * Ele existia porque a bolinha do seletor precisava de uma cor para pintar e o
- * comentário anterior admitia a duplicação, alegando que ler a variável
- * computada dependia de o tema já ter sido aplicado. Duas coisas mudaram: cada
- * cor passou a ter um hex POR TEMA (a re-medição contra o navy reprovou quatro
- * das seis), então manter o valor aqui significaria manter DOZE; e o seletor é
- * aberto a partir da barra superior, muito depois de `iniciarTema()`.
- *
- * `lerHexDaMarca` resolve a cor no contexto do tema corrente, do mesmo jeito
- * que o `substrato.js` faz para o WebGL. Uma fonte por cor, e ela é o CSS.
- */
-const CORES = [
-  { id: 'azul', nome: 'Azul' },
-  { id: 'verde', nome: 'Verde' },
-  { id: 'violeta', nome: 'Violeta' },
-  { id: 'grafite', nome: 'Grafite' },
-  { id: 'carmim', nome: 'Carmim' },
-  { id: 'ambar', nome: 'Âmbar' },
-];
-
-/**
- * Resolve `--marca` como o CSS a resolveria para uma dada `data-cor`, sem
- * mexer no documento visível.
- *
- * ⚠️ Ele troca `data-cor` na raiz, lê e restaura — tudo SÍNCRONO, dentro do
- * mesmo quadro. Não há piscada: o navegador só pinta no fim da tarefa, e
- * quando ela termina o atributo já voltou ao que era. Uma sonda filha não
- * funcionaria, porque as variáveis são declaradas em `:root[data-cor=…]` e
- * esse seletor não casa com um descendente.
- */
-function lerHexDaMarca(corId) {
-  const raiz = document.documentElement;
-  const anterior = raiz.getAttribute('data-cor');
-  if (corId === 'azul') raiz.removeAttribute('data-cor');
-  else raiz.setAttribute('data-cor', corId);
-  const hex = getComputedStyle(raiz).getPropertyValue('--marca').trim();
-  if (anterior === null) raiz.removeAttribute('data-cor');
-  else raiz.setAttribute('data-cor', anterior);
-  return hex;
-}
-
-let temaAtual = 'auto';
-let corAtual = 'azul';
-
-function aplicarTema() {
-  /**
-   * ⚠️ `escuro` agora é escrito EXPLICITAMENTE, e não pela ausência do
-   * atributo. O CSS trata a ausência como escuro também, mas o `substrato.js`
-   * lê `data-tema` para decidir a cor de repouso da malha — e deixá-lo
-   * adivinhar a partir de "não tem atributo" é a mesma coisa que um default
-   * neutro escondendo a ausência de uma decisão.
-   */
-  document.documentElement.setAttribute('data-tema', temaAtual);
-  if (corAtual === 'azul') document.documentElement.removeAttribute('data-cor');
-  else document.documentElement.setAttribute('data-cor', corAtual);
-}
-
+const NOMES = { claro: 'Claro', escuro: 'Escuro', sistema: 'Seguir o sistema' };
+let temaAtual = 'claro';
 function iniciarTema() {
-  temaAtual = localStorage.getItem('financas.tema') ?? 'escuro';
-  if (!CICLO.includes(temaAtual)) temaAtual = 'escuro';
-  corAtual = localStorage.getItem('financas.cor') ?? 'azul';
-  if (!CORES.some((c) => c.id === corAtual)) corAtual = 'azul';
-  aplicarTema();
+  temaAtual = lerPreferencia(localStorage.getItem(CHAVE));
+  aplicar(temaAtual);
 }
-
 function trocarTema() {
-  temaAtual = CICLO[(CICLO.indexOf(temaAtual) + 1) % CICLO.length];
-  localStorage.setItem('financas.tema', temaAtual);
-  aplicarTema();
+  temaAtual = TEMAS[(TEMAS.indexOf(temaAtual) + 1) % TEMAS.length];
+  localStorage.setItem(CHAVE, temaAtual);
+  aplicar(temaAtual);
   montarTopo();
-  som.tocar('clicar');
 }
-
-/**
- * Aparência: tema, cor, som e movimento.
- *
- * Os quatro moram juntos porque são a mesma decisão — "como este app se
- * comporta comigo" — e porque o som só é descobrível se estiver ao lado do que
- * o usuário já sabe que existe.
- */
-function painelDeAparencia() {
-  const bolinhas = CORES.map((c) => el('button', {
-    type: 'button',
-    class: `cor ${c.id === corAtual ? 'ativa' : ''}`.trim(),
-    estilo: { background: lerHexDaMarca(c.id) },
-    title: c.nome,
-    'aria-label': c.nome,
-    'aria-pressed': c.id === corAtual ? 'true' : 'false',
-    onclick: (ev) => {
-      corAtual = c.id;
-      localStorage.setItem('financas.cor', c.id);
-      aplicarTema();
-      som.tocar('clicar');
-      for (const b of ev.currentTarget.parentElement.children) {
-        const ativa = b.title === c.nome;
-        b.classList.toggle('ativa', ativa);
-        b.setAttribute('aria-pressed', ativa ? 'true' : 'false');
-        // A bolinha é repintada: a mesma `data-cor` tem hex diferente por
-        // tema, e o seletor pode ficar aberto enquanto o tema muda.
-        b.style.background = lerHexDaMarca(CORES.find((x) => x.nome === b.title).id);
-      }
-    },
-  }));
-
-  const interruptorSom = el('input', {
-    type: 'checkbox', class: 'caixa', checked: som.estaLigado() ? 'checked' : null,
-    onchange: (ev) => som.definirLigado(ev.currentTarget.checked),
-  });
-
-  const interruptorCursor = el('input', {
-    type: 'checkbox', class: 'caixa',
-    checked: hud.reticuloEstaLigado() ? 'checked' : null,
-    disabled: hud.reticuloDisponivel() ? null : 'disabled',
-    onchange: (ev) => hud.definirReticulo(ev.currentTarget.checked),
-  });
-
-  const bibliotecas = [
-    ['motion', anim.disponiveis.motion, 'entrada de conteúdo, modal e aviso'],
-    ['gsap', anim.disponiveis.gsap, 'barras crescendo do eixo e preenchimento'],
-    ['anime', anim.disponiveis.anime, 'contagem de valores'],
-    ['three', substrato.disponivel(), 'a malha de grafeno do fundo'],
-  ];
-
-  modal('Aparência', el('div', { class: 'formulario' }, [
-    el('p', { class: 'secao__nota', texto:
-      'A cor pinta o acento, a borda e o realce. Entrada e saída continuam verde e vermelho em qualquer uma delas — cor de marca nunca diz se o número é bom ou ruim.' }),
-    el('div', { class: 'cores' }, bolinhas),
-
-    el('h4', { class: 'secao__titulo', texto: 'Tema' }),
-    el('p', { class: 'campo__dica', texto:
-      `Agora: ${NOMES[temaAtual]}. O escuro é o padrão do yFinnance; o claro existe inteiro, e “automático” segue o sistema.` }),
-
-    el('h4', { class: 'secao__titulo', texto: 'Cursor' }),
-    el('label', { class: 'caixa-rotulo' }, [interruptorCursor, 'Retículo no lugar do cursor']),
-    el('p', { class: 'campo__dica', texto: hud.reticuloDisponivel()
-      ? 'Desligado por padrão — o mouse é o do sistema. Ligado, o cursor vira um retículo que se prende ao que está sob ele e mostra a contraparte, a categoria e o valor exato sem o olho sair da linha. Campo de texto mantém o cursor normal nos dois casos.'
-      : 'Indisponível neste aparelho: ele exige mouse e movimento normal. Num toque o retículo seria invisível e sem função.' }),
-
-    el('h4', { class: 'secao__titulo', texto: 'Som' }),
-    el('label', { class: 'caixa-rotulo' }, [interruptorSom, 'Sons da interface']),
-    el('p', { class: 'campo__dica', texto:
-      'Desligado por padrão. São sintetizados na hora — nenhum arquivo de áudio, nenhuma origem externa. Cada voz carrega informação: lançar, conciliar, quitar, e o único dissonante, que é o orçamento passando do teto.' }),
-
-    el('h4', { class: 'secao__titulo', texto: 'Movimento' }),
-    el('p', { class: 'campo__dica', texto: anim.reduzido()
-      ? 'O sistema está pedindo menos movimento, e o app obedece: tudo aparece montado, sem transição. Nada fica faltando.'
-      : 'Movimento normal. Nenhuma animação atrasa a leitura de um número — o valor final é escrito antes de a animação começar.' }),
-
-    el('h4', { class: 'secao__titulo', texto: 'Bibliotecas' }),
-    el('div', { class: 'pauta' }, bibliotecas.map(([nome, ok, para]) => el('div', { class: 'linha' }, [
-      el('span', { class: 'linha__rotulo', texto: `${nome} — ${para}` }),
-      el('span', { class: 'linha__valor' }, [
-        el('span', { class: `pip ${ok ? 'pip--ok' : 'pip--atencao'}` }),
-        ok ? 'de pé' : 'ausente',
-      ]),
-    ]))),
-    el('p', { class: 'campo__dica', texto:
-      'Se alguma faltar, o app continua inteiro — só sem aquele efeito. Nenhum número do yFinnance depende de biblioteca para aparecer.' }),
-  ]), { largura: '30rem' });
+export function painelDeAparencia() {
+  const escolha = el('select', { class: 'entrada', 'aria-label': 'Aparência', onchange: (ev) => {
+    temaAtual = lerPreferencia(ev.currentTarget.value);
+    localStorage.setItem(CHAVE, temaAtual);
+    aplicar(temaAtual);
+    montarTopo();
+  } }, TEMAS.map((t) => el('option', { value: t, texto: NOMES[t], selected: t === temaAtual })));
+  modal('Aparência', el('label', { class: 'campo' }, [
+    el('span', { class: 'campo__rotulo', texto: 'Escolha como você quer ver o app' }), escolha,
+  ]));
 }
 
 // ---------------------------------------------------------------------------
@@ -525,7 +370,7 @@ function montarTopo() {
       pendencias > 0 ? `${pendencias} lançamento(s) sem categoria neste mês` : 'Nada sem categoria neste mês',
       () => irPara('transacoes/sem-categoria'), pendencias),
     botaoDeIcone('lua', `Tema: ${NOMES[temaAtual]} — clique para trocar`, trocarTema),
-    botaoDeIcone('paleta', 'Aparência: cor, tema, som e movimento', painelDeAparencia),
+    botaoDeIcone('paleta', 'Aparência', painelDeAparencia),
     estaLogado() ? botaoDeIcone('ajustes', 'Sua conta', menuDaConta) : null,
   );
 }
