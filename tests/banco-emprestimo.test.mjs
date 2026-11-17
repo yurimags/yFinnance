@@ -17,7 +17,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import pg from 'pg';
-import { abrir, transacao, fechar } from '../src/core/banco.mjs';
+import { abrir, transacao, fechar, emTransacao } from '../src/core/banco.mjs';
 
 /** Um `Client` que não fala com ninguém, e lembra o `search_path` da vez. */
 function fabricaDeCliente(rastro) {
@@ -62,9 +62,9 @@ function portao() {
 
 const respirar = () => new Promise((resolve) => { setImmediate(resolve); });
 
-function montar() {
+function montar({ max = 1 } = {}) {
   const rastro = [];
-  const pool = new pg.Pool({ Client: fabricaDeCliente(rastro), max: 1 });
+  const pool = new pg.Pool({ Client: fabricaDeCliente(rastro), max });
   return {
     rastro,
     pool,
@@ -165,5 +165,98 @@ test('AUD-003: a transação solta o PRÓPRIO empréstimo; uma segunda soltura l
   seguraB.abrir();
   await deB;
   assert.equal(pool.idleCount, 1);
+  await pool.end();
+});
+
+// ---------------------------------------------------------------------------
+// N-8: o estado da transação é da REQUISIÇÃO, e não do handle compartilhado
+// ---------------------------------------------------------------------------
+
+/**
+ * `http/tenants.mjs` guarda UM `Banco` por assinante, e todas as requisições
+ * dele na mesma instância usam esse handle. Enquanto o cliente e a profundidade
+ * moravam NO handle, a segunda requisição que chegava com a transação da
+ * primeira aberta entrava nela: virava SAVEPOINT na mesma conexão, as duas se
+ * intercalavam, e as duas falhavam (`current transaction is aborted`,
+ * `savepoint "sp_3" does not exist`). É a causa-raiz registrada como
+ * qa-postgres A, e a N-8 da triagem.
+ */
+test('N-8: uma segunda transação no MESMO handle, com a primeira em voo, toma a PRÓPRIA conexão', async () => {
+  const { rastro, pool, a } = montar({ max: 2 });
+  const segura = portao();
+
+  const primeira = transacao(a, async (banco) => { // await-ok: fica em voo de propósito; é esperada mais abaixo
+    await banco.executar('insert into x values (1)');
+    await segura.espera;
+    return 'primeira';
+  });
+  await respirar();
+
+  const segunda = await transacao(a, async (banco) => {
+    await banco.executar('insert into x values (2)');
+    return 'segunda';
+  });
+
+  assert.equal(segunda, 'segunda');
+  assert.ok(rastro.includes('c2 begin'), `a segunda requisição não abriu a própria transação: ${rastro.join(' | ')}`);
+  assert.ok(!rastro.some((l) => /savepoint/.test(l)), `a segunda requisição entrou como SAVEPOINT na transação da primeira: ${rastro.join(' | ')}`);
+  assert.ok(rastro.includes('c2 commit'));
+
+  segura.abrir();
+  assert.equal(await primeira, 'primeira');
+  assert.ok(rastro.includes('c1 commit'));
+  await pool.end();
+});
+
+test('N-8: uma leitura de OUTRA requisição no mesmo handle não roda dentro da transação em voo', async () => {
+  const { rastro, pool, a } = montar({ max: 2 });
+  const segura = portao();
+
+  const primeira = transacao(a, async (banco) => { // await-ok: fica em voo de propósito; é esperada mais abaixo
+    await banco.executar('insert into x values (1)');
+    await segura.espera;
+  });
+  await respirar();
+
+  // Fora da transação: se esta leitura fosse para `c1`, ela veria (e um erro
+  // dela abortaria) o trabalho ainda não commitado de outra requisição.
+  await a.um("select 'onde' as _");
+  assert.ok(rastro.includes('c2 select'), `a leitura de fora rodou na conexão da transação alheia: ${rastro.join(' | ')}`);
+
+  segura.abrir();
+  await primeira;
+  await pool.end();
+});
+
+test('N-8: DENTRO da mesma requisição, a transação aninhada continua sendo SAVEPOINT na mesma conexão', async () => {
+  const { rastro, pool, a } = montar({ max: 2 });
+
+  await transacao(a, async (banco) => {
+    assert.equal(emTransacao(banco), true);
+    await banco.executar('insert into x values (1)');
+    await transacao(banco, async (dentro) => {
+      await dentro.executar('insert into x values (2)');
+    });
+  });
+
+  assert.equal(emTransacao(a), false, 'fora da requisição, o handle não está em transação');
+  assert.ok(rastro.includes('c1 savepoint'), `a transação aninhada não virou SAVEPOINT: ${rastro.join(' | ')}`);
+  assert.ok(!rastro.some((l) => l.startsWith('c2 ')), `a transação aninhada abriu outra conexão: ${rastro.join(' | ')}`);
+  await pool.end();
+});
+
+test('N-8: `emTransacao` responde pela REQUISIÇÃO que pergunta, e não pelo handle', async () => {
+  const { pool, a } = montar({ max: 2 });
+  const segura = portao();
+
+  const primeira = transacao(a, async () => { await segura.espera; }); // await-ok: fica em voo de propósito; é esperada mais abaixo
+  await respirar();
+
+  // `transacoes.mjs` usa `emTransacao(db) ? fn() : transacao(db, fn)`. Uma
+  // requisição que NÃO abriu transação não pode ouvir "sim" por causa de outra.
+  assert.equal(emTransacao(a), false, 'outra requisição viu a transação alheia como se fosse dela');
+
+  segura.abrir();
+  await primeira;
   await pool.end();
 });
