@@ -15,7 +15,7 @@ async (page) => {
   await page.waitForTimeout(100);
   resultados.push({ teste: 'Pular foca conteúdo e preserva a rota', passou: await page.evaluate(() => location.hash === '#/lancamentos' && document.activeElement.id === 'conteudo') });
   await page.goto('http://127.0.0.1:8750/?regressao=corrida#/resumo');
-  await page.waitForFunction(() => document.title === 'Painel · yFinnance');
+  await page.waitForFunction(() => document.title === 'Resumo · yFinnance');
   let recebeu;
   const atrasada = new Promise((r) => { recebeu = r; });
   await page.route('**/api/orcamentos?**', async (rota) => {

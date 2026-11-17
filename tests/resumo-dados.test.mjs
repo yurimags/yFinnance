@@ -200,3 +200,47 @@ test('leitor: pedidos concorrentes do mesmo período compartilham a leitura', as
   assert.equal(await p1, await p2);
   assert.equal(pedidos.filter((u) => u === '/api/contas').length, 1);
 });
+
+// ---------------------------------------------------------------- atalhos
+import { filtroDeAtalho, contextoDeAnalise, analisePermitida, lerTipoGuardado } from '../src/web/resumo-dados.js';
+
+test('filtroDeAtalho: categoria com intervalo completo vira filtro de saída limpo', () => {
+  assert.deepEqual(filtroDeAtalho(['categoria', '7', 'de', '2026-11-01', 'ate', '2026-11-30']), {
+    conta_id: '', categoria_id: '7', de: '2026-11-01', ate: '2026-11-30', busca: '', sentido: 'saida',
+    conciliado: '', sem_categoria: false, origem: '',
+  });
+  assert.deepEqual(filtroDeAtalho(['periodo', '2026-11-16', '2026-11-22']), {
+    conta_id: '', categoria_id: '', de: '2026-11-16', ate: '2026-11-22', busca: '', sentido: '',
+    conciliado: '', sem_categoria: false, origem: '',
+  });
+});
+
+test('filtroDeAtalho: formatos antigos ou inválidos não são atalho', () => {
+  assert.equal(filtroDeAtalho(['categoria', '7']), null);
+  assert.equal(filtroDeAtalho(['categoria', 'x', 'de', '2026-11-01', 'ate', '2026-11-30']), null);
+  assert.equal(filtroDeAtalho(['periodo', '2026-13-01', '2026-11-30']), null);
+  assert.equal(filtroDeAtalho(['periodo', '2026-11-30', '2026-11-01']), null);
+  assert.equal(filtroDeAtalho(['mes', '2026-11']), null);
+  assert.equal(filtroDeAtalho([]), null);
+});
+
+test('contextoDeAnalise: lê o período do Resumo e protege o comparativo', () => {
+  const nomes = ['por_categoria', 'comparativo', 'fluxo'];
+  assert.deepEqual(contextoDeAnalise(['por_categoria', 'periodo', 'mes', '2026-11-01', '2026-11-30'], nomes),
+    { relatorio: 'por_categoria', tipo: 'mes', de: '2026-11-01', ate: '2026-11-30' });
+  assert.deepEqual(contextoDeAnalise(['comparativo', 'periodo', 'semana', '2026-11-16', '2026-11-22'], nomes),
+    { relatorio: 'por_categoria', tipo: 'semana', de: '2026-11-16', ate: '2026-11-22' });
+  assert.equal(contextoDeAnalise(['comparativo', 'periodo', 'ano', '2026-01-01', '2026-12-31'], nomes).relatorio, 'comparativo');
+  assert.equal(contextoDeAnalise(['por_categoria'], nomes), null);
+  assert.equal(contextoDeAnalise(['por_categoria', 'periodo', 'quinzena', '2026-11-01', '2026-11-15'], nomes), null);
+  assert.equal(contextoDeAnalise(['inexistente', 'periodo', 'mes', '2026-11-01', '2026-11-30'], nomes), null);
+  assert.deepEqual(['dia', 'semana', 'mes', 'ano'].map((t) => analisePermitida('comparativo', t)), [false, false, true, true]);
+  assert.equal(analisePermitida('por_categoria', 'dia'), true);
+});
+
+test('lerTipoGuardado: só o tipo, e desconhecido volta a Mês', () => {
+  assert.equal(lerTipoGuardado('semana'), 'semana');
+  assert.equal(lerTipoGuardado(null), 'mes');
+  assert.equal(lerTipoGuardado('quinzena'), 'mes');
+  assert.equal(lerTipoGuardado('{"tipo":"ano"}'), 'mes');
+});

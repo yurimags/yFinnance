@@ -52,7 +52,7 @@ export function pilulas(opcoes, valor, aoMudar, { aria } = {}) {
   }));
   return grupo;
 }
-export const selo = (texto, { tom = 'bom' } = {}) => el('span', { class: `selo selo--${tom === 'alerta' ? 'alerta' : 'bom'}` }, [tom === 'alerta' ? icone('sino', { tamanho: 16 }) : null, texto]);
+export const selo = (texto, { tom = 'bom' } = {}) => el('span', { class: `selo selo--${['alerta', 'neutro'].includes(tom) ? tom : 'bom'}` }, [tom === 'alerta' ? icone('sino', { tamanho: 16 }) : null, texto]);
 export function valorGrande(valor, { rotulo } = {}) {
   const p = partirValor(valor);
   return el('div', { class: 'valor-grande' }, [

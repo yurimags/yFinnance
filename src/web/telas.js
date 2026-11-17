@@ -10,6 +10,8 @@ import {
 } from './componentes.js';
 import * as F from './formato.js';
 import * as A from './agregar.js';
+import { renderResumo } from './resumo.js';
+import { filtroDeAtalho, contextoDeAnalise, analisePermitida } from './resumo-dados.js';
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
   definirRegime, navegar, rotaAtual, painelDeAparencia, menuDaConta, estaLogado,
@@ -102,11 +104,13 @@ function pilulaDeVariacao(atual, anterior, { bomSubir = true } = {}) {
 }
 
 TELAS.painel = {
-  titulo: 'Painel',
+  titulo: 'Resumo',
   tecla: 'P',
   icone: 'painel',
-  dica: 'Visão geral do mês',
-  async render() {
+  dica: 'Como você está no dia, na semana, no mês e no ano',
+  render: renderResumo,
+  /** O painel anterior, mantido até a limpeza para não perder o que ele sabe fazer. */
+  async renderAntigo() {
     const mes = F.mesAtual();
     const [doMes, doAnterior, serie, recentes] = await Promise.all([
       api('/api/transacoes/totais', { query: { mes, regime: estado.regime } }),
@@ -524,6 +528,9 @@ TELAS.transacoes = {
   },
 
   async lancamentos(args) {
+    // Atalhos do Resumo: filtro limpo com o intervalo completo do período.
+    const atalho = filtroDeAtalho(args);
+    if (atalho) { Object.assign(filtro, atalho); delete filtro.mes; args = []; }
     if (args[0] === 'conta' && args[1]) filtro.conta_id = args[1];
     if (args[0] === 'sem-categoria') { filtro.sem_categoria = true; filtro.conta_id = ''; }
     if (args[0] === 'mes' && args[1]) { filtro.de = `${args[1]}-01`; filtro.ate = ''; filtro.mes = args[1]; }
@@ -2498,10 +2505,14 @@ const RELATORIOS_UI = [
 ];
 
 /** O seletor de relatório, usado pela tela normal e pela vista de projeção. */
-function seletorDeRelatorio() {
-  const s = selecao('relatorio', RELATORIOS_UI.map((r) => ({ valor: r.nome, rotulo: r.titulo })), filtroRelatorio.relatorio,
+function seletorDeRelatorio(contexto = null) {
+  const disponiveis = RELATORIOS_UI.filter((r) => !contexto || analisePermitida(r.nome, contexto.tipo));
+  const s = selecao('relatorio', disponiveis.map((r) => ({ valor: r.nome, rotulo: r.titulo })), filtroRelatorio.relatorio,
     { class: 'entrada entrada--regime' });
-  s.addEventListener('change', () => { filtroRelatorio.relatorio = s.value; irPara(`relatorios/${s.value}`); });
+  s.addEventListener('change', () => {
+    filtroRelatorio.relatorio = s.value;
+    irPara(contexto ? `relatorios/${s.value}/periodo/${contexto.tipo}/${contexto.de}/${contexto.ate}` : `relatorios/${s.value}`);
+  });
   return s;
 }
 
@@ -2513,7 +2524,11 @@ TELAS.relatorios = {
   dica: 'As sete análises, todas respeitando o regime ativo',
 
   async render(args) {
-    if (args[0] && RELATORIOS_UI.some((r) => r.nome === args[0])) filtroRelatorio.relatorio = args[0];
+    // Vindo de "Ver mais análises" no Resumo: o período escolhido lá manda aqui,
+    // sem mexer no recorte guardado do favorito direto de Relatórios.
+    const contexto = contextoDeAnalise(args, RELATORIOS_UI.map((r) => r.nome));
+    if (contexto) filtroRelatorio.relatorio = contexto.relatorio;
+    else if (args[0] && RELATORIOS_UI.some((r) => r.nome === args[0])) filtroRelatorio.relatorio = args[0];
 
     // A projeção de caixa entra aqui como oitava análise. Ela é a única que
     // olha para a FRENTE, e por isso não usa o filtro de período das outras —
@@ -2523,7 +2538,7 @@ TELAS.relatorios = {
       const { no, acoes, subtitulo } = await comoVista(TELAS.fluxo, []);
       const raiz = el('div', {});
       raiz.appendChild(cabecalhoDeTela('Relatórios', subtitulo, acoes));
-      raiz.appendChild(el('div', { class: 'abas' }, [seletorDeRelatorio()]));
+      raiz.appendChild(el('div', { class: 'abas' }, [seletorDeRelatorio(contexto)]));
       raiz.appendChild(no);
       return raiz;
     }
@@ -2531,23 +2546,25 @@ TELAS.relatorios = {
     const mes = F.mesAtual();
     filtroRelatorio.de ??= `${mes}-01`;
     filtroRelatorio.ate ??= ultimoDiaDoMesTela(mes);
+    const de = contexto?.de ?? filtroRelatorio.de;
+    const ate = contexto?.ate ?? filtroRelatorio.ate;
 
     const escolhido = RELATORIOS_UI.find((r) => r.nome === filtroRelatorio.relatorio);
     const raiz = el('div', {});
 
     raiz.appendChild(cabecalhoDeTela('Relatórios',
-      `${escolhido.titulo} · ${F.data(filtroRelatorio.de)} a ${F.data(filtroRelatorio.ate)} · ${rotuloRegime()}`,
+      `${escolhido.titulo} · ${F.data(de)} a ${F.data(ate)} · ${rotuloRegime()}`,
       seletorDeRegime()));
 
     // --- filtro -------------------------------------------------------------
     const formulario = el('div', { class: 'filtro' });
-    const selRelatorio = seletorDeRelatorio();
+    const selRelatorio = seletorDeRelatorio(contexto);
     selRelatorio.className = 'entrada';
 
     formulario.append(
       campo('Relatório', selRelatorio),
-      campo('De', dataInput('de', filtroRelatorio.de)),
-      campo('Até', dataInput('ate', filtroRelatorio.ate)),
+      campo('De', dataInput('de', de)),
+      campo('Até', dataInput('ate', ate)),
       campo('Conta', selecao('conta_id', opcoesConta({ incluirVazio: true }), filtroRelatorio.conta_id)),
     );
 
@@ -2563,14 +2580,19 @@ TELAS.relatorios = {
         filtroRelatorio.de = val(formulario, 'de');
         filtroRelatorio.ate = val(formulario, 'ate');
         filtroRelatorio.conta_id = val(formulario, 'conta_id');
-        navegar(rotaAtual(), { forcar: true });
+        recarregarRecorte();
       }, { classe: 'botao--forte' }),
     ]);
 
-    function aplicarPeriodo(de, ate) {
-      filtroRelatorio.de = de;
-      filtroRelatorio.ate = ate;
-      navegar(rotaAtual(), { forcar: true });
+    function aplicarPeriodo(novoDe, novoAte) {
+      filtroRelatorio.de = novoDe;
+      filtroRelatorio.ate = novoAte;
+      recarregarRecorte();
+    }
+    // Mudar o recorte à mão sai do contexto do Resumo e volta ao favorito direto.
+    function recarregarRecorte() {
+      if (contexto) irPara(`relatorios/${filtroRelatorio.relatorio}`);
+      else navegar(rotaAtual(), { forcar: true });
     }
 
     raiz.appendChild(secao('Recorte', [formulario, atalhos], { nota: escolhido.dica }));
@@ -2578,8 +2600,8 @@ TELAS.relatorios = {
     // --- resultado ----------------------------------------------------------
     const dados = await api(`/api/relatorios/${filtroRelatorio.relatorio}`, {
       query: {
-        de: filtroRelatorio.de,
-        ate: filtroRelatorio.ate,
+        de,
+        ate,
         regime: estado.regime,
         conta_id: filtroRelatorio.conta_id || undefined,
       },

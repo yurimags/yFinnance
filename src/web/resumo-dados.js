@@ -3,7 +3,7 @@
  * Os totais vêm sempre do servidor; aqui só se completa a série, se escolhe
  * o selo e se decide o que mostrar.
  */
-import { diasDe, contem, anterior, granularidade } from './periodo.js';
+import { diasDe, contem, anterior, granularidade, TIPOS } from './periodo.js';
 import { brl } from './formato.js';
 
 export { indicesDosRotulos } from './pecas.js';
@@ -110,3 +110,36 @@ export function criarLeitorResumo({ api, hojeISO }) {
     limpar: () => { respostas.clear(); periodos.clear(); },
   };
 }
+
+// ---------------------------------------------------------------- atalhos
+
+const ISO = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const intervaloValido = (de, ate) => ISO.test(de ?? '') && ISO.test(ate ?? '') && de <= ate;
+const FILTRO_LIMPO = { conta_id: '', categoria_id: '', de: '', ate: '', busca: '', sentido: '', conciliado: '', sem_categoria: false, origem: '' };
+
+/**
+ * Os atalhos do Resumo para Lançamentos. Começam de um filtro limpo, para não
+ * herdar conta, origem ou busca de uma visita anterior. Formato desconhecido
+ * devolve nulo e a tela segue o caminho antigo.
+ */
+export function filtroDeAtalho(args) {
+  const [tipo, a, b, c, d, e] = args ?? [];
+  if (tipo === 'categoria' && /^\d+$/.test(a ?? '') && b === 'de' && d === 'ate' && intervaloValido(c, e)) {
+    return { ...FILTRO_LIMPO, categoria_id: a, de: c, ate: e, sentido: 'saida' };
+  }
+  if (tipo === 'periodo' && intervaloValido(a, b)) return { ...FILTRO_LIMPO, de: a, ate: b };
+  return null;
+}
+
+/** O comparativo do servidor conta em meses: numa semana ou num dia ele mentiria. */
+export const analisePermitida = (relatorio, tipo) => relatorio !== 'comparativo' || tipo === 'mes' || tipo === 'ano';
+
+/** `#/relatorios/{nome}/periodo/{tipo}/{de}/{ate}`, vindo de "Ver mais análises". */
+export function contextoDeAnalise(args, nomes) {
+  const [relatorio, marca, tipo, de, ate] = args ?? [];
+  if (marca !== 'periodo' || !nomes.includes(relatorio) || !TIPOS.includes(tipo) || !intervaloValido(de, ate)) return null;
+  return { relatorio: analisePermitida(relatorio, tipo) ? relatorio : 'por_categoria', tipo, de, ate };
+}
+
+/** O tipo de período guardado no aparelho; qualquer outra coisa volta a Mês. */
+export const lerTipoGuardado = (valor) => (TIPOS.includes(valor) ? valor : 'mes');

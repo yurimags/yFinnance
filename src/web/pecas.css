@@ -13,6 +13,7 @@
 .selo { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 24px; font-size: 15px; font-weight: 600; max-width: 100%; }
 .selo--bom { background: var(--destaque-bom); color: var(--sobre-destaque-bom); }
 .selo--alerta { background: var(--acao); color: var(--sobre-acao); }
+.selo--neutro { background: var(--superficie-2); color: var(--texto); }
 .valor-grande__rotulo { margin: 0 0 12px; }
 .valor-grande__numero { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 6px; margin: 0 0 20px; font: 600 clamp(26px, 7vw, 58px)/1.15 var(--letra-destaque); }
 .valor-grande__moeda, .valor-grande__centavos { font-size: .5em; }
