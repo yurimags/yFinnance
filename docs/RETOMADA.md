@@ -85,3 +85,8 @@ Mutações, inclusive refresh, retornam405; não há login real nela.
 - Capturas da parte 1 estão em `.superpowers/pecas-*.png`, `casca-*.png` e
 `entrada-*.png`. Logs finais ficam em `.superpowers/evidencias-parte-1/`.
 - Os mockups aprovados continuam em `.superpowers/brainstorm/`, locais.
+
+A remoção recursiva dos temporários da execução foi bloqueada pela revisão
+automática de aprovação (blocked by policy). O workspace em
+`.superpowers/sdd/2026-11-17-redesenho-1-fundacao-e-casca/` e os artefatos em
+`.playwright-mcp/` foram mantidos; os logs finais também estão preservados.
