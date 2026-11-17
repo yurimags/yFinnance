@@ -1,0 +1,70 @@
+:root {
+  color-scheme: light;
+  --noite: #14213d;
+  --tomate: #ff5a3c;
+  --tomate-texto: var(--tomate);
+  --sol: #ffd23f;
+  --verde: #1f8a5b;
+  --papel: #fffdf7;
+  --areia: #f1ede2;
+  --branco: #ffffff;
+  --fundo: var(--papel);
+  --superficie: var(--branco);
+  --superficie-2: var(--areia);
+  --texto: var(--noite);
+  --texto-suave: #51586a;
+  --contorno: var(--noite);
+  --acao: var(--tomate-texto);
+  --sobre-acao: var(--noite);
+  --destaque-bom: var(--sol);
+  --sobre-destaque-bom: var(--noite);
+  --entrada: #176944;
+  --letra-destaque: 'Fraunces', Georgia, serif;
+  --letra-texto: 'Source Sans 3', system-ui, sans-serif;
+  --canto: 16px;
+  --canto-pequeno: 10px;
+  --traco: 2px;
+  --sombra: 3px 3px 0 var(--contorno);
+  --toque: 44px;
+  --passo: 4px;
+  --rapido: 160ms;
+  --serie-1: var(--tomate);
+  --serie-2: var(--sol);
+  --serie-3: var(--verde);
+  --serie-4: var(--texto-suave);
+}
+:root[data-tema='escuro'] {
+  color-scheme: dark;
+  --fundo: #0f1830;
+  --superficie: var(--noite);
+  --superficie-2: #1d2d4e;
+  --texto: var(--papel);
+  --texto-suave: #c4c8d1;
+  --contorno: #fffdf73d;
+  --entrada: #72d5a2;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-tema='sistema'] {
+    color-scheme: dark;
+  --fundo: #0f1830;
+  --superficie: var(--noite);
+  --superficie-2: #1d2d4e;
+  --texto: var(--papel);
+  --texto-suave: #c4c8d1;
+  --contorno: #fffdf73d;
+  --entrada: #72d5a2;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font-family: var(--letra-texto); line-height: 1.5; }
+h1, h2, h3 { font-family: var(--letra-destaque); line-height: 1.15; }
+button, input, select, textarea { font: inherit; }
+button, a, input, select { touch-action: manipulation; }
+button, input, select { min-height: var(--toque); }
+button { cursor: pointer; }
+button:disabled { cursor: wait; }
+:focus-visible { outline: 3px solid var(--acao); outline-offset: 4px; }
+.num { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
