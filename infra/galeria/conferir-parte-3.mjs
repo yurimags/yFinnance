@@ -216,6 +216,109 @@ async (page) => {
   await page.unroute((u) => u.pathname === '/api/importar/previa').catch(() => {});
   await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
 
+  // 14. Conferir: pendências do assistente, confirmar uma vez, revisar, descartar e 409.
+  const ehConfirmar = (u) => /^\/api\/entrada\/confirmar\/\d+$/.test(u.pathname);
+  const ehDescartar = (u) => /^\/api\/entrada\/descartar\/\d+$/.test(u.pathname);
+  const confirmados = [];
+  const prontoConferir = () => page.waitForFunction(() => document.querySelector('.conferir .conferir__lista') && !document.querySelector('#conteudo[aria-busy]') && !document.querySelector('.conferir__lista[aria-busy]'));
+  await page.route(ehConfirmar, async (rota) => {
+    confirmados.push({ id: rota.request().url().split('/').pop(), corpo: rota.request().postDataJSON() });
+    await new Promise((r) => setTimeout(r, 300));
+    return rota.fulfill({ json: { situacao: 'lancada' } });
+  });
+  const descartados = [];
+  await page.route(ehDescartar, (rota) => { descartados.push(rota.request().url()); return rota.fulfill({ json: { situacao: 'descartada' } }); });
+  await page.goto(`${BASE}/?regressao=conferir#/transacoes/conferir`);
+  await page.waitForFunction(() => document.title === 'Lançamentos · yFinnance');
+  await prontoConferir();
+  const abaConferir = page.locator('nav.lancamentos__abas [aria-current="page"]');
+  conferir('Aba Conferir ativa mostra o número', (await abaConferir.textContent()).includes('Conferir') && (await abaConferir.textContent()).includes('2'));
+  const itensConferir = page.locator('.conferir__item');
+  conferir('Conferir lista as duas pendências', await itensConferir.count() === 2);
+  const completo = itensConferir.filter({ hasText: 'mercado 42,90' });
+  const textoCompleto = await completo.textContent();
+  conferir('Item mostra texto, valor, descrição, categoria, conta, data e canal', ['mercado 42,90', 'R$ 42,90', 'Mercado', 'Alimentação e compras para toda família!', 'Conta do dia a dia', '17/11/2026', 'pelo Telegram'].every((t) => textoCompleto.includes(t)), textoCompleto);
+  await completo.getByRole('button', { name: 'Confirmar', exact: true }).dblclick();
+  await page.waitForTimeout(700);
+  conferir('Confirmar com duplo toque envia uma vez, com os dados entendidos', confirmados.length === 1 && confirmados[0].id === '1'
+    && JSON.stringify(confirmados[0].corpo) === JSON.stringify({ valor_centavos: -4290, descricao: 'Mercado', categoria_id: 1, conta_id: 1, data: '2026-11-17' }), confirmados);
+  await page.goto(`${BASE}/?regressao=conferir-revisar#/transacoes/conferir`);
+  await prontoConferir();
+  const incompleto = page.locator('.conferir__item').filter({ hasText: 'paguei a luz' });
+  conferir('Item sem valor ou conta não oferece Confirmar direto', await incompleto.getByRole('button', { name: 'Confirmar', exact: true }).count() === 0);
+  confirmados.length = 0;
+  await incompleto.getByRole('button', { name: 'Revisar' }).click();
+  const revisar = page.locator('dialog.folha-conferir[open]');
+  await revisar.waitFor();
+  await revisar.getByRole('button', { name: 'Confirmar lançamento' }).click();
+  await page.waitForTimeout(200);
+  conferir('Revisar sem valor e sem conta não confirma e avisa', confirmados.length === 0 && (await revisar.locator('[role="alert"]').textContent()).length > 0);
+  await revisar.locator('[name="valor"]').fill('12,50');
+  await revisar.locator('select[name="conta_id"]').selectOption('1');
+  await revisar.getByRole('button', { name: 'Confirmar lançamento' }).click();
+  await page.waitForTimeout(700);
+  conferir('Revisar preenchido confirma uma vez com os campos', confirmados.length === 1 && confirmados[0].id === '2' && confirmados[0].corpo.valor_centavos === -1250 && confirmados[0].corpo.conta_id === 1, confirmados);
+  await page.goto(`${BASE}/?regressao=conferir-descartar#/transacoes/conferir`);
+  await prontoConferir();
+  const paraDescartar = page.locator('.conferir__item').first();
+  await paraDescartar.getByRole('button', { name: 'Descartar', exact: true }).click();
+  conferir('Descartar pede confirmação na própria tela', descartados.length === 0 && await paraDescartar.getByRole('button', { name: 'Descartar de vez' }).isVisible());
+  await paraDescartar.getByRole('button', { name: 'Manter' }).click();
+  conferir('Manter desfaz o pedido de descarte', descartados.length === 0 && await paraDescartar.getByRole('button', { name: 'Descartar de vez' }).count() === 0);
+  await paraDescartar.getByRole('button', { name: 'Descartar', exact: true }).click();
+  await paraDescartar.getByRole('button', { name: 'Descartar de vez' }).click();
+  await page.waitForTimeout(300);
+  conferir('Descartar de vez envia o descarte', descartados.length === 1);
+  // 409: a mensagem já virou lançamento (duas abas ou outro aparelho).
+  await page.unroute(ehConfirmar).catch(() => {});
+  await page.route(ehConfirmar, (rota) => rota.fulfill({ status: 409, json: { erro: 'esta mensagem já virou lançamento' } }));
+  let jaLancada = false;
+  await page.route((u) => u.pathname === '/api/entrada', async (rota) => {
+    if (!jaLancada) return rota.fallback();
+    return rota.fulfill({ json: { mensagens: [], pendentes: 0, lancadas: 1, descartadas: 0, erros: 0 } });
+  });
+  await page.goto(`${BASE}/?regressao=conferir-409#/transacoes/conferir`);
+  await prontoConferir();
+  await page.locator('.conferir__item').first().waitFor();
+  jaLancada = true;
+  await page.locator('.conferir__item').filter({ hasText: 'mercado 42,90' }).getByRole('button', { name: 'Confirmar', exact: true }).click();
+  await page.locator('.conferir [role="alert"]').filter({ hasText: 'já virou lançamento' }).waitFor({ timeout: 4000 }).catch(() => {});
+  await prontoConferir();
+  conferir('409 aparece com role=alert e o item sai depois de recarregar', await page.locator('.conferir [role="alert"]').filter({ hasText: 'já virou lançamento' }).isVisible() && await page.locator('.conferir__item').count() === 0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+
+  // 15. Selo de pendências na área e aba Conferir só com pendência.
+  const ehResumoEntrada = (u) => u.pathname === '/api/entrada/resumo';
+  await abrir('transacoes', 'selo');
+  await page.waitForFunction(() => document.querySelector('a[data-area="lancamentos"] .area-pendencias'), null, { timeout: 4000 }).catch(() => {});
+  const selos = await page.locator('a[data-area="lancamentos"] .area-pendencias [aria-hidden="true"]').allTextContents();
+  conferir('Selo da área mostra 2 na lateral e na barra', selos.length === 2 && selos.every((t) => t === '2'), selos);
+  conferir('Tudo mostra a aba Conferir com o número', await page.locator('nav.lancamentos__abas').getByRole('link', { name: 'Conferir, 2 pendentes' }).count() === 1);
+  await page.route(ehResumoEntrada, (rota) => rota.fulfill({ json: { pendentes: 0, lancadas: 3, descartadas: 0, erros: 0 } }));
+  await abrir('transacoes', 'selo-zero');
+  await page.waitForTimeout(300);
+  conferir('Selo some quando o resumo volta 0', await page.locator('.area-pendencias').count() === 0);
+  conferir('Sem pendência não há aba Conferir', await page.locator('nav.lancamentos__abas').getByRole('link', { name: /Conferir/ }).count() === 0);
+  await page.unroute(ehResumoEntrada).catch(() => {});
+  await page.route(ehResumoEntrada, (rota) => rota.fulfill({ status: 500, json: { erro: 'falha no resumo' } }));
+  await abrir('transacoes', 'selo-falha');
+  await page.waitForTimeout(300);
+  conferir('Falha no resumo de pendências não derruba a casca', await page.locator('a[data-area="lancamentos"]').count() === 2 && await page.locator('.lanc-item').count() === 3 && await page.locator('.area-pendencias').count() === 0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+
+  // 16. Ir de Conferir para Tudo com a lista de pendências atrasada.
+  let soltarPendencias;
+  const pendenciasPresas = new Promise((r) => { soltarPendencias = r; });
+  await page.route((u) => u.pathname === '/api/entrada', async (rota) => { await pendenciasPresas; return rota.fallback(); });
+  await page.goto(`${BASE}/?regressao=conferir-corrida#/transacoes/conferir`);
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { location.hash = '#/transacoes'; });
+  await page.waitForFunction(() => document.querySelector('.lancamentos__lista') && !document.querySelector('#conteudo[aria-busy]'));
+  soltarPendencias();
+  await page.waitForTimeout(400); await quadros();
+  conferir('Pendências atrasadas não aparecem em Tudo', await page.locator('.conferir__item').count() === 0 && await page.locator('.lanc-item').count() === 3 && await page.evaluate(() => location.hash === '#/transacoes'));
+  await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+
   // 10. Computador: seleção com barra de lote.
   await page.setViewportSize({ width: 1280, height: 900 });
   await abrir('lancamentos', 'computador');

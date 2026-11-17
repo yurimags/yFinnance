@@ -1,0 +1,52 @@
+{
+  "mensagens": [
+    {
+      "entrada_id": 1,
+      "canal": "telegram",
+      "origem_msg_id": "galeria-1",
+      "tipo": "texto",
+      "texto": "mercado 42,90",
+      "leitura": "",
+      "valor_centavos": -4290,
+      "data_sugerida": "2026-11-17",
+      "descricao": "Mercado",
+      "categoria_id": 1,
+      "categoria_nome": "Alimentação e compras para toda família!",
+      "conta_id": 1,
+      "conta_nome": "Conta do dia a dia",
+      "metodo": null,
+      "parcelas": 1,
+      "confianca": 85,
+      "situacao": "pendente",
+      "recebida_em": "2026-11-17T12:12:00Z",
+      "transacao_id": null,
+      "erro": ""
+    },
+    {
+      "entrada_id": "2",
+      "canal": "whatsapp",
+      "origem_msg_id": "galeria-2",
+      "tipo": "texto",
+      "texto": "paguei a luz",
+      "leitura": "",
+      "valor_centavos": null,
+      "data_sugerida": "2026-11-16",
+      "descricao": "Luz",
+      "categoria_id": null,
+      "categoria_nome": null,
+      "conta_id": null,
+      "conta_nome": null,
+      "metodo": null,
+      "parcelas": 1,
+      "confianca": 30,
+      "situacao": "pendente",
+      "recebida_em": "2026-11-16T22:40:00Z",
+      "transacao_id": null,
+      "erro": ""
+    }
+  ],
+  "pendentes": 2,
+  "lancadas": 0,
+  "descartadas": 0,
+  "erros": 0
+}

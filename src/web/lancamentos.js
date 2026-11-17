@@ -35,12 +35,19 @@ const ABAS = [
 export function abasDeLancamentos(atual, { pendentes = 0 } = {}) {
   const n = Number(pendentes) || 0;
   const visiveis = ABAS.filter((a) => a.id !== 'conferir' || n > 0 || atual === 'conferir');
-  return el('nav', { class: 'lancamentos__abas pilulas', 'aria-label': 'Vistas de Lançamentos' }, visiveis.map((a) => el('a', {
+  return el('nav', { class: 'lancamentos__abas pilulas', 'aria-label': 'Vistas de Lançamentos', dados: { atual } }, visiveis.map((a) => el('a', {
     class: 'pilula',
     href: a.rota,
     'aria-current': a.id === atual ? 'page' : null,
     'aria-label': a.id === 'conferir' && n > 0 ? `Conferir, ${n} pendente${n === 1 ? '' : 's'}` : null,
   }, [a.rotulo, a.id === 'conferir' && n > 0 ? el('span', { class: 'lancamentos__contagem', 'aria-hidden': 'true', texto: n > 99 ? '99+' : String(n) }) : null])));
+}
+
+/** Redesenha as abas já na tela quando o número de pendências chega depois dela. */
+export function atualizarAbas(pendentes) {
+  for (const nav of document.querySelectorAll('nav.lancamentos__abas')) {
+    nav.replaceWith(abasDeLancamentos(nav.dataset.atual, { pendentes }));
+  }
 }
 
 const METODOS = { pix: 'Pix', debito: 'Débito', credito: 'Crédito', boleto: 'Boleto', ted: 'TED', dinheiro: 'Dinheiro', transferencia_interna: 'Transferência' };

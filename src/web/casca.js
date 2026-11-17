@@ -58,3 +58,16 @@ export function atalhosDaArea(area, tela) {
   return el('nav', { class: 'atalhos-area', 'aria-label': `Telas de ${area === 'resumo' ? 'Resumo' : 'Planos'}` }, itens.map(([rota,rotulo,id]) =>
     el('a', { href: `#/${rota}`, texto: rotulo, 'aria-current': id === tela ? 'location' : null })));
 }
+
+/** Selo com o número de pendências no link da área Lançamentos (lateral e barra). Some em zero. */
+export function marcarPendencias(n) {
+  const qtd = Math.max(0, Number(n) || 0);
+  for (const a of document.querySelectorAll('a[data-area="lancamentos"]')) {
+    a.querySelector('.area-pendencias')?.remove();
+    if (qtd === 0) continue;
+    a.append(el('span', { class: 'area-pendencias' }, [
+      el('span', { class: 'area-pendencias__numero', 'aria-hidden': 'true', texto: qtd > 99 ? '99+' : String(qtd) }),
+      el('span', { class: 'sr-so-leitor', texto: `, ${qtd} para conferir` }),
+    ]));
+  }
+}

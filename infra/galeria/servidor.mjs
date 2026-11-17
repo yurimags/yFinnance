@@ -10,7 +10,7 @@ const rotas = {
   '/api/auth/estado': 'auth-estado', '/api/estado': 'estado', '/api/contas': 'contas', '/api/categorias': 'categorias', '/api/categorias/sugerir': 'categoria-sugerir',
   '/api/transacoes': 'transacoes', '/api/transacoes/totais': 'totais', '/api/orcamentos': 'orcamentos',
   '/api/orcamentos/alertas': 'alertas', '/api/assinaturas': 'assinaturas', '/api/assistente': 'assistente',
-  '/api/entrada/resumo': 'entrada-resumo', '/api/fluxo': 'fluxo',
+  '/api/entrada': 'entrada', '/api/entrada/resumo': 'entrada-resumo', '/api/fluxo': 'fluxo',
   '/api/relatorios/por_categoria': 'relatorio-categorias', '/api/relatorios/receita_para_categoria': 'relatorio-receita',
   '/api/relatorios/serie_temporal': 'relatorio-serie',
   '/api/relatorios/essencial_discricionario': 'relatorio-essencial', '/api/relatorios/comparativo': 'relatorio-comparativo',
@@ -19,7 +19,7 @@ const rotas = {
 const vazios = {
   '/api/transacoes/meses': { meses: ['2026-11'] }, '/api/transacoes/sugestoes': { sugestoes: [] },
   '/api/assinaturas/projecao': { projecoes: [] }, '/api/assinaturas/nao-cadastradas': { candidatas: [] },
-  '/api/parcelamentos': { parcelamentos: [] }, '/api/faturas': { faturas: [] }, '/api/entrada': { mensagens: [] },
+  '/api/parcelamentos': { parcelamentos: [] }, '/api/faturas': { faturas: [] },
   '/api/importar/arquivos': { arquivos: [] }, '/api/importar/lotes': { lotes: [] }, '/api/auditoria': { registros: [] },
 };
 function mapaArquivos() {

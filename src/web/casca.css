@@ -56,3 +56,8 @@ body.sem-casca .principal { margin-left: 0; }
 .atalhos-area { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
 .atalhos-area a { display: inline-flex; align-items: center; min-height: var(--toque); padding: 8px 16px; color: var(--texto); background: var(--superficie-2); text-decoration: none; border-radius: 24px; font-weight: 600; }
 .atalhos-area a[aria-current='location'] { background: var(--acao); color: var(--sobre-acao); }
+/* Selo de pendências do assistente no link de Lançamentos. */
+.area-pendencias { display: inline-flex; margin-left: auto; }
+.area-pendencias__numero { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--tomate); color: var(--noite); font-size: 13px; font-weight: 700; line-height: 1; }
+.barra-inferior__area { position: relative; }
+.barra-inferior__area .area-pendencias { position: absolute; top: 2px; right: calc(50% - 26px); margin: 0; }

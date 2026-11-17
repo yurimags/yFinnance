@@ -13,6 +13,7 @@ import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
 import { abrirLancamento } from './lancamento.js';
 import { renderLancamentos, abasDeLancamentos } from './lancamentos.js';
+import { renderConferir } from './conferir.js';
 import { marcarRepetidas } from './lancamentos-dados.js';
 import { filtroDeAtalho, contextoDeAnalise, analisePermitida } from './resumo-dados.js';
 import {
@@ -525,6 +526,7 @@ TELAS.transacoes = {
   novo: () => formularioTransacao(null),
 
   async render(args) {
+    if (args[0] === 'conferir') return renderConferir();
     const vista = VISTAS_MOVIMENTO.some((v) => v.valor === args[0]) ? args[0] : 'lancamentos';
     if (vista !== 'lancamentos') return movimentoEmOutraVista(vista, args.slice(1));
     return TELAS.transacoes.lancamentos(args);

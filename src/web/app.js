@@ -8,7 +8,8 @@ import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal, decodifica
 import { TELAS, ORDEM_TELAS } from './telas.js';
 import * as anim from './anim.js';
 import { cartao, botaoAcao } from './pecas.js';
-import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea } from './casca.js';
+import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea, marcarPendencias } from './casca.js';
+import { atualizarAbas } from './lancamentos.js';
 import { TEMAS, CHAVE, lerPreferencia, aplicar } from './tema.js';
 
 // ---------------------------------------------------------------------------
@@ -153,6 +154,7 @@ export const estado = {
   config: {},
   regime: 'competencia',
   info: null,
+  pendentesConferir: 0,
 };
 
 export async function recarregarBase() {
@@ -238,6 +240,8 @@ export async function navegar(rota) {
     if (sequencia !== navegacaoAtual) return;
     const atalhos = atalhosDaArea(destino.area, destino.tela);
     area.replaceChildren(...(atalhos ? [atalhos, no] : [no]));
+    // O número de pendências pode ter chegado enquanto a tela era montada.
+    atualizarAbas(estado.pendentesConferir);
     if (focarBusca && destino.area === 'lancamentos') { area.querySelector('[name="busca"]')?.focus(); focarBusca = false; }
     document.title = `${tela.titulo} · yFinnance`;
     // Voltar ao topo é parte de navegar: sem isto, ir de uma tela longa para
@@ -308,8 +312,6 @@ export function painelDeAparencia() {
 // Barra superior
 // ---------------------------------------------------------------------------
 
-let pendencias = 0;
-
 /** Conta: quem sou, sessões abertas, trocar senha, sair. */
 export async function menuDaConta() {
   const eu = await api('/api/auth/eu').catch(() => null);
@@ -368,35 +370,25 @@ export async function menuDaConta() {
 }
 
 /**
- * Conta o que espera decisão minha.
+ * Conta as mensagens do assistente que esperam conferência (aba Conferir).
  *
- * Era a caixa de entrada do assistente, que deixou de existir como tela — a
- * confirmação passou para o próprio chat. O que sobrou como pendência de
- * verdade é o lançamento SEM CATEGORIA: enquanto ele existe, todo relatório
- * por categoria está incompleto, e nada na tela diz isso.
- *
- * Falhar aqui zera o contador em vez de derrubar a barra: sino quebrado é pior
- * que sino zerado.
+ * Falhar aqui zera o contador em vez de derrubar a casca: selo quebrado é pior
+ * que selo zerado. Cada chamada ganha um número; resposta antiga não escreve.
  */
+let pedidoDePendencias = 0;
 async function atualizarPendencias() {
+  const meu = ++pedidoDePendencias;
+  let n = 0;
   try {
-    const mes = new Date().toISOString().slice(0, 7);
-    const t = await api('/api/transacoes/totais', { query: { mes, regime: estado.regime } });
-    pendencias = t.sem_categoria ?? 0;
+    const r = await api('/api/entrada/resumo');
+    n = Math.max(0, Number(r?.pendentes) || 0);
   } catch {
-    pendencias = 0;
+    n = 0;
   }
-  marcarSeloDoMenu();
-}
-
-function marcarSeloDoMenu() {
-  const item = document.querySelector('.menu__item[data-tela="transacoes"]');
-  if (!item) return;
-  item.querySelector('.menu__selo')?.remove();
-  if (pendencias > 0) {
-    item.insertBefore(el('span', { class: 'menu__selo', texto: pendencias > 99 ? '99+' : String(pendencias) }),
-      item.querySelector('.menu__tecla'));
-  }
+  if (meu !== pedidoDePendencias) return;
+  estado.pendentesConferir = n;
+  marcarPendencias(n);
+  atualizarAbas(n);
 }
 
 // ---------------------------------------------------------------------------
