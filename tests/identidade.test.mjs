@@ -35,3 +35,12 @@ test('BASE: cores só nos tokens, sem degradê', () => {
   assert.equal((corpo.match(/#[0-9a-f]{3,8}\b/gi) ?? []).length,0);
   assert.ok(!/gradient\(/.test(css));
 });
+
+test('PEÇAS e CASCA: cores vêm dos tokens, sem degradê', () => {
+  for (const nome of ['pecas.css', 'casca.css']) {
+    const arquivo = new URL(`../src/web/${nome}`, import.meta.url);
+    if (!fs.existsSync(arquivo)) { assert.equal(nome, 'casca.css'); continue; }
+    const s = fs.readFileSync(arquivo, 'utf8');
+    assert.ok(!/#[0-9a-f]{3,8}\b|(?:rgb|hsl)a?\(|gradient\(/i.test(s), nome);
+  }
+});

@@ -506,7 +506,7 @@ export function fecharModal() {
   focoAnterior = null;
 }
 
-document.addEventListener('keydown', (e) => {
+globalThis.document?.addEventListener('keydown', (e) => {
   if (!modalAberto) return;
 
   if (e.key === 'Escape') {
