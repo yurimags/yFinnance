@@ -152,13 +152,13 @@ test('duas aberturas novas usam chaves distintas', () => {
   assert.notEqual(novo().l.chave, novo().l.chave);
 });
 
-test('fechar invalida a resposta pendente', async () => {
+test('fechar invalida a sugestão pendente, mas não esconde a gravação', async () => {
   const { l, pedidos } = novo();
   l.definir('valor', '5,00');
   const p = l.enviar();
   l.fechar();
   pedidos[0].resolve({ transacao_id: 1 });
-  assert.deepEqual(await p, { ok: false, fechado: true });
+  assert.deepEqual(await p, { ok: true, tipo: 'simples', resposta: { transacao_id: 1 }, fechado: true });
   const s = l.sugerir('mercado', 'saida');
   pedidos[1]?.resolve({ sugestao: { categoria_id: 2, nome: 'Mercado' } });
   await s;
@@ -286,4 +286,67 @@ test('erro de sugestão deixa escolher à mão; descrição vazia não consulta'
   await vazio.l.sugerir('   ', 'saida');
   assert.equal(vazio.pedidos.length, 0);
   await tique();
+});
+
+// ------------------------------------------------- correções da revisão final
+test('I-2: 401, 403, 408 e 429 depois de falha incerta mantêm o payload congelado', async () => {
+  for (const status of [401, 403, 408, 429]) {
+    const { l, pedidos } = novo();
+    l.definir('valor', '20,00');
+    const p1 = l.enviar();
+    pedidos[0].reject(new TypeError('Failed to fetch'));
+    await p1;
+    const p2 = l.enviar();
+    pedidos[1].reject(erroHttp(status, 'sessão'));
+    await p2;
+    assert.equal(l.estado().pendente, true, String(status));
+    assert.equal(l.definir('conta_id', 9), false, String(status));
+  }
+});
+
+test('I-2: 400 depois de falha incerta libera a correção', async () => {
+  const { l, pedidos } = novo();
+  l.definir('valor', '20,00');
+  const p1 = l.enviar();
+  pedidos[0].reject(new TypeError('Failed to fetch'));
+  await p1;
+  const p2 = l.enviar();
+  pedidos[1].reject(Object.assign(erroHttp(400, 'data inválida'), { campo: 'data' }));
+  await p2;
+  assert.equal(l.estado().pendente, false);
+  assert.equal(l.definir('data', '2026-11-16'), true);
+});
+
+test('I-3: gravação que termina depois de fechar ainda é informada como gravada', async () => {
+  const { l, pedidos } = novo();
+  l.definir('valor', '5,00');
+  const p = l.enviar();
+  l.fechar();
+  pedidos[0].resolve({ transacao_id: 3 });
+  assert.deepEqual(await p, { ok: true, tipo: 'simples', resposta: { transacao_id: 3 }, fechado: true });
+});
+
+test('M-1: trocar o sentido limpa a categoria manual de outro tipo', async () => {
+  const tipos = { 4: 'despesa', 10: 'receita', 12: 'investimento' };
+  const { l } = novo({ tipoDaCategoria: (id) => tipos[id] ?? null });
+  l.escolherCategoria(4);
+  l.definir('sentido', 'entrada');
+  assert.equal(l.dados.categoria_id, null);
+  assert.equal(l.estado().categoriaManual, false);
+  l.escolherCategoria(12);
+  l.definir('sentido', 'saida');
+  assert.equal(l.dados.categoria_id, 12);
+  assert.equal(l.estado().categoriaManual, true);
+});
+
+test('M-2: mudar a descrição tira a sugestão anterior', async () => {
+  const { l, pedidos } = novo();
+  l.definir('descricao', 'mercado');
+  const s = l.sugerir('mercado', 'saida');
+  pedidos[0].resolve({ sugestao: { categoria_id: 2, nome: 'Mercado' } });
+  await s;
+  assert.equal(l.dados.categoria_id, 2);
+  l.definir('descricao', 'uber');
+  assert.equal(l.dados.categoria_id, null);
+  assert.equal(l.estado().sugestao, null);
 });

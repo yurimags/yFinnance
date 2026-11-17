@@ -15,9 +15,16 @@ import * as F from './formato.js';
 
 const CAMPOS = ['valor', 'descricao', 'sentido', 'categoria_id', 'conta_id', 'data', 'data_caixa', 'metodo', 'parcelas', 'observacao', 'contraparte', 'tags', 'conciliado'];
 const PROTEGIDOS_DA_PARCELA = ['valor', 'sentido', 'data', 'conta_id', 'parcelas'];
-const conclusivo = (e) => Number.isInteger(e?.status) && e.status >= 400 && e.status < 500;
+/**
+ * Só estes status dizem com certeza que nada foi gravado. 401, 403, 408 e 429
+ * não dizem nada sobre a tentativa anterior: liberar o payload ali deixaria
+ * trocar a conta e gravar o mesmo gasto sob outra chave composta.
+ */
+const CONCLUSIVOS = new Set([400, 404, 409, 422]);
+const conclusivo = (e) => CONCLUSIVOS.has(e?.status);
+const ehSessao = (e) => e?.status === 401 || e?.status === 403;
 
-export function criarLancamento({ api, uuid, hojeISO, contas, transacao = null }) {
+export function criarLancamento({ api, uuid, hojeISO, contas, transacao = null, tipoDaCategoria = () => null }) {
   const ativas = (contas ?? []).filter((c) => !c.arquivada);
   const edicao = Boolean(transacao);
   const t = transacao;
@@ -49,6 +56,12 @@ export function criarLancamento({ api, uuid, hojeISO, contas, transacao = null }
   let sugestao = null;
   let versaoSugestao = 0;
 
+  /** Categoria de despesa numa entrada (ou o contrário) não acompanha a troca de sentido. */
+  const compativel = (id, sentido) => {
+    const tipo = tipoDaCategoria(id);
+    if (!tipo || tipo === 'investimento') return true;
+    return tipo === (sentido === 'entrada' ? 'receita' : 'despesa');
+  };
   const falhar = (mensagem, campo = null) => { erro = mensagem; campoDoErro = campo; return { ok: false, erro: mensagem, campo }; };
 
   function definir(campo, valor) {
@@ -57,7 +70,9 @@ export function criarLancamento({ api, uuid, hojeISO, contas, transacao = null }
     if (campo === 'sentido') {
       versaoSugestao++;
       if (!categoriaManual) { dados.categoria_id = null; sugestao = null; }
+      else if (dados.categoria_id != null && !compativel(dados.categoria_id, valor)) { dados.categoria_id = null; categoriaManual = false; }
     }
+    if (campo === 'descricao' && !categoriaManual) { versaoSugestao++; sugestao = null; dados.categoria_id = null; }
     return true;
   }
 
@@ -145,18 +160,20 @@ export function criarLancamento({ api, uuid, hojeISO, contas, transacao = null }
   async function tentar(pedido) {
     try {
       const resposta = await api(pedido.url, { metodo: pedido.metodo, corpo: pedido.corpo });
-      if (fechado) return { ok: false, fechado: true };
       pendente = null; incerto = false; erro = null; campoDoErro = null;
-      return { ok: true, tipo: pedido.tipo, resposta };
+      // Fechar a folha não desfaz o que o servidor gravou: quem chamou ainda
+      // precisa avisar e atualizar a tela, ou a pessoa lança de novo.
+      return { ok: true, tipo: pedido.tipo, resposta, ...(fechado ? { fechado: true } : {}) };
     } catch (e) {
-      if (fechado) return { ok: false, fechado: true };
       if (conclusivo(e)) {
         pendente = null; incerto = false;
         return falhar(e.message, e.campo ?? null);
       }
       if (pedido.tipo === 'simples') {
         pendente = pedido;
-        return falhar('Não deu para confirmar se o lançamento foi gravado. Tente de novo: o reenvio usa o mesmo lançamento e não duplica.');
+        return falhar(ehSessao(e)
+          ? 'Sua sessão precisa ser renovada. Entre de novo e toque em Tentar de novo: o reenvio usa o mesmo lançamento e não duplica.'
+          : 'Não deu para confirmar se o lançamento foi gravado. Tente de novo: o reenvio usa o mesmo lançamento e não duplica.');
       }
       incerto = true;
       return falhar(pedido.tipo === 'parcelamento'

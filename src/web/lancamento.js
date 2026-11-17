@@ -53,7 +53,10 @@ export function abrirLancamento(transacao = null) {
   // Uma folha já fechada cujo evento de fechar ainda não chegou sai antes da nova.
   for (const velha of document.querySelectorAll('dialog.folha-lancamento:not([open])')) velha.remove();
 
-  const l = criarLancamento({ api, uuid: () => crypto.randomUUID(), hojeISO: F.hojeISO(), contas: estado.contas, transacao });
+  const l = criarLancamento({
+    api, uuid: () => crypto.randomUUID(), hojeISO: F.hojeISO(), contas: estado.contas, transacao,
+    tipoDaCategoria: (id) => estado.categorias.find((c) => c.categoria_id === Number(id))?.tipo ?? null,
+  });
   if (l.semConta) return semConta();
   const t = transacao;
   let pausa = null;
@@ -127,12 +130,10 @@ export function abrirLancamento(transacao = null) {
     pilula.setAttribute('aria-expanded', String(abrir));
     if (abrir) seletorCategoria.focus();
   });
-  for (const nome of l.protegidos) {
-    const c = { valor, sentido, data, conta_id: conta, parcelas }[nome];
-    if (c) c.disabled = true;
-  }
 
   const travar = () => { for (const c of controles) c.disabled = true; };
+  const protegidosNaTela = () => l.protegidos.map((nome) => ({ valor, sentido, data, conta_id: conta, parcelas }[nome])).filter(Boolean);
+  const destravar = () => { const fixos = protegidosNaTela(); for (const c of controles) c.disabled = fixos.includes(c); };
   const mostrarErro = (r) => {
     erro.textContent = r.erro ?? '';
     const alvo = { valor, descricao, data, conta_id: conta, parcelas, categoria_id: seletorCategoria }[r.campo];
@@ -151,17 +152,22 @@ export function abrirLancamento(transacao = null) {
   const rotulo = l.edicao ? 'Salvar' : 'Lançar';
   const enviar = botaoAcao(rotulo, async () => {
     const r = await l.enviar();
-    if (r.fechado) return;
+    const aberta = d.isConnected && d.open;
     if (r.ok) {
-      d.close();
+      if (aberta) d.close();
       aviso(r.tipo === 'edicao' ? 'Lançamento atualizado.'
         : r.tipo === 'parcelamento' ? `Parcelamento criado: ${r.resposta.parcelas?.length ?? l.dados.parcelas} parcelas, uma por mês.`
           : 'Lançamento registrado.');
       await atualizar();
       return;
     }
+    if (!r.erro) return;
+    // Folha fechada durante o envio: o erro ainda precisa chegar à pessoa.
+    if (!aberta) { aviso(r.erro, 'erro'); return; }
+    const s = l.estado();
+    if (s.pendente) { travar(); enviar.textContent = 'Tentar de novo'; }
+    else { destravar(); enviar.textContent = s.incerto ? 'Já conferi, lançar de novo' : rotulo; }
     mostrarErro(r);
-    if (l.estado().pendente) { travar(); enviar.textContent = 'Tentar de novo'; }
   }, { largo: true });
 
   const mais = el('details', { class: 'lancamento__mais' }, [
@@ -222,6 +228,7 @@ export function abrirLancamento(transacao = null) {
     rodape,
   ]);
   valor.id = 'lanc-valor';
+  destravar();
   desenharCategoria();
 
   // Enter num campo de uma linha aciona o próprio botão, herdando a trava de

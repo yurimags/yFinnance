@@ -255,6 +255,62 @@ async (page) => {
   await page.unroute('**/api/transacoes/**');
   await page.unroute('**/api/transacoes**');
 
+  // 13. Correções da revisão final.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  gravados.length = 0;
+  await interceptar('**/api/transacoes**', (rota, n) => (n === 1 ? rota.abort('failed') : rota.fulfill({ status: 400, json: { erro: 'data inválida', campo: 'data' } })));
+  await abrirResumo('revisao-destrava');
+  await page.locator('body').press('n');
+  await folhaAberta().waitFor();
+  await page.locator('[name="valor"]').fill('10,00');
+  await page.getByRole('button', { name: 'Lançar' }).click();
+  await page.getByRole('button', { name: 'Tentar de novo' }).click();
+  await page.locator('dialog.folha-lancamento [role="alert"]').filter({ hasText: 'data inválida' }).waitFor();
+  conferir('Incerto seguido de 400 destrava os campos e volta a Lançar', !(await page.locator('[name="data"]').isDisabled())
+    && await page.getByRole('button', { name: 'Lançar' }).count() === 1);
+  await page.keyboard.press('Escape');
+
+  gravados.length = 0;
+  await interceptar('**/api/transacoes**', async (rota) => { await new Promise((r) => setTimeout(r, 600)); return rota.fulfill({ status: 201, json: { transacao_id: 5 } }); });
+  await abrirResumo('revisao-fechar');
+  await page.locator('body').press('n');
+  await folhaAberta().waitFor();
+  await page.locator('[name="valor"]').fill('10,00');
+  const recarregou = page.waitForRequest((r) => r.url().includes('/api/estado'), { timeout: 4000 }).then(() => true, () => false);
+  await page.getByRole('button', { name: 'Lançar' }).click();
+  await page.keyboard.press('Escape');
+  await folhaFechada();
+  conferir('Gravação concluída depois de fechar avisa e atualiza', await recarregou
+    && await page.locator('.avisos').filter({ hasText: 'Lançamento registrado' }).isVisible().catch(() => false));
+
+  await abrirResumo('revisao-sentido');
+  await page.locator('body').press('n');
+  await folhaAberta().waitFor();
+  await page.locator('.lancamento__categoria').click();
+  await page.locator('select[name="categoria_id"]').selectOption('1');
+  await page.locator('details.lancamento__mais summary').click();
+  await page.locator('select[name="sentido"]').selectOption('entrada');
+  conferir('Trocar para entrada limpa a categoria de despesa', await page.locator('select[name="categoria_id"]').inputValue() === ''
+    && (await page.locator('.lancamento__categoria').textContent()).includes('Escolher categoria'));
+  await page.keyboard.press('Escape');
+
+  gravados.length = 0;
+  await interceptar('**/api/parcelamentos**', (rota) => rota.abort('failed'));
+  await abrirResumo('revisao-parcelas');
+  await page.locator('body').press('n');
+  await folhaAberta().waitFor();
+  await page.locator('[name="valor"]').fill('300,00');
+  await page.locator('details.lancamento__mais summary').click();
+  await page.locator('[name="parcelas"]').fill('3');
+  await page.getByRole('button', { name: 'Lançar' }).click();
+  await page.locator('dialog.folha-lancamento [role="alert"]').filter({ hasText: 'Confira em Lançamentos' }).waitFor();
+  conferir('Parcelamento incerto pede conferência explícita antes de lançar de novo',
+    await page.getByRole('button', { name: 'Lançar', exact: true }).count() === 0
+    && await page.getByRole('button', { name: 'Já conferi, lançar de novo' }).count() === 1);
+  await page.keyboard.press('Escape');
+  await page.unroute('**/api/parcelamentos**');
+  await page.unroute('**/api/transacoes**');
+
   conferir('Nenhum erro de JavaScript', erros.length === 0, erros.join(' | '));
   const falhas = resultados.filter((r) => !r.passou);
   if (falhas.length) throw new Error(JSON.stringify({ resultados, falhas }));
