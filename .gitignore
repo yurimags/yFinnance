@@ -63,3 +63,6 @@ desktop.ini
 # não barrava do REPOSITÓRIO — a mesma lição, pela outra porta.
 # ---------------------------------------------------------------------------
 backups/
+
+# Rascunhos de trabalho das sessões de planejamento (mockups, registros de execução).
+.superpowers/
