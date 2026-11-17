@@ -46,3 +46,15 @@ export function marcarArea(id) {
     else a.removeAttribute('aria-current');
   }
 }
+
+/** Acesso permanente às telas que ainda vivem dentro de cada área. */
+export function atalhosDaArea(area, tela) {
+  const destinos = {
+    resumo: [['resumo','Resumo','painel'],['relatorios','Relatórios','relatorios']],
+    planos: [['planos','Orçamentos','orcamentos'],['assinaturas','Assinaturas','assinaturas'],['fluxo','Fluxo de caixa','fluxo']],
+  };
+  const itens = destinos[area];
+  if (!itens) return null;
+  return el('nav', { class: 'atalhos-area', 'aria-label': `Telas de ${area === 'resumo' ? 'Resumo' : 'Planos'}` }, itens.map(([rota,rotulo,id]) =>
+    el('a', { href: `#/${rota}`, texto: rotulo, 'aria-current': id === tela ? 'location' : null })));
+}

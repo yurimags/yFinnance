@@ -52,3 +52,7 @@ body.sem-casca .principal { margin-left: 0; }
   .entrar { padding: 32px 20px; }
   .entrar__cartao { padding: 24px; }
 }
+
+.atalhos-area { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.atalhos-area a { display: inline-flex; align-items: center; min-height: var(--toque); padding: 8px 16px; color: var(--texto); background: var(--superficie-2); text-decoration: none; border-radius: 24px; font-weight: 600; }
+.atalhos-area a[aria-current='location'] { background: var(--acao); color: var(--sobre-acao); }

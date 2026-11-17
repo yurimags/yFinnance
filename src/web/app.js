@@ -8,7 +8,7 @@ import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal, decodifica
 import { TELAS, ORDEM_TELAS } from './telas.js';
 import * as anim from './anim.js';
 import { cartao, botaoAcao } from './pecas.js';
-import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea } from './casca.js';
+import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea } from './casca.js';
 import { TEMAS, CHAVE, lerPreferencia, aplicar } from './tema.js';
 
 // ---------------------------------------------------------------------------
@@ -217,16 +217,15 @@ export function rotaAtual() {
   return { nome: nome || ROTA_PADRAO, args: resto };
 }
 
-let renderizando = false;
+let navegacaoAtual = 0;
 let focarBusca = false;
 
-export async function navegar(rota, { forcar = false } = {}) {
+export async function navegar(rota) {
   const alvo = typeof rota === 'string' ? { nome: rota, args: [] } : rota;
   const destino = resolverRota(alvo.nome);
   const tela = TELAS[destino.tela];
 
-  if (renderizando && !forcar) return;
-  renderizando = true;
+  const sequencia = ++navegacaoAtual;
   fecharModal();
 
   marcarArea(destino.area);
@@ -236,7 +235,9 @@ export async function navegar(rota, { forcar = false } = {}) {
   try {
     resetarIndice();
     const no = await tela.render(alvo.args);
-    area.replaceChildren(no);
+    if (sequencia !== navegacaoAtual) return;
+    const atalhos = atalhosDaArea(destino.area, destino.tela);
+    area.replaceChildren(...(atalhos ? [atalhos, no] : [no]));
     if (focarBusca && destino.area === 'lancamentos') { area.querySelector('[name="busca"]')?.focus(); focarBusca = false; }
     document.title = `${tela.titulo} · yFinnance`;
     // Voltar ao topo é parte de navegar: sem isto, ir de uma tela longa para
@@ -248,10 +249,9 @@ export async function navegar(rota, { forcar = false } = {}) {
     anim.surgir(area.querySelectorAll('.secao'));
     anim.crescer(area.querySelectorAll('.gb__barra'));
   } catch (e) {
-    area.replaceChildren(telaDeErro(e));
+    if (sequencia === navegacaoAtual) area.replaceChildren(telaDeErro(e));
   } finally {
-    area.removeAttribute('aria-busy');
-    renderizando = false;
+    if (sequencia === navegacaoAtual) area.removeAttribute('aria-busy');
   }
 }
 
@@ -539,6 +539,10 @@ async function iniciarApp() {
   montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.() });
   if (!eventosInstalados) {
     atalhos();
+    document.querySelector('.pular')?.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      conteudo().focus();
+    });
     window.addEventListener('hashchange', () => navegar(rotaAtual(), { forcar: true }));
     eventosInstalados = true;
   }

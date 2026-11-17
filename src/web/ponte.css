@@ -76,7 +76,7 @@ body { background: var(--fundo); font-family: var(--letra-texto); font-size: 16p
 .rosca__nome { white-space: normal; }
 .rosca__valor { font-size: 15px; }
 @media (max-width: 899px) {
-  .lv__cabecalho { display: none; }
+  .lv__cabecalho { display: flex; justify-content: space-between; gap: 12px; padding: 0 0 8px; }
   .lv__linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr 1fr; gap: 2px 12px; padding: 8px 0; }
   .lv__c-sel, .lv__c-categoria, .lv__c-conta, .lv__c-metodo { display: none; }
   .lv__c-descricao { grid-column: 1; grid-row: 1; font-weight: 600; }
