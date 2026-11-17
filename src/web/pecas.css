@@ -32,6 +32,7 @@
 .serie-0 { background: var(--serie-1); } .serie-1 { background: var(--serie-2); } .serie-2 { background: var(--serie-3); } .serie-3 { background: var(--serie-4); }
 .barras-periodo { display: flex; align-items: end; gap: 8px; height: 160px; }
 .barras-periodo__ponto { flex: 1; min-width: 0; text-align: center; font-size: 12px; }
+.barras-periodo__rotulo { display: block; min-height: 1.3em; white-space: nowrap; overflow: visible; }
 .barras-periodo__espaco { height: 130px; display: flex; align-items: end; justify-content: center; }
 .barras-periodo__barra { width: 80%; max-width: 40px; background: var(--areia); border-radius: 6px 6px 0 0; }
 .barras-periodo__barra--hoje { background: var(--tomate); }

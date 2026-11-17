@@ -78,13 +78,29 @@ export function barraDeGasto({ rotulo, valor, fracao, tom = 0 }) {
     el('div', { class: 'barra-gasto__trilho', role: 'meter', 'aria-label': rotulo, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(Math.max(0, Math.min(1, fracao)) * 100) }, [preenchimento]),
   ]);
 }
+/**
+ * Quais rótulos do eixo aparecem: todos até o limite; acima dele, um a cada
+ * passo, sempre com o primeiro e o último. As barras continuam todas, e a
+ * descrição acessível continua com todos os pontos.
+ */
+export function indicesDosRotulos(quantidade, limite = 7) {
+  if (quantidade <= limite) return Array.from({ length: quantidade }, (_, i) => i);
+  const passo = Math.ceil((quantidade - 1) / (limite - 1));
+  const ultimo = quantidade - 1;
+  const indices = [];
+  for (let i = 0; i < ultimo; i += passo) indices.push(i);
+  if (indices.length > 1 && ultimo - indices.at(-1) < passo) indices.pop();
+  indices.push(ultimo);
+  return indices;
+}
 export function barrasDoPeriodo(pontos, { aria } = {}) {
   const alturas = alturasDasBarras(pontos.map((p) => p.centavos));
+  const visiveis = new Set(indicesDosRotulos(pontos.length));
   return el('div', { class: 'barras-periodo', role: 'img', 'aria-label': `${aria}: ${pontos.map((p) => `${p.rotulo}, ${dinheiro(p.centavos)}`).join('; ')}` }, pontos.map((p, i) => {
     const barra = el('span', { class: `barras-periodo__barra ${p.hoje ? 'barras-periodo__barra--hoje' : ''}` });
     barra.style.height = `${alturas[i]}%`;
     return el('div', { class: 'barras-periodo__ponto', title: `${p.rotulo}: ${dinheiro(p.centavos)}`, 'aria-hidden': 'true' }, [
-      el('div', { class: 'barras-periodo__espaco' }, [barra]), el('span', { texto: p.rotulo }),
+      el('div', { class: 'barras-periodo__espaco' }, [barra]), el('span', { class: 'barras-periodo__rotulo', texto: visiveis.has(i) ? p.rotulo : '' }),
     ]);
   }));
 }

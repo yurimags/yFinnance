@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alturasDasBarras, partirValor, siglaDe } from '../src/web/pecas.js';
+import { alturasDasBarras, partirValor, siglaDe, indicesDosRotulos } from '../src/web/pecas.js';
 test('alturasDasBarras: a maior é 100 e as outras são proporcionais', () => {
   assert.deepEqual(alturasDasBarras([50, 100, 0, 25]), [50, 100, 0, 25]);
   assert.deepEqual(alturasDasBarras([0, 0]), [0, 0]);
@@ -17,4 +17,9 @@ test('siglaDe', () => {
   assert.equal(siglaDe('  Mercado do bairro'), 'Me');
   assert.equal(siglaDe(''), '··');
   assert.equal(siglaDe('Água'), 'Ág');
+});
+test('indicesDosRotulos não deixa o penúltimo rótulo colado ao último', () => {
+  assert.deepEqual(indicesDosRotulos(29), [0, 5, 10, 15, 20, 28]);
+  assert.deepEqual(indicesDosRotulos(12), [0, 2, 4, 6, 8, 11]);
+  assert.deepEqual(indicesDosRotulos(31, 4), [0, 10, 20, 30]);
 });
