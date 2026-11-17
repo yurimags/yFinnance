@@ -4,7 +4,7 @@ async (page) => {
   // a galeria recusa mutações e os envios são interceptados antes da rede.
   const BASE = 'http://127.0.0.1:8750';
   const resultados = [];
-  const conferir = (teste, passou, detalhe = null) => resultados.push({ teste, passou: Boolean(passou), ...(detalhe ? { detalhe } : {}) });
+  const conferir = (teste, passou, detalhe = null) => resultados.push({ teste, passou: Boolean(passou), ...(detalhe ? { detalhe: JSON.parse(JSON.stringify(detalhe)) } : {}) });
   const quadros = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const pronto = () => page.waitForFunction(() => !document.querySelector('#conteudo[aria-busy]') && !document.querySelector('.resumo__corpo[aria-busy]'));
   const rotulo = () => page.locator('.resumo__periodo').textContent();
@@ -124,6 +124,136 @@ async (page) => {
   conferir('Sem contas a primeira ação continua alcançável', await page.getByRole('link', { name: 'Criar sua primeira conta' }).isVisible());
   conferir('Sem dados não aparece NaN', !(await page.locator('#conteudo').textContent()).includes('NaN'));
   await page.unroute('**/api/contas*');
+
+  // 8. Folha do +: abrir por toque e por N, foco, Enter único, Esc e foco de volta.
+  const folhaAberta = () => page.locator('dialog.folha-lancamento[open]');
+  const folhaFechada = () => page.waitForFunction(() => !document.querySelector('dialog.folha-lancamento'));
+  const gravados = [];
+  const interceptar = async (padrao, responder) => {
+    await page.unroute(padrao).catch(() => {});
+    await page.route(padrao, async (rota) => {
+      const r = rota.request();
+      if (r.method() === 'GET') return rota.continue();
+      gravados.push({ url: new URL(r.url()).pathname, metodo: r.method(), corpo: r.postDataJSON() });
+      return responder(rota, gravados.length);
+    });
+  };
+  await interceptar('**/api/transacoes**', async (rota) => { await new Promise((r) => setTimeout(r, 300)); return rota.fulfill({ status: 201, json: { transacao_id: 99 } }); });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await abrirResumo('folha-toque');
+  const mais = page.locator('.barra-inferior__novo');
+  await mais.click();
+  await folhaAberta().waitFor();
+  conferir('+ por toque abre a folha com foco no valor', await page.evaluate(() => document.activeElement?.name === 'valor' && document.activeElement.inputMode === 'decimal'));
+  conferir('Valor e descrição vêm antes das opções', await page.evaluate(() => {
+    const f = document.querySelector('dialog.folha-lancamento');
+    const ordem = [...f.querySelectorAll('[name="valor"], [name="descricao"], details')];
+    return ordem.map((e) => e.name || e.tagName).join() === 'valor,descricao,DETAILS' && !f.querySelector('details').open;
+  }));
+  await page.keyboard.press('Escape');
+  await folhaFechada();
+  conferir('Esc fecha e devolve o foco ao +', await page.evaluate(() => document.activeElement?.classList.contains('barra-inferior__novo')));
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await abrirResumo('folha-n');
+  await page.locator('body').press('n');
+  await folhaAberta().waitFor();
+  conferir('N abre a folha pelo teclado', await page.evaluate(() => document.activeElement?.name === 'valor'));
+  await page.locator('dialog.folha-lancamento .folha-modal__topo button').focus();
+  await page.keyboard.press('n');
+  conferir('N dentro da folha não abre outra', await page.locator('dialog.folha-lancamento').count() === 1);
+  await page.locator('[name="valor"]').fill('1.250.000,00');
+  await page.locator('[name="descricao"]').fill('Apartamento');
+  await page.locator('details.lancamento__mais summary').click();
+  conferir('Mais opções abre sem apagar campos', await page.locator('[name="valor"]').inputValue() === '1.250.000,00' && await page.locator('[name="descricao"]').inputValue() === 'Apartamento');
+  gravados.length = 0;
+  await page.locator('[name="descricao"]').press('Enter');
+  await page.locator('[name="descricao"]').press('Enter').catch(() => {});
+  await folhaFechada();
+  conferir('Enter duplo grava uma vez, com chave e saída negativa', gravados.length === 1 && gravados[0].metodo === 'POST'
+    && gravados[0].corpo.valor_centavos === -125000000 && /^[0-9a-f-]{36}$/.test(gravados[0].corpo.chave_idempotencia ?? ''), gravados);
+
+  // 9. Observação multilinha aceita Enter sem enviar.
+  await abrirResumo('folha-observacao');
+  gravados.length = 0;
+  await page.locator('body').press('n');
+  await folhaAberta().waitFor();
+  await page.locator('details.lancamento__mais summary').click();
+  await page.locator('textarea[name="observacao"]').fill('linha 1');
+  await page.locator('textarea[name="observacao"]').press('Enter');
+  conferir('Enter na observação insere linha e não envia', gravados.length === 0 && (await page.locator('textarea[name="observacao"]').inputValue()).includes('\n'));
+  await page.keyboard.press('Escape');
+
+  // 10. Categoria escolhida à mão durante a sugestão atrasada.
+  let soltarSugestao;
+  const sugestaoLenta = new Promise((r) => { soltarSugestao = r; });
+  await page.route('**/api/categorias/sugerir?*', async (rota) => { await sugestaoLenta; return rota.continue(); });
+  await abrirResumo('folha-sugestao');
+  await page.locator('body').press('n');
+  await folhaAberta().waitFor();
+  await page.locator('[name="valor"]').fill('15,00');
+  const sugestoes = [];
+  page.on('request', (r) => { if (r.url().includes('/api/categorias/sugerir?')) sugestoes.push(r.url()); });
+  await page.locator('[name="descricao"]').pressSequentially('mercado', { delay: 40 });
+  await page.waitForTimeout(400);
+  conferir('Sugestão consulta após a pausa, uma vez', sugestoes.length === 1 && new URL(sugestoes[0]).searchParams.get('descricao') === 'mercado', sugestoes);
+  await page.locator('.lancamento__categoria').click();
+  await page.locator('select[name="categoria_id"]').selectOption('');
+  soltarSugestao();
+  await page.waitForTimeout(200);
+  conferir('Escolha manual vence a sugestão atrasada', await page.locator('select[name="categoria_id"]').inputValue() === '' && (await page.locator('.lancamento__categoria').textContent()).includes('Sem categoria'));
+  await page.unroute('**/api/categorias/sugerir?*');
+  gravados.length = 0;
+  await page.getByRole('button', { name: 'Lançar' }).click();
+  await folhaFechada();
+  conferir('Envio leva a categoria escolhida à mão', gravados.length === 1 && gravados[0].corpo.categoria_id === null, gravados);
+
+  // 11. Erro anunciado, rede incerta reenvia o mesmo e 409 mostra a instrução.
+  await interceptar('**/api/transacoes**', (rota) => rota.fulfill({ status: 400, json: { erro: 'data inválida', campo: 'data' } }));
+  await abrirResumo('folha-erro');
+  await page.locator('body').press('n');
+  await folhaAberta().waitFor();
+  await page.locator('[name="valor"]').fill('10,00');
+  await page.getByRole('button', { name: 'Lançar' }).click();
+  await page.locator('dialog.folha-lancamento [role="alert"]').filter({ hasText: 'data inválida' }).waitFor();
+  conferir('Erro do servidor aparece com role=alert e a folha continua aberta', await folhaAberta().count() === 1);
+  gravados.length = 0;
+  await interceptar('**/api/transacoes**', (rota, n) => (n === 1 ? rota.abort('failed') : rota.fulfill({ status: 201, json: { transacao_id: 7 } })));
+  await page.getByRole('button', { name: 'Lançar' }).click();
+  await page.getByRole('button', { name: 'Tentar de novo' }).waitFor();
+  conferir('Rede incerta trava os campos', await page.locator('[name="valor"]').isDisabled());
+  await page.getByRole('button', { name: 'Tentar de novo' }).click();
+  await folhaFechada();
+  conferir('Reenvio usa o mesmo payload e a mesma chave', gravados.length === 2 && JSON.stringify(gravados[0].corpo) === JSON.stringify(gravados[1].corpo), gravados);
+  await interceptar('**/api/transacoes**', (rota) => rota.fulfill({ status: 409, json: { erro: 'esta chave de idempotência já foi usada em outro lançamento desta conta; abra o formulário de novo', campo: 'chave_idempotencia' } }));
+  await page.locator('body').press('n');
+  await folhaAberta().waitFor();
+  await page.locator('[name="valor"]').fill('10,00');
+  await page.getByRole('button', { name: 'Lançar' }).click();
+  await page.locator('dialog.folha-lancamento [role="alert"]').filter({ hasText: 'abra o formulário de novo' }).waitFor({ timeout: 3000 }).catch(() => {});
+  conferir('409 mostra a instrução do servidor', await page.locator('dialog.folha-lancamento [role="alert"]').filter({ hasText: 'abra o formulário de novo' }).isVisible());
+  await page.keyboard.press('Escape');
+
+  // 12. Edição pelo item da lista: mesma folha, PUT no mesmo ID.
+  gravados.length = 0;
+  await interceptar('**/api/transacoes/**', (rota) => rota.fulfill({ status: 200, json: { transacao_id: 1 } }));
+  await abrirResumo('folha-edicao');
+  await page.locator('.resumo__ultimos .lista-linha').first().click();
+  await folhaAberta().waitFor();
+  conferir('Item da lista abre a folha de edição preenchida', await page.locator('dialog.folha-lancamento h2').first().textContent() === 'Editar lançamento'
+    && await page.locator('[name="valor"]').inputValue() === '1.250.000,00');
+  await page.locator('[name="descricao"]').fill('Compra revista');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await folhaFechada();
+  conferir('Edição usa PUT no mesmo ID e sem chave', gravados.length === 1 && gravados[0].metodo === 'PUT' && gravados[0].url === '/api/transacoes/1'
+    && !('chave_idempotencia' in gravados[0].corpo) && gravados[0].corpo.descricao === 'Compra revista', gravados);
+  await page.locator('.resumo__ultimos .lista-linha').first().click();
+  await folhaAberta().waitFor();
+  await page.getByRole('button', { name: 'Excluir', exact: true }).click();
+  conferir('Excluir pede confirmação antes de apagar', await page.getByRole('button', { name: 'Excluir de vez' }).isVisible() && gravados.length === 1);
+  await page.keyboard.press('Escape');
+  await page.unroute('**/api/transacoes/**');
+  await page.unroute('**/api/transacoes**');
 
   conferir('Nenhum erro de JavaScript', erros.length === 0, erros.join(' | '));
   const falhas = resultados.filter((r) => !r.passou);

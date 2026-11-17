@@ -57,6 +57,8 @@ for (const [nome, tipo] of [
   ['resumo.js', 'text/javascript; charset=utf-8'],
   ['resumo.css', 'text/css; charset=utf-8'],
   ['lancamento-estado.js', 'text/javascript; charset=utf-8'],
+  ['lancamento.js', 'text/javascript; charset=utf-8'],
+  ['lancamento.css', 'text/css; charset=utf-8'],
   ['casca.js', 'text/javascript; charset=utf-8'],
   ['casca.css', 'text/css; charset=utf-8'],
   ['ponte.css', 'text/css; charset=utf-8'],

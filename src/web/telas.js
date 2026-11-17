@@ -11,6 +11,7 @@ import {
 import * as F from './formato.js';
 import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
+import { abrirLancamento } from './lancamento.js';
 import { filtroDeAtalho, contextoDeAnalise, analisePermitida } from './resumo-dados.js';
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
@@ -864,185 +865,8 @@ function loteCategorizar(recarregar) {
 // Formulário de lançamento
 // ---------------------------------------------------------------------------
 
-export function formularioTransacao(t) {
-  const edicao = !!t;
-  const corpo = el('div', { class: 'formulario' });
-
-  const contas = opcoesConta();
-  if (contas.length === 0) {
-    modal('Nenhuma conta cadastrada', el('p', { class: 'modal__texto', texto: 'Crie uma conta antes de lançar. Sem conta, não há onde o dinheiro entrar ou sair.' }), {
-      acoes: [botao('Ir para Contas', () => { fecharModal(); irPara('contas'); }, { classe: 'botao--forte' })],
-    });
-    return;
-  }
-
-  corpo.append(
-    campo('Conta', selecao('conta_id', contas, t?.conta_id ?? contas[0].valor)),
-    campo('Data (competência)', dataInput('data', t?.data ?? F.hojeISO()), {
-      dica: 'Quando o gasto aconteceu. Compra no cartão usa a data da compra.',
-    }),
-    campo('Data de caixa', dataInput('data_caixa', t?.data_caixa ?? ''), {
-      dica: 'Quando o dinheiro sai da conta. Em cartão, é o pagamento da fatura. Vazio = igual à competência.',
-    }),
-    campo('Descrição', texto('descricao', t?.descricao ?? '', { placeholder: 'Mercado do bairro', autocomplete: 'off' })),
-    campo('Valor', numeroInput('valor', t ? F.paraCampo(t.valor_centavos) : '', { placeholder: '-123,45' }), {
-      dica: 'Negativo é saída, positivo é entrada. Aceita 1.234,56 ou 1234.56.',
-    }),
-  );
-
-  // Parcelamento no próprio formulário de lançamento (regra 6.5).
-  //
-  // Antes só existia em "Novo parcelamento", numa outra tela: quem lançava uma
-  // compra dividida no crédito pelo caminho normal não tinha onde dizer isso, e
-  // os 3.000,00 caíam inteiros no mês da compra. O campo fica aqui porque é
-  // aqui que a pessoa está quando lembra que dividiu.
-  const previaParcelas = el('p', { class: 'campo__dica' });
-  if (!edicao) {
-    corpo.append(
-      campo('Dividido em quantas vezes?', texto('numero_parcelas', '1', {
-        inputmode: 'numeric', placeholder: '1', autocomplete: 'off',
-      })),
-      previaParcelas,
-    );
-  }
-
-  corpo.append(
-    campo('Categoria', selecao('categoria_id', opcoesCategoria(), t?.categoria_id ?? '')),
-    campo('Contraparte', texto('contraparte', t?.contraparte ?? '', { placeholder: 'quem recebeu ou pagou' })),
-    campo('Método', selecao('metodo', [
-      { valor: '', rotulo: '— não informado —' },
-      ...['pix', 'debito', 'credito', 'boleto', 'ted', 'dinheiro', 'transferencia_interna'].map((m) => ({ valor: m, rotulo: m })),
-    ], t?.metodo ?? '')),
-    campo('Tags', texto('tags', (t?.tags ?? []).map((x) => x.nome).join(', '), { placeholder: 'separadas por vírgula' })),
-    campo('Observação', texto('observacao', t?.observacao ?? '')),
-    caixa('conciliado', !!t?.conciliado, 'Conciliado com o extrato'),
-  );
-
-  if (edicao && t.descricao_original !== t.descricao) {
-    corpo.appendChild(el('p', { class: 'campo__dica', texto: `No extrato do banco: "${t.descricao_original}" (imutável)` }));
-  }
-
-  if (edicao && t.parcelamento_id) {
-    corpo.appendChild(el('p', { class: 'secao__nota', texto:
-      `Esta é a parcela ${t.parcela_numero}/${t.parcela_total} de um parcelamento. Valor, data e número de `
-      + 'parcelas se editam no parcelamento, em Faturas — mudá-los aqui deixaria a soma das parcelas '
-      + 'diferente do total da compra (regra 6.5).' }));
-  }
-
-  /** Prévia do rateio, com os MESMOS centavos que o servidor vai gravar. */
-  const verParcelas = () => {
-    const bruto = val(corpo, 'numero_parcelas');
-    const n = Number(bruto);
-    if (bruto === '' || n === 1) {
-      previaParcelas.textContent = 'À vista: 1. A partir de 2, o app cria uma parcela por mês e o valor '
-        + 'acima passa a ser o TOTAL da compra.';
-      return;
-    }
-    if (!Number.isInteger(n) || n < 1 || n > 99) {
-      previaParcelas.textContent = 'Número de parcelas precisa ser um inteiro de 1 a 99.';
-      return;
-    }
-    let total;
-    try {
-      total = lerValor(corpo, 'valor');
-    } catch {
-      previaParcelas.textContent = `${n}× — informe o valor TOTAL da compra para ver as parcelas.`;
-      return;
-    }
-    const partes = F.ratear(total, n);
-    const base = partes[0];
-    const iguais = partes.filter((p) => p === base).length;
-    const quanto = iguais === n
-      ? `${n}× de ${F.brl(Math.abs(base))}`
-      : `${iguais}× de ${F.brl(Math.abs(base))} e ${n - iguais}× de ${F.brl(Math.abs(partes[n - 1]))}`;
-    const mesInicial = (val(corpo, 'data') || F.hojeISO()).slice(0, 7);
-    previaParcelas.textContent = `${quanto}, de ${F.mesCurto(mesInicial)} a `
-      + `${F.mesCurto(F.somarMesesNoMes(mesInicial, n - 1))}. O total NÃO entra como despesa do mês da `
-      + 'compra: cada parcela é despesa do seu próprio mês, e num cartão cai na fatura correspondente.';
-  };
-
-  if (!edicao) {
-    verParcelas();
-    for (const nome of ['numero_parcelas', 'valor', 'data']) {
-      q(corpo, nome).addEventListener('input', verParcelas);
-    }
-  }
-
-  const salvar = async () => {
-    const dados = {
-      conta_id: Number(val(corpo, 'conta_id')),
-      data: val(corpo, 'data'),
-      data_caixa: val(corpo, 'data_caixa') || null,
-      descricao: val(corpo, 'descricao'),
-      valor_centavos: lerValor(corpo, 'valor'),
-      categoria_id: val(corpo, 'categoria_id') ? Number(val(corpo, 'categoria_id')) : null,
-      contraparte: val(corpo, 'contraparte'),
-      metodo: val(corpo, 'metodo') || null,
-      observacao: val(corpo, 'observacao'),
-      conciliado: q(corpo, 'conciliado').checked ? 1 : 0,
-      tags: val(corpo, 'tags').split(',').map((s) => s.trim()).filter(Boolean),
-    };
-
-    // Parcelado é outro recurso: o valor digitado é o TOTAL, e quem devolve as
-    // N parcelas com a soma fechando exata é o servidor (regra 6.5).
-    const n = edicao ? 1 : Number(val(corpo, 'numero_parcelas') || '1');
-    if (!edicao && n !== 1) {
-      if (!Number.isInteger(n) || n < 2 || n > 99) {
-        throw new Error('número de parcelas precisa ser 1 (à vista) ou um inteiro entre 2 e 99');
-      }
-      const p = await api('/api/parcelamentos', {
-        metodo: 'POST',
-        corpo: {
-          descricao: dados.descricao,
-          conta_id: dados.conta_id,
-          tipo: dados.valor_centavos > 0 ? 'receita' : 'despesa',
-          valor_total_centavos: dados.valor_centavos,
-          numero_parcelas: n,
-          data_primeira_parcela: dados.data,
-          categoria_id: dados.categoria_id,
-          contraparte: dados.contraparte,
-          metodo: dados.metodo,
-          observacao: dados.observacao,
-          tags: dados.tags,
-        },
-      });
-      fecharModal();
-      aviso(`Parcelamento criado: ${p.parcelas.length} parcelas, uma por mês, somando ${F.brl(p.soma_parcelas)}.`);
-      await atualizar();
-      return;
-    }
-
-    if (edicao) await api(`/api/transacoes/${t.transacao_id}`, { metodo: 'PUT', corpo: dados });
-    else await api('/api/transacoes', { metodo: 'POST', corpo: dados });
-    fecharModal();
-    aviso(edicao ? 'Lançamento atualizado.' : 'Lançamento registrado.');
-    await atualizar();
-  };
-
-  const acoes = [
-    edicao && !t.parcelamento_id ? botao('Parcelar', () => formularioParcelarLancamento(t), {
-      classe: 'botao--fantasma',
-      titulo: 'Dividir este lançamento em parcelas mensais',
-    }) : null,
-    edicao ? botao('Excluir', async () => {
-      const ok = await confirmar('Excluir lançamento',
-        `"${t.descricao}" de ${F.brl(t.valor_centavos)} em ${F.data(t.data)} será removido. Isso não pode ser desfeito.`,
-        { rotuloConfirmar: 'Excluir', perigo: true });
-      if (!ok) return;
-      await api(`/api/transacoes/${t.transacao_id}`, { metodo: 'DELETE' });
-      fecharModal();
-      aviso('Lançamento excluído.');
-      await atualizar();
-    }, { classe: 'botao--perigo' }) : null,
-    botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-    botao(edicao ? 'Salvar' : 'Registrar', salvar, { classe: 'botao--forte' }),
-  ].filter(Boolean);
-
-  const m = modal(edicao ? 'Editar lançamento' : 'Novo lançamento', corpo, { acoes });
-  m.corpo.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); salvar().catch((err) => aviso(err.message, 'erro')); }
-  });
-}
+/** A folha do +, para criar e editar. Mantém o nome para os consumidores antigos. */
+export const formularioTransacao = abrirLancamento;
 
 /**
  * Divide em N vezes um lançamento que JÁ foi registrado à vista.
@@ -1053,7 +877,7 @@ export function formularioTransacao(t) {
  * transação, para não existir instante em que a compra esteja contada duas
  * vezes nem em que ela tenha desaparecido.
  */
-function formularioParcelarLancamento(t) {
+export function formularioParcelarLancamento(t) {
   const corpo = el('div', { class: 'formulario' });
   const previa = el('p', { class: 'campo__dica' });
 
@@ -2374,7 +2198,7 @@ function formularioPagamento(f) {
   });
 }
 
-async function detalheDoParcelamento(id) {
+export async function detalheDoParcelamento(id) {
   const p = await api(`/api/parcelamentos/${id}`);
   const corpo = el('div', {});
 

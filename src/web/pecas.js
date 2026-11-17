@@ -112,7 +112,8 @@ export function folha(titulo, conteudo, { aoFechar = () => {} } = {}) {
     el('div', { class: 'folha-modal__topo' }, [el('h2', { id, texto: titulo }), botaoAcao('Fechar', () => d.close(), { secundario: true })]),
     conteudo,
   ]);
-  d.addEventListener('close', () => { d.remove(); if (foco?.isConnected) foco.focus(); aoFechar(); }, { once: true });
+  // O foco só volta se nenhuma outra folha abriu enquanto o evento de fechar estava na fila.
+  d.addEventListener('close', () => { d.remove(); if (foco?.isConnected && !document.querySelector('dialog[open]')) foco.focus(); aoFechar(); }, { once: true });
   document.body.append(d); d.showModal();
   return d;
 }
