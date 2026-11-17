@@ -19,47 +19,25 @@ import {
 
 export const TELAS = {};
 
-/**
- * As 7 telas do menu.
- *
- * Eram 13, e treze abas para um app de finanças pessoais é um índice, não uma
- * navegação. O que saiu não perdeu função — mudou de casa, para junto da
- * atividade a que pertence:
- *
- *   Faturas e Importar  → dentro de Lançamentos. Fatura é o lançamento visto
- *                         pelo cartão, e importar é como o lançamento entra.
- *                         Três abas para o mesmo assunto.
- *   Fluxo de caixa      → dentro de Relatórios, que já é a tela de análise.
- *   Contas              → dentro de Ajustes. É cadastro, não análise: eu mexo
- *                         nela três vezes por ano.
- *   Conferência         → saiu da interface. A API e os testes continuam, então
- *                         ela volta sem reescrever nada (regra 10 preservada).
- *   Caixa de entrada    → saiu. A confirmação agora acontece no próprio chat,
- *                         que é onde a mensagem nasceu.
- *
- * `faturas`, `importar`, `fluxo` e `contas` seguem registradas aqui, sem tecla
- * e fora do menu: dezenas de `irPara('contas')` espalhados pelas telas
- * continuam funcionando, e a URL direta também.
- */
-export const ORDEM_TELAS = [
-  'painel', 'transacoes', 'relatorios', 'orcamentos', 'assinaturas', 'categorias', 'ajustes',
-  'faturas', 'importar', 'fluxo', 'contas',
-];
-
-/**
- * As 12 telas agrupadas por PERGUNTA que elas respondem.
- *
- * Doze itens no mesmo nível era o defeito de navegação mais visível: nada
- * dizia que "Faturas" e "Lançamentos" são a mesma atividade, nem que
- * "Categorias" é cadastro e não análise. O agrupamento não esconde nada — só
- * dá ao olho um lugar por onde começar.
- */
+/** Quatro áreas; telas secundárias continuam acessíveis por favorito. */
+export const ORDEM_TELAS = ['painel', 'transacoes', 'orcamentos', 'mais', 'relatorios', 'assinaturas', 'categorias', 'ajustes', 'faturas', 'importar', 'fluxo', 'contas'];
 export const GRUPOS_MENU = [
-  { titulo: 'Visão geral', telas: ['painel', 'relatorios'] },
-  { titulo: 'Movimento', telas: ['transacoes'] },
-  { titulo: 'Planejamento', telas: ['orcamentos', 'assinaturas'] },
-  { titulo: 'Organização', telas: ['categorias', 'ajustes'] },
+  { titulo: 'Resumo', telas: ['painel'] },
+  { titulo: 'Lançamentos', telas: ['transacoes'] },
+  { titulo: 'Planos', telas: ['orcamentos'] },
+  { titulo: 'Mais', telas: ['mais'] },
 ];
+TELAS.mais = {
+  titulo: 'Mais', tecla: 'M', icone: 'ajustes',
+  async render() {
+    return el('div', {}, [cabecalhoDeTela('Mais', 'Cuide das suas contas e preferências'),
+      secao('Do seu jeito', el('div', { class: 'mais-entradas' }, [
+        ...[['contas','Contas e cartões'],['categorias','Categorias'],['ajustes','Ajustes']].map(([rota,rotulo]) =>
+          el('a', { class: 'lista-linha', href: `#/${rota}` }, [icone(rota), el('strong', { texto: rotulo })])),
+      ])),
+    ]);
+  },
+};
 
 /**
  * Usa uma tela como VISTA de outra.

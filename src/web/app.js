@@ -7,6 +7,7 @@
 import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal, decodificar } from './componentes.js';
 import { TELAS, ORDEM_TELAS, GRUPOS_MENU } from './telas.js';
 import * as anim from './anim.js';
+import { resolverRota, ROTA_PADRAO } from './casca.js';
 import { TEMAS, CHAVE, lerPreferencia, aplicar } from './tema.js';
 import * as substrato from './substrato.js';
 import * as hud from './hud.js';
@@ -22,7 +23,7 @@ function capturarToken() {
   const doHash = new URLSearchParams(location.hash.replace(/^#/, '')).get('token');
   if (doHash) {
     sessionStorage.setItem(CHAVE_TOKEN, doHash);
-    history.replaceState(null, '', `${location.pathname}#/painel`);
+    history.replaceState(null, '', `${location.pathname}#/${ROTA_PADRAO}`);
     return doHash;
   }
   return sessionStorage.getItem(CHAVE_TOKEN);
@@ -215,7 +216,7 @@ const conteudo = () => document.getElementById('conteudo');
 export function rotaAtual() {
   const bruto = location.hash.replace(/^#\/?/, '');
   const [nome, ...resto] = bruto.split('/');
-  return { nome: nome || 'painel', args: resto };
+  return { nome: nome || ROTA_PADRAO, args: resto };
 }
 
 let renderizando = false;
@@ -246,13 +247,14 @@ function atenuacaoDa(nome) {
 
 export async function navegar(rota, { forcar = false } = {}) {
   const alvo = typeof rota === 'string' ? { nome: rota, args: [] } : rota;
-  const tela = TELAS[alvo.nome] ?? TELAS.painel;
+  const destino = resolverRota(alvo.nome);
+  const tela = TELAS[destino.tela];
 
   if (renderizando && !forcar) return;
   renderizando = true;
   fecharModal();
 
-  marcarMenu(alvo.nome);
+  marcarMenu(destino.area);
   substrato.atenuar(atenuacaoDa(alvo.nome));
   // O acento volta ao token da marca a cada navegação: se a tela anterior o
   // tingiu com a cor de uma conta e o ponteiro saiu durante a troca, o
@@ -297,8 +299,8 @@ export async function atualizar() {
 
 function marcarMenu(nome) {
   for (const a of document.querySelectorAll('.menu__item')) {
-    a.classList.toggle('ativo', a.dataset.tela === nome);
-    if (a.dataset.tela === nome) a.setAttribute('aria-current', 'page');
+    a.classList.toggle('ativo', resolverRota(a.dataset.tela).area === nome);
+    if (resolverRota(a.dataset.tela).area === nome) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
 }
@@ -763,7 +765,7 @@ async function iniciarApp() {
 
   document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
   atualizarPendencias();
-  if (!location.hash) location.hash = '#/painel';
+  if (!location.hash) location.hash = `#/${ROTA_PADRAO}`;
 
   hud.marcarEtapa('periodo', 'fazendo');
   await navegar(rotaAtual(), { forcar: true });
