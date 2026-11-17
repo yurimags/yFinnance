@@ -1,0 +1,44 @@
+{
+  "categorias": [
+    {
+      "categoria_id": 1,
+      "nome": "Alimentação e compras para toda família!",
+      "tipo": "despesa",
+      "essencial": 1,
+      "pai_id": null,
+      "cor": null,
+      "arquivada": 0
+    },
+    {
+      "categoria_id": 2,
+      "nome": "Trabalho",
+      "tipo": "receita",
+      "essencial": 0,
+      "pai_id": null,
+      "cor": null,
+      "arquivada": 0
+    }
+  ],
+  "arvore": [
+    {
+      "categoria_id": 1,
+      "nome": "Alimentação e compras para toda família!",
+      "tipo": "despesa",
+      "essencial": 1,
+      "pai_id": null,
+      "cor": null,
+      "arquivada": 0,
+      "filhas": []
+    },
+    {
+      "categoria_id": 2,
+      "nome": "Trabalho",
+      "tipo": "receita",
+      "essencial": 0,
+      "pai_id": null,
+      "cor": null,
+      "arquivada": 0,
+      "filhas": []
+    }
+  ]
+}

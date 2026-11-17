@@ -4,8 +4,19 @@
     {
       "name": "yfinnance",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["--disable-warning=ExperimentalWarning", ".claude/dev-hospedado.mjs"],
+      "runtimeArgs": [
+        "--disable-warning=ExperimentalWarning",
+        ".claude/dev-hospedado.mjs"
+      ],
       "port": 8734
+    },
+    {
+      "name": "galeria",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "infra/galeria/servidor.mjs"
+      ],
+      "port": 8750
     }
   ]
 }

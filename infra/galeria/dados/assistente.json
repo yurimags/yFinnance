@@ -1,0 +1,14 @@
+{
+  "ativo": false,
+  "temToken": false,
+  "temChat": false,
+  "lancadas": 0,
+  "laco": {
+    "rodando": false,
+    "motivo": "desligado"
+  },
+  "ia": {
+    "pronta": false,
+    "ligada": false
+  }
+}

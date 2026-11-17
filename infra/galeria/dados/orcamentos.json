@@ -1,0 +1,34 @@
+{
+  "meses": [
+    "2026-11"
+  ],
+  "situacao": {
+    "mes": "2026-11",
+    "regime": "competencia",
+    "fracao_do_mes": 0.56,
+    "dias_restantes": 13,
+    "total_orcado_centavos": 125100000,
+    "total_gasto_centavos": 125020230,
+    "total_restante_centavos": 79770,
+    "gasto_sem_orcamento_centavos": 0,
+    "itens": [
+      {
+        "orcamento_id": 1,
+        "categoria_id": 1,
+        "categoria_nome": "Alimentação e compras para toda família!",
+        "categoria_pai_nome": null,
+        "essencial": 1,
+        "mes": "2026-11",
+        "rollover": 0,
+        "orcado_centavos": 125100000,
+        "rollover_centavos": 0,
+        "disponivel_centavos": 125100000,
+        "gasto_centavos": 125020230,
+        "restante_centavos": 79770,
+        "fracao_gasta": 0.999,
+        "situacao": "no_limite",
+        "observacao": null
+      }
+    ]
+  }
+}

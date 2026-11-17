@@ -277,6 +277,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `periodo.test.mjs` | períodos civis, semanas, bissextos e rótulos |
 | `tema.test.mjs` | padrão claro e migração da preferência de aparência |
 | `pecas.test.mjs` | escala das barras, valores monetários e siglas |
+| `galeria.test.mjs` | galeria local só de leitura e separada da produção |
 | `local.test.mjs` | o Definition of Done, como portão — e esta tabela |
 | `manutencao.test.mjs` | migração da frota, restauração de tenant, contagem |
 | `migracoes.test.mjs` | ordem, checksum, lacuna, falha revertida, backup prévio |
@@ -655,3 +656,9 @@ nasce — achado C-2.
 **O estado vivo da fase corrente está em `docs/ANDAMENTO-FASE-S.md`** — placar,
 evidências, achados e as decisões que ainda esperam o dono. Este README descreve
 o produto; aquele arquivo descreve a execução.
+
+### Galeria de desenvolvimento
+
+`node infra/galeria/servidor.mjs` ou configuração `galeria` de `.claude/launch.json`.
+Abra `http://127.0.0.1:8750/galeria/pecas.html`. Dados inventados, sem banco,
+somente loopback e mutações recusadas. A galeria fica fora de `src/web/`.

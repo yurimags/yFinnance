@@ -1,0 +1,20 @@
+{
+  "contas": [
+    {
+      "conta_id": 1,
+      "nome": "Conta do dia a dia",
+      "tipo": "corrente",
+      "moeda": "BRL",
+      "saldo_centavos": 452730,
+      "saldo_inicial_centavos": 452730,
+      "arquivada": 0,
+      "instituicao": "Banco de exemplo"
+    }
+  ],
+  "consolidado": {
+    "BRL": {
+      "total_centavos": 452730,
+      "contas": 1
+    }
+  }
+}

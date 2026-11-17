@@ -1,0 +1,43 @@
+{
+  "app": {
+    "nome": "yFinnance",
+    "fase": 7,
+    "iniciado_em": "2026-11-17T12:00:00Z"
+  },
+  "ambiente": {
+    "node": "dev",
+    "plataforma": "galeria",
+    "fuso": "America/Sao_Paulo",
+    "hoje": "2026-11-17"
+  },
+  "rede": {
+    "endereco": "127.0.0.1",
+    "porta": 8750,
+    "somenteLoopback": true
+  },
+  "banco": {
+    "caminho": null,
+    "bytes": 0,
+    "versao_schema": 1,
+    "tabelas": [],
+    "migracoes": [],
+    "linhas": {
+      "contas": 1,
+      "transacoes": 3,
+      "categorias": 2
+    }
+  },
+  "integridade": {
+    "ok": true,
+    "problemas": []
+  },
+  "backups": {
+    "diretorio": null,
+    "disponivel": false,
+    "motivo": "operação de operador",
+    "ultimo_automatico": null
+  },
+  "configuracoes": {
+    "regime_padrao": "competencia"
+  }
+}
