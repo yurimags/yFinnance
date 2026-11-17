@@ -3,7 +3,7 @@
  * Os totais vêm sempre do servidor; aqui só se completa a série, se escolhe
  * o selo e se decide o que mostrar.
  */
-import { diasDe, contem } from './periodo.js';
+import { diasDe, contem, anterior, granularidade } from './periodo.js';
 import { brl } from './formato.js';
 
 export { indicesDosRotulos } from './pecas.js';
@@ -55,3 +55,58 @@ export function seloDoPeriodo({ periodo, atual, anterior, orcamento }) {
 
 /** O saldo é o de hoje; num período que não contém hoje, ele não aparece. */
 export const mostrarSaldo = (periodo, hojeISO) => contem(periodo, hojeISO);
+
+const consulta = (base, pares) => `${base}?${new URLSearchParams(pares)}`;
+
+/**
+ * Leitor de uma tela aberta do Resumo. Guarda em memória as respostas por
+ * endereço e os dados por período, para a troca entre períodos não repetir
+ * consulta. Pedido que falha sai do cache e pode ser tentado de novo. Nada vai
+ * para localStorage nem sobrevive à tela: `renderResumo` cria um leitor novo.
+ */
+export function criarLeitorResumo({ api, hojeISO }) {
+  const respostas = new Map();
+  const periodos = new Map();
+  const memo = (mapa, chave, fazer) => {
+    if (!mapa.has(chave)) mapa.set(chave, fazer().catch((e) => { mapa.delete(chave); throw e; }));
+    return mapa.get(chave);
+  };
+  const pedir = (url) => memo(respostas, url, () => Promise.resolve().then(() => api(url)));
+  const intervalo = (p) => ({ de: p.de, ate: p.ate, regime: 'competencia' });
+
+  async function ler(periodo) {
+    const ant = anterior(periodo);
+    const comSaldo = mostrarSaldo(periodo, hojeISO);
+    const [receita, serie, categorias, categoriasAnt, recentes, contas, orcamento, assistente] = await Promise.all([
+      pedir(consulta('/api/relatorios/receita_para_categoria', intervalo(periodo))),
+      periodo.tipo === 'dia' ? null : pedir(consulta('/api/relatorios/serie_temporal', { ...intervalo(periodo), granularidade: granularidade(periodo.tipo) })),
+      pedir(consulta('/api/relatorios/por_categoria', intervalo(periodo))),
+      pedir(consulta('/api/relatorios/por_categoria', intervalo(ant))),
+      pedir(consulta('/api/transacoes', { ...intervalo(periodo), limite: 3, ordem: 'desc' })),
+      comSaldo ? pedir('/api/contas') : null,
+      periodo.tipo === 'mes' ? pedir(consulta('/api/orcamentos', { mes: periodo.de.slice(0, 7), regime: 'competencia' })) : null,
+      pedir('/api/assistente').catch(() => null),
+    ]);
+    return {
+      periodo,
+      gastou: Number(receita.total_gasto_centavos ?? 0),
+      entrou: Number(receita.total_receita_centavos ?? 0),
+      saldoHoje: comSaldo ? Number(contas?.consolidado?.BRL?.total_centavos ?? 0) : null,
+      serie: completarSerie(periodo, serie?.pontos ?? [], hojeISO),
+      categorias: categorias.itens ?? [],
+      recentes: recentes.linhas ?? [],
+      selo: seloDoPeriodo({
+        periodo,
+        atual: Number(categorias.total_gasto_centavos ?? 0),
+        anterior: Number(categoriasAnt.total_gasto_centavos ?? 0),
+        orcamento,
+      }),
+      assistente,
+    };
+  }
+
+  return {
+    carregar: (periodo) => memo(periodos, `${periodo.tipo}|${periodo.de}|${periodo.ate}`, () => ler(periodo)),
+    limpar: () => { respostas.clear(); periodos.clear(); },
+  };
+}

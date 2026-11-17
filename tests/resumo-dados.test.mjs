@@ -81,3 +81,122 @@ test('indicesDosRotulos: no máximo sete, com o primeiro e o último', () => {
   assert.deepEqual(indicesDosRotulos(1), [0]);
   assert.deepEqual(indicesDosRotulos(0), []);
 });
+
+// ---------------------------------------------------------------- leitor
+import { criarLeitorResumo } from '../src/web/resumo-dados.js';
+
+/** API falsa: responde por caminho sem query e registra cada pedido. */
+function apiFalsa(respostas = {}) {
+  const pedidos = [];
+  const padrao = {
+    '/api/relatorios/receita_para_categoria': { total_gasto_centavos: 4000, total_receita_centavos: 9000 },
+    '/api/relatorios/serie_temporal': { pontos: [] },
+    '/api/relatorios/por_categoria': { total_gasto_centavos: 4000, itens: [{ categoria_id: 1, categoria: 'Mercado', gasto_centavos: 4000 }] },
+    '/api/transacoes': { linhas: [{ transacao_id: 9, valor_centavos: -999999 }], totais: { saidas: -123 } },
+    '/api/contas': { consolidado: { BRL: { total_centavos: 77000 } } },
+    '/api/orcamentos': { situacao: { total_restante_centavos: 1500, itens: [{}] } },
+    '/api/assistente': { ativo: false },
+  };
+  const api = async (url) => {
+    pedidos.push(url);
+    const r = respostas[url] ?? respostas[url.split('?')[0]] ?? padrao[url.split('?')[0]];
+    if (typeof r === 'function') return r(url);
+    if (r instanceof Error) throw r;
+    return structuredClone(r);
+  };
+  return { api, pedidos };
+}
+
+test('leitor: mês atual pede cada número ao seu endpoint, em competência', async () => {
+  const { api, pedidos } = apiFalsa();
+  const d = await criarLeitorResumo({ api, hojeISO: '2026-11-17' }).carregar(periodoDe('mes', '2026-11-17'));
+  assert.deepEqual([...pedidos].sort(), [
+    '/api/assistente',
+    '/api/contas',
+    '/api/orcamentos?mes=2026-11&regime=competencia',
+    '/api/relatorios/por_categoria?de=2026-10-01&ate=2026-10-31&regime=competencia',
+    '/api/relatorios/por_categoria?de=2026-11-01&ate=2026-11-30&regime=competencia',
+    '/api/relatorios/receita_para_categoria?de=2026-11-01&ate=2026-11-30&regime=competencia',
+    '/api/relatorios/serie_temporal?de=2026-11-01&ate=2026-11-30&regime=competencia&granularidade=dia',
+    '/api/transacoes?de=2026-11-01&ate=2026-11-30&regime=competencia&limite=3&ordem=desc',
+  ]);
+  assert.equal(d.gastou, 4000);
+  assert.equal(d.entrou, 9000);
+  assert.equal(d.saldoHoje, 77000);
+  assert.equal(d.serie.length, 30);
+  assert.deepEqual(d.categorias.map((c) => c.categoria), ['Mercado']);
+  assert.deepEqual(d.recentes.map((t) => t.transacao_id), [9]);
+  assert.deepEqual(d.selo, { texto: 'Sobram R$ 15,00 do planejado', tom: 'bom' });
+  assert.deepEqual(d.assistente, { ativo: false });
+  assert.equal(d.periodo.de, '2026-11-01');
+});
+
+test('leitor: semana compara com a semana anterior de periodo.js, sem comparativo', async () => {
+  const { api, pedidos } = apiFalsa({
+    '/api/relatorios/por_categoria?de=2026-11-09&ate=2026-11-15&regime=competencia': { total_gasto_centavos: 1000, itens: [] },
+    '/api/relatorios/por_categoria?de=2026-11-16&ate=2026-11-22&regime=competencia': { total_gasto_centavos: 1500, itens: [] },
+  });
+  const d = await criarLeitorResumo({ api, hojeISO: '2026-11-17' }).carregar(periodoDe('semana', '2026-11-17'));
+  assert.ok(!pedidos.some((u) => u.includes('comparativo')));
+  assert.ok(!pedidos.some((u) => u.startsWith('/api/orcamentos')));
+  assert.deepEqual(d.selo, { texto: 'R$ 5,00 a mais que na semana anterior', tom: 'neutro' });
+});
+
+test('leitor: ano pede série mensal; dia dispensa série; passado dispensa saldo', async () => {
+  const ano = apiFalsa();
+  await criarLeitorResumo({ api: ano.api, hojeISO: '2026-11-17' }).carregar(periodoDe('ano', '2026-11-17'));
+  assert.ok(ano.pedidos.includes('/api/relatorios/serie_temporal?de=2026-01-01&ate=2026-12-31&regime=competencia&granularidade=mes'));
+  const dia = apiFalsa();
+  const d = await criarLeitorResumo({ api: dia.api, hojeISO: '2026-11-17' }).carregar(periodoDe('dia', '2026-11-17'));
+  assert.ok(!dia.pedidos.some((u) => u.includes('serie_temporal')));
+  assert.deepEqual(d.serie, []);
+  const passado = apiFalsa();
+  const p = await criarLeitorResumo({ api: passado.api, hojeISO: '2026-11-17' }).carregar(periodoDe('mes', '2026-10-17'));
+  assert.ok(!passado.pedidos.includes('/api/contas'));
+  assert.equal(p.saldoHoje, null);
+  assert.ok(passado.pedidos.includes('/api/orcamentos?mes=2026-10&regime=competencia'));
+});
+
+test('leitor: trocar e voltar não repete leitura; limpar volta a ler', async () => {
+  const { api, pedidos } = apiFalsa();
+  const leitor = criarLeitorResumo({ api, hojeISO: '2026-11-17' });
+  const nov = periodoDe('mes', '2026-11-17');
+  const a = await leitor.carregar(nov);
+  await leitor.carregar(periodoDe('semana', '2026-11-17'));
+  const n = pedidos.length;
+  const b = await leitor.carregar(periodoDe('mes', '2026-11-03'));
+  assert.equal(pedidos.length, n);
+  assert.equal(a, b);
+  leitor.limpar();
+  await leitor.carregar(nov);
+  assert.ok(pedidos.length > n);
+});
+
+test('leitor: erro deixa retentar o mesmo período', async () => {
+  let falhar = true;
+  const { api } = apiFalsa({ '/api/relatorios/receita_para_categoria': () => { if (falhar) throw new Error('rede'); return { total_gasto_centavos: 1, total_receita_centavos: 2 }; } });
+  const leitor = criarLeitorResumo({ api, hojeISO: '2026-11-17' });
+  await assert.rejects(leitor.carregar(periodoDe('mes', '2026-11-17')), /rede/);
+  falhar = false;
+  const d = await leitor.carregar(periodoDe('mes', '2026-11-17'));
+  assert.equal(d.entrou, 2);
+});
+
+test('leitor: falha do assistente não derruba os números', async () => {
+  const { api } = apiFalsa({ '/api/assistente': new Error('fora') });
+  const d = await criarLeitorResumo({ api, hojeISO: '2026-11-17' }).carregar(periodoDe('mes', '2026-11-17'));
+  assert.equal(d.assistente, null);
+  assert.equal(d.gastou, 4000);
+});
+
+test('leitor: pedidos concorrentes do mesmo período compartilham a leitura', async () => {
+  let soltar;
+  const portao = new Promise((r) => { soltar = r; });
+  const { api, pedidos } = apiFalsa({ '/api/contas': async () => { await portao; return { consolidado: { BRL: { total_centavos: 5 } } }; } });
+  const leitor = criarLeitorResumo({ api, hojeISO: '2026-11-17' });
+  const p1 = leitor.carregar(periodoDe('mes', '2026-11-17'));
+  const p2 = leitor.carregar(periodoDe('mes', '2026-11-17'));
+  soltar();
+  assert.equal(await p1, await p2);
+  assert.equal(pedidos.filter((u) => u === '/api/contas').length, 1);
+});
