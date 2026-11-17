@@ -683,8 +683,10 @@ Abra `http://127.0.0.1:8750/galeria/pecas.html`. Dados inventados, sem banco,
 somente loopback e mutações recusadas. A galeria fica fora de `src/web/`.
 
 Com a galeria no ar, as regressões de navegador ficam em
-`infra/galeria/conferir-navegacao.mjs` (casca, parte 1) e
-`infra/galeria/conferir-parte-2.mjs` (Resumo nos quatro períodos e folha do +).
+`infra/galeria/conferir-navegacao.mjs` (casca, parte 1),
+`infra/galeria/conferir-parte-2.mjs` (Resumo nos quatro períodos e folha do +) e
+`infra/galeria/conferir-parte-3.mjs` (Lançamentos: lista por dia, busca, filtros,
+abas, Faturas, Importar e Conferir).
 Cada arquivo é uma função `async (page) => …` para o `browser_run_code` do
 Playwright, sem dependência no projeto; os envios da folha são interceptados
 antes da rede, e a galeria continua recusando qualquer gravação.

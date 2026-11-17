@@ -10,7 +10,7 @@ async (page) => {
   resultados.push({ teste: 'Planos oferece Assinaturas sempre', passou: await page.getByRole('link', { name: 'Assinaturas', exact: true }).isVisible().catch(() => false) });
   await page.goto('http://127.0.0.1:8750/?regressao=lista#/lancamentos');
   await page.waitForFunction(() => document.title === 'Lançamentos · yFinnance');
-  resultados.push({ teste: 'Ordenação por Data, Descrição e Valor no celular', passou: await page.locator('.lv__cabecalho button:visible').count() === 3 });
+  resultados.push({ teste: 'Ordenação por Data, Descrição e Valor no celular', passou: await page.locator('.lancamentos__ordem button[data-ordem]:visible').count() === 3 });
   await page.locator('.pular').evaluate((a) => a.click());
   await page.waitForTimeout(100);
   resultados.push({ teste: 'Pular foca conteúdo e preserva a rota', passou: await page.evaluate(() => location.hash === '#/lancamentos' && document.activeElement.id === 'conteudo') });

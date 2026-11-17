@@ -12,6 +12,7 @@ import * as F from './formato.js';
 import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
 import { abrirLancamento } from './lancamento.js';
+import { renderLancamentos } from './lancamentos.js';
 import { filtroDeAtalho, contextoDeAnalise, analisePermitida } from './resumo-dados.js';
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
@@ -528,7 +529,14 @@ TELAS.transacoes = {
     return TELAS.transacoes.lancamentos(args);
   },
 
-  async lancamentos(args) {
+  /** A lista nova da parte 3 do redesenho (`lancamentos.js`). */
+  lancamentos: (args) => renderLancamentos(args),
+
+  /**
+   * LIMPEZA: a tabela virtual de Movimento, substituída por `lancamentos.js`.
+   * Nenhuma rota chega aqui; sai na etapa de limpeza do redesenho.
+   */
+  async lancamentosAntigo(args) {
     // Atalhos do Resumo: filtro limpo com o intervalo completo do período.
     const atalho = filtroDeAtalho(args);
     if (atalho) { Object.assign(filtro, atalho); delete filtro.mes; args = []; }
@@ -839,22 +847,23 @@ function montarFiltro(aoMudar) {
   return form;
 }
 
-async function loteMudar(mudancas, recarregar) {
-  await api('/api/transacoes/lote', { metodo: 'POST', corpo: { ids: [...selecionadas], mudancas } });
-  aviso(`${selecionadas.size} lançamento(s) atualizado(s).`);
-  selecionadas.clear();
+/** Edição em lote; a lista nova passa o próprio conjunto de selecionados. */
+export async function loteMudar(mudancas, recarregar, ids = selecionadas) {
+  await api('/api/transacoes/lote', { metodo: 'POST', corpo: { ids: [...ids], mudancas } });
+  aviso(`${ids.size} lançamento(s) atualizado(s).`);
+  ids.clear();
   await recarregar();
 }
 
-function loteCategorizar(recarregar) {
+export function loteCategorizar(recarregar, ids = selecionadas) {
   const sel = selecao('categoria_id', opcoesCategoria(), '');
-  modal('Categorizar em lote', campo('Categoria', sel, { dica: `${selecionadas.size} lançamento(s) serão alterados.` }), {
+  modal('Categorizar em lote', campo('Categoria', sel, { dica: `${ids.size} lançamento(s) serão alterados.` }), {
     acoes: [
       botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
       botao('Aplicar', async () => {
         const id = sel.value ? Number(sel.value) : null;
         fecharModal();
-        await loteMudar({ categoria_id: id }, recarregar);
+        await loteMudar({ categoria_id: id }, recarregar, ids);
       }, { classe: 'botao--forte' }),
     ],
     largura: '30rem',

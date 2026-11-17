@@ -1,0 +1,199 @@
+async (page) => {
+  // Regressões da parte 3 (Lançamentos) na galeria (porta 8750). Rode pelo
+  // browser_run_code_unsafe do Playwright com `filename` apontando para este
+  // arquivo. Nada aqui grava dados: a galeria recusa mutações e as leituras que
+  // precisam de outro formato são interceptadas antes da rede.
+  const BASE = 'http://127.0.0.1:8750';
+  const resultados = [];
+  const conferir = (teste, passou, detalhe = null) => resultados.push({ teste, passou: Boolean(passou), ...(detalhe ? { detalhe: JSON.parse(JSON.stringify(detalhe)) } : {}) });
+  const quadros = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const pronto = () => page.waitForFunction(() => !document.querySelector('#conteudo[aria-busy]') && !document.querySelector('.lancamentos__lista[aria-busy]'));
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  const ehLista = (url) => new URL(url).pathname === '/api/transacoes';
+  const pedidos = [];
+  page.on('request', (r) => { if (ehLista(r.url()) && r.method() === 'GET') pedidos.push(Object.fromEntries(new URL(r.url()).searchParams)); });
+
+  const item = (i, extra = {}) => ({
+    transacao_id: 1000 + i, conta_id: 1, conta_nome: 'Conta do dia a dia', categoria_id: 1,
+    categoria_nome: 'Alimentação e compras para toda família!', descricao: `Lançamento ${i}`,
+    data: '2026-11-17', data_caixa: null, valor_centavos: -(100 + i), metodo: 'pix', origem: 'manual',
+    canal_entrada: null, conciliado: 0, conta_no_resultado: 1, tags: [], ...extra,
+  });
+  const resposta = (linhas, { total = linhas.length, deslocamento = 0, limite = 100, totais = null } = {}) => ({
+    linhas, total, limite, deslocamento,
+    totais: totais ?? { entradas: 0, saidas: -linhas.reduce((s, l) => s + Math.abs(l.valor_centavos), 0), resultado: 0, quantidade: total, sem_categoria: 0, nao_conciliadas: 0 },
+  });
+  const rotaLista = async (responder) => {
+    await page.unroute(ehLista).catch(() => {});
+    await page.route(ehLista, async (rota) => {
+      if (rota.request().method() !== 'GET') return rota.fulfill({ status: 405, json: { erro: 'sem gravação na regressão' } });
+      return responder(rota, Object.fromEntries(new URL(rota.request().url()).searchParams));
+    });
+  };
+  const soltarLista = () => page.unroute(ehLista).catch(() => {});
+  const abrir = async (hash, consulta) => {
+    await page.goto(`${BASE}/?regressao=${consulta}#/${hash}`);
+    await page.waitForFunction(() => document.title === 'Lançamentos · yFinnance');
+    await pronto();
+  };
+  const semRolagemHorizontal = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+  if (page.clock?.setFixedTime) await page.clock.setFixedTime(new Date('2026-11-17T12:00:00-03:00'));
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${BASE}/#token=galeria`);
+  await page.evaluate(() => localStorage.setItem('financas.tema', 'claro'));
+
+  // 1. Celular: lista por dia, sem tabela nem rolagem horizontal.
+  await abrir('lancamentos', 'lista');
+  conferir('Celular não usa tabela', await page.locator('#conteudo table').count() === 0);
+  conferir('Celular sem rolagem horizontal', await semRolagemHorizontal());
+  const dias = await page.locator('.lancamentos__dia-titulo').allTextContents();
+  conferir('Cabeçalhos hoje e ontem', dias[0] === 'hoje' && dias[1] === 'ontem', dias);
+  const primeiro = page.locator('.lanc-item').first();
+  conferir('Item mostra sigla, descrição, origem e valor', await primeiro.locator('.lanc-item__sigla').count() === 1
+    && (await primeiro.locator('.lanc-item__titulo').textContent()) === 'Compra de exemplo de valor alto'
+    && (await primeiro.locator('.lanc-item__valor').textContent()).includes('1.250.000,00'));
+  conferir('Canal do Telegram aparece no item', (await page.locator('.lanc-item', { hasText: 'Café da tarde' }).locator('.lanc-item__detalhe').textContent()).includes('pelo Telegram'));
+  conferir('Nada de null, undefined ou NaN na tela', !/\bnull\b|\bundefined\b|NaN/.test(await page.locator('#conteudo').textContent()));
+  conferir('Celular esconde as caixas de seleção', await page.locator('.lanc-item__marcar:visible').count() === 0);
+
+  // 2. Tocar no item abre a folha de edição da parte 2.
+  await primeiro.click();
+  await page.waitForSelector('dialog.folha-lancamento[open]');
+  conferir('Tocar no item abre Editar lançamento', (await page.locator('dialog.folha-lancamento[open] h2').textContent()) === 'Editar lançamento');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('dialog.folha-lancamento[open]'));
+
+  // 3. Busca: pausa e resposta antiga atrasada que não substitui a nova.
+  let soltarAntiga;
+  const antiga = new Promise((r) => { soltarAntiga = r; });
+  await rotaLista(async (rota, q) => {
+    if (q.busca === 'ma') { await antiga; return rota.fulfill({ json: resposta([item(1, { descricao: 'RESPOSTA ANTIGA' })]) }); }
+    return rota.fulfill({ json: resposta([item(2, { descricao: q.busca ? `RESPOSTA NOVA ${q.busca}` : 'SEM BUSCA' })]) });
+  });
+  await abrir('lancamentos', 'busca');
+  const antes = pedidos.length;
+  await page.locator('[name="busca"]').fill('ma');
+  await page.waitForTimeout(80);
+  conferir('Busca espera a pausa antes de consultar', pedidos.length === antes);
+  await page.waitForTimeout(400);
+  conferir('Busca consulta depois da pausa', pedidos.at(-1)?.busca === 'ma', pedidos.at(-1));
+  await page.locator('[name="busca"]').fill('mercado');
+  await page.waitForFunction(() => document.querySelector('.lancamentos__lista')?.textContent.includes('RESPOSTA NOVA mercado'));
+  soltarAntiga();
+  await page.waitForTimeout(250); await quadros();
+  const textoLista = await page.locator('.lancamentos__lista').textContent();
+  conferir('Resposta antiga atrasada não substitui a nova', textoLista.includes('RESPOSTA NOVA mercado') && !textoLista.includes('RESPOSTA ANTIGA'));
+  await soltarLista();
+
+  // 4. Filtros: folha, consulta literal com conta_id e pílula que remove.
+  await abrir('lancamentos', 'filtros');
+  await page.getByRole('button', { name: /^Filtros/ }).click();
+  await page.waitForSelector('dialog.folha-filtros[open]');
+  await page.locator('dialog.folha-filtros select[name="conta_id"]').selectOption('1');
+  const comConta = page.waitForRequest((r) => ehLista(r.url()) && new URL(r.url()).searchParams.get('conta_id') === '1');
+  await page.locator('dialog.folha-filtros').getByRole('button', { name: 'Aplicar' }).click();
+  const qConta = Object.fromEntries(new URL((await comConta).url()).searchParams);
+  conferir('Aplicar conta gera a consulta literal', qConta.conta_id === '1' && qConta.deslocamento === '0' && qConta.limite === '100' && qConta.ordenar_por === 'data', qConta);
+  await pronto();
+  const pilula = page.getByRole('button', { name: 'Remover filtro Conta: Conta do dia a dia' });
+  conferir('Pílula do filtro de conta aparece', await pilula.isVisible());
+  const semConta = page.waitForRequest((r) => ehLista(r.url()) && !new URL(r.url()).searchParams.get('conta_id'));
+  await pilula.click();
+  await semConta; await pronto();
+  conferir('Pílula remove o filtro', await page.locator('.lancamentos__ativo').count() === 0);
+
+  // 5. Ordenação alcançável no celular.
+  for (const [nome, chave] of [['Descrição', 'descricao'], ['Valor', 'valor'], ['Data', 'data']]) {
+    const pedido = page.waitForRequest((r) => ehLista(r.url()) && new URL(r.url()).searchParams.get('ordenar_por') === chave);
+    await page.locator('.lancamentos__ordem').getByRole('button', { name: nome, exact: true }).click();
+    conferir(`Ordenar por ${nome} no celular`, await pedido.then(() => true, () => false));
+    await pronto();
+  }
+  const direcao = page.waitForRequest((r) => ehLista(r.url()) && new URL(r.url()).searchParams.get('ordem') === 'asc');
+  await page.locator('.lancamentos__direcao').click();
+  conferir('Inverter a direção da ordenação', await direcao.then(() => true, () => false));
+  await pronto();
+  await page.locator('.lancamentos__direcao').click(); await pronto();
+
+  // 6. Atalho do Resumo chega limpo, com sentido de saída e sem busca antiga.
+  await abrir('transacoes/busca/velha', 'busca-velha');
+  const atalho = page.waitForRequest((r) => ehLista(r.url()) && new URL(r.url()).searchParams.get('categoria_id') === '1');
+  await abrir('transacoes/categoria/1/de/2026-11-01/ate/2026-11-30', 'atalho');
+  const qAtalho = Object.fromEntries(new URL((await atalho).url()).searchParams);
+  conferir('Atalho do Resumo chega com saída e sem busca', qAtalho.sentido === 'saida' && !qAtalho.busca && qAtalho.de === '2026-11-01' && qAtalho.ate === '2026-11-30', qAtalho);
+  conferir('Campo de busca vazio depois do atalho', (await page.locator('[name="busca"]').inputValue()) === '');
+
+  // 7. Carregar mais: deslocamento certo e o dia da fronteira sem cabeçalho repetido.
+  const pagina1 = Array.from({ length: 100 }, (_, i) => item(i, { data: i < 60 ? '2026-11-17' : '2026-11-10' }));
+  const pagina2 = Array.from({ length: 50 }, (_, i) => item(100 + i, { data: i < 20 ? '2026-11-10' : '2026-11-03' }));
+  await rotaLista((rota, q) => rota.fulfill({ json: q.deslocamento === '100'
+    ? resposta(pagina2, { total: 150, deslocamento: 100 }) : resposta(pagina1, { total: 150 }) }));
+  await abrir('lancamentos', 'carregar-mais');
+  const mais = page.waitForRequest((r) => ehLista(r.url()) && new URL(r.url()).searchParams.get('deslocamento') === '100');
+  await page.getByRole('button', { name: 'Carregar mais' }).click();
+  conferir('Carregar mais pede o deslocamento carregado', await mais.then(() => true, () => false));
+  await page.waitForFunction(() => document.querySelectorAll('.lanc-item').length === 150);
+  const titulos = await page.locator('.lancamentos__dia-titulo').allTextContents();
+  conferir('Dia da fronteira não repete o cabeçalho', titulos.filter((t) => t === 'ter, 10 de nov').length === 1 && titulos.length === 3, titulos);
+  conferir('Sem itens repetidos depois de carregar mais', new Set(await page.locator('.lanc-item').evaluateAll((xs) => xs.map((x) => x.dataset.id))).size === 150);
+  conferir('Sem Carregar mais quando tudo chegou', await page.getByRole('button', { name: 'Carregar mais' }).count() === 0);
+
+  // 8. Totais do topo vêm de `totais`, não da soma da página.
+  await rotaLista((rota) => rota.fulfill({ json: resposta([item(1), item(2)], { total: 42, totais: { entradas: 777700, saidas: -333300, resultado: 444400, quantidade: 42, sem_categoria: 0, nao_conciliadas: 0 } }) }));
+  await abrir('lancamentos', 'totais');
+  const totais = await page.locator('.lancamentos__totais').textContent();
+  conferir('Totais do topo vêm da API', totais.includes('7.777,00') && totais.includes('3.333,00') && totais.includes('4.444,00') && totais.includes('42'), totais);
+
+  // 9. Textos longos e 300 itens em 375 px, nos dois temas.
+  const longos = Array.from({ length: 300 }, (_, i) => item(i, {
+    descricao: `${'Descrição muito comprida de um lançamento '.repeat(3)}${i}`.slice(0, 120),
+    categoria_nome: 'Categoria com quarenta caracteres de nom',
+    valor_centavos: -125000000, data: i % 2 ? '2026-11-16' : '2026-11-17',
+  }));
+  await rotaLista((rota) => rota.fulfill({ json: resposta(longos, { total: 300 }) }));
+  for (const tema of ['claro', 'escuro']) {
+    await page.evaluate((t) => localStorage.setItem('financas.tema', t), tema);
+    await abrir('lancamentos', `longos-${tema}`);
+    const medida = await page.evaluate(() => {
+      const valores = [...document.querySelectorAll('.lanc-item__valor')];
+      return {
+        semRolagem: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        valorInteiro: valores.every((v) => v.scrollWidth <= v.clientWidth + 1 && v.getBoundingClientRect().right <= document.documentElement.clientWidth),
+        alvos: [...document.querySelectorAll('.lanc-item')].every((b) => b.getBoundingClientRect().height >= 44),
+        itens: valores.length,
+      };
+    });
+    medida.totaisSemQuebra = await page.evaluate(() => [...document.querySelectorAll('.lancamentos__total dd')].every((d) => d.getBoundingClientRect().height < 40 && d.getBoundingClientRect().right <= document.documentElement.clientWidth));
+    conferir(`300 itens longos em 375 px, tema ${tema}`, medida.semRolagem && medida.valorInteiro && medida.alvos && medida.totaisSemQuebra && medida.itens === 300, medida);
+  }
+  await page.evaluate(() => localStorage.setItem('financas.tema', 'claro'));
+  await soltarLista();
+
+  // 10. Computador: seleção com barra de lote.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await abrir('lancamentos', 'computador');
+  conferir('Computador mostra as caixas de seleção', await page.locator('.lanc-item__marcar:visible').count() === 3);
+  conferir('Computador sem tabela', await page.locator('#conteudo table').count() === 0);
+  await page.locator('.lanc-item__marcar').nth(0).check();
+  await page.locator('.lanc-item__marcar').nth(1).check();
+  const lote = page.locator('.lancamentos__lote');
+  conferir('Barra de lote aparece com 2 selecionados', await lote.isVisible() && (await lote.textContent()).includes('2 selecionados'));
+  conferir('Lote oferece categorizar e conferir', await lote.getByRole('button', { name: 'Categorizar' }).isVisible() && await lote.getByRole('button', { name: 'Marcar como conferidos' }).isVisible());
+  await lote.getByRole('button', { name: 'Limpar seleção' }).click();
+  conferir('Limpar seleção esconde a barra', !(await lote.isVisible()));
+
+  // 11. Atalho / foca a busca.
+  await page.locator('body').click({ position: { x: 600, y: 5 } });
+  await page.keyboard.press('/');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'busca');
+  conferir('/ foca a busca', true);
+  await page.setViewportSize({ width: 375, height: 900 });
+
+  conferir('Nenhum erro de JavaScript', erros.length === 0, erros);
+  const falhas = resultados.filter((r) => !r.passou);
+  if (falhas.length) throw new Error(JSON.stringify({ resultados, falhas }));
+  return resultados;
+}

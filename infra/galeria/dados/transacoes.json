@@ -64,7 +64,7 @@
       "conciliada": 0,
       "observacao": null,
       "fatura_id": null,
-      "canal_entrada": null,
+      "canal_entrada": "telegram",
       "transferencia_id": null,
       "parcela_numero": null,
       "parcelas_total": null
