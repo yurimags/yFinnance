@@ -59,7 +59,7 @@ suíte inteira em `fail 0` no fim.
 | **A.12** | `test-guard` | ✅ `OK` | `docs/auditoria/12-test-guard.md`: 65 arquivos revisados; 0 Crítica, 5 Altas, 9 Médias, 5 Baixas; seis execuções, todas sobre cópias no scratchpad |
 | **A.13** | Triagem e ponto de parada | ✅ `OK` | `docs/auditoria/13-triagem.md`: 79 achados, 77 causas, 18 Altos; D-3 a D-6 decididas pelo dono em 16/11/2026 |
 | **A.14** | Correções | ✅ `OK` | os 18 Altos (AUD-001 a AUD-018) corrigidos com teste, um commit cada; revisão independente da branch: 1 Crítico e 4 de 5 Importantes corrigidos, o quinto virou N-8. Suíte inteira depois de tudo: `ℹ tests 965 · ℹ pass 965 · ℹ fail 0` |
-| **A.15** | Encerramento | 🟡 `EM ANDAMENTO` | falta só a incorporação à `master`, que espera o sim do dono |
+| **A.15** | Encerramento | ✅ `OK` | incorporada à `master` em 17/11/2026 com o sim do dono (`merge --no-ff`, commit `59db060`); árvore idêntica à da branch, cuja suíte fechou em 965 de 965. **Sem push.** |
 
 **Legenda:** ⬜ `PENDENTE` · 🟡 `EM ANDAMENTO` · ✅ `OK` · 🔴 `FALHOU` · ⏸️ `BLOQUEADO`
 
