@@ -30,7 +30,7 @@ import * as relatorios from '../dominio/relatorios.mjs';
 import * as entrada from '../dominio/entrada.mjs';
 import * as assistente from '../dominio/assistente.mjs';
 import * as auth from '../dominio/auth.mjs';
-import { listarAprendido, esquecer } from '../dominio/categorizar.mjs';
+import { listarAprendido, esquecer, categorizar } from '../dominio/categorizar.mjs';
 import { cookieDeRefresh, cookieApagado, lerCookie, tokenDeAdmin, tokensIguais } from './seguranca.mjs';
 /**
  * ⚠️ De `core/exclusao.mjs`, e NÃO de `provisionar.mjs` — que a reexporta.
@@ -284,6 +284,24 @@ rota('GET', '/api/categorias', async ({ db, query }) => ({
 }), { status: 200 });
 
 rota('POST', '/api/categorias', ({ db, corpo }) => categorias.criar(db, corpo));
+
+/**
+ * Sugestão de categoria para a folha do +. Leitura pura: usa o mesmo
+ * `categorizar()` do assistente, mas não chama `aprender()` e não registra
+ * nada. A categoria arquivada não é oferecida, e o nome vai junto para a tela
+ * não depender da lista carregada.
+ */
+rota('GET', '/api/categorias/sugerir', async ({ db, query }) => {
+  const sentido = query.sentido ?? 'saida';
+  if (!['saida', 'entrada'].includes(sentido)) throw new contas.ErroDeDominio('sentido deve ser saida ou entrada', { campo: 'sentido' });
+  const descricao = contas.limitarTexto(String(query.descricao ?? ''), 'descricao', { rotulo: 'descrição' }).trim();
+  if (!descricao) return { sugestao: null };
+  const escolha = await categorizar(db, { termo: descricao, sentido });
+  if (!escolha) return { sugestao: null };
+  const cat = await db.um('select categoria_id, nome from categorias where categoria_id = $1 and arquivada = 0', [escolha.categoriaId]);
+  if (!cat) return { sugestao: null };
+  return { sugestao: { categoria_id: Number(cat.categoria_id), nome: cat.nome, motivo: escolha.motivo, confianca: escolha.confianca } };
+}, { status: 200 });
 rota('PUT', '/api/categorias/:id', ({ db, params, corpo }) => categorias.atualizar(db, idDe(params), corpo), { status: 200 });
 rota('DELETE', '/api/categorias/:id', ({ db, params }) => categorias.excluir(db, idDe(params)), { status: 200 });
 

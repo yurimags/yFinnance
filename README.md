@@ -171,7 +171,9 @@ o produto cria. Achado C-2.
 
 **Contas e lançamentos.** Plano de contas hierárquico com 62 categorias
 semeadas, filtro composto, busca com acento opcional ("acucar" acha "açúcar"),
-tabela virtualizada, edição em lote e log de auditoria *append-only*.
+tabela virtualizada, edição em lote e log de auditoria *append-only*. Ao
+lançar pelo +, a categoria é sugerida pela descrição (`GET /api/categorias/sugerir`),
+uma leitura que não aprende nem grava nada.
 
 **Importação.** OFX (SGML e XML, ISO-8859-1 e UTF-8), CSV com mapeamento
 assistido de colunas salvo como perfil reutilizável, e PDF de fatura — sem
@@ -267,6 +269,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `assinantes.test.mjs` | o registro de assinantes, e a **regra 11** por separação física |
 | `assistente.test.mjs` | caixa de entrada, dedupe, categorização aprendida |
 | `auth-http.test.mjs` | as 7 rotas de autenticação, pelo HTTP de verdade |
+| `categoria-sugerir.test.mjs` | sugestão de categoria da folha do +: leitura, sentido, arquivadas e isolamento |
 | `auth.test.mjs` | contas, senha, sessões, rotação e reuso de refresh |
 | `await-esquecido.test.mjs` | o portão da armadilha 58: nenhuma `Promise` usada como se fosse o valor |
 | `backup.test.mjs` | fidelidade da cópia, **restauração real**, rotação, JSON |
