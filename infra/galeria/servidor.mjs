@@ -13,10 +13,12 @@ const rotas = {
   '/api/entrada/resumo': 'entrada-resumo', '/api/fluxo': 'fluxo',
   '/api/relatorios/por_categoria': 'relatorio-categorias', '/api/relatorios/receita_para_categoria': 'relatorio-receita',
   '/api/relatorios/serie_temporal': 'relatorio-serie',
+  '/api/relatorios/essencial_discricionario': 'relatorio-essencial', '/api/relatorios/comparativo': 'relatorio-comparativo',
+  '/api/relatorios/contrapartes': 'relatorio-contrapartes', '/api/relatorios/dia_da_semana': 'relatorio-dias',
 };
 const vazios = {
   '/api/transacoes/meses': { meses: ['2026-11'] }, '/api/transacoes/sugestoes': { sugestoes: [] },
-  '/api/assinaturas/projecao': { meses: [] }, '/api/assinaturas/nao-cadastradas': { candidatas: [] },
+  '/api/assinaturas/projecao': { projecoes: [] }, '/api/assinaturas/nao-cadastradas': { candidatas: [] },
   '/api/parcelamentos': { parcelamentos: [] }, '/api/faturas': { faturas: [] }, '/api/entrada': { mensagens: [] },
   '/api/importar/arquivos': { arquivos: [] }, '/api/importar/lotes': { lotes: [] }, '/api/auditoria': { registros: [] },
 };

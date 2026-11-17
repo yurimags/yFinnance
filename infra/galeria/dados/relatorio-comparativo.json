@@ -1,0 +1,17 @@
+{
+  "regime": "competencia",
+  "periodo": {
+    "inicio": "2026-11-01",
+    "fim": "2026-11-30"
+  },
+  "relatorio": "comparativo",
+  "periodo_anterior": {
+    "inicio": "2026-10-01",
+    "fim": "2026-10-31"
+  },
+  "total_atual_centavos": 125020230,
+  "total_anterior_centavos": 0,
+  "variacao_centavos": 125020230,
+  "variacao_pct": null,
+  "itens": []
+}

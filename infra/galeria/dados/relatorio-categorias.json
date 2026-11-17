@@ -1,13 +1,21 @@
 {
-  "linhas": [
+  "regime": "competencia",
+  "periodo": {
+    "inicio": "2026-11-01",
+    "fim": "2026-11-30"
+  },
+  "relatorio": "por_categoria",
+  "total_gasto_centavos": 125020230,
+  "itens": [
     {
       "categoria_id": 1,
       "categoria": "Alimentação e compras para toda família!",
-      "categoria_nome": "Alimentação e compras para toda família!",
-      "total_centavos": 125020230,
-      "total": 125020230,
-      "quantidade": 3
+      "gasto_centavos": 125020230,
+      "entrada_centavos": 0,
+      "quantidade": 3,
+      "essencial": 1,
+      "filhas": [],
+      "participacao": 1
     }
-  ],
-  "total_centavos": 125020230
+  ]
 }

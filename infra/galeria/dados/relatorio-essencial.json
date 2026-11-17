@@ -1,0 +1,18 @@
+{
+  "regime": "competencia",
+  "periodo": {
+    "inicio": "2026-11-01",
+    "fim": "2026-11-30"
+  },
+  "relatorio": "essencial_discricionario",
+  "essencial_centavos": 125020230,
+  "discricionario_centavos": 0,
+  "nao_classificado_centavos": 0,
+  "receita_centavos": 500000,
+  "total_gasto_centavos": 125020230,
+  "fracao_essencial": 1,
+  "fracao_discricionaria": 0,
+  "fracao_nao_classificada": 0,
+  "cobertura_do_essencial": 0.004,
+  "por_mes": []
+}

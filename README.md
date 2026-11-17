@@ -75,6 +75,25 @@ que comecem com `-` antes de chegarem ao script. Medido — `tests/npm-run.test.
 schema povoado sem ele. Esse diretório está fora do git e fora do deploy, e há
 portão exigindo as duas coisas.
 
+### Interface em transição
+
+A identidade B1 usa azul-noite, tomate, amarelo e fundo papel. O padrão é
+claro; em **Mais > Aparência** você escolhe escuro ou seguir o sistema. A
+preferência antiga `auto` continua funcionando como seguir o sistema.
+
+São quatro áreas: **Resumo, Lançamentos, Planos e Mais**. A lateral aparece a
+partir de 900 px; abaixo disso, a barra inferior mantém as quatro áreas e o
+botão de novo lançamento. Favoritos antigos continuam abrindo a tela na área
+correspondente. Nesta parte 1, os conteúdos antigos seguem dentro da casca nova;
+o Resumo e a folha do botão + serão reconstruídos na parte 2.
+
+HTML, CSS e módulos ES são servidos diretamente, sem framework e sem build.
+`base.css` define tokens e contraste; `pecas.css` e `pecas.js` compõem a interface;
+`casca.css` e `casca.js` organizam a navegação. `ponte.css` adapta as telas antigas
+e sai na limpeza. As fontes **Fraunces 600/700** e **Source Sans 3 400/600/700**
+são OFL 1.1, hospedadas em `src/web/fontes/`, sem busca externa em runtime.
+A galeria local tem dados inventados e nenhuma gravação; veja a seção ao fim.
+
 ### Atalhos de teclado
 
 `N` novo lançamento · `/` buscar · `G` seguido da tecla da tela · `Esc` fechar
@@ -373,18 +392,10 @@ escolha nossa, não um `node_modules` vazio.
 | `anime.js` | animejs 4.5.0 | MIT | 115,3 KB |
 | `gsap.js` | gsap 3.15.0 | *Standard "no charge"* ⚠️ | 71,2 KB |
 
-Mais o `three`, em dois arquivos (o build principal importa `three.core.min.js`
-pela URL do próprio módulo — servir só o primeiro daria um 404 tardio, dentro do
-`import()`, que o `catch` trataria como "sem malha").
-
-Nenhuma vem de CDN — a CSP tem `script-src 'self'`. Quatro portões:
-
-1. a lista é **fechada**: exatamente estas, nomeadas. Uma a mais reprova;
-2. as três de animação **não contêm primitiva de rede** — medido, não presumido;
-3. o `three` **contém** uma ocorrência de `fetch(`, dentro do `FileLoader`. A
-   isenção não fica sozinha: nosso código nunca instancia um Loader (a malha é
-   gerada em memória), e a CSP declara `connect-src 'self'`;
-4. o HTML carrega tudo por caminho relativo; nenhum `src` aponta para fora.
+O HUD, a malha 3D e o som saíram na parte 1 do redesenho.
+As três bibliotecas acima atendem temporariamente às telas antigas e serão
+retiradas na etapa de limpeza. Nenhuma vem de CDN. O portão mantém a lista
+fechada, exige ausência de primitivas de rede e carrega arquivos da própria origem.
 
 ### ⛔ O GSAP não é MIT, e o produto virou pago
 

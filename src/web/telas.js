@@ -1842,7 +1842,9 @@ TELAS.ajustes = {
       ]),
     ], { nota: 'Roda PRAGMA integrity_check, foreign_key_check e todas as invariantes financeiras do app.' }));
 
-    raiz.appendChild(secao('Backups', [
+    raiz.appendChild(info.backups.disponivel === false
+      ? secao('Backups', el('p', { class: 'secao__nota', texto: 'As cópias de segurança são cuidadas pelo operador do serviço.' }))
+      : secao('Backups', [
       pauta([
         linha('Nesta abertura', info.backups.ultimo_automatico ?? 'não foi preciso', info.backups.ultimo_automatico ? 'v-pos' : 'v-fraco'),
         linha('Backups de rotina', String(info.backups.total_rotina)),

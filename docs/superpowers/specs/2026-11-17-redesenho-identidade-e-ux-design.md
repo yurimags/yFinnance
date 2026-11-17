@@ -1,7 +1,7 @@
 # Projeto 2: nova identidade e nova experiência (desenho)
 
 **Data:** 17/11/2026
-**Estado:** aguardando a aprovação do dono
+**Estado:** aprovado pelo dono em 17/11/2026
 **Mockups aprovados na conversa:** `.superpowers/brainstorm/1397-1794885464/content/`
 (`b-com-letra-da-a.html`, opção B1, e `estrutura.html`). A pasta é local e não é
 versionada; o que foi decidido neles está transcrito aqui.
@@ -126,6 +126,9 @@ Regras:
   `papel` vira a cor do texto, `tomate` e `sol` se mantêm, e os contornos passam
   a ser `papel` com 24% de opacidade. Padrão **claro**; o escuro é escolha em
   Mais, com a opção "seguir o sistema".
+
+**Medição na parte 1:** `--tomate-texto` permanece `#ff5a3c`; o botão usa
+texto `#14213d`, com contraste AA medido em `tests/identidade.test.mjs`.
 
 ### 5.2 Letra
 

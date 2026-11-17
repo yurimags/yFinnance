@@ -1,4 +1,16 @@
 {
-  "meses": [],
-  "saldo_atual_centavos": 452730
+  "hoje": "2026-11-17",
+  "saldo_inicial_centavos": 452730,
+  "contas": [
+    {
+      "conta_id": 1,
+      "nome": "Conta do dia a dia",
+      "saldo_centavos": 452730
+    }
+  ],
+  "faturas_vencidas": [],
+  "atrasado_centavos": 0,
+  "primeiro_mes_negativo": null,
+  "menor_saldo_centavos": 452730,
+  "projecoes": []
 }

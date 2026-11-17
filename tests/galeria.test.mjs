@@ -35,3 +35,19 @@ test('os exemplos trazem os campos consumidos pelas telas reais', async () => {
     assert.equal(c.categorias[0].nome.length, 40);
   } finally { await g.fechar(); }
 });
+
+test('relatórios e projeções de exemplo conservam o contrato da API', async () => {
+  const g = await criarGaleria({ porta: 0 });
+  try {
+    const base = `http://127.0.0.1:${g.servidor.address().port}`;
+    const ler = (r) => fetch(base+r).then((x)=>x.json());
+    for (const [nome,lista] of [['por_categoria','itens'],['receita_para_categoria','gastos'],['serie_temporal','pontos'],['essencial_discricionario','por_mes'],['comparativo','itens'],['contrapartes','itens'],['dia_da_semana','itens']]) {
+      const d = await ler(`/api/relatorios/${nome}`);
+      assert.equal(d.relatorio,nome);
+      assert.ok(Array.isArray(d[lista]),nome);
+      assert.equal(d.periodo.inicio,'2026-11-01');
+    }
+    assert.ok(Array.isArray((await ler('/api/fluxo')).projecoes));
+    assert.ok(Array.isArray((await ler('/api/assinaturas/projecao')).projecoes));
+  } finally { await g.fechar(); }
+});

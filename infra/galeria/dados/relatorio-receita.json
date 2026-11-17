@@ -1,5 +1,30 @@
 {
+  "regime": "competencia",
+  "periodo": {
+    "inicio": "2026-11-01",
+    "fim": "2026-11-30"
+  },
+  "relatorio": "receita_para_categoria",
   "total_gasto_centavos": 125020230,
   "total_receita_centavos": 500000,
-  "linhas": []
+  "nao_gasto_centavos": -124520230,
+  "taxa_de_poupanca": -249.04,
+  "receitas": [
+    {
+      "categoria_id": 2,
+      "categoria": "Trabalho",
+      "total_centavos": 500000,
+      "quantidade": 1
+    }
+  ],
+  "gastos": [
+    {
+      "categoria_id": 1,
+      "categoria": "Alimentação e compras para toda família!",
+      "total_centavos": 125020230,
+      "quantidade": 3,
+      "fracao_da_receita": 250.04
+    }
+  ],
+  "observacao": "Exemplo inventado para conferir a apresentação."
 }
