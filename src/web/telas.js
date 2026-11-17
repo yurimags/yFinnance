@@ -8,13 +8,11 @@ import {
   kpi, kpis, pill, segmentado, rosca, graficoDeArea, legenda, movimento, movimentos, icone,
   decodificar, trilha, vazioNaoMontado, alvoDoReticulo, rotuloHud,
 } from './componentes.js';
-import * as som from './som.js';
-import * as substrato from './substrato.js';
 import * as F from './formato.js';
 import * as A from './agregar.js';
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
-  definirRegime, navegar, rotaAtual,
+  definirRegime, navegar, rotaAtual, painelDeAparencia, menuDaConta, estaLogado,
 } from './app.js';
 
 export const TELAS = {};
@@ -34,6 +32,8 @@ TELAS.mais = {
       secao('Do seu jeito', el('div', { class: 'mais-entradas' }, [
         ...[['contas','Contas e cartões'],['categorias','Categorias'],['ajustes','Ajustes']].map(([rota,rotulo]) =>
           el('a', { class: 'lista-linha', href: `#/${rota}` }, [icone(rota), el('strong', { texto: rotulo })])),
+        botao('Aparência', painelDeAparencia),
+        estaLogado() ? botao('Sua conta e sair', menuDaConta) : null,
       ])),
     ]);
   },
@@ -129,10 +129,6 @@ TELAS.painel = {
      * razão não existe, e o valor neutro é 0 — nunca 1, que faria todo mês sem
      * entrada parecer uma emergência.
      */
-    substrato.saude({
-      lancamentos: doMes.quantidade ?? 0,
-      aperto: doMes.entradas > 0 ? Math.min(Math.abs(doMes.saidas) / doMes.entradas, 1.4) / 1.4 : 0,
-    });
 
     const contasAtivas = estado.contas.filter((c) => !c.arquivada);
     const consolidado = estado.consolidado ?? {};
@@ -141,7 +137,7 @@ TELAS.painel = {
 
     const raiz = el('div', {});
     raiz.appendChild(cabecalhoDeTela(
-      `${saudacao()} 👋`,
+      saudacao(),
       `${F.mesExtenso(mes)} · ${rotuloRegime()}`,
       el('div', { class: 'cab__acoes' }, [
         seletorDeRegime(),
@@ -1767,10 +1763,9 @@ function telaDePrevia(previa) {
         // Lote concluído: a voz do `importar`, não a do `lancar` que o `aviso`
         // toca por padrão. É a única ação do app que grava dezenas de linhas
         // de uma vez, e ela merece o próprio timbre.
-        som.tocar('importar');
+
         aviso(`${r.gravadas} lançamento(s) importado(s) em "${r.conta}".`);
         // A malha recebe o volume novo: mais lançamentos no mês, mais motas.
-        substrato.saude({ lancamentos: r.gravadas });
         await atualizar();
       }, { classe: 'botao--forte' }),
     ],
@@ -3745,7 +3740,7 @@ function formularioAssinatura(a, preenchido = {}, { tipo = null } = {}) {
 export function cabecalhoDeTela(titulo, subtitulo, acoes = null) {
   return el('div', { class: 'tela__cabecalho' }, [
     el('div', {}, [
-      decodificar(titulo, { tag: 'h1', classe: 'tela__titulo' }),
+      el('h1', { class: 'tela__titulo', texto: titulo }),
       subtitulo ? el('p', { class: 'tela__subtitulo', texto: subtitulo }) : null,
     ]),
     acoes,

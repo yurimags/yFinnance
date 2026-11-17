@@ -1,0 +1,36 @@
+/* Quatro áreas, a mesma informação no celular e no computador. */
+.app { display: block; min-height: 100dvh; position: relative; }
+.principal { min-width: 0; margin-left: 240px; }
+.folha { margin: 0 auto; padding: 40px; max-width: 1280px; width: 100%; min-width: 0; }
+.lateral { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; width: 240px; padding: 32px 20px; color: var(--papel); background: var(--noite); border: 0; transform: none; overflow-y: auto; z-index: 40; }
+.lateral .marca { display: flex; gap: 12px; align-items: center; margin: 0 0 44px; padding: 0; color: var(--papel); text-decoration: none; }
+.marca__nome { font-family: var(--letra-destaque); font-size: 24px; letter-spacing: -.5px; }
+.areas { display: grid; gap: 8px; }
+.area-link { display: flex; align-items: center; gap: 12px; padding: 12px; min-height: var(--toque); color: var(--papel); text-decoration: none; font-weight: 600; border-radius: var(--canto-pequeno); }
+.area-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.area-link[aria-current='page'] { background: var(--papel); color: var(--noite); }
+.lateral-acoes { display: grid; gap: 24px; margin-top: auto; padding-top: 40px; }
+.lateral-acoes .acao { border-color: var(--papel); box-shadow: 3px 3px 0 var(--papel); font-size: 16px; padding-inline: 6px; }
+.convite-whatsapp { background: var(--noite); color: var(--papel); border-color: var(--papel); box-shadow: none; padding: 16px; font-size: 15px; }
+.convite-whatsapp strong { font-family: var(--letra-destaque); font-size: 19px; }
+.convite-whatsapp p { margin-bottom: 0; }
+.barra-inferior { display: none; }
+.mais-entradas .lista-linha { color: var(--texto); text-decoration: none; grid-template-columns: 32px minmax(0, 1fr); }
+.mais-entradas .botao { width: 100%; margin-top: 16px; }
+body.sem-casca .lateral, body.sem-casca .barra-inferior { display: none; }
+body.sem-casca .principal { margin-left: 0; }
+@media (max-width: 899px) {
+  .lateral { display: none; }
+  .principal { margin-left: 0; }
+  .folha { padding: 24px 16px calc(110px + env(safe-area-inset-bottom)); }
+  .barra-inferior { position: fixed; inset: auto 0 0; z-index: 40; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) 58px minmax(0,1fr) minmax(0,1fr); align-items: center; gap: 2px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-top: var(--traco) solid var(--contorno); background: var(--superficie); }
+  .barra-inferior__area { display: grid; justify-items: center; gap: 4px; min-height: 52px; padding: 4px 0; color: var(--texto-suave); text-decoration: none; font-size: 11px; font-weight: 600; border-radius: var(--canto-pequeno); }
+  .barra-inferior__area[aria-current='page'] { color: var(--texto); background: var(--superficie-2); }
+  .barra-inferior__area[aria-current='page'] svg { stroke-width: 3; }
+  .barra-inferior__novo { min-width: 50px; width: 50px; height: 50px; padding: 0; font-size: 30px; border-radius: 50%; }
+}
+@media print {
+  .lateral, .barra-inferior { display: none; }
+  .principal { margin: 0; }
+  .folha { padding: 0; }
+}

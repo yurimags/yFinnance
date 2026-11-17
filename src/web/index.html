@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-tema="claro">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,110 +7,37 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#14213d">
   <title>yFinnance</title>
-  <!-- `?v=` porque o navegador guarda favicon com unhas e dentes: sem trocar a
-       URL, o ícone antigo fica na aba mesmo depois de o arquivo mudar. -->
   <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
-  <!--
-    As duas vozes da identidade, hospedadas AQUI (OFL 1.1 — ver
-    `vendor/LICENCAS.md`). Um `<link>` próprio e não um `@import` dentro do
-    `estilo.css`: o `@import` serializa — o navegador precisa baixar e parsear
-    o CSS inteiro antes de descobrir que existe uma fonte a buscar. Aqui os
-    dois saem juntos.
-
-    A restrição 2.1 continua ao pé da letra: os `.woff2` são servidos por este
-    processo, e a CSP declara `font-src 'self'`.
-  -->
+  <!-- As duas vozes da identidade, hospedadas pelo app (OFL 1.1). -->
   <link rel="stylesheet" href="/fontes.css">
   <link rel="stylesheet" href="/estilo.css">
+  <link rel="stylesheet" href="/base.css">
+  <link rel="stylesheet" href="/ponte.css">
+  <link rel="stylesheet" href="/pecas.css">
+  <link rel="stylesheet" href="/casca.css">
 </head>
 <body>
   <a class="pular" href="#conteudo">Pular para o conteúdo</a>
-
   <div class="app">
-
-    <!--
-      A lateral é uma SUPERFÍCIE PRÓPRIA, colorida e sólida. Antes era branca
-      com borda, isto é, indistinguível do conteúdo — e o olho não tinha onde
-      ancorar ao voltar de uma tela para outra. A cor vem de `--marca`, que o
-      usuário escolhe em Ajustes; o texto é sempre branco, e o par foi conferido
-      em contraste nas seis cores.
-    -->
     <aside class="lateral" id="lateral">
-      <div class="lateral__topo">
-        <a class="marca" href="#/painel" aria-label="yFinnance — ir para o painel">
-          <!-- Preenchido por `marcaY()` em app.js. Vazio aqui de propósito: a
-               marca tem UMA fonte, e ela é o JavaScript. Um SVG copiado para cá
-               é a cópia que fica para trás quando o desenho muda. -->
-          <span class="marca__simbolo" id="marca-simbolo" aria-hidden="true"></span>
-          <span class="marca__texto">
-            <span class="marca__nome"><b>y</b>Finnance</span>
-            <span class="marca__sub">Seu controle financeiro</span>
-          </span>
-        </a>
-        <button type="button" class="lateral__fechar" id="fechar-menu" aria-label="Fechar menu">✕</button>
-      </div>
-
-      <nav class="menu" id="menu" aria-label="Navegação principal"></nav>
-
-      <div class="lateral__rodape">
-        <div class="barra-estado" id="barra-estado"></div>
-      </div>
+      <a class="marca" href="#/resumo" aria-label="yFinnance, ir para o Resumo">
+        <span id="marca-simbolo" aria-hidden="true"></span>
+        <span class="marca__nome">yFinnance</span>
+      </a>
+      <nav id="menu" class="areas" aria-label="Navegação principal"></nav>
+      <div id="lateral-acoes" class="lateral-acoes"></div>
     </aside>
-
-    <div class="veu" id="veu" hidden></div>
-
     <div class="principal">
-
-      <!--
-        Barra superior fixa. Ela existe para que as três coisas que eu faço em
-        qualquer tela — buscar, ver o que precisa de atenção e trocar o tema —
-        estejam sempre no mesmo lugar, em vez de espalhadas por tela.
-      -->
-      <header class="topo">
-        <button type="button" class="topo__menu" id="abrir-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="lateral">
-          <span></span><span></span><span></span>
-        </button>
-
-        <div class="topo__busca">
-          <svg class="topo__lupa" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-            <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
-            <path d="M16.5 16.5 L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          </svg>
-          <input type="search" id="busca-global" class="topo__campo" placeholder="Buscar lançamento…  ( / )" aria-label="Buscar lançamento">
-        </div>
-
-        <div class="topo__acoes" id="topo-acoes"></div>
-      </header>
-
-      <!--
-        `aria-live` NÃO fica aqui, de propósito. O <main> inteiro como região
-        viva faria o leitor de tela reler a página toda a cada navegação. Quem
-        anuncia é a pilha de avisos (`.avisos`, aria-live="polite") e o
-        `aria-busy` que o roteador liga durante o carregamento.
-      -->
       <main class="folha" id="conteudo" tabindex="-1" aria-label="Conteúdo da tela">
-        <p class="carregando">Lendo o estado do servidor…</p>
+        <p class="carregando">Preparando suas contas…</p>
       </main>
     </div>
-
   </div>
-
-  <!-- Novo lançamento a um toque, no polegar. Só aparece no mobile. -->
-  <button type="button" class="fab" id="fab" aria-label="Novo lançamento" title="Novo lançamento (N)">+</button>
-
-  <!--
-    Bibliotecas de animação, servidas do próprio app (ADR-0030). São builds UMD
-    e expõem `Motion`, `gsap` e `anime` no escopo global; `anim.js` é a única
-    coisa que os lê, e é ela que o resto do app importa.
-
-    `defer` mantém a ordem e garante que estejam prontas antes do módulo.
-    Nenhuma vem de CDN: a CSP tem `script-src 'self'` e o app funciona offline.
-  -->
+  <nav class="barra-inferior" aria-label="Navegação principal no celular"></nav>
+  <!-- Bibliotecas locais de transição, mantidas até a etapa de limpeza. -->
   <script defer src="/vendor/motion.js"></script>
   <script defer src="/vendor/gsap.js"></script>
   <script defer src="/vendor/anime.js"></script>
-
-  <!-- Sem script inline: a CSP não tem 'unsafe-inline', por decisão. -->
   <script type="module" src="/app.js"></script>
 </body>
 </html>

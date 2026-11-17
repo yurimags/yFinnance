@@ -5,13 +5,10 @@
  * framework, sem dependência (secao 8).
  */
 import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal, decodificar } from './componentes.js';
-import { TELAS, ORDEM_TELAS, GRUPOS_MENU } from './telas.js';
+import { TELAS, ORDEM_TELAS } from './telas.js';
 import * as anim from './anim.js';
-import { resolverRota, ROTA_PADRAO } from './casca.js';
+import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea } from './casca.js';
 import { TEMAS, CHAVE, lerPreferencia, aplicar } from './tema.js';
-import * as substrato from './substrato.js';
-import * as hud from './hud.js';
-import * as som from './som.js';
 
 // ---------------------------------------------------------------------------
 // Token de sessão (ADR-0003: vem no fragmento, não na query)
@@ -220,30 +217,7 @@ export function rotaAtual() {
 }
 
 let renderizando = false;
-
-/**
- * Quanto a malha tem de sair da frente, por tela.
- *
- * ⚠️ Esta é a regra mais dura da porta do substrato, e ela é mais dura aqui do
- * que na página institucional: lá a malha atenua depois do herói; aqui ela cai
- * para intensidade MÍNIMA em toda tela com coluna de dinheiro. **O número
- * nunca disputa.**
- *
- * O default é 1 — atenuada. Uma tela nova entra protegida, e só sai disso se
- * alguém escrever a exceção aqui de propósito. O contrário (default 0) faria
- * cada tela nova nascer com a malha competindo com o texto, e ninguém notaria
- * até reclamarem de leitura.
- */
-const ATENUACAO = {
-  painel: 0.3,
-  vista: 0.3,
-  ajustes: 0.35,
-  guia: 0.4,
-};
-
-function atenuacaoDa(nome) {
-  return ATENUACAO[nome] ?? 1;
-}
+let focarBusca = false;
 
 export async function navegar(rota, { forcar = false } = {}) {
   const alvo = typeof rota === 'string' ? { nome: rota, args: [] } : rota;
@@ -254,12 +228,7 @@ export async function navegar(rota, { forcar = false } = {}) {
   renderizando = true;
   fecharModal();
 
-  marcarMenu(destino.area);
-  substrato.atenuar(atenuacaoDa(alvo.nome));
-  // O acento volta ao token da marca a cada navegação: se a tela anterior o
-  // tingiu com a cor de uma conta e o ponteiro saiu durante a troca, o
-  // `pointerout` que devolveria a cor nunca dispara — o nó já não existe.
-  substrato.destingir();
+  marcarArea(destino.area);
   const area = conteudo();
   area.setAttribute('aria-busy', 'true');
 
@@ -267,6 +236,7 @@ export async function navegar(rota, { forcar = false } = {}) {
     resetarIndice();
     const no = await tela.render(alvo.args);
     area.replaceChildren(no);
+    if (focarBusca && destino.area === 'lancamentos') { area.querySelector('[name="busca"]')?.focus(); focarBusca = false; }
     document.title = `${tela.titulo} · yFinnance`;
     // Voltar ao topo é parte de navegar: sem isto, ir de uma tela longa para
     // uma curta deixa a nova tela começando no meio.
@@ -294,15 +264,6 @@ export async function atualizar() {
   document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
   atualizarPendencias();
   await navegar(rotaAtual(), { forcar: true });
-  atualizarLeituraDoHud();
-}
-
-function marcarMenu(nome) {
-  for (const a of document.querySelectorAll('.menu__item')) {
-    a.classList.toggle('ativo', resolverRota(a.dataset.tela).area === nome);
-    if (resolverRota(a.dataset.tela).area === nome) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  }
 }
 
 function telaDeErro(e) {
@@ -331,19 +292,12 @@ function iniciarTema() {
   temaAtual = lerPreferencia(localStorage.getItem(CHAVE));
   aplicar(temaAtual);
 }
-function trocarTema() {
-  temaAtual = TEMAS[(TEMAS.indexOf(temaAtual) + 1) % TEMAS.length];
-  localStorage.setItem(CHAVE, temaAtual);
-  aplicar(temaAtual);
-  montarTopo();
-}
 export function painelDeAparencia() {
   const escolha = el('select', { class: 'entrada', 'aria-label': 'Aparência', onchange: (ev) => {
     temaAtual = lerPreferencia(ev.currentTarget.value);
     localStorage.setItem(CHAVE, temaAtual);
     aplicar(temaAtual);
-    montarTopo();
-  } }, TEMAS.map((t) => el('option', { value: t, texto: NOMES[t], selected: t === temaAtual })));
+    } }, TEMAS.map((t) => el('option', { value: t, texto: NOMES[t], selected: t === temaAtual })));
   modal('Aparência', el('label', { class: 'campo' }, [
     el('span', { class: 'campo__rotulo', texto: 'Escolha como você quer ver o app' }), escolha,
   ]));
@@ -355,30 +309,8 @@ export function painelDeAparencia() {
 
 let pendencias = 0;
 
-function botaoDeIcone(nome, rotulo, aoClicar, selo = 0) {
-  return el('button', {
-    type: 'button', class: 'icone-botao', title: rotulo, 'aria-label': rotulo, onclick: aoClicar,
-  }, [
-    icone(nome, { tamanho: 19 }),
-    selo > 0 ? el('span', { class: 'icone-botao__selo', texto: selo > 99 ? '99+' : String(selo) }) : null,
-  ]);
-}
-
-function montarTopo() {
-  const alvo = document.getElementById('topo-acoes');
-  if (!alvo) return;
-  alvo.replaceChildren(
-    botaoDeIcone('sino',
-      pendencias > 0 ? `${pendencias} lançamento(s) sem categoria neste mês` : 'Nada sem categoria neste mês',
-      () => irPara('transacoes/sem-categoria'), pendencias),
-    botaoDeIcone('lua', `Tema: ${NOMES[temaAtual]} — clique para trocar`, trocarTema),
-    botaoDeIcone('paleta', 'Aparência', painelDeAparencia),
-    estaLogado() ? botaoDeIcone('ajustes', 'Sua conta', menuDaConta) : null,
-  );
-}
-
 /** Conta: quem sou, sessões abertas, trocar senha, sair. */
-async function menuDaConta() {
+export async function menuDaConta() {
   const eu = await api('/api/auth/eu').catch(() => null);
   const sessoes = await api('/api/auth/sessoes').catch(() => ({ sessoes: [] }));
   const abertas = sessoes.sessoes.filter((s) => !s.revogada_em);
@@ -453,7 +385,6 @@ async function atualizarPendencias() {
   } catch {
     pendencias = 0;
   }
-  montarTopo();
   marcarSeloDoMenu();
 }
 
@@ -468,66 +399,8 @@ function marcarSeloDoMenu() {
 }
 
 // ---------------------------------------------------------------------------
-// Gaveta (mobile), busca global e botão flutuante
-// ---------------------------------------------------------------------------
-
-function gaveta() {
-  const lateral = document.getElementById('lateral');
-  const veu = document.getElementById('veu');
-  const abrir = document.getElementById('abrir-menu');
-
-  const alternar = (aberta) => {
-    lateral.classList.toggle('aberta', aberta);
-    veu.hidden = !aberta;
-    document.body.classList.toggle('travado', aberta);
-    abrir?.setAttribute('aria-expanded', aberta ? 'true' : 'false');
-    if (aberta) lateral.querySelector('.menu__item')?.focus();
-  };
-
-  abrir?.addEventListener('click', () => alternar(true));
-  document.getElementById('fechar-menu')?.addEventListener('click', () => alternar(false));
-  veu?.addEventListener('click', () => alternar(false));
-  // Navegar fecha a gaveta: sem isto, tocar num item do menu troca a tela
-  // atrás de um painel que continua cobrindo a tela inteira.
-  window.addEventListener('hashchange', () => alternar(false));
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && lateral.classList.contains('aberta')) alternar(false);
-  });
-}
-
-function buscaGlobal() {
-  const campo = document.getElementById('busca-global');
-  campo?.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
-    const termo = campo.value.trim();
-    campo.blur();
-    irPara(termo ? `transacoes/busca/${encodeURIComponent(termo)}` : 'transacoes');
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Menu e atalhos
 // ---------------------------------------------------------------------------
-
-function montarMenu() {
-  const nav = document.getElementById('menu');
-  nav.replaceChildren(...GRUPOS_MENU.map((grupo) => el('div', { class: 'menu__grupo' }, [
-    el('p', { class: 'menu__grupo-titulo', texto: grupo.titulo }),
-    ...grupo.telas.filter((nome) => TELAS[nome]).map((nome) => {
-      const t = TELAS[nome];
-      return el('a', {
-        class: 'menu__item',
-        href: `#/${nome}`,
-        dados: { tela: nome },
-        title: `${t.dica ?? t.titulo}${t.tecla ? `  (G ${t.tecla})` : ''}`,
-      }, [
-        el('span', { class: 'menu__icone' }, [icone(t.icone ?? nome, { tamanho: 18 })]),
-        el('span', { class: 'menu__nome', texto: t.titulo }),
-        el('span', { class: 'menu__tecla', texto: t.tecla ?? '' }),
-      ]);
-    }),
-  ])));
-}
 
 function atalhos() {
   let aguardandoG = false;
@@ -548,9 +421,9 @@ function atalhos() {
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); TELAS.transacoes.novo?.(); return; }
     if (e.key === '/') {
       e.preventDefault();
-      // A busca da tela de lançamentos ganha do campo global quando existe: ela
-      // já está no contexto do filtro que está à vista.
-      (document.querySelector('[name="busca"]') ?? document.getElementById('busca-global'))?.focus();
+      focarBusca = true;
+      if (rotaAtual().nome === 'lancamentos') void navegar(rotaAtual(), { forcar: true });
+      else irPara('lancamentos');
       return;
     }
     if (e.key === '?') { e.preventDefault(); mostrarAtalhos(); }
@@ -633,166 +506,41 @@ function telaDeEntrada({ criar }) {
   return el('div', { class: 'entrar' }, [formulario]);
 }
 
-/**
- * As etapas da automontagem.
- *
- * ⚠️ Elas são as etapas REAIS da subida, e não linhas técnicas decorativas.
- * A automontagem É a tela de carregamento deste app, e ela diz a verdade: se
- * a integridade do banco reprovar, a linha correspondente fica vermelha, e o
- * usuário soube disso antes de ver qualquer saldo.
- */
-const ETAPAS_MONTAGEM = [
-  { id: 'servidor', texto: 'falando com o servidor local' },
-  { id: 'sessao', texto: 'conferindo a sessão' },
-  { id: 'base', texto: 'lendo contas e categorias' },
-  { id: 'integridade', texto: 'verificando a integridade do banco' },
-  { id: 'periodo', texto: 'montando o período' },
-];
-
 async function iniciar() {
   iniciarTema();
-  som.iniciar();
-  document.getElementById('marca-simbolo')?.replaceChildren(marcaY({ tamanho: 30 }));
-
-  /**
-   * A malha entra sem `await`: ela é o maior artefato do app e o `import()`
-   * dela não pode segurar a subida. Se chegar depois da montagem, o
-   * `substrato.montagem(1)` que fecha o boot já terá acontecido — e é por isso
-   * que `iniciar()` do substrato aplica o estado corrente ao nascer, em vez de
-   * assumir que começa espalhada.
-   */
-  void substrato.iniciar();
-  hud.iniciarHud();
-  hud.iniciarReticulo();
-  hud.iniciarMontagem(ETAPAS_MONTAGEM);
-
-  hud.marcarEtapa('servidor', 'fazendo');
   let estadoAuth = { precisa_criar_conta: false, exige_login: false };
-  /**
-   * ⛔ GUARDE A FALHA, não só o estado padrão.
-   *
-   * Este `catch` já foi cego, e a cegueira custou uma sessão inteira de
-   * diagnóstico: num deploy hospedado sem `API_ORIGIN`, a chamada abaixo
-   * falhava, o app caía no caminho LOCAL de sempre, e a tela final acusava
-   * "token de sessão ausente nesta aba" — que fala do token por aba do
-   * `iniciar.bat`, e não tem relação nenhuma com a causa. Quem lia a mensagem
-   * ia procurar o defeito no login, e o defeito era a API não existir.
-   *
-   * O caminho local de sempre continua sendo o fallback certo (servidor antigo
-   * que não conhece a rota responde igual). O que muda é que agora a falha
-   * sobrevive à linha, e `iniciarApp` pode dizer qual das duas coisas é.
-   */
-  let servidorRespondeu = true;
-  try {
-    estadoAuth = await requisitar('/api/auth/estado');
-    hud.marcarEtapa('servidor', 'feita');
-  } catch (e) {
-    servidorRespondeu = false;
-    falhaDoServidor = e;
-    hud.marcarEtapa('servidor', 'falhou', 'sem resposta');
-  }
-  definirServidorRespondeu(servidorRespondeu);
+  try { estadoAuth = await requisitar('/api/auth/estado'); }
+  catch (e) { definirServidorRespondeu(false); falhaDoServidor = e; }
   definirExigeLogin(estadoAuth.exige_login);
-
-  hud.marcarEtapa('sessao', 'fazendo');
   if (estadoAuth.precisa_criar_conta || estadoAuth.exige_login) {
     document.body.classList.add('sem-casca');
-    if (estadoAuth.exige_login && await garantirAcesso()) {
-      // Já havia refresh válido no cookie: entra direto.
-      hud.marcarEtapa('sessao', 'feita');
-      document.body.classList.remove('sem-casca');
-      return iniciarApp();
-    }
-    // Não há sessão: a montagem não tem mais o que montar, e segurar a tela de
-    // login atrás de uma animação de 2,5 s seria o oposto do que ela existe
-    // para fazer.
-    hud.marcarEtapa('sessao', 'falhou', 'entrar');
-    hud.terminarMontagem();
+    if (estadoAuth.exige_login && await garantirAcesso()) return iniciarApp();
     conteudo().replaceChildren(telaDeEntrada({ criar: estadoAuth.precisa_criar_conta }));
     document.querySelector('[name="email"]')?.focus();
     return;
   }
-  hud.marcarEtapa('sessao', 'feita');
-
   return iniciarApp();
 }
-
+let eventosInstalados = false;
 async function iniciarApp() {
   document.body.classList.remove('sem-casca');
-
   if (!token && !estaLogado()) {
-    // A ORDEM IMPORTA: sem resposta do servidor, a causa é ele, e falar de
-    // token aqui manda quem lê investigar a metade errada do sistema.
-    conteudo().replaceChildren(telaDeErro(
-      servidorRespondeuAoIniciar()
-        ? Object.assign(new Error('token de sessão ausente nesta aba'), { status: 401 })
-        : Object.assign(
-          new Error(
-            'a API não respondeu — a interface subiu, mas o servidor de dados não está ligado.'
-            + (falhaDoServidor?.message ? ` Detalhe: ${falhaDoServidor.message}` : ''),
-          ),
-          { status: 503 },
-        ),
-    ));
+    conteudo().replaceChildren(telaDeErro(servidorRespondeuAoIniciar()
+      ? Object.assign(new Error('Sua sessão não está disponível. Entre novamente.'), { status: 401 })
+      : Object.assign(new Error(`O servidor de dados não respondeu. ${falhaDoServidor?.message ?? ''}`), { status: 503 })));
     return;
   }
-
-  montarMenu();
-  montarTopo();
-  atalhos();
-  gaveta();
-  buscaGlobal();
-  document.getElementById('fab')?.addEventListener('click', () => TELAS.transacoes.novo?.());
-  window.addEventListener('hashchange', () => navegar(rotaAtual(), { forcar: true }));
-
-  hud.marcarEtapa('base', 'fazendo');
-  try {
-    await recarregarBase();
-    hud.marcarEtapa('base', 'feita',
-      `${estado.contas.length} conta(s) · ${estado.categorias.length} cat.`);
-  } catch (e) {
-    hud.marcarEtapa('base', 'falhou', e.message.slice(0, 24));
-    hud.terminarMontagem();
-    conteudo().replaceChildren(telaDeErro(e));
-    return;
+  montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.() });
+  if (!eventosInstalados) {
+    atalhos();
+    window.addEventListener('hashchange', () => navegar(rotaAtual(), { forcar: true }));
+    eventosInstalados = true;
   }
-
-  // A integridade já veio dentro de `/api/estado`; a etapa existe para que o
-  // usuário VEJA que ela foi conferida — e para que a reprovação apareça aqui,
-  // e não enterrada no rodapé da lateral.
-  const integro = estado.info?.integridade?.ok;
-  hud.marcarEtapa('integridade', integro ? 'feita' : 'falhou', integro ? 'ok' : 'problema');
-
-  document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
+  try { await recarregarBase(); }
+  catch (e) { conteudo().replaceChildren(telaDeErro(e)); return; }
   atualizarPendencias();
-  if (!location.hash) location.hash = `#/${ROTA_PADRAO}`;
-
-  hud.marcarEtapa('periodo', 'fazendo');
+  if (!location.hash) history.replaceState(null, '', `${location.pathname}#/${ROTA_PADRAO}`);
   await navegar(rotaAtual(), { forcar: true });
-  hud.marcarEtapa('periodo', 'feita');
-
-  // ⚠️ A montagem só termina AQUI: o saldo já está no DOM do outro lado do
-  // véu. Terminar antes mostraria um painel montando-se, que é a espera
-  // aparecendo duas vezes.
-  hud.terminarMontagem();
-  atualizarLeituraDoHud();
-}
-
-/**
- * A leitura inferior do HUD.
- *
- * ⚠️ Todo número aqui vem do estado real do app — nada é estimado e nada é
- * decorativo. Um "0.428 nm" inventado ao lado de um saldo verdadeiro
- * contaminaria os dois: quem desconfia de um passa a desconfiar do outro.
- */
-function atualizarLeituraDoHud() {
-  const i = estado.info;
-  if (!i) return;
-  hud.definirLeitura([
-    ['REG', estado.regime === 'caixa' ? 'CAIXA' : 'COMPET.'],
-    ['LANC', String(i.banco.linhas.transacoes)],
-    ['INTEG', i.integridade.ok ? 'OK' : 'FALHA'],
-  ]);
 }
 
 /**

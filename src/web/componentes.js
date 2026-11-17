@@ -6,7 +6,6 @@
  * estragar a marcação por acidente.
  */
 import * as anim from './anim.js';
-import * as som from './som.js';
 import { indiceDaColuna } from './agregar.js';
 
 export function el(tag, attrs = {}, filhos = []) {
@@ -212,7 +211,7 @@ export function tabela(colunas, linhas, {
   for (const [i, l] of linhas.entries()) {
     const tr = el('tr', {}, colunas.map((c) => {
       const conteudo = c.render ? c.render(l, i) : l[c.chave];
-      const td = el('td', { class: [c.num ? 'num' : '', c.classe?.(l) ?? ''].filter(Boolean).join(' ') });
+      const td = el('td', { dados: { rotulo: c.titulo ?? '' }, class: [c.num ? 'num' : '', c.classe?.(l) ?? ''].filter(Boolean).join(' ') });
       if (conteudo instanceof Node) td.appendChild(conteudo);
       else td.textContent = conteudo === null || conteudo === undefined ? '—' : String(conteudo);
       return td;
@@ -391,7 +390,7 @@ const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]), select
 
 export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) {
   fecharModal();
-  som.tocar('abrir');
+
   const corpo = el('div', { class: 'modal__corpo' }, [].concat(conteudo));
   const caixaModal = el('div', { class: 'modal__caixa', role: 'dialog', 'aria-modal': 'true', 'aria-label': titulo, tabindex: '-1', estilo: { maxWidth: largura } }, [
     el('div', { class: 'modal__cabecalho' }, [
@@ -422,7 +421,7 @@ export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) 
 
 export function fecharModal() {
   if (!modalAberto) return;
-  som.tocar('fechar');
+
   modalAberto.fundo.remove();
   modalAberto = null;
   document.body.classList.remove('travado');
@@ -492,7 +491,7 @@ export function aviso(mensagem, tipo = 'ok', ms = 4200) {
   anim.entrarAviso(a);
   // O aviso é o único lugar do app em que um som é INFORMAÇÃO e não
   // confirmação: ele toca quando algo terminou sem eu estar olhando.
-  som.tocar(tipo === 'erro' ? 'estourar' : 'lancar');
+
   setTimeout(async () => {
     a.classList.add('saindo');
     await anim.sairAviso(a);
@@ -504,7 +503,7 @@ export function aviso(mensagem, tipo = 'ok', ms = 4200) {
 // Tabela virtualizada — aguenta 50.000+ linhas sem travar (secao 8, tela 2)
 // ---------------------------------------------------------------------------
 
-export const ALTURA_LINHA = 28; // casa com a pauta do fundo, de propósito
+export const ALTURA_LINHA = 72; // mesma medida para a janela virtual e o alvo de toque
 
 /**
  * Renderiza apenas a janela visível + margem. O truque é o espaçador de
@@ -865,7 +864,7 @@ export function movimentos(linhas) {
  * dizer entrada e saída, e reaproveitá-los para "categoria 3" faria a rosca
  * mentir para quem lê rápido.
  */
-export const PALETA = ['#2563eb', '#f59e0b', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#c2410c', '#0d9488', '#6366f1', '#a16207'];
+export const PALETA = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'var(--serie-4)'];
 
 /**
  * Rosca com percentual no centro e legenda clicável ao lado.
@@ -1006,15 +1005,10 @@ export function graficoDeArea(pontos, series, {
     } else {
       const d = coords.map(([cx, cy], i) => `${i ? 'L' : 'M'}${cx.toFixed(1)} ${cy.toFixed(1)}`).join(' ');
       if (modo === 'area') {
-        const id = `grad-${(seqGradiente += 1)}`;
-        defs.appendChild(svg('linearGradient', { id, x1: '0', y1: '0', x2: '0', y2: '1' }, [
-          svg('stop', { offset: '0', 'stop-color': s.cor, 'stop-opacity': '0.32' }),
-          svg('stop', { offset: '1', 'stop-color': s.cor, 'stop-opacity': '0.02' }),
-        ]));
         const base = A - padB;
         filhos.push(svg('path', {
           d: `${d} L${coords[coords.length - 1][0].toFixed(1)} ${base} L${coords[0][0].toFixed(1)} ${base} Z`,
-          fill: `url(#${id})`, stroke: 'none',
+          fill: s.cor, 'fill-opacity': .12, stroke: 'none',
         }));
       }
       filhos.push(svg('path', { class: 'area__linha', d, stroke: s.cor }));

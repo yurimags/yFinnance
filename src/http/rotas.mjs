@@ -54,15 +54,14 @@ for (const [nome, tipo] of [
   ['pecas.js', 'text/javascript; charset=utf-8'],
   ['pecas.css', 'text/css; charset=utf-8'],
   ['casca.js', 'text/javascript; charset=utf-8'],
+  ['casca.css', 'text/css; charset=utf-8'],
+  ['ponte.css', 'text/css; charset=utf-8'],
   ['telas.js', 'text/javascript; charset=utf-8'],
   ['admin.js', 'text/javascript; charset=utf-8'],
   ['componentes.js', 'text/javascript; charset=utf-8'],
   ['formato.js', 'text/javascript; charset=utf-8'],
   ['agregar.js', 'text/javascript; charset=utf-8'],
   ['anim.js', 'text/javascript; charset=utf-8'],
-  ['substrato.js', 'text/javascript; charset=utf-8'],
-  ['som.js', 'text/javascript; charset=utf-8'],
-  ['hud.js', 'text/javascript; charset=utf-8'],
 ]) {
   ESTATICOS.set(`/${nome}`, { arquivo: nome, tipo });
 }
@@ -94,13 +93,6 @@ for (const nome of [
   'motion.js',
   'gsap.js',
   'anime.js',
-  // O three é ESM e vem em DOIS arquivos: o build principal abre com
-  // `import … from "./three.core.min.js"`, resolvido pelo navegador contra a
-  // URL do próprio módulo. Servir só o primeiro daria um 404 tardio, dentro do
-  // `import()` — que o `catch` de `substrato.js` trata como "sem malha", ou
-  // seja, o app pareceria degradar corretamente enquanto o defeito era nosso.
-  'three.module.min.js',
-  'three.core.min.js',
 ]) {
   ESTATICOS.set(`/vendor/${nome}`, { arquivo: `vendor/${nome}`, tipo: 'text/javascript; charset=utf-8' });
 }

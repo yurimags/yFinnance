@@ -3,5 +3,8 @@
   "saidas": -125020230,
   "resultado": -124520230,
   "quantidade": 3,
-  "sem_categoria": 0
+  "sem_categoria": 0,
+  "essenciais": -125020230,
+  "discricionarios": 0,
+  "nao_conciliadas": 3
 }

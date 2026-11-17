@@ -73,5 +73,16 @@
   "total": 3,
   "limite": 200,
   "offset": 0,
-  "tem_mais": false
+  "tem_mais": false,
+  "totais": {
+    "entradas": 500000,
+    "saidas": -125020230,
+    "resultado": -124520230,
+    "quantidade": 3,
+    "sem_categoria": 0,
+    "essenciais": -125020230,
+    "discricionarios": 0,
+    "nao_conciliadas": 3
+  },
+  "deslocamento": 0
 }

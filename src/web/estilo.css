@@ -174,8 +174,8 @@
 :root,
 :root[data-tema='escuro'],
 :root[data-tema='auto'] {
-  --fundo: var(--sub-950);
-  --papel: color-mix(in srgb, var(--sub-900) 84%, transparent);
+  --fundo-legado: var(--sub-950);
+  --papel-legado: color-mix(in srgb, var(--sub-900) 84%, transparent);
   --papel-2: color-mix(in srgb, var(--sub-850) 74%, transparent);
   --papel-solido: var(--sub-900);
 
@@ -203,7 +203,7 @@
   /* No escuro, o que separa planos é a BORDA e o corte, não a sombra: preto
      sobre navy só suja. Ela fica quase nula e o glow do acento faz a elevação
      onde ela é realmente necessária. */
-  --sombra: 0 1px 2px rgba(2, 6, 12, 0.5);
+  --sombra-legado: 0 1px 2px rgba(2, 6, 12, 0.5);
   --sombra-media: 0 2px 10px rgba(2, 6, 12, 0.55);
   --sombra-alta: 0 12px 40px rgba(2, 6, 12, 0.7);
 
@@ -259,8 +259,8 @@
    -------------------------------------------------------------------------- */
 
 :root[data-tema='claro'] {
-  --fundo: #eef2f7;
-  --papel: #ffffff;
+  --fundo-legado: #eef2f7;
+  --papel-legado: #ffffff;
   --papel-2: #f5f8fc;
   --papel-solido: #ffffff;
 
@@ -287,7 +287,7 @@
   --atencao: #b54708;
   --info: #175cd3;
 
-  --sombra: 0 1px 2px rgba(11, 21, 34, 0.05), 0 2px 8px rgba(11, 21, 34, 0.04);
+  --sombra-legado: 0 1px 2px rgba(11, 21, 34, 0.05), 0 2px 8px rgba(11, 21, 34, 0.04);
   --sombra-media: 0 2px 4px rgba(11, 21, 34, 0.06), 0 8px 20px rgba(11, 21, 34, 0.08);
   --sombra-alta: 0 8px 16px rgba(11, 21, 34, 0.1), 0 24px 48px rgba(11, 21, 34, 0.14);
 
@@ -305,14 +305,14 @@
    existe porque CSS não permite aplicar um seletor condicionalmente. */
 @media (prefers-color-scheme: light) {
   :root[data-tema='auto'] {
-    --fundo: #eef2f7; --papel: #ffffff; --papel-2: #f5f8fc; --papel-solido: #ffffff;
+    --fundo-legado: #eef2f7; --papel-legado: #ffffff; --papel-2: #f5f8fc; --papel-solido: #ffffff;
     --tinta: #0b1522; --tinta-media: #44576d; --tinta-fraca: #64798f;
     --borda: #dae3ed; --borda-forte: #b9c8d8;
     --realce: rgba(11, 21, 34, 0.035); --realce-forte: rgba(11, 21, 34, 0.075);
     --line-soft: #dae3ed; --line-hard: #9fb3c8;
     --acento-texto: #ffffff;
     --positivo: #067647; --negativo: #b42318; --atencao: #b54708; --info: #175cd3;
-    --sombra: 0 1px 2px rgba(11, 21, 34, 0.05), 0 2px 8px rgba(11, 21, 34, 0.04);
+    --sombra-legado: 0 1px 2px rgba(11, 21, 34, 0.05), 0 2px 8px rgba(11, 21, 34, 0.04);
     --sombra-media: 0 2px 4px rgba(11, 21, 34, 0.06), 0 8px 20px rgba(11, 21, 34, 0.08);
     --sombra-alta: 0 8px 16px rgba(11, 21, 34, 0.1), 0 24px 48px rgba(11, 21, 34, 0.14);
     --marca: #1d4ed8; --marca-hi: #2e6bf2; --marca-forte: #1d4ed8;
@@ -330,7 +330,7 @@ html { -webkit-text-size-adjust: 100%; }
 
 body {
   min-height: 100vh;
-  background: var(--fundo);
+  background: var(--fundo-legado);
   color: var(--tinta);
   font-family: var(--fonte-ui);
   font-size: 15px;
@@ -496,7 +496,7 @@ p { text-wrap: pretty; }
   display: flex; align-items: center; gap: 0.9rem;
   height: var(--topo-altura); flex: none;
   padding: 0 2rem;
-  background: color-mix(in srgb, var(--papel) 88%, transparent);
+  background: color-mix(in srgb, var(--papel-legado) 88%, transparent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--borda);
 }
@@ -515,7 +515,7 @@ p { text-wrap: pretty; }
   transition: border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
 }
 .topo__campo::placeholder { color: var(--tinta-fraca); }
-.topo__campo:focus { outline: none; background: var(--papel); border-color: var(--marca); box-shadow: 0 0 0 3px var(--acento-fraco); }
+.topo__campo:focus { outline: none; background: var(--papel-legado); border-color: var(--marca); box-shadow: 0 0 0 3px var(--acento-fraco); }
 .topo__campo::-webkit-search-cancel-button { filter: grayscale(1); }
 
 .topo__acoes { margin-left: auto; display: flex; align-items: center; gap: 0.35rem; }
@@ -569,10 +569,10 @@ p { text-wrap: pretty; }
    -------------------------------------------------------------------------- */
 
 .secao {
-  background: var(--papel);
+  background: var(--papel-legado);
   border: 1px solid var(--borda);
   border-radius: var(--raio);
-  box-shadow: var(--sombra);
+  box-shadow: var(--sombra-legado);
   margin-bottom: 1.15rem;
 }
 /* O índice 00/01/02 saiu da direção anterior. A classe continua existindo
@@ -613,10 +613,10 @@ p { text-wrap: pretty; }
 }
 
 .kpi {
-  background: var(--papel);
+  background: var(--papel-legado);
   border: 1px solid var(--borda);
   border-radius: var(--raio);
-  box-shadow: var(--sombra);
+  box-shadow: var(--sombra-legado);
   padding: 1.05rem 1.15rem 1.1rem;
   display: flex; flex-direction: column; gap: 0.15rem;
   min-width: 0;
@@ -685,7 +685,7 @@ a.kpi:focus-visible, button.kpi:focus-visible { outline: 2px solid var(--marca);
   transition: background 0.12s ease, color 0.12s ease;
 }
 .segmentado__op:hover { color: var(--tinta); }
-.segmentado__op.ativo { background: var(--papel); color: var(--tinta); font-weight: 600; box-shadow: var(--sombra); }
+.segmentado__op.ativo { background: var(--papel-legado); color: var(--tinta); font-weight: 600; box-shadow: var(--sombra-legado); }
 .segmentado__op:focus-visible { outline: 2px solid var(--marca); outline-offset: 1px; }
 
 /* --------------------------------------------------------------------------
@@ -800,7 +800,7 @@ a.kpi:focus-visible, button.kpi:focus-visible { outline: 2px solid var(--marca);
 
 .entrada {
   font-family: var(--fonte-ui); font-size: 0.88rem;
-  background: var(--papel); color: var(--tinta);
+  background: var(--papel-legado); color: var(--tinta);
   border: 1px solid var(--borda-forte); border-radius: var(--raio-p);
   padding: 0.5rem 0.65rem; width: 100%;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
@@ -825,7 +825,7 @@ textarea.entrada { resize: vertical; min-height: 4.5rem; font-family: var(--font
 .botao {
   font-family: var(--fonte-ui);
   font-size: 0.85rem; font-weight: 500;
-  color: var(--tinta); background: var(--papel);
+  color: var(--tinta); background: var(--papel-legado);
   border: 1px solid var(--borda-forte); border-radius: var(--raio-p);
   padding: 0.45rem 0.9rem; cursor: pointer; white-space: nowrap;
   transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.06s ease, box-shadow 0.12s ease;
@@ -835,7 +835,7 @@ textarea.entrada { resize: vertical; min-height: 4.5rem; font-family: var(--font
 .botao:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
 .botao:disabled { opacity: 0.45; cursor: progress; }
 
-.botao--forte { background: var(--marca); color: #fff; border-color: var(--marca); font-weight: 600; box-shadow: var(--sombra); }
+.botao--forte { background: var(--marca); color: #fff; border-color: var(--marca); font-weight: 600; box-shadow: var(--sombra-legado); }
 .botao--forte:hover:not(:disabled) { background: var(--marca-forte); border-color: var(--marca-forte); box-shadow: var(--sombra-media); }
 
 .botao--perigo { color: var(--negativo); border-color: color-mix(in srgb, var(--negativo) 45%, transparent); background: transparent; }
@@ -977,7 +977,7 @@ textarea.entrada { resize: vertical; min-height: 4.5rem; font-family: var(--font
 .gb__dica {
   position: absolute; top: 0; transform: translateX(-50%);
   min-width: 11rem; padding: 0.6rem 0.75rem;
-  background: var(--papel); border: 1px solid var(--borda-forte); border-radius: var(--raio-p);
+  background: var(--papel-legado); border: 1px solid var(--borda-forte); border-radius: var(--raio-p);
   box-shadow: var(--sombra-alta); font-size: 0.8rem;
   opacity: 0; visibility: hidden; pointer-events: none; z-index: 20;
   transition: opacity 110ms ease, visibility 110ms;
@@ -1008,7 +1008,7 @@ textarea.entrada { resize: vertical; min-height: 4.5rem; font-family: var(--font
 .area__dica {
   position: absolute; top: 0.25rem; transform: translateX(-50%);
   min-width: 10.5rem; padding: 0.6rem 0.75rem;
-  background: var(--papel); border: 1px solid var(--borda-forte); border-radius: var(--raio-p);
+  background: var(--papel-legado); border: 1px solid var(--borda-forte); border-radius: var(--raio-p);
   box-shadow: var(--sombra-alta); font-size: 0.8rem;
   opacity: 0; visibility: hidden; pointer-events: none; z-index: 20;
   transition: opacity 110ms ease, visibility 110ms;
@@ -1108,7 +1108,7 @@ textarea.entrada { resize: vertical; min-height: 4.5rem; font-family: var(--font
 .cartao-previa {
   position: fixed; z-index: 70; min-width: 15rem; max-width: 22rem;
   padding: 0.7rem 0.85rem;
-  background: var(--papel); border: 1px solid var(--borda-forte); border-radius: var(--raio-p);
+  background: var(--papel-legado); border: 1px solid var(--borda-forte); border-radius: var(--raio-p);
   box-shadow: var(--sombra-alta); font-size: 0.8rem;
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity 110ms ease, visibility 110ms;
@@ -1149,12 +1149,12 @@ body.sem-casca .folha { padding: 0; max-width: none; }
   min-height: 100vh; display: grid; place-items: center; padding: 2rem 1rem;
   background:
     radial-gradient(60rem 40rem at 15% -10%, color-mix(in srgb, var(--marca) 16%, transparent), transparent 60%),
-    var(--fundo);
+    var(--fundo-legado);
 }
 .entrar__caixa {
   width: min(26rem, 100%);
   display: grid; gap: 0.9rem;
-  background: var(--papel); border: 1px solid var(--borda);
+  background: var(--papel-legado); border: 1px solid var(--borda);
   border-radius: var(--raio); box-shadow: var(--sombra-media);
   padding: 2rem 1.75rem;
 }
@@ -1251,7 +1251,7 @@ body.sem-casca .folha { padding: 0; max-width: none; }
    -------------------------------------------------------------------------- */
 
 .modal { position: fixed; inset: 0; background: #0f172a99; backdrop-filter: blur(3px); display: flex; align-items: flex-start; justify-content: center; padding: 3rem 1rem; overflow-y: auto; z-index: 50; }
-.modal__caixa { background: var(--papel); border: 1px solid var(--borda-forte); border-radius: var(--raio); width: 100%; box-shadow: var(--sombra-alta); }
+.modal__caixa { background: var(--papel-legado); border: 1px solid var(--borda-forte); border-radius: var(--raio); width: 100%; box-shadow: var(--sombra-alta); }
 .modal__cabecalho { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.35rem; border-bottom: 1px solid var(--borda); }
 .modal__titulo { font-family: var(--fonte-titulo); font-weight: 600; font-size: 1.05rem; letter-spacing: -0.02em; }
 .modal__fechar { background: none; border: 0; border-radius: var(--raio-pp); font-size: 1rem; color: var(--tinta-fraca); cursor: pointer; line-height: 1; padding: 0.3rem 0.5rem; }
@@ -1268,7 +1268,7 @@ body.sem-casca .folha { padding: 0; max-width: none; }
 .avisos { position: fixed; bottom: 1.25rem; right: 1.25rem; display: grid; gap: 0.5rem; z-index: 60; max-width: min(26rem, calc(100vw - 2.5rem)); }
 .aviso-flutuante {
   font-size: 0.86rem;
-  background: var(--tinta); color: var(--fundo);
+  background: var(--tinta); color: var(--fundo-legado);
   border-radius: var(--raio-p); border-left: 3px solid var(--positivo);
   padding: 0.7rem 0.95rem; box-shadow: var(--sombra-alta);
 }
@@ -1405,7 +1405,7 @@ body.sem-casca .folha { padding: 0; max-width: none; }
 .pular {
   position: absolute; left: -9999px; top: 0; z-index: 100;
   padding: 0.6rem 1rem; border-radius: var(--raio-p);
-  background: var(--papel); color: var(--tinta);
+  background: var(--papel-legado); color: var(--tinta);
   border: 2px solid var(--marca); text-decoration: none; font-weight: 600;
 }
 .pular:focus { left: 0.5rem; top: 0.5rem; }
@@ -1435,683 +1435,3 @@ body.sem-casca .folha { padding: 0; max-width: none; }
   }
 }
 
-/* ==========================================================================
-   9. A IDENTIDADE — primitivas do substrato, e a re-skin da casca.
-
-   Esta seção é a ponte. As ~1.000 linhas acima continuam válidas porque elas
-   falam em `--papel`, `--tinta`, `--borda`, `--marca` — e esses nomes agora
-   apontam para a paleta do substrato. O que elas NÃO podiam herdar são as duas
-   coisas que não cabem numa variável:
-
-     · a GEOMETRIA (`clip-path` não é `border-radius`);
-     · a lateral, que cravava `#fff` e `--marca-lateral` no corpo das regras.
-
-   É isso que este bloco resolve. Ele é o último do arquivo de propósito: vence
-   por ORDEM, não por especificidade inflada — nenhuma regra aqui usa
-   `!important`, exceto as de impressão, e nenhuma precisa.
-   ========================================================================== */
-
-/* --- 9.1 primitivas ----------------------------------------------------- */
-
-/**
- * O corte de canto do logo, aplicável a qualquer superfície.
- *
- * Um polígono de seis pontos: canto superior direito e inferior esquerdo
- * chanfrados. É a mesma forma do Y, e é a assinatura que faz o app e a página
- * institucional parecerem a mesma coisa.
- */
-.bevel,
-.secao, .kpi, .modal__caixa, .entrar__caixa, .aviso-flutuante,
-.cartao-previa, .gb__dica, .area__dica, .formulario__grupo,
-.alerta, .aviso, .entrada-msg, .cat-grupo, .barra-lote {
-  clip-path: polygon(
-    0 0,
-    calc(100% - var(--bevel)) 0,
-    100% var(--bevel),
-    100% 100%,
-    var(--bevel) 100%,
-    0 calc(100% - var(--bevel))
-  );
-}
-
-/* Superfícies pequenas levam o corte pequeno — 14px num botão de 32px de
-   altura comeria metade da borda. */
-.bevel--p,
-.botao, .entrada, .pill, .etiqueta, .segmentado, .menu__item, .icone-botao,
-.cat-ficha, .conectar, .movimento, .topo__campo, .rosca__item, .assinatura {
-  clip-path: polygon(
-    0 0,
-    calc(100% - var(--bevel-sm)) 0,
-    100% var(--bevel-sm),
-    100% 100%,
-    var(--bevel-sm) 100%,
-    0 calc(100% - var(--bevel-sm))
-  );
-}
-
-/**
- * ⚠️ `clip-path` RECORTA O FOCO. O anel de `:focus-visible` é desenhado FORA
- * da caixa, e o clip o corta — o elemento fica focado e sem indicação visível,
- * que é defeito de acessibilidade e não de estilo.
- *
- * A correção é trocar o anel por uma sombra INTERNA nos elementos cortados:
- * ela é pintada dentro da caixa e sobrevive ao recorte. O contraste é o mesmo;
- * o que muda é de que lado da borda ele mora.
- */
-.botao:focus-visible,
-.entrada:focus-visible,
-.entrada:focus,
-.menu__item:focus-visible,
-.icone-botao:focus-visible,
-.cat-ficha:focus-visible,
-.conectar:focus-visible,
-.movimento:focus-visible,
-.topo__campo:focus,
-.rosca__item:focus-visible,
-.assinatura:focus-visible,
-.segmentado__op:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--marca-hi);
-}
-
-/**
- * Rótulo técnico: o tom de voz do app em texto pequeno, e onde vive metade da
- * personalidade. Rótulo de campo, cabeçalho de coluna, chave de metadado,
- * período de competência, regime.
- *
- * ⚠️ Ele NÃO serve para valor monetário. `--tinta-fraca` mede 5.25 contra o
- * navy, o que passa — mas num app de dinheiro o número é o CONTEÚDO, e
- * conteúdo não se veste de metadado.
- */
-.hud-rotulo,
-.campo__rotulo, .tabela th, .lv__cabecalho > *, .menu__grupo-titulo,
-.kpi__rotulo, .hero__rotulo, .rosca__centro-rotulo {
-  font-family: var(--fonte-mono);
-  font-size: var(--fs-hud);
-  font-weight: 500;
-  letter-spacing: var(--tracking-hud);
-  text-transform: uppercase;
-  color: var(--tinta-fraca);
-}
-
-.sr-so-leitor {
-  position: absolute;
-  width: 1px; height: 1px; padding: 0;
-  overflow: hidden; clip: rect(0, 0, 0, 0);
-  white-space: nowrap; border: 0;
-}
-
-/**
- * O NÓ é um QUADRADO, nunca um círculo. Os terminais do Y são quadrados de
- * cyan, e um ponto redondo quebraria a única assinatura de forma que a marca
- * tem. Vale para marcador, bullet, LED, ponto de série e handle.
- */
-.pip, .legenda__ponto, .conectar__ponto, .rosca__cor,
-.pill, .etiqueta, .segmentado, .segmentado__op, .topo__campo,
-.barra, .barra__preenchida, .cat-ficha, .menu__selo, .icone-botao__selo,
-.lv__linha, .gb__barra, .kpi__icone, .movimento__icone, .assinatura__icone,
-.entrada-msg__icone, .passo::before, .marca__simbolo,
-.entrar__marca .marca__simbolo { display: inline-flex; align-items: center; justify-content: center; background: none; }
-
-
-/* --- 9.2 o substrato ---------------------------------------------------- */
-
-/**
- * O canvas vive numa camada fixa por trás de tudo, e NUNCA intercepta clique.
- *
- * Ele nasce UMA VEZ, no `app.js`, fora do contêiner de conteúdo: o roteador
- * reconstrói a tela inteira a cada navegação por hash, e recriar o
- * `WebGLRenderer` junto esgotaria os contextos que o navegador mantém vivos —
- * ao estourar, o WebGL para de renderizar SEM lançar erro.
- */
-.substrato {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-substrato);
-  pointer-events: none;
-  background:
-    radial-gradient(115% 80% at 50% -10%, var(--sub-800) 0%, transparent 62%),
-    radial-gradient(90% 60% at 12% 108%, #10203a 0%, transparent 58%),
-    linear-gradient(180deg, var(--sub-950) 0%, var(--void) 100%);
-}
-
-/* No claro o substrato é traço claro sobre papel: o gradiente navy sairia como
-   uma mancha escura atrás de texto preto. */
-:root[data-tema='claro'] .substrato {
-  background:
-    radial-gradient(115% 80% at 50% -10%, #ffffff 0%, transparent 60%),
-    linear-gradient(180deg, #f6f9fc 0%, var(--fundo) 100%);
-}
-
-.substrato__canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-
-/* Vinheta: puxa o olho ao centro e esconde a borda da retícula. */
-.substrato__vinheta {
-  position: absolute; inset: 0;
-  background: radial-gradient(78% 62% at 50% 45%, transparent 38%, rgba(3, 7, 13, 0.72) 100%);
-}
-:root[data-tema='claro'] .substrato__vinheta {
-  background: radial-gradient(80% 65% at 50% 45%, transparent 45%, rgba(186, 202, 218, 0.3) 100%);
-}
-
-/* Grão: SVG de ruído em ~200 bytes. Não é PNG porque não custa requisição e
-   escala em qualquer densidade de tela. */
-.substrato__grao {
-  position: absolute; inset: -50%;
-  opacity: 0.05;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-:root[data-tema='claro'] .substrato__grao { opacity: 0.03; }
-
-/* Todo o conteúdo vive acima do canvas. */
-.app { position: relative; z-index: var(--z-conteudo); }
-
-/* --- 9.3 a casca: lateral e topo como instrumento ----------------------- */
-
-/**
- * ⚠️ A LATERAL DEIXOU DE SER UM BLOCO DE COR, e isso obrigou a reescrever as
- * regras que cravavam `#fff` no corpo. Elas foram escritas quando a superfície
- * era saturada e o branco era a única tinta legível ali; sobre o substrato,
- * branco puro é a coisa mais clara da tela e rouba o olho do conteúdo.
- *
- * ⚠️ `--marca-lateral` FOI REMOVIDA do sistema. Ela só existia para uma
- * superfície que não existe mais, e mantê-la apontando para outra coisa
- * deixaria um nome mentindo sobre o que faz. As nove declarações que a
- * definiam saíram junto.
- */
-.lateral {
-  background: linear-gradient(180deg,
-    color-mix(in srgb, var(--sub-900) 92%, transparent),
-    color-mix(in srgb, var(--void) 88%, transparent));
-  backdrop-filter: blur(14px);
-  border-right: 1px solid var(--borda);
-  color: var(--tinta);
-  z-index: var(--z-lateral);
-}
-:root[data-tema='claro'] .lateral {
-  background: linear-gradient(180deg, #ffffff, var(--papel-2));
-}
-
-/**
- * O quadrado que carrega a marca.
- *
- * ⚠️ O GRADIENTE É O DA LOGO, medido, e NÃO derivado de `--marca`. A primeira
- * versão o derivava, para respeitar a cor escolhida pelo usuário — e a medição
- * mostrou que isso não fecha: com o glifo branco, quatro das seis reprovam no
- * recolore o ACENTO do app, não a identidade do produto.
- *
- * ⚠️ E o corte é o da IDENTIDADE, não o da logo. A logo tem canto arredondado
- * (raio 6 em 32, medido) e o `favicon.svg` o mantém, porque ali ela aparece
- * sozinha, como artefato. Aqui a moldura é casca do app: ela vive ao lado de
- * cartões, botões e modais que levam o corte a 45°, e um canto redondo no meio
- * deles se leria como descuido. O que não muda em lugar nenhum é o GLIFO.
- */
-.marca__simbolo,
-.entrar__marca .marca__simbolo {
-  clip-path: polygon(0 0, 100% 0, 100% 70%, 70% 100%, 0 100%);
-}
-.marca__nome { color: var(--tinta); }
-.marca__sub {
-  font-family: var(--fonte-mono);
-  font-size: var(--fs-hud);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--tinta-fraca);
-}
-
-.lateral__fechar { background: var(--realce-forte); color: var(--tinta-media); }
-.lateral__fechar:hover { background: var(--realce-forte); color: var(--negativo); }
-
-.menu__item { color: var(--tinta-media); font-weight: 500; }
-.menu__item:hover { background: var(--realce); color: var(--tinta); }
-
-/**
- * O item ativo ganha uma BARRA à esquerda, e não só um fundo mais claro.
- * Sobre o substrato, translúcido contra translúcido é diferença pequena demais
- * para dizer "você está aqui" de relance.
- */
-.menu__item.ativo {
-  background: var(--acento-fraco);
-  color: var(--tinta);
-  box-shadow: inset 3px 0 0 var(--marca);
-}
-.menu__item.ativo .menu__icone { color: var(--marca-hi); }
-.menu__tecla { font-family: var(--fonte-mono); color: var(--tinta-fraca); }
-.menu__selo { background: var(--marca); color: var(--acento-texto); font-family: var(--fonte-mono); }
-
-.lateral__rodape { border-top: 1px solid var(--borda); }
-.barra-estado {
-  font-family: var(--fonte-mono);
-  font-size: var(--fs-hud);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--tinta-fraca);
-}
-
-.topo {
-  background: linear-gradient(180deg,
-    color-mix(in srgb, var(--sub-950) 82%, transparent), transparent);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--borda);
-  z-index: var(--z-hud);
-}
-:root[data-tema='claro'] .topo { background: color-mix(in srgb, #ffffff 88%, transparent); }
-.topo__campo { background: var(--realce); border-color: var(--borda); font-family: var(--fonte-mono); }
-.topo__campo:focus { background: var(--papel-solido); }
-.topo__menu span { background: var(--tinta); border-radius: 0; }
-
-/* A chamada da Pluggy morava na lateral colorida e cravava branco translúcido
-   em cinco lugares. Sobre o substrato, ela é uma célula do instrumento. */
-.conectar { border-color: var(--borda-forte); background: var(--realce); color: var(--tinta-media); }
-.conectar:hover { border-color: var(--marca); background: var(--acento-fraco); color: var(--tinta); }
-.conectar__ponto { background: var(--tinta-fraca); }
-.conectar--ligada .conectar__ponto { background: var(--positivo); box-shadow: 0 0 8px var(--positivo); }
-.conectar--pendente .conectar__ponto { background: var(--atencao); box-shadow: 0 0 8px var(--atencao); }
-.conectar__sub { color: var(--tinta-fraca); font-family: var(--fonte-mono); font-size: var(--fs-hud); letter-spacing: 0.08em; }
-
-.veu { background: rgba(4, 9, 15, 0.72); backdrop-filter: blur(2px); }
-.modal { background: rgba(4, 9, 15, 0.78); backdrop-filter: blur(4px); z-index: var(--z-modal); }
-.modal__caixa { background: var(--papel-solido); border-color: var(--borda-forte); }
-.modal__acoes { background: var(--realce); border-radius: 0; }
-.entrar__caixa { background: var(--papel-solido); }
-.entrar { background: none; }
-
-.aviso-flutuante {
-  background: var(--papel-solido);
-  color: var(--tinta);
-  border: 1px solid var(--borda-forte);
-  border-left: 3px solid var(--positivo);
-  z-index: var(--z-aviso);
-}
-
-.fab { background: var(--marca); color: var(--acento-texto); clip-path: polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%); }
-.pular { background: var(--marca); color: var(--acento-texto); border: 0; }
-
-/* --- 9.4 a superfície de leitura --------------------------------------- */
-
-.secao, .kpi { background: var(--papel); backdrop-filter: blur(10px); border-color: var(--borda); }
-.kpi__icone { clip-path: polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%); }
-
-.kpi__valor, .hero__valor, .rosca__centro-valor, .linha__valor, .tabela .num {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
-/**
- * A TABELA vira leitura de instrumento: cabeçalho em mono caixa alta (que vem
- * de 9.1), zebra pelo realce e valor à direita em mono tabular.
- *
- * ⚠️ A zebra é por `:nth-child`, e não `:hover` sozinho: numa tabela de
- * lançamentos longa, a linha certa se perde na horizontal sem uma âncora
- * estática. O hover continua existindo e é mais forte que a zebra.
- */
-.tabela tbody tr:nth-child(even) { background: var(--realce); }
-.tabela tbody tr:hover { background: var(--realce-forte); }
-.tabela th { border-bottom-color: var(--borda-forte); }
-.lv__linha:nth-child(even) { background: var(--realce); }
-.lv__linha:hover { background: var(--realce-forte); }
-
-/* Séries e eixos na gramática HUD. A barra continua crescendo DO EIXO — isso é
-   `anim.crescer`, e a regra sobrevive intacta. */
-.gb__eixo { background: var(--borda-forte); }
-.area__grade { stroke: var(--borda); }
-.area__eixo-y, .area__eixo-x { fill: var(--tinta-fraca); font-family: var(--fonte-mono); letter-spacing: 0.06em; }
-.area__cursor { stroke: var(--marca); stroke-dasharray: 2 4; }
-
-/* --- 9.5 o retículo ----------------------------------------------------- */
-
-/**
- * ⚠️ O cursor só some onde o retículo REALMENTE aparece. Em toque ou com
- * movimento reduzido ele não é montado, e esconder o cursor ali deixaria o
- * usuário sem nada — defeito de acessibilidade, não elegância.
- *
- * ⚠️ E campo de texto NUNCA perde o cursor nativo: um retículo sobre um campo
- * esconde o caret, e digitar valor é a ação mais frequente deste app.
- */
-@media (hover: hover) and (pointer: fine) {
-  body[data-reticulo='on'],
-  body[data-reticulo='on'] * { cursor: none; }
-
-  body[data-reticulo='on'] input,
-  body[data-reticulo='on'] textarea,
-  body[data-reticulo='on'] select,
-  body[data-reticulo='on'] [contenteditable] { cursor: auto; }
-}
-
-.reticulo {
-  position: fixed; left: 0; top: 0;
-  /* `translate` compõe ANTES do `transform` que o motion escreve: o -50%
-     centra e o transform posiciona. Usar `transform` para os dois faria um
-     sobrescrever o outro. */
-  translate: -50% -50%;
-  z-index: var(--z-reticulo);
-  pointer-events: none;
-  transition: opacity 180ms var(--ease-out);
-}
-.reticulo__canto {
-  position: absolute; width: 7px; height: 7px;
-  border: 1.5px solid var(--marca-hi);
-  transition: width 200ms var(--ease-out), height 200ms var(--ease-out), border-color 200ms linear;
-}
-.reticulo__canto--se { top: 0; left: 0; border-right: 0; border-bottom: 0; }
-.reticulo__canto--sd { top: 0; right: 0; border-left: 0; border-bottom: 0; }
-.reticulo__canto--ie { bottom: 0; left: 0; border-right: 0; border-top: 0; }
-.reticulo__canto--id { bottom: 0; right: 0; border-left: 0; border-top: 0; }
-.reticulo[data-preso='true'] .reticulo__canto { width: 12px; height: 12px; }
-.reticulo[data-baixo='true'] .reticulo__canto { border-color: var(--tinta); }
-.reticulo__ponto {
-  position: absolute; inset: 50% auto auto 50%;
-  translate: -50% -50%;
-  width: 3px; height: 3px;
-  background: var(--marca-hi);
-  box-shadow: 0 0 8px var(--accent-glow);
-  transition: opacity 160ms linear;
-}
-.reticulo[data-preso='true'] .reticulo__ponto { opacity: 0; }
-
-/**
- * O rótulo do retículo CARREGA DADO neste app — contraparte e categoria sobre
- * uma linha, valor exato sobre uma barra, percentual sobre uma fatia. Ele
- * SUBSTITUI o tooltip comum; os dois juntos seriam a mesma informação em dois
- * lugares, com uma podendo divergir da outra.
- */
-.reticulo__rotulo {
-  position: absolute; left: 50%; top: 100%;
-  translate: -50% 8px;
-  display: grid; gap: 1px; justify-items: start;
-  white-space: nowrap;
-  font-family: var(--fonte-mono);
-  font-size: 0.625rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--sub-950);
-  background: var(--marca-hi);
-  padding: 3px 6px;
-}
-.reticulo__rotulo b { font-variant-numeric: tabular-nums; letter-spacing: 0; font-size: 0.6875rem; }
-
-/* --- 9.6 o HUD ---------------------------------------------------------- */
-
-.hud { position: fixed; inset: 0; z-index: var(--z-hud); pointer-events: none; }
-
-.hud__cantoneiras {
-  position: absolute; inset: 8px;
-  width: calc(100% - 16px); height: calc(100% - 16px);
-  fill: none;
-  stroke: var(--line-hard);
-  /* `vector-effect` mantém 1px real apesar do `preserveAspectRatio="none"`,
-     que de outro modo esticaria o traço junto com o viewBox. */
-  vector-effect: non-scaling-stroke;
-  stroke-width: 1;
-}
-
-.hud__leitura {
-  position: absolute; left: 50%; bottom: 4px;
-  translate: -50% 0;
-  display: flex; gap: 1.25rem; flex-wrap: wrap; justify-content: center;
-  padding: 0.15rem 0.9rem;
-  font-family: var(--fonte-mono);
-  font-size: 0.625rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--tinta-fraca);
-  background: color-mix(in srgb, var(--fundo) 78%, transparent);
-  backdrop-filter: blur(6px);
-}
-.hud__celula { display: flex; align-items: center; gap: 0.4rem; }
-.hud__celula b { color: var(--marca-hi); font-weight: 500; }
-/* Tabular e largura mínima: sem isto o texto pula de largura a cada dígito. */
-.hud__celula i { font-style: normal; font-variant-numeric: tabular-nums; color: var(--tinta-media); }
-.hud__celula--coord i { min-width: 11ch; }
-
-@media (max-width: 1024px) {
-  /* Em tela estreita o HUD disputa espaço com o conteúdo, e o conteúdo ganha.
-     A cantoneira fica; a leitura sai. */
-  .hud__leitura { display: none; }
-}
-
-/* --- 9.7 as trilhas ortogonais ----------------------------------------- */
-
-/**
- * Roteamento em ÂNGULO RETO com vias quadradas, nunca em curva: é assim que as
- * trilhas de cyan aparecem no logo. `pathLength="1"` deixa o dash independente
- * do comprimento real do caminho, então a mesma animação serve a qualquer
- * geometria.
- */
-.trilha { display: block; width: 100%; overflow: visible; }
-.trilha__linha {
-  fill: none;
-  stroke: var(--borda-forte);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  transition: stroke-dashoffset var(--dur-slow) var(--ease-out), stroke var(--dur) linear;
-}
-.trilha__via {
-  fill: var(--fundo);
-  stroke: var(--borda-forte);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-  transition: fill var(--dur) linear, stroke var(--dur) linear;
-}
-.trilha__etapa[data-vencida='true'] .trilha__linha { stroke-dashoffset: 0; stroke: var(--marca); }
-.trilha__etapa[data-vencida='true'] .trilha__via { fill: var(--marca-hi); stroke: var(--marca-hi); }
-.trilha__etapa[data-atual='true'] .trilha__via { stroke: var(--marca); }
-
-/* --- 9.8 a automontagem ------------------------------------------------- */
-
-.boot {
-  position: fixed; inset: 0;
-  z-index: var(--z-boot);
-  display: grid; place-items: center;
-  background: linear-gradient(180deg, rgba(4, 9, 15, 0.94), rgba(4, 9, 15, 0.82));
-  backdrop-filter: blur(2px);
-}
-:root[data-tema='claro'] .boot {
-  background: linear-gradient(180deg, rgba(246, 249, 252, 0.96), rgba(238, 242, 247, 0.9));
-}
-.boot__interior { width: min(430px, calc(100vw - 3rem)); display: grid; gap: 1rem; }
-.boot__cabeca { display: flex; align-items: center; gap: 0.75rem; }
-.boot__marca {
-  display: grid; place-items: center;
-  width: 30px; height: 30px;
-  font-family: var(--fonte-titulo); font-weight: 700;
-  color: var(--acento-texto); background: var(--marca);
-  clip-path: polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%);
-}
-.boot__titulo {
-  font-family: var(--fonte-mono); font-size: var(--fs-hud);
-  letter-spacing: var(--tracking-hud); text-transform: uppercase;
-  color: var(--tinta-fraca);
-}
-.boot__linhas {
-  list-style: none; padding: 0;
-  display: grid; gap: 0.45rem;
-  font-family: var(--fonte-mono); font-size: 0.75rem;
-  color: var(--tinta-media); letter-spacing: 0.03em;
-}
-.boot__linha {
-  display: flex; align-items: center; gap: 0.75rem;
-  opacity: 0.28;
-  transition: opacity var(--dur) var(--ease-out);
-}
-.boot__linha[data-estado='fazendo'] { opacity: 0.75; }
-.boot__linha[data-estado='feita'] { opacity: 1; }
-.boot__linha[data-estado='falhou'] { opacity: 1; color: var(--negativo); }
-.boot__linha i { width: 6px; height: 6px; flex: none; background: var(--borda-forte); transition: background var(--dur) linear; }
-.boot__linha[data-estado='fazendo'] i { background: var(--atencao); }
-.boot__linha[data-estado='feita'] i { background: var(--marca-hi); box-shadow: 0 0 10px var(--accent-glow); }
-.boot__linha[data-estado='falhou'] i { background: var(--negativo); box-shadow: 0 0 10px var(--negativo); }
-.boot__linha em { margin-left: auto; font-style: normal; color: var(--tinta-fraca); font-variant-numeric: tabular-nums; }
-.boot__barra { height: 2px; background: var(--borda); overflow: hidden; }
-.boot__barra i {
-  display: block; height: 100%; width: 100%;
-  /* origem à esquerda: o GSAP anima `scaleX` como preenchimento, e não como
-     expansão a partir do meio. */
-  transform-origin: left center;
-  transform: scaleX(0);
-  background: linear-gradient(90deg, var(--marca), var(--marca-hi));
-}
-.boot__pe {
-  display: flex; justify-content: space-between; align-items: baseline;
-  font-family: var(--fonte-mono); font-size: var(--fs-hud);
-  letter-spacing: var(--tracking-hud); text-transform: uppercase;
-  color: var(--tinta-fraca);
-}
-.boot__pe span { font-variant-numeric: tabular-nums; }
-.boot__pular { opacity: 0.55; }
-
-/**
- * Enquanto a montagem está no ar, o conteúdo JÁ ESTÁ no DOM — presente para o
- * leitor de tela — mas invisível. `visibility` e não `display: none`: a
- * medição de layout precisa já estar correta quando a animação começa, senão
- * ela dá um salto de um quadro.
- */
-body[data-montando='true'] .app { visibility: hidden; }
-@media (prefers-reduced-motion: reduce) {
-  body[data-montando='true'] .app { visibility: visible; }
-  .boot { display: none; }
-}
-
-/* --- 9.9 estados vazios, carregando e erro ------------------------------ */
-
-/**
- * O vazio não é um desenho fofo: é uma malha NÃO MONTADA, com a linha técnica
- * dizendo o que falta e o caminho para resolver. E o carregamento não é
- * spinner — é a montagem parcial da mesma malha.
- */
-.estado-vazio, .carregando { position: relative; padding-left: 3.25rem; }
-.estado-vazio::before, .carregando::before {
-  content: '';
-  position: absolute; left: 0; top: 0.15rem;
-  width: 2.25rem; height: 2.25rem;
-  background-image:
-    linear-gradient(var(--borda-forte) 1px, transparent 1px),
-    linear-gradient(90deg, var(--borda-forte) 1px, transparent 1px);
-  background-size: 9px 9px;
-  /* A máscara desfaz o canto inferior direito: a malha está pela metade, e é
-     isso que "não montado" quer dizer. */
-  mask-image: radial-gradient(120% 120% at 0 0, #000 38%, transparent 72%);
-}
-.carregando::before { animation: montando 1.6s var(--ease-in-out) infinite; }
-@keyframes montando {
-  0%, 100% { mask-image: radial-gradient(120% 120% at 0 0, #000 20%, transparent 55%); }
-  50%      { mask-image: radial-gradient(120% 120% at 0 0, #000 85%, transparent 100%); }
-}
-.estado-vazio__titulo { font-family: var(--fonte-titulo); }
-.estado-vazio__linha {
-  font-family: var(--fonte-mono); font-size: var(--fs-hud);
-  letter-spacing: var(--tracking-hud); text-transform: uppercase;
-  color: var(--tinta-fraca);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .carregando::before { animation: none; }
-  .reticulo { display: none; }
-}
-
-/* --- 9.10 impressão: a gramática traduzida para tinta ------------------- */
-
-/**
- * O bevel vira corte real, o HUD vira cabeçalho técnico, e o substrato SAI —
- * ele desperdiçaria toner e prejudicaria a leitura, que é o oposto do que ele
- * faz na tela.
- */
-@media print {
-  .substrato, .hud, .reticulo, .boot, .lateral, .topo, .fab, .avisos,
-  .veu, .pular { display: none !important; }
-  .app { display: block; }
-  .folha { padding: 0; max-width: none; }
-  :root {
-    --fundo: #fff; --papel: #fff; --papel-solido: #fff; --papel-2: #fff;
-    --tinta: #000; --tinta-media: #333; --tinta-fraca: #555;
-    --borda: #bbb; --borda-forte: #666;
-    --realce: transparent; --realce-forte: transparent;
-    --marca: #000; --marca-hi: #000;
-    /* Verde e vermelho SOBREVIVEM à impressão. Num extrato impresso, perder a
-       distinção entre entrada e saída é perder a informação — e o sinal já
-       está no próprio número, mas a cor é o que se lê de relance. */
-  }
-  .secao, .kpi { break-inside: avoid; box-shadow: none; border: 1px solid #666; backdrop-filter: none; }
-  .tabela tbody tr:nth-child(even) { background: none; }
-}
-
-/* --- 9.11 o cartão como *die* de silício -------------------------------- */
-
-/**
- * O cartão do painel deixa de ser "uma caixa com sombra" e passa a ser um die:
- * pinos DIP na borda esquerda, LED de estado no canto e marcação a laser em
- * baixo. É a leitura que a página institucional dá aos módulos, e ela cabe
- * aqui pelo mesmo motivo — o cartão É um componente, não um parágrafo.
- */
-.die { position: relative; }
-
-/* Os pinos são um gradiente repetido, não oito elementos: eles são decoração
-   pura e não merecem oito nós no DOM de uma tela que já tem milhares. */
-.die__pinos {
-  position: absolute; left: -1px; top: 18%;
-  width: 3px; height: 64%;
-  background: repeating-linear-gradient(
-    180deg,
-    var(--borda-forte) 0 4px,
-    transparent 4px 11px
-  );
-}
-
-.die__marcacao {
-  display: block;
-  margin-top: 0.65rem;
-  font-family: var(--fonte-mono);
-  font-size: 0.625rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--tinta-fraca);
-  opacity: 0.7;
-}
-
-.die .pip { position: absolute; right: 0; top: 0; margin: 0; }
-
-/* --- 9.12 trilha: a estrutura do dinheiro ------------------------------- */
-
-.trilha-caixa { display: grid; gap: 0.35rem; margin: 0.75rem 0 1.1rem; }
-.trilha__rotulos {
-  list-style: none; margin: 0; padding: 0;
-  display: flex; justify-content: space-between;
-  font-family: var(--fonte-mono);
-  font-size: var(--fs-hud);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--tinta-fraca);
-}
-.trilha__rotulo { flex: 1 1 0; text-align: center; }
-.trilha__rotulo:first-child { text-align: left; }
-.trilha__rotulo:last-child { text-align: right; }
-.trilha__rotulo[data-estado='vencida'] { color: var(--marca-hi); }
-.trilha__rotulo[data-estado='atual'] { color: var(--tinta); }
-
-/* --- 9.13 tipografia de tela ------------------------------------------- */
-
-/**
- * O título de tela ganha a voz de display e o `DecodeText`. O `.sr-so-leitor`
- * ao lado carrega o texto real — sem ele o leitor de tela anunciaria a sopa de
- * glifos, que é pior que não ter efeito nenhum.
- */
-.tela__titulo { font-family: var(--fonte-titulo); font-weight: 700; }
-.tela__subtitulo { font-family: var(--fonte-ui); }
-
-/**
- * ⚠️ Valor monetário NUNCA recebe `--tinta-fraca` nem `--marca`.
- *
- * Esta regra é a tradução em CSS da restrição do `decodificar`: num app de
- * dinheiro o número é o conteúdo. `--tinta` mede 16.89 contra o navy e 15.4
- * contra o branco; `--marca` no escuro mede 4.09, que passa em componente e
- * não em conteúdo.
- */
-.kpi__valor, .hero__valor, .movimento__valor, .assinatura__valor,
-.rosca__centro-valor, .linha__valor.destaque {
-  color: var(--tinta);
-}
-.kpi__valor.v-pos, .hero__valor.v-pos, .movimento__valor.v-pos { color: var(--positivo); }
-.kpi__valor.v-neg, .hero__valor.v-neg, .movimento__valor.v-neg { color: var(--negativo); }

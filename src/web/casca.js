@@ -1,3 +1,5 @@
+import { el, icone, marcaY } from './componentes.js';
+import { botaoAcao, cartao } from './pecas.js';
 export const AREAS = [
   { id: 'resumo', rotulo: 'Resumo' },
   { id: 'lancamentos', rotulo: 'Lançamentos' },
@@ -16,4 +18,31 @@ const rotas = new Map([
 export function resolverRota(nome) {
   const [area, tela] = rotas.get(nome) ?? rotas.get(ROTA_PADRAO);
   return { area, tela };
+}
+
+const icones = { resumo: 'painel', lancamentos: 'transacoes', planos: 'orcamentos', mais: 'ajustes' };
+function linkArea(a, classe) {
+  return el('a', { class: classe, href: `#/${a.id}`, dados: { area: a.id } }, [
+    icone(icones[a.id], { tamanho: 22 }), el('span', { texto: a.rotulo }),
+  ]);
+}
+export function montarCasca({ aoNovoLancamento }) {
+  document.getElementById('marca-simbolo')?.replaceChildren(marcaY({ tamanho: 42 }));
+  document.getElementById('menu')?.replaceChildren(...AREAS.map((a) => linkArea(a,'area-link')));
+  const novo = botaoAcao('+ Novo lançamento', aoNovoLancamento, { largo: true });
+  const convite = cartao([el('strong', { texto: 'Seu dinheiro, por mensagem' }), el('p', { texto: 'Em breve: anote seus gastos pelo WhatsApp' })], { classe: 'convite-whatsapp' });
+  document.getElementById('lateral-acoes')?.replaceChildren(novo, convite);
+  const barra = document.querySelector('.barra-inferior');
+  if (barra) {
+    const itens = AREAS.map((a) => linkArea(a,'barra-inferior__area'));
+    const mais = botaoAcao('+', aoNovoLancamento);
+    mais.classList.add('barra-inferior__novo'); mais.setAttribute('aria-label','Novo lançamento');
+    itens.splice(2,0,mais); barra.replaceChildren(...itens);
+  }
+}
+export function marcarArea(id) {
+  for (const a of document.querySelectorAll('a[data-area]')) {
+    if (a.dataset.area === id) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  }
 }

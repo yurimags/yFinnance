@@ -16,7 +16,7 @@ const rotas = {
 };
 const vazios = {
   '/api/transacoes/meses': { meses: ['2026-11'] }, '/api/transacoes/sugestoes': { sugestoes: [] },
-  '/api/assinaturas/projecao': { meses: [] }, '/api/assinaturas/nao-cadastradas': { sugestoes: [] },
+  '/api/assinaturas/projecao': { meses: [] }, '/api/assinaturas/nao-cadastradas': { candidatas: [] },
   '/api/parcelamentos': { parcelamentos: [] }, '/api/faturas': { faturas: [] }, '/api/entrada': { mensagens: [] },
   '/api/importar/arquivos': { arquivos: [] }, '/api/importar/lotes': { lotes: [] }, '/api/auditoria': { registros: [] },
 };

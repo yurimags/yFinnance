@@ -1,4 +1,13 @@
 {
   "assinaturas": [],
-  "total_mensal_centavos": 0
+  "total_mensal_centavos": 0,
+  "alertas": {
+    "aumentos": [],
+    "zumbis": [],
+    "total": 0
+  },
+  "periodicidades": [
+    "mensal",
+    "anual"
+  ]
 }
