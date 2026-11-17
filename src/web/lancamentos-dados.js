@@ -1,0 +1,144 @@
+/**
+ * Funções puras da área Lançamentos: filtro, consulta, rótulos, agrupamento
+ * por dia, origem do item e marcação da prévia de importação. Sem DOM e sem
+ * rede; datas civis com aritmética UTC, o relógio vem de quem chama.
+ */
+import { filtroDeAtalho } from './resumo-dados.js';
+
+export const FILTRO_PADRAO = Object.freeze({
+  conta_id: '', categoria_id: '', de: '', ate: '', busca: '', sentido: '', conciliado: '',
+  sem_categoria: false, origem: '', ordenar_por: 'data', ordem: 'desc',
+});
+
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const MES_REF = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+const utc = (s) => new Date(`${s}T00:00:00Z`);
+const iso = (d) => d.toISOString().slice(0, 10);
+const somarDias = (s, n) => { const d = utc(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const ultimoDiaDoMes = (ano, mes) => iso(new Date(Date.UTC(ano, mes, 0)));
+
+function decodificar(texto) {
+  try { return decodeURIComponent(texto); } catch { return texto; }
+}
+
+/**
+ * O filtro que a rota pede. Os atalhos do Resumo começam do padrão (mantendo
+ * só a ordenação escolhida); os formatos antigos ajustam o filtro atual. Args
+ * vazios ou desconhecidos devolvem o próprio `atual`.
+ */
+export function filtroDosArgs(args, atual = FILTRO_PADRAO) {
+  const lista = args ?? [];
+  if (lista.length === 0) return atual;
+  const atalho = filtroDeAtalho(lista);
+  if (atalho) return { ...FILTRO_PADRAO, ...atalho, ordenar_por: atual.ordenar_por, ordem: atual.ordem };
+
+  const [tipo, valor] = lista;
+  if (tipo === 'conta' && valor) return { ...atual, conta_id: valor };
+  if (tipo === 'sem-categoria') return { ...atual, sem_categoria: true, conta_id: '' };
+  if (tipo === 'busca' && valor) return { ...atual, busca: decodificar(valor) };
+  if (tipo === 'categoria' && valor) return { ...atual, categoria_id: valor, sem_categoria: false };
+  const mes = tipo === 'mes' ? MES_REF.exec(valor ?? '') : null;
+  if (mes) return { ...atual, de: `${valor}-01`, ate: ultimoDiaDoMes(Number(mes[1]), Number(mes[2])) };
+  return atual;
+}
+
+/** A query de `GET /api/transacoes` para o filtro, a página e o regime. */
+export function consultaDoFiltro(filtro, { regime, limite, deslocamento }) {
+  return { ...filtro, sem_categoria: filtro.sem_categoria ? '1' : '', regime, limite, deslocamento };
+}
+
+const ROTULO_ORIGEM = {
+  manual: 'feito à mão', ofx: 'arquivo OFX', csv_conta: 'extrato CSV', csv_fatura: 'fatura CSV',
+  pdf_fatura: 'fatura PDF', recorrencia: 'recorrente',
+};
+
+function dataCurta(s, comAno) {
+  const d = utc(s);
+  const base = `${d.getUTCDate()} de ${MESES_CURTOS[d.getUTCMonth()]}`;
+  return comAno ? `${base} de ${d.getUTCFullYear()}` : base;
+}
+
+function rotuloDoIntervalo(de, ate) {
+  if (de && !ate) return `desde ${dataCurta(de, false)}`;
+  if (!de && ate) return `até ${dataCurta(ate, false)}`;
+  const a = utc(de), b = utc(ate);
+  if (de === ate) return `${a.getUTCDate()} de ${MESES[a.getUTCMonth()]}`;
+  const mesmoAno = a.getUTCFullYear() === b.getUTCFullYear();
+  if (mesmoAno && a.getUTCMonth() === b.getUTCMonth()) return `${a.getUTCDate()} a ${b.getUTCDate()} de ${MESES[a.getUTCMonth()]}`;
+  return `${dataCurta(de, !mesmoAno)} a ${dataCurta(ate, !mesmoAno)}`;
+}
+
+const nomeDe = (lista, campo, id) => lista?.find((x) => String(x[campo]) === String(id))?.nome ?? `#${id}`;
+
+/** Pílulas removíveis dos filtros ligados. A busca tem o próprio campo e não vira pílula. */
+export function filtrosAtivos(filtro, { contas = [], categorias = [] } = {}) {
+  const r = [];
+  if (filtro.conta_id) r.push({ chave: 'conta_id', rotulo: `Conta: ${nomeDe(contas, 'conta_id', filtro.conta_id)}` });
+  if (filtro.categoria_id) r.push({ chave: 'categoria_id', rotulo: `Categoria: ${nomeDe(categorias, 'categoria_id', filtro.categoria_id)}` });
+  if (filtro.de || filtro.ate) r.push({ chave: 'periodo', rotulo: rotuloDoIntervalo(filtro.de, filtro.ate) });
+  if (filtro.sentido === 'saida') r.push({ chave: 'sentido', rotulo: 'Só saídas' });
+  if (filtro.sentido === 'entrada') r.push({ chave: 'sentido', rotulo: 'Só entradas' });
+  if (filtro.origem) r.push({ chave: 'origem', rotulo: `Origem: ${ROTULO_ORIGEM[filtro.origem] ?? filtro.origem}` });
+  if (filtro.conciliado === '1') r.push({ chave: 'conciliado', rotulo: 'Conferidos' });
+  if (filtro.conciliado === '0') r.push({ chave: 'conciliado', rotulo: 'Não conferidos' });
+  if (filtro.sem_categoria) r.push({ chave: 'sem_categoria', rotulo: 'Sem categoria' });
+  return r;
+}
+
+/** "hoje", "ontem" ou "seg, 9 de nov"; o ano só aparece quando não é o de hoje. */
+export function rotuloDoDia(dataISO, hojeISO) {
+  if (dataISO === hojeISO) return 'hoje';
+  if (dataISO === somarDias(hojeISO, -1)) return 'ontem';
+  const d = utc(dataISO);
+  return `${SEMANA[d.getUTCDay()]}, ${dataCurta(dataISO, d.getUTCFullYear() !== utc(hojeISO).getUTCFullYear())}`;
+}
+
+/** A data que conta para o regime: em caixa, a de caixa quando existe. */
+export const dataDoItem = (t, regime) => (regime === 'caixa' ? (t.data_caixa ?? t.data) : t.data);
+
+/**
+ * Grupos de itens consecutivos do mesmo dia, na ordem recebida. Quem pagina
+ * concatena as páginas e reagrupa: o dia da fronteira vira um grupo só.
+ * Ordenada por outra coisa que não a data, a lista é um grupo sem cabeçalho.
+ */
+export function agruparPorDia(linhas, { regime, hojeISO, porData = true }) {
+  if (!linhas?.length) return [];
+  if (!porData) return [{ data: null, rotulo: null, itens: linhas }];
+  const grupos = [];
+  for (const t of linhas) {
+    const data = dataDoItem(t, regime);
+    const ultimo = grupos.at(-1);
+    if (ultimo && ultimo.data === data) ultimo.itens.push(t);
+    else grupos.push({ data, rotulo: rotuloDoDia(data, hojeISO), itens: [t] });
+  }
+  return grupos;
+}
+
+const IMPORTADAS = new Set(['ofx', 'csv_conta', 'csv_fatura', 'pdf_fatura']);
+
+/** De onde veio o lançamento, para o detalhe do item. O canal do assistente vence a origem. */
+export function origemDoItem(t, conta) {
+  if (t.canal_entrada === 'whatsapp') return 'pelo WhatsApp';
+  if (t.canal_entrada === 'telegram') return 'pelo Telegram';
+  if (IMPORTADAS.has(t.origem)) return 'importado';
+  if (t.origem === 'recorrencia') return 'recorrente';
+  if (t.origem === 'manual' && conta?.tipo === 'cartao_credito') return 'no cartão';
+  return '';
+}
+
+/**
+ * Na prévia de importação, a cópia repetida DENTRO do arquivo não é lançamento
+ * que já existia (AUD-008). Ela é duplicada cujo hash já apareceu antes na
+ * própria lista. Não depende do texto de `motivo`.
+ */
+export function marcarRepetidas(itens) {
+  const vistos = new Set();
+  return (itens ?? []).map((item) => {
+    const repetidaNoArquivo = item.situacao === 'duplicada' && Boolean(item.hash_dedupe) && vistos.has(item.hash_dedupe);
+    if (item.hash_dedupe) vistos.add(item.hash_dedupe);
+    return { ...item, repetidaNoArquivo };
+  });
+}

@@ -271,6 +271,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `auth-http.test.mjs` | as 7 rotas de autenticação, pelo HTTP de verdade |
 | `categoria-sugerir.test.mjs` | sugestão de categoria da folha do +: leitura, sentido, arquivadas e isolamento |
 | `canal-entrada.test.mjs` | `canal_entrada` na listagem de lançamentos: Telegram, WhatsApp, entrada manual nula e isolamento |
+| `lancamentos-dados.test.mjs` | funções puras de Lançamentos: filtro, consulta, pílulas, rótulo do dia, agrupamento, origem e repetidas da prévia |
 | `auth.test.mjs` | contas, senha, sessões, rotação e reuso de refresh |
 | `await-esquecido.test.mjs` | o portão da armadilha 58: nenhuma `Promise` usada como se fosse o valor |
 | `backup.test.mjs` | fidelidade da cópia, **restauração real**, rotação, JSON |
