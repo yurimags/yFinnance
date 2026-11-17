@@ -95,84 +95,11 @@ const ICONES = {
   alvo: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M12 11.5v.01'],
 };
 
-/**
- * A marca do yFinnance.
- *
- * Um "y" cujo braço direito é uma reta ascendente terminada em ponto: em 16px
- * ainda é um "y", em tamanho grande é uma linha de tendência subindo.
- *
- * Existe AQUI e em mais nenhum lugar do JavaScript. Antes havia três cópias —
- * o SVG inline do `index.html`, este desenho, e um `$` que eu pus por engano na
- * tela de login. Três cópias de uma marca é uma marca que diverge, e foi
- * exatamente o que aconteceu: a tela de entrada mostrava um cifrão genérico
- * enquanto a lateral mostrava o "y".
- *
- * O traço é mais grosso do que parece necessário na tela grande (13% da
- * largura). É proposital: em 16px, traço fino vira cinza chapado.
- */
-/**
- * A marca do yFinnance.
- *
- * ⚠️ ELA MUDOU, e o desenho anterior estava errado. Ele era um "y" minúsculo
- * com braço ascendente terminado em ponto — bonito, e não era a logo. A logo
- * de `Logos/yFinnance.png` é um **Y maiúsculo que também é símbolo de moeda**:
- * duas barras horizontais atravessando a haste, como no ¥, com o braço direito
- * terminando num nó circular — que é a mesma gramática dos terminais quadrados
- * do Y da yTech, aqui em forma redonda.
- *
- * As duas leituras no mesmo traço são o ponto: é a inicial da casa E é
- * dinheiro. Perder as barras perdia metade do significado.
- *
- * ⚠️ A GEOMETRIA FOI MEDIDA DO PNG, não estimada. O arquivo foi decodificado e
- * varrido linha a linha; os números abaixo são as posições reais, convertidas
- * para o `viewBox` de 32. Estimar a olho aqui produziria uma marca "parecida",
- * que é o pior resultado possível para um logotipo.
- *
- *   haste            x 15.36–16.92  (centro 16.14, espessura 1.56)
- *   nó do braço      centro 22.3 / 8.7, raio 2.15
- *   barras           y 20.47 e 22.28, x 12.6–19.75, espessura 0.92
- *   extensão total   y 6.23 → 27.56
- *
- * ⚠️ UMA divergência deliberada: as barras são desenhadas com 1.15 e não com
- * os 0.92 medidos. A marca é usada a 26–30px, e 0.92/32 dá 0,86 pixel de
- * dispositivo num monitor sem escala — meio pixel vira um cinza chapado que
- * não desenha barra nenhuma. É a mesma correção que o `favicon.svg` já
- * documentava para si: **um logotipo não é um desenho que encolhe, é um
- * desenho por tamanho.**
- *
- * Ela devolve só o GLIFO, em `currentColor`. O quadrado azul da logo é
- * `.marca__simbolo` no CSS, e é ele que carrega o corte da identidade — a
- * moldura é casca do app e muda com o tema; o glifo é a marca e não muda.
- */
+/** Fonte única da marca usada na lateral e na entrada. */
 export function marcaY({ tamanho = 30, classe = '' } = {}) {
-  return svg('svg', {
-    viewBox: '0 0 32 32', width: tamanho, height: tamanho,
-    'aria-hidden': 'true', focusable: 'false', class: classe,
-  }, [
-    svg('g', {
-      fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-    }, [
-      /**
-       * ⚠️ OS DOIS BRAÇOS SÃO PATHS SEPARADOS, e não um `V` de um traço só.
-       *
-       * A primeira versão usava um polyline com vértice único em y=17.8, e a
-       * rasterização mostrou o braço direito **0,5 unidade à esquerda** do
-       * original — visível como um V simétrico demais.
-       *
-       * Na logo eles não convergem no mesmo ponto: o esquerdo entra na haste
-       * em y≈17.95 e o direito em y≈18.39, e é essa assimetria que dá o
-       * desequilíbrio do desenho. Os dois pontos foram RESOLVIDOS, não
-       * escolhidos: cada reta é a que passa pelo centro medido do braço a
-       * y=16.03 e pelo topo dele (o nó, à direita), estendida até x=16.14.
-       */
-      svg('path', { d: 'M9.44 7.05 L16.14 17.95', 'stroke-width': 1.62 }),
-      svg('path', { d: 'M22.3 8.7 L16.14 18.39', 'stroke-width': 1.62 }),
-      svg('path', { d: 'M16.14 17.95 L16.14 26.8', 'stroke-width': 1.62 }),
-      // As duas barras de moeda.
-      svg('path', { d: 'M12.6 20.47 H19.75', 'stroke-width': 1.15 }),
-      svg('path', { d: 'M12.6 22.28 H19.75', 'stroke-width': 1.15 }),
-    ]),
-    svg('circle', { cx: 22.3, cy: 8.7, r: 2.15, fill: 'currentColor' }),
+  return svg('svg', { viewBox: '0 0 32 32', width: tamanho, height: tamanho, 'aria-hidden': 'true', focusable: 'false', class: classe }, [
+    svg('rect', { x: 1, y: 1, width: 30, height: 30, rx: 8, fill: '#ff5a3c', stroke: '#ffffff', 'stroke-width': 1.5 }),
+    svg('path', { d: 'M9 9 L16 18 M22 9 L10 27', fill: 'none', stroke: '#ffffff', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
   ]);
 }
 

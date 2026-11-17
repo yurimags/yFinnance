@@ -819,61 +819,16 @@ test('FONTES — as duas vozes são servidas por este processo', () => {
  * desenho próprio para 16 px e não logotipo reduzido. O que tem de bater são
  * os PONTOS — mexer num braço e esquecer o outro desenho é o defeito real.
  */
-test('MARCA — o favicon e `marcaY()` desenham a mesma geometria', () => {
-  const favicon = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'favicon.svg'), 'utf8');
-  const componentes = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'componentes.js'), 'utf8');
-
-  // Os pontos medidos do PNG original, em unidades do viewBox de 32.
-  const PONTOS = [
-    ['16.14 17.95', 'vértice do braço esquerdo na haste'],
-    ['16.14 18.39', 'vértice do braço direito, mais baixo — a assimetria da logo'],
-    ['9.44', 'topo do braço esquerdo'],
-    ['22.3', 'centro do nó, no topo do braço direito'],
-  ];
-  for (const [ponto, oQueE] of PONTOS) {
-    assert.ok(favicon.includes(ponto), `favicon.svg perdeu ${ponto} (${oQueE})`);
-    assert.ok(componentes.includes(ponto), `marcaY() perdeu ${ponto} (${oQueE})`);
-  }
-
-  // As duas barras de moeda existem nos dois. Sem elas o Y deixa de ser
-  // símbolo de moeda, que é METADE do significado da marca.
-  assert.equal((favicon.match(/ H19\.8/g) ?? []).length, 2, 'o favicon precisa das duas barras');
-  assert.equal((componentes.match(/ H19\.75/g) ?? []).length, 2, 'marcaY() precisa das duas barras');
-
-  // O nó é preenchido, não contornado: ele é o terminal, como no Y da yTech.
-  assert.match(favicon, /<circle[^>]*r="2\.75"[^>]*fill="#fff"/);
-  assert.match(componentes, /svg\('circle', \{ cx: 22\.3, cy: 8\.7, r: 2\.15, fill: 'currentColor' \}\)/);
-
-  // O gradiente do favicon é o MEDIDO do PNG, não um azul qualquer.
-  assert.match(favicon, /#3677f0/, 'o topo do gradiente saiu da medição do PNG');
-  assert.match(favicon, /#1f54df/, 'a base do gradiente saiu da medição do PNG');
+test('MARCA — favicon e marcaY desenham o mesmo y', () => {
+  const favicon = fs.readFileSync(path.join(RAIZ, 'src/web/favicon.svg'), 'utf8');
+  const comp = fs.readFileSync(path.join(RAIZ, 'src/web/componentes.js'), 'utf8');
+  const marca = comp.slice(comp.indexOf('export function marcaY'), comp.indexOf('export function icone'));
+  const pathsF = [...favicon.matchAll(/<path[^>]*d="([^"]+)"/g)].map((m) => m[1]);
+  const pathsM = [...marca.matchAll(/d: '([^']+)'/g)].map((m) => m[1]);
+  assert.ok(pathsF.length > 0);
+  assert.deepEqual(pathsM, pathsF);
 });
 
-/**
- * A logo é o ÚNICO elemento do app que não segue a cor escolhida em Ajustes.
- *
- * ⚠️ Não é preferência: com o glifo branco, derivar o quadrado de `--marca`
- * reprova em quatro das seis cores no tema escuro (âmbar 2.54, grafite 3.08,
- * verde 3.11, carmim 3.32), porque essas seis foram deliberadamente clareadas
- * para funcionar como acento sobre navy. Sobre o azul da logo o branco mede
- * 4.16 no ponto mais claro.
- *
- * Este portão existe porque a regressão é convincente: "o símbolo não segue a
- * cor que eu escolhi" parece um esquecimento, e a correção óbvia — trocar
- * `--logo-topo` por `--marca` — reintroduz o defeito sem que nada reclame.
- */
-/**
- * O favicon precisa ser XML VÁLIDO, e isso não é redundante.
- *
- * ⚠️ Ele quebrou de verdade nesta mudança: um comentário citava o token de
- * acento pelo nome do CSS, com os dois hifens — e `- -` é ILEGAL dentro de
- * comentário XML. O arquivo inteiro deixa de ser SVG, e **o sintoma é mudo**:
- * o navegador não desenha o ícone e não reclama em lugar nenhum. Achado com
- * `DOMParser` no navegador, não lendo o arquivo.
- *
- * É a mesma família da armadilha que este projeto já registrou duas vezes: o
- * comentário que explica a regra é o que quebra a regra.
- */
 test('MARCA — o favicon é SVG válido', () => {
   const favicon = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'favicon.svg'), 'utf8');
 
@@ -894,20 +849,16 @@ test('MARCA — o favicon é SVG válido', () => {
     'elemento aberto e não fechado');
 });
 
-test('MARCA — o símbolo não segue `data-cor`, e o gradiente é o medido', () => {
-  const css = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'estilo.css'), 'utf8');
-
-  assert.match(css, /--logo-topo:\s*#3677f0/, 'o topo do gradiente saiu da medição do PNG');
-  assert.match(css, /--logo-base:\s*#1f54df/, 'a base do gradiente saiu da medição do PNG');
-
-  // O bloco que pinta o símbolo usa os tokens da LOGO, e nenhum de `--marca`.
-  const bloco = /\.marca__simbolo,\s*\.entrar__marca \.marca__simbolo \{([\s\S]*?)\}/.exec(css);
-  assert.ok(bloco, 'o bloco do símbolo mudou de forma — confira o seletor');
-  assert.match(bloco[1], /var\(--logo-topo\)/);
-  assert.match(bloco[1], /var\(--logo-base\)/);
-  assert.match(bloco[1], /var\(--logo-glifo\)/);
-  assert.ok(!/var\(--marca/.test(bloco[1]),
-    'o símbolo voltou a seguir a cor escolhida — o branco reprova em 4 das 6');
+test('MARCA — y branco no quadrado tomate, sem gradiente', () => {
+  for (const arquivo of ['favicon.svg', 'componentes.js']) {
+    const s = fs.readFileSync(path.join(RAIZ, 'src/web', arquivo), 'utf8');
+    assert.match(s, /#ff5a3c/); assert.match(s, /#ffffff/);
+    assert.ok(!/#3677f0|#1f54df|--logo-/.test(s));
+    const marca = arquivo === 'componentes.js' ? s.slice(s.indexOf('export function marcaY'), s.indexOf('export function icone')) : s;
+    assert.ok(!/linearGradient/.test(marca));
+  }
+  const css = fs.readFileSync(path.join(RAIZ, 'src/web/estilo.css'), 'utf8');
+  assert.ok(!/#3677f0|#1f54df|--logo-/.test(css));
 });
 
 test('DoD — nenhum segredo versionado, e o .env está ignorado', () => {

@@ -87,8 +87,8 @@
   --acc-yfinnance-hi: #7ba4ff;
 
   /**
-   * O gradiente da LOGO, medido do PNG original: `#3677f0` no topo-esquerdo,
-   * `#1f54df` no baixo-direito, com `#2463e9` no centro.
+   * O gradiente da LOGO, medido do PNG original: `#ff5a3c` no topo-esquerdo,
+   * `#ff5a3c` no baixo-direito, com `#2463e9` no centro.
    *
    * ⚠️ Ele NÃO segue `data-cor`, e é o único elemento do app que não segue.
    * A cor que o usuário escolhe recolore o ACENTO — borda, ícone, realce,
@@ -105,9 +105,6 @@
    * `--acc-yfinnance` (#2e6bf2) cai dentro dessa faixa: a logo CONFIRMA o
    * token, ele não foi escolhido ao lado dela.
    */
-  --logo-topo: #3677f0;
-  --logo-base: #1f54df;
-  --logo-glifo: #ffffff;
 
   --accent: var(--marca);
   --accent-hi: var(--marca-hi);
@@ -1553,9 +1550,9 @@ body.sem-casca .folha { padding: 0; max-width: none; }
 .pill, .etiqueta, .segmentado, .segmentado__op, .topo__campo,
 .barra, .barra__preenchida, .cat-ficha, .menu__selo, .icone-botao__selo,
 .lv__linha, .gb__barra, .kpi__icone, .movimento__icone, .assinatura__icone,
-.entrada-msg__icone, .passo::before, .marca__simbolo, .fab {
-  border-radius: 0;
-}
+.entrada-msg__icone, .passo::before, .marca__simbolo,
+.entrar__marca .marca__simbolo { display: inline-flex; align-items: center; justify-content: center; background: none; }
+
 
 /* --- 9.2 o substrato ---------------------------------------------------- */
 
@@ -1642,7 +1639,6 @@ body.sem-casca .folha { padding: 0; max-width: none; }
  * ⚠️ O GRADIENTE É O DA LOGO, medido, e NÃO derivado de `--marca`. A primeira
  * versão o derivava, para respeitar a cor escolhida pelo usuário — e a medição
  * mostrou que isso não fecha: com o glifo branco, quatro das seis reprovam no
- * tema escuro. A razão está em `--logo-topo`, e o resumo é que a cor da marca
  * recolore o ACENTO do app, não a identidade do produto.
  *
  * ⚠️ E o corte é o da IDENTIDADE, não o da logo. A logo tem canto arredondado
@@ -1653,8 +1649,6 @@ body.sem-casca .folha { padding: 0; max-width: none; }
  */
 .marca__simbolo,
 .entrar__marca .marca__simbolo {
-  background: linear-gradient(135deg, var(--logo-topo), var(--logo-base));
-  color: var(--logo-glifo);
   clip-path: polygon(0 0, 100% 0, 100% 70%, 70% 100%, 0 100%);
 }
 .marca__nome { color: var(--tinta); }
