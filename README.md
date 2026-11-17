@@ -270,6 +270,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `assistente.test.mjs` | caixa de entrada, dedupe, categorização aprendida |
 | `auth-http.test.mjs` | as 7 rotas de autenticação, pelo HTTP de verdade |
 | `categoria-sugerir.test.mjs` | sugestão de categoria da folha do +: leitura, sentido, arquivadas e isolamento |
+| `canal-entrada.test.mjs` | `canal_entrada` na listagem de lançamentos: Telegram, WhatsApp, entrada manual nula e isolamento |
 | `auth.test.mjs` | contas, senha, sessões, rotação e reuso de refresh |
 | `await-esquecido.test.mjs` | o portão da armadilha 58: nenhuma `Promise` usada como se fosse o valor |
 | `backup.test.mjs` | fidelidade da cópia, **restauração real**, rotação, JSON |

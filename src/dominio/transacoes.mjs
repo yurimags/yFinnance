@@ -98,9 +98,10 @@ function normalizar(linha) {
  * Roda `fn` numa unidade de trabalho só — mas SEM abrir savepoint à toa.
  *
  * ⚠️ Armadilha 59: fora de transação, cada consulta avulsa custa quatro idas de
- * rede (`begin`, `set_config`, a consulta, `commit`). `listar()` faz três
- * consultas; pagá-las juntas são 6 viagens em vez de 12, e de quebra as três
- * enxergam o MESMO instantâneo — `total` deixa de poder discordar das linhas.
+ * rede (`begin`, `set_config`, a consulta, `commit`). `listar()` faz quatro
+ * consultas (linhas, contagem, tags e canal de entrada); pagá-las juntas poupa
+ * três viagens em cada uma, e de quebra todas enxergam o MESMO instantâneo —
+ * `total` deixa de poder discordar das linhas.
  *
  * ⛔ O `emTransacao` é o ponto: chamado de DENTRO de uma transação já aberta
  * (`criar`, `atualizar`, um laço de importação), `transacao()` abriria um
@@ -287,8 +288,35 @@ export async function listar(db, filtro = {}) {
     // paginação daria falso contra `"55"`, e a tela paginaria por coerção.
     const contagem = await db.um(`select count(*)::int as n from v_transacoes ${where}`, params);
 
-    return { linhas: await anexarTags(db, linhas), total: contagem.n, limite, deslocamento };
+    await anexarTags(db, linhas);
+    return { linhas: await anexarCanal(db, linhas), total: contagem.n, limite, deslocamento };
   });
+}
+
+/**
+ * Pendura `canal_entrada` (`telegram`, `whatsapp` ou `null`) nas linhas já
+ * lidas, numa consulta só, como `anexarTags`.
+ *
+ * Lançamento do assistente entra com `origem = 'manual'`; só a mensagem que o
+ * originou sabe de onde ele veio (spec 3.2). O canal `manual` é o campo de
+ * texto do próprio app e não conta como assistente, por isso fica fora do
+ * `in`. Sem schema novo e sem tocar em `v_transacoes`.
+ *
+ * ⚠️ Num parcelamento feito pelo assistente a mensagem aponta só para a
+ * PRIMEIRA parcela; as demais saem com `null`.
+ */
+async function anexarCanal(db, linhas) {
+  if (linhas.length === 0) return linhas;
+  const canais = await db.todos(
+    `select transacao_id, canal
+       from entrada_mensagens
+      where transacao_id = any($1::bigint[])
+        and canal in ('telegram', 'whatsapp')`,
+    [linhas.map((l) => l.transacao_id)],
+  );
+  const porTransacao = new Map(canais.map((c) => [String(c.transacao_id), c.canal]));
+  for (const linha of linhas) linha.canal_entrada = porTransacao.get(String(linha.transacao_id)) ?? null;
+  return linhas;
 }
 
 /**

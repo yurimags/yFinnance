@@ -1,0 +1,111 @@
+/**
+ * `canal_entrada` em GET /api/transacoes, pelo HTTP de verdade.
+ *
+ * Lançamento do assistente entra com `origem = 'manual'`, igual ao lançado à
+ * mão. Sem o canal da mensagem que o originou, a lista não sabe dizer "pelo
+ * Telegram" ou "pelo WhatsApp" (spec 3.2 e 7.6). A junção é com
+ * `entrada_mensagens.transacao_id`, sem schema novo. Entrada pelo campo de
+ * texto do app (canal `manual`) não é assistente e fica nula.
+ */
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { servidorDeTeste, contaCorrente, lancar } from './ajuda.mjs';
+import * as entrada from '../src/dominio/entrada.mjs';
+
+const HOJE = '2026-11-10';
+let a;
+let b;
+let contaA;
+
+before(async () => {
+  a = await servidorDeTeste();
+  b = await servidorDeTeste();
+  contaA = (await contaCorrente(a.db)).conta_id;
+});
+after(async () => {
+  await a?.fechar();
+  await b?.fechar();
+});
+
+const listar = async (srv, consulta = {}) => {
+  const r = await srv.pedir(`/api/transacoes?${new URLSearchParams({ limite: '200', ...consulta })}`);
+  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+  return r.corpo;
+};
+const linhaDe = async (srv, transacaoId) =>
+  (await listar(srv)).linhas.find((l) => Number(l.transacao_id) === Number(transacaoId));
+
+let seq = 0;
+async function peloAssistente(db, canal, texto = 'mercado 42,90') {
+  seq += 1;
+  const m = await entrada.receber(db, { canal, origemMsgId: `${canal}-${seq}`, tipo: 'texto', texto, hoje: HOJE });
+  const c = await entrada.confirmar(db, m.entrada_id, { conta_id: contaA });
+  assert.equal(c.situacao, 'lancada');
+  return Number(c.transacao_id);
+}
+
+test('lançamento manual pela API tem canal_entrada nulo', async () => {
+  const r = await a.pedir('/api/transacoes', {
+    metodo: 'POST',
+    corpo: { conta_id: contaA, data: HOJE, descricao: 'Padaria', valor_centavos: -1200 },
+  });
+  assert.equal(r.status, 201, JSON.stringify(r.corpo));
+  const linha = await linhaDe(a, r.corpo.transacao_id);
+  assert.ok(linha, 'a linha criada aparece na listagem');
+  assert.ok(Object.hasOwn(linha, 'canal_entrada'), 'o campo existe mesmo quando é nulo');
+  assert.equal(linha.canal_entrada, null);
+});
+
+test('mensagem do Telegram confirmada aparece com telegram', async () => {
+  const id = await peloAssistente(a.db, 'telegram');
+  assert.equal((await linhaDe(a, id)).canal_entrada, 'telegram');
+});
+
+test('mensagem do WhatsApp confirmada aparece com whatsapp', async () => {
+  const id = await peloAssistente(a.db, 'whatsapp');
+  assert.equal((await linhaDe(a, id)).canal_entrada, 'whatsapp');
+});
+
+test('entrada pelo campo de texto do app confirmada fica nula', async () => {
+  const r = await a.pedir('/api/entrada/texto', { metodo: 'POST', corpo: { texto: 'uber 23' } });
+  assert.equal(r.status, 201, JSON.stringify(r.corpo));
+  const c = await a.pedir(`/api/entrada/confirmar/${r.corpo.entrada_id}`, { metodo: 'POST', corpo: { conta_id: contaA } });
+  assert.equal(c.status, 200, JSON.stringify(c.corpo));
+  const linha = await linhaDe(a, c.corpo.transacao_id);
+  assert.ok(linha);
+  assert.equal(linha.canal_entrada, null);
+});
+
+test('30 mensagens numa página trazem o canal certo em todas, sem mexer em total e limite', async () => {
+  const esperado = new Map();
+  for (let i = 0; i < 30; i += 1) {
+    const canal = i % 2 === 0 ? 'telegram' : 'whatsapp';
+    esperado.set(await peloAssistente(a.db, canal, `farmacia ${10 + i},00`), canal);
+  }
+  const contagem = (await a.db.um('select count(*)::int as n from v_transacoes')).n;
+  const corpo = await listar(a, { limite: '100' });
+  assert.equal(corpo.total, contagem);
+  assert.equal(corpo.limite, 100);
+  assert.equal(corpo.deslocamento, 0);
+  for (const [id, canal] of esperado) {
+    const linha = corpo.linhas.find((l) => Number(l.transacao_id) === id);
+    assert.ok(linha, `linha ${id} na página`);
+    assert.equal(linha.canal_entrada, canal, `linha ${id}`);
+  }
+  for (const linha of corpo.linhas) {
+    if (!esperado.has(Number(linha.transacao_id))) assert.ok(linha.canal_entrada === null || ['telegram', 'whatsapp'].includes(linha.canal_entrada));
+  }
+});
+
+test('outro assinante não herda o canal das mensagens deste', async () => {
+  // Os ids de transação recomeçam em cada schema: a linha 1 de `b` tem o mesmo
+  // número de uma linha de `a` lançada pelo assistente. Uma junção que não
+  // respeitasse o assinante pintaria a linha de `b` com o canal de `a`.
+  const contaB = (await contaCorrente(b.db)).conta_id;
+  for (let i = 0; i < 5; i += 1) await lancar(b.db, contaB, HOJE, `Lançamento B ${i}`, -100 - i);
+  const corpo = await listar(b);
+  assert.equal(corpo.linhas.length, 5);
+  for (const linha of corpo.linhas) assert.equal(linha.canal_entrada, null, `linha ${linha.transacao_id} de b`);
+  const idsDeA = new Set((await listar(a)).linhas.map((l) => l.descricao));
+  assert.ok(corpo.linhas.every((l) => !idsDeA.has(l.descricao)), 'nenhuma linha de a aparece em b');
+});
