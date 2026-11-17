@@ -300,6 +300,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `tema.test.mjs` | padrão claro e migração da preferência de aparência |
 | `pecas.test.mjs` | escala das barras, rótulos do eixo, valores monetários e siglas |
 | `resumo-dados.test.mjs` | séries, selos, saldo e leitura do Resumo por período |
+| `lancamento-estado.test.mjs` | folha do +: chave por abertura, reenvio sem duplicar, sugestão e edição |
 | `galeria.test.mjs` | galeria local só de leitura e separada da produção |
 | `casca.test.mjs` | quatro áreas e compatibilidade dos favoritos |
 | `local.test.mjs` | o Definition of Done, como portão — e esta tabela |
