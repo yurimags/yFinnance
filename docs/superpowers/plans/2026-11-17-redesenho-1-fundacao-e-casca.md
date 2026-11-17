@@ -3,7 +3,7 @@
 > **Para quem executa:** SUB-SKILL OBRIGATÓRIA: use
 > superpowers:subagent-driven-development (recomendado) ou
 > superpowers:executing-plans para executar tarefa a tarefa. Os passos usam
-> caixas (`- [ ]`) para acompanhamento.
+> caixas (`- [x]`) para acompanhamento.
 
 **Objetivo:** o app abre com a identidade nova (cores, letra, cartões), a casca
 nova (lateral no computador, barra inferior no celular, quatro áreas) e o tema
@@ -91,7 +91,7 @@ nascem aqui.
   `--passo: 4px` (unidade de espaçamento).
   Movimento: `--rapido: 160ms`.
 
-- [ ] **Step 1: escrever o teste que falha** em `tests/identidade.test.mjs`
+- [x] **Step 1: escrever o teste que falha** em `tests/identidade.test.mjs`
 
 ```js
 test('TOKENS: base.css declara as sete cores da identidade com os valores do desenho', () => {
@@ -129,12 +129,12 @@ test('BASE: nenhuma cor literal fora dos tokens, e nenhum degradê', () => {
 fórmula de luminância relativa da WCAG 2.1. As três ficam no próprio arquivo de
 teste.
 
-- [ ] **Step 2: rodar e ver falhar**
+- [x] **Step 2: rodar e ver falhar**
 
 Run: `node --disable-warning=ExperimentalWarning --import=./tests/setup.mjs --test tests/identidade.test.mjs`
 Expected: FAIL, `ENOENT` em `src/web/base.css`.
 
-- [ ] **Step 3: escrever `src/web/base.css`**
+- [x] **Step 3: escrever `src/web/base.css`**
 
 Tokens acima; reset mínimo (`box-sizing`, margens); `body` com `--fundo`,
 `--texto` e `--letra-texto`; `h1` a `h3` em `--letra-destaque`; foco visível
@@ -145,9 +145,9 @@ Se `--sobre-acao` branco sobre `--tomate` medir menos de 4,5, ajustar
 `--tomate-texto` até passar, apontar `--acao` para ele e anotar o valor final
 na seção 5.1 do spec.
 
-- [ ] **Step 4: rodar e ver passar**, junto de `tests/local.test.mjs`. Expected: `fail 0`.
+- [x] **Step 4: rodar e ver passar**, junto de `tests/local.test.mjs`. Expected: `fail 0`.
 
-- [ ] **Step 5: commit**
+- [x] **Step 5: commit**
 
 ```bash
 git add src/web/base.css tests/identidade.test.mjs src/http/rotas.mjs README.md
@@ -167,7 +167,7 @@ git commit -m "feat(identidade): os tokens da identidade nova, com o contraste m
 - Consumes: `--letra-destaque` e `--letra-texto` da Task 1.
 - Produces: `font-family: 'Fraunces'` e `'Source Sans 3'` servidas de `/fontes/`.
 
-- [ ] **Step 1: reescrever o portão FONTES para o estado novo**
+- [x] **Step 1: reescrever o portão FONTES para o estado novo**
 
 Em `tests/local.test.mjs`, o caso passa a se chamar
 `FONTES — as duas vozes são servidas por este processo` e a exigir: ao menos 10
@@ -177,9 +177,9 @@ Em `tests/local.test.mjs`, o caso passa a se chamar
 com `url('/fontes/…')`; e `LICENCAS.md` citando `Fraunces`, `Source Sans 3` e
 `Open Font License`.
 
-- [ ] **Step 2: rodar e ver falhar** (`tests/local.test.mjs`). Expected: FAIL, "falta fraunces / latin".
+- [x] **Step 2: rodar e ver falhar** (`tests/local.test.mjs`). Expected: FAIL, "falta fraunces / latin".
 
-- [ ] **Step 3: trocar as famílias em `infra/baixar-fontes.mjs`**
+- [x] **Step 3: trocar as famílias em `infra/baixar-fontes.mjs`**
 
 `URL_CSS` passa a pedir
 `family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Source+Sans+3:wght@400;600;700&display=swap`,
@@ -189,15 +189,15 @@ O cabeçalho gerado fala em "as duas vozes da identidade". Rodar
 tarefa, em desenvolvimento, como na origem do arquivo) e apagar os 14 arquivos
 antigos.
 
-- [ ] **Step 4: apontar os tokens**
+- [x] **Step 4: apontar os tokens**
 
 Em `base.css`: `--letra-destaque: 'Fraunces', Georgia, serif;`
 `--letra-texto: 'Source Sans 3', system-ui, sans-serif;`. Atualizar
 `LICENCAS.md` (sai a seção das três famílias, entram as duas, ambas OFL 1.1).
 
-- [ ] **Step 5: rodar e ver passar** `tests/local.test.mjs tests/identidade.test.mjs`. Expected: `fail 0`.
+- [x] **Step 5: rodar e ver passar** `tests/local.test.mjs tests/identidade.test.mjs`. Expected: `fail 0`.
 
-- [ ] **Step 6: commit** (`git add` de `infra/baixar-fontes.mjs`, `src/web/fontes.css`, `src/web/fontes/`, `src/web/vendor/LICENCAS.md`, `src/web/base.css`, `src/web/index.html`, `tests/local.test.mjs`; mensagem `feat(identidade): Fraunces e Source Sans 3 no lugar das três famílias do tema antigo`).
+- [x] **Step 6: commit** (`git add` de `infra/baixar-fontes.mjs`, `src/web/fontes.css`, `src/web/fontes/`, `src/web/vendor/LICENCAS.md`, `src/web/base.css`, `src/web/index.html`, `tests/local.test.mjs`; mensagem `feat(identidade): Fraunces e Source Sans 3 no lugar das três famílias do tema antigo`).
 
 ---
 
@@ -217,7 +217,7 @@ Em `base.css`: `--letra-destaque: 'Fraunces', Georgia, serif;`
   - `granularidade(tipo) -> 'dia' | 'mes'` (`ano` é `mes`; os outros, `dia`)
   - `diasDe(periodo) -> string[]` (todas as datas do período, para preencher os dias sem movimento)
 
-- [ ] **Step 1: escrever os testes que falham**
+- [x] **Step 1: escrever os testes que falham**
 
 ```js
 test('semana vai de segunda a domingo', () => {
@@ -254,10 +254,10 @@ test('diasDe devolve todas as datas, e tipo desconhecido lança', () => {
 });
 ```
 
-- [ ] **Step 2: rodar e ver falhar** (módulo inexistente).
-- [ ] **Step 3: implementar `src/web/periodo.js`.** Aritmética em UTC sobre a data ISO, sem `new Date()` implícito: `hoje` sempre entra por parâmetro.
-- [ ] **Step 4: rodar e ver passar**, com `tests/local.test.mjs`.
-- [ ] **Step 5: commit** (`feat(resumo): dia, semana, mês e ano como função pura`).
+- [x] **Step 2: rodar e ver falhar** (módulo inexistente).
+- [x] **Step 3: implementar `src/web/periodo.js`.** Aritmética em UTC sobre a data ISO, sem `new Date()` implícito: `hoje` sempre entra por parâmetro.
+- [x] **Step 4: rodar e ver passar**, com `tests/local.test.mjs`.
+- [x] **Step 5: commit** (`feat(resumo): dia, semana, mês e ano como função pura`).
 
 ---
 
@@ -274,7 +274,7 @@ test('diasDe devolve todas as datas, e tipo desconhecido lança', () => {
   - `aplicar(tema, raiz = document.documentElement)` (grava `data-tema`)
   - `CHAVE = 'financas.tema'`
 
-- [ ] **Step 1: testes que falham**
+- [x] **Step 1: testes que falham**
 
 ```js
 test('quem nunca escolheu abre em claro', () => {
@@ -295,10 +295,10 @@ test('aplicar grava data-tema', () => {
 });
 ```
 
-- [ ] **Step 2: rodar e ver falhar.**
-- [ ] **Step 3: implementar `tema.js` e trocar o bloco de `app.js`** para usá-lo. A escolha de "cor da marca" (`financas.cor`, seis cores) sai de `app.js`; a chave antiga no aparelho é ignorada, não apagada.
-- [ ] **Step 4: rodar e ver passar** (`tests/tema.test.mjs tests/local.test.mjs`).
-- [ ] **Step 5: commit** (`feat(identidade): claro como padrão, escuro e "seguir o sistema" como escolha`).
+- [x] **Step 2: rodar e ver falhar.**
+- [x] **Step 3: implementar `tema.js` e trocar o bloco de `app.js`** para usá-lo. A escolha de "cor da marca" (`financas.cor`, seis cores) sai de `app.js`; a chave antiga no aparelho é ignorada, não apagada.
+- [x] **Step 4: rodar e ver passar** (`tests/tema.test.mjs tests/local.test.mjs`).
+- [x] **Step 5: commit** (`feat(identidade): claro como padrão, escuro e "seguir o sistema" como escolha`).
 
 ---
 
@@ -323,7 +323,7 @@ test('aplicar grava data-tema', () => {
   - `vazio({ titulo, texto, acao = null })`
   - e as três puras, testáveis: `alturasDasBarras(centavos[]) -> number[]` (0 a 100, a maior é 100, tudo zero devolve zeros), `partirValor(centavos) -> { inteiro, centavos, negativo }` (`'2.847'`, `'30'`), `siglaDe(texto) -> string` (duas letras, primeira maiúscula)
 
-- [ ] **Step 1: testes que falham** (só as puras; as peças são vistas na galeria, Task 6)
+- [x] **Step 1: testes que falham** (só as puras; as peças são vistas na galeria, Task 6)
 
 ```js
 test('alturasDasBarras: a maior é 100 e as outras são proporcionais', () => {
@@ -345,10 +345,10 @@ test('siglaDe', () => {
 });
 ```
 
-- [ ] **Step 2: rodar e ver falhar.**
-- [ ] **Step 3: implementar `pecas.js` e `pecas.css`.** `pecas.css` só usa tokens (o teste da Task 1 de "nenhuma cor literal" passa a varrer também `pecas.css` e `casca.css`: acrescentar os dois arquivos à lista dele).
-- [ ] **Step 4: rodar e ver passar** (`tests/pecas.test.mjs tests/identidade.test.mjs tests/local.test.mjs`).
-- [ ] **Step 5: commit** (`feat(identidade): as peças da interface nova`).
+- [x] **Step 2: rodar e ver falhar.**
+- [x] **Step 3: implementar `pecas.js` e `pecas.css`.** `pecas.css` só usa tokens (o teste da Task 1 de "nenhuma cor literal" passa a varrer também `pecas.css` e `casca.css`: acrescentar os dois arquivos à lista dele).
+- [x] **Step 4: rodar e ver passar** (`tests/pecas.test.mjs tests/identidade.test.mjs tests/local.test.mjs`).
+- [x] **Step 5: commit** (`feat(identidade): as peças da interface nova`).
 
 ---
 
@@ -363,7 +363,7 @@ test('siglaDe', () => {
 - A API falsa responde, no mínimo: `/api/auth/estado` (`{ precisa_criar_conta: false, exige_login: false }`), `/api/estado`, `/api/contas`, `/api/categorias`, `/api/transacoes`, `/api/orcamentos`, `/api/orcamentos/alertas`, `/api/assinaturas`, `/api/assistente`, `/api/entrada/resumo` e `/api/relatorios/*`. As formas são copiadas das respostas reais do domínio (ler `src/http/api.mjs` e os testes de cada rota). Mutação responde `405`.
 - Os dados de exemplo incluem, de propósito, uma categoria de 40 caracteres e um lançamento de R$ 1.250.000,00 (Foco de revisão 1).
 
-- [ ] **Step 1: teste que falha**
+- [x] **Step 1: teste que falha**
 
 ```js
 test('a galeria só escuta em loopback e recusa mutação', async () => {
@@ -383,11 +383,11 @@ test('a galeria não vai para produção', () => {
 });
 ```
 
-- [ ] **Step 2: rodar e ver falhar.**
-- [ ] **Step 3: implementar o servidor, a página de peças e os dados.** O servidor é `node:http` puro, sem tocar `src/app.mjs` nem o banco.
-- [ ] **Step 4: rodar e ver passar.**
-- [ ] **Step 5: ver as peças.** Subir a galeria pela configuração `galeria` do `.claude/launch.json` e abrir `/galeria/pecas.html` em 375 px e em 1280 px, no claro e no escuro. Expected: nenhuma peça transborda, e o console não tem erro. Guardar um print de cada.
-- [ ] **Step 6: commit** (`chore(dev): galeria de desenvolvimento, com API falsa, para ver as telas sem login`).
+- [x] **Step 2: rodar e ver falhar.**
+- [x] **Step 3: implementar o servidor, a página de peças e os dados.** O servidor é `node:http` puro, sem tocar `src/app.mjs` nem o banco.
+- [x] **Step 4: rodar e ver passar.**
+- [x] **Step 5: ver as peças.** Subir a galeria pela configuração `galeria` do `.claude/launch.json` e abrir `/galeria/pecas.html` em 375 px e em 1280 px, no claro e no escuro. Expected: nenhuma peça transborda, e o console não tem erro. Guardar um print de cada.
+- [x] **Step 6: commit** (`chore(dev): galeria de desenvolvimento, com API falsa, para ver as telas sem login`).
 
 ---
 
@@ -399,11 +399,11 @@ test('a galeria não vai para produção', () => {
 **Interfaces:**
 - Produces: `marcaY({ tamanho = 30, classe = '' })` desenhando o "y" branco num quadrado `tomate` de canto arredondado, com contorno branco. Mesma assinatura de hoje.
 
-- [ ] **Step 1: reescrever os portões MARCA para o estado novo.** O caso de geometria continua exigindo que `favicon.svg` e `marcaY()` desenhem o **mesmo** caminho do "y" (os mesmos pontos nos dois arquivos); o caso de cor passa a exigir `#ff5a3c` no fundo e `#ffffff` no glifo, e a **proibir** `#3677f0`, `#1f54df` e `--logo-`.
-- [ ] **Step 2: rodar e ver falhar** (as cores antigas ainda estão lá).
-- [ ] **Step 3: redesenhar a marca** nos dois arquivos, e `theme-color` para `#14213d`.
-- [ ] **Step 4: rodar e ver passar** (`tests/local.test.mjs`).
-- [ ] **Step 5: commit** (`feat(identidade): a marca nova, o y branco no quadrado tomate`).
+- [x] **Step 1: reescrever os portões MARCA para o estado novo.** O caso de geometria continua exigindo que `favicon.svg` e `marcaY()` desenhem o **mesmo** caminho do "y" (os mesmos pontos nos dois arquivos); o caso de cor passa a exigir `#ff5a3c` no fundo e `#ffffff` no glifo, e a **proibir** `#3677f0`, `#1f54df` e `--logo-`.
+- [x] **Step 2: rodar e ver falhar** (as cores antigas ainda estão lá).
+- [x] **Step 3: redesenhar a marca** nos dois arquivos, e `theme-color` para `#14213d`.
+- [x] **Step 4: rodar e ver passar** (`tests/local.test.mjs`).
+- [x] **Step 5: commit** (`feat(identidade): a marca nova, o y branco no quadrado tomate`).
 
 ---
 
@@ -433,7 +433,7 @@ test('a galeria não vai para produção', () => {
   | `categorias`, `ajustes`, `contas` | mais | a própria |
   | qualquer outra | resumo | `painel` |
 
-- [ ] **Step 1: testes que falham**
+- [x] **Step 1: testes que falham**
 
 ```js
 test('as rotas antigas abrem a área nova certa', () => {
@@ -455,10 +455,10 @@ test('são quatro áreas, nesta ordem', () => {
 });
 ```
 
-- [ ] **Step 2: rodar e ver falhar.**
-- [ ] **Step 3: implementar `casca.js`, a tela `mais` em `telas.js`, e ligar `app.js`** (`rotaAtual` usa `ROTA_PADRAO`; `navegar` usa `resolverRota` e marca a área).
-- [ ] **Step 4: rodar e ver passar** (`tests/casca.test.mjs tests/local.test.mjs tests/camadas.test.mjs`).
-- [ ] **Step 5: commit** (`feat(casca): quatro áreas, com as rotas antigas levando à área nova`).
+- [x] **Step 2: rodar e ver falhar.**
+- [x] **Step 3: implementar `casca.js`, a tela `mais` em `telas.js`, e ligar `app.js`** (`rotaAtual` usa `ROTA_PADRAO`; `navegar` usa `resolverRota` e marca a área).
+- [x] **Step 4: rodar e ver passar** (`tests/casca.test.mjs tests/local.test.mjs tests/camadas.test.mjs`).
+- [x] **Step 5: commit** (`feat(casca): quatro áreas, com as rotas antigas levando à área nova`).
 
 ---
 
@@ -478,7 +478,7 @@ test('são quatro áreas, nesta ordem', () => {
   - No HTML: `<aside class="lateral">` (marca, quatro áreas, botão "+ Novo lançamento", cartão do WhatsApp com o texto "Em breve: anote seus gastos pelo WhatsApp"), `<main id="conteudo">`, `<nav class="barra-inferior">` (quatro áreas e o **+** no centro). A barra superior fixa de busca sai; a busca passa a ser aberta pelo atalho `/`, que leva a `#/lancamentos`.
   - `ponte.css`: redefine, com os valores novos, os tokens que `estilo.css` usa (`--void`, `--sub-*`, `--line*`, `--cyan*`, `--ink*`, `--marca*`, `--fonte-titulo`, `--fonte-ui`, `--fonte-mono`), carregada **depois** de `estilo.css`. É de transição: sai no plano de limpeza.
 
-- [ ] **Step 1: reescrever os portões para o estado novo**
+- [x] **Step 1: reescrever os portões para o estado novo**
 
 `VENDOR`: a lista exata de arquivos de `src/web/vendor/` passa a ser
 `['LICENCAS.md', 'anime.js', 'gsap.js', 'motion.js']`, e o caso exige que
@@ -488,16 +488,16 @@ e `som.js` em disco, em `rotas.mjs` e em qualquer `import` de `src/web/*.js`, e
 a ausência de `<canvas` em `index.html`. O caso de `index.html` (`:962`)
 continua como está.
 
-- [ ] **Step 2: rodar e ver falhar** (`tests/local.test.mjs`). Expected: FAIL nos casos `VENDOR` e `CASCA`.
-- [ ] **Step 3: escrever a casca.** `index.html`, `casca.css` (lateral fixa a partir de 900 px; abaixo disso, barra inferior fixa com `padding-bottom` de segurança e o conteúdo com margem para ela), `ponte.css`, `montarCasca`. Remover de `app.js` todo uso de `hud`, `substrato` e `som`, e apagar os cinco arquivos e as entradas deles em `rotas.mjs` e em `LICENCAS.md`.
-- [ ] **Step 4: rodar e ver passar** (`tests/local.test.mjs tests/identidade.test.mjs tests/casca.test.mjs tests/anim.test.mjs tests/agregar.test.mjs`). Expected: `fail 0`.
-- [ ] **Step 5: ver a casca na galeria**, em 375 px e 1280 px, claro e escuro, nas quatro áreas. Expected, e conferir um a um:
+- [x] **Step 2: rodar e ver falhar** (`tests/local.test.mjs`). Expected: FAIL nos casos `VENDOR` e `CASCA`.
+- [x] **Step 3: escrever a casca.** `index.html`, `casca.css` (lateral fixa a partir de 900 px; abaixo disso, barra inferior fixa com `padding-bottom` de segurança e o conteúdo com margem para ela), `ponte.css`, `montarCasca`. Remover de `app.js` todo uso de `hud`, `substrato` e `som`, e apagar os cinco arquivos e as entradas deles em `rotas.mjs` e em `LICENCAS.md`.
+- [x] **Step 4: rodar e ver passar** (`tests/local.test.mjs tests/identidade.test.mjs tests/casca.test.mjs tests/anim.test.mjs tests/agregar.test.mjs`). Expected: `fail 0`.
+- [x] **Step 5: ver a casca na galeria**, em 375 px e 1280 px, claro e escuro, nas quatro áreas. Expected, e conferir um a um:
   - nenhuma rolagem horizontal em 375 px, com a categoria de 40 caracteres e o valor de R$ 1.250.000,00 na tela;
   - a área ativa marcada na lateral e na barra inferior;
   - Tab percorre as quatro áreas e o **+**, com foco visível;
   - com `prefers-reduced-motion`, nenhuma transição;
   - console sem erro.
-- [ ] **Step 6: commit** (`feat(casca): lateral no computador, barra inferior no celular, e o tema futurístico fora`).
+- [x] **Step 6: commit** (`feat(casca): lateral no computador, barra inferior no celular, e o tema futurístico fora`).
 
 ---
 
@@ -511,7 +511,7 @@ continua como está.
 - Consumes: `cartao`, `botaoAcao` (Task 5); `marcaY` (Task 7).
 - Produces: a mesma `telaDeEntrada({ criar })`, redesenhada. Textos: título "Entre na sua conta" ou "Crie a sua conta"; botão "Entrar" ou "Criar conta e entrar"; a frase "Esta é a conta dona do app. A senha protege os seus dados nesta máquina." sai. Os nomes dos campos (`email`, `nome`, `senha`), o `autocomplete` e o envio para `/api/auth/login` e `/api/auth/registrar` não mudam.
 
-- [ ] **Step 1: teste que falha**, em `tests/local.test.mjs`
+- [x] **Step 1: teste que falha**, em `tests/local.test.mjs`
 
 ```js
 test('ENTRADA — a tela de login não fala mais do app local', () => {
@@ -522,10 +522,10 @@ test('ENTRADA — a tela de login não fala mais do app local', () => {
 });
 ```
 
-- [ ] **Step 2: rodar e ver falhar.**
-- [ ] **Step 3: redesenhar a tela de entrada.** A galeria ganha o parâmetro `?auth=login` e `?auth=cadastro`, que troca a resposta de `/api/auth/estado`.
-- [ ] **Step 4: rodar e ver passar**, e ver as duas telas na galeria em 375 px e 1280 px.
-- [ ] **Step 5: commit** (`feat(casca): entrar e criar conta na identidade nova`).
+- [x] **Step 2: rodar e ver falhar.**
+- [x] **Step 3: redesenhar a tela de entrada.** A galeria ganha o parâmetro `?auth=login` e `?auth=cadastro`, que troca a resposta de `/api/auth/estado`.
+- [x] **Step 4: rodar e ver passar**, e ver as duas telas na galeria em 375 px e 1280 px.
+- [x] **Step 5: commit** (`feat(casca): entrar e criar conta na identidade nova`).
 
 ---
 
@@ -534,8 +534,12 @@ test('ENTRADA — a tela de login não fala mais do app local', () => {
 **Files:**
 - Modify: `README.md` (a seção que descreve o front e as fontes), `docs/superpowers/specs/2026-11-17-redesenho-identidade-e-ux-design.md` (o valor final de `--tomate-texto`, se mudou)
 
-- [ ] **Step 1: medir o banco.** Run: `node --disable-warning=ExperimentalWarning --import=./tests/setup.mjs --test tests/conexao.test.mjs`. Expected: `fail 0`, smoke abaixo de 3 s.
-- [ ] **Step 2: suíte inteira, em segundo plano.** Run: `npm test`. Expected: `fail 0`.
-- [ ] **Step 3: conferir os portões.** `git diff master -- package.json` vazio; `git status` sem `docs/ANDAMENTO-FASE-T.md` no índice; nenhum arquivo em `src/web/` fora do mapa de `rotas.mjs`.
-- [ ] **Step 4: atualizar o README e commitar.**
-- [ ] **Step 5: mostrar ao dono** a casca e as telas de entrada pela galeria, e só então escrever o plano da parte 2 (Resumo e a folha do "+").
+- [x] **Step 1: medir o banco.** Run: `node --disable-warning=ExperimentalWarning --import=./tests/setup.mjs --test tests/conexao.test.mjs`. Expected: `fail 0`, smoke abaixo de 3 s.
+- [x] **Step 2: suíte inteira, em segundo plano.** Run: `npm test`. Expected: `fail 0`.
+- [x] **Step 3: conferir os portões.** `git diff master -- package.json` vazio; `git status` sem `docs/ANDAMENTO-FASE-T.md` no índice; nenhum arquivo em `src/web/` fora do mapa de `rotas.mjs`.
+- [x] **Step 4: atualizar o README e commitar.**
+- [x] **Step 5: mostrar ao dono** a casca e as telas de entrada pela galeria, e só então escrever o plano da parte 2 (Resumo e a folha do "+").
+
+**Execução concluída em17/11/2026**, na branch `redesenho/parte-1`.
+Suíte final994/994; evidências, revisão e decisões em
+`docs/superpowers/execucoes/2026-11-17-redesenho-1.md`.

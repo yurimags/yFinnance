@@ -1,57 +1,87 @@
-# Retomada: onde o trabalho parou
-
-**Escrito em:** 17/11/2026, no encerramento da sessão de 16 e 17/11.
+# Retomada: estado de 17/11/2026
 
 ## Estado
 
-- **`master` local está 37 commits à frente do GitHub. Nada foi enviado (sem push).**
-- A branch `auditoria/skills` e a `fix/n8-contexto-por-transacao` já estão
-  incorporadas à `master` e podem ser apagadas.
-- `docs/ANDAMENTO-FASE-T.md` tem mudanças do dono não commitadas. Não foi tocado.
-- Suíte inteira: **970 de 970**, medida em 17/11/2026 depois da correção do N-8.
-- O banco Supabase de dev (`qogpfhaeqlgznkrwanjl`) foi reativado em 16/11. No
-  plano grátis ele **pausa de novo** após uma semana sem uso, e o login volta a
-  falhar. A reativação é `restore_project`.
+- Projeto 1, voltar a funcionar: fechado na sessão anterior.
+- Projeto 2, redesenho: parte 1 concluída em `redesenho/parte-1`,
+  com suíte final 994/994 depois das correções da revisão.
+- Base da branch: `master` em `f20efa7`. A master local tem 38 commits ainda
+  não enviados em relação a `origin/master`. A branch do redesenho também é local.
+- Não houve push, deploy ou merge. A master não recebeu commits desta sessão.
+- `docs/ANDAMENTO-FASE-T.md` continua com as alterações não commitadas do dono.
+  Não foi tocado nem entrou no índice. Os outros arquivos dele foram preservados.
+- As duas execuções completas passaram 994/994, sem skips. O banco de dev
+  `qogpfhaeqlgznkrwanjl` está ativo; os smokes ficaram abaixo de um segundo.
 
-## O que foi feito
+## O que a parte 1 entrega
 
-| Projeto | Situação | Onde está |
-|---|---|---|
-| 1. Voltar a funcionar | **Fechado.** Login provado pela API; 18 achados Altos da auditoria corrigidos; revisão independente tratada; N-8 corrigido | `docs/auditoria/13-triagem.md`, `docs/ANDAMENTO-AUDITORIA-SKILLS.md` |
-| 2. Redesenho | **Desenho aprovado e plano da parte 1 escrito. Nenhuma tela implementada.** | `docs/superpowers/specs/2026-11-17-redesenho-identidade-e-ux-design.md`, `docs/superpowers/plans/2026-11-17-redesenho-1-fundacao-e-casca.md` |
-| 3. WhatsApp | Não iniciado | |
-| 4. Cobrança e lançamento web | Não iniciado | |
-| 5. Android | Não iniciado | |
+Identidade B1 aprovada: tokens, contraste AA, fontes locais Fraunces e Source
+Sans 3, peças reutilizáveis e marca nova. Tema claro como padrão, com escuro e
+seguir o sistema em Mais > Aparência, respeitando a preferência antiga.
+
+Quatro áreas: Resumo, Lançamentos, Planos e Mais. Lateral em computador,
+barra inferior no celular, botão + e atalhos de teclado. Favoritos antigos
+continuam funcionando. O conteúdo das telas anteriores segue adaptado dentro
+da casca nova; ele ainda será reconstruído nas próximas partes.
+
+Login e cadastro foram redesenhados. HUD, malha 3D, som e os arquivos Three
+saíram. A galeria usa componentes e telas reais com respostas inventadas,
+sem banco nem gravação, em `http://127.0.0.1:8750/galeria/pecas.html`.
+Subir com `node infra/galeria/servidor.mjs` ou a configuração `galeria`.
+
+A revisão independente encontrou quatro problemas importantes, corrigidos:
+acesso permanente a Relatórios/Assinaturas, ordenação no celular, navegação
+com respostas atrasadas e link Pular para o conteúdo. A regressão de navegador
+está em `infra/galeria/conferir-navegacao.mjs`, sem dependência nova no projeto.
+
+Ajustes também passou a tratar a resposta real de backups indisponíveis,
+que antes quebrava a tela. Nenhuma regra financeira ou schema foi alterado.
 
 ## Próximo passo
 
-Executar o plano `2026-11-17-redesenho-1-fundacao-e-casca.md` (11 tarefas). O
-dono ainda **não escolheu** a forma de execução (nesta sessão ou com
-subagentes); a recomendação foi nesta sessão. Começa pela Task 1 (tokens e
-contraste). As partes 2 em diante do redesenho ainda não têm plano.
+A casca e as telas de entrada já foram mostradas ao dono pela galeria e por
+capturas, antes da escrita de:
 
-## Pendências que são decisão do dono
+`docs/superpowers/plans/2026-11-17-redesenho-2-resumo-e-lancamento.md`
 
-- **Push** dos 37 commits, e um deploy de preview para as correções irem ao ar.
-- **Login pelo navegador** com a conta dele em
-  `https://yfinnance-preview.vercel.app`: ainda não conferido.
-- **D-7 e N-3 a N-7**, no fim de `docs/auditoria/13-triagem.md` (segunda compra
-  idêntica no extrato; exclusão pelo painel sem cancelar no Stripe; chave de
-  idempotência no parcelamento; botão de desativar operador).
-- Os 59 achados Médios e Baixos da auditoria e as 8 observações menores da
-  revisão final (listadas na mesma triagem e no histórico de commits).
-- Texto da saudação e dos selos, e se o cartão do WhatsApp aparece como "em
-  breve" (seção 12 do desenho do redesenho).
-- Plano pago do Supabase antes de vender.
-- Em paralelo, e demorados: verificação da conta Meta Business (WhatsApp) e a
-  criação do produto no Stripe em modo de teste.
+Esse plano cobre o Resumo nos quatro períodos e a folha do +, incluindo a
+sugestão de categoria por GET e a chave de idempotência do lançamento simples.
+Ainda não foi implementado. A próxima branch precisa incluir os commits da
+parte 1; não começar da master sem antes integrar essa base com autorização.
+O método preservado é executing-plans, nesta sessão, sem reabrir o desenho.
 
-## Resíduos de desenvolvimento
+Registro da execução e decisões:
+`docs/superpowers/execucoes/2026-11-17-redesenho-1.md`.
 
-- No banco de dev ficou o assinante de teste `dev-conferencia-local`, com uma
-  conta de teste. Pode ser removido.
-- `.claude/dev-hospedado.mjs` sobe o app hospedado em `localhost:8734`. Nesse
-  modo não há login pelo navegador em `http` (a camada anti-CSRF exige HTTPS);
-  por isso o plano do redesenho cria uma galeria de desenvolvimento.
-- Os mockups aprovados estão em `.superpowers/brainstorm/` (pasta local, fora do
-  controle de versão). O que foi decidido neles está transcrito no desenho.
+## Menores deixados pela revisão
+
+- 31 rótulos do gráfico de barras se sobrepõem no celular. A Task 1 da parte 2
+resolve isso antes de usar o gráfico no Resumo novo.
+- O inventário inicial de `src/web/vendor/LICENCAS.md` ainda menciona Three,
+embora a seção de licença e os arquivos tenham saído. Corrigir na limpeza.
+- A consulta do contador antigo de pendências ainda acontece, sem indicador
+correspondente na casca. Retirar ou religar um indicador útil na limpeza.
+
+## O que não tocar e pendências do dono
+
+- Não tocar em `docs/ANDAMENTO-FASE-T.md` nem incluir seus arquivos no índice.
+- Não usar `git add -A`; commits só com arquivos nomeados e sem atribuição ao Claude.
+- Não fazer push, deploy ou merge na master sem pedido.
+- Login real no preview `https://yfinnance-preview.vercel.app` continua pendente;
+a galeria não substitui essa conferência e não muda a exigência de HTTPS.
+- D-7 e N-3 a N-7 da auditoria continuam pendentes até suas implementações
+específicas. N-5 simples está planejado na parte 2; N-7 pertence ao painel.
+- Os59 achados Médios/Baixos e as oito observações da revisão anterior seguem
+em `docs/auditoria/13-triagem.md` e no histórico. Não foram misturados ao redesenho.
+- Plano pago do Supabase antes de vender; Meta Business e produto de teste
+no Stripe continuam a cargo do dono. Projetos 3 a5 ainda não começaram.
+
+## Resíduos locais
+
+- No banco de dev permanece o assinante sintético `dev-conferencia-local`,
+da sessão anterior. Não foi removido.
+- A galeria é servida somente em loopback e fica fora do output do Vercel.
+Mutações, inclusive refresh, retornam405; não há login real nela.
+- Capturas da parte 1 estão em `.superpowers/pecas-*.png`, `casca-*.png` e
+`entrada-*.png`. Logs finais ficam em `.superpowers/evidencias-parte-1/`.
+- Os mockups aprovados continuam em `.superpowers/brainstorm/`, locais.
