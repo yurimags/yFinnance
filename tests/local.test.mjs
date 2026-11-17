@@ -1050,3 +1050,10 @@ test('README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs', () 
   assert.deepEqual(faltando, [], 'suíte sem linha na tabela do README');
   assert.deepEqual(sobrando, [], 'linha na tabela do README para suíte que não existe');
 });
+
+test('ENTRADA — a tela de login não fala mais do app local', () => {
+  const app = fs.readFileSync(path.join(RAIZ, 'src/web/app.js'), 'utf8');
+  assert.ok(!/nesta máquina/.test(app), 'o texto do tempo do app local continua na tela de entrada');
+  assert.match(app, /Entre na sua conta/);
+  assert.match(app, /Crie a sua conta/);
+});

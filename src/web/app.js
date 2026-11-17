@@ -7,6 +7,7 @@
 import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal, decodificar } from './componentes.js';
 import { TELAS, ORDEM_TELAS } from './telas.js';
 import * as anim from './anim.js';
+import { cartao, botaoAcao } from './pecas.js';
 import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea } from './casca.js';
 import { TEMAS, CHAVE, lerPreferencia, aplicar } from './tema.js';
 
@@ -481,29 +482,34 @@ function telaDeEntrada({ criar }) {
     }
   };
 
+  const acao = botaoAcao(criar ? 'Criar conta e entrar' : 'Entrar', async (ev) => {
+    ev.preventDefault();
+    if (formulario.reportValidity()) await enviar();
+  }, { largo: true });
+  acao.type = 'submit';
   const formulario = el('form', {
-    class: 'entrar__caixa',
-    onsubmit: (ev) => { ev.preventDefault(); enviar(); },
+    class: 'entrada-conta',
+    onsubmit: (ev) => { ev.preventDefault(); acao.click(); },
   }, [
-    el('div', { class: 'entrar__marca' }, [
-      el('span', { class: 'marca__simbolo' }, [marcaY({ tamanho: 26 })]),
-      el('span', { class: 'entrar__nome' }, [el('b', { texto: 'y' }), 'Finnance']),
-    ]),
-    el('h1', { class: 'entrar__titulo', texto: criar ? 'Crie a sua conta' : 'Entrar' }),
-    el('p', { class: 'entrar__sub', texto: criar
-      ? 'Esta é a conta dona do app. A senha protege os seus dados nesta máquina.'
-      : 'Use o e-mail e a senha que você cadastrou.' }),
     el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: 'E-mail' }), email]),
     criar ? el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: 'Nome' }), nome]) : null,
     el('label', { class: 'campo' }, [
       el('span', { class: 'campo__rotulo', texto: 'Senha' }), senha,
-      criar ? el('span', { class: 'campo__dica', texto: 'Pelo menos 10 caracteres. Comprimento vale mais que símbolo — prefira uma frase.' }) : null,
+      criar ? el('span', { class: 'campo__dica', texto: 'Use pelo menos 10 caracteres. Uma frase é mais fácil de lembrar.' }) : null,
     ]),
-    erro,
-    el('button', { type: 'submit', class: 'botao botao--forte entrar__acao', texto: criar ? 'Criar conta e entrar' : 'Entrar' }),
+    erro, acao,
   ]);
-
-  return el('div', { class: 'entrar' }, [formulario]);
+  erro.setAttribute('role', 'alert');
+  if (criar) senha.minLength = 10;
+  return el('div', { class: 'entrar' }, [
+    el('div', { class: 'entrar__conteudo' }, [
+      el('div', { class: 'entrar__marca' }, [marcaY({ tamanho: 56 }), el('span', { texto: 'yFinnance' })]),
+      el('h1', { class: 'entrar__titulo', texto: criar ? 'Crie a sua conta' : 'Entre na sua conta' }),
+      el('p', { class: 'entrar__sub', texto: criar ? 'Comece a cuidar do seu dinheiro, um passo de cada vez.' : 'Que bom ter você por aqui. Vamos olhar suas contas?' }),
+      cartao(formulario, { classe: 'entrar__cartao' }),
+      el('p', { class: 'entrar__rodape', texto: 'Seu dinheiro com mais clareza.' }),
+    ]),
+  ]);
 }
 
 async function iniciar() {

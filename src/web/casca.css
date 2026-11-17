@@ -34,3 +34,21 @@ body.sem-casca .principal { margin-left: 0; }
   .principal { margin: 0; }
   .folha { padding: 0; }
 }
+
+.entrar { display: grid; place-items: center; min-height: 100dvh; padding: 48px 24px; background: var(--fundo); }
+.entrar__conteudo { width: min(100%, 440px); }
+.entrar__marca { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 32px; color: var(--texto); font: 700 30px var(--letra-destaque); }
+.entrar__titulo { margin: 0 0 12px; font: 600 clamp(32px, 5vw, 40px)/1.15 var(--letra-destaque); text-align: center; }
+.entrar__sub { margin: 0 auto 28px; max-width: 35ch; color: var(--texto-suave); text-align: center; font-size: 17px; }
+.entrar__cartao { padding: 28px; }
+.entrada-conta { display: grid; gap: 20px; }
+.entrada-conta .campo { margin: 0; }
+.entrada-conta .campo__rotulo { color: var(--texto); font-size: 16px; font-weight: 600; }
+.entrada-conta .entrada { width: 100%; padding: 12px; }
+.entrada-conta .campo__erro { margin: 0; }
+.entrada-conta .campo__erro:empty { display: none; }
+.entrar__rodape { margin: 24px 0 0; color: var(--texto-suave); text-align: center; font-size: 15px; }
+@media (max-width: 899px) {
+  .entrar { padding: 32px 20px; }
+  .entrar__cartao { padding: 24px; }
+}
