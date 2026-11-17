@@ -30,8 +30,10 @@ Registro completo, evidências e decisões:
 ## Próximo passo
 
 Parte 3 do redesenho: lista nova de Lançamentos, filtros, Faturas, Importar e a
-aba Conferir, com `canal_entrada` na listagem. O plano dela ainda não foi
-escrito e a execução depende de pedido do dono. Antes, o dono pode querer ver o
+aba Conferir, com `canal_entrada` na listagem. Plano escrito em
+`docs/superpowers/plans/2026-11-17-redesenho-3-lancamentos.md`, ainda não
+executado. Prompt de retomada em `PROMPT-REDESENHO-PARTE-3.md`; a execução
+depende de pedido do dono e parte de `redesenho/parte-2`. Antes, o dono pode querer ver o
 Resumo e a folha na galeria (`node infra/galeria/servidor.mjs`, depois
 `http://127.0.0.1:8750/#/resumo`).
 
