@@ -928,3 +928,72 @@ test('ESTADO: estado desconhecido é recusado, e o assinante não muda', async (
   assert.ok(r.status >= 400 && r.status < 500, `estado inválido devolveu ${r.status}`);
   assert.equal((await assinantes.porTenant(registro, alice.tenant)).estado, 'ativa');
 });
+
+// ---------------------------------------------------------------------------
+// AUD-013 (A4-02): desativar um operador e revogar as sessões dele
+// ---------------------------------------------------------------------------
+
+/** Cria um operador pelo painel e abre uma sessão dele. */
+async function operadorComSessao(rotulo) {
+  const email = `${rotulo}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}@exemplo.com`;
+  const criado = await comoAdmin({ caminho: '/api/admin/admins', metodo: 'POST', corpo: { email, nome: rotulo } });
+  assert.equal(criado.status, 201, criado.corpo);
+  const senha = criado.json.senha_inicial;
+  const entrada = await pedir({ caminho: '/api/admin/login', metodo: 'POST', corpo: { email, senha } });
+  assert.equal(entrada.status, 200, entrada.corpo);
+  return { id: criado.json.admin.admin_id, email, senha, sessao: entrada.json.token ?? entrada.json.sessao ?? entrada.json.access };
+}
+
+const desativar = (id, bearer = sessaoAdmin) => pedir({
+  caminho: `/api/admin/admins/${id}/desativar`, metodo: 'POST', bearer, corpo: {},
+});
+
+test('AUD-013: desativar um operador derruba a sessão dele NA HORA e fecha o login', async () => {
+  const alvo = await operadorComSessao('vazou');
+  assert.ok(alvo.sessao, 'o cenário exige a sessão do operador');
+  const antes = await pedir({ caminho: '/api/admin/eu', bearer: alvo.sessao });
+  assert.equal(antes.status, 200, 'a sessão do operador deveria valer antes');
+
+  const r = await desativar(alvo.id);
+  assert.equal(r.status, 200, r.corpo);
+  assert.equal(Number(r.json.admin.ativo), 0);
+
+  const depois = await pedir({ caminho: '/api/admin/eu', bearer: alvo.sessao });
+  assert.equal(depois.status, 401, 'a sessão do operador desativado continuou valendo');
+
+  const login = await pedir({ caminho: '/api/admin/login', metodo: 'POST', corpo: { email: alvo.email, senha: alvo.senha } });
+  assert.equal(login.status, 403, `o operador desativado conseguiu entrar de novo: ${login.corpo}`);
+});
+
+test('AUD-013: desativar entra na trilha, com quem fez e sobre quem', async () => {
+  const alvo = await operadorComSessao('trilha');
+  await desativar(alvo.id);
+
+  const linha = await registro.um(
+    "select * from admin_auditoria where acao = 'desativar_operador' order by auditoria_id desc limit 1",
+  );
+  assert.ok(linha, 'a desativação não deixou linha na trilha');
+  assert.ok(String(linha.contexto ?? '').startsWith(`operador #${alvo.id} `), `a trilha não diz sobre quem: ${linha.contexto}`);
+  assert.equal(linha.admin_email, EMAIL_ADMIN);
+});
+
+test('AUD-013: ninguém desativa a si mesmo, e o operador desconhecido é 404', async () => {
+  const eu = await comoAdmin({ caminho: '/api/admin/eu' });
+  const meuId = eu.json.admin.admin_id;
+
+  const r = await desativar(meuId);
+  assert.equal(r.status, 409, r.corpo);
+  const aindaEntro = await comoAdmin({ caminho: '/api/admin/eu' });
+  assert.equal(aindaEntro.status, 200, 'o operador se trancou para fora do painel');
+
+  const fantasma = await desativar(987654321);
+  assert.equal(fantasma.status, 404, fantasma.corpo);
+});
+
+test('AUD-013: sem sessão de operador a rota responde 401, e o operador continua ativo', async () => {
+  const alvo = await operadorComSessao('intocado');
+  const r = await pedir({ caminho: `/api/admin/admins/${alvo.id}/desativar`, metodo: 'POST', corpo: {} });
+  assert.equal(r.status, 401);
+  const ainda = await pedir({ caminho: '/api/admin/eu', bearer: alvo.sessao });
+  assert.equal(ainda.status, 200);
+});

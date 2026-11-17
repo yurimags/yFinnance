@@ -50,17 +50,67 @@ function normalizar(texto) {
   const corpo = texto.slice(inicio);
 
   // `<TAG>valor` sem `</TAG>` vira `<TAG>valor</TAG>`.
-  return corpo.replace(/<([A-Z0-9._]+)>([^<\r\n]*)(?=\s*<)/gi, (todo, tag, valor) => {
-    if (valor.trim() === '') return `<${tag}>`; // tag de abertura de bloco
-    return `<${tag}>${valor.trim()}</${tag}>`;
-  });
+  /**
+   * ⛔ VARREDURA LINEAR, e não um regex com lookahead (AUD-010, achado A9-02).
+   *
+   * Isto era `/<([A-Z0-9._]+)>([^<\r\n]*)(?=\s*<)/gi`. O grupo do valor e o
+   * `\s*` do lookahead disputavam os MESMOS espaços, e cada recuo de um reabria
+   * a varredura do outro: 160 KB de `<OFX><A>` seguido de espaços seguravam o
+   * laço de eventos por 15 s, e dobrar o arquivo quadruplicava o tempo. O
+   * formato é escolhido pelo cliente e o teto de upload é 10 MiB.
+   *
+   * A regra é a mesma, feita em uma passada: depois de `<TAG>`, o valor vai
+   * até o primeiro `<` ou fim de linha; ele só é fechado se, pulando espaço em
+   * branco, o que vem a seguir for outro `<`.
+   */
+  const reTag = /<([A-Z0-9._]+)>/gi;
+  const EM_BRANCO = /\s/;
+  let saida = '';
+  let copiadoAte = 0;
+  let m;
+  while ((m = reTag.exec(corpo)) !== null) {
+    const inicioValor = reTag.lastIndex;
+    let fimValor = inicioValor;
+    while (fimValor < corpo.length) {
+      const c = corpo[fimValor];
+      if (c === '<' || c === '\r' || c === '\n') break;
+      fimValor += 1;
+    }
+    let proximo = fimValor;
+    while (proximo < corpo.length && EM_BRANCO.test(corpo[proximo])) proximo += 1;
+    if (corpo[proximo] !== '<') continue; // sem `<` adiante: fica como está
+
+    const tag = m[1];
+    const valor = corpo.slice(inicioValor, fimValor).trim();
+    saida += corpo.slice(copiadoAte, m.index);
+    saida += valor === '' ? `<${tag}>` : `<${tag}>${valor}</${tag}>`; // vazio: abertura de bloco
+    copiadoAte = fimValor;
+    reTag.lastIndex = fimValor;
+  }
+  return saida + corpo.slice(copiadoAte);
 }
 
+/**
+ * Os blocos `<TAG>…</TAG>`, na ordem em que aparecem.
+ *
+ * ⚠️ `indexOf` a partir da abertura, e não `[\s\S]*?` (AUD-010): com um bloco
+ * aberto e nunca fechado, o regex preguiçoso relia o arquivo até o fim a cada
+ * abertura. Aqui a primeira abertura sem par encerra a busca.
+ */
 function extrairBlocos(texto, tag) {
-  const re = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'gi');
+  const minusculo = texto.toLowerCase();
+  const abre = `<${tag}>`.toLowerCase();
+  const fecha = `</${tag}>`.toLowerCase();
   const blocos = [];
-  let m;
-  while ((m = re.exec(texto)) !== null) blocos.push(m[1]);
+  let de = 0;
+  for (;;) {
+    const i = minusculo.indexOf(abre, de);
+    if (i === -1) break;
+    const j = minusculo.indexOf(fecha, i + abre.length);
+    if (j === -1) break;
+    blocos.push(texto.slice(i + abre.length, j));
+    de = j + fecha.length;
+  }
   return blocos;
 }
 

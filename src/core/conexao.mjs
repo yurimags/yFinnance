@@ -14,6 +14,7 @@
  */
 import pg from 'pg';
 import process from 'node:process';
+import * as log from './log.mjs';
 
 /**
  * ⛔ `int8` (OID 20) volta como STRING, e é isso que quebra o dinheiro.
@@ -72,6 +73,32 @@ export function pool() {
     max: poolMax(),
     ssl: { rejectUnauthorized: false },
   });
+
+  /**
+   * ⛔ CONEXÃO PERDIDA NÃO DERRUBA O PROCESSO (AUD-009, achado A9-01).
+   *
+   * O pooler encerra conexões por conta própria (reciclagem, pausa do plano
+   * grátis, estrangulamento). Um `EventEmitter` que emite `error` sem ouvinte
+   * LANÇA, e isso vira `uncaughtException`: a instância inteira caía, com todas
+   * as requisições que ela atendia, por causa de UMA conexão.
+   *
+   * São dois ouvintes porque são dois emissores:
+   *
+   *   · o POOL emite `error` quando a conexão perdida estava ociosa. O pg-pool
+   *     já a removeu da fila; só faltava não morrer;
+   *   · o CLIENTE emite `error` quando estava emprestado. A consulta em curso
+   *     já é rejeitada pelo driver, e é por essa rejeição que a requisição fica
+   *     sabendo; `release()` descarta o cliente que não serve mais.
+   *
+   * ⚠️ Só o código e a mensagem do driver vão para o log. A `DATABASE_URL`
+   * nunca aparece em erro de conexão do `pg`, e não é posta aqui.
+   */
+  const anotar = (onde) => (e) => {
+    log.erro('banco', `conexão ${onde} perdida: ${e?.code ?? ''} ${e?.message ?? e}`.trim());
+  };
+  instancia.on('error', anotar('ociosa'));
+  instancia.on('connect', (cliente) => { cliente.on('error', anotar('emprestada')); });
+
   return instancia;
 }
 

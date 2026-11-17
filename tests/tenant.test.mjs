@@ -233,12 +233,14 @@ test('TETO: o slug para em 56 — o limite é o do Postgres, não o do DNS', () 
 });
 
 test('TETO: o lado JS e o lado SQL declaram o MESMO 56', () => {
-  const sql = fs.readFileSync(
-    path.join(RAIZ_TENANT, 'src', 'migrations-pg', 'bootstrap', '001-extensoes-e-util.sql'),
-    'utf8',
-  );
+  // ⛔ TODOS os arquivos de `bootstrap/`, e a ÚLTIMA definição (AUD-016). A `001`
+  // é imutável: um `create or replace function util.slug_valido` com outro teto
+  // nasceria numa `002`, e ler só a `001` compararia o JS com a função antiga.
+  const dirBootstrap = path.join(RAIZ_TENANT, 'src', 'migrations-pg', 'bootstrap');
+  const sql = fs.readdirSync(dirBootstrap).filter((n) => n.endsWith('.sql')).sort()
+    .map((n) => fs.readFileSync(path.join(dirBootstrap, n), 'utf8')).join('\n');
 
-  const m = sql.match(/length\(slug\)\s+between\s+(\d+)\s+and\s+(\d+)/i);
+  const m = [...sql.matchAll(/length\(slug\)\s+between\s+(\d+)\s+and\s+(\d+)/gi)].at(-1);
   assert.ok(m, 'util.slug_valido não declara mais uma faixa de comprimento — o portão perdeu o que media');
 
   const [, pisoSql, tetoSql] = m.map(Number);

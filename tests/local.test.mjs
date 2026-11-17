@@ -79,6 +79,10 @@ function arquivosDoApp() {
     }
   };
   percorrer(path.join(RAIZ, 'src'));
+  // ⛔ `api/` é a função de PRODUÇÃO no Vercel (AUD-017, A12-203). Ela ficava fora
+  // de todos os portões abaixo: uma chamada de rede, um pacote de terceiro ou
+  // uma chave colada em `api/proxy.mjs` passava verde nos cinco.
+  percorrer(path.join(RAIZ, 'api'));
   encontrados.push(path.join(RAIZ, 'servidor-hospedado.mjs'));
   return encontrados;
 }
@@ -170,6 +174,11 @@ test('DoD — nenhuma URL externa no código, fora das três saídas declaradas'
     // identificador de vocabulário, nunca buscado — e neste caso a imagem já
     // está DENTRO da URL, então não há requisição possível nem em teoria.
     ['src/web/estilo.css', /www\.w3\.org\/2000\/svg/],
+    // AUD-017: `api/` entrou na varredura, e trouxe UMA URL. Ela é a BASE do
+    // `new URL(request.url, base)` do adaptador, que só existe para o parser
+    // aceitar um caminho relativo: só `pathname` e `search` seguem adiante, e
+    // nada é buscado nela (`tests/adaptador.test.mjs` tem o portão de texto).
+    ['api/proxy.mjs', /^http:\/\/adaptador\.invalido$/],
   ]);
 
   const infracoes = [];

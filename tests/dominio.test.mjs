@@ -13,6 +13,7 @@ import * as transacoes from '../src/dominio/transacoes.mjs';
 import * as auditoria from '../src/dominio/auditoria.mjs';
 import { ErroDeDominio } from '../src/dominio/contas.mjs';
 import { paraCentavos } from '../src/core/money.mjs';
+import { abrir as abrirBanco } from '../src/core/banco.mjs';
 
 // ---------------------------------------------------------------------------
 // Contas
@@ -662,5 +663,82 @@ test('excluir transação não deixa par de transferência órfão', async () =>
         and not exists (select 1 from transacoes p where p.transacao_id = t.transferencia_par_id)`,
   );
   assert.deepEqual(orfaos, [], 'sobrou lançamento apontando para um par excluído');
+  await fecharBanco(db);
+});
+
+// ---------------------------------------------------------------------------
+// AUD-007 (A7-01): chave de idempotência no lançamento manual, lado do servidor
+// ---------------------------------------------------------------------------
+
+const cafe = (contaId, extra = {}) => ({
+  conta_id: contaId, data: '2026-03-10', descricao: 'Café', valor_centavos: -800, origem: 'manual', ...extra,
+});
+
+test('AUD-007: a MESMA chave de idempotência reenviada devolve o lançamento que já existe, e não grava outro', async () => {
+  const db = await bancoMigrado();
+  const c = await contaCorrente(db);
+  const chave = 'f3b0c7e2-1d4a-4c8e-9a55-0c1d2e3f4a5b';
+
+  const primeiro = await transacoes.criar(db, cafe(c.conta_id, { chave_idempotencia: chave }));
+  const repetido = await transacoes.criar(db, cafe(c.conta_id, { chave_idempotencia: chave }));
+
+  assert.equal(repetido.transacao_id, primeiro.transacao_id, 'o reenvio gravou um segundo lançamento');
+  const n = await db.um('select count(*)::int as n from transacoes where conta_id = $1', [c.conta_id]);
+  assert.equal(n.n, 1);
+  await fecharBanco(db);
+});
+
+test('AUD-007: dois reenvios SIMULTÂNEOS com a mesma chave gravam um lançamento só', async () => {
+  const db = await bancoMigrado();
+  const c = await contaCorrente(db);
+  const outro = abrirBanco(db.schema);
+  const chave = 'a1a1a1a1-b2b2-4c3c-8d4d-e5e5e5e5e5e5';
+
+  const [x, y] = await Promise.all([
+    transacoes.criar(db, cafe(c.conta_id, { chave_idempotencia: chave })),
+    transacoes.criar(outro, cafe(c.conta_id, { chave_idempotencia: chave })),
+  ]);
+
+  assert.equal(x.transacao_id, y.transacao_id);
+  const n = await db.um('select count(*)::int as n from transacoes where conta_id = $1', [c.conta_id]);
+  assert.equal(n.n, 1, 'a rede que caiu depois do commit virou dois cafés');
+  await fecharBanco(db);
+});
+
+test('AUD-007: a mesma chave com OUTRO valor é recusada com 409, em vez de devolver o lançamento errado', async () => {
+  const db = await bancoMigrado();
+  const c = await contaCorrente(db);
+  const chave = '0f0f0f0f-1e1e-4d2d-9c3c-4b4b4b4b4b4b';
+
+  await transacoes.criar(db, cafe(c.conta_id, { chave_idempotencia: chave }));
+  await assert.rejects(
+    () => transacoes.criar(db, cafe(c.conta_id, { chave_idempotencia: chave, valor_centavos: -900 })),
+    (e) => e.status === 409 && /chave de idempotência/i.test(e.message),
+  );
+  await fecharBanco(db);
+});
+
+test('AUD-007: sem chave, dois cafés iguais no mesmo dia continuam sendo DOIS lançamentos', async () => {
+  const db = await bancoMigrado();
+  const c = await contaCorrente(db);
+
+  const a = await transacoes.criar(db, cafe(c.conta_id));
+  const b = await transacoes.criar(db, cafe(c.conta_id));
+
+  assert.notEqual(a.transacao_id, b.transacao_id);
+  await fecharBanco(db);
+});
+
+test('AUD-007: chave fora da forma é recusada antes de gravar', async () => {
+  const db = await bancoMigrado();
+  const c = await contaCorrente(db);
+  for (const ruim of ['', 'curta', 'x'.repeat(101), 'tem espaço dentro da chave', 12345678]) {
+    // eslint-disable-next-line no-await-in-loop
+    await assert.rejects(
+      () => transacoes.criar(db, cafe(c.conta_id, { chave_idempotencia: ruim })),
+      (e) => e.campo === 'chave_idempotencia',
+      `aceitou a chave ${JSON.stringify(ruim)}`,
+    );
+  }
   await fecharBanco(db);
 });

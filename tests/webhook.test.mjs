@@ -267,12 +267,36 @@ test('EXCEÇÃO: o manipulador de `/api/saude` não alcança dado de assinante n
     (rota[0].manipular).length, 0,
     `o manipulador de ${SAUDE} passou a receber argumento (${fonte}) — ele alcança contexto, e não pode mais ser rota de plataforma`,
   );
-  for (const proibido of ['db', 'ctx', 'registro', 'resolvedor', 'assinante', 'tenant']) {
-    assert.ok(
-      !new RegExp(`\b${proibido}\b`).test(fonte),
-      `o manipulador de ${SAUDE} passou a citar \`${proibido}\`: ${fonte}`,
-    );
-  }
+  assert.deepEqual(
+    citadosNaFonte(fonte), [],
+    `o manipulador de ${SAUDE} passou a citar ${citadosNaFonte(fonte).join(', ')}: ${fonte}`,
+  );
+});
+
+/**
+ * Os nomes de contexto que a FONTE de um manipulador cita.
+ *
+ * ⛔ O REGEX ANTERIOR NUNCA CASAVA (AUD-018, achado A12-204). Ele era montado
+ * num template literal com UMA barra antes do `b`, e ali isso é o caractere de
+ * BACKSPACE, não a fronteira de palavra. O padrão virava "backspace + nome +
+ * backspace", e o portão ficava verde com um manipulador de aridade zero que
+ * lê `db` por closure: exatamente a regressão que ele existe para impedir.
+ *
+ * `String.raw` tira a armadilha do caminho: nele a barra é só uma barra.
+ */
+const PROIBIDOS_EM_PLATAFORMA = ['db', 'ctx', 'registro', 'resolvedor', 'assinante', 'tenant'];
+const citadosNaFonte = (fonte) => PROIBIDOS_EM_PLATAFORMA
+  .filter((proibido) => new RegExp(String.raw`\b${proibido}\b`).test(fonte));
+
+test('AUD-018: o portão de `/api/saude` ACUSA um manipulador de aridade zero que alcança dado por closure', () => {
+  // Fontes escritas como texto: são o que `String(manipulador)` devolveria.
+  assert.deepEqual(citadosNaFonte("() => db.todos('select 1')"), ['db']);
+  assert.deepEqual(citadosNaFonte("() => registro.um('select 1')"), ['registro']);
+  assert.deepEqual(citadosNaFonte('() => abrir(schemaDoTenant(tenant))'), ['tenant']);
+  assert.deepEqual(citadosNaFonte('async () => (await ctx.resolvedor.de(x)).db'), ['db', 'ctx', 'resolvedor']);
+  // E a fronteira de palavra vale nos dois sentidos: `debito` não é `db`, e
+  // `contexto` não é `ctx`.
+  assert.deepEqual(citadosNaFonte("() => ({ ok: true, debito: 1, contexto: 'x' })"), []);
 });
 
 test('EXCEÇÃO: `/api/saude` NÃO herdou as outras exceções do webhook', () => {

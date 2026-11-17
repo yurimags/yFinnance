@@ -61,7 +61,8 @@
  */
 import process from 'node:process';
 import pg from 'pg';
-import { carregarEnv } from '../core/env.mjs';
+import { carregarEnv, exigirAlvoDoEnv } from '../core/env.mjs';
+import { ErroDeConfiguracao } from '../core/modo.mjs';
 import * as log from '../core/log.mjs';
 
 /** A marca. ⛔ Espelha `MARCA_DE_TESTE` de `tests/ajuda.mjs`. */
@@ -83,6 +84,17 @@ const CATALOGOS = [
 ];
 
 carregarEnv();
+
+// ⛔ AUD-014: esta ferramenta derruba schema e roda `vacuum full`. Ela só pode
+// rodar contra o banco do `.env`, e sai ANTES de abrir conexão se o alvo do
+// terminal for outro. A razão inteira está em `core/env.mjs`.
+try {
+  exigirAlvoDoEnv();
+} catch (e) {
+  if (!(e instanceof ErroDeConfiguracao)) throw e;
+  log.fatal('Limpeza recusada', [e.message]);
+  process.exit(9);
+}
 
 const confirmar = process.argv.includes('--confirmar');
 

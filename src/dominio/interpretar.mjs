@@ -81,31 +81,70 @@ function acharValor(texto) {
 
   // "R$ 1.234,56", "1.234,56", "23,90", "23.90", "23 reais", "23"
   const padroes = [
-    /r\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i,
+    // ⛔ O grupo de milhar é `+`, e não `*` (AUD-002). Com `*` a primeira
+    // alternativa casava "123" em "R$ 1234,56" e parava ali: R$ 123,00 gravado
+    // com confiança cheia. Com `+` ela só vale quando HÁ milhar, e o resto cai
+    // na segunda alternativa, que lê o número inteiro.
+    /r\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i,
     /(\d{1,3}(?:\.\d{3})+,\d{2})/,
     /(\d+,\d{1,2})\b/,
+    // Milhar com ponto e SEM centavos: "1.250", "25.000", "1.250.000". Sem este
+    // padrão a frase caía no último recurso e "aluguel 1.250" virava R$ 1,00.
+    // Os lookarounds impedem casar um pedaço de um número maior. Vem DEPOIS do
+    // padrão com vírgula: em "pizza 40,00 tel 11.999.888" o dinheiro é o 40,00.
+    MILHAR_SEM_CENTAVOS,
     /(\d+(?:\.\d{2})?)\s*(?:reais|real|pila|conto)\b/i,
     /(\d+\.\d{2})\b/,
     /\b(\d+)\b/,
   ];
 
+  let ambiguo = false;
   for (const p of padroes) {
     const m = limpo.match(p);
     if (!m) continue;
+    if (p === MILHAR_SEM_CENTAVOS) {
+      // ⛔ Só vale quando é o ÚNICO número da frase (revisão final da AUD-002).
+      // Em "pix 200 gasolina km 45.300" há dois candidatos, e o pontuado é a
+      // quilometragem: escolhê-lo gravava R$ 45.300,00. Com outro número na
+      // frase este padrão sai do caminho, a leitura segue como sempre foi, e a
+      // frase é marcada ambígua para NÃO ser lançada sozinha.
+      const resto = `${limpo.slice(0, m.index)} ${limpo.slice(m.index + m[0].length)}`;
+      if (/\d/.test(resto)) { ambiguo = true; continue; }
+    }
     const bruto = m[1];
     // Ponto como separador de milhar só quando há vírgula decimal junto; senão
     // "23.90" é vinte e três e noventa, não vinte e três mil e noventa.
-    const normal = bruto.includes(',')
+    // ⚠️ E ponto seguido de EXATAMENTE três dígitos é milhar mesmo sem vírgula:
+    // "1.250" é mil duzentos e cinquenta, e "145.90" continua cento e quarenta
+    // e cinco e noventa.
+    const soMilhar = /^\d{1,3}(?:\.\d{3})+$/.test(bruto);
+    const normal = bruto.includes(',') || soMilhar
       ? bruto.replace(/\./g, '').replace(',', '.')
       : bruto;
     const n = Number(normal);
     if (!Number.isFinite(n) || n <= 0) continue;
     const centavos = Math.round(n * 100);
     if (!Number.isSafeInteger(centavos)) continue;
-    return { centavos, trecho: m[0] };
+    return { centavos, trecho: m[0], ambiguo };
   }
   return null;
 }
+
+/**
+ * Milhar com ponto e sem centavos: "1.250", "25.000", "1.250.000".
+ *
+ * Os lookarounds fecham o que NÃO é dinheiro, e cada um veio de um caso real da
+ * revisão final da AUD-002:
+ *
+ *   · `(?<![\d.,])` e `(?!\d)(?![.,]\d)`: não é pedaço de um número maior, e os
+ *     grupos têm exatamente três dígitos ("1.0000" não é mil);
+ *   · `(?![-/]\d)`: CEP, agência com dígito, documento ("01.310-100");
+ *   · `(?![A-Za-z])`: medida colada no número ("2.500kg").
+ */
+const MILHAR_SEM_CENTAVOS = /(?<![\d.,])(\d{1,3}(?:\.\d{3})+)(?!\d)(?![.,]\d)(?![-/]\d)(?![A-Za-z])/;
+
+/** A confiança máxima de uma frase com dois números candidatos a valor. */
+const TETO_DA_LEITURA_AMBIGUA = 70;
 
 /** Resolve data relativa e absoluta. Devolve ISO ou `null`. */
 function acharData(texto, hoje) {
@@ -199,6 +238,10 @@ export function interpretar(mensagem, { hoje }) {
   if (metodo) confianca += 10;
   if (parc) confianca += 5;
   if (descricao.length >= 3 && valor && descricao !== texto) confianca += 15;
+  // Dois números candidatos a valor: a leitura pode estar certa, mas não é
+  // certeza. Fica abaixo do piso do lançamento automático (80, em
+  // `entrada.mjs`) e vira pendência, com o valor à vista para conferir.
+  if (valor?.ambiguo) confianca = Math.min(confianca, TETO_DA_LEITURA_AMBIGUA);
 
   return {
     valorCentavos: valor ? (ehEntrada ? valor.centavos : -valor.centavos) : null,

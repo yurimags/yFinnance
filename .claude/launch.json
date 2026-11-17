@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "yfinnance",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "iniciar:sem-navegador"],
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--disable-warning=ExperimentalWarning", ".claude/dev-hospedado.mjs"],
       "port": 8734
     }
   ]

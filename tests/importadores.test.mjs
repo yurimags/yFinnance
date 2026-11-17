@@ -544,15 +544,21 @@ test('ATOMICIDADE: falha no meio do lote não deixa NADA no banco', async () => 
   const arquivoId = await enviar(db, OFX_SGML, 'extrato.ofx');
   const p = await importacao.previsualizar(db, { arquivoId, contaId: conta.conta_id, formato: 'ofx' });
 
-  // Duplica o hash do 1º item no 4º: o INSERT vai violar UNIQUE no meio.
-  const itens = p.itens.map((i, idx) => (idx === 3 ? { ...i, hash_dedupe: p.itens[0].hash_dedupe } : i));
+  // O 4º item JÁ EXISTE na conta: o INSERT vai violar UNIQUE no meio do lote.
+  // (Até a AUD-008 o gatilho era repetir um hash dentro de `itens`. Isso deixou
+  // de ser falha: `confirmar` passou a gravar no máximo um item por hash.)
+  await transacoes.criar(db, {
+    conta_id: conta.conta_id, data: p.itens[3].data, descricao: 'já estava aqui', valor_centavos: -1,
+    origem: 'ofx', hash_dedupe: p.itens[3].hash_dedupe,
+  });
+  const itens = p.itens;
 
   await assert.rejects(() => importacao.confirmar(db, {
     arquivo: 'extrato.ofx', formato: 'ofx', contaId: conta.conta_id, itens,
     hashesAceitos: itens.map((i) => i.hash_dedupe),
   }), /já existe nesta conta/);
 
-  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 0, 'nem as 3 primeiras podem ter ficado');
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 1, 'só o que já existia: nem as 3 primeiras do lote podem ter ficado');
   assert.equal((await db.um('SELECT count(*) n FROM lotes_importacao')).n, 0, 'nem o lote');
 
   await fecharBanco(db);
@@ -713,7 +719,13 @@ test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e
 
   // O terceiro repete o hash do primeiro: o lote e os dois primeiros j\u00e1 entraram
   // quando o banco recusa.
-  const itens = [item(0, 'hash-a'), item(1, 'hash-b'), item(2, 'hash-a')];
+  // (AUD-008: o gatilho deixou de ser o hash repetido dentro de `itens`, que
+  // `confirmar` agora grava uma vez so. O terceiro item ja existe na conta.)
+  await transacoes.criar(db, {
+    conta_id: conta.conta_id, data: '2026-02-01', descricao: 'ja estava aqui', valor_centavos: -1,
+    origem: 'csv_conta', hash_dedupe: 'hash-z',
+  });
+  const itens = [item(0, 'hash-a'), item(1, 'hash-b'), item(2, 'hash-z')];
 
   await assert.rejects(() => importacao.confirmar(db, {
     arquivo: 'extrato-interrompido.csv', formato: 'csv_conta', contaId: conta.conta_id,
@@ -725,7 +737,7 @@ test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e
   // ⛔ O ponto do teste: nem lote, nem transa\u00e7\u00e3o, nem meia importa\u00e7\u00e3o.
   assert.equal((await db.um('SELECT count(*) n FROM lotes_importacao')).n, 0,
     'sobrou lote \u00f3rf\u00e3o depois da falha');
-  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 0,
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 1,
     'sobrou lan\u00e7amento de uma importa\u00e7\u00e3o que falhou');
 
   // E o banco continua utiliz\u00e1vel: a falha n\u00e3o deixou transa\u00e7\u00e3o aberta pendurada,
@@ -736,7 +748,81 @@ test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e
     itens: [item(0, 'hash-c')], hashesAceitos: ['hash-c'],
   });
   assert.ok(ok.lote_id > 0, 'o banco n\u00e3o aceitou uma importa\u00e7\u00e3o boa depois da falha');
-  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 1);
+  assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 2);
 
   await fecharBanco(db);
+});
+
+// ---------------------------------------------------------------------------
+// AUD-008 (A11-01): extrato com duas linhas idênticas no mesmo dia
+// ---------------------------------------------------------------------------
+
+test('AUD-008: duas compras idênticas no mesmo dia não derrubam a importação do extrato inteiro', async () => {
+  const db = await bancoMigrado();
+  const conta = await contaCorrente(db);
+  const csv = [
+    'Data;Histórico;Valor (R$)',
+    '03/08/2026;UBER SINTETICO;-15,00',
+    '03/08/2026;UBER SINTETICO;-15,00',
+    '04/08/2026;PADARIA SINTETICA;-9,90',
+    '',
+  ].join('\n');
+  const arq = await importacao.guardarArquivo(db, { nome: 'repetida.csv', conteudo: Buffer.from(csv, 'utf8') });
+  const p = await importacao.previsualizar(db, {
+    arquivoId: arq.arquivo_id, contaId: conta.conta_id, formato: 'csv_conta', temCabecalho: true,
+  });
+  assert.deepEqual(p.itens.map((i) => i.situacao), ['nova', 'duplicada', 'nova'], 'o cenário exige a cópia marcada no lote');
+
+  // O que a tela manda: os hashes das `nova`. O da cópia é o MESMO da primeira.
+  const r = await importacao.confirmar(db, {
+    arquivo: 'repetida.csv', formato: 'csv_conta', contaId: conta.conta_id, itens: p.itens,
+    hashesAceitos: p.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe),
+    hashArquivo: p.hash_arquivo,
+  });
+
+  assert.ok(r, 'a confirmação tem de devolver o lote');
+  const linhas = await db.todos('select descricao_original, valor_centavos from transacoes order by data, transacao_id');
+  assert.equal(linhas.length, 2, 'esperava a corrida e a padaria; a cópia marcada como duplicada não entra');
+  assert.deepEqual(linhas.map((l) => Number(l.valor_centavos)), [-1500, -990]);
+
+  await fecharBanco(db);
+});
+
+// ---------------------------------------------------------------------------
+// AUD-010 (A9-02): o leitor de OFX é linear no tamanho da entrada
+// ---------------------------------------------------------------------------
+
+/** Roda `fn` e devolve quantos ms levou, tenha lançado ou não. */
+function cronometrar(fn) {
+  const inicio = process.hrtime.bigint();
+  try { fn(); } catch { /* arquivo hostil pode ser recusado; o que se mede é o tempo */ }
+  return Number(process.hrtime.bigint() - inicio) / 1e6;
+}
+
+test('AUD-010: 1 MiB de espaços depois de uma tag não segura o laço de eventos', () => {
+  // Com o regex antigo, 160 KB disso levavam 15 s, e dobrar quadruplicava.
+  const hostil = `<OFX><A>${' '.repeat(1024 * 1024)}x`;
+  const ms = cronometrar(() => lerOfx(Buffer.from(hostil, 'latin1')));
+  assert.ok(ms < 1000, `lerOfx levou ${ms.toFixed(0)} ms em 1 MiB hostil; o teto é 1000 ms`);
+});
+
+test('AUD-010: milhares de <STMTTRN> abertos e nunca fechados não são relidos até o fim a cada um', () => {
+  const hostil = `<OFX>${'<STMTTRN><TRNAMT>-1.00\n'.repeat(40_000)}`;
+  const ms = cronometrar(() => lerOfx(Buffer.from(hostil, 'latin1')));
+  assert.ok(ms < 1000, `lerOfx levou ${ms.toFixed(0)} ms com 40 mil blocos sem fechamento; o teto é 1000 ms`);
+});
+
+test('AUD-010: valor seguido de espaços e quebra de linha continua sendo lido, com e sem tag de fechamento', () => {
+  const ofx = [
+    'OFXHEADER:100', '', '<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS>',
+    '<BANKACCTFROM><ACCTID>123   ', '</BANKACCTFROM>',
+    '<BANKTRANLIST>',
+    '<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260803<TRNAMT>-15.00   ', '<FITID>A1<MEMO>UBER  SINTETICO  ', '</STMTTRN>',
+    '<STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20260804</DTPOSTED><TRNAMT>-9.90</TRNAMT><FITID>A2</FITID><MEMO>PADARIA</MEMO></STMTTRN>',
+    '</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>', '',
+  ].join('\r\n');
+  const r = lerOfx(Buffer.from(ofx, 'latin1'));
+  const lancamentos = r.transacoes ?? r.lancamentos ?? r.itens;
+  assert.equal(lancamentos.length, 2);
+  assert.deepEqual(lancamentos.map((l) => l.valor_centavos ?? l.valorCentavos), [-1500, -990]);
 });

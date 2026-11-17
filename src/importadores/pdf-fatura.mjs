@@ -35,18 +35,101 @@ export class ErroDePdf extends Error {
 function objetos(buffer) {
   const bruto = buffer.toString('latin1');
   const lista = [];
-  const re = /(\d+)\s+(\d+)\s+obj\b/g;
-  let m;
-  while ((m = re.exec(bruto)) !== null) {
-    const fim = bruto.indexOf('endobj', m.index);
-    if (fim === -1) continue;
-    lista.push({ numero: Number(m[1]), inicio: m.index, corpo: bruto.slice(m.index, fim), deslocamento: m.index });
+
+  /**
+   * ⛔ VARREDURA LINEAR, ancorada no `obj` (AUD-011, achado A9-03).
+   *
+   * Isto era `/(\d+)\s+(\d+)\s+obj\b/g` mais um `indexOf('endobj')` por
+   * ocorrência, e tinha duas formas quadráticas que um arquivo de 10 MiB
+   * transformava em horas de laço de eventos parado:
+   *
+   *   · uma sequência longa de dígitos: `\d+` a engolia, `\s+` falhava, e o
+   *     recuo percorria tudo de novo a partir de CADA posição;
+   *   · milhares de `1 0 obj` sem `endobj` (ou com um só, lá no fim): cada
+   *     abertura relia o arquivo até o fim.
+   *
+   * Aqui acha-se o `obj` com `indexOf` e leem-se os dois números PARA TRÁS, uma
+   * vez; e o cursor salta para depois do `endobj` do objeto aceito.
+   *
+   * ⚠️ Consequência do salto, e ela é desejada: um `N G obj` que apareça DENTRO
+   * de um objeto (texto de um stream sem compressão, ou um objeto que o gerador
+   * esqueceu de fechar) deixa de ser lido como um segundo objeto sobreposto. O
+   * stream dele já é o do objeto de fora, e antes saía duas vezes.
+   */
+  const ehDigito = (c) => c >= 48 && c <= 57;
+  const ehEspaco = (c) => c === 32 || (c >= 9 && c <= 13) || c === 160;
+  const ehDePalavra = (c) => ehDigito(c) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+
+  let de = 0;      // de onde procurar o próximo `obj`
+  let piso = 0;    // a leitura para trás nunca passa do fim do objeto anterior
+  for (;;) {
+    const p = bruto.indexOf('obj', de);
+    if (p === -1) break;
+    de = p + 3;
+    if (ehDePalavra(bruto.charCodeAt(p + 3))) continue; // `obj\b`
+
+    // Para trás: espaço, geração, espaço, número. Cada trecho exige ao menos um.
+    let i = p - 1;
+    let marco = i;
+    while (i >= piso && ehEspaco(bruto.charCodeAt(i))) i -= 1;
+    if (i === marco) continue;
+    marco = i;
+    while (i >= piso && ehDigito(bruto.charCodeAt(i))) i -= 1;
+    if (i === marco) continue;
+    marco = i;
+    while (i >= piso && ehEspaco(bruto.charCodeAt(i))) i -= 1;
+    if (i === marco) continue;
+    const fimDoNumero = i;
+    while (i >= piso && ehDigito(bruto.charCodeAt(i))) i -= 1;
+    if (i === fimDoNumero) continue;
+    const inicio = i + 1;
+
+    const fim = bruto.indexOf('endobj', inicio);
+    if (fim === -1) break; // nenhum objeto daqui em diante tem fechamento
+    lista.push({
+      numero: Number(bruto.slice(inicio, fimDoNumero + 1)),
+      inicio,
+      corpo: bruto.slice(inicio, fim),
+      deslocamento: inicio,
+    });
+    de = fim + 'endobj'.length;
+    piso = de;
   }
   return { bruto, lista };
 }
 
+/**
+ * Tetos de descompressão (AUD-011).
+ *
+ * `FlateDecode` comprime espaços na razão de ~1000:1: 64 KB viram 64 MB, e os
+ * 10 MiB que o upload aceita pediriam ~10 GB antes de a instância cair. Uma
+ * fatura de cartão em texto tem dezenas de KB por página; os tetos ficam duas
+ * ordens de grandeza acima disso.
+ */
+const TETO_POR_STREAM = 16 * 1024 * 1024;
+const TETO_POR_ARQUIVO = 50 * 1024 * 1024;
+
+function inflarComTeto(dados, orcamento) {
+  const maxOutputLength = Math.max(1, Math.min(TETO_POR_STREAM, orcamento.restante));
+  const tentar = (fn) => {
+    try {
+      return fn(dados, { maxOutputLength });
+    } catch (e) {
+      if (e?.code === 'ERR_BUFFER_TOO_LARGE') {
+        throw new ErroDePdf('este PDF é grande demais depois de descomprimido, e não foi lido', {
+          dica: 'Faturas em texto são pequenas. Se o arquivo tem imagens ou muitas páginas, exporte só a fatura do mês.',
+        });
+      }
+      return null;
+    }
+  };
+  const saida = tentar(zlib.inflateSync) ?? tentar(zlib.inflateRawSync);
+  if (saida) orcamento.restante -= saida.length;
+  return saida;
+}
+
 /** Descomprime o stream de um objeto, quando houver e quando for FlateDecode. */
-function conteudoDoStream(buffer, bruto, obj) {
+function conteudoDoStream(buffer, bruto, obj, orcamento) {
   const marcaStream = obj.corpo.indexOf('stream');
   if (marcaStream === -1) return null;
 
@@ -57,22 +140,23 @@ function conteudoDoStream(buffer, bruto, obj) {
   if (bruto[inicio] === '\r') inicio += 1;
   if (bruto[inicio] === '\n') inicio += 1;
 
+  // ⚠️ Uma busca que não acha `endstream` vale para tudo o que vem DEPOIS dela:
+  // sem lembrar disso, cada objeto com `stream` e sem fechamento relia o
+  // arquivo até o fim (revisão final da AUD-011: 430 KB levavam 2 s, e dobrar
+  // quadruplicava).
+  if (orcamento.semEndstreamAPartirDe !== undefined && inicio >= orcamento.semEndstreamAPartirDe) return null;
   const fimRelativo = bruto.indexOf('endstream', inicio);
-  if (fimRelativo === -1) return null;
+  if (fimRelativo === -1) {
+    orcamento.semEndstreamAPartirDe = inicio;
+    return null;
+  }
   const dados = buffer.subarray(inicio, fimRelativo);
 
   const filtros = /\/Filter\s*(\[[^\]]*\]|\/\w+)/.exec(dicionario)?.[1] ?? '';
 
   if (/FlateDecode/.test(filtros)) {
-    try {
-      return zlib.inflateSync(dados).toString('latin1');
-    } catch {
-      try {
-        return zlib.inflateRawSync(dados).toString('latin1');
-      } catch {
-        return null;
-      }
-    }
+    // O teto estourado LANÇA `ErroDePdf`; stream corrompido continua sendo `null`.
+    return inflarComTeto(dados, orcamento)?.toString('latin1') ?? null;
   }
   if (!filtros) return dados.toString('latin1');
   // ASCIIHex, LZW, DCT e afins: não suportados, e dizer isso é melhor que
@@ -176,7 +260,12 @@ function linhasDoStream(conteudo) {
     // virava UMA linha, e a leitura terminava em "não reconheci nenhuma linha
     // de lançamento". `T*` é o operador de nova linha mais comum em PDF
     // gerado, então isso valia para a maioria das faturas (ADR-0021).
-    const op = /^(T\*|TD|Td|Tm|TL|BT|ET)(?![A-Za-z0-9])/.exec(tokens.slice(i, i + 4));
+    // ⚠️ O `slice` + regex só roda quando o caractere pode COMEÇAR um operador
+    // (T, B ou E). Rodá-lo em toda posição custava ~34 ms por MB de stream.
+    const cc = tokens.charCodeAt(i);
+    const op = cc === 84 || cc === 66 || cc === 69
+      ? /^(T\*|TD|Td|Tm|TL|BT|ET)(?![A-Za-z0-9])/.exec(tokens.slice(i, i + 4))
+      : null;
     if (op && (i === 0 || /[\s\]>)]/.test(tokens[i - 1]))) {
       const antes = tokens.slice(Math.max(0, i - 120), i);
       const nums = (antes.match(/-?\d*\.?\d+/g) ?? []).map(Number);
@@ -236,8 +325,11 @@ export function extrairTexto(buffer) {
   let streamsLidos = 0;
   let streamsIgnorados = 0;
 
+  // O orçamento de descompressão é do ARQUIVO: muitos streams médios somam.
+  const orcamento = { restante: TETO_POR_ARQUIVO };
+
   for (const obj of lista) {
-    const conteudo = conteudoDoStream(buffer, bruto, obj);
+    const conteudo = conteudoDoStream(buffer, bruto, obj, orcamento);
     if (conteudo === null) {
       if (obj.corpo.includes('stream')) streamsIgnorados += 1;
       continue;

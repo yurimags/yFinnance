@@ -211,6 +211,27 @@ export async function confirmar(db, entradaId, ajustes = {}, { automatico = fals
   }
 
   return transacao(db, async (b) => {
+    /**
+     * ⛔ A GUARDA "JÁ LANÇADA" VALE AQUI DENTRO, com a linha travada (AUD-006).
+     *
+     * A leitura lá em cima, fora da transação, não segura nada: dois toques em
+     * "Lançar" são dois `callback_query` com `update_id` diferentes, os dois
+     * leem `pendente` antes do commit do outro, e os dois gravam. Eram duas
+     * despesas iguais, e a pendência apontava só para a segunda.
+     *
+     * O `for update` faz a segunda confirmação ESPERAR o commit da primeira, e
+     * então ler `lancada`: o mesmo 409 de sempre, que `processarToque` já
+     * traduz em "Já estava lançado".
+     */
+    const travada = await b.um(
+      'select situacao from entrada_mensagens where entrada_id = $1 for update',
+      [m.entrada_id],
+    );
+    if (!travada) throw new ErroDeDominio('mensagem não encontrada', { status: 404 });
+    if (travada.situacao === 'lancada') {
+      throw new ErroDeDominio('esta mensagem já virou lançamento', { status: 409 });
+    }
+
     const criada = await transacoes.criar(b, {
       conta_id: Number(contaId),
       data,

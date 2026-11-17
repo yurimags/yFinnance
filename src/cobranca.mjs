@@ -30,6 +30,7 @@ import { transacao } from './core/banco.mjs';
 import * as assinantes from './core/assinantes.mjs';
 import { interpretarEvento } from './integracoes/stripe.mjs';
 import { agoraISO } from './core/datas.mjs';
+import * as log from './core/log.mjs';
 
 /**
  * `unique_violation` do Postgres. O CÓDIGO SQLSTATE, e não a mensagem.
@@ -92,10 +93,37 @@ async function acharAssinante(db, intencao) {
   }
   if (intencao.email) {
     const porEmail = await assinantes.porEmail(db, intencao.email);
-    if (porEmail) return porEmail;
+    if (porEmail) {
+      /**
+       * ⛔ O E-MAIL NÃO RELIGA QUEM JÁ TEM CLIENTE NO STRIPE (AUD-004).
+       *
+       * Chegar aqui quer dizer que a assinatura e o cliente do evento NÃO são
+       * os do assinante. Se ele já está vinculado a outro cliente e a
+       * assinatura dele não foi cancelada, este evento é de OUTRA compra com o
+       * mesmo e-mail: uma compra duplicada, ou alguém digitando o e-mail
+       * alheio no Payment Link. Aplicá-lo trocava os ids do assinante, e daí
+       * em diante o cancelamento da compra excedente derrubava o acesso de
+       * quem continuava pagando a primeira.
+       *
+       * ⚠️ A recusa vale só para quem está `ativa`, de propósito. Quem cancelou
+       * e quem está inadimplente (o cartão falhou e ele pagou de novo pelo
+       * Payment Link, em vez de trocar o cartão no portal) recebem um cliente
+       * novo do Stripe, e é pelo e-mail que voltam. Recusar ali deixaria a
+       * pessoa pagando a assinatura nova e sem acesso (revisão final, I3).
+       */
+      const vinculadoAOutro = porEmail.stripe_customer_id
+        && intencao.customerId
+        && porEmail.stripe_customer_id !== intencao.customerId
+        && porEmail.estado === 'ativa';
+      if (vinculadoAOutro) return { ...porEmail, [CONFLITO_DE_VINCULO]: true };
+      return porEmail;
+    }
   }
   return null;
 }
+
+/** Marca, no retorno de `acharAssinante`, o casamento por e-mail recusado. */
+const CONFLITO_DE_VINCULO = Symbol('cobranca.conflitoDeVinculo');
 
 /**
  * Aplica UM evento já verificado. Devolve o que aconteceu, sem lançar por
@@ -143,6 +171,24 @@ export async function aplicarEvento(db, evento, { agora = new Date() } = {}) {
       await registrar(b, { motivo: 'em processamento' });
 
       let assinante = await acharAssinante(b, intencao);
+
+      if (assinante?.[CONFLITO_DE_VINCULO]) {
+        // Registrado COM o tenant: é por ele que o operador acha de quem é a
+        // cobrança excedente, para reembolsar e cancelar no Dashboard.
+        await b.executar(
+          'update stripe_eventos set tenant = $1, motivo = $2 where event_id = $3',
+          [
+            assinante.tenant,
+            'e-mail casou com assinante já vinculado a outro cliente (possível compra duplicada)',
+            intencao.id,
+          ],
+        );
+        // ⚠️ E no LOG, com o tenant (que é sorteado e pode aparecer; o e-mail
+        // nunca): não há tela para `stripe_eventos`, e uma cobrança excedente
+        // que ninguém vê é um cliente pagando em dobro até reclamar.
+        log.aviso('cobranca', `evento ${intencao.id} recusado: e-mail de assinante já vinculado a outro cliente do Stripe (tenant ${assinante.tenant}); possível compra duplicada a reembolsar`);
+        return { ...intencao, novo: true, aplicado: false, tenant: assinante.tenant, conflitoDeVinculo: true };
+      }
 
       /**
        * O nascimento de um assinante pagante.

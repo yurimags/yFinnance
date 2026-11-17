@@ -777,6 +777,39 @@ rota('DELETE', '/api/assinante', async ({ ctx, corpo }) => {
    * comportamento geral de erro de `fs` subindo pelo roteador, não desta rota, e
    * está no backlog da Fase F — mas é bom saber que era assim que se descobria.
    */
+  /**
+   * ⛔ A ASSINATURA É CANCELADA NO STRIPE ANTES DE QUALQUER COISA SER APAGADA
+   * (AUD-005, achado A8-01, decisão D-3 do dono em 16/11/2026).
+   *
+   * Sem isto o titular excluía a conta e continuava sendo cobrado; a renovação
+   * seguinte trazia o e-mail dele e recriava o cadastro no registro.
+   *
+   * A ordem é a garantia: se o Stripe falha, NADA é apagado e a resposta diz
+   * por quê. O contrário (apagar e depois tentar cancelar) deixaria, na falha,
+   * uma cobrança viva sem conta nenhuma por onde o titular pudesse cancelá-la.
+   *
+   * ⚠️ `cancelada` não chama o Stripe: a assinatura já acabou do lado de lá.
+   */
+  const assinaturaStripe = ctx.assinante.stripe_subscription_id;
+  if (assinaturaStripe && ctx.assinante.estado !== 'cancelada') {
+    try {
+      await stripe.cancelarAssinatura({
+        chave: ctx.stripe?.chaveSecreta ?? '',
+        subscriptionId: assinaturaStripe,
+        buscar: ctx.buscarStripe ?? undefined,
+      });
+    } catch (causa) {
+      // O texto do Stripe fica no LOG. Ao titular vai o que ele pode fazer.
+      log.erro('assinante', `cancelamento no Stripe falhou na exclusão de ${ctx.tenant}: ${causa?.message ?? causa}`);
+      const e = new Error(
+        'Não foi possível cancelar a assinatura no Stripe, e por isso a conta NÃO foi excluída. '
+        + 'Tente de novo em alguns minutos, ou cancele a assinatura pelo portal de cobrança e repita a exclusão.',
+      );
+      e.status = 502;
+      throw e;
+    }
+  }
+
   await ctx.resolvedor.fecharTenant(ctx.tenant);
 
   const r = await excluirAssinante(ctx.tenant, { forcar: true, registro: ctx.registro });
@@ -1022,7 +1055,7 @@ rota('GET', '/api/admin/admins', async ({ ctx }) => {
  *
  * ⚠️ `senha_inicial` é a ÚNICA vez que ela existe em texto. Não há rota que a
  * leia de novo, e o banco só guarda o hash: se o operador que criou fechar a
- * tela sem copiar, o caminho é apagar e criar outro. É o preço de não guardar
+ * tela sem copiar, o caminho é desativar (rota abaixo) e criar outro. É o preço de não guardar
  * senha recuperável, e é o preço certo.
  *
  * ⛔ E ela NÃO ENTRA EM LOG, nem o e-mail — regra 15, com portão automático em
@@ -1056,6 +1089,36 @@ rota('POST', '/api/admin/admins', async ({ ctx, corpo, admin }) => {
   log.aviso('admin', `operador criado: #${criado.admin_id} (por admin #${admin.admin_id})`);
   return { admin: criado, senha_inicial: senhaInicial, __status: 201 };
 }, { status: 201 });
+
+/**
+ * Desativar um operador (AUD-013, achado A4-02).
+ *
+ * É a reação que faltava para senha vazada e para operador desligado: fecha o
+ * login, derruba as sessões abertas e registra quem fez. Ver `admins.desativar`.
+ *
+ * ⚠️ Não há "reativar" nem "trocar senha" aqui, de propósito: o caminho de
+ * volta continua sendo criar um operador novo, que agora é um caminho inteiro,
+ * porque o antigo deixa de valer.
+ */
+rota('POST', '/api/admin/admins/:id/desativar', async ({ ctx, params, admin }) => {
+  const registro = exigirRegistro(ctx);
+
+  const r = await transacao(registro, async (b) => {
+    const feito = await admins.desativar(b, params.id, { por: admin.admin_id });
+    await auditoria.registrarAdmin(b, {
+      adminId: admin.admin_id,
+      adminEmail: admin.email,
+      acao: 'desativar_operador',
+      antes: feito.antes,
+      depois: feito.depois,
+      contexto: `operador #${feito.depois.admin_id} desativado pelo painel; ${feito.sessoesRevogadas} sessão(ões) revogada(s)`,
+    });
+    return feito;
+  });
+
+  log.aviso('admin', `operador desativado: #${r.depois.admin_id} (por admin #${admin.admin_id})`);
+  return { admin: r.depois, sessoes_revogadas: r.sessoesRevogadas };
+}, { status: 200 });
 
 /** Os planos que existem, para o painel não escrever a lista de novo. */
 rota('GET', '/api/admin/planos', () => ({
