@@ -50,3 +50,4 @@ body.primeiro-acesso-ativo .pular { display: none; }
 }
 .primeiro-acesso__convite p { margin: 0; }
 .primeiro-acesso-ativo .folha-lancamento .folha-modal__topo h2 { font-size: clamp(21px, 5vw, 26px); }
+.primeiro-acesso-ativo .folha-lancamento .primeiro-acesso__passo { justify-self: start; }

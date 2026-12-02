@@ -16,7 +16,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
     conta_id: 51, nome: 'Conta do dia a dia', arquivada: 0, tipo: 'conta_corrente', moeda: 'BRL',
     saldo_inicial_centavos: 20000, saldo_centavos: 20000, qtd_transacoes: 0, ...dados,
   });
-  const estado = () => ({ contas: [], linhas: [], compras: [], criacoes: [], assistente: 0 });
+  const estado = () => ({ contas: [], linhas: [], compras: [], criacoes: [] });
   const assinantes = new Map();
   let tenant, dados, sessao, registro, falhaConta, falhaGasto, liberarGasto;
   let sinalDeEnvio;
@@ -39,6 +39,9 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
     const req = route.request();
     const url = new URL(req.url());
     const responder = (json, status = 200) => route.fulfill({ json, status });
+    const linhasDoPeriodo = () => dados.linhas.filter((l) =>
+      l.data >= (url.searchParams.get('de') ?? l.data) && l.data <= (url.searchParams.get('ate') ?? l.data));
+    const gastos = (linhas) => linhas.reduce((total, l) => total - l.valor_centavos, 0);
     switch (url.pathname) {
       case '/api/auth/estado': return responder({ exige_login: !registro, precisa_criar_conta: registro });
       case '/api/auth/refresh': return sessao ? responder(acesso()) : responder({}, 401);
@@ -56,9 +59,13 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
           dados.criacoes.push(corpo);
           if (falhaConta === 'validacao') return responder({ erro: 'Escolha outro nome.', campo: 'nome' }, 422);
           const criada = conta({ ...corpo, saldo_centavos: corpo.saldo_inicial_centavos });
+          if (falhaConta === 'conflito') {
+            dados.contas.push({ ...criada, saldo_inicial_centavos: 2700, saldo_centavos: 2700 });
+            return responder({ erro: 'Já existe uma conta com este nome.', campo: 'nome' }, 409);
+          }
           dados.contas.push(criada);
           if (falhaConta === 'incerta') return responder({ erro: 'Resposta incerta.' }, 503);
-          return responder(criada, 201);
+          return responder({ ...corpo, conta_id: criada.conta_id, arquivada: 0 }, 201);
         }
         return responder({
           contas: dados.contas,
@@ -72,22 +79,29 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
             await falhaGasto;
             return responder({ erro: 'Resposta incerta.' }, 503);
           }
-          const transacao = { ...corpo, transacao_id: 61, origem: 'manual' };
+          const transacao = { ...corpo, transacao_id: 61, origem: 'manual', categoria_nome: 'Alimentação' };
           dados.linhas.push(transacao);
+          const origem = dados.contas.find((c) => c.conta_id === corpo.conta_id);
+          origem.saldo_centavos += corpo.valor_centavos;
+          origem.qtd_transacoes++;
           return responder(transacao, 201);
         }
         return responder(url.searchParams.get('busca') ? { linhas: [], total: 0 }
-          : { linhas: dados.linhas, total: dados.linhas.length });
+          : { linhas: linhasDoPeriodo(), total: linhasDoPeriodo().length });
       case '/api/transacoes/totais': return responder({});
       case '/api/relatorios/receita_para_categoria':
-      case '/api/relatorios/por_categoria':
-        return responder({ itens: [], total_gasto_centavos: dados.linhas[0] ? -dados.linhas[0].valor_centavos : 0, total_receita_centavos: 0 });
-      case '/api/relatorios/serie_temporal': return responder({ pontos: [] });
+        return responder({ total_gasto_centavos: gastos(linhasDoPeriodo()), total_receita_centavos: 0 });
+      case '/api/relatorios/por_categoria': {
+        const total = gastos(linhasDoPeriodo());
+        return responder({ total_gasto_centavos: total, itens: total ? [{ categoria_id: 1, categoria: 'Alimentação', gasto_centavos: total }] : [] });
+      }
+      case '/api/relatorios/serie_temporal':
+        return responder({ pontos: linhasDoPeriodo().map((l) => ({ periodo: l.data, saidas: l.valor_centavos })) });
       case '/api/orcamentos': return responder({ situacao: { itens: [] } });
       case '/api/assinaturas': return responder({ assinaturas: [] });
       case '/api/entrada': return responder({ mensagens: [] });
       case '/api/entrada/resumo': return responder({ pendentes: 0 });
-      case '/api/assistente': dados.assistente++; return responder({ ativo: false });
+      case '/api/assistente': return responder({ ativo: false });
       default: return route.continue();
     }
   });
@@ -167,7 +181,8 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
       conferir('Conta usa POST existente em ' + sufixo, criacao.nome === 'Conta do dia a dia' && criacao.tipo === 'conta_corrente'
         && criacao.saldo_inicial_centavos === -12550 && criacao.data_saldo_inicial === hoje && dados.contas.length === 1, criacao);
       conferir('Folha do + abre com o valor focado em ' + sufixo,
-        await folha.getAttribute('class').then((c) => c.includes('folha-lancamento')) && await focado(folha.getByLabel('Quanto foi?')));
+        await folha.getAttribute('class').then((c) => c.includes('folha-lancamento')) && await focado(folha.getByLabel('Quanto foi?'))
+          && await folha.getByText('Passo 2 de 3', { exact: true }).isVisible());
       await verificarTela(folha.getByLabel('Quanto foi?'), largura, tema, 2);
       await capture('02-gasto-' + sufixo);
       if (casoComFalhas) {
@@ -216,6 +231,14 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
       await recente.waitFor();
       conferir('Resumo mostra o gasto e recebe foco em ' + sufixo, await focado(h1('Oi!')) && new URL(page.url()).hash === '#/resumo');
       await capture('04-resumo-' + sufixo);
+      await navegar('contas');
+      await h1('Contas e cartões').waitFor();
+      const saldoDaConta = page.locator('tbody tr').filter({ hasText: 'Conta do dia a dia' });
+      conferir('Contas já mostra saldo e contagem após o gasto em ' + sufixo,
+        (await saldoDaConta.locator('[data-rotulo="Saldo atual"]').textContent()).includes('137,84')
+          && await saldoDaConta.locator('[data-rotulo="Lanç."]').textContent() === '1');
+      await navegar('resumo');
+      await recente.waitFor();
       await page.reload();
       await recente.waitFor();
       conferir('Fluxo concluído não reaparece em ' + sufixo, await tela.count() === 0);
@@ -245,7 +268,8 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   await botao('Pular', tela).click();
   await h1('Oi!').waitFor();
   conferir('Pular as três etapas termina no Resumo sem mutações', new URL(page.url()).hash === '#/resumo'
-    && dados.criacoes.length === 0 && dados.compras.length === 0);
+    && dados.criacoes.length === 0 && dados.compras.length === 0
+    && await page.locator('.resumo__convite').getByRole('link', { name: 'Conectar o WhatsApp' }).isVisible());
   await page.reload();
   await h1('Oi!').waitFor();
   conferir('Pular também conclui para este navegador', await tela.count() === 0);
@@ -261,6 +285,12 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   conferir('A folha do + oferece Pular sem registrar gasto', dados.criacoes.length === 1 && dados.compras.length === 0);
   await botao('Pular', tela).click();
   await h1('Oi!').waitFor();
+  await navegar('contas');
+  await h1('Contas e cartões').waitFor();
+  const semGasto = page.locator('tbody tr').filter({ hasText: 'Conta teste' });
+  conferir('Ao pular o gasto, Contas já mostra saldo inicial e zero lançamentos',
+    (await semGasto.locator('[data-rotulo="Saldo atual"]').textContent()).includes('0,00')
+      && await semGasto.locator('[data-rotulo="Lanç."]').textContent() === '0');
 
   comecar('existente', { entrar: false });
   dados.contas.push(conta({ arquivada: 1 }));
@@ -271,6 +301,17 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   await botao('Entrar').click();
   await h1('Planos').waitFor();
   conferir('Login com conta arquivada preserva a rota', await tela.count() === 0 && new URL(page.url()).hash === '#/planos');
+
+  comecar('conflito');
+  await ir();
+  await passo(1);
+  falhaConta = 'conflito';
+  await tela.getByLabel('Nome da conta').fill('Conta concorrente');
+  await tela.getByLabel('Saldo atual em reais').fill('40,00');
+  await botao('Criar conta', tela).click();
+  await tela.getByText('Já existe uma conta com este nome.').waitFor({ timeout: 2500 });
+  conferir('Conta homônima com outro saldo conserva o erro de conflito',
+    await tela.getByLabel('Saldo atual em reais').inputValue() === '40,00' && await folha.count() === 0);
 
   const vazio = page.locator('.estado-vazio');
   comecar('pular');
@@ -296,6 +337,12 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   await page.getByRole('dialog', { name: 'Nova conta' }).waitFor();
   await page.keyboard.press('Escape');
   conferir('Contas e cartões oferece cadastro na lista vazia', await botao('Criar primeira conta').isVisible());
+  await navegar('transacoes/faturas');
+  await botao('Cadastrar cartão').click();
+  const novoCartao = page.getByRole('dialog', { name: 'Nova conta' });
+  conferir('Faturas sem cartão abre o cadastro com o tipo correto',
+    await novoCartao.locator('select[name="tipo"]').inputValue() === 'cartao_credito');
+  await page.keyboard.press('Escape');
 
   comecar('pular-gasto');
   await ir('resumo');

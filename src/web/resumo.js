@@ -101,7 +101,7 @@ function desenhar(d, hoje) {
   ];
 }
 
-function semContas() {
+function semContas(assistente) {
   return el('div', { class: 'resumo' }, [
     el('h1', { class: 'resumo__saudacao', texto: 'Oi!' }),
     cartao(vazio({
@@ -110,11 +110,12 @@ function semContas() {
       acao: el('a', { class: 'acao', href: '#/contas', texto: estado.contas.length
         ? 'Criar uma conta' : 'Criar sua primeira conta' }),
     })),
+    convite(assistente),
   ]);
 }
 
 export async function renderResumo() {
-  if (!estado.contas.some((c) => !c.arquivada)) return semContas();
+  if (!estado.contas.some((c) => !c.arquivada)) return semContas(await api('/api/assistente').catch(() => null));
   const hoje = F.hojeISO();
   const leitor = criarLeitorResumo({ api, hojeISO: hoje });
   let periodo = periodoDe(lerGuardado(), hoje);

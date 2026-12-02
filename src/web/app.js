@@ -615,6 +615,9 @@ async function iniciarApp() {
   if (iniciarPrimeiroAcesso({
     area: conteudo(), estado, api, tenant: tenantAtual(), abrirLancamento,
     aoConcluir: async () => {
+      try { await recarregarBase(); }
+      catch { aviso('Não deu para atualizar as contas. Recarregue a página para tentar novamente.', 'erro'); }
+      document.body.classList.remove('sem-casca', 'primeiro-acesso-ativo');
       history.replaceState(null, '', '#/resumo');
       await navegar('resumo');
       if (rotaAtual().nome !== 'resumo') return;

@@ -40,7 +40,7 @@ function tela(passo, titulo, descricao, corpo) {
       ]),
       h1,
       el('p', { class: 'primeiro-acesso__descricao texto-suave', texto: descricao }),
-      corpo ? cartao(corpo, { classe: 'primeiro-acesso__cartao' }) : null,
+      cartao(corpo, { classe: 'primeiro-acesso__cartao' }),
     ]),
   ]);
 }
@@ -98,7 +98,8 @@ async function criarPrimeiraConta(api, dados) {
     // A lista permite recuperar uma gravação cuja resposta se perdeu.
     if (e.status && e.status < 500 && e.status !== 409) throw e;
     const lista = await api('/api/contas').catch(() => null);
-    const conta = lista?.contas?.find((c) => !c.arquivada && c.nome === dados.nome);
+    const conta = lista?.contas?.find((c) => !c.arquivada
+      && Object.entries(dados).every(([campo, valor]) => c[campo] === valor));
     if (conta) return conta;
     if (lista && e.status === 409) throw e;
     throw new Error('Não deu para confirmar a criação. Confira o nome e tente novamente.');
@@ -138,33 +139,34 @@ export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamen
       return;
     }
     if (passo === 'gasto') {
-      const ativa = temContaAtiva(estado.contas);
-      apresentar(tela(2, 'Lance um gasto de hoje', ativa
-        ? 'Escolha uma compra de hoje para ver como ela aparece no Resumo.'
-        : 'Você precisa de uma conta para registrar um gasto.', ativa ? null : [
+      if (temContaAtiva(estado.contas)) {
+        area.replaceChildren();
+        abrirLancamento(null, { aoAvancar: () => mostrar('whatsapp') });
+        return;
+      }
+      apresentar(tela(2, 'Lance um gasto de hoje', 'Você precisa de uma conta para registrar um gasto.', [
         el('div', { class: 'primeiro-acesso__acoes' }, [
           botao('Criar conta', () => mostrar('conta')),
           botao('Pular', () => mostrar('whatsapp'), true),
         ]),
       ]));
-      if (ativa) abrirLancamento(null, { aoAvancar: () => mostrar('whatsapp') });
       return;
     }
 
     const terminar = () => {
       guardar('concluido');
-      document.body.classList.remove('sem-casca', 'primeiro-acesso-ativo');
+      continuar.disabled = true;
+      pular.disabled = true;
       void aoConcluir();
     };
+    const continuar = botao('Ir para o Resumo', terminar);
+    const pular = botao('Pular', terminar, true);
     apresentar(tela(3, 'Seus gastos pelo WhatsApp', CONVITE_WHATSAPP, [
       el('div', { class: 'primeiro-acesso__convite' }, [
         icone('entrada', { tamanho: 36 }),
         el('p', { texto: 'Você encontra este convite no Resumo e em Mais.' }),
       ]),
-      el('div', { class: 'primeiro-acesso__acoes' }, [
-        botao('Ir para o Resumo', terminar),
-        botao('Pular', terminar, true),
-      ]),
+      el('div', { class: 'primeiro-acesso__acoes' }, [continuar, pular]),
     ]));
   }
 }

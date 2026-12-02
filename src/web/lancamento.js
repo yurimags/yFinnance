@@ -220,6 +220,7 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
   rodape.replaceChildren(...acoesDeEdicao());
 
   const corpo = el('div', { class: 'lancamento' }, [
+    aoAvancar ? el('p', { id: 'primeiro-acesso-etapa', class: 'primeiro-acesso__passo', texto: 'Passo 2 de 3' }) : null,
     el('div', { class: 'lancamento__valor' }, [
       rotuloDoValor,
       el('div', { class: 'lancamento__valor-linha' }, [el('span', { class: 'lancamento__moeda', 'aria-hidden': 'true', texto: 'R$' }), valor]),
@@ -255,7 +256,10 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
     },
   });
   d.classList.add('folha-lancamento');
-  if (aoAvancar) d.addEventListener('cancel', (e) => { if (l.estado().enviando) e.preventDefault(); });
+  if (aoAvancar) {
+    d.setAttribute('aria-describedby', 'primeiro-acesso-etapa');
+    d.addEventListener('cancel', (e) => { if (l.estado().enviando) e.preventDefault(); });
+  }
   else window.addEventListener('hashchange', aoNavegar);
   valor.focus();
   if (l.edicao && l.protegidos.includes('valor')) descricao.focus();
