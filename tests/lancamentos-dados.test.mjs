@@ -52,7 +52,7 @@ test('consultaDoFiltro: monta a query literal', () => {
   const f = { ...FILTRO_PADRAO, conta_id: '2', sem_categoria: true, busca: 'café' };
   assert.deepEqual(consultaDoFiltro(f, { regime: 'caixa', limite: 100, deslocamento: 200 }), {
     conta_id: '2', categoria_id: '', de: '', ate: '', busca: 'café', sentido: '', conciliado: '',
-    sem_categoria: '1', origem: '', ordenar_por: 'data', ordem: 'desc',
+    sem_categoria: '1', origem: '', ordenar_por: 'data_caixa', ordem: 'desc',
     regime: 'caixa', limite: 100, deslocamento: 200,
   });
   assert.equal(consultaDoFiltro(FILTRO_PADRAO, { regime: 'competencia', limite: 100, deslocamento: 0 }).sem_categoria, '');
@@ -166,4 +166,23 @@ test('marcarRepetidas: só a cópia dentro do arquivo é repetida, pelo hash', (
   assert.deepEqual(r.map((i) => [i.linha, i.repetidaNoArquivo]), [[1, false], [2, true], [3, true], [4, false]]);
   assert.equal(itens[1].repetidaNoArquivo, undefined, 'não altera os itens recebidos');
   assert.deepEqual(marcarRepetidas(undefined), []);
+});
+
+test('consultaDoFiltro: em caixa, ordenar por data usa a data de caixa (mesma do agrupamento)', () => {
+  const caixa = consultaDoFiltro(FILTRO_PADRAO, { regime: 'caixa', limite: 100, deslocamento: 0 });
+  assert.equal(caixa.ordenar_por, 'data_caixa');
+  assert.equal(consultaDoFiltro(FILTRO_PADRAO, { regime: 'competencia', limite: 100, deslocamento: 0 }).ordenar_por, 'data');
+  assert.equal(consultaDoFiltro({ ...FILTRO_PADRAO, ordenar_por: 'valor' }, { regime: 'caixa', limite: 100, deslocamento: 0 }).ordenar_por, 'valor');
+  assert.equal(FILTRO_PADRAO.ordenar_por, 'data', 'o filtro da tela continua dizendo Data');
+});
+
+test('marcarRepetidas: cópia de um lançamento que já existe no banco não é "repetida no arquivo"', () => {
+  // O servidor marca as duas cópias como existentes quando o hash já está no banco:
+  // nenhuma entra, e a tela não pode mandar lançar a outra à mão.
+  const conflito = { transacao_id: 9, data: '2026-11-10', valor_centavos: -4290, descricao: 'COMPRA' };
+  const itens = [
+    { linha: 1, situacao: 'duplicada', hash_dedupe: 'h5', conflito },
+    { linha: 2, situacao: 'duplicada', hash_dedupe: 'h5', conflito },
+  ];
+  assert.deepEqual(marcarRepetidas(itens).map((i) => i.repetidaNoArquivo), [false, false]);
 });

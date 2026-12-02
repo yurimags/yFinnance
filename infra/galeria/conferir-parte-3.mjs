@@ -118,6 +118,12 @@ async (page) => {
   await pronto();
   await page.locator('.lancamentos__direcao').click(); await pronto();
 
+  await page.evaluate(() => localStorage.setItem('financas.regime', 'caixa'));
+  await abrir('transacoes', 'ordenar-caixa');
+  const qCaixa = pedidos.at(-1);
+  conferir('Ordenar por Data em caixa consulta a data de caixa', qCaixa?.regime === 'caixa' && qCaixa.ordenar_por === 'data_caixa', qCaixa);
+  await page.evaluate(() => localStorage.removeItem('financas.regime'));
+
   // 6. Atalho do Resumo chega limpo, com sentido de saída e sem busca antiga.
   await abrir('transacoes/busca/velha', 'busca-velha');
   const atalho = page.waitForRequest((r) => ehLista(r.url()) && new URL(r.url()).searchParams.get('categoria_id') === '1');
@@ -193,24 +199,41 @@ async (page) => {
 
   // 13. Prévia de importação: cópia repetida no arquivo não é "já existe" (AUD-008).
   const linhaPrevia = (indice, situacao, hash, motivo) => ({ indice, situacao, motivo, conflito: null, hash_dedupe: hash, data: '2026-11-10', descricao_original: `COMPRA ${indice}`, valor_centavos: -4290 });
+  const previaBanco = [0, 1].map((i) => ({
+    ...linhaPrevia(i, 'duplicada', 'h9', 'mesma conta, data, valor e descrição já existem'),
+    descricao_original: 'COMPRA',
+    conflito: { transacao_id: 9, data: '2026-11-10', valor_centavos: -4290, descricao: 'COMPRA' },
+  }));
+  let apenasDoBanco = false;
   await page.route((u) => u.pathname === '/api/importar/arquivos', (rota) => rota.fulfill({ json: { diretorio: null, arquivos: [{ nome: 'extrato.ofx', formato_provavel: 'ofx', bytes: 2048, modificado_em: '2026-11-17T10:00:00Z' }] } }));
   await page.route((u) => u.pathname === '/api/importar/previa', (rota) => rota.fulfill({ json: {
     arquivo: 'extrato.ofx', formato: 'ofx', conta: { conta_id: 1, nome: 'Conta do dia a dia' }, bytes: 2048, hash_arquivo: 'x', ja_importado: [], meta: { avisos: [], rejeitadas: [] },
-    resumo: { novas: 1, duplicadas: 3, suspeitas: 0 },
-    itens: [linhaPrevia(0, 'nova', 'h1', ''), linhaPrevia(1, 'duplicada', 'h1', 'linha repetida dentro do próprio lote (igual à linha 1)'),
+    resumo: { novas: apenasDoBanco ? 0 : 1, duplicadas: apenasDoBanco ? 2 : 3, suspeitas: 0 },
+    itens: apenasDoBanco ? previaBanco : [linhaPrevia(0, 'nova', 'h1', ''), linhaPrevia(1, 'duplicada', 'h1', 'linha repetida dentro do próprio lote (igual à linha 1)'),
       linhaPrevia(2, 'duplicada', 'h1', 'linha repetida dentro do próprio lote (igual à linha 1)'), linhaPrevia(3, 'duplicada', 'h9', 'mesma conta, data, valor e descrição já existem')],
   } }));
-  await abrir('transacoes/importar', 'previa');
-  await page.locator('#conteudo tr', { hasText: 'extrato.ofx' }).getByRole('button', { name: 'Importar', exact: true }).click();
-  await page.getByRole('button', { name: 'Pré-visualizar' }).click();
-  await page.locator('.previa__linha').first().waitFor();
-  const situacoes = await page.locator('.previa__linha').evaluateAll((ls) => ls.map((l) => l.querySelector('td:nth-child(2)').textContent.trim()));
+  const abrirPrevia = async (caso) => {
+    await abrir('transacoes/importar', caso);
+    await page.locator('#conteudo tr', { hasText: 'extrato.ofx' }).getByRole('button', { name: 'Importar', exact: true }).click();
+    await page.getByRole('button', { name: 'Pré-visualizar' }).click();
+    await page.locator('.previa__linha').first().waitFor();
+    return page.locator('.previa__linha').evaluateAll((ls) => ls.map((l) => l.querySelector('td:nth-child(2)').textContent.trim()));
+  };
+  const situacoes = await abrirPrevia('previa');
   conferir('Prévia marca as cópias do arquivo como repetidas no arquivo', situacoes[1] === 'repetida no arquivo' && situacoes[2] === 'repetida no arquivo', situacoes);
   conferir('Prévia marca o duplicado do banco como já existe', situacoes[3] === 'já existe' && situacoes[0] === 'nova', situacoes);
   const resumoPrevia = await page.locator('.previa__resumo').textContent();
   conferir('Resumo da prévia separa repetidas no arquivo de já existem', resumoPrevia.includes('2 repetidas no arquivo') && resumoPrevia.includes('1 já existe'), resumoPrevia);
   conferir('Prévia explica que a cópia repetida não é lançamento que já existia', (await page.locator('.previa__repetidas').textContent()).includes('não é um lançamento que já existia'));
   conferir('Prévia sem null, undefined ou NaN', !/\bnull\b|\bundefined\b|NaN/.test(await page.locator('.modal').last().textContent()));
+  await page.keyboard.press('Escape');
+  apenasDoBanco = true;
+  const situacoesBanco = await abrirPrevia('previa-banco');
+  conferir('As duas ocorrências do hash existente são marcadas como já existe',
+    situacoesBanco.length === 2 && situacoesBanco.every((situacao) => situacao === 'já existe')
+      && (await page.locator('.previa__resumo').textContent()).includes('2 já existem'), situacoesBanco);
+  conferir('Prévia de hash existente não orienta lançar uma cópia à mão',
+    await page.locator('.previa__repetidas').count() === 0 && !/à mão/.test(await page.locator('.modal').last().textContent()));
   await page.keyboard.press('Escape');
   await page.unroute((u) => u.pathname === '/api/importar/arquivos').catch(() => {});
   await page.unroute((u) => u.pathname === '/api/importar/previa').catch(() => {});
@@ -319,6 +342,22 @@ async (page) => {
   conferir('Pendências atrasadas não aparecem em Tudo', await page.locator('.conferir__item').count() === 0 && await page.locator('.lanc-item').count() === 3 && await page.evaluate(() => location.hash === '#/transacoes'));
   await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
 
+  // 17. Teclado: ordenar, inverter e remover pílula não jogam o foco no topo.
+  await abrir('transacoes/categoria/1/de/2026-11-01/ate/2026-11-30', 'foco');
+  await page.locator('.lancamentos__ordem [data-ordem="valor"]').focus();
+  await page.keyboard.press('Enter'); await pronto();
+  const focoOrdem = await page.evaluate(() => document.activeElement?.dataset?.ordem ?? document.activeElement?.tagName);
+  await page.locator('.lancamentos__direcao').focus();
+  await page.keyboard.press('Enter'); await pronto();
+  const focoDirecao = await page.evaluate(() => document.activeElement?.classList.contains('lancamentos__direcao'));
+  const pilulasAntes = await page.locator('.lancamentos__ativo').count();
+  await page.locator('.lancamentos__ativo').first().focus();
+  await page.keyboard.press('Enter'); await pronto();
+  const focoPilula = await page.evaluate(() => document.activeElement?.classList.contains('lancamentos__ativo') || document.activeElement?.getAttribute('name') === 'busca');
+  conferir('Teclado: ordenar mantém o foco no botão escolhido', focoOrdem === 'valor', focoOrdem);
+  conferir('Teclado: inverter mantém o foco na direção', focoDirecao);
+  conferir('Teclado: remover pílula leva o foco à próxima pílula ou à busca', focoPilula && await page.locator('.lancamentos__ativo').count() === pilulasAntes - 1);
+
   // 10. Computador: seleção com barra de lote.
   await page.setViewportSize({ width: 1280, height: 900 });
   await abrir('lancamentos', 'computador');
@@ -329,8 +368,10 @@ async (page) => {
   const lote = page.locator('.lancamentos__lote');
   conferir('Barra de lote aparece com 2 selecionados', await lote.isVisible() && (await lote.textContent()).includes('2 selecionados'));
   conferir('Lote oferece categorizar e conferir', await lote.getByRole('button', { name: 'Categorizar' }).isVisible() && await lote.getByRole('button', { name: 'Marcar como conferidos' }).isVisible());
-  await lote.getByRole('button', { name: 'Limpar seleção' }).click();
+  await lote.getByRole('button', { name: 'Limpar seleção' }).press('Enter');
   conferir('Limpar seleção esconde a barra', !(await lote.isVisible()));
+  const focoNaPrimeiraCaixa = await page.locator('.lanc-item__marcar').first().evaluate((caixa) => document.activeElement === caixa && !caixa.checked);
+  conferir('Teclado: limpar seleção devolve o foco à primeira caixa desmarcada', focoNaPrimeiraCaixa);
 
   // 11. Atalho / foca a busca.
   await page.locator('body').click({ position: { x: 600, y: 5 } });

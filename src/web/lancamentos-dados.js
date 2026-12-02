@@ -47,7 +47,10 @@ export function filtroDosArgs(args, atual = FILTRO_PADRAO) {
 
 /** A query de `GET /api/transacoes` para o filtro, a página e o regime. */
 export function consultaDoFiltro(filtro, { regime, limite, deslocamento }) {
-  return { ...filtro, sem_categoria: filtro.sem_categoria ? '1' : '', regime, limite, deslocamento };
+  // Em caixa a lista agrupa pela data de caixa; ordenar pela de competência
+  // espalharia o mesmo dia pela lista e repetiria o cabeçalho.
+  const ordenar_por = regime === 'caixa' && filtro.ordenar_por === 'data' ? 'data_caixa' : filtro.ordenar_por;
+  return { ...filtro, ordenar_por, sem_categoria: filtro.sem_categoria ? '1' : '', regime, limite, deslocamento };
 }
 
 const ROTULO_ORIGEM = {
@@ -135,10 +138,14 @@ export function origemDoItem(t, conta) {
  * própria lista. Não depende do texto de `motivo`.
  */
 export function marcarRepetidas(itens) {
-  const vistos = new Set();
+  // Situação da primeira ocorrência de cada hash. Se ela já existia no banco,
+  // todas as cópias também existem e nenhuma entra: não são "repetidas no
+  // arquivo", são "já existe".
+  const primeira = new Map();
   return (itens ?? []).map((item) => {
-    const repetidaNoArquivo = item.situacao === 'duplicada' && Boolean(item.hash_dedupe) && vistos.has(item.hash_dedupe);
-    if (item.hash_dedupe) vistos.add(item.hash_dedupe);
+    const h = item.hash_dedupe;
+    const repetidaNoArquivo = item.situacao === 'duplicada' && Boolean(h) && primeira.has(h) && primeira.get(h) !== 'duplicada';
+    if (h && !primeira.has(h)) primeira.set(h, item.situacao);
     return { ...item, repetidaNoArquivo };
   });
 }

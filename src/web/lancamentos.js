@@ -171,7 +171,24 @@ export async function renderLancamentos(args = []) {
   });
   botaoFiltros.addEventListener('click', () => abrirFiltros(filtro, (novo) => { filtro = novo; carregar(); }));
 
+  /** Qual controle tinha o foco antes de redesenhar, para devolvê-lo ao equivalente novo. */
+  function focoAtual() {
+    const a = document.activeElement;
+    if (!a || !raiz.contains(a)) return null;
+    if (a.dataset.ordem) return { tipo: 'ordem', valor: a.dataset.ordem };
+    if (a.classList.contains('lancamentos__direcao')) return { tipo: 'direcao' };
+    if (a.classList.contains('lancamentos__ativo')) return { tipo: 'pilula', indice: [...ativos.children].indexOf(a) };
+    return null;
+  }
+  function devolverFoco(f) {
+    if (!f) return;
+    if (f.tipo === 'ordem') ordem.querySelector(`[data-ordem="${f.valor}"]`)?.focus();
+    if (f.tipo === 'direcao') ordem.querySelector('.lancamentos__direcao')?.focus();
+    if (f.tipo === 'pilula') (ativos.children[Math.min(f.indice, ativos.children.length - 1)] ?? busca).focus();
+  }
+
   function desenharControles() {
+    const foco = focoAtual();
     const pilulas = filtrosAtivos(filtro, { contas: estado.contas, categorias: estado.categorias });
     botaoFiltros.replaceChildren(icone('filtro', { tamanho: 18 }), pilulas.length ? `Filtros (${pilulas.length})` : 'Filtros');
     ativos.replaceChildren(...pilulas.map((p) => el('button', {
@@ -196,6 +213,7 @@ export async function renderLancamentos(args = []) {
         onclick: () => { filtro = { ...filtro, ordem: filtro.ordem === 'asc' ? 'desc' : 'asc' }; carregar(); },
       }, [icone(filtro.ordem === 'asc' ? 'seta_cima' : 'seta_baixo', { tamanho: 18 }), filtro.ordem === 'asc' ? 'Crescente' : 'Decrescente']),
     );
+    devolverFoco(foco);
   }
 
   function desenharTotais(t = {}) {
@@ -232,6 +250,7 @@ export async function renderLancamentos(args = []) {
         selecionadas.clear();
         for (const c of lista.querySelectorAll('.lanc-item__marcar')) c.checked = false;
         desenharLote();
+        lista.querySelector('.lanc-item__marcar')?.focus();
       }, { secundario: true }),
     );
   }
