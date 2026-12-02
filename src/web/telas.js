@@ -12,7 +12,7 @@ import * as F from './formato.js';
 import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
 import { renderPlanos } from './planos.js';
-import { renderMais, renderWhatsApp, renderAparencia } from './mais.js';
+import { renderMais, renderWhatsApp, renderAparencia, renderMinhaAssinatura, renderMeusDados, renderSair } from './mais.js';
 import { abrirLancamento } from './lancamento.js';
 import { renderLancamentos, abasDeLancamentos } from './lancamentos.js';
 import { renderConferir } from './conferir.js';
@@ -21,6 +21,7 @@ import { filtroDeAtalho, contextoDeAnalise, analisePermitida } from './resumo-da
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
   definirRegime, navegar, rotaAtual, preferenciaDeTema, definirTema,
+  tenantAtual, finalizarExclusao, sair, estaLogado, menuDaConta,
 } from './app.js';
 
 export const TELAS = {};
@@ -33,7 +34,13 @@ export const GRUPOS_MENU = [
   { titulo: 'Planos', telas: ['orcamentos'] },
   { titulo: 'Mais', telas: ['mais'] },
 ];
-TELAS.mais = { titulo: 'Mais', tecla: 'M', icone: 'ajustes', render: renderMais };
+TELAS.mais = { titulo: 'Mais', tecla: 'M', icone: 'ajustes', render: () => renderMais(estado.assinaturaBloqueada) };
+TELAS['minha-assinatura'] = { titulo: 'Minha assinatura do yFinnance', render: () => renderMinhaAssinatura(api, estado.assinaturaBloqueada) };
+TELAS['meus-dados'] = {
+  titulo: 'Meus dados',
+  render: () => renderMeusDados(api, { tenant: tenantAtual(), aoExcluir: finalizarExclusao, bloqueio: estado.assinaturaBloqueada }),
+};
+TELAS.sair = { titulo: 'Sair', render: () => renderSair(sair, estaLogado() && !estado.assinaturaBloqueada ? menuDaConta : null) };
 TELAS.whatsapp = { titulo: 'Conectar o WhatsApp', render: () => renderWhatsApp(() => api('/api/assistente')) };
 TELAS.aparencia = { titulo: 'Aparência', render: () => renderAparencia(preferenciaDeTema(), definirTema) };
 

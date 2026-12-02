@@ -96,6 +96,8 @@ const ICONES = {
   alvo: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M12 11.5v.01'],
   lupa: ['M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z', 'M15.5 15.5L20 20'],
   filtro: ['M4 6h16', 'M7 12h10', 'M10 18h4'],
+  arquivo: ['M6 3h8l4 4v14H6z', 'M14 3v5h4', 'M9 12h6', 'M9 16h6'],
+  sair: ['M10 5H4v14h6', 'M8 12h12', 'M16 8l4 4-4 4'],
 };
 
 /** Fonte única da marca usada na lateral e na entrada. */
@@ -699,6 +701,10 @@ export function baixarCsv(nomeArquivo, colunas, linhas) {
   ].join('\r\n');
 
   const blob = new Blob([`﻿${corpo}`], { type: 'text/csv;charset=utf-8' });
+  baixarArquivo(nomeArquivo, blob);
+}
+
+export function baixarArquivo(nomeArquivo, blob) {
   const url = URL.createObjectURL(blob);
   const a = el('a', { href: url, download: nomeArquivo });
   document.body.appendChild(a);

@@ -11,6 +11,7 @@ import { cartao, botaoAcao } from './pecas.js';
 import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea, marcarPendencias, mostrarAssistenteNaLateral } from './casca.js';
 import { atualizarAbas } from './lancamentos.js';
 import { CHAVE, lerPreferencia, aplicar } from './tema.js';
+import { tenantDaSessao } from './mais.js';
 
 // ---------------------------------------------------------------------------
 // Token de sessão (ADR-0003: vem no fragmento, não na query)
@@ -115,6 +116,7 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null 
     const e = new Error(dados.erro ?? `HTTP ${resp.status}`);
     e.status = resp.status;
     e.campo = dados.campo ?? null;
+    e.assinatura = dados.assinatura ?? null;
     throw e;
   }
   if (resp.status === 409 && dados.erro) {
@@ -155,6 +157,7 @@ export const estado = {
   regime: 'competencia',
   info: null,
   pendentesConferir: 0,
+  assinaturaBloqueada: null,
 };
 
 export async function recarregarBase() {
@@ -222,9 +225,16 @@ export function rotaAtual() {
 let navegacaoAtual = 0;
 let focarBusca = false;
 let ultimaTela = null;
+const TELAS_SEM_ASSINATURA = new Set(['mais', 'minha-assinatura', 'meus-dados', 'sair']);
 
 export async function navegar(rota) {
+  const bloqueio = estado.assinaturaBloqueada;
+  if (document.body.classList.contains('sem-casca') && !bloqueio) return;
   const alvo = typeof rota === 'string' ? { nome: rota, args: [] } : rota;
+  if (bloqueio && !TELAS_SEM_ASSINATURA.has(alvo.nome)) {
+    history.replaceState(null, '', '#/mais');
+    return navegar('mais');
+  }
   const destino = resolverRota(alvo.nome);
   const tela = TELAS[destino.tela];
 
@@ -318,6 +328,34 @@ export function definirTema(tema) {
 // Barra superior
 // ---------------------------------------------------------------------------
 
+export const tenantAtual = () => tenantDaSessao(acesso);
+
+function limparAcesso() {
+  definirAcesso(null);
+  sessionStorage.removeItem(CHAVE_TOKEN);
+}
+
+export async function sair() {
+  if (exigeLogin) await api('/api/auth/logout', { metodo: 'POST' });
+  limparAcesso();
+  location.reload();
+}
+
+export function finalizarExclusao(tela) {
+  limparAcesso();
+  navegacaoAtual++;
+  estado.assinaturaBloqueada = null;
+  document.body.classList.add('sem-casca');
+  const area = conteudo();
+  area.removeAttribute('aria-busy');
+  area.replaceChildren(tela);
+  history.replaceState(null, '', location.pathname);
+  document.title = 'Conta excluída · yFinnance';
+  const titulo = tela.querySelector('h1');
+  titulo.tabIndex = -1;
+  titulo.focus();
+}
+
 /** Conta: quem sou, sessões abertas, trocar senha, sair. */
 export async function menuDaConta() {
   const eu = await api('/api/auth/eu').catch(() => null);
@@ -351,10 +389,15 @@ export async function menuDaConta() {
     acoes: [
       el('button', {
         type: 'button', class: 'botao botao--perigo', texto: 'Sair',
-        onclick: async () => {
-          await api('/api/auth/logout', { metodo: 'POST' }).catch(() => {});
-          definirAcesso(null);
-          location.reload();
+        onclick: async (e) => {
+          const acao = e.currentTarget;
+          acao.disabled = true;
+          try { await sair(); }
+          catch (falha) {
+            erro.textContent = falha.message;
+            acao.disabled = false;
+            acao.focus();
+          }
         },
       }),
       el('button', { type: 'button', class: 'botao botao--fantasma', texto: 'Fechar', onclick: fecharModal }),
@@ -411,6 +454,7 @@ async function atualizarPendencias() {
 function atalhos() {
   let aguardandoG = false;
   document.addEventListener('keydown', (e) => {
+    if (document.body.classList.contains('sem-casca') || e.target.closest?.('.modal')) return;
     const emCampo = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
@@ -551,8 +595,16 @@ async function iniciarApp() {
     window.addEventListener('hashchange', () => navegar(rotaAtual(), { forcar: true }));
     eventosInstalados = true;
   }
+  estado.assinaturaBloqueada = null;
   try { await recarregarBase(); }
-  catch (e) { conteudo().replaceChildren(telaDeErro(e)); return; }
+  catch (e) {
+    if (e.status === 402 && estaLogado()) {
+      estado.assinaturaBloqueada = { estado: e.assinatura, mensagem: e.message };
+      document.body.classList.add('sem-casca');
+      await navegar(rotaAtual());
+    } else conteudo().replaceChildren(telaDeErro(e));
+    return;
+  }
   atualizarPendencias();
   atualizarAssistenteNaLateral();
   if (!location.hash) history.replaceState(null, '', `${location.pathname}#/${ROTA_PADRAO}`);

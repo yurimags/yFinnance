@@ -1,5 +1,6 @@
 .mais-tela { display: grid; gap: 20px; }
 .mais-cabecalho h1 { margin: 0; font-size: clamp(32px, 5vw, 44px); font-weight: 600; }
+.mais-cabecalho h1:focus { outline: none; }
 .mais-cabecalho p { margin: 8px 0 0; font-size: 17px; }
 .mais-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .mais-lista { list-style: none; padding: 0; margin: 0; }
@@ -38,3 +39,11 @@
   .mais-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 }
 .mais-cartao > [hidden] { display: none; }
+
+.mais-cartao--excluir { border-left: 6px solid var(--acao); }
+.mais-cartao--excluir p + p { margin-top: 8px; }
+.mais-tela > .acao { justify-self: start; }
+.mais-cartao .campo__erro:empty, .mais-formulario .campo__erro:empty { display: none; }
+.mais-cartao .campo__erro { margin-top: 16px; }
+.mais-formulario { display: grid; gap: 16px; }
+.mais-formulario p { margin: 0; }

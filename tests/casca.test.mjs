@@ -26,3 +26,9 @@ test('as telas de WhatsApp e Aparência mantêm Mais selecionado', () => {
     assert.deepEqual(resolverRota(tela), { area: 'mais', tela });
   }
 });
+
+test('as telas de assinatura, dados e saída mantêm Mais selecionado', () => {
+  for (const tela of ['minha-assinatura', 'meus-dados', 'sair']) {
+    assert.deepEqual(resolverRota(tela), { area: 'mais', tela });
+  }
+});

@@ -1,5 +1,5 @@
 import { el, icone, marcaY } from './componentes.js';
-import { botaoAcao, cartao } from './pecas.js';
+import { cartao } from './pecas.js';
 import { CONVITE_WHATSAPP, ROTA_WHATSAPP, textoDoAssistente } from './mais.js';
 export const AREAS = [
   { id: 'resumo', rotulo: 'Resumo' },
@@ -14,6 +14,7 @@ const rotas = new Map([
   ['faturas', ['lancamentos', 'faturas']], ['importar', ['lancamentos', 'importar']],
   ['planos', ['planos', 'planos']], ['orcamentos', ['planos', 'orcamentos']],
   ['assinaturas', ['planos', 'assinaturas']], ['fluxo', ['planos', 'fluxo']],
+  ['minha-assinatura', ['mais', 'minha-assinatura']], ['meus-dados', ['mais', 'meus-dados']], ['sair', ['mais', 'sair']],
   ['whatsapp', ['mais', 'whatsapp']], ['aparencia', ['mais', 'aparencia']],
   ['mais', ['mais', 'mais']], ['categorias', ['mais', 'categorias']], ['ajustes', ['mais', 'ajustes']], ['contas', ['mais', 'contas']],
 ]);
@@ -31,7 +32,9 @@ function linkArea(a, classe) {
 export function montarCasca({ aoNovoLancamento }) {
   document.getElementById('marca-simbolo')?.replaceChildren(marcaY({ tamanho: 42 }));
   document.getElementById('menu')?.replaceChildren(...AREAS.map((a) => linkArea(a,'area-link')));
-  const novo = botaoAcao('+ Novo lançamento', aoNovoLancamento, { largo: true });
+  const novo = el('button', {
+    type: 'button', class: 'acao acao--larga', texto: '+ Novo lançamento', onclick: aoNovoLancamento,
+  });
   const convite = cartao([
     el('strong', { texto: 'Seu dinheiro, por mensagem' }),
     el('p', { class: 'convite-whatsapp__estado', texto: CONVITE_WHATSAPP }),
@@ -41,8 +44,10 @@ export function montarCasca({ aoNovoLancamento }) {
   const barra = document.querySelector('.barra-inferior');
   if (barra) {
     const itens = AREAS.map((a) => linkArea(a,'barra-inferior__area'));
-    const mais = botaoAcao('+', aoNovoLancamento);
-    mais.classList.add('barra-inferior__novo'); mais.setAttribute('aria-label','Novo lançamento');
+    const mais = el('button', {
+      type: 'button', class: 'acao barra-inferior__novo', texto: '+',
+      'aria-label': 'Novo lançamento', onclick: aoNovoLancamento,
+    });
     itens.splice(2,0,mais); barra.replaceChildren(...itens);
   }
 }
