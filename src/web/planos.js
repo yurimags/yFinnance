@@ -99,21 +99,24 @@ function linhaDetalhe({ nome, subtitulo, nota, valor, rotuloValor, abrir }) {
 
 async function carregarRecorrencias(api, hoje) {
   const { assinaturas } = await api('/api/assinaturas');
-  if (!assinaturas.some((a) => a.tipo !== 'renda')) return { itens: [], total: 0 };
+  const contas = [...new Set(assinaturas.filter((a) => a.tipo !== 'renda').map((a) => a.conta_id))];
+  if (!contas.length) return { itens: [], total: 0 };
 
   const mes = hoje.slice(0, 7);
   const lerLancamentos = async () => {
     const linhas = [];
     let deslocamento = 0;
     for (;;) {
-      const pagina = await api('/api/transacoes', { query: { mes, regime: 'competencia', limite: 2000, deslocamento } });
+      const pagina = await api('/api/transacoes', {
+        query: { de: mes + '-01', conta_id: contas, regime: 'competencia', ordem: 'asc', limite: 2000, deslocamento },
+      });
       linhas.push(...pagina.linhas.filter((linha) => linha.assinatura_id != null));
       deslocamento += pagina.linhas.length;
       if (deslocamento >= pagina.total || pagina.linhas.length === 0) return linhas;
     }
   };
   const [{ projecoes }, linhas] = await Promise.all([
-    api('/api/assinaturas/projecao', { query: { meses: 12 } }),
+    api('/api/assinaturas/projecao', { query: { meses: 13 } }),
     lerLancamentos(),
   ]);
   return recorrenciasDoMes(assinaturas, projecoes, linhas, hoje);
@@ -126,16 +129,22 @@ function painelRecorrencias({ itens, total }, abrirAssinatura) {
       el('span', { texto: 'Total do mês' }), cifra(total),
     ]),
     el('p', { class: 'texto-suave planos__nota', texto: 'Inclui as cobranças registradas e as que ainda estão previstas.' }),
-    el('ul', { class: 'planos__lista' }, itens.map(({ assinatura, vencimento, valorMes, vinculado, previsaoSemData }) =>
-      linhaDetalhe({
+    el('ul', { class: 'planos__lista' }, itens.map((item) => {
+      const { assinatura, vencimento, valorMes, vinculado, previsaoSemData, dataAgrupada } = item;
+      const semanalAgrupada = dataAgrupada || (assinatura.periodicidade === 'semanal' && previsaoSemData);
+      const rotuloData = semanalAgrupada ? 'Data de referência na projeção' : 'Próx. vencimento';
+      const semData = assinatura.ativa === 1 ? 'Sem data futura na previsão' : 'Recorrência inativa';
+      const temValorNoMes = valorMes !== 0 || vinculado;
+      return linhaDetalhe({
         nome: assinatura.nome,
-        subtitulo: vencimento ? `Próx. vencimento: ${data(vencimento)}`
-          : assinatura.ativa === 1 ? 'Sem data futura na previsão' : 'Recorrência inativa',
-        nota: previsaoSemData ? 'Há cobrança deste mês sem confirmação.' : null,
-        valor: valorMes !== 0 || vinculado ? valorMes : Math.abs(assinatura.valor_centavos),
-        rotuloValor: valorMes !== 0 || vinculado ? 'no mês' : 'por cobrança',
+        subtitulo: vencimento ? `${rotuloData}: ${data(vencimento)}` : semData,
+        nota: semanalAgrupada ? 'A projeção agrupa as cobranças semanais.'
+          : previsaoSemData ? 'Há cobrança deste mês sem confirmação.' : null,
+        valor: temValorNoMes ? valorMes : Math.abs(assinatura.valor_centavos),
+        rotuloValor: temValorNoMes ? 'no mês' : 'por cobrança',
         abrir: (visivel) => abrirAssinatura(assinatura.assinatura_id, visivel),
-      }))),
+      });
+    })),
   ], { classe: 'planos__painel' });
 }
 

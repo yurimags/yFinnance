@@ -7,14 +7,17 @@ export function progressoOrcamento(item) {
 export function recorrenciasDoMes(assinaturas, projecoes, linhas, hoje) {
   const mes = hoje.slice(0, 7);
   const porId = new Map(assinaturas.filter((a) => a.tipo !== 'renda').map((assinatura) => [
-    assinatura.assinatura_id, { assinatura, valorMes: 0, vinculado: false, vencimento: null, previsaoSemData: false },
+    assinatura.assinatura_id,
+    { assinatura, valorMes: 0, vinculado: false, vencimento: null, previsaoSemData: false, dataAgrupada: false },
   ]));
 
   for (const linha of linhas) {
     const item = porId.get(linha.assinatura_id);
-    if (!item || !linha.data.startsWith(mes)) continue;
-    item.valorMes -= linha.valor_centavos;
-    item.vinculado = true;
+    if (!item) continue;
+    if (linha.data.startsWith(mes)) {
+      item.valorMes -= linha.valor_centavos;
+      item.vinculado = true;
+    }
     if (linha.data > hoje && (!item.vencimento || linha.data < item.vencimento)) item.vencimento = linha.data;
   }
 
@@ -27,7 +30,10 @@ export function recorrenciasDoMes(assinaturas, projecoes, linhas, hoje) {
         item.valorMes -= previsao.valor_centavos;
         item.previsaoSemData ||= data < hoje;
       }
-      if (data >= hoje && (!item.vencimento || data < item.vencimento)) item.vencimento = data;
+      if (data >= hoje && (!item.vencimento || data < item.vencimento)) {
+        item.vencimento = data;
+        item.dataAgrupada = item.assinatura.periodicidade === 'semanal' && previsao.vezes > 1;
+      }
     }
   }
 

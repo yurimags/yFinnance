@@ -13,6 +13,7 @@ async (page, pastaCapturas) => {
   let falhasOrcamento = 0;
   let buscasDeVinculos = 0;
   let buscaEncerrado = false;
+  let mesesDaProjecao;
   const item = (id, nome, planejado, gasto, acumulado = 0) => ({
     orcamento_id: id, categoria_id: id, categoria_nome: nome, categoria_pai_nome: null,
     mes: '2026-12', rollover: Number(acumulado !== 0), rollover_centavos: acumulado,
@@ -40,11 +41,14 @@ async (page, pastaCapturas) => {
     r(3, 'Plano anual da academia', -96000, 21, { periodicidade: 'anual' }),
     r(4, 'Salário de dezembro', 560000, 5, { tipo: 'renda' }),
     r(5, 'Clube cancelado', -5000, 15, { ativa: 0 }),
+    r(6, 'Feira semanal', -1000, 1, { periodicidade: 'semanal' }),
+    r(7, 'Seguro anual', -50000, 5, { periodicidade: 'anual', data_inicio: '2026-12-05' }),
   ];
   const previsao = (assinatura_id, data_prevista, valor_centavos) => ({ assinatura_id, data_prevista, valor_centavos, vezes: 1 });
   const projecoes = [
     { mes_referencia: '2026-12', itens: [previsao(1, '2026-12-08', -10990), previsao(4, '2026-12-05', 560000)] },
-    { mes_referencia: '2027-01', itens: [previsao(2, '2027-01-14', -3190)] },
+    { mes_referencia: '2027-01', itens: [previsao(6, '2027-01-01', -4000)] },
+    { mes_referencia: '2027-02', itens: [previsao(2, '2027-02-14', -3190)] },
     { mes_referencia: '2027-11', itens: [previsao(3, '2027-11-21', -96000)] },
   ];
   const alertas = { aumentos: [], zumbis: [], total: 0 };
@@ -69,18 +73,29 @@ async (page, pastaCapturas) => {
         } } });
       }
       case '/api/assinaturas':
-        return rota.fulfill({ json: { assinaturas: vazio ? [] : recorrentes, alertas } });
+        return rota.fulfill({ json: { assinaturas: vazio ? [] : recorrentes.filter((a) => a.assinatura_id < 6 || modo === 'semanal'), alertas } });
       case '/api/assinaturas/1':
         return rota.fulfill({ json: { ...recorrentes[0], historico: [], candidatas: [] } });
       case '/api/assinaturas/projecao':
-        return rota.fulfill({ json: { projecoes: vazio ? [] : projecoes } });
+        mesesDaProjecao = Number(url.searchParams.get('meses'));
+        const meses = projecoes.map((p) => modo !== 'semanal' || p.mes_referencia !== '2026-12' ? p : {
+          ...p, itens: [...p.itens, { ...previsao(6, '2026-12-01', -3000), vezes: 3 }],
+        });
+        if (modo === 'semanal' && mesesDaProjecao >= 13) {
+          meses.push({ mes_referencia: '2027-12', itens: [previsao(7, '2027-12-05', -50000)] });
+        }
+        return rota.fulfill({ json: { projecoes: vazio ? [] : meses } });
       case '/api/transacoes': {
-        if (!url.searchParams.has('mes') || url.searchParams.get('regime') !== 'competencia') return rota.continue();
+        if (url.searchParams.get('de') !== '2026-12-01' || url.searchParams.get('regime') !== 'competencia'
+          || url.searchParams.get('limite') !== '2000' || url.searchParams.get('conta_id') !== '1') return rota.continue();
         buscasDeVinculos++;
         const deslocado = Number(url.searchParams.get('deslocamento'));
-        const linhas = deslocado ? [{ assinatura_id: 2, data: '2026-12-01', valor_centavos: -2990 }]
-          : [{ assinatura_id: 4, data: '2026-12-01', valor_centavos: 560000 }];
-        return rota.fulfill({ json: { linhas, total: 2 } });
+        const linhas = deslocado ? [
+          { assinatura_id: 2, data: '2026-12-01', valor_centavos: -2990 },
+          { assinatura_id: 2, data: '2027-01-14', valor_centavos: -3190 },
+        ] : [{ assinatura_id: 4, data: '2026-12-01', valor_centavos: 560000 }];
+        if (modo === 'semanal' && deslocado) linhas.push({ assinatura_id: 7, data: '2026-12-05', valor_centavos: -50000 });
+        return rota.fulfill({ json: { linhas, total: modo === 'semanal' ? 4 : 3 } });
       }
       case '/api/parcelamentos':
         return rota.fulfill({ json: { parcelamentos: vazio ? [] : [
@@ -190,6 +205,16 @@ async (page, pastaCapturas) => {
   conferir('Abre e fecha detalhe de parcela com teclado e restaura foco',
     await detalheTeclado(verParcela, page.getByRole('dialog', { name: 'Curso de fotografia' })));
 
+  conferir('A projeção cobre o mesmo mês do próximo ano', mesesDaProjecao === 13);
+  modo = 'semanal';
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00-03:00'));
+  await abrir();
+  const semanal = fixas.getByRole('button', { name: /Feira semanal/ });
+  await semanal.waitFor();
+  conferir('Cobranças semanais agrupadas distinguem data de referência e vencimento', (await semanal.innerText()).includes('Data de referência')
+    && !(await semanal.innerText()).includes('Próx. vencimento'));
+  conferir('Anual já cobrada mostra o próximo ciclo', (await fixas.getByRole('button', { name: /Seguro anual/ }).innerText()).includes('Próx. vencimento: 05/12/2027'));
+  await page.clock.setFixedTime(new Date('2026-12-01T12:00:00-03:00'));
   modo = 'longo';
   await page.setViewportSize({ width: 375, height: 900 });
   for (const tema of ['claro', 'escuro']) {

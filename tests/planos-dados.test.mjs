@@ -21,7 +21,7 @@ test('Orçamento distingue teto exato, zero sem gasto e estouro de um centavo', 
 
 test('Recorrências somam valores vinculados e as previsões restantes e excluem renda', () => {
   const assinaturas = [
-    { assinatura_id: 1, tipo: 'despesa', ativa: 1 },
+    { assinatura_id: 1, tipo: 'despesa', ativa: 1, periodicidade: 'semanal' },
     { assinatura_id: 2, tipo: 'despesa', ativa: 1 },
     { assinatura_id: 3, tipo: 'renda', ativa: 1 },
     { assinatura_id: 4, tipo: 'despesa', ativa: 0 },
@@ -52,7 +52,7 @@ test('Recorrências somam valores vinculados e as previsões restantes e excluem
 
 test('Recorrências apresentam vencimento do próprio dia e ausência de projeção futura', () => {
   const assinaturas = [
-    { assinatura_id: 1, tipo: 'despesa', ativa: 1 },
+    { assinatura_id: 1, tipo: 'despesa', ativa: 1, periodicidade: 'semanal' },
     { assinatura_id: 2, tipo: 'despesa', ativa: 1 },
     { assinatura_id: 3, tipo: 'despesa', ativa: 1, data_fim: '2026-12-02' },
   ];
@@ -84,16 +84,16 @@ test('Parcelas preservam as datas e centavos do servidor e agrupam o futuro na v
   assert.deepEqual(parcelasPorMes([], '2026-12-20'), []);
 });
 
-test('Parcela de uma recorrência já vinculada e ainda futura mantém sua data de vencimento', () => {
+test('Cobrança vinculada em outro mês continua sendo o próximo vencimento', () => {
   const assinaturas = [{ assinatura_id: 1, tipo: 'despesa', ativa: 1 }];
-  const projecoes = [{ mes_referencia: '2027-01', itens: [
-    { assinatura_id: 1, data_prevista: '2027-01-28', valor_centavos: -5100 },
+  const projecoes = [{ mes_referencia: '2027-02', itens: [
+    { assinatura_id: 1, data_prevista: '2027-02-28', valor_centavos: -5100 },
   ] }];
   const linhas = [
     { assinatura_id: 1, data: '2026-12-01', valor_centavos: -4900 },
-    { assinatura_id: 1, data: '2026-12-28', valor_centavos: -5100 },
+    { assinatura_id: 1, data: '2027-01-28', valor_centavos: -5100 },
   ];
   const { itens, total } = recorrenciasDoMes(assinaturas, projecoes, linhas, '2026-12-12');
-  assert.equal(total, 10000);
-  assert.equal(itens[0].vencimento, '2026-12-28');
+  assert.equal(total, 4900);
+  assert.equal(itens[0].vencimento, '2027-01-28');
 });
