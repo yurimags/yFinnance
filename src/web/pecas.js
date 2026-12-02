@@ -105,11 +105,11 @@ export function barrasDoPeriodo(pontos, { aria } = {}) {
   }));
 }
 let sequencia = 0;
-export function folha(titulo, conteudo, { aoFechar = () => {} } = {}) {
+export function folha(titulo, conteudo, { aoFechar = () => {}, rotuloFechar = 'Fechar' } = {}) {
   const foco = document.activeElement;
   const id = `folha-titulo-${++sequencia}`;
   const d = el('dialog', { class: 'folha-modal', 'aria-labelledby': id }, [
-    el('div', { class: 'folha-modal__topo' }, [el('h2', { id, texto: titulo }), botaoAcao('Fechar', () => d.close(), { secundario: true })]),
+    el('div', { class: 'folha-modal__topo' }, [el('h2', { id, texto: titulo }), botaoAcao(rotuloFechar, () => d.close(), { secundario: true })]),
     conteudo,
   ]);
   // O foco só volta se nenhuma outra folha abriu enquanto o evento de fechar estava na fila.

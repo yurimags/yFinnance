@@ -1,0 +1,170 @@
+import { el, icone, marcaY } from './componentes.js';
+import { hojeISO, paraCentavos } from './formato.js';
+import { cartao } from './pecas.js';
+import { CONVITE_WHATSAPP } from './mais.js';
+
+const temContaAtiva = (contas) => contas.some((c) => !c.arquivada);
+
+export function etapaInicial({ guardada, contas, transacoes }) {
+  if (guardada === 'concluido') return null;
+  if (guardada === 'whatsapp') return 'whatsapp';
+  if (guardada === 'conta' || guardada === 'gasto') {
+    if (transacoes > 0) return 'whatsapp';
+    if (guardada === 'gasto' || temContaAtiva(contas)) return 'gasto';
+    return 'conta';
+  }
+  return contas.length === 0 && transacoes === 0 ? 'conta' : null;
+}
+
+export function dadosPrimeiraConta(nome, saldo, hoje) {
+  if (!nome.trim()) throw Object.assign(new Error('Informe o nome da conta.'), { campo: 'nome' });
+  let centavos;
+  try { centavos = paraCentavos(saldo); }
+  catch (e) {
+    throw Object.assign(new Error(`Confira o saldo: ${e.message}.`), { campo: 'saldo_inicial_centavos' });
+  }
+  return { nome: nome.trim(), tipo: 'conta_corrente', saldo_inicial_centavos: centavos, data_saldo_inicial: hoje, moeda: 'BRL' };
+}
+
+const botao = (texto, onclick, secundario = false) => el('button', {
+  type: 'button', class: secundario ? 'acao acao--secundaria' : 'acao', texto, onclick,
+});
+
+function tela(passo, titulo, descricao, corpo) {
+  const h1 = el('h1', { tabindex: -1, texto: titulo });
+  return el('div', { class: 'primeiro-acesso' }, [
+    el('div', { class: 'primeiro-acesso__conteudo' }, [
+      el('header', { class: 'primeiro-acesso__topo' }, [
+        el('div', { class: 'primeiro-acesso__marca' }, [marcaY({ tamanho: 42 }), 'yFinnance']),
+        el('p', { class: 'primeiro-acesso__passo', texto: `Passo ${passo} de 3` }),
+      ]),
+      h1,
+      el('p', { class: 'primeiro-acesso__descricao texto-suave', texto: descricao }),
+      corpo ? cartao(corpo, { classe: 'primeiro-acesso__cartao' }) : null,
+    ]),
+  ]);
+}
+
+function formularioConta(salvar, pular) {
+  const nome = el('input', { class: 'entrada', name: 'nome', required: true, placeholder: 'Ex.: Minha conta do dia a dia' });
+  const saldo = el('input', { class: 'entrada', name: 'saldo_inicial_centavos', inputmode: 'decimal', required: true, value: '0,00' });
+  const erro = el('p', { class: 'campo__erro', role: 'alert', id: 'primeiro-acesso-erro' });
+  const enviar = el('button', { type: 'submit', class: 'acao', texto: 'Criar conta' });
+  const ignorar = botao('Pular', pular, true);
+  const controles = [nome, saldo, enviar, ignorar];
+  const rotulo = (texto, entrada) => el('label', { class: 'campo' }, [
+    el('span', { class: 'campo__rotulo', texto }), entrada,
+  ]);
+  const form = el('form', { class: 'primeiro-acesso__form', onsubmit: async (e) => {
+    e.preventDefault();
+    if (enviar.disabled) return;
+    erro.textContent = '';
+    for (const campo of [nome, saldo]) {
+      campo.removeAttribute('aria-invalid');
+      campo.removeAttribute('aria-describedby');
+    }
+    for (const controle of controles) controle.disabled = true;
+    form.setAttribute('aria-busy', 'true');
+    let foco;
+    try {
+      await salvar(dadosPrimeiraConta(nome.value, saldo.value, hojeISO()));
+    } catch (falha) {
+      erro.textContent = falha.message;
+      foco = { nome, saldo_inicial_centavos: saldo }[falha.campo] ?? enviar;
+      if (foco !== enviar) {
+        foco.setAttribute('aria-invalid', 'true');
+        foco.setAttribute('aria-describedby', erro.id);
+      }
+    } finally {
+      for (const controle of controles) controle.disabled = false;
+      form.removeAttribute('aria-busy');
+      foco?.focus();
+    }
+  } }, [
+    rotulo('Nome da conta', nome),
+    rotulo('Saldo atual em reais', saldo),
+    erro,
+    el('div', { class: 'primeiro-acesso__acoes' }, [enviar, ignorar]),
+  ]);
+  return form;
+}
+
+async function criarPrimeiraConta(api, dados) {
+  try {
+    const conta = await api('/api/contas', { metodo: 'POST', corpo: dados });
+    if (!conta?.conta_id) throw new Error('Não deu para confirmar a criação da conta.');
+    return conta;
+  } catch (e) {
+    // A lista permite recuperar uma gravação cuja resposta se perdeu.
+    if (e.status && e.status < 500 && e.status !== 409) throw e;
+    const lista = await api('/api/contas').catch(() => null);
+    const conta = lista?.contas?.find((c) => !c.arquivada && c.nome === dados.nome);
+    if (conta) return conta;
+    if (lista && e.status === 409) throw e;
+    throw new Error('Não deu para confirmar a criação. Confira o nome e tente novamente.');
+  }
+}
+
+export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamento, aoConcluir }) {
+  const chave = `financas.primeiroAcesso.${tenant ? 'tenant.' + tenant : 'local'}`;
+  let guardada;
+  try { guardada = localStorage.getItem(chave); } catch { /* o fluxo ainda funciona em memória */ }
+  const etapa = etapaInicial({ guardada, contas: estado.contas, transacoes: estado.info?.banco?.linhas?.transacoes });
+  if (!etapa) return false;
+
+  document.body.classList.add('sem-casca', 'primeiro-acesso-ativo');
+  document.title = 'Primeiro acesso · yFinnance';
+  mostrar(etapa);
+  return true;
+
+  function guardar(passo) {
+    try { localStorage.setItem(chave, passo); } catch { /* armazenamento indisponível */ }
+  }
+
+  function apresentar(no) {
+    area.replaceChildren(no);
+    no.querySelector('h1').focus();
+  }
+
+  function mostrar(passo) {
+    guardar(passo);
+    if (passo === 'conta') {
+      apresentar(tela(1, 'Onde está o seu dinheiro?',
+        'Cadastre uma conta e diga quanto você tem nela hoje.', formularioConta(async (dados) => {
+          const conta = await criarPrimeiraConta(api, dados);
+          estado.contas = [...estado.contas.filter((c) => c.conta_id !== conta.conta_id), conta];
+          mostrar('gasto');
+        }, () => mostrar('gasto'))));
+      return;
+    }
+    if (passo === 'gasto') {
+      const ativa = temContaAtiva(estado.contas);
+      apresentar(tela(2, 'Lance um gasto de hoje', ativa
+        ? 'Escolha uma compra de hoje para ver como ela aparece no Resumo.'
+        : 'Você precisa de uma conta para registrar um gasto.', ativa ? null : [
+        el('div', { class: 'primeiro-acesso__acoes' }, [
+          botao('Criar conta', () => mostrar('conta')),
+          botao('Pular', () => mostrar('whatsapp'), true),
+        ]),
+      ]));
+      if (ativa) abrirLancamento(null, { aoAvancar: () => mostrar('whatsapp') });
+      return;
+    }
+
+    const terminar = () => {
+      guardar('concluido');
+      document.body.classList.remove('sem-casca', 'primeiro-acesso-ativo');
+      void aoConcluir();
+    };
+    apresentar(tela(3, 'Seus gastos pelo WhatsApp', CONVITE_WHATSAPP, [
+      el('div', { class: 'primeiro-acesso__convite' }, [
+        icone('entrada', { tamanho: 36 }),
+        el('p', { texto: 'Quando estiver disponível, você vai poder anotar gastos por mensagem. O convite fica no Resumo e em Mais.' }),
+      ]),
+      el('div', { class: 'primeiro-acesso__acoes' }, [
+        botao('Ir para o Resumo', terminar),
+        botao('Pular', terminar, true),
+      ]),
+    ]));
+  }
+}

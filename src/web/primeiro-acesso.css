@@ -1,0 +1,52 @@
+body.primeiro-acesso-ativo .pular { display: none; }
+.primeiro-acesso {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: clamp(24px, 6vw, 56px) 20px;
+}
+.primeiro-acesso__conteudo { width: min(100%, 32rem); }
+.primeiro-acesso__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.primeiro-acesso__marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 700 24px var(--letra-destaque);
+}
+.primeiro-acesso__passo {
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 24px;
+  background: var(--superficie-2);
+  font-weight: 700;
+}
+.primeiro-acesso h1 {
+  margin: 0 0 12px;
+  font: 600 clamp(34px, 5vw, 48px)/1.1 var(--letra-destaque);
+}
+.primeiro-acesso__descricao { margin: 0 0 24px; max-width: 42ch; font-size: 18px; }
+.primeiro-acesso__cartao { padding: clamp(16px, 5vw, 28px); }
+.primeiro-acesso__form { display: grid; gap: 16px; }
+.primeiro-acesso__form .campo { margin: 0; }
+.primeiro-acesso__form .campo__rotulo { color: var(--texto); font-size: 16px; }
+.primeiro-acesso__form .entrada { width: 100%; min-height: var(--toque); }
+.primeiro-acesso__form .campo__erro { margin: 0; font-size: 16px; }
+.primeiro-acesso__form .campo__erro:empty { display: none; }
+.primeiro-acesso__acoes { display: flex; flex-wrap: wrap; gap: 12px; }
+.primeiro-acesso__convite {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: start;
+  margin-bottom: 20px;
+  font-size: 17px;
+}
+.primeiro-acesso__convite p { margin: 0; }
+.primeiro-acesso-ativo .folha-lancamento .folha-modal__topo h2 { font-size: clamp(21px, 5vw, 26px); }

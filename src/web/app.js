@@ -12,6 +12,8 @@ import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea, marc
 import { atualizarAbas } from './lancamentos.js';
 import { CHAVE, lerPreferencia, aplicar } from './tema.js';
 import { tenantDaSessao } from './mais.js';
+import { abrirLancamento } from './lancamento.js';
+import { iniciarPrimeiroAcesso } from './primeiro-acesso.js';
 
 // ---------------------------------------------------------------------------
 // Token de sessão (ADR-0003: vem no fragmento, não na query)
@@ -610,6 +612,17 @@ async function iniciarApp() {
   }
   atualizarPendencias();
   atualizarAssistenteNaLateral();
+  if (iniciarPrimeiroAcesso({
+    area: conteudo(), estado, api, tenant: tenantAtual(), abrirLancamento,
+    aoConcluir: async () => {
+      history.replaceState(null, '', '#/resumo');
+      await navegar('resumo');
+      if (rotaAtual().nome !== 'resumo') return;
+      const foco = conteudo().querySelector('h1') ?? conteudo();
+      foco.tabIndex = -1;
+      foco.focus();
+    },
+  })) return;
   if (!location.hash) history.replaceState(null, '', `${location.pathname}#/${ROTA_PADRAO}`);
   await navegar(rotaAtual(), { forcar: true });
 }

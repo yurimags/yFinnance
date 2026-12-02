@@ -62,6 +62,8 @@ for (const [nome, tipo] of [
   ['planos.css', 'text/css; charset=utf-8'],
   ['mais.js', 'text/javascript; charset=utf-8'],
   ['mais.css', 'text/css; charset=utf-8'],
+  ['primeiro-acesso.js', 'text/javascript; charset=utf-8'],
+  ['primeiro-acesso.css', 'text/css; charset=utf-8'],
   ['resumo-dados.js', 'text/javascript; charset=utf-8'],
   ['resumo.js', 'text/javascript; charset=utf-8'],
   ['resumo.css', 'text/css; charset=utf-8'],

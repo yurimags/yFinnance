@@ -47,7 +47,7 @@ function semConta() {
   ]));
 }
 
-export function abrirLancamento(transacao = null) {
+export function abrirLancamento(transacao = null, { aoAvancar = null } = {}) {
   const aberta = document.querySelector('dialog.folha-lancamento[open]');
   if (aberta) { aberta.querySelector('[name="valor"]')?.focus(); return aberta; }
   // Uma folha já fechada cujo evento de fechar ainda não chegou sai antes da nova.
@@ -151,6 +151,8 @@ export function abrirLancamento(transacao = null) {
 
   const rotulo = l.edicao ? 'Salvar' : 'Lançar';
   const enviar = botaoAcao(rotulo, async () => {
+    const pular = aoAvancar ? d.querySelector('.folha-modal__topo button') : null;
+    if (pular) pular.disabled = true;
     const r = await l.enviar();
     const aberta = d.isConnected && d.open;
     if (r.ok) {
@@ -158,9 +160,10 @@ export function abrirLancamento(transacao = null) {
       aviso(r.tipo === 'edicao' ? 'Lançamento atualizado.'
         : r.tipo === 'parcelamento' ? `Parcelamento criado: ${r.resposta.parcelas?.length ?? l.dados.parcelas} parcelas, uma por mês.`
           : 'Lançamento registrado.');
-      await atualizar();
+      if (!aoAvancar) await atualizar();
       return;
     }
+    if (pular) pular.disabled = false;
     if (!r.erro) return;
     // Folha fechada durante o envio: o erro ainda precisa chegar à pessoa.
     if (!aberta) { aviso(r.erro, 'erro'); return; }
@@ -240,11 +243,19 @@ export function abrirLancamento(transacao = null) {
   });
 
   const aoNavegar = () => d.close();
-  const d = folha(l.edicao ? 'Editar lançamento' : 'Novo lançamento', corpo, {
-    aoFechar: () => { l.fechar(); clearTimeout(pausa); window.removeEventListener('hashchange', aoNavegar); },
+  const titulo = aoAvancar ? 'Lance um gasto de hoje' : l.edicao ? 'Editar lançamento' : 'Novo lançamento';
+  const d = folha(titulo, corpo, {
+    rotuloFechar: aoAvancar ? 'Pular' : 'Fechar',
+    aoFechar: () => {
+      l.fechar();
+      clearTimeout(pausa);
+      window.removeEventListener('hashchange', aoNavegar);
+      aoAvancar?.();
+    },
   });
   d.classList.add('folha-lancamento');
-  window.addEventListener('hashchange', aoNavegar);
+  if (aoAvancar) d.addEventListener('cancel', (e) => { if (l.estado().enviando) e.preventDefault(); });
+  else window.addEventListener('hashchange', aoNavegar);
   valor.focus();
   if (l.edicao && l.protegidos.includes('valor')) descricao.focus();
   return d;
