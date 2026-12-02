@@ -83,3 +83,17 @@ test('Parcelas preservam as datas e centavos do servidor e agrupam o futuro na v
   ]);
   assert.deepEqual(parcelasPorMes([], '2026-12-20'), []);
 });
+
+test('Parcela de uma recorrência já vinculada e ainda futura mantém sua data de vencimento', () => {
+  const assinaturas = [{ assinatura_id: 1, tipo: 'despesa', ativa: 1 }];
+  const projecoes = [{ mes_referencia: '2027-01', itens: [
+    { assinatura_id: 1, data_prevista: '2027-01-28', valor_centavos: -5100 },
+  ] }];
+  const linhas = [
+    { assinatura_id: 1, data: '2026-12-01', valor_centavos: -4900 },
+    { assinatura_id: 1, data: '2026-12-28', valor_centavos: -5100 },
+  ];
+  const { itens, total } = recorrenciasDoMes(assinaturas, projecoes, linhas, '2026-12-12');
+  assert.equal(total, 10000);
+  assert.equal(itens[0].vencimento, '2026-12-28');
+});

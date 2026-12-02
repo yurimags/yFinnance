@@ -305,6 +305,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `lancamento-estado.test.mjs` | folha do +: chave por abertura, reenvio sem duplicar, sugestão e edição |
 | `galeria.test.mjs` | galeria local só de leitura e separada da produção |
 | `casca.test.mjs` | quatro áreas e compatibilidade dos favoritos |
+| `planos-dados.test.mjs` | gasto contra orçamento, cobranças recorrentes e parcelas por mês |
 | `local.test.mjs` | o Definition of Done, como portão — e esta tabela |
 | `manutencao.test.mjs` | migração da frota, restauração de tenant, contagem |
 | `migracoes.test.mjs` | ordem, checksum, lacuna, falha revertida, backup prévio |

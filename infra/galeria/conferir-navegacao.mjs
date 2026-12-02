@@ -6,7 +6,7 @@ async (page) => {
   await page.waitForFunction(() => document.title !== 'yFinnance' && !document.querySelector('#conteudo[aria-busy]'));
   resultados.push({ teste: 'Resumo oferece Relatórios sempre', passou: await page.getByRole('link', { name: 'Relatórios', exact: true }).isVisible().catch(() => false) });
   await page.goto('http://127.0.0.1:8750/?regressao=planos#/planos');
-  await page.waitForFunction(() => document.title === 'Orçamentos · yFinnance');
+  await page.waitForFunction(() => document.title === 'Planos · yFinnance');
   resultados.push({ teste: 'Planos oferece Assinaturas sempre', passou: await page.getByRole('link', { name: 'Assinaturas', exact: true }).isVisible().catch(() => false) });
   await page.goto('http://127.0.0.1:8750/?regressao=lista#/lancamentos');
   await page.waitForFunction(() => document.title === 'Lançamentos · yFinnance');

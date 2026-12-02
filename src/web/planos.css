@@ -1,0 +1,50 @@
+.planos { display: grid; gap: 24px; min-width: 0; }
+.planos__cabecalho { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 20px; padding-bottom: 12px; border-bottom: var(--traco) solid var(--contorno); }
+.planos__cabecalho h1 { margin: 0; font-size: clamp(32px, 6vw, 48px); }
+.planos__cabecalho p { margin: 0; font-size: 18px; font-weight: 600; }
+.planos__cabecalho p::first-letter, .planos__mes h3::first-letter { text-transform: uppercase; }
+.planos__grade, .planos__coluna { display: grid; gap: 24px; min-width: 0; align-items: start; }
+.planos__grade { grid-template-columns: minmax(0, 1fr); }
+.planos__coluna { align-content: start; gap: 16px; }
+.planos__grade > .planos__coluna { gap: 24px; }
+.planos__secao-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.planos__secao-topo h2 { margin: 0; font-size: clamp(21px, 5vw, 26px); }
+.planos__secao-topo .acao { padding-inline: 12px; max-width: 100%; text-align: start; }
+.planos__corpo { min-width: 0; }
+.planos__orcamento, .planos__painel, .planos__mensagem { padding: 16px; }
+.planos__orcamento h3, .planos__mensagem h3 { margin: 0 0 12px; font-size: 21px; overflow-wrap: anywhere; }
+.planos__categoria-pai, .planos__mensagem p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.planos__mensagem .acao { margin-top: 8px; }
+.planos__valores { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 12px; }
+.planos__valores dt, .planos__nota, .planos__linha .texto-suave { font-size: 15px; }
+.planos__valores dt { color: var(--texto-suave); }
+.planos__valores dd { margin: 0; font-size: 18px; }
+.planos .planos__barra { height: 10px; background: var(--superficie-2); border-radius: 12px; }
+.planos__barra .barra__preenchida { background: var(--texto); }
+.planos__barra--estouro .barra__preenchida { background: var(--tomate); }
+.planos__estouro { margin-top: 10px; }
+.planos__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 10px; }
+.planos__acoes .acao { padding-block: 6px; }
+.planos__link { display: inline-flex; align-items: center; min-height: var(--toque); color: var(--texto); font-weight: 700; text-underline-offset: 4px; }
+.planos__total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; font-weight: 700; }
+.planos__total strong { font-size: 21px; }
+.planos__nota { margin: 4px 0 8px; }
+.planos__lista { display: grid; margin: 0; padding: 0; list-style: none; }
+.planos__lista li { min-width: 0; border-top: 1px solid var(--contorno); }
+.planos__linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; width: 100%; border: 0; padding: 10px 0; color: var(--texto); background: transparent; text-align: start; }
+.planos__linha:hover .planos__linha-texto strong { text-decoration: underline; text-underline-offset: 3px; }
+.planos__linha-texto, .planos__linha-valor { display: grid; min-width: 0; }
+.planos__linha-texto { overflow-wrap: anywhere; }
+.planos__linha-valor { justify-items: end; text-align: end; }
+.planos__linha-valor strong, .planos__total strong, .planos__valores dd { white-space: nowrap; }
+.planos__mes + .planos__mes { margin-top: 14px; }
+.planos__mes .planos__total { margin-bottom: 6px; }
+.planos__mes h3 { margin: 0; font-size: 17px; }
+.planos__painel > .planos__link { margin-top: 8px; }
+@media (min-width: 900px) {
+  .planos__grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (max-width: 899px) {
+  .planos__cabecalho { display: block; }
+  .planos :is(button, a) { scroll-margin-bottom: 84px; }
+}

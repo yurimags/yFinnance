@@ -11,7 +11,7 @@ const rotas = new Map([
   ['resumo', ['resumo', 'painel']], ['painel', ['resumo', 'painel']], ['relatorios', ['resumo', 'relatorios']],
   ['lancamentos', ['lancamentos', 'transacoes']], ['transacoes', ['lancamentos', 'transacoes']],
   ['faturas', ['lancamentos', 'faturas']], ['importar', ['lancamentos', 'importar']],
-  ['planos', ['planos', 'orcamentos']], ['orcamentos', ['planos', 'orcamentos']],
+  ['planos', ['planos', 'planos']], ['orcamentos', ['planos', 'orcamentos']],
   ['assinaturas', ['planos', 'assinaturas']], ['fluxo', ['planos', 'fluxo']],
   ['mais', ['mais', 'mais']], ['categorias', ['mais', 'categorias']], ['ajustes', ['mais', 'ajustes']], ['contas', ['mais', 'contas']],
 ]);
@@ -51,11 +51,11 @@ export function marcarArea(id) {
 export function atalhosDaArea(area, tela) {
   const destinos = {
     resumo: [['resumo','Resumo','painel'],['relatorios','Relatórios','relatorios']],
-    planos: [['planos','Orçamentos','orcamentos'],['assinaturas','Assinaturas','assinaturas'],['fluxo','Fluxo de caixa','fluxo']],
+    planos: [['planos','Planos','planos'],['orcamentos','Orçamentos','orcamentos'],['assinaturas','Assinaturas','assinaturas'],['fluxo','Fluxo de caixa','fluxo']],
   };
   const itens = destinos[area];
   if (!itens) return null;
-  return el('nav', { class: 'atalhos-area', 'aria-label': `Telas de ${area === 'resumo' ? 'Resumo' : 'Planos'}` }, itens.map(([rota,rotulo,id]) =>
+  return el('nav', { class: 'atalhos-area', 'aria-label': `Telas de ${area === 'resumo' ? 'Resumo' : 'Planos'}` }, itens.filter(([, , id]) => id !== 'planos' || tela !== 'planos').map(([rota,rotulo,id]) =>
     el('a', { href: `#/${rota}`, texto: rotulo, 'aria-current': id === tela ? 'location' : null })));
 }
 

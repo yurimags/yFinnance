@@ -15,6 +15,7 @@ export function recorrenciasDoMes(assinaturas, projecoes, linhas, hoje) {
     if (!item || !linha.data.startsWith(mes)) continue;
     item.valorMes -= linha.valor_centavos;
     item.vinculado = true;
+    if (linha.data > hoje && (!item.vencimento || linha.data < item.vencimento)) item.vencimento = linha.data;
   }
 
   for (const projecao of projecoes) {

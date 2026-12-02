@@ -11,6 +11,7 @@ import {
 import * as F from './formato.js';
 import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
+import { renderPlanos } from './planos.js';
 import { abrirLancamento } from './lancamento.js';
 import { renderLancamentos, abasDeLancamentos } from './lancamentos.js';
 import { renderConferir } from './conferir.js';
@@ -2229,8 +2230,9 @@ function formularioPagamento(f) {
   });
 }
 
-export async function detalheDoParcelamento(id) {
+export async function detalheDoParcelamento(id, visivel = () => true) {
   const p = await api(`/api/parcelamentos/${id}`);
+  if (!visivel()) return;
   const corpo = el('div', {});
 
   corpo.appendChild(pauta([
@@ -2950,6 +2952,17 @@ function graficoDeSaldo(projecoes) {
 // ORÇAMENTOS  (secao 7.5)
 // ===========================================================================
 
+TELAS.planos = {
+  titulo: 'Planos',
+  render: () => renderPlanos({
+    api, regime: estado.regime,
+    editarOrcamento: formularioOrcamento,
+    editarAssinatura: () => formularioAssinatura(null, {}, { tipo: 'despesa' }),
+    abrirAssinatura: detalheDaAssinatura,
+    abrirParcelamento: detalheDoParcelamento,
+  }),
+};
+
 let mesOrcamento = null;
 
 const ROTULO_SITUACAO = {
@@ -3398,8 +3411,9 @@ function custoMensalizado(a) {
   return Math.round(a.valor_centavos * (porMes[a.periodicidade] ?? 1));
 }
 
-async function detalheDaAssinatura(id) {
+async function detalheDaAssinatura(id, visivel = () => true) {
   const a = await api(`/api/assinaturas/${id}`);
+  if (!visivel()) return;
   const corpo = el('div', {});
 
   corpo.appendChild(pauta([
