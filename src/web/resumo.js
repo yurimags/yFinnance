@@ -44,7 +44,7 @@ function numeroPequeno(rotulo, centavos, classe = '') {
 function convite(assistente) {
   return cartao([
     el('strong', { texto: 'Seu dinheiro, por mensagem' }),
-    el('p', { texto: assistente?.ativo ? textoDoAssistente(assistente) : CONVITE_WHATSAPP }),
+    el('p', { texto: assistente?.ativo === true ? textoDoAssistente(assistente) : CONVITE_WHATSAPP }),
     link('Conectar o WhatsApp', ROTA_WHATSAPP, 'mais-link'),
   ], { classe: 'resumo__convite' });
 }

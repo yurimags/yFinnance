@@ -17,6 +17,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   const exportacao = { formato: 'financas-export-v1', exportado_em: '2026-12-02T00:00:00Z', tabelas: { contas: 1 }, dados: { contas: [{ nome: 'Minha conta' }] } };
   const frases = [];
   let autenticado = true, retencao = false, estadoTelegram = 'ligado', falharPortal = true;
+  let liberarExclusao;
   let falharExportacao = true, falharSaida = true, falharExclusao = true;
   let downloads = 0, postExportar = 0, getRetencao = 0, chamadasSair = 0, consultasTelegram = 0;
   page.on('download', () => downloads++);
@@ -36,11 +37,12 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
         chamadasSair++;
         if (falharSaida) return resposta(rota, { erro: 'Tente sair de novo.' }, 503);
         autenticado = false;
-        return resposta(rota, { encerradas: 1 });
+        return resposta(rota, {});
       case '/api/assistente':
         consultasTelegram++;
         if (estadoTelegram === 'erro') return resposta(rota, { erro: 'indisponível' }, 503);
-        return resposta(rota, { ativo: true, laco: { rodando: true }, lancadas: 2, ia: { pronta: false, ligada: false } });
+        if (estadoTelegram === 'incompleto') return resposta(rota, {});
+        return resposta(rota, { ativo: true, configurado: true, laco: { rodando: false, motivo: null }, lancadas: 2, ia: { pronta: false, ligada: false } });
       case '/api/cobranca/portal':
         if (req.method() !== 'POST') throw new Error('Método incorreto para abrir o portal');
         return falharPortal ? resposta(rota, { erro: 'O portal está indisponível.' }, 502)
@@ -57,7 +59,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
       case '/api/assinante':
         if (req.method() !== 'DELETE') throw new Error('Método incorreto para excluir');
         frases.push(req.postDataJSON());
-        await new Promise((r) => setTimeout(r, 120));
+        if (falharExclusao) await new Promise((r) => { liberarExclusao = r; });
         return falharExclusao ? resposta(rota, { erro: 'A assinatura continua ativa. Tente de novo.' }, 502)
           : resposta(rota, { excluido: true, dados_apagados: true, registro_apagado: true, reversivel: false, tenant: 't-galeria' });
       default:
@@ -142,6 +144,10 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   await ir('whatsapp', 'Conectar o WhatsApp');
   await page.getByText(/Não foi possível consultar o assistente/).waitFor();
   conferir('WhatsApp mantém o convite quando a leitura falha', await page.getByText('Em breve: anote seus gastos pelo WhatsApp', { exact: true }).isVisible());
+  estadoTelegram = 'incompleto';
+  await botao('Tentar de novo').click();
+  await page.getByText(/Não foi possível consultar o assistente/).waitFor();
+  conferir('Resposta incompleta mantém tentar de novo', await botao('Tentar de novo').isVisible());
   const antes = consultasTelegram;
   estadoTelegram = 'ligado';
   await botao('Tentar de novo').click();
@@ -194,7 +200,17 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   conferir('Frase incorreta não habilita exclusão', await excluir.isDisabled() && frases.length === 0);
   await confirmacao.fill('APAGAR MINHA CONTA');
   await excluir.evaluate((b) => { b.click(); b.click(); });
+  await dialogo.getByRole('status').filter({ hasText: /Excluindo sua conta/ }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.modal').click({ position: { x: 2, y: 2 } });
+  conferir('Envio em andamento é visível e não pode parecer cancelado', await dialogo.isVisible()
+    && await dialogo.getByRole('button', { name: 'Cancelar' }).isDisabled()
+    && await dialogo.getByRole('button', { name: 'Fechar', exact: true }).isDisabled());
+  liberarExclusao();
   await dialogo.getByRole('alert').getByText(/assinatura continua ativa/).waitFor();
+  conferir('Falha 5xx orienta conferir o acesso e exige nova frase',
+    await confirmacao.inputValue() === '' && await excluir.isDisabled()
+    && await dialogo.getByText(/Recarregue a página para conferir/).isVisible());
   conferir('Uma exclusão em andamento envia uma chamada com as duas provas',
     frases.length === 1 && frases[0].tenant === 't-galeria' && frases[0].confirmacao === 'APAGAR MINHA CONTA');
   await page.keyboard.press('Escape');

@@ -336,7 +336,10 @@ function limparAcesso() {
 }
 
 export async function sair() {
-  if (exigeLogin) await api('/api/auth/logout', { metodo: 'POST' });
+  if (exigeLogin) {
+    const r = await api('/api/auth/logout', { metodo: 'POST' });
+    if (r?.erro) throw new Error(r.erro);
+  }
   limparAcesso();
   location.reload();
 }

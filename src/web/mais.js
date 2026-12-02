@@ -6,11 +6,12 @@ export const CONVITE_WHATSAPP = 'Em breve: anote seus gastos pelo WhatsApp';
 export const ROTA_WHATSAPP = '#/whatsapp';
 
 export function textoDoAssistente(assistente) {
-  if (!assistente) return 'Não foi possível consultar o assistente do Telegram.';
+  if (typeof assistente?.ativo !== 'boolean') return 'Não foi possível consultar o assistente do Telegram.';
   if (!assistente.ativo) return 'O assistente do Telegram está desligado.';
-  if (!assistente.laco?.rodando) return 'O assistente do Telegram está ligado nas configurações, sem escuta ativa.';
+  if (assistente.configurado === false) return 'O assistente do Telegram está ligado, mas falta configurar o bot.';
+  const estado = assistente.laco?.rodando ? 'ligado' : 'ligado nas configurações';
   const n = Number(assistente.lancadas) || 0;
-  return `O assistente do Telegram está ligado. Já anotou ${n} ${n === 1 ? 'lançamento' : 'lançamentos'} por mensagem.`;
+  return `O assistente do Telegram está ${estado}. Já anotou ${n} ${n === 1 ? 'lançamento' : 'lançamentos'} por mensagem.`;
 }
 
 const organizacao = [
@@ -66,8 +67,9 @@ export async function renderWhatsApp(lerAssistente) {
     estado.textContent = 'Consultando o assistente do Telegram…';
     const assistente = await lerAssistente().catch(() => null);
     estado.textContent = textoDoAssistente(assistente);
-    if (assistente && document.activeElement === tentar) estado.focus();
-    tentar.hidden = Boolean(assistente);
+    const leuEstado = typeof assistente?.ativo === 'boolean';
+    if (leuEstado && tentar.isConnected && document.activeElement === document.body) estado.focus();
+    tentar.hidden = leuEstado;
   }
   estado.tabIndex = -1;
   await carregar();
@@ -153,6 +155,7 @@ function abrirExclusao(api, tenant, aoExcluir) {
     autocapitalize: 'off', spellcheck: 'false',
   });
   const erro = el('p', { class: 'campo__erro', role: 'alert' });
+  const andamento = el('p', { class: 'texto-suave', role: 'status' });
   const excluir = el('button', {
     type: 'submit', form: id, class: 'acao', texto: 'Excluir definitivamente', disabled: true,
   });
@@ -165,7 +168,10 @@ function abrirExclusao(api, tenant, aoExcluir) {
     exclusaoEmCurso = true;
     conferir();
     entrada.readOnly = true;
+    cancelar.disabled = true;
+    janela.bloquearFechamento(true);
     erro.textContent = '';
+    andamento.textContent = 'Excluindo sua conta. Aguarde a confirmação.';
     excluir.setAttribute('aria-busy', 'true');
     try {
       const r = await api('/api/assinante', { metodo: 'DELETE', corpo: { confirmacao: entrada.value, tenant } });
@@ -175,25 +181,32 @@ function abrirExclusao(api, tenant, aoExcluir) {
         el('p', { texto: 'Seus dados foram apagados. Sua assinatura foi cancelada.' }), { classe: 'mais-cartao' },
       )));
     } catch (falha) {
-      const mensagem = falha.status
-        ? falha.message
-        : 'Não foi possível confirmar a exclusão. Recarregue a página para conferir o acesso à sua conta.';
+      const incerta = !falha.status || falha.status >= 500;
+      const conferirAcesso = 'Recarregue a página para conferir o acesso à sua conta antes de tentar de novo.';
+      const mensagem = incerta
+        ? `${falha.status ? falha.message : 'Não foi possível confirmar a exclusão.'} ${conferirAcesso}`
+        : falha.message;
       if (erro.isConnected) {
         erro.textContent = mensagem;
-        if (!falha.status) entrada.value = '';
+        if (incerta) entrada.value = '';
+        if (document.activeElement === document.body) entrada.focus();
       } else aviso(mensagem, 'erro');
     } finally {
       exclusaoEmCurso = false;
       entrada.readOnly = false;
+      cancelar.disabled = false;
+      janela.bloquearFechamento(false);
+      andamento.textContent = '';
       excluir.removeAttribute('aria-busy');
       conferir();
     }
   } }, [
     el('p', { texto: EFEITO }),
     el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: `Digite ${FRASE} para confirmar` }), entrada]),
+    andamento,
     erro,
   ]);
-  modal('Excluir sua conta', formulario, { acoes: [cancelar, excluir] });
+  const janela = modal('Excluir sua conta', formulario, { acoes: [cancelar, excluir] });
 }
 
 export function renderMeusDados(api, { tenant, aoExcluir, bloqueio }) {

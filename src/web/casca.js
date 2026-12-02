@@ -53,7 +53,7 @@ export function montarCasca({ aoNovoLancamento }) {
 }
 export function mostrarAssistenteNaLateral(assistente) {
   const texto = document.querySelector('.convite-whatsapp__estado');
-  if (texto) texto.textContent = assistente?.ativo ? textoDoAssistente(assistente) : CONVITE_WHATSAPP;
+  if (texto) texto.textContent = assistente?.ativo === true ? textoDoAssistente(assistente) : CONVITE_WHATSAPP;
 }
 
 export function marcarArea(id) {

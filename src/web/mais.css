@@ -47,3 +47,4 @@
 .mais-cartao .campo__erro { margin-top: 16px; }
 .mais-formulario { display: grid; gap: 16px; }
 .mais-formulario p { margin: 0; }
+.mais-formulario [role='status']:empty { display: none; }

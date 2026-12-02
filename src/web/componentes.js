@@ -398,15 +398,17 @@ export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) 
   fecharModal();
 
   const corpo = el('div', { class: 'modal__corpo' }, [].concat(conteudo));
+  const fecharPeloUsuario = () => { if (!botaoFechar.disabled) fecharModal(); };
+  const botaoFechar = el('button', { type: 'button', class: 'modal__fechar', texto: '✕', 'aria-label': 'Fechar', onclick: fecharPeloUsuario });
   const caixaModal = el('div', { class: 'modal__caixa', role: 'dialog', 'aria-modal': 'true', 'aria-label': titulo, tabindex: '-1', estilo: { maxWidth: largura } }, [
     el('div', { class: 'modal__cabecalho' }, [
       el('h3', { class: 'modal__titulo', texto: titulo }),
-      el('button', { type: 'button', class: 'modal__fechar', texto: '✕', 'aria-label': 'Fechar', onclick: fecharModal }),
+      botaoFechar,
     ]),
     corpo,
     acoes.length ? el('div', { class: 'modal__acoes' }, acoes) : null,
   ]);
-  const fundo = el('div', { class: 'modal', onclick: (e) => { if (e.target === fundo) fecharModal(); } }, [caixaModal]);
+  const fundo = el('div', { class: 'modal', onclick: (e) => { if (e.target === fundo) fecharPeloUsuario(); } }, [caixaModal]);
 
   // De onde o foco veio, para devolver ao fechar. Sem isso, fechar um modal
   // joga o foco para o começo do documento e a navegação por teclado recomeça
@@ -415,14 +417,17 @@ export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) 
 
   document.body.appendChild(fundo);
   document.body.classList.add('travado');
-  modalAberto = { fundo, caixa: caixaModal };
+  modalAberto = { fundo, caixa: caixaModal, fecharPeloUsuario };
 
   anim.abrirModal(fundo, caixaModal);
 
   const focavel = caixaModal.querySelector('input, select, textarea, button:not(.modal__fechar)');
   (focavel ?? caixaModal).focus?.();
 
-  return { fundo, corpo, fechar: fecharModal };
+  return {
+    fundo, corpo, fechar: fecharModal,
+    bloquearFechamento(bloqueado) { botaoFechar.disabled = bloqueado; },
+  };
 }
 
 export function fecharModal() {
@@ -443,7 +448,7 @@ globalThis.document?.addEventListener('keydown', (e) => {
 
   if (e.key === 'Escape') {
     e.preventDefault();
-    fecharModal();
+    modalAberto.fecharPeloUsuario();
     return;
   }
 
