@@ -16,7 +16,7 @@ import {
 } from './lancamentos-dados.js';
 import { api, estado, contaPorId, opcoesConta, opcoesCategoria } from './app.js';
 import { abrirLancamento } from './lancamento.js';
-import { loteMudar, loteCategorizar } from './telas.js';
+import { formularioConta, loteMudar, loteCategorizar } from './telas.js';
 
 const PAGINA = 100;
 const PAUSA_DA_BUSCA = 250;
@@ -258,12 +258,22 @@ export async function renderLancamentos(args = []) {
   function desenharLista({ focarId = null } = {}) {
     if (total === 0) {
       const comFiltro = filtrosAtivos(filtro, { contas: estado.contas, categorias: estado.categorias }).length > 0 || Boolean(filtro.busca);
+      const semConta = !estado.contas.some((c) => !c.arquivada);
+      const primeiroPasso = semConta ? 'Criar uma conta' : 'Lançar um gasto';
+      const aoLancar = () => semConta ? formularioConta(null) : abrirLancamento();
+      const limpar = () => {
+        filtro = { ...FILTRO_PADRAO, ordenar_por: filtro.ordenar_por, ordem: filtro.ordem };
+        busca.focus();
+        void carregar();
+      };
       lista.replaceChildren(cartao(vazio({
         titulo: comFiltro ? 'Nada com estes filtros' : 'Nenhum lançamento ainda',
         texto: comFiltro
           ? 'Tire um filtro ou mude a busca para ver mais lançamentos.'
-          : 'Aqui aparece tudo o que entrou e saiu, agrupado por dia.',
-        acao: el('button', { type: 'button', class: 'acao', texto: 'Lançar um gasto', onclick: () => abrirLancamento(null) }),
+          : semConta ? 'Crie uma conta para começar a ver o que entra e sai do seu bolso.'
+            : 'Aqui aparece tudo o que entrou e saiu, agrupado por dia.',
+        acao: el('button', { type: 'button', class: 'acao', texto: comFiltro ? 'Limpar busca e filtros' : primeiroPasso,
+          onclick: comFiltro ? limpar : aoLancar }),
       })));
       rodape.replaceChildren();
       return;

@@ -960,7 +960,7 @@ TELAS.contas = {
     const arquivadas = estado.contas.filter((c) => c.arquivada);
 
     raiz.appendChild(secao('Ativas', ativas.length === 0
-      ? vazio('Nenhuma conta', 'Comece pela sua conta do Nubank: tipo "conta corrente", saldo inicial na data em que você começou a controlar.',
+      ? vazio('Nenhuma conta ativa', 'Cadastre uma conta ou cartão para acompanhar seus saldos e lançamentos.',
         botao('Criar primeira conta', () => formularioConta(null), { classe: 'botao--forte' }))
       : tabela([
         { chave: 'nome', titulo: 'Conta' },
@@ -990,7 +990,7 @@ TELAS.contas = {
   },
 };
 
-function formularioConta(c) {
+export function formularioConta(c, tipoInicial = 'conta_corrente') {
   const edicao = !!c;
   const corpo = el('div', { class: 'formulario' });
   const camposCartao = el('div', { class: 'formulario__grupo oculto' });
@@ -1002,7 +1002,7 @@ function formularioConta(c) {
     { valor: 'poupanca', rotulo: 'Poupança' },
     { valor: 'investimento', rotulo: 'Investimento' },
     { valor: 'outro', rotulo: 'Outro' },
-  ], c?.tipo ?? 'conta_corrente');
+  ], c?.tipo ?? tipoInicial);
 
   const alternar = () => camposCartao.classList.toggle('oculto', selTipo.value !== 'cartao_credito');
   selTipo.addEventListener('change', alternar);
@@ -1878,7 +1878,7 @@ TELAS.faturas = {
       raiz.appendChild(secao('Nenhum cartão', vazio(
         'Você ainda não cadastrou um cartão de crédito',
         'A fatura precisa do dia de fechamento e do dia de vencimento para saber em qual mês cada compra cai.',
-        botao('Cadastrar cartão', () => irPara('contas'), { classe: 'botao--forte' }),
+        botao('Cadastrar cartão', () => formularioConta(null, 'cartao_credito'), { classe: 'botao--forte' }),
       )));
       return raiz;
     }
@@ -2958,6 +2958,9 @@ TELAS.planos = {
     editarAssinatura: () => formularioAssinatura(null, {}, { tipo: 'despesa' }),
     abrirAssinatura: detalheDaAssinatura,
     abrirParcelamento: detalheDoParcelamento,
+    primeiraParcela: estado.contas.some((c) => !c.arquivada)
+      ? { rotulo: 'Registrar compra parcelada', abrir: () => abrirLancamento(null, { mostrarParcelas: true }) }
+      : { rotulo: 'Criar uma conta', abrir: () => formularioConta(null) },
   }),
 };
 

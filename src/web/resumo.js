@@ -90,7 +90,7 @@ function desenhar(d, hoje) {
     }))),
     link('Ver todos', `#/transacoes/periodo/${intervalo}`),
   ] : [
-    el('p', { class: 'texto-suave', texto: 'Nenhum lançamento neste período.' }),
+    el('p', { class: 'texto-suave', texto: 'Seus gastos e entradas aparecem aqui conforme você lança.' }),
     el('button', { type: 'button', class: 'acao acao--secundaria', texto: 'Lançar um gasto', onclick: () => TELAS.transacoes.novo() }),
   ], { titulo: 'Últimos lançamentos', classe: 'resumo__ultimos' });
 
@@ -107,7 +107,8 @@ function semContas() {
     cartao(vazio({
       titulo: 'Onde está o seu dinheiro?',
       texto: 'Cadastre a conta ou o cartão que você usa. Depois é só lançar um gasto e o Resumo mostra para onde ele foi.',
-      acao: el('a', { class: 'acao', href: '#/contas', texto: 'Criar sua primeira conta' }),
+      acao: el('a', { class: 'acao', href: '#/contas', texto: estado.contas.length
+        ? 'Criar uma conta' : 'Criar sua primeira conta' }),
     })),
   ]);
 }

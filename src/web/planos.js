@@ -35,10 +35,11 @@ function grupo(id, titulo, carregar, { acaoPrincipal = null } = {}) {
   ]);
 }
 
-function mensagem(titulo, descricao) {
+function mensagem(titulo, descricao, ...acoes) {
   return cartao([
     el('h3', { texto: titulo }),
     el('p', { class: 'texto-suave', texto: descricao }),
+    ...acoes,
   ], { classe: 'planos__mensagem' });
 }
 
@@ -160,12 +161,11 @@ async function carregarParcelas(api, hoje) {
   return parcelasPorMes(detalhes, hoje);
 }
 
-function painelParcelas(grupos, abrirParcelamento) {
+function painelParcelas(grupos, abrirParcelamento, primeiraParcela) {
   const faturas = link('Ver faturas', '#/faturas');
   if (!grupos.length) {
-    const vazio = mensagem('Nenhuma parcela a vencer', 'As próximas parcelas aparecem aqui quando você registra uma compra parcelada.');
-    vazio.append(faturas);
-    return vazio;
+    return mensagem('Nenhuma parcela a vencer', 'As próximas parcelas aparecem aqui quando você registra uma compra parcelada.',
+      el('div', { class: 'planos__acoes' }, [primeiraParcela, faturas]));
   }
   return cartao([
     ...grupos.map(({ mes, total, itens }) => el('div', { class: 'planos__mes' }, [
@@ -181,7 +181,7 @@ function painelParcelas(grupos, abrirParcelamento) {
   ], { classe: 'planos__painel' });
 }
 
-export function renderPlanos({ api, regime, editarOrcamento, editarAssinatura, abrirAssinatura, abrirParcelamento }) {
+export function renderPlanos({ api, regime, editarOrcamento, editarAssinatura, abrirAssinatura, abrirParcelamento, primeiraParcela }) {
   const hoje = hojeISO();
   const mes = hoje.slice(0, 7);
   return el('div', { class: 'planos' }, [
@@ -200,7 +200,8 @@ export function renderPlanos({ api, regime, editarOrcamento, editarAssinatura, a
           painelRecorrencias(await carregarRecorrencias(api, hoje), abrirAssinatura),
         { acaoPrincipal: acao('Cadastrar conta fixa ou assinatura', editarAssinatura, true) }),
         grupo('planos-parcelas', 'Parcelas a vencer', async () =>
-          painelParcelas(await carregarParcelas(api, hoje), abrirParcelamento)),
+          painelParcelas(await carregarParcelas(api, hoje), abrirParcelamento,
+            acao(primeiraParcela.rotulo, primeiraParcela.abrir))),
       ]),
     ]),
   ]);

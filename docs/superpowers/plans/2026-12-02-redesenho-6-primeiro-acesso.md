@@ -32,7 +32,7 @@ Base `3c748ee`. Preservar B1, Partes 1 a 5, atalhos, esquema, regras financeiras
 ## Tarefa 2 · Estados vazios
 
 - [ ] Acrescentar ao roteiro `infra/galeria/conferir-parte-6.mjs` verificações das primeiras ações em Resumo, Lançamentos, Planos, Contas e cartões e Conferir. Observar a falha nas ações ausentes antes da implementação.
-- [ ] Reaproveitar `formularioConta` em Resumo e Lançamentos quando faltar conta ativa. Diferenciar filtro vazio de lista nova. Usar os fluxos atuais de orçamento, recorrência, compra parcelada e WhatsApp. Manter os atalhos existentes.
+- [ ] Preservar o link do Resumo para Contas e reaproveitar `formularioConta` em Lançamentos quando faltar conta ativa. Diferenciar filtro vazio de lista nova. Usar os fluxos atuais de orçamento, recorrência, compra parcelada e WhatsApp. Manter os atalhos existentes.
 - [ ] Rodar o roteiro até passar, verificar 375 e 1280 px em claro e escuro, foco, movimento, erro e retorno de navegação. Guardar PNGs em `.superpowers/evidencias-parte-6` e revisar as imagens. Rodar as regressões de navegação e das Partes 2 a 6 e os testes Node focados.
 - [ ] Fazer commit local da entrega com caminhos nomeados.
 

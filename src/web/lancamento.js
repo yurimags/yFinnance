@@ -47,7 +47,7 @@ function semConta() {
   ]));
 }
 
-export function abrirLancamento(transacao = null, { aoAvancar = null } = {}) {
+export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarParcelas = false } = {}) {
   const aberta = document.querySelector('dialog.folha-lancamento[open]');
   if (aberta) { aberta.querySelector('[name="valor"]')?.focus(); return aberta; }
   // Uma folha já fechada cujo evento de fechar ainda não chegou sai antes da nova.
@@ -171,9 +171,10 @@ export function abrirLancamento(transacao = null, { aoAvancar = null } = {}) {
     if (s.pendente) { travar(); enviar.textContent = 'Tentar de novo'; }
     else { destravar(); enviar.textContent = s.incerto ? 'Já conferi, lançar de novo' : rotulo; }
     mostrarErro(r);
+    if (aoAvancar && s.pendente) requestAnimationFrame(() => { if (d.open) enviar.focus(); });
   }, { largo: true });
 
-  const mais = el('details', { class: 'lancamento__mais' }, [
+  const mais = el('details', { class: 'lancamento__mais', open: mostrarParcelas }, [
     el('summary', { texto: 'Mais opções' }),
     el('div', { class: 'lancamento__grade' }, [
       campo('Data', data, { dica: 'Quando o gasto aconteceu. Compra no cartão usa a data da compra.' }),

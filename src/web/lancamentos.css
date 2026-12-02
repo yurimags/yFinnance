@@ -69,7 +69,6 @@
 .conferir__falta::before { content: '! '; color: var(--acao); }
 .conferir__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .conferir__pergunta { flex-basis: 100%; margin: 0; font-weight: 600; }
-.conferir__convite { margin: 0; text-align: center; }
 .folha-conferir { overflow-y: auto; overscroll-behavior: contain; }
 /* Trilha de etapas da importação (peça antiga sem estilo desde a parte 1). */
 .trilha-caixa { margin-bottom: 16px; }

@@ -12,6 +12,7 @@ import * as F from './formato.js';
 import { cartao, folha, vazio, botaoAcao } from './pecas.js';
 import { api, estado, atualizar } from './app.js';
 import { abasDeLancamentos } from './lancamentos.js';
+import { ROTA_WHATSAPP } from './mais.js';
 
 const CANAIS = { telegram: 'pelo Telegram', whatsapp: 'pelo WhatsApp', manual: 'pelo app' };
 
@@ -186,10 +187,11 @@ export async function renderConferir() {
       const mensagens = r.mensagens ?? [];
       lista.replaceChildren(mensagens.length
         ? el('ul', { class: 'conferir__itens' }, mensagens.map(item))
-        : cartao([
-          vazio({ titulo: 'Nada para conferir', texto: 'Quando o assistente tiver dúvida sobre uma mensagem sua, ela aparece aqui para você confirmar.' }),
-          el('p', { class: 'conferir__convite', texto: 'Em breve: anote seus gastos pelo WhatsApp.' }),
-        ]));
+        : cartao(vazio({
+          titulo: 'Nada para conferir',
+          texto: 'Quando o assistente tiver dúvida sobre uma mensagem sua, ela aparece aqui para você confirmar.',
+          acao: el('a', { class: 'acao acao--secundaria', href: ROTA_WHATSAPP, texto: 'Ver convite do WhatsApp' }),
+        })));
     } catch (e) {
       if (minha !== versao) return;
       lista.replaceChildren(cartao([

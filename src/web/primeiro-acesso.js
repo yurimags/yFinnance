@@ -159,7 +159,7 @@ export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamen
     apresentar(tela(3, 'Seus gastos pelo WhatsApp', CONVITE_WHATSAPP, [
       el('div', { class: 'primeiro-acesso__convite' }, [
         icone('entrada', { tamanho: 36 }),
-        el('p', { texto: 'Quando estiver disponível, você vai poder anotar gastos por mensagem. O convite fica no Resumo e em Mais.' }),
+        el('p', { texto: 'Você encontra este convite no Resumo e em Mais.' }),
       ]),
       el('div', { class: 'primeiro-acesso__acoes' }, [
         botao('Ir para o Resumo', terminar),

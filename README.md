@@ -318,6 +318,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `pdf-fatura.test.mjs` | extração sem dependência, **virada de ano** |
 | `pg-schema.test.mjs` | o schema Postgres portado: inventário exato, centavos em `bigint`, auditoria à prova de `TRUNCATE` |
 | `portal.test.mjs` | o portal de cobrança, e o `customer` que **não** vem do corpo |
+| `primeiro-acesso.test.mjs` | seleção e retomada das etapas, dados da primeira conta e saldo em centavos |
 | `propriedades.test.mjs` | 14 propriedades sobre dinheiro, datas, fatura e importação, com gerador próprio de semente fixa |
 | `provisionar.test.mjs` | nasce um assinante, e a barreira do segundo dono fica de pé |
 | `recorrencia.test.mjs` | assinaturas, orçamentos, fluxo de caixa |
