@@ -12,6 +12,7 @@ import * as F from './formato.js';
 import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
 import { renderPlanos } from './planos.js';
+import { renderMais, renderWhatsApp, renderAparencia } from './mais.js';
 import { abrirLancamento } from './lancamento.js';
 import { renderLancamentos, abasDeLancamentos } from './lancamentos.js';
 import { renderConferir } from './conferir.js';
@@ -19,7 +20,7 @@ import { marcarRepetidas } from './lancamentos-dados.js';
 import { filtroDeAtalho, contextoDeAnalise, analisePermitida } from './resumo-dados.js';
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
-  definirRegime, navegar, rotaAtual, painelDeAparencia, menuDaConta, estaLogado,
+  definirRegime, navegar, rotaAtual, preferenciaDeTema, definirTema,
 } from './app.js';
 
 export const TELAS = {};
@@ -32,19 +33,9 @@ export const GRUPOS_MENU = [
   { titulo: 'Planos', telas: ['orcamentos'] },
   { titulo: 'Mais', telas: ['mais'] },
 ];
-TELAS.mais = {
-  titulo: 'Mais', tecla: 'M', icone: 'ajustes',
-  async render() {
-    return el('div', {}, [cabecalhoDeTela('Mais', 'Cuide das suas contas e preferências'),
-      secao('Do seu jeito', el('div', { class: 'mais-entradas' }, [
-        ...[['contas','Contas e cartões'],['categorias','Categorias'],['ajustes','Ajustes']].map(([rota,rotulo]) =>
-          el('a', { class: 'lista-linha', href: `#/${rota}` }, [icone(rota), el('strong', { texto: rotulo })])),
-        botao('Aparência', painelDeAparencia),
-        estaLogado() ? botao('Sua conta e sair', menuDaConta) : null,
-      ])),
-    ]);
-  },
-};
+TELAS.mais = { titulo: 'Mais', tecla: 'M', icone: 'ajustes', render: renderMais };
+TELAS.whatsapp = { titulo: 'Conectar o WhatsApp', render: () => renderWhatsApp(() => api('/api/assistente')) };
+TELAS.aparencia = { titulo: 'Aparência', render: () => renderAparencia(preferenciaDeTema(), definirTema) };
 
 /**
  * Usa uma tela como VISTA de outra.
@@ -951,11 +942,11 @@ export function formularioParcelarLancamento(t) {
 // ===========================================================================
 
 TELAS.contas = {
-  titulo: 'Contas',
+  titulo: 'Contas e cartões',
   tecla: 'C',
   async render() {
     const raiz = el('div', {});
-    raiz.appendChild(cabecalhoDeTela('Contas', 'Onde o dinheiro está',
+    raiz.appendChild(cabecalhoDeTela('Contas e cartões', 'Onde o dinheiro está',
       botao('Nova conta', () => formularioConta(null), { classe: 'botao--forte' })));
 
     const ativas = estado.contas.filter((c) => !c.arquivada);

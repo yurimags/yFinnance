@@ -8,9 +8,9 @@ import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal, decodifica
 import { TELAS, ORDEM_TELAS } from './telas.js';
 import * as anim from './anim.js';
 import { cartao, botaoAcao } from './pecas.js';
-import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea, marcarPendencias } from './casca.js';
+import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea, marcarPendencias, mostrarAssistenteNaLateral } from './casca.js';
 import { atualizarAbas } from './lancamentos.js';
-import { TEMAS, CHAVE, lerPreferencia, aplicar } from './tema.js';
+import { CHAVE, lerPreferencia, aplicar } from './tema.js';
 
 // ---------------------------------------------------------------------------
 // Token de sessão (ADR-0003: vem no fragmento, não na query)
@@ -221,6 +221,7 @@ export function rotaAtual() {
 
 let navegacaoAtual = 0;
 let focarBusca = false;
+let ultimaTela = null;
 
 export async function navegar(rota) {
   const alvo = typeof rota === 'string' ? { nome: rota, args: [] } : rota;
@@ -244,6 +245,17 @@ export async function navegar(rota) {
     atualizarAbas(estado.pendentesConferir);
     if (focarBusca && destino.area === 'lancamentos') { area.querySelector('[name="busca"]')?.focus(); focarBusca = false; }
     document.title = `${tela.titulo} · yFinnance`;
+    if (destino.area === 'mais' && destino.tela !== ultimaTela) {
+      const retorno = destino.tela === 'mais' && ultimaTela
+        ? area.querySelector(`nav a[href="#/${ultimaTela}"], .mais-tela > a[href="#/${ultimaTela}"]`)
+        : null;
+      const foco = retorno ?? area.querySelector('h1');
+      if (foco) {
+        if (!retorno) foco.tabIndex = -1;
+        foco.focus({ preventScroll: true });
+      }
+    }
+    ultimaTela = destino.tela;
     // Voltar ao topo é parte de navegar: sem isto, ir de uma tela longa para
     // uma curta deixa a nova tela começando no meio.
     document.querySelector('.folha')?.scrollTo?.({ top: 0 });
@@ -268,6 +280,7 @@ export async function atualizar() {
   await recarregarBase();
   document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
   atualizarPendencias();
+  atualizarAssistenteNaLateral();
   await navegar(rotaAtual(), { forcar: true });
 }
 
@@ -291,21 +304,14 @@ function telaDeErro(e) {
 // Tema
 // ---------------------------------------------------------------------------
 
-const NOMES = { claro: 'Claro', escuro: 'Escuro', sistema: 'Seguir o sistema' };
-let temaAtual = 'claro';
-function iniciarTema() {
-  temaAtual = lerPreferencia(localStorage.getItem(CHAVE));
-  aplicar(temaAtual);
+export function preferenciaDeTema() {
+  try { return lerPreferencia(localStorage.getItem(CHAVE)); }
+  catch { return 'claro'; }
 }
-export function painelDeAparencia() {
-  const escolha = el('select', { class: 'entrada', 'aria-label': 'Aparência', onchange: (ev) => {
-    temaAtual = lerPreferencia(ev.currentTarget.value);
-    localStorage.setItem(CHAVE, temaAtual);
-    aplicar(temaAtual);
-    } }, TEMAS.map((t) => el('option', { value: t, texto: NOMES[t], selected: t === temaAtual })));
-  modal('Aparência', el('label', { class: 'campo' }, [
-    el('span', { class: 'campo__rotulo', texto: 'Escolha como você quer ver o app' }), escolha,
-  ]));
+
+export function definirTema(tema) {
+  try { localStorage.setItem(CHAVE, tema); } catch { /* aplica mesmo sem armazenamento */ }
+  aplicar(tema);
 }
 
 // ---------------------------------------------------------------------------
@@ -375,6 +381,13 @@ export async function menuDaConta() {
  * Falhar aqui zera o contador em vez de derrubar a casca: selo quebrado é pior
  * que selo zerado. Cada chamada ganha um número; resposta antiga não escreve.
  */
+let pedidoDeAssistente = 0;
+async function atualizarAssistenteNaLateral() {
+  const pedido = ++pedidoDeAssistente;
+  const assistente = await api('/api/assistente').catch(() => null);
+  if (pedido === pedidoDeAssistente) mostrarAssistenteNaLateral(assistente);
+}
+
 let pedidoDePendencias = 0;
 async function atualizarPendencias() {
   const meu = ++pedidoDePendencias;
@@ -505,7 +518,7 @@ function telaDeEntrada({ criar }) {
 }
 
 async function iniciar() {
-  iniciarTema();
+  aplicar(preferenciaDeTema());
   let estadoAuth = { precisa_criar_conta: false, exige_login: false };
   try { estadoAuth = await requisitar('/api/auth/estado'); }
   catch (e) { definirServidorRespondeu(false); falhaDoServidor = e; }
@@ -541,6 +554,7 @@ async function iniciarApp() {
   try { await recarregarBase(); }
   catch (e) { conteudo().replaceChildren(telaDeErro(e)); return; }
   atualizarPendencias();
+  atualizarAssistenteNaLateral();
   if (!location.hash) history.replaceState(null, '', `${location.pathname}#/${ROTA_PADRAO}`);
   await navegar(rotaAtual(), { forcar: true });
 }

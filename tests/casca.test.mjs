@@ -20,3 +20,9 @@ test('são quatro áreas, nesta ordem', () => {
 });
 
 test('áreas novas e telas secundárias conservam o destino',()=>{ for (const [r,area,tela] of [['resumo','resumo','painel'],['lancamentos','lancamentos','transacoes'],['planos','planos','planos'],['mais','mais','mais'],['faturas','lancamentos','faturas'],['importar','lancamentos','importar'],['fluxo','planos','fluxo'],['contas','mais','contas']]) assert.deepEqual(resolverRota(r),{area,tela}); });
+
+test('as telas de WhatsApp e Aparência mantêm Mais selecionado', () => {
+  for (const tela of ['whatsapp', 'aparencia']) {
+    assert.deepEqual(resolverRota(tela), { area: 'mais', tela });
+  }
+});

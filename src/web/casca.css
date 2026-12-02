@@ -15,8 +15,6 @@
 .convite-whatsapp strong { font-family: var(--letra-destaque); font-size: 19px; }
 .convite-whatsapp p { margin-bottom: 0; }
 .barra-inferior { display: none; }
-.mais-entradas .lista-linha { color: var(--texto); text-decoration: none; grid-template-columns: 32px minmax(0, 1fr); }
-.mais-entradas .botao { width: 100%; margin-top: 16px; }
 body.sem-casca .lateral, body.sem-casca .barra-inferior { display: none; }
 body.sem-casca .principal { margin-left: 0; }
 @media (max-width: 899px) {

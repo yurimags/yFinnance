@@ -1,0 +1,40 @@
+.mais-tela { display: grid; gap: 20px; }
+.mais-cabecalho h1 { margin: 0; font-size: clamp(32px, 5vw, 44px); font-weight: 600; }
+.mais-cabecalho p { margin: 8px 0 0; font-size: 17px; }
+.mais-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.mais-lista { list-style: none; padding: 0; margin: 0; }
+.mais-lista li + li { border-top: 1px solid var(--contorno); }
+.mais-entrada {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 12px 16px;
+  border-radius: var(--canto-pequeno);
+  color: var(--texto);
+  text-decoration: none;
+}
+.mais-entrada:hover { background: var(--superficie-2); }
+.mais-entrada:focus-visible { outline-offset: -4px; }
+.mais-entrada__icone { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--canto-pequeno); background: var(--superficie-2); }
+.mais-entrada__texto, .mais-tema > span { display: grid; gap: 2px; min-width: 0; }
+.mais-entrada__texto strong, .mais-tema strong { font-size: 17px; line-height: 1.2; }
+.mais-entrada__texto .texto-suave, .mais-tema .texto-suave { font-size: 15px; }
+.mais-link { justify-self: start; display: inline-flex; align-items: center; min-height: var(--toque); color: var(--texto); font-weight: 600; text-underline-offset: 4px; }
+.mais-voltar { margin-bottom: 16px; gap: 8px; }
+.mais-cartao { width: min(100%, 38rem); }
+.mais-cartao > p { margin: 0; }
+.mais-cartao > .acao { margin-top: 16px; }
+.mais-cartao--convite { border-left: 6px solid var(--acao); }
+.mais-temas { display: grid; padding: 0; margin: 0; border: 0; min-inline-size: 0; }
+.mais-temas legend { font: 600 22px var(--letra-destaque); margin-bottom: 8px; }
+.mais-tema { display: flex; align-items: center; gap: 12px; min-height: 58px; padding-block: 8px; cursor: pointer; }
+.mais-tema + .mais-tema { border-top: 1px solid var(--contorno); }
+.mais-tema input { width: 18px; flex: none; margin: 0 2px; accent-color: var(--acao); }
+.resumo__convite .mais-link, .convite-whatsapp .mais-link { color: inherit; }
+.convite-whatsapp .mais-link { margin-bottom: -8px; }
+@media (min-width: 900px) {
+  .mais-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+}
+.mais-cartao > [hidden] { display: none; }

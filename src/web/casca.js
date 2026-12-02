@@ -1,5 +1,6 @@
 import { el, icone, marcaY } from './componentes.js';
 import { botaoAcao, cartao } from './pecas.js';
+import { CONVITE_WHATSAPP, ROTA_WHATSAPP, textoDoAssistente } from './mais.js';
 export const AREAS = [
   { id: 'resumo', rotulo: 'Resumo' },
   { id: 'lancamentos', rotulo: 'Lançamentos' },
@@ -13,6 +14,7 @@ const rotas = new Map([
   ['faturas', ['lancamentos', 'faturas']], ['importar', ['lancamentos', 'importar']],
   ['planos', ['planos', 'planos']], ['orcamentos', ['planos', 'orcamentos']],
   ['assinaturas', ['planos', 'assinaturas']], ['fluxo', ['planos', 'fluxo']],
+  ['whatsapp', ['mais', 'whatsapp']], ['aparencia', ['mais', 'aparencia']],
   ['mais', ['mais', 'mais']], ['categorias', ['mais', 'categorias']], ['ajustes', ['mais', 'ajustes']], ['contas', ['mais', 'contas']],
 ]);
 export function resolverRota(nome) {
@@ -30,7 +32,11 @@ export function montarCasca({ aoNovoLancamento }) {
   document.getElementById('marca-simbolo')?.replaceChildren(marcaY({ tamanho: 42 }));
   document.getElementById('menu')?.replaceChildren(...AREAS.map((a) => linkArea(a,'area-link')));
   const novo = botaoAcao('+ Novo lançamento', aoNovoLancamento, { largo: true });
-  const convite = cartao([el('strong', { texto: 'Seu dinheiro, por mensagem' }), el('p', { texto: 'Em breve: anote seus gastos pelo WhatsApp' })], { classe: 'convite-whatsapp' });
+  const convite = cartao([
+    el('strong', { texto: 'Seu dinheiro, por mensagem' }),
+    el('p', { class: 'convite-whatsapp__estado', texto: CONVITE_WHATSAPP }),
+    el('a', { class: 'mais-link', href: ROTA_WHATSAPP, texto: 'Conectar o WhatsApp' }),
+  ], { classe: 'convite-whatsapp' });
   document.getElementById('lateral-acoes')?.replaceChildren(novo, convite);
   const barra = document.querySelector('.barra-inferior');
   if (barra) {
@@ -40,6 +46,11 @@ export function montarCasca({ aoNovoLancamento }) {
     itens.splice(2,0,mais); barra.replaceChildren(...itens);
   }
 }
+export function mostrarAssistenteNaLateral(assistente) {
+  const texto = document.querySelector('.convite-whatsapp__estado');
+  if (texto) texto.textContent = assistente?.ativo ? textoDoAssistente(assistente) : CONVITE_WHATSAPP;
+}
+
 export function marcarArea(id) {
   for (const a of document.querySelectorAll('a[data-area]')) {
     if (a.dataset.area === id) a.setAttribute('aria-current','page');
@@ -49,6 +60,11 @@ export function marcarArea(id) {
 
 /** Acesso permanente às telas que ainda vivem dentro de cada área. */
 export function atalhosDaArea(area, tela) {
+  if (area === 'mais' && tela !== 'mais') {
+    return el('a', { class: 'mais-link mais-voltar', href: '#/mais' }, [
+      icone('seta_esquerda', { tamanho: 16 }), 'Voltar para Mais',
+    ]);
+  }
   const destinos = {
     resumo: [['resumo','Resumo','painel'],['relatorios','Relatórios','relatorios']],
     planos: [['planos','Planos','planos'],['orcamentos','Orçamentos','orcamentos'],['assinaturas','Assinaturas','assinaturas'],['fluxo','Fluxo de caixa','fluxo']],

@@ -12,6 +12,7 @@ import { TIPOS, periodoDe, anterior, proximo, rotulo as rotuloDoPeriodo } from '
 import { cartao, valorGrande, pilulas, selo, barraDeGasto, barrasDoPeriodo, linhaDeLista, vazio } from './pecas.js';
 import { criarLeitorResumo, lerTipoGuardado } from './resumo-dados.js';
 import { api, estado } from './app.js';
+import { CONVITE_WHATSAPP, ROTA_WHATSAPP, textoDoAssistente } from './mais.js';
 import { formularioTransacao, TELAS } from './telas.js';
 
 const CHAVE = 'financas.periodo';
@@ -41,13 +42,11 @@ function numeroPequeno(rotulo, centavos, classe = '') {
 }
 
 function convite(assistente) {
-  const ligado = assistente?.ativo;
-  const texto = !ligado
-    ? 'Em breve: anote seus gastos pelo WhatsApp'
-    : assistente.laco?.rodando
-      ? `O assistente do Telegram está ligado e já anotou ${Number(assistente.lancadas ?? 0)} lançamento(s) por mensagem.`
-      : 'O assistente do Telegram está ligado, mas parado agora. Confira em Mais.';
-  return cartao([el('strong', { texto: 'Seu dinheiro, por mensagem' }), el('p', { texto })], { classe: 'resumo__convite' });
+  return cartao([
+    el('strong', { texto: 'Seu dinheiro, por mensagem' }),
+    el('p', { texto: assistente?.ativo ? textoDoAssistente(assistente) : CONVITE_WHATSAPP }),
+    link('Conectar o WhatsApp', ROTA_WHATSAPP, 'mais-link'),
+  ], { classe: 'resumo__convite' });
 }
 
 function desenhar(d, hoje) {
