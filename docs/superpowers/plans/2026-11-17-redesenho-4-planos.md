@@ -40,26 +40,26 @@
 
 **Interfaces** `progressoOrcamento(item)` retorna `{ fracao, estouro }`. `recorrenciasDoMes(assinaturas, projecoes, linhas, hoje)` retorna `{ itens, total }` em centavos, com vencimento e valor por recorrência. `parcelasPorMes(detalhes, hoje)` retorna grupos com mês, total e itens.
 
-- [ ] Criar testes para os cinco casos de orçamento, recorrência realizada mais previsão sem renda, ausência de data futura, e parcelas em meses distintos com total e ordem.
-- [ ] Rodar `node --test tests/planos-dados.test.mjs` e observar a falha pela ausência do módulo.
-- [ ] Implementar as três funções. Usar o saldo e o disponível do orçamento, as previsões da API e os lançamentos vinculados do mês, e `data > hoje` como na listagem de parcelas.
-- [ ] Rodar o teste focado e confirmar zero falhas.
-- [ ] Commitar com os arquivos nomeados.
+- [x] Criar testes para os cinco casos de orçamento, recorrência realizada mais previsão sem renda, ausência de data futura, e parcelas em meses distintos com total e ordem.
+- [x] Rodar `node --test tests/planos-dados.test.mjs` e observar a falha pela ausência do módulo.
+- [x] Implementar as três funções. Usar o saldo e o disponível do orçamento, as previsões da API e os lançamentos vinculados do mês, e `data > hoje` como na listagem de parcelas.
+- [x] Rodar o teste focado e confirmar zero falhas.
+- [x] Commitar com os arquivos nomeados.
 
 ### Task 2: Tela, navegação e fluxos existentes
 
 **Interfaces** `renderPlanos({ api, regime, editarOrcamento, editarAssinatura, abrirAssinatura, abrirParcelamento })` retorna o nó da visão. As ações recebem o item ou o ID e reutilizam os formulários e detalhes de `telas.js`.
 
-- [ ] Criar a regressão de navegador com os três grupos, falha isolada, estados vazios, atalhos, edição pelos formulários existentes, teclado, largura e temas. Atualizar a expectativa da rota nova nos testes de casca e navegação.
-- [ ] Rodar a regressão no checkout e observar a falha por ausência da visão de Planos.
-- [ ] Implementar a visão com as três leituras independentes. Usar `GET /api/orcamentos`, `GET /api/assinaturas`, `GET /api/assinaturas/projecao`, `GET /api/transacoes` paginado pelo mês e `GET /api/parcelamentos` com detalhes dos grupos ativos. Usar os subtotais efetivos sem arredondar centavos. Exibir o próximo vencimento que a projeção permite identificar e sinalizar previsão sem data futura.
-- [ ] Ligar a tela à casca e registrar os arquivos estáticos. Testar estados, atalhos e navegação concorrente.
-- [ ] Repetir a regressão de navegador e rodar os testes focados, de casca, identidade, galeria e invariantes locais.
-- [ ] Commitar com os arquivos nomeados.
+- [x] Criar a regressão de navegador com os três grupos, falha isolada, estados vazios, atalhos, edição pelos formulários existentes, teclado, largura e temas. Atualizar a expectativa da rota nova nos testes de casca e navegação.
+- [x] Rodar a regressão no checkout e observar a falha por ausência da visão de Planos.
+- [x] Implementar a visão com as três leituras independentes. Usar `GET /api/orcamentos`, `GET /api/assinaturas`, `GET /api/assinaturas/projecao`, `GET /api/transacoes` paginado a partir do primeiro dia do mês e `GET /api/parcelamentos` com detalhes dos grupos ativos. Usar os subtotais efetivos sem arredondar centavos. Exibir o próximo vencimento que a projeção permite identificar e sinalizar previsão sem data futura.
+- [x] Ligar a tela à casca e registrar os arquivos estáticos. Testar estados, atalhos e navegação concorrente.
+- [x] Repetir a regressão de navegador e rodar os testes focados, de casca, identidade, galeria e invariantes locais.
+- [x] Commitar com os arquivos nomeados.
 
 ### Task 3: Evidências e entrega
 
-- [ ] Revisar o diff inteiro desde `1c06106`. Verificar que o diff de servidor se limita aos estáticos e que o checkout original conserva o índice, o status e os diffs do dono.
-- [ ] Na versão commitada e isolada, rodar `node --test tests/conexao.test.mjs`. Se o dev estiver pausado, restaurar `qogpfhaeqlgznkrwanjl` e repetir. Só então rodar `npm test` com zero falhas e zero skips.
-- [ ] Rodar as regressões de navegação e das Partes 2, 3 e 4 e guardar as quatro capturas, com medidas de foco e movimento reduzido.
-- [ ] Registrar as evidências e decisões, atualizar `docs/RETOMADA.md`, commitar os documentos e conferir o estado final da branch.
+- [x] Revisar o diff inteiro desde `1c06106`. Verificar que o diff de servidor se limita aos estáticos e que o checkout original conserva o índice, o status e os diffs do dono.
+- [x] Na versão commitada e isolada, rodar `node --test tests/conexao.test.mjs`. Se o dev estiver pausado, restaurar `qogpfhaeqlgznkrwanjl` e repetir. Só então rodar `npm test` com zero falhas e zero skips.
+- [x] Rodar as regressões de navegação e das Partes 2, 3 e 4 e guardar as quatro capturas, com medidas de foco e movimento reduzido.
+- [x] Registrar as evidências e decisões, atualizar `docs/RETOMADA.md`, commitar os documentos e conferir o estado final da branch.

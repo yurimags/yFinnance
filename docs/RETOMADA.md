@@ -9,12 +9,15 @@
   em `83023a6`. As correções finais estão em `5c8818e`. A suíte completa da
   branch, rodada em checkout isolado, passou 1.070/1.070, com zero falhas e
   zero skips.
+- A Parte 4 foi concluída em `redesenho/parte-4`, criada a partir da Parte 3
+  em `1c06106`. O código final está em `36084bd`. A suíte completa no
+  checkout isolado passou 1.076/1.076, com zero falhas e zero skips.
 - As branches do redesenho são locais. A master local tem 38 commits
   a mais que `origin/master`. Não houve push, deploy ou merge.
 - `docs/ANDAMENTO-FASE-T.md` continua com as alterações não commitadas do dono.
   Não foi tocado nem entrou no índice. Os outros arquivos dele foram preservados.
-- Banco de dev `qogpfhaeqlgznkrwanjl` ativo após a restauração. O teste de
-  conexão passou 6/6, com smoke em 232 ms antes da suíte final.
+- O banco de dev `qogpfhaeqlgznkrwanjl` respondeu na Parte 4. O teste de
+  conexão passou 6/6, com smoke em 180,03 ms antes da suíte completa.
 
 ## O que a parte 2 entrega
 
@@ -44,9 +47,25 @@ prévia de importação e retorno de foco no teclado. Galeria final com 73/73 na
 Parte 3, 45/45 na Parte 2 e 5/5 na navegação. Resultados, capturas e achados
 adiados estão em `docs/superpowers/execucoes/2026-11-17-redesenho-3.md`.
 
+## O que a Parte 4 entrega
+
+Planos mostra o orçamento do mês por categoria, com gasto, planejado, saldo
+acumulado quando existe e estouro em tomate com texto. Contas fixas e
+assinaturas mostram o total do mês e as próximas datas disponíveis.
+Parcelas a vencer aparecem agrupadas por mês, com subtotais e acesso ao
+detalhe. Os formulários e atalhos legados continuam disponíveis.
+
+Testes focados 106/106. Regressões de navegador com 5/5 na navegação, 45/45 na
+Parte 2, 73/73 na Parte 3 e 38/38 na Parte 4. A suíte completa passou
+1.076/1.076 na versão isolada. O registro e as capturas estão em
+`docs/superpowers/execucoes/2026-11-17-redesenho-4.md`.
+
 ## Próximo passo
 
-A Parte 4 (Planos) aguarda pedido do dono.
+A Parte 5 (Mais) aguarda pedido do dono. A base é a ponta local de
+`redesenho/parte-4`, no checkout isolado
+`C:/Users/yuri_/.codex/worktrees/redesenho-parte-4/financas`. A seção 7.5 do
+desenho aprovado define a próxima entrega.
 
 ## Pendências que continuam
 
@@ -86,5 +105,6 @@ A Parte 4 (Planos) aguarda pedido do dono.
   `entrada-*.png`; parte 2 em `.superpowers/resumo-*.png` e `folha-*.png`.
 - Capturas da Parte 3 em `.superpowers/lancamentos-*.png` e pranchas nas
   evidências em `.superpowers/evidencias-parte-3/abas-*.png`.
+- Capturas e logs da Parte 4 em `C:/financas/.superpowers/evidencias-parte-4/`.
 - Ledgers de execução em `.superpowers/sdd/` (ignorados pelo git). O da parte 1
   foi mantido porque a remoção recursiva foi bloqueada pela política automática.
