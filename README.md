@@ -686,7 +686,11 @@ Com a galeria no ar, as regressões de navegador ficam em
 `infra/galeria/conferir-navegacao.mjs` (casca, parte 1),
 `infra/galeria/conferir-parte-2.mjs` (Resumo nos quatro períodos e folha do +) e
 `infra/galeria/conferir-parte-3.mjs` (Lançamentos: lista por dia, busca, filtros,
-abas, Faturas, Importar e Conferir).
+abas, Faturas, Importar, Conferir e retorno de foco pelo teclado).
 Cada arquivo é uma função `async (page) => …` para o `browser_run_code` do
 Playwright, sem dependência no projeto; os envios da folha são interceptados
 antes da rede, e a galeria continua recusando qualquer gravação.
+
+O registro da Parte 3 reúne as regressões e as capturas das quatro abas em
+375 e 1280 px, em claro e escuro.
+[Execução da Parte 3](docs/superpowers/execucoes/2026-11-17-redesenho-3.md)

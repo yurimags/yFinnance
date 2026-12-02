@@ -1,16 +1,19 @@
-# Retomada: estado de 17/11/2026
+# Retomada em 01/12/2026
 
 ## Estado
 
 - Projeto 1, voltar a funcionar: fechado.
 - Projeto 2, redesenho: parte 1 em `redesenho/parte-1`; parte 2 concluída em
   `redesenho/parte-2`, criada a partir da parte 1 em `d82c3e2`.
-- A master não contém nenhuma das duas partes. A master local tem 38 commits
-  ainda não enviados em relação a `origin/master`; as branches do redesenho são
-  locais. Não houve push, deploy ou merge.
+- A Parte 3 foi concluída em `redesenho/parte-3`, criada a partir da Parte 2
+  em `83023a6`. As correções finais estão em `5c8818e`. A suíte completa
+  passou 1.072/1.072, com zero falhas e zero skips.
+- As branches do redesenho são locais. A master local tem 38 commits
+  a mais que `origin/master`. Não houve push, deploy ou merge.
 - `docs/ANDAMENTO-FASE-T.md` continua com as alterações não commitadas do dono.
   Não foi tocado nem entrou no índice. Os outros arquivos dele foram preservados.
-- Banco de dev `qogpfhaeqlgznkrwanjl` ativo; smokes abaixo de 250 ms.
+- Banco de dev `qogpfhaeqlgznkrwanjl` ativo após a restauração. O teste de
+  conexão passou 6/6, com smoke em 232 ms antes da suíte final.
 
 ## O que a parte 2 entrega
 
@@ -27,15 +30,22 @@ incerta (N-5 do lançamento simples fechado no cliente).
 Registro completo, evidências e decisões:
 `docs/superpowers/execucoes/2026-11-17-redesenho-2.md`.
 
+## O que a Parte 3 entrega
+
+Lançamentos em quatro abas: Tudo, Faturas, Importar e Conferir. A lista tem
+busca e filtros, agrupa por dia, mostra o canal do assistente e abre a folha de
+edição da Parte 2. A seleção em lote fica no computador. Conferir permite
+confirmar, revisar ou descartar pendências do assistente. O contador reaparece
+na aba e no link de Lançamentos.
+
+As três correções da revisão cobrem ordenação pela data de caixa, rótulos da
+prévia de importação e retorno de foco no teclado. Galeria final com 73/73 na
+Parte 3, 45/45 na Parte 2 e 5/5 na navegação. Resultados, capturas e achados
+adiados estão em `docs/superpowers/execucoes/2026-11-17-redesenho-3.md`.
+
 ## Próximo passo
 
-Parte 3 do redesenho: lista nova de Lançamentos, filtros, Faturas, Importar e a
-aba Conferir, com `canal_entrada` na listagem. Plano escrito em
-`docs/superpowers/plans/2026-11-17-redesenho-3-lancamentos.md`, ainda não
-executado. Prompt de retomada em `PROMPT-REDESENHO-PARTE-3.md`; a execução
-depende de pedido do dono e parte de `redesenho/parte-2`. Antes, o dono pode querer ver o
-Resumo e a folha na galeria (`node infra/galeria/servidor.mjs`, depois
-`http://127.0.0.1:8750/#/resumo`).
+A Parte 4 (Planos) aguarda pedido do dono.
 
 ## Pendências que continuam
 
@@ -44,14 +54,16 @@ Resumo e a folha na galeria (`node infra/galeria/servidor.mjs`, depois
   perdida ainda pode duplicar parcelas. Correção é de servidor.
 - Login real no preview `https://yfinnance-preview.vercel.app` continua pendente;
   a galeria não substitui essa conferência e não muda a exigência de HTTPS.
-- D-7 e N-3, N-4, N-6 e N-7 da auditoria continuam pendentes até suas
-  implementações. N-7 pertence ao painel do operador.
+- D-7 continua decisão do dono. N-6 e N-7 da auditoria continuam pendentes.
+  N-7 pertence ao painel do operador.
+- Sete achados menores da Parte 3 ficaram adiados. Os detalhes estão no
+  registro de execução da Parte 3.
 - Menores adiados da parte 2: erro de exclusão não anunciado dentro da folha;
   "Ver mais análises" usa o regime e a conta de Relatórios; o Resumo volta ao
   período atual depois de salvar; "Ver todas" inclui entradas; regressão sem
   medição automática de overflow; pílula sem `aria-controls`.
-- Menores da parte 1 para a limpeza: inventário de `vendor/LICENCAS.md` ainda
-  cita Three; a consulta do contador antigo de pendências continua sem indicador.
+- Menor da Parte 1 para a limpeza: o inventário de `vendor/LICENCAS.md` ainda
+  cita Three.
 - A descrição digitada vai na URL do GET de sugestão (decisão da spec). Considerar
   na retenção de logs.
 - Os achados Médios/Baixos e as observações da revisão anterior seguem em
@@ -71,5 +83,7 @@ Resumo e a folha na galeria (`node infra/galeria/servidor.mjs`, depois
   toda mutação com 405.
 - Capturas: parte 1 em `.superpowers/pecas-*.png`, `casca-*.png`,
   `entrada-*.png`; parte 2 em `.superpowers/resumo-*.png` e `folha-*.png`.
+- Capturas da Parte 3 em `.superpowers/lancamentos-*.png` e pranchas nas
+  evidências em `.superpowers/evidencias-parte-3/abas-*.png`.
 - Ledgers de execução em `.superpowers/sdd/` (ignorados pelo git). O da parte 1
   foi mantido porque a remoção recursiva foi bloqueada pela política automática.
