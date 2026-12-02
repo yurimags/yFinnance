@@ -6,8 +6,9 @@
 - Projeto 2, redesenho: parte 1 em `redesenho/parte-1`; parte 2 concluída em
   `redesenho/parte-2`, criada a partir da parte 1 em `d82c3e2`.
 - A Parte 3 foi concluída em `redesenho/parte-3`, criada a partir da Parte 2
-  em `83023a6`. As correções finais estão em `5c8818e`. A suíte completa
-  passou 1.072/1.072, com zero falhas e zero skips.
+  em `83023a6`. As correções finais estão em `5c8818e`. A suíte completa da
+  branch, rodada em checkout isolado, passou 1.070/1.070, com zero falhas e
+  zero skips.
 - As branches do redesenho são locais. A master local tem 38 commits
   a mais que `origin/master`. Não houve push, deploy ou merge.
 - `docs/ANDAMENTO-FASE-T.md` continua com as alterações não commitadas do dono.
