@@ -1,4 +1,4 @@
-# Retomada em 01/12/2026
+# Retomada em 02/12/2026
 
 ## Estado
 
@@ -12,12 +12,16 @@
 - A Parte 4 foi concluída em `redesenho/parte-4`, criada a partir da Parte 3
   em `1c06106`. O código final está em `36084bd`. A suíte completa no
   checkout isolado passou 1.076/1.076, com zero falhas e zero skips.
+- A Parte 5 foi concluída em `redesenho/parte-5`, criada a partir de
+  `519c4d9` da Parte 4. O código validado está em `e0081b1`. A suíte
+  completa em checkout isolado passou 1.080/1.080, com zero falhas
+  e zero skips.
 - As branches do redesenho são locais. A master local tem 38 commits
   a mais que `origin/master`. Não houve push, deploy ou merge.
 - `docs/ANDAMENTO-FASE-T.md` continua com as alterações não commitadas do dono.
   Não foi tocado nem entrou no índice. Os outros arquivos dele foram preservados.
-- O banco de dev `qogpfhaeqlgznkrwanjl` respondeu na Parte 4. O teste de
-  conexão passou 6/6, com smoke em 180,03 ms antes da suíte completa.
+- O banco de dev `qogpfhaeqlgznkrwanjl` respondeu na Parte 5. O teste de
+  conexão passou 6/6, com smoke em 248,66 ms antes da suíte completa.
 
 ## O que a parte 2 entrega
 
@@ -60,12 +64,26 @@ Parte 2, 73/73 na Parte 3 e 38/38 na Parte 4. A suíte completa passou
 1.076/1.076 na versão isolada. O registro e as capturas estão em
 `docs/superpowers/execucoes/2026-11-17-redesenho-4.md`.
 
+## O que a Parte 5 entrega
+
+Mais oferece Contas e cartões, Categorias, Conectar o WhatsApp, Minha
+assinatura do yFinnance, Meus dados, Aparência e Sair. Reaproveita o estado
+do assistente do Telegram, o portal de cobrança, as telas de Contas e
+Categorias e a preferência de tema. Meus dados baixa o JSON, oferece a
+exportação de retenção para contas canceladas e exige confirmação digitada
+para a exclusão quando a API a permite. Sair encerra o acesso do navegador.
+
+Os testes focados passaram 124/124. As regressões de navegador passaram 5/5
+na navegação, 45/45 na Parte 2, 73/73 na Parte 3, 38/38 na Parte 4 e 48/48 na
+Parte 5. As evidências estão em
+`docs/superpowers/execucoes/2026-11-17-redesenho-5.md`.
+
 ## Próximo passo
 
-A Parte 5 (Mais) aguarda pedido do dono. A base é a ponta local de
-`redesenho/parte-4`, no checkout isolado
-`C:/Users/yuri_/.codex/worktrees/redesenho-parte-4/financas`. A seção 7.5 do
-desenho aprovado define a próxima entrega.
+A Parte 6 (Primeiro acesso e estados vazios) aguarda pedido do dono. A base é a
+ponta local de `redesenho/parte-5`, no checkout isolado
+`C:/Users/yuri_/.codex/worktrees/redesenho-parte-5/financas`. A seção 7.7 do
+desenho aprovado define os três passos e os estados vazios.
 
 ## Pendências que continuam
 
@@ -76,6 +94,9 @@ desenho aprovado define a próxima entrega.
   a galeria não substitui essa conferência e não muda a exigência de HTTPS.
 - D-7 continua decisão do dono. N-6 e N-7 da auditoria continuam pendentes.
   N-7 pertence ao painel do operador.
+- O logout encerra o acesso do navegador. A rota existente limpa o cookie
+  antes de aguardar a revogação no banco. A revisão da Parte 5 registrou essa
+  pendência de servidor.
 - Sete achados menores da Parte 3 ficaram adiados. Os detalhes estão no
   registro de execução da Parte 3.
 - Menores adiados da parte 2: erro de exclusão não anunciado dentro da folha;
@@ -106,5 +127,6 @@ desenho aprovado define a próxima entrega.
 - Capturas da Parte 3 em `.superpowers/lancamentos-*.png` e pranchas nas
   evidências em `.superpowers/evidencias-parte-3/abas-*.png`.
 - Capturas e logs da Parte 4 em `C:/financas/.superpowers/evidencias-parte-4/`.
+- Capturas e logs da Parte 5 em `C:/financas/.superpowers/evidencias-parte-5/`.
 - Ledgers de execução em `.superpowers/sdd/` (ignorados pelo git). O da parte 1
   foi mantido porque a remoção recursiva foi bloqueada pela política automática.

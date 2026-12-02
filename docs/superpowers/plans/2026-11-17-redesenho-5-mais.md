@@ -33,11 +33,11 @@
 
 **Interfaces:** `renderMais()`, `paginaMais(titulo, conteudo)`, `renderWhatsApp()`, `renderAparencia()`, `textoDoAssistente(assistente)`. O roteador mantém uma entrada Mais ativa para todas as telas da área.
 
-- [ ] Testar que `whatsapp` e `aparencia` resolvem para Mais, que contas/categorias/ajustes conservam o destino e que o texto distingue Telegram desligado, ligado, ativo sem escuta e leitura indisponível.
-- [ ] Rodar `node --test tests/casca.test.mjs tests/mais.test.mjs`. Esperado RED antes da implementação.
-- [ ] Montar o índice B1, reaproveitar contas/cartões e categorias, manter acesso a Ajustes, ligar a preferência existente ao seletor e compartilhar estado do assistente com Resumo e lateral.
-- [ ] Rodar `node --test tests/casca.test.mjs tests/mais.test.mjs tests/tema.test.mjs tests/identidade.test.mjs`. Esperado zero falhas e skips.
-- [ ] Commit com o plano e os arquivos nomeados da tarefa.
+- [x] Testar que `whatsapp` e `aparencia` resolvem para Mais, que contas/categorias/ajustes conservam o destino e que o texto distingue Telegram desligado, ligado, ativo sem escuta e leitura indisponível.
+- [x] Rodar `node --test tests/casca.test.mjs tests/mais.test.mjs`. Esperado RED antes da implementação.
+- [x] Montar o índice B1, reaproveitar contas/cartões e categorias, manter acesso a Ajustes, ligar a preferência existente ao seletor e compartilhar estado do assistente com Resumo e lateral.
+- [x] Rodar `node --test tests/casca.test.mjs tests/mais.test.mjs tests/tema.test.mjs tests/identidade.test.mjs`. Esperado zero falhas e skips.
+- [x] Commit com o plano e os arquivos nomeados da tarefa.
 
 ### Task 2: Assinatura, dados e encerramento da sessão
 
@@ -45,9 +45,9 @@
 
 **Interfaces:** `paginaMais(titulo, conteudo)` da tarefa 1, `api()`, `estaLogado()`, `menuDaConta()`, `sair()` e a confirmação literal `APAGAR MINHA CONTA`.
 
-- [ ] Testar os destinos `minha-assinatura`, `meus-dados` e `sair`, a identificação do tenant da sessão e os contratos dos fluxos. A regressão de navegador verifica erro de leitura do Telegram, persistência do tema, JSON real do navegador, erros das ações e cancelamento/duplicação da exclusão.
-- [ ] Rodar os testes novos antes da implementação. Esperado RED pela ausência dos fluxos.
-- [ ] Abrir o portal com `POST /api/cobranca/portal`. Baixar o corpo válido de `POST /api/exportar` como JSON. Exigir frase exata antes de `DELETE /api/assinante`, enviar o tenant da sessão e confirmar o resultado antes de encerrar o acesso. Sair com `POST /api/auth/logout`. Manter acesso aos controles existentes de senha e sessão. Em caso de 402 no carregamento, oferecer portal, saída e, se cancelada, a exportação de retenção conforme a autorização do servidor.
-- [ ] Rodar os testes focados, regressões de navegação e das Partes 2 a 5, e capturar Mais e Meus dados em 375 e 1280 px em claro/escuro. Esperado zero falhas/skips, foco visível, ausência de overflow e de movimento com a preferência reduzida.
-- [ ] Commit dos arquivos nomeados. Revisar o branch e rodar `node --test tests/conexao.test.mjs` antes de `npm test`, sobre o código commitado no checkout isolado. Esperado conexão ativa no dev e zero falhas/skips.
-- [ ] Registrar evidências de execução, atualizar `docs/RETOMADA.md` e commitar os dois arquivos pelo nome.
+- [x] Testar os destinos `minha-assinatura`, `meus-dados` e `sair`, a identificação do tenant da sessão e os contratos dos fluxos. A regressão de navegador verifica erro de leitura do Telegram, persistência do tema, JSON real do navegador, erros das ações e cancelamento/duplicação da exclusão.
+- [x] Rodar os testes novos antes da implementação. Esperado RED pela ausência dos fluxos.
+- [x] Abrir o portal com `POST /api/cobranca/portal`. Baixar o corpo válido de `POST /api/exportar` como JSON. Exigir frase exata antes de `DELETE /api/assinante`, enviar o tenant da sessão e confirmar o resultado antes de encerrar o acesso. Sair com `POST /api/auth/logout`. Manter acesso aos controles existentes de senha e sessão. Em caso de 402 no carregamento, oferecer portal, saída e, se cancelada, a exportação de retenção conforme a autorização do servidor.
+- [x] Rodar os testes focados, regressões de navegação e das Partes 2 a 5, e capturar Mais e Meus dados em 375 e 1280 px em claro/escuro. Esperado zero falhas/skips, foco visível, ausência de overflow e de movimento com a preferência reduzida.
+- [x] Commit dos arquivos nomeados. Revisar o branch e rodar `node --test tests/conexao.test.mjs` antes de `npm test`, sobre o código commitado no checkout isolado. Esperado conexão ativa no dev e zero falhas/skips.
+- [x] Registrar evidências de execução, atualizar `docs/RETOMADA.md` e commitar os dois arquivos pelo nome.
