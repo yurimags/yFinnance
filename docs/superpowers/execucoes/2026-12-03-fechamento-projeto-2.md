@@ -82,6 +82,30 @@ Custo em horas de desenvolvimento, estimativa minha, com teste que falha antes,
 regressão da galeria da área e uma rodada dos testes focados. A suíte completa
 fica fora do custo de cada item e entra uma vez no fim.
 
+### P0, achado na conferência do preview em 03/12/2026, bloqueia tudo
+
+**O token de acesso só vale na instância da função que o emitiu.** O segredo
+que assina o token é sorteado na memória a cada subida
+(`src/dominio/auth.mjs:43`, `crypto.randomBytes(64)`). Na Vercel, quando uma
+segunda instância sobe, ela recusa o token da primeira com 401 "sessão
+expirada". O cliente renova o token antes de expirar e não depois de um 401,
+então a tela fica presa no erro.
+
+Medido no preview, com login real: o login e as três leituras seguintes deram
+200; `GET /api/entrada/resumo`, `GET /api/assistente` e `POST /api/contas`
+deram 401. O log da função mostra uma subida nova
+("yFinnance v0.2.0, função do Vercel") às 01:08:59 e os 401 às 01:09:09.
+Depois de recarregar, o refresh deu 200 e o par paralelo deu 401 de novo.
+O defeito é anterior ao redesenho: o comentário do módulo supõe um processo
+só, como na era local. Nada foi gravado, porque a criação da conta tomou 401.
+
+| Saída | Custo |
+| --- | --- |
+| Segredo de assinatura vindo de variável de ambiente obrigatória no modo hospedado (por exemplo `YF_SEGREDO_ACCESS`, 64 bytes), com recusa de subir sem ela, mais teste de que duas instâncias aceitam o mesmo token | 2 a 3 h, mais criar a variável no Preview e na Production do Vercel |
+| Paliativo no cliente: em 401, renovar uma vez e repetir só GET | 1 a 2 h; não cobre POST e esconde a causa |
+
+Recomendação: a primeira saída, antes de retomar a conferência.
+
 ### P1, antes de abrir para clientes
 
 | # | Origem | Achado | Por que antes | Custo |

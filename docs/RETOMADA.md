@@ -178,6 +178,21 @@ sem login; `/`, `/admin`, `/resumo.js`, `/mais.js`, `/primeiro-acesso.js` e
 `/admin.css` 200; `/vendor/gsap.js` e `/anim.js` 404. Falta a conferência com
 login real, pelo [roteiro](conferencia-preview-redesenho.md).
 
+A conferência com login real começou em 03/12/2026 e parou num bloqueador.
+O preview serve o assinante `preview` (schema `tenant_preview` no banco de dev
+`qogpfhaeqlgznkrwanjl`), que tinha só um usuário de exemplo de 25/08/2026. A
+conta do dono existia em `tenant_dev-login-local`. Com o sim do dono, o
+usuário dele foi inserido em `tenant_preview.usuarios` (`usuario_id` 2),
+copiando e-mail e hash da conta local, sem manusear a senha. O assinante está
+vazio, e o primeiro acesso abriu. A entrada ficou ok (E-01).
+
+**Bloqueador P0:** o segredo do token de acesso é sorteado por instância
+(`src/dominio/auth.mjs:43`), e uma instância nova recusa o token da outra com
+401 "sessão expirada". Medição, causa e saída estão no
+[fechamento](superpowers/execucoes/2026-12-03-fechamento-projeto-2.md).
+Nada além do usuário foi gravado no preview. A conferência retoma depois da
+correção, de um deploy novo e do alias.
+
 ## Pendências que continuam
 
 - **Parcelamento sem idempotência (N-3/N-4).** `/api/parcelamentos` não aceita
