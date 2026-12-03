@@ -45,6 +45,7 @@ body.sem-casca .principal { margin-left: 0; }
 .entrada-conta .entrada { width: 100%; padding: 12px; }
 .entrada-conta .campo__erro { margin: 0; }
 .entrada-conta .campo__erro:empty { display: none; }
+.entrar__cadastro { width: 100%; margin-top: 16px; }
 .entrar__rodape { margin: 24px 0 0; color: var(--texto-suave); text-align: center; font-size: 15px; }
 @media (max-width: 899px) {
   .entrar { padding: 32px 20px; }

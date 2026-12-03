@@ -515,6 +515,7 @@ function mostrarAtalhos() {
  * não pode depender dela.
  */
 function telaDeEntrada({ criar }) {
+  const ofereceCadastroDeTeste = !criar && !prefixoDaConta && location.origin === 'https://yfinnance.vercel.app';
   const erro = el('p', { class: 'campo__erro' });
   const email = el('input', { type: 'email', name: 'email', class: 'entrada', autocomplete: 'username', required: 'required' });
   const senha = el('input', { type: 'password', name: 'senha', class: 'entrada', autocomplete: criar ? 'new-password' : 'current-password', required: 'required' });
@@ -562,6 +563,11 @@ function telaDeEntrada({ criar }) {
       el('h1', { class: 'entrar__titulo', texto: criar ? 'Crie a sua conta' : 'Entre na sua conta' }),
       el('p', { class: 'entrar__sub', texto: criar ? 'Comece a cuidar do seu dinheiro, um passo de cada vez.' : 'Que bom ter você por aqui. Vamos olhar suas contas?' }),
       cartao(formulario, { classe: 'entrar__cartao' }),
+      ofereceCadastroDeTeste ? el('a', {
+        class: 'botao entrar__cadastro',
+        href: 'https://yfinnance-stripe-preview.vercel.app/?cadastro=1',
+        texto: 'Criar conta de teste',
+      }) : null,
       el('p', { class: 'entrar__rodape', texto: 'Seu dinheiro com mais clareza.' }),
     ]),
   ]);
