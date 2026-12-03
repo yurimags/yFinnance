@@ -2,22 +2,32 @@
 
 ## Estado em 03/12/2026
 
-A implementação está na revisão `8e13df9` da branch `codex/yfinnance-etapa-1`, no checkout
-`C:/Users/yuri_/.codex/worktrees/yfinnance-etapa-1/financas`. O ADR-0069 está na revisão
-`548d7dc`.
+**A etapa 2 está em produção.** `yfinnance.vercel.app` serve o deploy
+`dpl_49N4k37o3aPen7HUzJm8dZGodQ3S`, com o bot de teste `@yfinnance_teste_e2_bot`
+e a migration 005 aplicada ao registro. A leitura de comprovantes usa o OCR
+local. Nenhuma IA externa está ligada em produção e nenhum serviço pago foi
+contratado. A etapa 3 aguarda o pedido do titular.
 
-A Vercel compilou essa revisão no deploy `dpl_BKeCpE8386v2Za1LufXRN5F9vcDD`. A
-função em `gru1` tem 29,17 MB. O candidato está Ready e aguarda promoção para
-`yfinnance.vercel.app`. Um candidato anterior da etapa serviu a página inicial
-com HTTP 200 e recusou a API com HTTP 503, identificando a migration do registro
-pendente. A credencial temporária que a CLI gerou para esse teste foi revogada.
+O deploy foi compilado a partir da revisão `7d1a1a5` da branch
+`codex/yfinnance-etapa-1`, com três mudanças ainda sem commit: o glob de
+`vercel.json`, o teste `tests/vercel-pacote.test.mjs` e a política de dados
+opcional de `infra/ensaiar-comprovantes.mjs`. A função em `gru1` tem 43,95 MB.
 
-O domínio público continua no deploy `dpl_FvwiY99a59YxL25pk3ixDK6mxoMr`, revisão
-`27e98eb`. O domínio respondeu 200 em `/api/saude` e `/api/auth/estado` e
-401 em `/api/transacoes` sem sessão. A migration 005 só rodou no Postgres local.
-Uma consulta somente leitura em produção, autenticada como `yf_runtime`
-sem `BYPASSRLS`, contou 482 de 482 tabelas com RLS forçada e 477 views com
-`security_invoker`. Confirmou a ausência da tabela da etapa 2 no registro.
+Verificação final de produção, com `yf_runtime` sem `BYPASSRLS`:
+
+| Item | Resultado |
+|---|---|
+| Tabelas com RLS forçada | 483 de 483 |
+| Views com `security_invoker` | 478 de 478 |
+| Histórico do registro | migrations 1 a 5 |
+| `registro._yf_telegram_vinculos` | RLS forçada, duas políticas |
+| `/`, `/api/saude`, `/api/auth/estado` | 200 |
+| `/api/transacoes` sem sessão | 401 |
+| Webhook com segredo incorreto | 401 |
+| `getWebhookInfo` | URL de produção, fila 0, sem erro |
+
+O estado anterior ao corte (deploy `dpl_FvwiY99a59YxL25pk3ixDK6mxoMr`, revisão
+`27e98eb`, 482 tabelas e 477 views) está registrado na seção de publicação.
 O resguardo de produção segue descrito no [relatório da etapa 1](ETAPA-1-PROTECAO.md).
 
 ## Comparação dos provedores
@@ -29,6 +39,9 @@ O resguardo de produção segue descrito no [relatório da etapa 1](ETAPA-1-PROT
 | OpenRouter, Particle-1 | Catálogo e endpoint gratuitos anunciam imagem e JSON Schema. | O catálogo de ZDR mostrou uma rota paga com o mesmo identificador de provedor. A compatibilidade da variante grátis com a política de produção segue sem confirmação. | Inferência autenticada pendente. |
 | NVIDIA Build, Nemotron 3 Nano Omni | Endpoint de visão. O catálogo indica ausência de saída estruturada nativa. O ensaio solicita JSON e valida a resposta. | NVIDIA disponibiliza a hospedagem gratuita para prototipagem. O limite específico deve ser lido na conta. | O titular informou que concluiu o login. A ferramenta de navegação encerrou o controle do Chrome ao perder a confirmação da URL. A chave e a inferência na conta ainda precisam de verificação. |
 | OCR local em português | Tesseract para imagem e PDF escaneado. Parser existente sobre texto embutido e leitura do OCR. | Processamento no servidor, com dependências empacotadas. | Executado nos quatro casos abaixo e nas duas formas do PDF de fatura. |
+
+A coluna "Estado da conta" reflete o início da retomada. As condições medidas
+com as chaves estão em [Ensaio autenticado](#ensaio-autenticado-de-03122026).
 
 Fontes oficiais consultadas em 03/12/2026.
 [Limites do OpenRouter](https://openrouter.ai/collections/free-models/),
@@ -45,6 +58,79 @@ parâmetros obrigatórios, coleta negada e retenção zero. Se a rota falhar ou 
 cota acabar, a leitura local segue para revisão. O ensaio de bancada usa
 somente imagens sintéticas para medir as rotas gratuitas. Nenhum serviço
 pago foi contratado.
+
+### Redundância entre modelos
+
+O catálogo público do OpenRouter retornou cinco variantes `:free` de visão
+com preço publicado de US$ 0. Nemotron 3.5 Super VL e Particle-1 anunciam
+suporte a JSON Schema nas rotas gratuitas. Gemma 4 26B, Gemma 4 31B e Nemotron 3
+Nano Omni entram no ensaio com validação local do JSON. Nenhum dos cinco
+identificadores exatos apareceu na lista de endpoints com retenção zero.
+A disponibilidade, a cobrança efetiva e a política da conta ainda dependem
+de chamadas autenticadas. [Catálogo](https://openrouter.ai/api/v1/models) ·
+[Endpoints ZDR](https://openrouter.ai/api/v1/endpoints/zdr).
+
+O ensaio compara esses cinco modelos do OpenRouter com Nemotron 3.5 Super VL,
+Nemotron 3 Nano Omni e Cosmos3 Nano Reasoner no NVIDIA Build, além do OCR local.
+Para cada modelo, registra acerto por campo, latência, rota indicada na
+resposta e custo quando informado. A ordem do ensaio ainda não é uma
+classificação de qualidade. A NVIDIA limita os endpoints gratuitos do
+catálogo a teste e avaliação interna. [Catálogo da NVIDIA](https://build.nvidia.com/nvidia) ·
+[Termos da avaliação](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf).
+
+A proposta para produção é ter um modelo principal e um reserva no caminho
+da requisição, escolhidos por acerto de valor, data e estabelecimento,
+tratamento de campos ilegíveis e latência. A lista pode ter outros candidatos
+pré-qualificados para substituição. Priorizar dois provedores diferentes
+quando ambos permitirem o uso em produção, com preço zero, retenção zero,
+coleta negada, esquema validado e consentimento do titular. Se um provedor
+esgotar a cota compartilhada, seguir para outro provedor elegível ou para
+o OCR local. Se o modelo sair de catálogo, a resposta falhar na validação
+ou o prazo acabar, usar o próximo elegível dentro do tempo disponível.
+No OpenRouter, a faixa básica das variantes `:free` anuncia 20 requisições
+por minuto e 50 por dia, contabilizando tentativas malsucedidas.
+[Limites do OpenRouter](https://openrouter.ai/collections/free-models/).
+
+O candidato atual mantém o OCR local como padrão. A substituição de modelo
+deve preservar a prévia, a confirmação e a deduplicação do Telegram.
+
+### Ensaio autenticado de 03/12/2026
+
+Condições das contas, lidas com as chaves criadas para a etapa:
+
+| Conta | Condição medida |
+|---|---|
+| OpenRouter | Chave com limite de US$ 0 e uso 0. A conta tem saldo de créditos antigo, mas a chave não consegue gastá-lo. `is_free_tier` falso, com 1.000 requisições `:free` por dia. |
+| NVIDIA Build | Chave válida até 03/12/2027, marcada "API testing use only". A página não publica limite específico, só que varia por modelo. A lista retornou 31 modelos. |
+
+Sem a política de dados de produção, nos quatro comprovantes sintéticos
+(valor, data e estabelecimento, 12 campos):
+
+| Rota | Acertos | Latência | Observação |
+|---|---:|---:|---|
+| OpenRouter, Nemotron 3.5 Super VL `:free` | 12/12 | 4,5 a 6,6 s | custo 0, servido pela Nvidia |
+| OpenRouter, Nemotron 3 Nano Omni `:free` | 11/12 | n/d | |
+| OpenRouter, Particle-1 `:free` | 6/6 em 2 casos | n/d | depois, 429 do provedor |
+| OpenRouter, Gemma 4 26B e 31B `:free` | 0 | n/d | todas as chamadas com 429 do provedor |
+| NVIDIA, Nemotron 3.5 Super VL 120B | 12/12 | cerca de 1,7 s | |
+| NVIDIA, Nemotron 3 Nano Omni | 11/12 | n/d | |
+| NVIDIA, Cosmos3 Nano Reasoner | 0 | n/d | 404, modelo fora da lista |
+| OCR local | 12/12 | 612 a 843 ms | |
+
+Com `YF_ENSAIO_POLITICA=producao`, que envia `data_collection: deny` e
+`zdr: true` como faz a aplicação, todas as rotas `:free` do OpenRouter
+responderam 404 "No endpoints found matching your data policy". Os registros
+estão em `.vercel/etapa2-ensaio-autenticado.jsonl` e
+`.vercel/etapa2-ensaio-politica.jsonl`, sem chaves.
+
+**Classificação.** Por qualidade, o principal seria o Nemotron 3.5 Super VL e
+o reserva, o Nemotron 3 Nano Omni. Nenhum dos dois é elegível para dados
+pessoais em produção: o OpenRouter não oferece rota gratuita com retenção
+zero, e a NVIDIA restringe as chaves gratuitas a teste. **O OCR local segue
+como caminho de produção**, com o mesmo acerto do melhor modelo e menor
+latência. `YF_OPENROUTER_MODELO` não foi configurada, então a rota externa
+fica desligada mesmo com a chave presente. Ligar uma IA externa exige uma rota
+paga com retenção zero, o que depende de autorização do titular.
 
 ### Resultados do OCR local
 
@@ -96,41 +182,126 @@ registrou ausência das duas credenciais externas.
 
 ## Publicação e retomada
 
-1. No gerenciador de segredos, providenciar as credenciais das duas contas para
-   o ensaio e o token de um bot do yFinnance. A sessão do Telegram Web no
-   Chrome foi confirmada. A Vercel não listava as credenciais do Telegram
-   nem do OpenRouter. O teste no chat privado real segue pendente.
-2. Executar o ensaio autenticado com os quatro comprovantes. Confirmar uma
-   rota compatível com preço zero, saída estruturada e retenção zero antes
-   de definir o modelo de produção. Até essa confirmação, o padrão é OCR.
-3. Configurar `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` e
-   `TELEGRAM_WEBHOOK_SECRET` na Vercel. O comando `getMe` precisa confirmar
-   o nome do bot. Usar um segredo aleatório diferente do token. Consultar
-   `getWebhookInfo` antes de registrar o webhook para preservar qualquer
-   integração existente. A URL é
-   `https://yfinnance.vercel.app/api/telegram/webhook`. O `secret_token`
-   do registro deve coincidir com a variável da Vercel. Inscrever
-   `message` e `callback_query` e manter a fila existente.
-4. Preparar um candidato com as novas variáveis e sem promoção automática.
-   Confirmar o alvo Supabase `qogpfhaeqlgznkrwanjl`, o papel `yf_runtime`
-   da aplicação e a conexão autenticada de sessão para migração. Criar um
-   resguardo cifrado atual do registro, seguindo a etapa 1. Aplicar
-   `005-telegram-vinculos.sql` pelo executor `prepararRegistro` com
-   `antesDeAplicar` gerando backup. Nenhum schema de cliente recebe DDL
-   nesta etapa. Coordenar a aplicação e a promoção porque o código anterior
-   rejeita o histórico com uma migration que desconhece. Verificar a nova
-   tabela, a view, as políticas e o total de tabelas protegidas após o corte.
-5. Testar no chat real, em conta sintética, o vínculo, texto, foto, PDFs,
-   edição, lote, confirmação e reenvios. Conferir os lançamentos e a fatura
-   no app. Registrar quais casos passaram e guardar somente evidências
-   sintéticas.
+Na retomada de 03/12/2026, o benchmark local repetiu os 12 acertos e a suíte
+focada de Telegram e proteção do Postgres passou nos 18 testes. O ensaio com
+respostas simuladas verificou 20 chamadas previstas no OpenRouter, 12 na
+NVIDIA e a exigência de JSON Schema nas oito chamadas das duas rotas que
+anunciam esse suporte. O CLI do 1Password retornou nenhuma conta configurada.
+As chaves externas e o token do bot de teste ainda precisam de acesso pelo
+cofre. Nenhuma chamada externa com credencial foi feita nesta retomada.
 
-Para reverter, priorizar um deploy com o mesmo histórico de migrations e o
-bot desativado. Uma reversão a `27e98eb` exige coordenar o retorno do
+A Vercel confirmou o candidato Ready e o domínio público no deploy da etapa 1.
+A consulta de produção com `yf_runtime` confirmou 482 tabelas com RLS forçada,
+477 views com `security_invoker` e a ausência da tabela e da view da
+migration 005. Foi criado um resguardo cifrado do registro de produção na
+pasta protegida da etapa 1,
+`etapa2-registro-antes-do-corte-2026-12-03T21-32-29-285Z.yfbackup`.
+A abertura autenticada reproduziu o dump byte a byte e `pg_restore --list`
+enumerou seis tabelas de dados, incluindo assinantes e migrations. Gerar
+um resguardo novo no corte. A migration e a promoção aguardam um candidato
+com as credenciais do bot. A validação no chat real e no app segue pendente.
+
+### Credenciais
+
+O 1Password não autorizou a CLI dentro do prazo em várias tentativas, e o
+titular escolheu guardar as credenciais na Vercel. Foram criados para a etapa:
+
+| Credencial | Origem | Onde está |
+|---|---|---|
+| `OPENROUTER_API_KEY` | chave nova, limite US$ 0 | Vercel Production, sensível |
+| `NVIDIA_API_KEY` | chave `yfinnance-etapa2-b` | Vercel Production, sensível |
+| `TELEGRAM_BOT_TOKEN` | bot `@yfinnance_teste_e2_bot` criado no BotFather | Vercel Production, sensível |
+| `TELEGRAM_WEBHOOK_SECRET` | aleatório, diferente do token | Vercel Production, sensível |
+| `TELEGRAM_BOT_USERNAME` | `yfinnance_teste_e2_bot` | Vercel Production |
+
+Para os scripts locais, as mesmas credenciais ficam em arquivos DPAPI do
+usuário do Windows, legíveis só por essa conta. Uma primeira chave NVIDIA,
+cujo valor se perdeu ao fechar o diálogo, foi apagada no painel.
+
+### Corte
+
+1. Resguardo cifrado novo do registro, gerado pelo `antesDeAplicar` de
+   `prepararRegistro`:
+   `etapa2-registro-corte-2026-12-03T23-33-50-408Z.yfbackup`, 120.001 bytes,
+   dump de 67.417 bytes. A abertura reproduziu o dump byte a byte e
+   `pg_restore --list` enumerou seis tabelas de dados.
+2. Migration `005-telegram-vinculos.sql` aplicada em 442 ms. Nenhum schema de
+   cliente recebeu DDL.
+3. Promoção de `dpl_F3vyQQc4rQXmt9QVyXi92rbx1LdE` logo em seguida, em 2 s.
+4. Após o corte, 483 de 483 tabelas com RLS forçada e 478 de 478 views com
+   `security_invoker`.
+
+O resguardo foi restaurado num banco local isolado, criado e apagado pelo
+script `.vercel/etapa2-restaurar-local.mjs`. O histórico voltou com as
+migrations 1 a 4, como esperado para um resguardo anterior à 005. As
+contagens foram 4 assinantes, 4 administradores, 20 registros de auditoria,
+0 sessões administrativas e 7 eventos do Stripe. Todas as tabelas
+restauradas mantiveram RLS forçada e nenhum e-mail apareceu legível nas
+linhas físicas. O Postgres local, que estava com as pastas `share` e `lib`
+vazias, foi reparado a partir do pacote 17.12 antes do teste.
+
+### Validação no chat real e no app
+
+Conta sintética `provad87a516b8atg` num alias temporário multiassinante,
+no chat privado real com o bot:
+
+| Caso | Resultado |
+|---|---|
+| Vínculo por `/start <convite>` | "Chat vinculado" |
+| Mesmo texto enviado duas vezes | uma prévia; a segunda diz "Prévia já registrada" |
+| Duas confirmações da mesma prévia | uma confirma, a outra diz "já foi confirmado" |
+| Reenvio após confirmar | "já foi confirmado"; um lançamento ao todo |
+| Foto do Pix | R$ 28,70, Padaria Ipê, 03/12/2026; reenvio sem nova prévia |
+| Edição da foto | descrição "Padaria revisada" e R$ 29,00, HTTP 200 |
+| Recibo com total encoberto | "Valor a preencher", Livraria Jatobá, 29/11/2026 |
+| Nota fiscal | R$ 120,90, Mercado Jequitibá, 02/12/2026 |
+| Fatura em PDF | lote de três compras; reenvio manteve uma pendência |
+| Duas confirmações simultâneas do lote editado | 200 e 409; reenvio diz "já foi confirmado" |
+| PDF escaneado | lote de três compras, após a correção abaixo |
+| Desvincular e enviar mensagem | 200, sem prévia e sem resposta do bot |
+
+No app, a conta sintética mostrou cinco lançamentos, fatura de dezembro de
+R$ 134,60 no cartão e saldo de R$ 952,50 na conta corrente. Na conferência,
+3 entradas lançadas, 1 descartada e 3 pendentes.
+
+### Defeito encontrado e corrigido
+
+O PDF escaneado chegou ao chat como uma prévia vazia, sem erro no log. O
+pdf.js carrega `@napi-rs/canvas` com `require` dinâmico, que o rastreador da
+Vercel não segue, e a função subia sem o binário que rasteriza a página.
+A correção inclui `@napi-rs/canvas` e `@napi-rs/canvas-linux-x64-gnu` no
+`includeFiles` de `vercel.json`, e o teste `tests/vercel-pacote.test.mjs`
+falha se o glob perder esses pacotes. O candidato
+`dpl_49N4k37o3aPen7HUzJm8dZGodQ3S` passou no chat real e foi promovido.
+A prévia vazia anterior foi descartada.
+
+### Limpeza
+
+O assinante sintético e o schema foram removidos, e o registro voltou a
+4 assinantes. O alias temporário foi apagado e responde 404. Os deploys de
+teste `yfinnance-jinnjo0qn` e `yfinnance-d1fjo95qb` foram removidos, e o
+webhook voltou para `https://yfinnance.vercel.app/api/telegram/webhook`.
+A suíte focada passou nos 35 testes de vínculo do Telegram, proteção do
+Postgres, fatura em PDF, deploy e pacote da Vercel.
+
+### Reversão
+
+Para voltar sem mexer no banco, promover `dpl_F3vyQQc4rQXmt9QVyXi92rbx1LdE`
+(mesmo histórico, sem a correção do canvas) e, se preciso, remover o webhook
+com `deleteWebhook`. Uma reversão a `27e98eb` exige coordenar o retorno do
 registro ao histórico anterior. Resguardar os vínculos, desligar o webhook
 e testar em banco isolado a remoção somente dos objetos e da entrada de
 histórico da migration 005. Preservar as escritas financeiras e os
 resguardos da etapa 1.
+
+### Pendências
+
+- Nenhuma rota gratuita com retenção zero. Ligar IA externa exige contratar
+  uma rota paga com ZDR, sujeita a autorização do titular.
+- A chave NVIDIA é só para teste. Não usar com dados reais.
+- O bot aceita ser adicionado a grupos. O código já recusa vínculo em grupo,
+  mas `/setjoingroups` no BotFather pode desligar isso na origem.
+- Fazer commit das três mudanças locais que já estão em produção.
 
 ## Arquivos
 
@@ -140,3 +311,6 @@ resguardos da etapa 1.
   [confirmação](../src/dominio/entrada.mjs)
 - [Leitura de documentos](../src/dominio/comprovantes.mjs) e [OCR](../src/integracoes/ocr.mjs)
 - [Ensaio reproduzível](../infra/ensaiar-comprovantes.mjs) e [teste de regressão](../tests/telegram-vinculo.test.mjs)
+- [Pacote da função](../vercel.json) e [teste do canvas](../tests/vercel-pacote.test.mjs)
+- Scripts do corte, fora do Git: `.vercel/etapa2-corte.mjs`,
+  `.vercel/etapa2-sintetico.mjs` e `.vercel/etapa2-restaurar-local.mjs`

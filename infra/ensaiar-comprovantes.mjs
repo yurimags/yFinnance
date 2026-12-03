@@ -4,10 +4,31 @@ import path from 'node:path';
 import { lerComprovante } from '../src/dominio/comprovantes.mjs';
 import { conteudoDaImagem, esquemaDaResposta, validarLeitura } from '../src/integracoes/ia-comprovantes.mjs';
 
-const MODELO_OPENROUTER = 'nvidia/nemotron-3.5-super-vl:free';
-const MODELO_NVIDIA = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning';
+const OPENROUTER = [
+  { modelo: 'nvidia/nemotron-3.5-super-vl:free', esquemaNativo: true },
+  { modelo: 'particle-ai/particle-1:free', esquemaNativo: true },
+  { modelo: 'google/gemma-4-26b-a4b-it:free' },
+  { modelo: 'google/gemma-4-31b-it:free' },
+  { modelo: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free' },
+];
+const NVIDIA = [
+  { modelo: 'nvidia/nemotron-3.5-super-vl-120b-a12b', parametros: { chat_template_kwargs: { enable_thinking: false } } },
+  { modelo: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', parametros: { reasoning_budget: 512 } },
+  { modelo: 'nvidia/cosmos3-nano-reasoner' },
+];
 
-async function medirModelo(arquivo, { provedor, chave, modelo }) {
+// Com YF_ENSAIO_POLITICA=producao, o OpenRouter recebe a mesma política de dados do aplicativo.
+const POLITICA_PRODUCAO = process.env.YF_ENSAIO_POLITICA === 'producao';
+
+function validarResposta(bruto) {
+  if (typeof bruto !== 'string') return null;
+  const campos = JSON.parse(bruto.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
+  const leitura = validarLeitura(campos);
+  if (!leitura || Object.keys(campos).length !== Object.keys(leitura).length) return null;
+  return Object.keys(leitura).every((campo) => campos[campo] === null || leitura[campo] !== null) ? leitura : null;
+}
+
+async function medirModelo(arquivo, { provedor, chave, modelo, esquemaNativo = false, parametros }) {
   if (!chave) return { estado: 'credencial_ausente' };
   const openrouter = provedor === 'openrouter';
   if (openrouter && !modelo.endsWith(':free')) return { estado: 'fora_da_faixa_gratuita' };
@@ -18,16 +39,29 @@ async function medirModelo(arquivo, { provedor, chave, modelo }) {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(25_000),
       headers: { Authorization: 'Bearer ' + chave, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: modelo, temperature: 0, max_tokens: openrouter ? 1024 : 2048,
+        model: modelo, temperature: 0, max_tokens: 2048,
         messages: [{ role: 'user', content: conteudoDaImagem(arquivo) }],
-        ...(openrouter ? { response_format: esquemaDaResposta, provider: { require_parameters: true } } : { reasoning_budget: 512 }),
+        ...parametros,
+        ...(esquemaNativo ? { response_format: esquemaDaResposta } : {}),
+        ...(openrouter ? { provider: {
+          require_parameters: esquemaNativo, max_price: { prompt: 0, completion: 0, request: 0, image: 0 },
+          ...(POLITICA_PRODUCAO ? { data_collection: 'deny', zdr: true } : {}),
+        } } : {}),
       }),
     });
-    if (!resposta.ok) return { estado: 'http_' + resposta.status };
+    if (!resposta.ok) {
+      const motivo = (await resposta.text().catch(() => '')).replace(/s+/g, ' ').slice(0, 160);
+      return { estado: 'http_' + resposta.status, motivo };
+    }
     const json = await resposta.json();
-    const bruto = json.choices?.[0]?.message?.content;
-    const lido = typeof bruto === 'string' && validarLeitura(JSON.parse(bruto.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')));
-    return lido ? { estado: 'ok', leitura: lido, modelo: json.model, custo: json.usage?.cost } : { estado: 'saida_invalida' };
+    const lido = validarResposta(json.choices?.[0]?.message?.content);
+    return {
+      estado: lido ? 'ok' : 'saida_invalida',
+      ...(lido ? { leitura: lido } : {}),
+      modeloAtendido: json.model,
+      rota: json.provider,
+      custo: json.usage?.cost,
+    };
   } catch (erro) {
     return { estado: erro instanceof SyntaxError ? 'saida_invalida' : 'falha_api' };
   }
@@ -122,19 +156,26 @@ function pontuar(lido, esperado) {
 
 async function benchmark(destino) {
   await mkdir(destino, { recursive: true });
+  const modeloSolicitado = process.env.YF_OPENROUTER_MODELO?.trim();
+  const modelosOpenRouter = modeloSolicitado
+    ? [OPENROUTER.find(({ modelo }) => modelo === modeloSolicitado) ?? { modelo: modeloSolicitado, esquemaNativo: true }]
+    : OPENROUTER;
+  const rotas = [
+    { provedor: 'ocr' },
+    ...modelosOpenRouter.map((config) => ({ ...config, provedor: 'openrouter', chave: process.env.OPENROUTER_API_KEY })),
+    ...NVIDIA.map((config) => ({ ...config, provedor: 'nvidia', chave: process.env.NVIDIA_API_KEY })),
+  ];
   for (const caso of casos) {
     const conteudo = imagem(caso.linhas).toBuffer('image/png');
     const arquivo = { conteudo, base64: conteudo.toString('base64'), tipoMime: 'image/png' };
     await writeFile(path.join(destino, caso.nome + '.png'), conteudo);
-    for (const [provedor, chave, modelo] of [
-      ['ocr'], ['openrouter', process.env.OPENROUTER_API_KEY, process.env.YF_OPENROUTER_MODELO || MODELO_OPENROUTER],
-      ['nvidia', process.env.NVIDIA_API_KEY, MODELO_NVIDIA],
-    ]) {
+    for (const rota of rotas) {
       const inicio = performance.now();
-      const r = provedor === 'ocr'
+      const r = rota.provedor === 'ocr'
         ? { estado: 'local', leitura: (await lerComprovante(arquivo)).previa }
-        : await medirModelo(arquivo, { provedor, chave, modelo });
-      console.log(JSON.stringify({ caso: caso.nome, provedor, ...r, ms: Math.round(performance.now() - inicio),
+        : await medirModelo(arquivo, rota);
+      const { provedor, modelo, esquemaNativo = false } = rota;
+      console.log(JSON.stringify({ caso: caso.nome, provedor, modelo, esquemaNativo, ...r, ms: Math.round(performance.now() - inicio),
         acertos: r.leitura ? pontuar(r.leitura, caso.esperado) : null }));
     }
   }
