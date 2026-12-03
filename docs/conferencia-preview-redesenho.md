@@ -230,3 +230,50 @@ texto ilegível ou erro no console.
 
 N-3/N-4 (idempotência do parcelamento), N-6, D-4 e D-7 continuam decisões
 pendentes. Lançar parcelado no preview não está no roteiro por causa do N-3/N-4.
+
+## 9. Resultado da primeira rodada, 03/12/2026
+
+Conduzida pelo agente no navegador do app, com o dono acompanhando, no deploy
+`yfinnance-fmer68ofi-yurimags21.vercel.app` (commit `094935d`). O celular foi
+emulado em 375 × 812 px no Chromium, não num aparelho real. Assinante
+`preview`, que estava vazio; ele ganhou a "Conta teste" (saldo inicial
+R$ 100,00) e o gasto "padaria teste" de R$ 1,00.
+
+| ID | Resultado |
+| --- | --- |
+| E-01 | ok: entrada no desenho novo, HTTPS |
+| E-02 | não feito: o agente não digita senha errada de propósito |
+| E-03, E-04 | ok depois da correção do token; recarregar mantém a sessão |
+| E-05 | ok: nenhum pedido a `/vendor/` nem `anim.js`; console sem erro depois do login |
+| F-01 a F-05 | ok: guia de três passos, conta criada, gasto com categoria sugerida ("Padaria / Feira"), convite do WhatsApp, Resumo com R$ 1,00 gasto e saldo R$ 99,00; Contas mostra 1 lançamento |
+| F-06, F-07 | não feitos |
+| R-01 | ok: Dia, Semana, Mês e Ano trocam período e frase; sem orçamento, não há selo para conferir |
+| R-03 | ok: "Para onde foi" bate com Lançamentos |
+| R-04, R-07 | ok no celular: a folha sobe de baixo, foco no valor, Esc fecha e devolve o foco ao + |
+| R-05 | ok pelo guia; R-06 (editar e excluir) não feito |
+| L-01, L-05 | ok: lista agrupada por dia; Faturas mostra o estado sem cartão |
+| L-06 | **achado**: ver abaixo |
+| L-07 | a aba Conferir mostra uma pendência antiga do Telegram (25/08/2026); nada foi confirmado nem descartado |
+| P-01 a P-03 | ok: estados vazios com a ação certa, no computador e no celular |
+| M-01 | menor confirmado: o modal Nova conta mostra "null" no fim. Esc fechou e devolveu o foco ao botão, então o menor do foco não se repetiu aqui |
+| M-02, M-03 | ok |
+| M-04, M-05 | só leitura: portal de cobrança e download não foram acionados |
+| M-06 | ok: claro e escuro aplicam na hora e persistem |
+| M-07 | não feito |
+| A-01 | ok: entrada do painel no desenho novo, topo `noite` |
+| A-02 a A-06 | pendentes: o operador do dono existe em `registro.admins`, mas a senha não é a da conta do app |
+
+Sem overflow horizontal em nenhuma tela medida, em 1280 e 375 px.
+
+**Achados novos**
+
+1. **Lentidão de 13 a 14 s por tela.** A função roda em `iad1` (Washington) e
+   o banco em `sa-east-1` (São Paulo); medido pela Resource Timing, cada
+   chamada da tela levou de 11,8 s a 14,3 s. O banco de dev do plano gratuito
+   também pode estar estrangulado. Correção barata: `"regions": ["gru1"]` em
+   `vercel.json` e medir de novo.
+2. **Troca de tela sem sinal de carregamento.** A barra marca a área nova, mas
+   o conteúdo antigo fica na tela até os dados chegarem, até 14 s.
+3. **Importar não serve ao cliente hospedado.** A aba pede para salvar o
+   arquivo numa "pasta de importação" do servidor e lista `importar/`. Na
+   Vercel o cliente não tem essa pasta e não há envio de arquivo.

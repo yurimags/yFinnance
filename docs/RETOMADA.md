@@ -193,9 +193,18 @@ vazio, e o primeiro acesso abriu. A entrada ficou ok (E-01).
 Nada além do usuário foi gravado no preview. A conferência retoma depois da
 correção, de um deploy novo e do alias.
 
-A correção foi feita em 03/12/2026: o segredo vem de `YF_SEGREDO_ACCESS`,
-obrigatória no Vercel. Os testes estão no fechamento. Faltam a variável no
-Vercel, o deploy e o alias.
+A correção foi feita em 03/12/2026 (`094935d`): o segredo vem de
+`YF_SEGREDO_ACCESS`, obrigatória no Vercel, e a suíte completa passou
+1.092/1.092. A variável foi criada no Preview e na Production, e o alias
+aponta para `yfinnance-fmer68ofi-yurimags21.vercel.app`.
+
+A primeira rodada da conferência cobriu entrada, primeiro acesso, Resumo,
+Lançamentos, Planos e Mais, em 1280 e 375 px, claro e escuro, sem erro de
+sessão. Ficaram três achados novos (lentidão de 13 a 14 s por tela com a
+função em `iad1`, troca de tela sem carregamento e Importar sem envio de
+arquivo) e o painel do operador, que espera a senha do operador. Detalhes na
+seção 9 do [roteiro](conferencia-preview-redesenho.md). No assinante
+`preview` ficaram a "Conta teste" e o gasto de R$ 1,00.
 
 ## Pendências que continuam
 

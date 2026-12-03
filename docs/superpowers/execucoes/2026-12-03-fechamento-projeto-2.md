@@ -128,6 +128,17 @@ Com o sim do dono, `YF_SEGREDO_ACCESS` foi criada no Vercel em Preview e em
 Production, com um valor aleatório de 64 caracteres para cada ambiente,
 guardado como segredo e não exibido.
 
+### Achados da primeira rodada da conferência, 03/12/2026
+
+O resultado item a item está na seção 9 do
+[roteiro](../../conferencia-preview-redesenho.md).
+
+| # | Prioridade | Achado | Custo |
+| --- | --- | --- | --- |
+| A | P0 | Cada tela leva 13 a 14 s: função em `iad1`, banco em `sa-east-1`, e o banco de dev pode estar estrangulado. Fixar `"regions": ["gru1"]` em `vercel.json` e medir de novo | 0,5 h mais um deploy; se não bastar, investigar o pool e as consultas por tela |
+| B | P1 | Troca de tela sem indicador de carregamento: o conteúdo anterior fica até os dados chegarem | 1 a 2 h |
+| C | P1, decisão do dono | Importar depende de uma pasta do servidor, que o cliente hospedado não tem; não há envio de arquivo | Esconder a aba no modo hospedado: 1 h. Envio de arquivo: estimar à parte |
+
 ### P1, antes de abrir para clientes
 
 | # | Origem | Achado | Por que antes | Custo |
