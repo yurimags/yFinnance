@@ -674,9 +674,9 @@ test('CASCA — o tema antigo saiu', () => {
 test('FONTES — as duas vozes são servidas por este processo', () => {
   const dir = path.join(RAIZ, 'src', 'web', 'fontes');
   const arquivos = fs.readdirSync(dir).filter((n) => n.endsWith('.woff2'));
-  assert.ok(arquivos.length >= 10, `esperava os 14 .woff2, achei ${arquivos.length}`);
+  assert.ok(arquivos.length >= 10, `esperava os 10 .woff2, achei ${arquivos.length}`);
 
-  // As três famílias, e os dois subsets. O `latin-ext` não é opcional: sem ele
+  // As duas famílias, e os dois subsets. O `latin-ext` não é opcional: sem ele
   // os glifos de português caem para a pilha do sistema NO MEIO de uma palavra
   // acentuada, o que é pior que não ter a fonte.
   for (const familia of ['fraunces', 'source-sans-3']) {
@@ -687,6 +687,12 @@ test('FONTES — as duas vozes são servidas por este processo', () => {
   }
 
   assert.ok(!arquivos.some((n) => /^(chakra-petch|space-grotesk|jetbrains-mono)/.test(n)));
+  // E nenhuma pilha de fonte, folha ou página ainda pede as famílias antigas.
+  const web = path.join(RAIZ, 'src', 'web');
+  for (const nome of fs.readdirSync(web).filter((n) => /\.(css|html|js)$/.test(n))) {
+    const fonte = fs.readFileSync(path.join(web, nome), 'utf8');
+    assert.ok(!/Chakra Petch|Space Grotesk|JetBrains Mono/i.test(fonte), `${nome} ainda cita uma família do tema antigo`);
+  }
   const css = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'fontes.css'), 'utf8');
   assert.ok(!/https?:/.test(css), 'fontes.css aponta para fora');
   for (const url of css.match(/url\('([^']+)'\)/g) ?? []) {
@@ -696,7 +702,7 @@ test('FONTES — as duas vozes são servidas por este processo', () => {
   const licencas = fs.readFileSync(path.join(DIR_VENDOR, 'LICENCAS.md'), 'utf8');
   assert.match(licencas, /Fraunces/);
   assert.match(licencas, /Source Sans 3/);
-  assert.match(licencas, /Open Font License/, 'a OFL das três fontes precisa continuar declarada');
+  assert.match(licencas, /Open Font License/, 'a OFL das duas fontes precisa continuar declarada');
 });
 
 /**
@@ -753,6 +759,22 @@ test('MARCA — y branco no quadrado tomate, sem gradiente', () => {
   }
   const css = fs.readFileSync(path.join(RAIZ, 'src/web/estilo.css'), 'utf8');
   assert.ok(!/#3677f0|#1f54df|--logo-/.test(css));
+});
+
+/**
+ * A identidade tem uma cor só. O seletor de "cor da marca" (seis cores) saiu
+ * de Ajustes, e as regras `.cores` e `.cor` que o desenhavam saem junto.
+ */
+test('MARCA — sem escolha de cor da marca', () => {
+  const web = path.join(RAIZ, 'src', 'web');
+  for (const nome of fs.readdirSync(web).filter((n) => n.endsWith('.css'))) {
+    const css = fs.readFileSync(path.join(web, nome), 'utf8');
+    assert.ok(!/(^|[\s,}])\.cores?(?![\w-])/m.test(css), `${nome} ainda desenha o seletor de cor da marca`);
+  }
+  for (const nome of fs.readdirSync(web).filter((n) => n.endsWith('.js'))) {
+    const js = fs.readFileSync(path.join(web, nome), 'utf8');
+    assert.ok(!/class: '(cores|cor)[ ']/.test(js), `${nome} ainda monta o seletor de cor da marca`);
+  }
 });
 
 test('DoD — nenhum segredo versionado, e o .env está ignorado', () => {

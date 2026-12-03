@@ -4,8 +4,8 @@
  * ⛔ ELE NÃO COMPARTILHA NADA COM `app.js`, e a separação é a mesma que existe
  * do lado do servidor: identidades diferentes, bancos diferentes, credenciais
  * diferentes. Não há import cruzado entre os dois arquivos, e não pode haver —
- * `app.js` carrega token de titular, roteador de telas e o substrato animado, e
- * nada disso faz sentido aqui.
+ * `app.js` carrega token de titular, roteador de telas e a casca do assinante,
+ * e nada disso faz sentido aqui.
  *
  * O que ele REUSA é a gramática visual: `componentes.js` inteiro, `estilo.css`
  * inteiro. Inventar uma segunda stack para o painel daria duas linguagens de
