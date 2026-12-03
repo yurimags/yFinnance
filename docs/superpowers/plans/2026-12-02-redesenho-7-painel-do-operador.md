@@ -28,10 +28,10 @@ Base `c2a4685`. Preservar B1, Partes 1 a 6, atalhos legados, schema, regras fina
 
 **Produz:** `podeDesativar(operador, eu, operadores) -> { pode: boolean, motivo: 'voce' | 'ultimo' | 'inativo' | null }` e `mensagemDesativar(operador) -> string`. Ids comparados com `Number()`; `ativo` chega 0/1.
 
-- [ ] Escrever `tests/admin-painel.test.mjs`: com dois ativos `{admin_id:1}` e `{admin_id:2}` e `eu = {admin_id:1}`, o 2 pode e o 1 tem motivo `voce`; com `eu` sendo `"1"` (string) o resultado é o mesmo; com um só ativo e outro inativo, o ativo alheio tem `ultimo` só quando é o único ativo; o inativo tem `inativo`. `mensagemDesativar` contém o e-mail e as frases "não consegue mais entrar", "sessões abertas" e "crie um operador novo". Acrescentar portões de texto: `admin.html` carrega `/base.css`, `/ponte.css`, `/admin.css`, declara `data-tema="sistema"` e `theme-color` `#14213d`, sem `<style>`, `style=` ou script inline; `admin.js` não contém `rotulo:` em colunas de tabela, chama `/api/admin/admins/${…}/desativar` com `POST` e não usa `localStorage` nem `sessionStorage`.
-- [ ] Rodar `node --test tests/admin-painel.test.mjs` e ver a falha por módulo ausente.
-- [ ] Implementar `admin-dados.js` e registrar `admin-dados.js` e `admin.css` em `rotas.mjs`.
-- [ ] Rodar o teste focado. Os portões de `admin.html` e `admin.js` continuam vermelhos até a Tarefa 2.
+- [x] Escrever `tests/admin-painel.test.mjs`: com dois ativos `{admin_id:1}` e `{admin_id:2}` e `eu = {admin_id:1}`, o 2 pode e o 1 tem motivo `voce`; com `eu` sendo `"1"` (string) o resultado é o mesmo; com um só ativo e outro inativo, o ativo alheio tem `ultimo` só quando é o único ativo; o inativo tem `inativo`. `mensagemDesativar` contém o e-mail e as frases "não consegue mais entrar", "sessões abertas" e "crie um operador novo". Acrescentar portões de texto: `admin.html` carrega `/base.css`, `/ponte.css`, `/admin.css`, declara `data-tema="sistema"` e `theme-color` `#14213d`, sem `<style>`, `style=` ou script inline; `admin.js` não contém `rotulo:` em colunas de tabela, chama `/api/admin/admins/${…}/desativar` com `POST` e não usa `localStorage` nem `sessionStorage`.
+- [x] Rodar `node --test tests/admin-painel.test.mjs` e ver a falha por módulo ausente.
+- [x] Implementar `admin-dados.js` e registrar `admin-dados.js` e `admin.css` em `rotas.mjs`.
+- [x] Rodar o teste focado. Os portões de `admin.html` e `admin.js` continuam vermelhos até a Tarefa 2.
 
 ## Tarefa 2 · B1 no painel e Desativar
 
@@ -39,16 +39,16 @@ Base `c2a4685`. Preservar B1, Partes 1 a 6, atalhos legados, schema, regras fina
 
 **Consome:** `podeDesativar`, `mensagemDesativar`.
 
-- [ ] Escrever `infra/galeria/conferir-parte-7.mjs` no formato das partes anteriores (`async (page, pastaCapturas, base) => resultados`), simulando login, `GET /api/admin/admins`, `/assinantes`, `/planos`, `/auditoria`, ficha e `POST …/desativar` (sucesso com `sessoes_revogadas: 2`, depois 409). Conferir: cabeçalhos das tabelas preenchidos; Desativar só na linha alheia ativa; "Você" na própria; Esc e Cancelar sem chamada; confirmação com o e-mail; sucesso atualiza a linha para Desativado e avisa as sessões revogadas; 409 fica dentro da confirmação com foco preservado; sem overflow horizontal em 375 e 1280 px, claro e escuro; foco visível de 3 px; alvos de 44 px; movimento reduzido. Rodar e ver a falha.
-- [ ] `admin.html`: `data-tema="sistema"`, `theme-color` `#14213d`, favicon `?v=3`, folhas `fontes`, `estilo`, `base`, `ponte`, `admin`. Manter `motion.js` até a limpeza.
-- [ ] `admin.css`: topo em `noite` com a marca, nome em Fraunces e ações que quebram linha no celular; entrada no desenho da casca (marca, título em Fraunces, cartão, fundo `papel`); botões e pílulas legíveis no escuro; coluna de ação da lista de operadores.
-- [ ] `admin.js`: colunas com `titulo`; entrada no mesmo desenho do app; coluna de ações em Operadores com `botao('Desativar', …, { classe: 'botao--perigo botao--mini' })` quando `podeDesativar` permite, texto "Você" na própria linha; confirmação por `modal()` com `mensagemDesativar`, erro em `.campo__erro` com `role="alert"` dentro do modal, sucesso fecha, redesenha a lista e avisa `Operador desativado. N sessão(ões) encerrada(s).`. Fluxos de assinantes, ficha, trilha e criação de operador não mudam.
-- [ ] Rodar o roteiro da galeria e `node --test tests/admin-painel.test.mjs tests/admin.test.mjs tests/local.test.mjs tests/identidade.test.mjs tests/galeria.test.mjs` até verde. Revisar as capturas.
-- [ ] Commit local com os arquivos nomeados.
+- [x] Escrever `infra/galeria/conferir-parte-7.mjs` no formato das partes anteriores (`async (page, pastaCapturas, base) => resultados`), simulando login, `GET /api/admin/admins`, `/assinantes`, `/planos`, `/auditoria`, ficha e `POST …/desativar` (sucesso com `sessoes_revogadas: 2`, depois 409). Conferir: cabeçalhos das tabelas preenchidos; Desativar só na linha alheia ativa; "Você" na própria; Esc e Cancelar sem chamada; confirmação com o e-mail; sucesso atualiza a linha para Desativado e avisa as sessões revogadas; 409 fica dentro da confirmação com foco preservado; sem overflow horizontal em 375 e 1280 px, claro e escuro; foco visível de 3 px; alvos de 44 px; movimento reduzido. Rodar e ver a falha.
+- [x] `admin.html`: `data-tema="sistema"`, `theme-color` `#14213d`, favicon `?v=3`, folhas `fontes`, `estilo`, `base`, `ponte`, `admin`. Manter `motion.js` até a limpeza.
+- [x] `admin.css`: topo em `noite` com a marca, nome em Fraunces e ações que quebram linha no celular; entrada no desenho da casca (marca, título em Fraunces, cartão, fundo `papel`); botões e pílulas legíveis no escuro; coluna de ação da lista de operadores.
+- [x] `admin.js`: colunas com `titulo`; entrada no mesmo desenho do app; coluna de ações em Operadores com `botao('Desativar', …, { classe: 'botao--perigo botao--mini' })` quando `podeDesativar` permite, texto "Você" na própria linha; confirmação por `modal()` com `mensagemDesativar`, erro em `.campo__erro` com `role="alert"` dentro do modal, sucesso fecha, redesenha a lista e avisa `Operador desativado. N sessão(ões) encerrada(s).`. Fluxos de assinantes, ficha, trilha e criação de operador não mudam.
+- [x] Rodar o roteiro da galeria e `node --test tests/admin-painel.test.mjs tests/admin.test.mjs tests/local.test.mjs tests/identidade.test.mjs tests/galeria.test.mjs` até verde. Revisar as capturas.
+- [x] Commit local com os arquivos nomeados.
 
 ## Tarefa 3 · Regressões, suíte e registro
 
-- [ ] Rodar as regressões de navegação e das Partes 2 a 6 na galeria e os testes focados das partes anteriores. Guardar logs e capturas em `.superpowers/evidencias-parte-7/`.
-- [ ] Revisar o diff desde `c2a4685`: servidor só com estáticos, sem dependência, CSP intacta, arquivos do dono intactos.
-- [ ] Em checkout isolado do código commitado, rodar `node --test tests/conexao.test.mjs` (restaurar `qogpfhaeqlgznkrwanjl` se pausado e repetir) e depois `npm test`. Registrar totais, duração, saída e commit.
-- [ ] Registrar em `docs/superpowers/execucoes/2026-12-02-redesenho-7.md`, atualizar `docs/RETOMADA.md`, marcar este plano e commitar só os arquivos nomeados.
+- [x] Rodar as regressões de navegação e das Partes 2 a 6 na galeria e os testes focados das partes anteriores. Guardar logs e capturas em `.superpowers/evidencias-parte-7/`.
+- [x] Revisar o diff desde `c2a4685`: servidor só com estáticos, sem dependência, CSP intacta, arquivos do dono intactos.
+- [x] Em checkout isolado do código commitado, rodar `node --test tests/conexao.test.mjs` (restaurar `qogpfhaeqlgznkrwanjl` se pausado e repetir) e depois `npm test`. Registrar totais, duração, saída e commit.
+- [x] Registrar em `docs/superpowers/execucoes/2026-12-02-redesenho-7.md`, atualizar `docs/RETOMADA.md`, marcar este plano e commitar só os arquivos nomeados.

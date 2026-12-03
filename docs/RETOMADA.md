@@ -20,12 +20,18 @@
   `3c748ee` da Parte 5. O código validado está em `1d40564`. A suíte
   completa em checkout isolado passou 1.083/1.083, com zero falhas
   e zero skips.
+- A Parte 7 foi concluída em `redesenho/parte-7`, criada a partir de
+  `c2a4685` da Parte 6. O código validado está em `4cc1c24`. A suíte
+  completa em checkout isolado passou 1.091/1.091, com zero falhas
+  e zero skips.
 - As branches do redesenho são locais. A master local tem 38 commits
   a mais que `origin/master`. Não houve push, deploy ou merge.
 - `docs/ANDAMENTO-FASE-T.md` continua com as alterações não commitadas do dono.
   Não foi tocado nem entrou no índice. Os outros arquivos dele foram preservados.
-- O banco de dev `qogpfhaeqlgznkrwanjl` respondeu na Parte 6. O teste de
-  conexão passou 6/6, com smoke em 240,25 ms antes da suíte completa.
+- O banco de dev `qogpfhaeqlgznkrwanjl` respondeu na Parte 7 sem
+  restauração. O teste de conexão passou 6/6, com smoke em 515,81 ms antes
+  da suíte completa. Uma execução anterior caiu por falha de DNS desta
+  máquina (`ENOTFOUND` no pooler), não do código.
 
 ## O que a parte 2 entrega
 
@@ -95,13 +101,26 @@ Os testes focados passaram 127/127. A galeria passou 5/5 na navegação,
 77/77 na Parte 6. Os resultados e as capturas estão no
 [registro de execução da Parte 6](superpowers/execucoes/2026-12-02-redesenho-6.md).
 
+## O que a Parte 7 entrega
+
+O painel do operador usa os tokens e a forma de B1, com topo `noite`, entrada
+no desenho do app e o tema do sistema. A estrutura e os fluxos não mudaram. As
+tabelas do painel voltaram a ter cabeçalho e rótulos no celular. A lista de
+operadores oferece Desativar com confirmação só para outro operador ativo,
+pela rota existente, o que fecha o N-7. A confirmação trava a saída enquanto o
+pedido está em voo e mostra a recusa do servidor dentro dela.
+
+Os testes focados passaram 185/185. A galeria passou 5/5 na navegação,
+45/45 na Parte 2, 73/73 na Parte 3, 38/38 na Parte 4, 48/48 na Parte 5,
+77/77 na Parte 6 e 103/103 na Parte 7. Os resultados e as capturas estão no
+[registro de execução da Parte 7](superpowers/execucoes/2026-12-02-redesenho-7.md).
+
 ## Próximo passo
 
-A Parte 7 (Painel do operador) aguarda pedido do dono. A base é a ponta
-local de `redesenho/parte-6`, no checkout isolado
-`C:/Users/yuri_/.codex/worktrees/redesenho-parte-6/financas`. A seção 7.9
-do [desenho aprovado](superpowers/specs/2026-11-17-redesenho-identidade-e-ux-design.md)
-define a aplicação de B1 e a desativação de operador com confirmação (N-7).
+A etapa 10 do [desenho aprovado](superpowers/specs/2026-11-17-redesenho-identidade-e-ux-design.md)
+(Limpeza, seção 8) aguarda pedido do dono. A base é a ponta local de
+`redesenho/parte-7`, no checkout isolado
+`C:/Users/yuri_/.codex/worktrees/redesenho-parte-7/financas`.
 
 ## Pendências que continuam
 
@@ -110,8 +129,10 @@ define a aplicação de B1 e a desativação de operador com confirmação (N-7)
   perdida ainda pode duplicar parcelas. Correção é de servidor.
 - Login real no preview `https://yfinnance-preview.vercel.app` continua pendente;
   a galeria não substitui essa conferência e não muda a exigência de HTTPS.
-- D-7 continua decisão do dono. N-6 e N-7 da auditoria continuam pendentes.
-  N-7 pertence ao painel do operador.
+- D-7 continua decisão do dono. N-6 da auditoria continua pendente. N-7 foi
+  fechado na Parte 7.
+- Menor adiado da Parte 7: depois de um 401 durante a confirmação de
+  Desativar, o foco vai para o conteúdo e não para o campo de e-mail.
 - O logout encerra o acesso do navegador. A rota existente limpa o cookie
   antes de aguardar a revogação no banco. A revisão da Parte 5 registrou essa
   pendência de servidor.
@@ -148,5 +169,9 @@ define a aplicação de B1 e a desativação de operador com confirmação (N-7)
 - Capturas e logs da Parte 5 em `C:/financas/.superpowers/evidencias-parte-5/`.
 - Capturas e logs da Parte 6 em
   `C:/Users/yuri_/.codex/worktrees/redesenho-parte-6/financas/.superpowers/evidencias-parte-6/`.
+- Capturas e logs da Parte 7 em
+  `C:/Users/yuri_/.codex/worktrees/redesenho-parte-7/financas/.superpowers/evidencias-parte-7/`.
+  O checkout de validação `C:/Users/yuri_/.codex/worktrees/validacao-parte-7/financas`
+  ficou em `4cc1c24`.
 - Ledgers de execução em `.superpowers/sdd/` (ignorados pelo git). O da parte 1
   foi mantido porque a remoção recursiva foi bloqueada pela política automática.
