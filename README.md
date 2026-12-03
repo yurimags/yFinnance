@@ -261,6 +261,7 @@ com um erro que fala de rede. **ADR-0064**.
 |---|---|
 | `adaptador.test.mjs` | a fronteira da função do Vercel: as duas formas de invocação (C-24) |
 | `admin.test.mjs` | o painel de administração: sessão própria, escrita e trilha |
+| `admin-painel.test.mjs` | painel do operador: quem pode ser desativado, textos da confirmação e identidade B1 |
 | `agregar.test.mjs` | as contas que a tela faz sozinha, sem passar pelo servidor |
 | `allowlist-tenant.test.mjs` | o recíproco da allowlist, agora **com** assinante |
 | `allowlist.test.mjs` | negar por default, liberar por allowlist — e o recíproco |

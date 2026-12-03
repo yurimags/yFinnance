@@ -26,6 +26,7 @@ import {
   el, secao, tabela, botao, campo, texto, selecao, aviso, modal, fecharModal,
   confirmar, marcaY, pill, linha, pauta, kpi, kpis,
 } from './componentes.js';
+import { podeDesativar, mensagemDesativar, textoSessoesEncerradas } from './admin-dados.js';
 
 const conteudo = document.getElementById('conteudo');
 const topoAcoes = document.getElementById('topo-acoes');
@@ -272,13 +273,12 @@ function desenharEntrada(mensagem = null) {
     }
   };
 
+  // O mesmo desenho da entrada do app (marca, título em Fraunces e cartão),
+  // com o mesmo formulário e o mesmo fluxo de antes.
   const formulario = el('form', {
-    class: 'entrar__caixa',
+    class: 'entrar__cartao',
     onsubmit: (ev) => { ev.preventDefault(); entrar(); },
   }, [
-    el('div', { class: 'entrar__marca' }, [marcaY({ tamanho: 40 })]),
-    el('h1', { class: 'entrar__titulo', texto: 'Administração' }),
-    el('p', { class: 'entrar__sub', texto: 'Acesso restrito a operadores da plataforma.' }),
     mensagem ? el('p', { class: 'campo__dica', texto: mensagem }) : null,
     campo('E-mail', email),
     campo('Senha', senha),
@@ -286,7 +286,14 @@ function desenharEntrada(mensagem = null) {
     el('div', { class: 'entrar__acao' }, [enviar]),
   ]);
 
-  desenhar(el('div', { class: 'entrar' }, [formulario]));
+  desenhar(el('div', { class: 'entrar' }, [
+    el('div', { class: 'entrar__conteudo' }, [
+      el('div', { class: 'entrar__marca' }, [marcaY({ tamanho: 56 }), el('span', { texto: 'yFinnance' })]),
+      el('h1', { class: 'entrar__titulo', texto: 'Administração' }),
+      el('p', { class: 'entrar__sub', texto: 'Acesso restrito a operadores da plataforma.' }),
+      formulario,
+    ]),
+  ]));
   email.focus();
 }
 
@@ -297,12 +304,18 @@ function desenharEntrada(mensagem = null) {
 async function abrirOperadores() {
   const r = await pedir('/api/admin/admins');
 
+  /**
+   * ⚠️ `titulo`, não `rotulo`: é o nome que `tabela()` lê para o cabeçalho e
+   * para o rótulo de cada célula no celular. Com `rotulo`, as tabelas do painel
+   * saíam sem cabeçalho nenhum.
+   */
   const colunas = [
-    { chave: 'email', rotulo: 'E-mail' },
-    { rotulo: 'Nome', render: (o) => o.nome || '—' },
-    { rotulo: 'Situação', render: (o) => (o.ativo ? pill('ATIVO', 'pos') : pill('DESATIVADO', 'neg')) },
-    { rotulo: 'Último acesso', render: (o) => quando(o.ultimo_acesso_em) },
-    { rotulo: 'Desde', render: (o) => dia(o.criado_em) },
+    { chave: 'email', titulo: 'E-mail' },
+    { titulo: 'Nome', render: (o) => o.nome || '—' },
+    { titulo: 'Situação', render: (o) => (o.ativo ? pill('ATIVO', 'pos') : pill('DESATIVADO', 'neg')) },
+    { titulo: 'Último acesso', render: (o) => quando(o.ultimo_acesso_em) },
+    { titulo: 'Desde', render: (o) => dia(o.criado_em) },
+    { titulo: 'Ação', render: (o) => acaoDoOperador(o, r.admins) },
   ];
 
   desenhar(el('div', {}, [
@@ -318,6 +331,76 @@ async function abrirOperadores() {
     ]),
     secao(`${r.admins.length} operador(es)`, tabela(colunas, r.admins, { vazio: 'Nenhum operador.' })),
   ]));
+}
+
+/**
+ * A célula de ação de um operador (N-7 da auditoria).
+ *
+ * O botão só aparece quando o servidor aceitaria o pedido: a própria linha diz
+ * "Você" e o último operador ativo não oferece a ação. O servidor recusa os
+ * dois casos de qualquer forma; aqui só se evita prometer o que ele nega.
+ */
+function acaoDoOperador(o, todos) {
+  const decisao = podeDesativar(o, eu, todos);
+  if (decisao.pode) {
+    /**
+     * ⚠️ Um `<button>` simples, e não `botao()`: `botao()` desabilita o botão
+     * enquanto o clique roda, e o navegador tira o foco de um botão
+     * desabilitado antes de `modal()` guardar a origem. Abrir a confirmação é
+     * síncrono, então não há espera a proteger; com isto, Esc e Cancelar
+     * devolvem o foco à linha. O nome acessível diz de quem é o botão.
+     */
+    return el('button', {
+      type: 'button',
+      class: 'botao botao--perigo botao--mini',
+      texto: 'Desativar',
+      'aria-label': `Desativar ${o.email}`,
+      onclick: () => desativarOperador(o),
+    });
+  }
+  if (decisao.motivo === 'voce') return el('span', { class: 'operador-voce', texto: 'Você' });
+  if (decisao.motivo === 'ultimo') return el('span', { class: 'operador-voce', texto: 'Último ativo' });
+  return '—';
+}
+
+/**
+ * ⛔ Desativar pede confirmação, e a confirmação NOMEIA o operador.
+ *
+ * O efeito é imediato e sem volta pela tela: o login fecha e as sessões abertas
+ * caem (`POST /api/admin/admins/:id/desativar`). O foco abre em Cancelar, Esc
+ * fecha sem chamar a rota, e uma recusa do servidor (409 de último ativo, por
+ * exemplo, quando a lista mudou em outra aba) fica escrita DENTRO do modal,
+ * ao lado do botão que a causou, em vez de sumir num aviso flutuante.
+ */
+function desativarOperador(o) {
+  const erro = el('p', { class: 'campo__erro', role: 'alert' });
+  const confirmarAcao = botao('Desativar operador', async () => {
+    erro.textContent = '';
+    try {
+      const r = await pedir(`/api/admin/admins/${encodeURIComponent(o.admin_id)}/desativar`, {
+        metodo: 'POST', corpo: {},
+      });
+      fecharModal();
+      await abrirOperadores();
+      aviso(`Operador desativado. ${textoSessoesEncerradas(r.sessoes_revogadas)}`);
+    } catch (e) {
+      if (e.status === 401) {
+        // `pedir()` já redesenhou a entrada; o modal não tem mais o que confirmar.
+        fecharModal();
+        return;
+      }
+      erro.textContent = e.message;
+      // `botao()` só reabilita depois deste retorno; o foco volta na sequência.
+      setTimeout(() => confirmarAcao.focus(), 0);
+    }
+  }, { classe: 'botao--perigo' });
+
+  modal('Desativar operador', el('div', {}, [
+    el('p', { class: 'modal__texto', texto: mensagemDesativar(o) }),
+    erro,
+  ]), {
+    acoes: [botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }), confirmarAcao],
+  });
 }
 
 /**
@@ -340,7 +423,7 @@ function abrirNovoOperador() {
 
   modal('Novo operador', el('div', {}, [
     campo('E-mail', email),
-    campo('Nome', nome, { dica: 'Opcional — aparece na trilha de auditoria.' }),
+    campo('Nome', nome, { dica: 'Opcional. Aparece na trilha de auditoria.' }),
     erro,
     el('p', {
       class: 'campo__dica',
@@ -380,7 +463,7 @@ function mostrarSenhaUmaVez(operador, senha) {
     campo('Senha inicial', campoSenha),
     el('p', {
       class: 'campo__dica',
-      texto: 'Copie agora. Esta é a única vez que ela aparece — o banco guarda só o hash,'
+      texto: 'Copie agora. Esta é a única vez que ela aparece: o banco guarda só o hash,'
         + ' e nenhuma tela ou rota consegue mostrá-la de novo.',
     }),
   ]), {
@@ -475,13 +558,13 @@ async function abrirLista() {
   plano.addEventListener('change', () => aplicar({ plano: plano.value }));
 
   const colunas = [
-    { chave: 'email', rotulo: 'E-mail' },
-    { rotulo: 'Identificador', render: (a) => el('code', { texto: a.tenant }) },
-    { rotulo: 'Situação', render: situacao },
-    { rotulo: 'Plano', render: (a) => a.plano_rotulo },
-    { rotulo: 'Licença até', render: (a) => dia(a.licenca_fim) },
-    { rotulo: 'Desde', render: (a) => dia(a.criado_em) },
-    { rotulo: '', render: (a) => botao('Abrir', () => abrirFicha(a.tenant), { classe: 'botao--mini' }) },
+    { chave: 'email', titulo: 'E-mail' },
+    { titulo: 'Identificador', render: (a) => el('code', { texto: a.tenant }) },
+    { titulo: 'Situação', render: situacao },
+    { titulo: 'Plano', render: (a) => a.plano_rotulo },
+    { titulo: 'Licença até', render: (a) => dia(a.licenca_fim) },
+    { titulo: 'Desde', render: (a) => dia(a.criado_em) },
+    { titulo: '', render: (a) => botao('Abrir', () => abrirFicha(a.tenant), { classe: 'botao--mini' }) },
   ];
 
   const paginacao = el('div', { class: 'acoes-linha' }, [
@@ -561,11 +644,11 @@ async function abrirFicha(tenant) {
   ]);
 
   const trilha = tabela([
-    { rotulo: 'Quando', render: (x) => quando(x.timestamp) },
-    { chave: 'acao', rotulo: 'Ação' },
-    { chave: 'admin_email', rotulo: 'Operador' },
-    { rotulo: 'Mudança', render: (x) => resumirMudanca(x) },
-    { chave: 'contexto', rotulo: 'Motivo' },
+    { titulo: 'Quando', render: (x) => quando(x.timestamp) },
+    { chave: 'acao', titulo: 'Ação' },
+    { chave: 'admin_email', titulo: 'Operador' },
+    { titulo: 'Mudança', render: (x) => resumirMudanca(x) },
+    { chave: 'contexto', titulo: 'Motivo' },
   ], r.trilha, { vazio: 'Nenhuma ação de administração nesta conta.' });
 
   desenhar(el('div', {}, [
@@ -651,7 +734,7 @@ async function agir(a, acao, titulo, explicacao) {
 function abrirTrocaDePlano(a) {
   const escolha = selecao('plano', catalogo.planos.map((p) => ({
     valor: p.nome,
-    rotulo: `${p.rotulo} — ${p.limites.contas ?? '∞'} contas, ${p.limites.transacoes ?? '∞'} lançamentos`,
+    rotulo: `${p.rotulo}: ${p.limites.contas ?? '∞'} contas, ${p.limites.transacoes ?? '∞'} lançamentos`,
   })), a.plano);
   const motivo = texto('motivo', '');
 
@@ -730,9 +813,9 @@ function abrirEstado(a) {
 
 function abrirLicenca(a) {
   const acao = selecao('acao', [
-    { valor: 'estender', rotulo: 'Estender — soma ao prazo atual' },
-    { valor: 'renovar', rotulo: 'Renovar — reconta a partir de hoje' },
-    { valor: 'revogar', rotulo: 'Revogar — fecha o acesso agora' },
+    { valor: 'estender', rotulo: 'Estender: soma ao prazo atual' },
+    { valor: 'renovar', rotulo: 'Renovar: reconta a partir de hoje' },
+    { valor: 'revogar', rotulo: 'Revogar: fecha o acesso agora' },
   ], 'estender');
   const dias = texto('dias', '30', { inputmode: 'numeric' });
   const motivo = texto('motivo', '');
@@ -818,17 +901,17 @@ async function abrirTrilha() {
   const r = await pedir('/api/admin/auditoria', { query: { limite: 200 } });
 
   const colunas = [
-    { rotulo: 'Quando', render: (x) => quando(x.timestamp) },
-    { chave: 'admin_email', rotulo: 'Operador' },
-    { chave: 'acao', rotulo: 'Ação' },
+    { titulo: 'Quando', render: (x) => quando(x.timestamp) },
+    { chave: 'admin_email', titulo: 'Operador' },
+    { chave: 'acao', titulo: 'Ação' },
     {
-      rotulo: 'Assinante',
+      titulo: 'Assinante',
       render: (x) => (x.alvo_tenant
         ? botao(x.alvo_tenant.slice(0, 12), () => abrirFicha(x.alvo_tenant), { classe: 'botao--mini' })
         : '—'),
     },
-    { rotulo: 'Mudança', render: resumirMudanca },
-    { chave: 'contexto', rotulo: 'Motivo' },
+    { titulo: 'Mudança', render: resumirMudanca },
+    { chave: 'contexto', titulo: 'Motivo' },
   ];
 
   desenhar(el('div', {}, [
