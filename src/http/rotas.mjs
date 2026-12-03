@@ -80,7 +80,6 @@ for (const [nome, tipo] of [
   ['componentes.js', 'text/javascript; charset=utf-8'],
   ['formato.js', 'text/javascript; charset=utf-8'],
   ['agregar.js', 'text/javascript; charset=utf-8'],
-  ['anim.js', 'text/javascript; charset=utf-8'],
 ]) {
   ESTATICOS.set(`/${nome}`, { arquivo: nome, tipo });
 }
@@ -99,21 +98,6 @@ for (const [nome, tipo] of [
  */
 for (const nome of fs.readdirSync(path.join(DIR_WEB, 'fontes')).filter((n) => n.endsWith('.woff2'))) {
   ESTATICOS.set(`/fontes/${nome}`, { arquivo: `fontes/${nome}`, tipo: 'font/woff2' });
-}
-
-/**
- * Bibliotecas de terceiro, servidas do PRÓPRIO app (ADR-0030).
- *
- * Entrada explícita por arquivo, e não um diretório servido: o mapa do
- * ADR-0009 existe justamente para não haver caminho arbitrário a percorrer.
- * Três linhas é o preço de manter essa garantia.
- */
-for (const nome of [
-  'motion.js',
-  'gsap.js',
-  'anime.js',
-]) {
-  ESTATICOS.set(`/vendor/${nome}`, { arquivo: `vendor/${nome}`, tipo: 'text/javascript; charset=utf-8' });
 }
 
 /**

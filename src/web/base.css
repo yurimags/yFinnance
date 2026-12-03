@@ -65,6 +65,14 @@ button { cursor: pointer; }
 button:disabled { cursor: wait; }
 :focus-visible { outline: 3px solid var(--acao); outline-offset: 4px; }
 .num { font-variant-numeric: tabular-nums; }
+/* Movimento da identidade: só CSS curto, na abertura de modal e folha e nos
+   avisos (seção 5.3). Movimento reduzido anula tudo logo abaixo. */
+@keyframes surgir-fundo { from { opacity: 0; } }
+@keyframes surgir-caixa { from { opacity: 0; transform: translateY(6px); } }
+@keyframes entrar-aviso { from { opacity: 0; transform: translateX(16px); } }
+.modal { animation: surgir-fundo var(--rapido) ease-out; }
+.modal__caixa { animation: surgir-caixa 180ms ease-out; }
+.aviso-flutuante { animation: entrar-aviso 180ms ease-out; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

@@ -5,8 +5,19 @@
  * arquivo do Windows ou uma descrição de extrato com `<` já basta para
  * estragar a marcação por acidente.
  */
-import * as anim from './anim.js';
 import { indiceDaColuna } from './agregar.js';
+
+/**
+ * Movimento é decoração. A consulta é relida a cada chamada, porque a
+ * preferência do sistema muda sem recarregar a página. O resto do movimento do
+ * app é CSS, e `base.css` o anula sozinho com movimento reduzido.
+ */
+export function movimentoReduzido() {
+  return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Duração da saída do aviso, igual à transição de `.aviso-flutuante.saindo`. */
+const SAIDA_DO_AVISO_MS = 180;
 
 export function el(tag, attrs = {}, filhos = []) {
   const n = document.createElement(tag);
@@ -146,15 +157,11 @@ export function secao(titulo, conteudo, { nota = null, acoes = null } = {}) {
 }
 
 /**
- * Número que a tela quer que você leia primeiro.
- *
- * `contar` anima do zero até o valor — e escreve o valor final ANTES de
- * animar, então uma biblioteca ausente ou `prefers-reduced-motion` deixam o
- * número certo na tela, sem transição.
+ * Número que a tela quer que você leia primeiro. O valor aparece pronto: um
+ * número que conta do zero mostra, por alguns quadros, um valor que não existe.
  */
 export function heroValor(rotulo, centavos, formatar, { classe = '', nota = null } = {}) {
-  const valor = el('span', { class: `hero__valor ${classe}`.trim() });
-  anim.contar(valor, centavos, formatar);
+  const valor = el('span', { class: `hero__valor ${classe}`.trim(), texto: formatar(Number(centavos) || 0) });
   return el('div', { class: 'hero__bloco' }, [
     el('span', { class: 'hero__rotulo', texto: rotulo }),
     valor,
@@ -419,8 +426,6 @@ export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) 
   document.body.classList.add('travado');
   modalAberto = { fundo, caixa: caixaModal, fecharPeloUsuario };
 
-  anim.abrirModal(fundo, caixaModal);
-
   const focavel = caixaModal.querySelector('input, select, textarea, button:not(.modal__fechar)');
   (focavel ?? caixaModal).focus?.();
 
@@ -499,14 +504,11 @@ export function aviso(mensagem, tipo = 'ok', ms = 4200) {
   }
   const a = el('div', { class: `aviso-flutuante aviso-flutuante--${tipo}`, texto: mensagem });
   pilha.appendChild(a);
-  anim.entrarAviso(a);
-  // O aviso é o único lugar do app em que um som é INFORMAÇÃO e não
-  // confirmação: ele toca quando algo terminou sem eu estar olhando.
-
-  setTimeout(async () => {
+  // Entrada e saída são CSS (`base.css`). A saída espera a transição de
+  // `.saindo`; com movimento reduzido a transição é anulada e a espera é curta.
+  setTimeout(() => {
     a.classList.add('saindo');
-    await anim.sairAviso(a);
-    a.remove();
+    setTimeout(() => a.remove(), SAIDA_DO_AVISO_MS);
   }, ms);
 }
 
@@ -557,7 +559,8 @@ export function listaVirtual({ total, altura = 560, renderLinha, aoPedirFaixa, m
 export function barra(fracao, { classe = '', rotulo = null } = {}) {
   const pct = Math.max(0, Math.min(1, Number.isFinite(fracao) ? fracao : 0));
   const preenchida = el('div', { class: 'barra__preenchida' });
-  anim.preencher(preenchida, pct);
+  // CSSOM, não atributo: a CSP não permite `style` inline.
+  preenchida.style.width = `${(pct * 100).toFixed(2)}%`;
   return el('div', { class: `barra ${classe}`.trim(), title: rotulo, role: 'img', 'aria-label': rotulo ?? '' }, [preenchida]);
 }
 
@@ -661,8 +664,6 @@ export function graficoDeBarras(pontos, { aria = 'Gráfico de barras' } = {}) {
   return caixa;
 }
 
-export { anim };
-
 export function pip(tipo = '', rotulo = '') {
   return el('span', {}, [el('span', { class: `pip ${tipo ? `pip--${tipo}` : ''}`.trim() }), rotulo]);
 }
@@ -748,16 +749,14 @@ export function pill(texto, tom = '', { num = false } = {}) {
  * saber qual é o vermelho), e a pílula responde "para onde foi" — a variação
  * contra o período anterior — que antes não cabia em lugar nenhum.
  *
- * `centavos` + `formatar` fazem o número subir do zero (`anim.contar`, que
- * escreve o valor final ANTES de animar). Quem não tem dinheiro para mostrar
- * passa `texto` direto.
+ * `centavos` + `formatar` mostram o valor formatado, pronto. Quem não tem
+ * dinheiro para mostrar passa `texto` direto.
  */
 /**
  * O cartão de indicador, agora como *die* de silício.
  *
- * ⚠️ O valor continua entrando por `anim.contar` — nunca por `decodificar`.
- * `contar` interpola em CENTAVOS INTEIROS e escreve o final antes de animar;
- * `decodificar` mostraria, por alguns quadros, um número que não existe.
+ * ⚠️ O valor entra pronto, nunca por `decodificar`, que mostraria, por alguns
+ * quadros, um número que não existe.
  *
  * ⚠️ E o cartão é ALVO DO RETÍCULO, com o valor exato no rótulo. Ele
  * SUBSTITUI o `title`: os dois juntos seriam a mesma informação em dois
@@ -770,8 +769,7 @@ export function kpi({
 }) {
   const valor = el('div', { class: 'kpi__valor' });
   const final = centavos === null ? String(texto ?? '—') : formatar(centavos);
-  if (centavos === null) valor.textContent = final;
-  else anim.contar(valor, centavos, formatar);
+  valor.textContent = final;
 
   const filhos = [
     el('span', { class: 'die__pinos', 'aria-hidden': 'true' }),
@@ -1163,13 +1161,11 @@ const GLIFOS = '01234567890ABCDEF<>/\\|+·—ΞΔΣΩ#%';
  * ⛔ **NUNCA aplique isto a valor monetário, data, saldo ou qualquer número.**
  *
  * Não é questão de gosto. Um número que se embaralha antes de assentar mostra,
- * por alguns quadros, **um valor que não existe** — que é exatamente o defeito
- * que a rede de segurança do `anim.contar` foi escrita para impedir. E um
- * número em que não se confia por um instante é um número em que não se confia.
+ * por alguns quadros, **um valor que não existe**. E um número em que não se
+ * confia por um instante é um número em que não se confia.
  *
- * Para número existe `anim.contar`, que interpola em CENTAVOS INTEIROS e
- * escreve o valor final antes de animar. Este aqui é para TEXTO: título de
- * tela, nome de relatório, nome de conta ou categoria, rótulo de período.
+ * Número aparece pronto. Este aqui é para TEXTO: título de tela, nome de
+ * relatório, nome de conta ou categoria, rótulo de período.
  *
  * ⚠️ ACESSIBILIDADE, e é obrigatório: o texto embaralhado é `aria-hidden` e o
  * texto real vai junto num span só para leitor de tela. Sem isso o leitor
@@ -1183,7 +1179,7 @@ export function decodificar(texto, { tag = 'span', classe = '', ms = 26, atraso 
     el('span', { class: 'sr-so-leitor', texto: real }),
   ]);
 
-  if (anim.reduzido()) return no;
+  if (movimentoReduzido()) return no;
 
   const chars = [...real];
   // O `+260` é o rabo de ruído depois de o último caractere travar.
@@ -1211,7 +1207,7 @@ export function decodificar(texto, { tag = 'span', classe = '', ms = 26, atraso 
   };
 
   /**
-   * ⚠️ Rede de segurança, pelo mesmo motivo do `anim.contar`: se a aba for
+   * ⚠️ Rede de segurança: se a aba for
    * escondida no meio, o `rAF` é estrangulado e o que sobra na tela é texto
    * PARCIAL. Aqui não é dinheiro, mas um título pela metade parece defeito.
    */

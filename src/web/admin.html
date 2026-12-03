@@ -60,32 +60,6 @@
     </div>
   </div>
 
-  <!--
-    ⛔ SÓ `motion`, e não as três do `index.html`. Antes daqui o painel carregava
-    gsap e anime também, "para manter o comportamento idêntico ao do app" — mas
-    idêntico ao do app não é um objetivo desta página, e as duas eram 191 kB que
-    NENHUMA linha alcançável a partir daqui executava. Conferido chamada por
-    chamada em `componentes.js`, que é o único consumidor de `anim.js` no painel:
-
-      · motion  → `anim.abrirModal`, `anim.entrarAviso`, `anim.sairAviso`,
-                  usadas por `modal()` e por `aviso()`. O painel tem quatro
-                  modais e avisa em toda ação. FICA;
-      · gsap    → só `anim.preencher`, e só a partir de `barra()`, que este
-                  arquivo não importa. SAI;
-      · anime   → só `anim.contar`, e só quando um `kpi()` recebe `centavos`.
-                  Os quatro KPIs da ficha passam `texto`. SAI.
-
-    ⚠️ Isto é seguro por construção, não por sorte: toda função de `anim.js`
-    testa `disponiveis.<lib>` antes de tocar no global e devolve o estado final
-    sem transição quando a biblioteca falta (ADR-0030). O pior caso de um erro
-    meu aqui é uma animação a menos — nunca uma tela que não desenha.
-
-    Se um dia o painel importar `barra()` ou passar `centavos` a um `kpi()`, a
-    biblioteca correspondente volta para cá. É por isso que a lista acima diz
-    QUAL chamada justifica cada arquivo.
-  -->
-  <script defer src="/vendor/motion.js"></script>
-
   <!-- Sem script inline: a CSP não tem 'unsafe-inline', por decisão. -->
   <script type="module" src="/admin.js"></script>
 </body>

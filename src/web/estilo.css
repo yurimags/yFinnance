@@ -1274,7 +1274,7 @@ body.sem-casca .folha { padding: 0; max-width: none; }
 }
 .aviso-flutuante--erro { border-left-color: var(--negativo); }
 .aviso-flutuante--atencao { border-left-color: var(--atencao); }
-.aviso-flutuante.saindo { opacity: 0; transform: translateX(0.75rem); transition: opacity 0.25s, transform 0.25s; }
+.aviso-flutuante.saindo { opacity: 0; transform: translateX(0.75rem); transition: opacity 180ms, transform 180ms; }
 
 /* --------------------------------------------------------------------------
    Pré-visualização de importação

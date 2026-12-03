@@ -27,17 +27,14 @@ import { ORIGENS } from '../src/dominio/transacoes.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const VENDOR_ANIMACAO = ['motion.js', 'gsap.js', 'anime.js'];
-const VENDOR = [...VENDOR_ANIMACAO];
 const DIR_VENDOR = path.join(RAIZ, 'src', 'web', 'vendor');
 
 /**
  * Todo arquivo de código ESCRITO NESTE PROJETO.
  *
- * `src/web/vendor/` fica de fora: são artefatos de terceiro, minificados, e
- * varrê-los com as regras de estilo do projeto não diria nada. Eles têm
- * portão próprio, logo abaixo — e o portão deles é mais forte, porque afirma
- * que não contêm primitiva de rede nenhuma.
+ * `src/web/vendor/` fica de fora. Desde a limpeza do redesenho ele guarda só
+ * `LICENCAS.md`, e o portão `VENDOR`, logo abaixo, reprova se um arquivo de
+ * código de terceiro voltar para lá.
  */
 function arquivosDoApp() {
   const encontrados = [];
@@ -602,48 +599,57 @@ test('SEGREDOS — o `.env.example` documenta as chaves do Stripe e NÃO traz va
 });
 
 /**
- * As bibliotecas de animação são de TERCEIRO e ficam versionadas (ADR-0030).
- * A lista é fechada: uma quarta não pode aparecer sem passar por aqui.
+ * Não há mais biblioteca de terceiro no navegador (redesenho, seção 8).
+ *
+ * As três de animação (ADR-0030) e o Three saíram. `vendor/` guarda só o
+ * inventário de licenças, que passa a falar apenas das fontes. Uma biblioteca
+ * nova não pode voltar para cá sem passar por este portão, porque o portão de
+ * rede que ela exigiria (nenhuma primitiva de rede) saiu junto com elas.
  */
-test('VENDOR — a lista é fechada, nomeada e documentada', () => {
-  const noDisco = fs.readdirSync(DIR_VENDOR).filter((n) => n.endsWith('.js')).sort();
-  assert.deepEqual(noDisco, [...VENDOR].sort(), 'a lista de bibliotecas versionadas mudou sem passar pelo portão');
+test('VENDOR — nenhuma biblioteca de terceiro em JavaScript', () => {
+  const codigo = fs.readdirSync(DIR_VENDOR).filter((n) => /\.(m?js|css|html|svg)$/.test(n)).sort();
+  assert.deepEqual(codigo, [], 'código de terceiro voltou para src/web/vendor sem passar pelo portão');
 
   const licencas = fs.readFileSync(path.join(DIR_VENDOR, 'LICENCAS.md'), 'utf8');
-  for (const arquivo of VENDOR) {
-    assert.ok(licencas.includes(`\`${arquivo}\``), `${arquivo} não está documentado em LICENCAS.md`);
+  for (const nome of ['motion', 'gsap', 'anime', 'three']) {
+    assert.ok(!new RegExp(`\b${nome}\b`, 'i').test(licencas), `LICENCAS.md ainda cita ${nome}`);
   }
-  assert.match(licencas, /GSAP não é MIT/, 'a licença não-permissiva do GSAP precisa continuar sinalizada');
+  assert.match(licencas, /Fraunces/);
+  assert.match(licencas, /Source Sans 3/);
 });
 
 /**
- * O portão que de fato importa: **nenhuma das três de animação faz rede.**
+ * O app e o painel carregam um módulo só, o deles, e nada de fora.
  *
- * É o que permite manter a restrição 2.1 com centenas de KB de código de
- * terceiro rodando no navegador. Se uma versão nova introduzir telemetria, um
- * "check for updates" ou qualquer chamada, este teste reprova.
+ * Antes, `index.html` trazia três `<script defer>` de vendor e `admin.html`
+ * um. Agora a única `<script>` de cada página é o próprio módulo, nenhum
+ * módulo de `src/web` toca `anim.js` ou os globais das bibliotecas, e o mapa
+ * de estáticos não serve mais nada em `/vendor/`.
  */
-const PRIMITIVAS_DE_REDE = ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'importScripts', 'EventSource'];
-
-test('VENDOR — nenhuma biblioteca de animação contém primitiva de rede', () => {
-  const infracoes = [];
-  for (const arquivo of VENDOR_ANIMACAO) {
-    const conteudo = fs.readFileSync(path.join(DIR_VENDOR, arquivo), 'utf8');
-    for (const p of PRIMITIVAS_DE_REDE) {
-      if (conteudo.includes(p)) infracoes.push(`${arquivo}: ${p}`);
+test('VENDOR — o app e o painel só carregam os próprios módulos', () => {
+  const dir = path.join(RAIZ, 'src', 'web');
+  for (const [pagina, modulo] of [['index.html', '/app.js'], ['admin.html', '/admin.js']]) {
+    const html = fs.readFileSync(path.join(dir, pagina), 'utf8');
+    assert.deepEqual(html.match(/<script\b[^>]*>/g), [`<script type="module" src="${modulo}">`], `${pagina} carrega outra coisa além de ${modulo}`);
+    assert.ok(!/\/vendor\//.test(html), `${pagina} ainda aponta para /vendor/`);
+    // Nenhum `src` nem `href` do HTML aponta para fora.
+    for (const attr of html.match(/(?:src|href)="([^"]+)"/g) ?? []) {
+      assert.match(attr, /="[/#]/, `carregamento externo em ${pagina}: ${attr}`);
     }
   }
-  assert.deepEqual(infracoes, [], `biblioteca de animação com primitiva de rede:\n${infracoes.join('\n')}`);
+
+  const rotas = fs.readFileSync(path.join(RAIZ, 'src', 'http', 'rotas.mjs'), 'utf8');
+  assert.ok(!rotas.includes('/vendor/'), 'o mapa de estáticos ainda serve /vendor/');
+  assert.ok(!rotas.includes("'anim.js'"), 'o mapa de estáticos ainda serve anim.js');
+  assert.ok(!fs.existsSync(path.join(dir, 'anim.js')), 'anim.js continua em src/web');
+
+  for (const nome of fs.readdirSync(dir).filter((n) => n.endsWith('.js'))) {
+    const fonte = fs.readFileSync(path.join(dir, nome), 'utf8');
+    assert.ok(!fonte.includes("'./anim.js'"), `${nome} importa anim.js`);
+    assert.ok(!/\b(?:globalThis|window)\.(?:Motion|gsap|anime)\b/.test(fonte), `${nome} lê o global de uma biblioteca de animação`);
+  }
 });
 
-/**
- * O three CONTÉM `fetch(`, e este portão crava exatamente quanto.
- *
- * ⚠️ Ele NÃO afirma que o three é inofensivo — afirma que a superfície é a que
- * medimos. Se uma versão nova trouxer `WebSocket`, `sendBeacon` ou mais um
- * ponto de `fetch`, isto reprova e alguém tem de olhar de novo, em vez de a
- * isenção continuar valendo por inércia.
- */
 test('CASCA — o tema antigo saiu', () => {
   const rotas = fs.readFileSync(path.join(RAIZ, 'src/http/rotas.mjs'), 'utf8');
   const dir = path.join(RAIZ, 'src/web');
@@ -655,20 +661,6 @@ test('CASCA — o tema antigo saiu', () => {
   }
   assert.ok(!/<canvas/.test(fs.readFileSync(path.join(dir,'index.html'),'utf8')));
   assert.ok(!fs.readdirSync(DIR_VENDOR).some((n) => n.startsWith('three')));
-});
-
-test('VENDOR — as bibliotecas são carregadas do próprio app, nunca de CDN', () => {
-  const html = fs.readFileSync(path.join(RAIZ, 'src', 'web', 'index.html'), 'utf8');
-
-  // As três de animação são UMD e entram por `<script defer>`.
-  for (const arquivo of VENDOR_ANIMACAO) {
-    assert.match(html, new RegExp(`src="/vendor/${arquivo.replace('.', '\\.')}"`), `${arquivo} não é carregado no HTML`);
-  }
-
-  // Nenhum `src` nem `href` do HTML aponta para fora.
-  for (const attr of html.match(/(?:src|href)="([^"]+)"/g) ?? []) {
-    assert.match(attr, /="[/#]/, `carregamento externo no HTML: ${attr}`);
-  }
 });
 
 /**

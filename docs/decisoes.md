@@ -735,6 +735,11 @@ cabeçalho ordenável, caixa de seleção, lista virtualizada — e não só em
 
 ## ADR-0030 — Três bibliotecas de animação, versionadas, e o que isso custou
 
+> **Superado em 02/12/2026 pela etapa de limpeza do redesenho** (Parte 8,
+> desenho de 17/11/2026, seções 5.3 e 8). `motion.js`, `gsap.js`, `anime.js`,
+> `anim.js` e `tests/anim.test.mjs` saíram. O movimento que restou é CSS do
+> próprio app e o número aparece pronto. O texto abaixo fica como registro.
+
 **Contexto.** Pedido explícito do dono do projeto: usar `three.js`, `gsap`,
 `anime.js` e `motion.dev`. Isso colide com duas restrições fixadas por ele
 mesmo — a 2.1 (zero rede em runtime) e a 2.6 (zero dependência).

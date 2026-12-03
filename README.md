@@ -266,7 +266,6 @@ com um erro que fala de rede. **ADR-0064**.
 | `allowlist-tenant.test.mjs` | o recíproco da allowlist, agora **com** assinante |
 | `allowlist.test.mjs` | negar por default, liberar por allowlist — e o recíproco |
 | `alvo-de-teste.test.mjs` | a suíte e a limpeza de schemas recusam rodar quando o banco do terminal não é o do `.env` |
-| `anim.test.mjs` | animação nunca deixa número errado na tela |
 | `assinantes.test.mjs` | o registro de assinantes, e a **regra 11** por separação física |
 | `assistente.test.mjs` | caixa de entrada, dedupe, categorização aprendida |
 | `auth-http.test.mjs` | as 7 rotas de autenticação, pelo HTTP de verdade |
@@ -394,35 +393,21 @@ um ADR **escrito e commitado antes** da linha de código que a usa. O portão de
 `pg-types`, e as delas). Isso é o que "uma dependência" significa aqui: uma
 escolha nossa, não um `node_modules` vazio.
 
-**No frontend há três bibliotecas de animação, versionadas** em
-`src/web/vendor/` e servidas pelo próprio app (ADR-0030):
+**No frontend não há biblioteca de terceiro.** O HUD, a malha 3D e o som saíram
+na Parte 1 do redesenho; `motion`, `gsap` e `anime`, com a camada `anim.js`,
+saíram na Parte 8 (etapa de limpeza). O movimento que sobrou é CSS do próprio
+app, curto (150 a 200 ms), na abertura de modal e folha e nos avisos, e
+`base.css` o anula com `prefers-reduced-motion`. Número aparece pronto, sem
+contagem animada.
 
-| Arquivo | Pacote | Licença | Tamanho |
-|---|---|---|---:|
-| `motion.js` | motion 13.0.0 | MIT | 136,4 KB |
-| `anime.js` | animejs 4.5.0 | MIT | 115,3 KB |
-| `gsap.js` | gsap 3.15.0 | *Standard "no charge"* ⚠️ | 71,2 KB |
+`src/web/vendor/` guarda só `LICENCAS.md`, que inventaria as fontes hospedadas
+(Fraunces e Source Sans 3, OFL 1.1). O portão `VENDOR` de `tests/local.test.mjs`
+reprova se código de terceiro voltar para lá, se `index.html` ou `admin.html`
+carregarem outra `<script>` além do próprio módulo, ou se o mapa de estáticos
+voltar a servir `/vendor/`.
 
-O HUD, a malha 3D e o som saíram na parte 1 do redesenho.
-As três bibliotecas acima atendem temporariamente às telas antigas e serão
-retiradas na etapa de limpeza. Nenhuma vem de CDN. O portão mantém a lista
-fechada, exige ausência de primitivas de rede e carrega arquivos da própria origem.
-
-### ⛔ O GSAP não é MIT, e o produto virou pago
-
-A licença *Standard "no charge"* cobre uso em produto que **não cobra do usuário
-final**. Este app **cobra** — o que estava dentro da licença enquanto ele era
-local deixou de estar quando ele virou SaaS pago.
-
-⚠️ **A licença comercial foi DECIDIDA e ainda NÃO foi comprada** (decisão D-4,
-22/08/2026). Enquanto a compra não sair, esta linha é a verdade do estado: o
-produto usa o GSAP sob uma licença que não cobre o uso que ele faz. Detalhes em
-`src/web/vendor/LICENCAS.md`.
-
-`src/web/anim.js` é a única coisa que toca essas bibliotecas. Nenhuma animação
-pode atrasar nem corromper a leitura de um número: o valor final vai para o DOM
-**antes** de animar, a aba oculta não anima, e um temporizador de segurança
-restaura o valor se a animação travar.
+Com o GSAP fora do código, a licença comercial dele (decisão D-4, 22/08/2026)
+deixa de cobrir algo que o produto use. Fechar ou não a D-4 continua com o dono.
 
 ---
 
@@ -652,7 +637,7 @@ financas/
 │  ├─ ferramentas/        preparar-banco · migrar-frota · backup-agora
 │  │                      varrer-retencao · senha-admin · limpar-schemas-de-teste
 │  └─ web/                index.html · admin.html · app.js · telas.js  (sem bundler)
-│     └─ vendor/          motion · gsap · anime · three  + LICENCAS.md
+│     └─ vendor/          LICENCAS.md (só as fontes; nenhum código de terceiro)
 ├─ infra/                 medidores: espelho, fumaças, alcance de fs, frota
 ├─ tests/                 node --test, contra um Postgres de verdade
 ├─ fixtures/              100% sintéticas

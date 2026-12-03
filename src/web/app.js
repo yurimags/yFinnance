@@ -6,7 +6,6 @@
  */
 import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal, decodificar } from './componentes.js';
 import { TELAS, ORDEM_TELAS } from './telas.js';
-import * as anim from './anim.js';
 import { cartao, botaoAcao } from './pecas.js';
 import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea, marcarPendencias, mostrarAssistenteNaLateral } from './casca.js';
 import { atualizarAbas } from './lancamentos.js';
@@ -272,10 +271,6 @@ export async function navegar(rota) {
     // uma curta deixa a nova tela começando no meio.
     document.querySelector('.folha')?.scrollTo?.({ top: 0 });
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
-    // Entrada escalonada dos blocos. Puramente visual: o conteúdo já está no
-    // DOM e legível antes de a animação começar.
-    anim.surgir(area.querySelectorAll('.secao'));
-    anim.crescer(area.querySelectorAll('.gb__barra'));
   } catch (e) {
     if (sequencia === navegacaoAtual) area.replaceChildren(telaDeErro(e));
   } finally {
