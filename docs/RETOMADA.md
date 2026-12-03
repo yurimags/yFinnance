@@ -24,14 +24,17 @@
   `c2a4685` da Parte 6. O código validado está em `4cc1c24`. A suíte
   completa em checkout isolado passou 1.091/1.091, com zero falhas
   e zero skips.
+- A Parte 8 (Limpeza, etapa 10) foi concluída em `redesenho/parte-8`,
+  criada a partir de `20015d3` da Parte 7. O código validado está em
+  `d59df93`. A suíte completa em checkout isolado passou 1.083/1.083, com zero falhas e zero skips. O
+  total cai em 8 porque `tests/anim.test.mjs` saiu.
 - As branches do redesenho são locais. A master local tem 38 commits
   a mais que `origin/master`. Não houve push, deploy ou merge.
 - `docs/ANDAMENTO-FASE-T.md` continua com as alterações não commitadas do dono.
   Não foi tocado nem entrou no índice. Os outros arquivos dele foram preservados.
-- O banco de dev `qogpfhaeqlgznkrwanjl` respondeu na Parte 7 sem
-  restauração. O teste de conexão passou 6/6, com smoke em 515,81 ms antes
-  da suíte completa. Uma execução anterior caiu por falha de DNS desta
-  máquina (`ENOTFOUND` no pooler), não do código.
+- O banco de dev `qogpfhaeqlgznkrwanjl` respondeu na Parte 8 sem
+  restauração. O teste de conexão passou 6/6, com smoke em 271,94 ms antes
+  da suíte final. Não houve `ENOTFOUND` nesta parte.
 
 ## O que a parte 2 entrega
 
@@ -115,12 +118,32 @@ Os testes focados passaram 185/185. A galeria passou 5/5 na navegação,
 77/77 na Parte 6 e 103/103 na Parte 7. Os resultados e as capturas estão no
 [registro de execução da Parte 7](superpowers/execucoes/2026-12-02-redesenho-7.md).
 
+## O que a Parte 8 entrega
+
+A Limpeza fecha as dez etapas do desenho. `motion`, `gsap`, `anime`,
+`anim.js` e `tests/anim.test.mjs` saíram; `index.html` e `admin.html`
+carregam só o próprio módulo, e o mapa de estáticos não serve mais
+`/vendor/` nem `anim.js`. O número aparece pronto, a barra recebe a largura
+final, e modal e aviso entram por animação de CSS de 180 ms, anulada com
+movimento reduzido. `LICENCAS.md` ficou só com as fontes, sem o Three. As
+pilhas de fonte antigas e o CSS do seletor de cor saíram. Os portões
+`VENDOR`, `FONTES` e `MARCA` exigem o estado novo, e o README e o ADR-0030
+foram atualizados. HUD, substrato, som, Three, os arquivos das fontes antigas
+e a escolha de cor já tinham saído nas Partes 1 e 2.
+
+Os testes focados passaram 191/191. A galeria passou 5/5 na navegação,
+45/45 na Parte 2, 73/73 na Parte 3, 38/38 na Parte 4, 48/48 na Parte 5,
+77/77 na Parte 6, 103/103 na Parte 7 e 51/51 na Parte 8. Os resultados e as
+capturas estão no
+[registro de execução da Parte 8](superpowers/execucoes/2026-12-02-redesenho-8.md).
+
 ## Próximo passo
 
-A etapa 10 do [desenho aprovado](superpowers/specs/2026-11-17-redesenho-identidade-e-ux-design.md)
-(Limpeza, seção 8) aguarda pedido do dono. A base é a ponta local de
-`redesenho/parte-7`, no checkout isolado
-`C:/Users/yuri_/.codex/worktrees/redesenho-parte-7/financas`.
+As dez etapas do [desenho aprovado](superpowers/specs/2026-11-17-redesenho-identidade-e-ux-design.md)
+estão feitas. Falta fechar o Projeto 2: a conferência com login real no
+preview HTTPS (seção 9) e a decisão do dono sobre levar a ponta local de
+`redesenho/parte-8` para a `master`. Ambos aguardam pedido do dono. A base é
+o checkout isolado `C:/Users/yuri_/.codex/worktrees/redesenho-parte-8/financas`.
 
 ## Pendências que continuam
 
@@ -142,8 +165,17 @@ A etapa 10 do [desenho aprovado](superpowers/specs/2026-11-17-redesenho-identida
   "Ver mais análises" usa o regime e a conta de Relatórios; o Resumo volta ao
   período atual depois de salvar; "Ver todas" inclui entradas; regressão sem
   medição automática de overflow; pílula sem `aria-controls`.
-- Menor da Parte 1 para a limpeza: o inventário de `vendor/LICENCAS.md` ainda
-  cita Three.
+- D-4: o GSAP saiu do código na Parte 8. Fechar ou não a decisão da licença
+  comercial continua com o dono.
+- Menores achados na Parte 8, anteriores a ela: Esc no modal Nova conta não
+  devolve o foco ao botão (`botao()` se desabilita antes de `modal()` guardar
+  a origem); o modal Nova conta mostra "null" no fim (`formularioConta` passa
+  `null` a `corpo.append`); a 375 px o aviso fica sobre a barra inferior.
+- Menores da revisão da Parte 8: `heroValor()` sem chamador e com R$ 0,00
+  para valor ausente; a folha do + sem a transição curta da seção 5.3; o
+  roteiro não abre modal do painel nem empilha avisos; `infra/galeria/servidor.mjs`
+  ainda percorre `vendor/`; a parte JS do portão `MARCA` não pega `class` em
+  template literal.
 - A descrição digitada vai na URL do GET de sugestão (decisão da spec). Considerar
   na retenção de logs.
 - Os achados Médios/Baixos e as observações da revisão anterior seguem em
@@ -173,5 +205,9 @@ A etapa 10 do [desenho aprovado](superpowers/specs/2026-11-17-redesenho-identida
   `C:/Users/yuri_/.codex/worktrees/redesenho-parte-7/financas/.superpowers/evidencias-parte-7/`.
   O checkout de validação `C:/Users/yuri_/.codex/worktrees/validacao-parte-7/financas`
   ficou em `4cc1c24`.
+- Capturas e logs da Parte 8 em
+  `C:/Users/yuri_/.codex/worktrees/redesenho-parte-8/financas/.superpowers/evidencias-parte-8/`.
+  O checkout de validação `C:/Users/yuri_/.codex/worktrees/validacao-parte-8/financas`
+  ficou em `d59df93`.
 - Ledgers de execução em `.superpowers/sdd/` (ignorados pelo git). O da parte 1
   foi mantido porque a remoção recursiva foi bloqueada pela política automática.
