@@ -168,6 +168,16 @@ já existente no banco. O Vercel injeta o script da barra de comentários
 (`vercel.live/.../feedback.js`) nos previews, e a CSP `script-src 'self'` o
 recusa: espera-se esse erro de console só no preview.
 
+Com novo sim do dono, o alias passou a apontar para o deploy novo
+("Success! https://yfinnance-preview.vercel.app now points to
+yfinnance-9inf27gv5-yurimags21.vercel.app"). Fumaça pelo alias: `/api/saude`
+200 `{ok:true}` (10,3 s, partida a frio); `/api/auth/estado` 200
+`{precisa_criar_conta:false, exige_login:true}`; `/api/auth/eu` 200 sem
+usuário; `/api/admin/eu` 401 sem sessão; `GET /api/categorias/sugerir` 401
+sem login; `/`, `/admin`, `/resumo.js`, `/mais.js`, `/primeiro-acesso.js` e
+`/admin.css` 200; `/vendor/gsap.js` e `/anim.js` 404. Falta a conferência com
+login real, pelo [roteiro](conferencia-preview-redesenho.md).
+
 ## Pendências que continuam
 
 - **Parcelamento sem idempotência (N-3/N-4).** `/api/parcelamentos` não aceita
