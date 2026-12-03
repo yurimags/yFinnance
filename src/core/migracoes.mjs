@@ -163,9 +163,10 @@ function nomeDoAlvo(dirMigrations) {
 }
 
 export async function listarAplicadas(banco) {
-  await garantirTabela(banco);
+  if (!(await banco.um("select to_regclass('_migrations') as tabela"))?.tabela) return [];
   return banco.todos(
-    'select nome, numero, checksum, aplicada_em, duracao_ms, alvo from _migrations order by numero',
+    `select nome, numero, checksum, aplicada_em, duracao_ms, to_jsonb(m)->>'alvo' as alvo
+       from _migrations m order by numero`,
   );
 }
 
@@ -250,6 +251,7 @@ export async function planejar(banco, dirMigrations) {
  * impossível provisionar um assinante novo.
  */
 export async function migrar(banco, dirMigrations, { antesDeAplicar = null, aoAplicar = null } = {}) {
+  await garantirTabela(banco);
   const { pendentes, aplicadas } = await planejar(banco, dirMigrations);
   if (pendentes.length === 0) return { aplicadas: [], backup: null, jaAplicadas: aplicadas.length };
 
@@ -307,7 +309,7 @@ export async function migrar(banco, dirMigrations, { antesDeAplicar = null, aoAp
  * avisar (armadilha 52). O `Number()` explícito é a cinta contra isso.
  */
 export async function versaoDoSchema(banco) {
-  await garantirTabela(banco);
+  if (!(await banco.um("select to_regclass('_migrations') as tabela"))?.tabela) return 0;
   const linha = await banco.um('select max(numero) as v from _migrations');
   const v = linha?.v;
   return v === null || v === undefined ? 0 : Number(v);

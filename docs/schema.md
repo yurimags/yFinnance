@@ -47,23 +47,28 @@ portões em `tests/banco.test.mjs`. **Não os afrouxe.**
 ## Migrations — `bootstrap`
 
 `src/migrations-pg/bootstrap/` · aplicado **uma vez no banco**, fora de qualquer
-schema de assinante. Versão atual: **v1**
+schema de assinante. Versão atual: **v4**
 
 | arquivo | o que traz |
 |---|---|
 | `001-extensoes-e-util.sql` | a extensão `unaccent` em `extensions`, o schema `util` e as suas 5 funções |
+| `002-papeis-e-rls.sql` | papéis separados e políticas RLS por schema |
+| `003-cifra-dados.sql` | envelopes autenticados e índices de igualdade por HMAC |
+| `004-armazenamento-cifrado-v1.sql` | projeções tipadas e restauração transacional |
 
 ---
 
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v2**
+`registro`. Versão atual: **v4**
 
 | arquivo | o que traz |
 |---|---|
 | `001-inicial.sql` | 6 tabelas, 7 índices e o trigger anti-`TRUNCATE` da auditoria da plataforma |
 | `002-cortesia-de-licenca.sql` | prazo de cortesia que o operador concede sem alterar o estado da assinatura |
+| `003-rls.sql` | políticas RLS do registro |
+| `004-dados-cifrados.sql` | cifragem e conferência dos dados do registro |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A
@@ -75,7 +80,7 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 ## Migrations — `tenant`
 
 `src/migrations-pg/tenant/` · aplicado **uma vez por assinante**, dentro de
-`tenant_<slug>`. Versão atual: **v4**
+`tenant_<slug>`. Versão atual: **v6**
 
 | arquivo | o que traz |
 |---|---|
@@ -83,6 +88,8 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 | `002-semear.sql` | 62 categorias, 15 configurações e a linha única de `_saude` |
 | `003-arquivos-importados.sql` | a tabela `arquivos_importados` e 2 índices — os bytes do extrato, entre o upload e o confirmar |
 | `004-telegram-updates.sql` | a tabela `telegram_updates` e 1 índice — a idempotência do webhook do assistente, sem PII |
+| `005-rls.sql` | políticas RLS de cada cliente |
+| `006-dados-cifrados.sql` | cifragem do legado e conferência de saldos e faturas |
 
 ⚠️ A numeração de cada conjunto é **independente** e começa em `001`. Os três
 têm um `001-inicial.sql`, e é por isso que `_migrations` ganhou a coluna `alvo`:
@@ -358,3 +365,13 @@ where busca @@ to_tsquery('simple', util.sem_acento($1))
 
 ⚠️ As 14 migrations SQLite continuam em `src/migrations/`, **e nenhum código as
 usa**. Elas são história, não schema.
+
+## Proteção do armazenamento PostgreSQL
+
+- `bootstrap/002-papeis-e-rls.sql` cria os papéis de execução e provisionamento e instala políticas por schema para tabelas e views.
+- `bootstrap/003-cifra-dados.sql` instala os envelopes autenticados e os índices de igualdade derivados por HMAC.
+- `bootstrap/004-armazenamento-cifrado-v1.sql` converte as tabelas para armazenamento cifrado com views tipadas e prepara as chaves estrangeiras para restauração transacional.
+- `registro/003-rls.sql` e `tenant/005-rls.sql` habilitam e forçam RLS nas tabelas do registro e dos clientes.
+- `registro/004-dados-cifrados.sql` e `tenant/006-dados-cifrados.sql` cifram o legado, conferem os dados por tabela e reaplicam as políticas aos objetos físicos. A migration do cliente também confere `v_saldos` e `v_faturas` antes do commit.
+
+O Postgres recebe as chaves em parâmetros locais à transação, a partir do ambiente do servidor. Os arquivos de backup usam AES-256-GCM. Identificadores usados em relacionamentos, controles de autenticação, metadados de migração e hashes de senha ou sessão mantêm o formato original.

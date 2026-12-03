@@ -1,3 +1,4 @@
+import { inserirOuAtualizar } from '../core/banco.mjs';
 /**
  * categorizar.mjs — escolhe a categoria de um lançamento vindo do assistente.
  *
@@ -247,23 +248,19 @@ export async function aprender(db, { termo, categoriaId }) {
   const t = normalizar(termo);
   if (!t || t.length < 3 || !Number.isInteger(Number(categoriaId))) return false;
 
-  // ⛔ As colunas do `DO UPDATE SET` vão QUALIFICADAS pelo nome da tabela. Sem a
-  // qualificação, `categoria_id = excluded.categoria_id` ainda compila — o
-  // Postgres resolve o lado esquerdo como a linha existente —, mas o leitor
-  // seguinte não tem como saber se `acertos + 1` soma o antigo ou o proposto.
-  // Explicitar é o que impede a próxima edição de trocar um pelo outro.
-  await db.executar(
-    `insert into categorizacao_aprendida (termo, categoria_id, acertos, atualizado_em)
-     values ($1, $2, 1, $3)
-     on conflict (termo) do update set
-       -- Trocar de categoria ZERA a contagem, em vez de somar: se eu mudei de
-       -- ideia, o histórico de acertos da categoria antiga não é mérito da
-       -- nova, e mantê-lo faria a decisão velha pesar contra a recente.
-       acertos = case when categorizacao_aprendida.categoria_id = excluded.categoria_id
-                      then categorizacao_aprendida.acertos + 1 else 1 end,
-       categoria_id = excluded.categoria_id,
-       atualizado_em = excluded.atualizado_em`,
-    [t, Number(categoriaId), agoraISO()],
+  const valores = [t, Number(categoriaId), agoraISO()];
+  await inserirOuAtualizar(db,
+    (b) => b.executar(
+      'insert into categorizacao_aprendida (termo, categoria_id, acertos, atualizado_em) values ($1, $2, 1, $3)',
+      valores,
+    ),
+    (b) => b.executar(
+      `update categorizacao_aprendida
+          set acertos = case when categoria_id = $2 then acertos + 1 else 1 end,
+              categoria_id = $2, atualizado_em = $3
+        where termo = $1`,
+      valores,
+    ),
   );
   return true;
 }

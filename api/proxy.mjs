@@ -57,6 +57,8 @@ import { SCHEMA_REGISTRO, nomeDeSchemaExiste } from '../src/core/esquemas.mjs';
 import { schemaDoTenant } from '../src/core/banco.mjs';
 import { criarManipulador } from '../src/http/rotas.mjs';
 import { carregarEnv } from '../src/core/env.mjs';
+import { verificarPapeisDeProducao } from '../src/core/conexao.mjs';
+import { configuracaoDeChaves } from '../src/core/chaves-dados.mjs';
 import { configHospedado, ErroDeConfiguracao } from '../src/core/modo.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import { garantirAdminInicial, limparSessoes as limparSessoesDeAdmin, quantos as quantosAdmins } from '../src/dominio/admin.mjs';
@@ -80,6 +82,10 @@ let contextoPromessa = null;
 async function montarContexto() {
   carregarEnv();
   const cfg = configHospedado();
+  if (process.env.VERCEL_ENV === 'production') {
+    configuracaoDeChaves({ obrigatoria: true });
+    await verificarPapeisDeProducao();
+  }
   // ⛔ Antes de qualquer token: no Vercel há várias instâncias, e todas
   // precisam assinar com o mesmo segredo (medido no preview em 03/12/2026).
   if (cfg.segredoAccess) definirSegredoDeAcesso(cfg.segredoAccess);

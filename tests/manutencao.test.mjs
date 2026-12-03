@@ -45,6 +45,7 @@ import { provisionarAssinante } from '../src/provisionar.mjs';
 import { DIR_MIGRATIONS } from '../src/app.mjs';
 import { abrir, fechar, verificarIntegridade } from '../src/core/banco.mjs';
 import { dropSchema } from '../src/core/esquemas.mjs';
+import { abrirBackup } from '../src/core/chaves-dados.mjs';
 import { criarBackup, listarBackups } from '../src/core/backup.mjs';
 import { tempDir, fecharBanco, registroMigrado } from './ajuda.mjs';
 
@@ -195,9 +196,12 @@ test('FROTA: o backup PRÉ-MIGRAÇÃO de cada assinante diz de QUEM ele é', asy
   for (const linha of r.tenants) {
     assert.ok(linha.backup, `${linha.tenant} migrou um schema com histórico e NÃO gerou backup`);
     assert.ok(fs.existsSync(linha.backup));
-    const cabecalho = fs.readFileSync(linha.backup, 'utf8').split('\n')[0];
-    assert.match(cabecalho, new RegExp(`dump lógico de tenant_${linha.tenant}$`),
-      `o backup de ${linha.tenant} não se identifica como dele`);
+    const texto = fs.readFileSync(linha.backup, 'utf8');
+    if (texto.startsWith('{')) {
+      assert.equal(JSON.parse(abrirBackup(texto, 'tenant_' + linha.tenant)).schema, 'tenant_' + linha.tenant);
+    } else {
+      assert.match(texto.split('\n')[0], new RegExp('dump lógico de tenant_' + linha.tenant + '$'));
+    }
   }
 
   // …e o recíproco: os N backups são N ARQUIVOS distintos. Nascem no mesmo

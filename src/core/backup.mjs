@@ -32,6 +32,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { carimbo } from './datas.mjs';
+import { cifrarBackup, configuracaoDeChaves } from './chaves-dados.mjs';
 import { tabelasDeUsuario, transacao } from './banco.mjs';
 
 export class ErroDeBackup extends Error {
@@ -67,14 +68,17 @@ export async function criarBackup(db, dirBackups, { prefixo = 'financas', agora 
     n += 1;
   }
 
-  let sql;
+  let conteudo;
   try {
-    sql = await dumpLogico(db, { agora });
+    const chaves = configuracaoDeChaves();
+    conteudo = chaves
+      ? cifrarBackup(await copiaDeLinhas(db, agora), db.schema, chaves)
+      : await dumpLogico(db, { agora });
   } catch (e) {
     throw new ErroDeBackup(`falha ao gerar backup de ${db.schema}: ${e.message}`, e);
   }
 
-  fs.writeFileSync(destino, sql, 'utf8');
+  fs.writeFileSync(destino, conteudo, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
   if (!fs.existsSync(destino) || fs.statSync(destino).size === 0) {
     throw new ErroDeBackup(`backup ${destino} saiu vazio`);
   }
@@ -114,6 +118,32 @@ function literal(v) {
  * `faturas` antes e `transacoes` depois de uma escrita, e o backup ficaria com
  * um pagamento sem a fatura dele.
  */
+export const FORMATO_LINHAS = 'yf-linhas-1';
+
+async function copiaDeLinhas(db, agora) {
+  return transacao(db, async (b) => {
+    const tabelas = {};
+    for (const tabela of await tabelasDeUsuario(b)) {
+      if (tabela === '_migrations') continue;
+      const nome = '"' + tabela.replaceAll('"', '""') + '"';
+      const colunas = (await b.todos(
+        `select a.attname as nome from pg_attribute a
+          join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = $1 and c.relname = $2 and a.attnum > 0
+           and not a.attisdropped and a.attgenerated = '' order by a.attnum`,
+        [b.schema, tabela],
+      )).map(({ nome }) => nome).filter((c) => tabela !== 'transacoes' || c !== 'busca');
+      const linhas = await b.um(
+        "select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb)::text as dados from (select "
+        + colunas.map((c) => '"' + c.replaceAll('"', '""') + '"').join(', ')
+        + ' from ' + nome + ') r',
+      );
+      tabelas[tabela] = { colunas, dados: linhas.dados };
+    }
+    return JSON.stringify({ formato: FORMATO_LINHAS, schema: b.schema, criadoEm: agora.toISOString(), tabelas });
+  }, { repetivel: true });
+}
+
 export async function dumpLogico(db, { agora = new Date() } = {}) {
   return transacao(db, async (b) => {
     const tabelas = await tabelasDeUsuario(b);
@@ -138,7 +168,7 @@ export async function dumpLogico(db, { agora = new Date() } = {}) {
       // duplas são a segunda cinta.
       const dados = await b.todos(`select * from "${t}"`);
       if (dados.length === 0) continue;
-      const colunas = Object.keys(dados[0]);
+      const colunas = Object.keys(dados[0]).filter((c) => t !== 'transacoes' || c !== 'busca');
       linhas.push(`-- ${t}: ${dados.length} linha(s)`);
       for (const linha of dados) {
         const valores = colunas.map((c) => literal(linha[c])).join(', ');

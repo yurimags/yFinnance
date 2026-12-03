@@ -8,9 +8,7 @@
  * O host NUNCA é literal aqui — vem de `DATABASE_URL`/`DATABASE_URL_SESSAO`
  * (regra 9), e é isso que o portão de `tests/conexao.test.mjs` afirma.
  *
- * `rejectUnauthorized: false`: o pooler do Supabase serve um certificado cuja
- * cadeia não bate com a CA padrão do Node (`SELF_SIGNED_CERT_IN_CHAIN`,
- * medido). A conexão continua cifrada — só não valida a cadeia.
+ * O Vercel valida o certificado do pooler com a CA configurada no ambiente.
  */
 import pg from 'pg';
 import process from 'node:process';
@@ -60,6 +58,7 @@ function poolMax() {
 }
 
 let instancia;
+let instanciaProvisionamento;
 
 /** O pool módulo-global, criado uma vez. Usa o pooler (porta 6543, `DATABASE_URL`). */
 export function pool() {
@@ -68,10 +67,52 @@ export function pool() {
   if (!connectionString) {
     throw new ErroDeConexao('DATABASE_URL não está definida');
   }
-  instancia = new pg.Pool({
-    connectionString,
-    max: poolMax(),
-    ssl: { rejectUnauthorized: false },
+  instancia = criarPool(connectionString, poolMax());
+  return instancia;
+}
+
+export function poolProvisionamento() {
+  const connectionString = process.env.YF_DATABASE_URL_PROVISIONAMENTO;
+  if (!connectionString) {
+    if (process.env.VERCEL_ENV === 'production') {
+      throw new ErroDeConexao('YF_DATABASE_URL_PROVISIONAMENTO não está definida');
+    }
+    return pool();
+  }
+  instanciaProvisionamento ??= criarPool(connectionString, 1);
+  return instanciaProvisionamento;
+}
+
+export async function verificarPapeisDeProducao() {
+  if (process.env.VERCEL_ENV !== 'production') return;
+  const verificar = async (conexao, esperado) => {
+    const { rows: [r] } = await conexao.query(
+      'select current_user as papel, session_user as sessao, rolbypassrls, rolsuper, rolcreaterole '
+      + 'from pg_roles where rolname = current_user',
+    );
+    if (r?.papel !== esperado || r.sessao !== esperado || r.rolbypassrls || r.rolsuper || r.rolcreaterole) {
+      throw new ErroDeConexao('Papel de banco de produção incompatível com ' + esperado);
+    }
+  };
+  await Promise.all([
+    verificar(pool(), 'yf_runtime'),
+    verificar(poolProvisionamento(), 'yf_provisionador'),
+  ]);
+}
+
+function criarPool(connectionString, max) {
+  const ca = process.env.YF_PG_CA?.trim();
+  if (!ca && process.env.VERCEL_ENV === 'production') {
+    throw new ErroDeConexao('CA PostgreSQL de produção indisponível');
+  }
+  const url = new URL(connectionString);
+  if (ca) {
+    for (const parametro of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert']) url.searchParams.delete(parametro);
+  }
+  const novoPool = new pg.Pool({
+    connectionString: url.href,
+    max,
+    ssl: ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
   });
 
   /**
@@ -96,10 +137,10 @@ export function pool() {
   const anotar = (onde) => (e) => {
     log.erro('banco', `conexão ${onde} perdida: ${e?.code ?? ''} ${e?.message ?? e}`.trim());
   };
-  instancia.on('error', anotar('ociosa'));
-  instancia.on('connect', (cliente) => { cliente.on('error', anotar('emprestada')); });
+  novoPool.on('error', anotar('ociosa'));
+  novoPool.on('connect', (cliente) => { cliente.on('error', anotar('emprestada')); });
 
-  return instancia;
+  return novoPool;
 }
 
 /**
@@ -107,8 +148,8 @@ export function pool() {
  * 68/M-BL-04). Idempotente: chamar sem pool aberto não faz nada.
  */
 export async function fechar() {
-  if (!instancia) return;
-  const alvo = instancia;
+  const abertos = [instancia, instanciaProvisionamento].filter(Boolean);
   instancia = undefined;
-  await alvo.end();
+  instanciaProvisionamento = undefined;
+  await Promise.all(abertos.map((p) => p.end()));
 }

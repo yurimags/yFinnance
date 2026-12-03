@@ -41,6 +41,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { pool as poolPadrao } from './conexao.mjs';
+import { configuracaoDeChaves } from './chaves-dados.mjs';
 
 export class ErroDeBanco extends Error {
   constructor(mensagem, causa) {
@@ -77,7 +78,22 @@ const FORMA_SCHEMA_TENANT = /^tenant_[a-z0-9][a-z0-9-]{2,55}$/;
  * 17 proíbe — e o erro de "não existe" é o que denuncia isso.
  */
 function caminhoDeBusca(schema) {
-  return `${schema}, util, extensions`;
+  return `${schema.includes('-') ? `"${schema}"` : schema}, util, extensions, pg_temp`;
+}
+
+async function configurarTransacao(cliente, schema) {
+  await cliente.query(
+    "select set_config('search_path', $1, true), set_config('yf.escopo', $2, true)",
+    [caminhoDeBusca(schema), schema],
+  );
+  const chaves = configuracaoDeChaves();
+  if (chaves) {
+    await cliente.query(
+      "select set_config('yf.chaves_dados', $1, true), "
+      + "set_config('yf.versao_chave_dados', $2, true), set_config('yf.chave_indices', $3, true)",
+      [JSON.stringify(chaves.chaves), chaves.atual, chaves.indice],
+    );
+  }
 }
 
 function validarSchema(schema) {
@@ -149,7 +165,7 @@ class Banco {
   get [INTERNO]() {
     return {
       pool: this.#pool,
-      caminhoDeBusca: () => caminhoDeBusca(this.#schema),
+      schema: this.#schema,
     };
   }
 
@@ -170,7 +186,7 @@ class Banco {
     const soltarEmprestimo = cliente.release;
     try {
       await cliente.query('begin');
-      await cliente.query("select set_config('search_path', $1, true)", [caminhoDeBusca(this.#schema)]);
+      await configurarTransacao(cliente, this.#schema);
       const resultado = await fn(cliente);
       await cliente.query('commit');
       return resultado;
@@ -269,7 +285,7 @@ export function schemaDoTenant(slug) {
  *
  * ⛔ O cliente é devolvido DEPOIS do `COMMIT`, nunca antes (armadilha 60).
  */
-export async function transacao(banco, fn) {
+export async function transacao(banco, fn, { repetivel = false } = {}) {
   const i = interno(banco);
   const estado = estadoDe(banco);
 
@@ -294,25 +310,18 @@ export async function transacao(banco, fn) {
     // O estado desta transação. Só quem roda DENTRO de `fn` o enxerga (N-8).
     const proprio = { cliente, profundidade: 1, encerrado: false };
     try {
-      await cliente.query('begin');
-      await cliente.query("select set_config('search_path', $1, true)", [i.caminhoDeBusca()]);
+      await cliente.query(repetivel ? 'begin isolation level repeatable read' : 'begin');
+      await configurarTransacao(cliente, i.schema);
       // O mapa é COPIADO: uma transação em outro handle, aberta mais acima na
       // mesma requisição, continua visível aqui dentro.
       const mapa = new Map(CONTEXTO.getStore() ?? []);
       mapa.set(banco, proprio);
-      let resultado;
-      try {
-        resultado = await CONTEXTO.run(mapa, () => fn(banco));
-      } catch (e) {
-        try {
-          await cliente.query('rollback');
-        } catch (eRollback) {
-          e.erroDeRollback = eRollback;
-        }
-        throw e;
-      }
+      const resultado = await CONTEXTO.run(mapa, () => fn(banco));
       await cliente.query('commit');
       return resultado;
+    } catch (e) {
+      try { await cliente.query('rollback'); } catch (erro) { e.erroDeRollback ??= erro; }
+      throw e;
     } finally {
       proprio.encerrado = true;
       soltarEmprestimo();
@@ -348,6 +357,17 @@ export async function transacao(banco, fn) {
  * requisição que não abriu transação ouve "não", mesmo com outra em voo no
  * mesmo handle; ouvir "sim" a faria rodar sem transação própria.
  */
+export async function inserirOuAtualizar(banco, inserir, atualizar) {
+  return transacao(banco, async (b) => {
+    try {
+      return await transacao(b, inserir);
+    } catch (e) {
+      if (e.code !== '23505') throw e;
+      return atualizar(b);
+    }
+  });
+}
+
 export function emTransacao(banco) {
   interno(banco);
   return estadoDe(banco) !== null;
@@ -392,8 +412,15 @@ export async function verificarIntegridade(banco, { pendentes = [] } = {}) {
  */
 export async function tabelasDeUsuario(banco) {
   const linhas = await banco.todos(
-    `select table_name from information_schema.tables
-      where table_schema = $1 and table_type = 'BASE TABLE'
+    `select table_name from information_schema.tables as t
+      where table_schema = $1 and (
+        (table_type = 'BASE TABLE' and left(table_name, 4) <> '_yf_')
+        or (table_type = 'VIEW' and exists (
+          select 1 from information_schema.tables as fisico
+           where fisico.table_schema = t.table_schema and fisico.table_type = 'BASE TABLE'
+             and fisico.table_name = '_yf_' || t.table_name
+        ))
+      )
       order by table_name`,
     [banco.schema],
   );

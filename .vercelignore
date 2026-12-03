@@ -67,3 +67,7 @@ node_modules/
 .git/
 .github/
 .claude/
+
+# Variáveis e material confidencial são fornecidos pelo ambiente do deploy.
+.env*
+.vercel/

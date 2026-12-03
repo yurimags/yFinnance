@@ -23,12 +23,13 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { abrir, verificarIntegridade, fechar, schemaDoTenant } from './core/banco.mjs';
+import { abrir, verificarIntegridade, fechar, schemaDoTenant, transacao } from './core/banco.mjs';
 import {
   migrar, versaoDoSchema, pendentes as migracoesPendentes,
   DIR_MIGRATIONS_TENANT, DIR_MIGRATIONS_REGISTRO as DIR_REG, DIR_MIGRATIONS_BOOTSTRAP as DIR_BOOT,
 } from './core/migracoes.mjs';
-import { SCHEMA_REGISTRO, criarSchema, nomeDeSchemaExiste } from './core/esquemas.mjs';
+import { SCHEMA_REGISTRO, nomeDeSchemaExiste } from './core/esquemas.mjs';
+import { poolProvisionamento } from './core/conexao.mjs';
 import { criarManipulador } from './http/rotas.mjs';
 import { verificar as verificarInvariantes } from './dominio/invariantes.mjs';
 import * as log from './core/log.mjs';
@@ -154,6 +155,7 @@ export async function prepararBanco({
    * schema de quem pagou e nunca apareceu nasce na primeira requisição dele.
    * Em qualquer outro, faltar schema é defeito, e defeito tem de doer.
    */
+  let criado = false;
   if (!(await nomeDeSchemaExiste(schema, { pool }))) {
     if (!criarSeFaltar) {
       throw new ErroDeIntegridade([
@@ -162,12 +164,19 @@ export async function prepararBanco({
       ]);
     }
     if (schema === SCHEMA_REGISTRO) throw new ErroDeIntegridade(['o schema do registro não existe']);
-    await criarSchema(schema.slice('tenant_'.length), { pool });
+    const bancoNovo = abrir(schema, { pool: pool ?? poolProvisionamento() });
+    criado = await transacao(bancoNovo, async (b) => {
+      await b.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [schema]);
+      if (await b.um('select 1 from pg_namespace where nspname = $1', [schema])) return false;
+      await b.um('select util.criar_schema_de_tenant($1)', [schema.slice('tenant_'.length)]);
+      await migrar(b, dirMigrations);
+      return true;
+    });
   }
 
   const banco = abrir(schema, { pool });
 
-  const resultadoMigracao = aplicarMigrations
+  const resultadoMigracao = aplicarMigrations && !criarSeFaltar
     ? await migrar(banco, dirMigrations, {
       antesDeAplicar,
       aoAplicar: (nome, ms) => {
@@ -194,6 +203,7 @@ export async function prepararBanco({
   return {
     db: banco,
     schema: banco.schema,
+    criado,
     dirImportar,
     dirAnexos,
     versaoSchema: await versaoDoSchema(banco),

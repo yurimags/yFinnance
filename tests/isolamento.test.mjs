@@ -31,6 +31,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { abrir, fechar, verificarIntegridade } from '../src/core/banco.mjs';
+import { abrirBackup } from '../src/core/chaves-dados.mjs';
 import { criarBackup, listarBackups } from '../src/core/backup.mjs';
 import { dropSchema, nomeDeSchemaExiste } from '../src/core/esquemas.mjs';
 import { caminhosDoTenant, raizDosTenants, novoIdDeTenant, ErroDeTenant } from '../src/core/tenant.mjs';
@@ -253,9 +254,15 @@ test('BACKUP de um assinante não contém linha do outro, e diz de QUEM ele é',
      * dentro, e mover o arquivo enganava a verificação inteira. O dump lógico se
      * identifica na primeira linha.
      */
-    const conteudo = fs.readFileSync(destino, 'utf8');
-    assert.match(conteudo.split('\n')[0], new RegExp(`dump lógico de ${a.schema}$`),
-      'o backup da Alice não se identifica como dela');
+    const arquivo = fs.readFileSync(destino, 'utf8');
+    const conteudo = abrirBackup(arquivo, a.schema);
+    if (arquivo.startsWith('{')) {
+      assert.equal(JSON.parse(conteudo).schema, a.schema);
+      assert.ok(!arquivo.includes(MARCA_A), 'o dado do cliente saiu em texto claro na cópia');
+      assert.throws(() => abrirBackup(arquivo, b.schema), /outro schema/);
+    } else {
+      assert.match(conteudo.split('\n')[0], new RegExp('dump lógico de ' + a.schema + '$'));
+    }
     assert.ok(conteudo.includes(MARCA_A), 'o backup da Alice não tem os dados dela');
     assert.ok(!conteudo.includes(MARCA_B), 'o backup da Alice contém dado do Bruno');
   } finally {

@@ -634,7 +634,7 @@ test('audit_log é append-only e registra o que mudou', async () => {
     () => db.executar('delete from audit_log where audit_id = $1', [reg[0].audit_id]),
     /append-only/,
   );
-  await assert.rejects(() => db.executar('truncate audit_log'), /append-only/);
+  await assert.rejects(() => db.executar('truncate _yf_audit_log'), /append-only/);
   await fecharBanco(db);
 });
 

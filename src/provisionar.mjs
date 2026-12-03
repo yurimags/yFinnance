@@ -45,7 +45,7 @@
  */
 import { prepararTenant } from './app.mjs';
 import { fechar } from './core/banco.mjs';
-import { criarSchema, dropSchema, schemaExiste } from './core/esquemas.mjs';
+import { dropSchema, schemaExiste } from './core/esquemas.mjs';
 import { ErroDeAssinatura } from './core/assinantes.mjs';
 import * as assinantes from './core/assinantes.mjs';
 import * as auth from './dominio/auth.mjs';
@@ -80,11 +80,11 @@ export async function provisionarAssinante({ email, senha, nome = '', registro =
     if (await schemaExiste(assinante.tenant)) {
       throw new ErroDeAssinatura('o schema deste assinante já existe', { status: 409 });
     }
-    await criarSchema(assinante.tenant);
-    criouSchema = true;
-
-    // 3. As migrations, e a semente.
-    const preparado = await prepararTenant(assinante.tenant, { silencioso: true });
+    const preparado = await prepararTenant(assinante.tenant, {
+      silencioso: true, criarSeFaltar: true, aplicarMigrations: false,
+    });
+    criouSchema = preparado.criado;
+    if (!criouSchema) throw new ErroDeAssinatura('o schema deste assinante já existe', { status: 409 });
     db = preparado.db;
 
     // 4. O dono — o PRIMEIRO e único daquele banco. `registrar_` recusa um

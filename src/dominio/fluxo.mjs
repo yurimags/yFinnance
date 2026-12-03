@@ -147,14 +147,8 @@ function mesDeCaixaDaCobranca(conta, dataPrevista) {
  *   `atrasado`  — só no primeiro mês: faturas vencidas e não pagas.
  */
 export async function projetar(db, { meses = 12, hoje = hojeISO() } = {}) {
-  // ⚠️ TUDO numa transação só, e o motivo é a armadilha 59: são doze consultas
-  // de agregação em laço, mais o saldo, mais as faturas, mais a projeção de
-  // assinaturas (que tem laço próprio). Avulsas, cada uma custa quatro idas de
-  // rede porque o `search_path` tem de ser LOCAL à transação; aqui esse preço é
-  // pago uma vez. E os doze meses passam a sair do mesmo instantâneo, o que
-  // importa: um lançamento gravado no meio da projeção não consegue mais entrar
-  // no mês 7 e faltar no saldo de partida.
-  return transacao(db, () => projetarDentroDaTransacao(db, { meses, hoje }));
+  // O saldo inicial, as faturas e as projeções compartilham o mesmo instantâneo.
+  return transacao(db, () => projetarDentroDaTransacao(db, { meses, hoje }), { repetivel: true });
 }
 
 async function projetarDentroDaTransacao(db, { meses, hoje }) {
@@ -186,25 +180,27 @@ async function projetarDentroDaTransacao(db, { meses, hoje }) {
   const vencidas = await faturasVencidasEmAberto(db, hoje);
   const atrasadoCentavos = vencidas.reduce((s, f) => s + f.total_centavos, 0);
 
+  // Agrupar uma vez evita abrir os mesmos envelopes em cada mês. O primeiro
+  // dia dos meses seguintes mantém o mesmo limite exclusivo da projeção.
+  const fim = ultimoDiaDoMesISO(somarMesesNoMes(mesInicial, Math.ceil(meses) - 1));
+  const agendados = new Map((await db.todos(
+    `select left(data_efetiva_caixa, 7) as mes,
+            coalesce(sum(valor_centavos) filter (where valor_centavos > 0), 0)::bigint as entradas,
+            coalesce(sum(valor_centavos) filter (where valor_centavos < 0), 0)::bigint as saidas,
+            count(*)::int as quantidade
+       from v_transacoes
+      where pagamento_de_fatura_id is null
+        and data_efetiva_caixa > $1 and data_efetiva_caixa <= $2
+        and (left(data_efetiva_caixa, 7) = $3 or right(data_efetiva_caixa, 2) <> '01')
+      group by 1`,
+    [hoje, fim, mesInicial],
+  )).map((linha) => [linha.mes, linha]));
+
   let saldo = inicial.total_centavos;
   const projecoes = [];
-
   for (let i = 0; i < meses; i++) {
     const mesRef = somarMesesNoMes(mesInicial, i);
-    const fimDoMes = ultimoDiaDoMesISO(mesRef);
-    // No mês corrente só conta o que ainda NÃO aconteceu: o que já aconteceu
-    // está dentro do saldo de partida.
-    const de = i === 0 ? hoje : primeiroDiaDoMes(mesRef);
-
-    const bruto = await db.um(
-      `select coalesce(sum(case when valor_centavos > 0 then valor_centavos end), 0)::bigint as entradas,
-              coalesce(sum(case when valor_centavos < 0 then valor_centavos end), 0)::bigint as saidas,
-              count(*)::int as quantidade
-         from v_transacoes
-        where pagamento_de_fatura_id is null
-          and data_efetiva_caixa > $1 and data_efetiva_caixa <= $2`,
-      [de, fimDoMes],
-    );
+    const bruto = agendados.get(mesRef) ?? { entradas: 0, saidas: 0, quantidade: 0 };
     const agendado = {
       entradas: paraInteiro(bruto.entradas, 'entradas'),
       saidas: paraInteiro(bruto.saidas, 'saidas'),

@@ -189,7 +189,7 @@ test('CORRIDA: a garantia está no SCHEMA — `event_id` é CHAVE PRIMÁRIA', as
          on kcu.constraint_name = tc.constraint_name
         and kcu.table_schema = tc.table_schema
       where tc.table_schema = current_schema()
-        and tc.table_name = 'stripe_eventos'
+        and tc.table_name in ('stripe_eventos', '_yf_stripe_eventos')
         and tc.constraint_type = 'PRIMARY KEY'
       order by kcu.ordinal_position`,
   )).map((c) => c.column_name);

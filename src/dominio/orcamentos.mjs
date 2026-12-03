@@ -35,7 +35,7 @@
  * todos do MESMO instantâneo. Um lançamento gravado no meio da leitura não
  * consegue mais aparecer no gasto de uma categoria e não no total.
  */
-import { transacao } from '../core/banco.mjs';
+import { transacao, inserirOuAtualizar } from '../core/banco.mjs';
 import {
   exigirMesISO, hojeISO, mesDe, primeiroDiaDoMes, ultimoDiaDoMesISO,
   somarMesesNoMes, comparar, diffDias,
@@ -97,18 +97,19 @@ export async function definir(db, entrada) {
   const agora = new Date().toISOString();
 
   return transacao(db, async () => {
-    // `criado_em` e `atualizado_em` reusam `$6`: é o mesmo instante, e um `$7`
-    // a mais seria uma segunda chance de os dois divergirem.
-    await db.executar(
-      `insert into orcamentos (categoria_id, mes, valor_centavos, rollover, observacao, criado_em, atualizado_em)
-       values ($1, $2, $3, $4, $5, $6, $6)
-       on conflict (categoria_id, mes) do update set
-         valor_centavos = excluded.valor_centavos,
-         rollover       = excluded.rollover,
-         observacao     = excluded.observacao,
-         atualizado_em  = excluded.atualizado_em`,
-      [categoriaId, mes, valor, rollover,
-        limitarTexto(String(entrada.observacao ?? ''), 'observacao', { rotulo: 'observação' }), agora],
+    const parametros = [categoriaId, mes, valor, rollover,
+      limitarTexto(String(entrada.observacao ?? ''), 'observacao', { rotulo: 'observação' }), agora];
+    await inserirOuAtualizar(db,
+      (b) => b.executar(
+        `insert into orcamentos (categoria_id, mes, valor_centavos, rollover, observacao, criado_em, atualizado_em)
+         values ($1, $2, $3, $4, $5, $6, $6)`,
+        parametros,
+      ),
+      (b) => b.executar(
+        `update orcamentos set valor_centavos = $3, rollover = $4, observacao = $5, atualizado_em = $6
+          where categoria_id = $1 and mes = $2`,
+        parametros,
+      ),
     );
 
     const salvo = normalizar(

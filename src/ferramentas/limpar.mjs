@@ -119,6 +119,7 @@ export async function limpar(db) {
      *
      * ⚠️ `is_called = false` faz a próxima chamada devolver 1, e não 2.
      */
+    const auditoria = (await existe(b, '_yf_audit_log')) ? '_yf_audit_log' : 'audit_log';
     const sequencias = await b.todos(
       `select c.relname as tabela, a.attname as coluna,
               pg_get_serial_sequence(quote_ident($1) || '.' || quote_ident(c.relname), a.attname) as seq
@@ -128,7 +129,7 @@ export async function limpar(db) {
         where n.nspname = $1
           and c.relkind = 'r'
           and a.attidentity in ('a', 'd')
-          and c.relname = any($2)`,
+          and (c.relname = any($2) or substring(c.relname from 5) = any($2) and left(c.relname, 4) = '_yf_')`,
       [b.schema, [...TABELAS, 'audit_log']],
     );
 
@@ -145,18 +146,18 @@ export async function limpar(db) {
      * recriação deixaria a trilha esvaziável por um comando — que é justamente
      * o buraco que o schema novo fechou.
      */
-    await b.exec('drop trigger if exists trg_audit_sem_delete on audit_log');
-    await b.exec('drop trigger if exists trg_audit_sem_update on audit_log');
-    await b.exec('drop trigger if exists trg_audit_sem_truncate on audit_log');
-    const apagadosDoLog = (await b.executar('delete from audit_log')).linhas;
+    await b.exec(`drop trigger if exists trg_audit_sem_delete on ${auditoria}`);
+    await b.exec(`drop trigger if exists trg_audit_sem_update on ${auditoria}`);
+    await b.exec(`drop trigger if exists trg_audit_sem_truncate on ${auditoria}`);
+    const apagadosDoLog = (await b.executar(`delete from ${auditoria}`)).linhas;
     await b.exec(`create trigger trg_audit_sem_delete
-      before delete on audit_log
+      before delete on ${auditoria}
       for each row execute function trg_audit_append_only()`);
     await b.exec(`create trigger trg_audit_sem_update
-      before update on audit_log
+      before update on ${auditoria}
       for each row execute function trg_audit_append_only()`);
     await b.exec(`create trigger trg_audit_sem_truncate
-      before truncate on audit_log
+      before truncate on ${auditoria}
       for each statement execute function trg_audit_append_only()`);
 
     for (const s of sequencias) {

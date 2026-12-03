@@ -9,7 +9,7 @@
  *  2. A paginação é feita no BANCO. Trazer 50.000 linhas para a memória e
  *     fatiar em JS funciona no teste e morre no uso real.
  */
-import { transacao, emTransacao } from '../core/banco.mjs';
+import { transacao, emTransacao, inserirOuAtualizar } from '../core/banco.mjs';
 import { exigirDataISO, ehDataISO, hojeISO, agoraISO, mesDe } from '../core/datas.mjs';
 import { ehCentavosValidos, TETO_BRL } from '../core/money.mjs';
 import { hashDedupe } from '../importadores/dedupe.mjs';
@@ -270,24 +270,33 @@ const ORDENS = {
 
 export async function listar(db, filtro = {}) {
   const { where, params } = montarFiltro(filtro);
-
   const colunaOrdem = ORDENS[filtro.ordenar_por] ?? 'data';
   const direcao = String(filtro.ordem ?? 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
   const limite = Math.min(Math.max(Number(filtro.limite ?? 200), 1), 2000);
   const deslocamento = Math.max(Number(filtro.deslocamento ?? 0), 0);
+  const parametroLimite = '$' + (params.length + 1);
+  const parametroDeslocamento = '$' + (params.length + 2);
+
+  const ordenaPeloLancamento = !['categoria_nome', 'conta_nome', 'data_efetiva_caixa'].includes(colunaOrdem);
+  const origemPagina = !where && ordenaPeloLancamento ? 'transacoes' : 'v_transacoes';
 
   return numaIdaSo(db, async () => {
     const linhas = (await db.todos(
-      `select * from v_transacoes ${where}
-        order by ${colunaOrdem} ${direcao}, transacao_id ${direcao}
-        limit $${params.length + 1} offset $${params.length + 2}`,
+      `with pagina as materialized (
+         select transacao_id, ${colunaOrdem} as ordem from ${origemPagina} ${where}
+          order by ordem ${direcao}, transacao_id ${direcao}
+          limit ${parametroLimite} offset ${parametroDeslocamento}
+       )
+       select v.* from pagina p cross join lateral (
+         select * from v_transacoes where transacao_id = p.transacao_id offset 0
+       ) v
+        order by p.ordem ${direcao}, v.transacao_id ${direcao}`,
       [...params, limite, deslocamento],
     )).map(normalizar);
 
-    // `count(*)` é `bigint` e voltaria como STRING: `total === 55` do teste de
-    // paginação daria falso contra `"55"`, e a tela paginaria por coerção.
-    const contagem = await db.um(`select count(*)::int as n from v_transacoes ${where}`, params);
-
+    const fisica = !where && (await db.um("select to_regclass('_yf_transacoes') as tabela"))?.tabela;
+    const tabela = fisica ? '_yf_transacoes' : 'v_transacoes';
+    const contagem = await db.um(`select count(*)::int as n from ${tabela} ${where}`, params);
     await anexarTags(db, linhas);
     return { linhas: await anexarCanal(db, linhas), total: contagem.n, limite, deslocamento };
   });
@@ -697,16 +706,11 @@ export async function aplicarTags(db, transacaoId, nomes) {
     for (const bruto of nomes) {
       const nome = limitarTexto(String(bruto).trim(), 'tag');
       if (!nome) continue;
-      // `INSERT OR IGNORE` do SQLite não existe; e o par "seleciona, se não
-      // achou insere" tem corrida entre os dois passos. O upsert resolve os
-      // dois de uma vez: `do update` a torna uma escrita que SEMPRE devolve a
-      // linha, existente ou nova, numa viagem só.
-      const tag = await db.um(
-        `insert into tags (nome, cor, criado_em) values ($1, '', $2)
-         on conflict (nome) do update set nome = excluded.nome
-         returning tag_id`,
-        [nome, agoraISO()],
-      );
+      const tag = await db.um('select tag_id from tags where nome = $1', [nome])
+        ?? await inserirOuAtualizar(db,
+          (b) => b.um("insert into tags (nome, cor, criado_em) values ($1, '', $2) returning tag_id", [nome, agoraISO()]),
+          (b) => b.um('select tag_id from tags where nome = $1', [nome]),
+        );
       await db.executar(
         `insert into transacao_tags (transacao_id, tag_id) values ($1, $2)
          on conflict do nothing`,

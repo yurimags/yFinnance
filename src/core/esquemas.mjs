@@ -33,7 +33,7 @@
  * o chamador confirma, e a função **recusa** um nome que não tenha passado por
  * `schemaDoTenant` — nunca um nome livre.
  */
-import { pool as poolPadrao } from './conexao.mjs';
+import { pool as poolPadrao, poolProvisionamento } from './conexao.mjs';
 import { ErroDeBanco } from './banco.mjs';
 import { FORMA_TENANT } from './tenant.mjs';
 
@@ -189,7 +189,7 @@ export async function dropSchema(slug, { pool = null } = {}) {
   if (INTOCAVEIS.has(alvo) || INTOCAVEIS.has(s)) {
     throw new ErroDeBanco('recusado: este schema não é de assinante');
   }
-  const p = pool ?? poolPadrao();
+  const p = pool ?? poolProvisionamento();
   const cliente = await p.connect();
   try {
     const r = await cliente.query('select util.dropar_schema_de_tenant($1) as schema', [s]);

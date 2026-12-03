@@ -43,7 +43,9 @@ import {
   backupAutomatico,
   exportarJson,
   montarExportacao,
+  dumpLogico,
 } from '../src/core/backup.mjs';
+import { abrirBackup } from '../src/core/chaves-dados.mjs';
 import { slugDeTeste } from './ajuda.mjs';
 
 function temp() {
@@ -99,16 +101,23 @@ test('criarBackup gera um dump com os mesmos dados', async () => {
     assert.ok(fs.statSync(destino).size > 0);
     assert.match(path.basename(destino), /^financas-\d{8}-\d{6}\.sql$/);
 
-    const sql = fs.readFileSync(destino, 'utf8');
-    assert.match(sql, /begin;/);
-    assert.match(sql, /commit;/);
-    assert.equal((sql.match(/insert into "lancamentos"/g) ?? []).length, 3);
-    assert.match(sql, /-12345/);
-    assert.match(sql, /'Salário'/, 'acento sobrevive ao dump');
-
-    // ⛔ `_migrations` fica de fora de propósito — um schema restaurado não pode
-    // alegar uma versão que o DDL dele talvez não tenha.
-    assert.doesNotMatch(sql, /insert into "_migrations"/);
+    const arquivo = fs.readFileSync(destino, 'utf8');
+    const conteudo = abrirBackup(arquivo, db.schema);
+    if (arquivo.startsWith('{')) {
+      const copia = JSON.parse(conteudo);
+      assert.equal(copia.schema, db.schema);
+      const linhas = JSON.parse(copia.tabelas.lancamentos.dados);
+      assert.equal(linhas.length, 3);
+      assert.ok(linhas.some((l) => l.valor_centavos === -12345));
+      assert.ok(linhas.some((l) => l.descricao === 'Salário'));
+      assert.ok(!Object.hasOwn(copia.tabelas, '_migrations'));
+    } else {
+      assert.match(conteudo, /begin;/);
+      assert.match(conteudo, /commit;/);
+      assert.match(conteudo, /-12345/);
+      assert.match(conteudo, /'Salário'/);
+      assert.doesNotMatch(conteudo, /insert into "_migrations"/);
+    }
   } finally {
     await derrubar(db);
     fs.rmSync(dir, { recursive: true, force: true });
@@ -122,8 +131,8 @@ test('o dump enxerga a escrita que acabou de ser commitada', async () => {
     await db.executar('insert into lancamentos (descricao, valor_centavos) values ($1, $2)', ['Recém-gravado', -1]);
 
     const destino = await criarBackup(db, path.join(dir, 'backups'));
-    const sql = fs.readFileSync(destino, 'utf8');
-    assert.match(sql, /'Recém-gravado'/, 'a linha recém-commitada tem de estar no dump');
+    const sql = abrirBackup(fs.readFileSync(destino, 'utf8'), db.schema);
+    assert.match(sql, /Recém-gravado/, 'a linha recém-commitada tem de estar no dump');
   } finally {
     await derrubar(db);
     fs.rmSync(dir, { recursive: true, force: true });
@@ -136,7 +145,9 @@ test('RESTAURAÇÃO DE VERDADE: derrubar o schema e voltar do dump', async () =>
   const db = await bancoComDados();
   let destino = null;
   try {
-    destino = await criarBackup(db, dirBk);
+    fs.mkdirSync(dirBk);
+    destino = path.join(dirBk, 'legado.sql');
+    fs.writeFileSync(destino, await dumpLogico(db));
 
     // O titular segue usando, e o schema depois se perde.
     await db.executar('insert into lancamentos (descricao, valor_centavos) values ($1, $2)', ['Depois do backup', -999]);

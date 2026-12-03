@@ -76,7 +76,8 @@ import process from 'node:process';
 import { prepararTenant, prepararRegistro, DIR_MIGRATIONS, DIR_MIGRATIONS_REGISTRO } from './app.mjs';
 import { abrir, fechar, transacao, tabelasDeUsuario } from './core/banco.mjs';
 import { migrar } from './core/migracoes.mjs';
-import { criarBackup, dumpLogico, ErroDeBackup } from './core/backup.mjs';
+import { abrirBackup } from './core/chaves-dados.mjs';
+import { criarBackup, dumpLogico, ErroDeBackup, FORMATO_LINHAS } from './core/backup.mjs';
 import { listarSchemasDeTenant, schemaExiste } from './core/esquemas.mjs';
 import { validarTenant } from './core/tenant.mjs';
 import { excluirAssinante } from './core/exclusao.mjs';
@@ -310,17 +311,27 @@ export async function restaurarTenant(tenant, caminhoBackup, { agora = new Date(
   const origem = path.resolve(String(caminhoBackup ?? ''));
 
   if (!fs.existsSync(origem)) throw new ErroDeBackup(`backup não encontrado: ${origem}`);
-  const sql = fs.readFileSync(origem, 'utf8');
+  let sql;
+  let copia;
+  try {
+    sql = abrirBackup(fs.readFileSync(origem, 'utf8'), schema);
+    if (sql.trimStart().startsWith('{')) copia = JSON.parse(sql);
+    if (copia && (copia.formato !== FORMATO_LINHAS || copia.schema !== schema || !copia.tabelas)) {
+      throw new Error('formato ou schema inválido');
+    }
+  } catch (e) {
+    throw new ErroDeBackup('backup cifrado inválido ou de outro assinante', e);
+  }
 
   // 1. É backup DESTE assinante? Ver o cabeçalho.
   const cabecalho = RE_CABECALHO_DUMP.exec(sql);
-  if (!cabecalho) {
+  if (!copia && !cabecalho) {
     throw new ErroDeBackup(
       'este arquivo não tem o cabeçalho de um dump do yFinnance; não dá para saber de quem ele é, '
       + 'e restaurar sem saber entregaria o banco de uma pessoa a outra',
     );
   }
-  if (cabecalho[1] !== schema) {
+  if (!copia && cabecalho[1] !== schema) {
     throw new ErroDeBackup(
       `este backup é de ${cabecalho[1]}, e não de ${schema}; restaurar o backup de outro assinante `
       + 'entregaria o banco de uma pessoa a outra',
@@ -329,7 +340,7 @@ export async function restaurarTenant(tenant, caminhoBackup, { agora = new Date(
 
   // 2. O backup presta? Um dump truncado no meio é o caso realista — disco
   // cheio, processo morto —, e ele tem `begin;` sem `commit;`.
-  if (!/^begin;$/m.test(sql) || !/^commit;$/m.test(sql)) {
+  if (!copia && (!/^begin;$/m.test(sql) || !/^commit;$/m.test(sql))) {
     throw new ErroDeBackup('o backup está truncado: falta `begin;` ou `commit;`. Não é seguro aplicá-lo.');
   }
   if (!(await schemaExiste(tenant))) {
@@ -385,6 +396,8 @@ export async function restaurarTenant(tenant, caminhoBackup, { agora = new Date(
     // chave de identidade.
     const tabelas = await tabelasDeUsuario(banco);
     const resultado = await transacao(banco, async (b) => {
+      if (copia) return restaurarLinhas(b, tabelas, copia);
+      await b.exec('set constraints all deferred');
       for (const t of tabelas) {
         if (t === '_migrations' || t === TABELA_AUDITORIA) continue;
         await b.exec(`delete from "${t}"`);
@@ -397,15 +410,14 @@ export async function restaurarTenant(tenant, caminhoBackup, { agora = new Date(
         .replace(/^commit;$/m, '')
         .replace(RE_INSERT_DE_AUDITORIA, '');
       await b.exec(corpo);
-      return { tabelas: tabelas.length };
+      await b.exec('set constraints all immediate');
+      return { tabelas: tabelas.length, sequencias: await recomporSequencias(b) };
     });
 
     // 5. As SEQUÊNCIAS. O dump não as traz (ver `core/backup.mjs`), e sem isto o
     // primeiro `insert` do assinante depois da restauração colidiria com um id
     // que o dump acabou de repor.
-    const sequencias = await recomporSequencias(banco);
-
-    return { tenant, schema, backup: origem, seguranca, tabelas: resultado.tabelas, sequencias };
+    return { tenant, schema, backup: origem, seguranca, ...resultado };
   } finally {
     try { await fechar(banco); } catch { /* já solto */ }
   }
@@ -422,6 +434,39 @@ export async function restaurarTenant(tenant, caminhoBackup, { agora = new Date(
  * nulo, e `setval` com nulo lança. O `1` com `is_called = false` faz a próxima
  * chamada devolver 1, que é o começo certo.
  */
+async function restaurarLinhas(b, tabelas, copia) {
+  const identificador = (nome) => '"' + nome.replaceAll('"', '""') + '"';
+  const entradas = Object.entries(copia.tabelas);
+  const esperadas = tabelas.filter((t) => t !== '_migrations');
+  if (entradas.length !== esperadas.length || entradas.some(([t]) => !esperadas.includes(t))) {
+    throw new ErroDeBackup('as tabelas do backup diferem das tabelas do assinante');
+  }
+
+  await b.exec('set constraints all deferred');
+  for (const tabela of esperadas) {
+    if (tabela !== TABELA_AUDITORIA) await b.exec('delete from ' + identificador(tabela));
+  }
+  for (const [tabela, { colunas, dados }] of entradas) {
+    if (!Array.isArray(colunas) || colunas.length === 0 || typeof dados !== 'string'
+        || colunas.some((c) => typeof c !== 'string') || new Set(colunas).size !== colunas.length) {
+      throw new ErroDeBackup('colunas inválidas no backup');
+    }
+    const alvo = identificador(b.schema) + '.' + identificador(tabela);
+    const destino = colunas.map(identificador).join(', ');
+    const origem = colunas.map((c) => 'r.' + identificador(c)).join(', ');
+    const filtro = tabela === TABELA_AUDITORIA
+      ? ' where not exists (select 1 from ' + alvo + ' atual where atual.audit_id = r.audit_id)'
+      : '';
+    await b.executar(
+      'insert into ' + alvo + ' (' + destino + ') overriding system value select ' + origem
+      + ' from jsonb_populate_recordset(null::' + alvo + ', $1::jsonb) r' + filtro,
+      [dados],
+    );
+  }
+  await b.exec('set constraints all immediate');
+  return { tabelas: esperadas.length, sequencias: await recomporSequencias(b) };
+}
+
 async function recomporSequencias(banco) {
   const linhas = await banco.todos(
     `select c.relname as tabela, a.attname as coluna,
