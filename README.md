@@ -3,8 +3,8 @@
 Controle financeiro pessoal, entregue como **SaaS hospedado**: uma função no
 Vercel, Postgres no Supabase, um schema por assinante, cobrança pelo Stripe.
 
-**Uma dependência de NPM, exatamente uma: `pg`.** Quatro saídas de rede, e a
-lista é fechada por teste: Postgres, Stripe, Telegram e Claude.
+O servidor usa `pg` e bibliotecas de OCR local. A lista de destinos declarados
+inclui Postgres, Stripe, Telegram, Claude e OpenRouter.
 
 > ⛔ **O modo local não existe mais.** Até a Fase O este app rodava na máquina do
 > dono, com `iniciar.bat`, `node:sqlite` e a promessa de *"seus dados, nesta
@@ -327,7 +327,8 @@ com um erro que fala de rede. **ADR-0064**.
 | `status-erro.test.mjs` | erro de disco na resolução de tenant é 500, não 404 |
 | `stripe.test.mjs` | HMAC em tempo constante, janela de replay, rotação |
 | `teto-monetario.test.mjs` | o teto de magnitude por lançamento, e a soma que não estoura |
-| `telegram-webhook.test.mjs` | o assistente pela porta nova: segredo, idempotência e o estranho ignorado |
+| `telegram-webhook.test.mjs` | segredo, idempotência e isolamento no webhook legado |
+| `telegram-vinculo.test.mjs` | sessão, vínculo, RLS, prévias e confirmação idempotente de comprovantes e faturas |
 | `tenant.test.mjs` | a forma do identificador e a montagem do caminho, falhando fechado |
 | `vazamento-caminho.test.mjs` | nenhuma resposta 2xx carrega o caminho do volume |
 | `vazamento-erro.test.mjs` | o corpo de erro classificado por **destinatário** |
@@ -346,11 +347,8 @@ npm run iniciar:sem-navegador
 
 Verificado **por teste**, e não por leitura:
 
-- [x] Uma dependência de NPM, exatamente `pg` — uma segunda exige ADR escrito
-      **antes** da linha que a usa
-- [x] Quatro saídas de rede, lista fechada: Postgres, Stripe, Telegram, Claude.
-      Só `src/integracoes/` fala com a rede, e a fronteira recebe o `fetch`
-      **por parâmetro**
+- [x] Dependências diretas e destinos externos listados em teste e ADR.
+      As chamadas a APIs externas ficam em `src/integracoes/`.
 - [x] Nenhum segredo versionado; `.env` fora do git; `.env.example` sem valor real
 - [x] Isolamento por **schema** Postgres, nunca por coluna `tenant_id`;
       `search_path` nunca montado por concatenação
@@ -377,16 +375,10 @@ Dependem de uma pessoa, e **não** dá para automatizar aqui:
 
 ## Dependências
 
-**Uma, e ela é `pg` 8.23.0.** Não há bundler, não há framework, não há
-transpilador. O runner é `node --test`, nativo.
-
-⛔ **A regra é "exatamente uma", e não "poucas".** Uma segunda dependência exige
-um ADR **escrito e commitado antes** da linha de código que a usa. O portão de
-`tests/local.test.mjs` reprova na segunda, seja qual for o nome dela.
-
-⚠️ `pg` traz dependências transitivas próprias (`pg-pool`, `pg-protocol`,
-`pg-types`, e as delas). Isso é o que "uma dependência" significa aqui: uma
-escolha nossa, não um `node_modules` vazio.
+O servidor usa `pg` 8.23.0 e quatro dependências para OCR local, conforme o
+ADR-0069. O lockfile fixa as versões. O portão em `tests/local.test.mjs`
+confere as dependências diretas e os módulos que as importam. A suíte usa
+o runner nativo `node --test`.
 
 **No frontend não há biblioteca de terceiro.** O HUD, a malha 3D e o som saíram
 na Parte 1 do redesenho; `motion`, `gsap` e `anime`, com a camada `anim.js`,

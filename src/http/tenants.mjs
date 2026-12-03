@@ -173,6 +173,11 @@ export function criarResolvedor({ dominio = null, origemCadastro = null, registr
      * de assinante e não é de ninguém é ou erro de DNS, ou tentativa — e as
      * duas merecem 404, não o banco de outra pessoa.
      */
+    async resolverTelegram(tenant) {
+      validarTenant(tenant);
+      return this.resolver(origemCadastro ? null : tenant + '.' + dominio, tenant);
+    },
+
     async resolver(host, tenantNaRota = null) {
       const tenant = origemCadastro ? tenantNaRota : subdominioDe(host, dominio);
       if (tenant === null) return null;

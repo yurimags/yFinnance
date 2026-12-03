@@ -12,11 +12,11 @@ import * as F from './formato.js';
 import { cartao, folha, vazio, botaoAcao } from './pecas.js';
 import { api, estado, atualizar } from './app.js';
 import { abasDeLancamentos } from './lancamentos.js';
-import { ROTA_WHATSAPP } from './mais.js';
+import { ROTA_WHATSAPP, ROTA_TELEGRAM } from './mais.js';
 
 const CANAIS = { telegram: 'pelo Telegram', whatsapp: 'pelo WhatsApp', manual: 'pelo app' };
 
-const completa = (m) => m.valor_centavos !== null && m.valor_centavos !== undefined && Number(m.valor_centavos) !== 0 && Boolean(m.conta_id);
+const completa = (m) => m.valor_centavos !== null && m.valor_centavos !== undefined && Number(m.valor_centavos) !== 0 && Boolean(m.conta_id && m.data_sugerida && (!m.previa || m.descricao));
 
 /** Os ajustes que a rota aceita, a partir do que o assistente entendeu. */
 const ajustesDe = (m) => ({
@@ -46,6 +46,7 @@ export async function renderConferir() {
     el('div', { class: 'lancamentos__topo' }, [el('h1', { class: 'lancamentos__titulo', texto: 'Lançamentos' })]),
     abasDeLancamentos('conferir', { pendentes: estado.pendentesConferir }),
     el('p', { class: 'texto-suave conferir__intro', texto: 'O que o assistente entendeu das suas mensagens. Confira antes de virar lançamento.' }),
+    el('a', { href: ROTA_TELEGRAM, class: 'mais-link', texto: 'Configurar Telegram' }),
     alerta,
     lista,
   ]);
@@ -85,7 +86,7 @@ export async function renderConferir() {
       ...estado.contas.filter((c) => !c.arquivada || Number(c.conta_id) === Number(m.conta_id))
         .map((c) => el('option', { value: String(c.conta_id), texto: c.nome, selected: Number(c.conta_id) === Number(m.conta_id) })),
     ]);
-    const data = el('input', { type: 'date', name: 'data', id: id('data'), class: 'entrada', value: m.data_sugerida ?? F.hojeISO() });
+    const data = el('input', { type: 'date', name: 'data', id: id('data'), class: 'entrada', value: m.data_sugerida ?? (m.previa ? '' : F.hojeISO()) });
     const erro = el('p', { class: 'lancamento__erro', role: 'alert' });
 
     let d;
@@ -97,6 +98,7 @@ export async function renderConferir() {
       if (!centavos) faltas.push('quanto foi');
       if (!conta.value) faltas.push('a conta');
       if (!data.value) faltas.push('a data');
+      if (m.previa && !descricao.value.trim()) faltas.push('a descrição');
       if (faltas.length) { erro.textContent = `Falta informar ${faltas.join(' e ')}.`; return; }
       const ajustes = {
         valor_centavos: sentido.value === 'entrada' ? centavos : -centavos,
@@ -130,12 +132,80 @@ export async function renderConferir() {
     valor.focus();
   }
 
+  function abrirLote(m) {
+    const cartao = el('select', { id: 'conferir-cartao', class: 'entrada' }, [
+      el('option', { value: '', texto: 'Escolha um cartão' }),
+      ...estado.contas.filter((c) => c.tipo === 'cartao_credito' && !c.arquivada)
+        .map((c) => el('option', { value: String(c.conta_id), texto: c.nome })),
+    ]);
+    const listaCompras = el('div', { class: 'lancamento' });
+    const erro = el('p', { class: 'lancamento__erro', role: 'alert' });
+    const linhas = new Map();
+    let chave = 0;
+    const adicionar = (item = {}) => {
+      if (linhas.size >= 100) return;
+      chave += 1;
+      const data = el('input', { type: 'date', id: 'compra-data-' + chave, class: 'entrada', value: item.data ?? '' });
+      const descricao = el('input', { id: 'compra-descricao-' + chave, class: 'entrada', value: item.descricao ?? '', maxlength: 240 });
+      const valor = el('input', { id: 'compra-valor-' + chave, class: 'entrada', inputmode: 'decimal',
+        value: item.valor_centavos ? F.paraCampo(-Number(item.valor_centavos)) : '' });
+      const linha = el('fieldset', { class: 'lancamento__grade' }, [
+        el('legend', { texto: 'Compra' }), campo('Data', data), campo('Estabelecimento', descricao),
+        campo('Valor (negativo para estorno)', valor),
+        botaoAcao('Remover compra', () => { linhas.delete(linha); linha.remove(); }, { secundario: true }),
+      ]);
+      linhas.set(linha, { data, descricao, valor });
+      listaCompras.append(linha);
+    };
+    const avisoLote = (m.previa.avisos ?? []).map((texto) => el('p', { class: 'texto-suave', texto }));
+    const itens = m.previa.itens;
+    if (itens.length) itens.forEach(adicionar);
+    else adicionar();
+
+    const d = folha('Revisar fatura', el('div', { class: 'lancamento' }, [
+      campo('Cartão', cartao), ...avisoLote, listaCompras,
+      botaoAcao('Adicionar compra', () => adicionar(), { secundario: true }),
+      erro,
+      botaoAcao('Confirmar lote', async () => {
+        erro.textContent = '';
+        let compras;
+        try {
+          compras = [...linhas.values()].map(({ data, descricao, valor }) => ({
+            data: data.value, descricao: descricao.value.trim(), valor_centavos: -F.paraCentavos(valor.value),
+          }));
+        } catch {
+          erro.textContent = 'Confira os valores das compras.';
+          return;
+        }
+        if (!cartao.value || !compras.length || compras.some((c) => !c.data || !c.descricao || !c.valor_centavos)) {
+          erro.textContent = 'Escolha o cartão e complete os dados das compras.';
+          return;
+        }
+        try {
+          await api('/api/entrada/confirmar/' + Number(m.entrada_id), {
+            metodo: 'POST', corpo: { conta_id: Number(cartao.value), itens: compras },
+          });
+        } catch (e) {
+          if (e.status === 409) { d.close(); await carregar(); }
+          erro.textContent = e.message;
+          return;
+        }
+        d.close();
+        aviso('Lote confirmado.');
+        await atualizar();
+      }, { largo: true }),
+    ]));
+    d.classList.add('folha-conferir');
+    cartao.focus();
+  }
+
   function item(m) {
-    const ok = completa(m);
+    const lote = m.previa?.tipo === 'lote';
+    const ok = !lote && completa(m);
     const acoes = el('div', { class: 'conferir__acoes' });
     const desenharAcoes = () => acoes.replaceChildren(...[
       ok ? botaoAcao('Confirmar', () => confirmar(m, ajustesDe(m))) : null,
-      botaoAcao('Revisar', () => abrirRevisao(m), { secundario: ok }),
+      botaoAcao(lote ? 'Revisar fatura' : 'Revisar', () => lote ? abrirLote(m) : abrirRevisao(m), { secundario: ok }),
       botaoAcao('Descartar', () => pedirDescarte(), { secundario: true }),
     ].filter(Boolean));
     const pedirDescarte = () => {
@@ -167,12 +237,12 @@ export async function renderConferir() {
       el('p', { class: 'conferir__rotulo', texto: 'Você escreveu' }),
       el('blockquote', { class: 'conferir__texto', texto: m.texto || m.leitura || 'Mensagem sem texto' }),
       el('p', { class: 'conferir__rotulo', texto: 'O assistente entendeu' }),
-      el('dl', { class: 'conferir__dados' }, [
+      lote ? el('p', { texto: m.previa.itens.length + ' compra(s) na prévia' }) : el('dl', { class: 'conferir__dados' }, [
         linhaEntendida('Valor', valor === null || valor === 0 ? 'não entendi o valor' : `${valor > 0 ? '+ ' : ''}${F.brl(Math.abs(valor))}`, { falta: valor === null || valor === 0 }),
         linhaEntendida('Descrição', m.descricao || 'sem descrição'),
         linhaEntendida('Categoria', m.categoria_nome ?? 'Sem categoria'),
         linhaEntendida('Conta', m.conta_nome ?? 'falta escolher a conta', { falta: !m.conta_id }),
-        linhaEntendida('Data', m.data_sugerida ? F.data(m.data_sugerida) : 'hoje'),
+        linhaEntendida('Data', m.data_sugerida ? F.data(m.data_sugerida) : (m.previa ? 'falta informar a data' : 'hoje')),
       ]),
       acoes,
     ]);

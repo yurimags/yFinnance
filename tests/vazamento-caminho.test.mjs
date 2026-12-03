@@ -202,11 +202,13 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
    * ⚠️ O número que NÃO muda é `cob.cobertas`, e é isso que prova que a rota
    * nova entrou como não-coberta em vez de ter deslocado alguma coberta.
    */
-  assert.equal(cob.total, 52, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  // As três rotas de vínculo têm cobertura em telegram-vinculo.test.mjs.
+  // O fluxo público de cadastro acrescentou checkout, concluir e entrar.
+  assert.equal(cob.total, 58, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
   assert.equal(cob.cobertas, 42, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 42`);
   assert.equal(cob.escritaCobertas, 32, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 32`);
   assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10`);
-  assert.equal(cob.exclusaoTotal, 10, 'toda rota DELETE tem de estar coberta');
+  assert.equal(cob.exclusaoTotal, 11, 'o DELETE de vínculo é exercitado pela suíte do Telegram');
 
   // ⛔ Fase L: a lista do que fica de FORA passa a ser cravada NOMINALMENTE.
   //
@@ -227,18 +229,24 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
   // mão. A lista voltou a ser o que ela dizia ser: o que nenhum agente alcança
   // sem violar uma regra — e não mais "isso, mais o que está desligado".
   assert.deepEqual(cob.fora, [
+    'DELETE /api/assistente/telegram/vinculo',
     'POST /api/assinaturas/provisionar',
+    'POST /api/assistente/telegram/vincular',
     'POST /api/auth/login',
     'POST /api/auth/logout',
     'POST /api/auth/refresh',
     'POST /api/auth/registrar',
     'POST /api/auth/revogar',
     'POST /api/auth/senha',
+    'POST /api/cadastro/checkout',
+    'POST /api/cadastro/concluir',
+    'POST /api/cadastro/entrar',
     'POST /api/cobranca/portal',
     'POST /api/stripe/webhook',
     // ⛔ Fase S: exige o `secret_token` do Telegram, que a varredura não tem.
     // Sem ele a resposta é 401 — não é 2xx, e não há corpo a inspecionar.
     'POST /api/telegram/webhook',
+    'PUT /api/assistente/telegram/ia',
   ], `o conjunto do que fica FORA da varredura mudou: ${cob.fora.join(", ")}`);
 });
 

@@ -1,7 +1,7 @@
 {
   "name": "yfinnance",
   "version": "0.2.0",
-  "description": "yFinnance — controle financeiro, SaaS hospedado sobre Postgres (ADR-0060). Uma dependência: pg. As saídas de rede são quatro: Postgres, Claude, Stripe e Telegram.",
+  "description": "yFinnance — controle financeiro, SaaS hospedado sobre Postgres (ADR-0060). Controle financeiro SaaS com leitura local de comprovantes.",
   "private": true,
   "type": "module",
   "license": "UNLICENSED",
@@ -23,6 +23,10 @@
     "banco:limpar-testes": "node --disable-warning=ExperimentalWarning src/ferramentas/limpar-schemas-de-teste.mjs"
   },
   "dependencies": {
-    "pg": "8.23.0"
+    "@napi-rs/canvas": "1.2.1",
+    "@tesseract.js-data/por": "1.0.0",
+    "pdfjs-dist": "6.5.438",
+    "pg": "8.23.0",
+    "tesseract.js": "7.0.0"
   }
 }

@@ -414,20 +414,28 @@ const IGNORAR = /^(saldo|total|subtotal|limite|pagamento efetuado|encargos|resum
  * linha já vem negativa (estorno/crédito), que vira entrada.
  */
 export function lerPdfFatura(buffer, { mesReferencia = null } = {}) {
-  const { linhas, paginas, streamsIgnorados } = extrairTexto(buffer);
+  const extraido = extrairTexto(buffer);
+  return lerLinhasFatura(extraido.linhas, {
+    ...extraido, mesReferencia, exigirReferencia: true,
+  });
+}
 
+export function lerLinhasFatura(linhas, {
+  mesReferencia = null, paginas = null, streamsIgnorados = 0, exigirReferencia = false,
+} = {}) {
   const mesRef = mesReferencia ?? detectarMesReferencia(linhas);
   const avisos = [];
-  if (!mesRef) {
+  if (!mesRef && exigirReferencia) {
     throw new ErroDePdf('não consegui descobrir o mês de referência desta fatura', {
       dica: 'Informe o mês na tela de importação (campo "mês de referência"). Sem ele, não há como derivar o ano dos lançamentos que vêm sem ano.',
     });
   }
-  if (!mesReferencia) avisos.push(`Mês de referência ${mesRef} foi DEDUZIDO do texto do PDF — confira antes de confirmar.`);
+  if (mesRef && !mesReferencia) avisos.push(`Mês de referência ${mesRef} foi DEDUZIDO do texto do PDF — confira antes de confirmar.`);
   if (streamsIgnorados > 0) avisos.push(`${streamsIgnorados} bloco(s) do PDF usam um filtro não suportado e foram ignorados. Se faltar lançamento, é aqui.`);
 
   const lancamentos = [];
   let semAno = 0;
+  let semReferencia = 0;
 
   for (const linha of linhas) {
     if (IGNORAR.test(linha)) continue;
@@ -444,20 +452,23 @@ export function lerPdfFatura(buffer, { mesReferencia = null } = {}) {
       data = tentar(Number(comBarraAno[3]), Number(comBarraAno[2]), Number(comBarraAno[1]));
       descricao = comBarraAno[4];
       valorBruto = comBarraAno[5];
-    } else if (comMes) {
+    } else if (comMes && mesRef) {
       const mes = MESES_PT[comMes[2].slice(0, 3).toLowerCase()];
       if (!mes) continue;
       semAno += 1;
       data = tentar(derivarAno(mes, mesRef), mes, Number(comMes[1]));
       descricao = comMes[3];
       valorBruto = comMes[4];
-    } else if (comBarra) {
+    } else if (comBarra && mesRef) {
       const mes = Number(comBarra[2]);
       semAno += 1;
       data = tentar(derivarAno(mes, mesRef), mes, Number(comBarra[1]));
       descricao = comBarra[3];
       valorBruto = comBarra[4];
-    } else continue;
+    } else {
+      if (comMes || comBarra) semReferencia += 1;
+      continue;
+    }
 
     if (!data) continue;
 
@@ -491,6 +502,9 @@ export function lerPdfFatura(buffer, { mesReferencia = null } = {}) {
     });
   }
 
+  if (semReferencia > 0) {
+    avisos.push(semReferencia + ' compra(s) com data abreviada precisam ser incluídas na revisão.');
+  }
   if (semAno > 0) {
     avisos.push(`${semAno} lançamento(s) vieram SEM ANO no PDF. O ano foi derivado do mês de referência ${mesRef} — confira os que estiverem perto da virada do ano.`);
   }

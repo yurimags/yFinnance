@@ -19,8 +19,11 @@ import { formatarBRL } from '../core/money.mjs';
 import * as telegram from '../integracoes/telegram.mjs';
 import * as ia from '../integracoes/ia.mjs';
 import * as entrada from './entrada.mjs';
+import { ErroDeDominio } from './contas.mjs';
 import { guardarArquivo, EXTENSOES_DE_ANEXO } from './importacao.mjs';
 import * as log from '../core/log.mjs';
+import { transacao } from '../core/banco.mjs';
+import { diaDaMensagem, identidadeDaMensagem, lerComprovante } from './comprovantes.mjs';
 
 const ESPERA_APOS_ERRO_MS = 15_000;
 
@@ -139,6 +142,46 @@ export async function processar(db, msg, { hoje = hojeISO(), buscar } = {}) {
   });
 
   return { entrada: registro, resposta: redigirResposta(registro, { contas: await contasAtivas(db) }) };
+}
+
+// Caminho vinculado. Processa o arquivo fora da transação e persiste o
+// anexo mais a prévia juntos, sob a chave de reenvio do conteúdo.
+export async function prepararMensagemVinculada(db, msg, { buscar, permiteIA = false, ler = lerComprovante } = {}) {
+  const hoje = diaDaMensagem(msg.instante);
+  const arquivo = msg.fileId && await telegram.baixarBytes(msg.fileId, {
+    nomeBase: 'comprovante', buscar, limite: telegram.LIMITE_ANEXO,
+  });
+  if (msg.fileId && !arquivo) {
+    throw new ErroDeDominio('Não foi possível baixar o comprovante do Telegram.', { status: 503 });
+  }
+  const origemMsgId = identidadeDaMensagem(msg, arquivo, hoje);
+  const buscarExistente = (b) => b.um(
+    "select entrada_id from entrada_mensagens where canal = 'telegram' and origem_msg_id = $1",
+    [origemMsgId],
+  );
+  const anterior = await buscarExistente(db);
+  if (anterior) return { ...await entrada.porId(db, anterior.entrada_id), duplicada: true };
+
+  const leitura = arquivo ? await ler(arquivo, { permiteIA }) : null;
+  return transacao(db, async (b) => {
+    await b.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':telegram:' || $1, 0))", [origemMsgId]);
+    const repetida = await buscarExistente(b);
+    if (repetida) return { ...await entrada.porId(b, repetida.entrada_id), duplicada: true };
+
+    let anexo = '';
+    if (arquivo && EXTENSOES_DE_ANEXO.has(arquivo.nome.slice(arquivo.nome.lastIndexOf('.')))) {
+      const guardado = await guardarArquivo(b, {
+        nome: arquivo.nome, tipoDeclarado: arquivo.tipoMime, conteudo: arquivo.conteudo,
+        extensoesAceitas: EXTENSOES_DE_ANEXO,
+      });
+      anexo = 'arquivo:' + guardado.arquivo_id;
+    }
+    return entrada.receber(b, {
+      canal: 'telegram', origemMsgId, remetente: msg.remetente, tipo: msg.tipo, texto: msg.texto,
+      previa: leitura?.previa ?? (msg.fileId ? { tipo: 'recibo', avisos: ['Complete os campos do comprovante no app.'] } : null),
+      leitor: leitura?.leitor ?? 'regras', anexo, hoje, exigirConfirmacao: true,
+    });
+  });
 }
 
 /** Contas que podem receber lançamento, para virarem botão no chat. */

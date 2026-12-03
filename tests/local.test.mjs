@@ -4,10 +4,10 @@
  * O Definition of Done tem itens que, até aqui, eram verificados à mão e
  * escritos no README. Este arquivo os transforma em portão:
  *
- *   - nenhuma URL externa fora das três saídas de rede declaradas;
+ *   - nenhuma URL externa fora das saídas de rede declaradas;
  *   - nenhuma chamada de rede fora delas;
  *   - o servidor escuta exclusivamente em 127.0.0.1;
- *   - nenhuma dependência de terceiro;
+ *   - dependências diretas limitadas às aprovadas;
  *   - nenhum segredo versionado.
  *
  * A lição que o projeto já registrou três vezes vale aqui também: **uma
@@ -113,7 +113,7 @@ test('DoD — a Pluggy não voltou: nenhum identificador dela em código (ADR-00
   assert.equal(ORIGENS.length, 6, `ORIGENS deveria ter 6 valores, tem ${ORIGENS.length}: ${ORIGENS.join(', ')}`);
 });
 
-test('DoD — nenhuma URL externa no código, fora das três saídas declaradas', () => {
+test('DoD — nenhuma URL externa no código, fora das saídas declaradas', () => {
   // Exceções, cada uma com o motivo:
   //  * `telegram.mjs` e `ia.mjs` são o assistente (Fase 7). Os dois nascem
   //    DESLIGADOS e exigem credencial no .env; sem isso não há chamada. A
@@ -130,6 +130,8 @@ test('DoD — nenhuma URL externa no código, fora das três saídas declaradas'
   const permitidos = new Map([
     ['src/integracoes/telegram.mjs', /api\.telegram\.org/],
     ['src/integracoes/ia.mjs', /api\.anthropic\.com/],
+    ['src/integracoes/ia-comprovantes.mjs', /^https:\/\/openrouter\.ai\/api\/v1\/chat\/completions$/],
+    ['src/dominio/telegram-vinculo.mjs', /^https:\/\/t\.me\/$/],
     // A TERCEIRA saída, e a primeira que não é opt-in: cobrança (ADR-0042).
     // Ela não fica atrás de um `.env` opcional como as duas acima — no modo
     // hospedado ela é o produto. Entra aqui como decisão registrada, e é por
@@ -498,32 +500,20 @@ test('MODO — hospedado só aceita origem HTTPS em mutação', () => {
  */
 const VERSAO_PG = '8.23.0';
 
-test('DoD — a dependência é UMA, e é o `pg`', () => {
-  /**
-   * ⛔ Este portão foi APERTADO na Fase N, não afrouxado (ADR-0060 §5).
-   *
-   * Até aqui ele afirmava duas coisas: `dependencies` vazio, e `node_modules`
-   * inexistente. A primeira morreu com a migração para Postgres — falar com um
-   * servidor exige um driver, e escrever o protocolo do Postgres à mão seria
-   * trocar uma dependência auditada por milhares de linhas nossas.
-   *
-   * A segunda deixou de ser sustentável no MESMO instante, e a lição do projeto
-   * é que um portão removido é uma regra que morreu em silêncio. Então ela não
-   * foi removida: foi SUBSTITUÍDA por uma afirmação mais forte, e mais difícil
-   * de burlar por engano. `node_modules` só media o EFEITO COLATERAL da
-   * instalação; o que entra no lugar mede a CAUSA — nenhum arquivo de `src/`
-   * importa pacote de terceiro que não seja o `pg`, esteja ele instalado ou
-   * não, declarado no `package.json` ou não.
-   *
-   * A lista é EXATA nos dois lados (método, regra 11): sobrar reprova, e
-   * faltar também.
-   */
+test('DoD — dependências fixas de Postgres e OCR local', () => {
+  const dependencias = {
+    pg: VERSAO_PG,
+    '@napi-rs/canvas': '1.2.1',
+    '@tesseract.js-data/por': '1.0.0',
+    'pdfjs-dist': '6.5.438',
+    'tesseract.js': '7.0.0',
+  };
   const pkg = JSON.parse(fs.readFileSync(path.join(RAIZ, 'package.json'), 'utf8'));
 
   assert.deepEqual(
     pkg.dependencies ?? {},
-    { pg: VERSAO_PG },
-    'a lista de dependências é fechada: só o `pg`, e numa versão fixa',
+    dependencias,
+    'a lista de dependências é fechada e as versões são fixas',
   );
   assert.deepEqual(pkg.devDependencies ?? {}, {}, 'nem "só para teste" (regra 8)');
   assert.match(pkg.engines.node, />=22/, 'o piso de Node 22 continua, agora por ESM e pelo runtime da plataforma');
@@ -551,7 +541,10 @@ test('DoD — a dependência é UMA, e é o `pg`', () => {
     for (const m of codigo.matchAll(/\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) anotar(m[1], arquivo);
   }
 
-  const intrusos = [...deTerceiro.keys()].filter((p) => p !== 'pg').sort();
+  const intrusos = [...deTerceiro].filter(([pacote, arquivos]) =>
+    pacote !== 'pg' && (!Object.hasOwn(dependencias, pacote)
+      || [...arquivos].some((arquivo) => arquivo !== 'src/integracoes/ocr.mjs')))
+    .map(([pacote]) => pacote).sort();
   assert.deepEqual(
     intrusos,
     [],

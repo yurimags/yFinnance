@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v4**
+`registro`. Versão atual: **v5**
 
 | arquivo | o que traz |
 |---|---|
@@ -69,6 +69,7 @@ schema de assinante. Versão atual: **v4**
 | `002-cortesia-de-licenca.sql` | prazo de cortesia que o operador concede sem alterar o estado da assinatura |
 | `003-rls.sql` | políticas RLS do registro |
 | `004-dados-cifrados.sql` | cifragem e conferência dos dados do registro |
+| `005-telegram-vinculos.sql` | convites e vínculos cifrados do Telegram, com índices cegos e RLS forçada |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A

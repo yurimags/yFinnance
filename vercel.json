@@ -6,6 +6,12 @@
   "outputDirectory": "src/web",
   "cleanUrls": true,
   "regions": ["gru1"],
+  "functions": {
+    "api/proxy.mjs": {
+      "maxDuration": 90,
+      "includeFiles": "node_modules/{@tesseract.js-data/por/4.0.0_best_int,tesseract.js/src,tesseract.js-core,pdfjs-dist/legacy/build}/**"
+    }
+  },
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api/proxy" }],
   "headers": [
     {

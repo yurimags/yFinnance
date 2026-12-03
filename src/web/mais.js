@@ -4,6 +4,7 @@ import { TEMAS } from './tema.js';
 
 export const CONVITE_WHATSAPP = 'Em breve: anote seus gastos pelo WhatsApp';
 export const ROTA_WHATSAPP = '#/whatsapp';
+export const ROTA_TELEGRAM = '#/telegram';
 
 export function textoDoAssistente(assistente) {
   if (typeof assistente?.ativo !== 'boolean') return 'Não foi possível consultar o assistente do Telegram.';
@@ -17,6 +18,7 @@ export function textoDoAssistente(assistente) {
 const organizacao = [
   ['contas', 'contas', 'Contas e cartões', 'Veja saldos e organize seus cartões.'],
   ['categorias', 'categorias', 'Categorias', 'Organize seus gastos e entradas.'],
+  ['telegram', 'entrada', 'Telegram', 'Vincule um chat para enviar comprovantes.'],
   ['whatsapp', 'entrada', 'Conectar o WhatsApp', 'Veja o estado do assistente.'],
 ];
 
@@ -77,6 +79,57 @@ export async function renderWhatsApp(lerAssistente) {
     cartao(el('p', { texto: CONVITE_WHATSAPP }), { titulo: 'WhatsApp', classe: 'mais-cartao mais-cartao--convite' }),
     cartao([estado, tentar], { titulo: 'Assistente do Telegram', classe: 'mais-cartao' }),
   ]);
+}
+
+export async function renderTelegram(chamarApi) {
+  const corpo = el('div', { class: 'lancamento' });
+  const status = el('p', { role: 'status' });
+  const acoes = el('div', { class: 'conferir__acoes' });
+  corpo.append(status, acoes);
+
+  async function carregar() {
+    corpo.replaceChildren(status, acoes);
+    acoes.replaceChildren();
+    const r = await chamarApi('/api/assistente');
+    if (!r.telegram?.disponivel) {
+      status.textContent = 'O bot do Telegram ainda está indisponível.';
+      return;
+    }
+    if (!r.telegram.vinculado) {
+      status.textContent = 'Abra o bot pelo link e toque em Iniciar. O link expira em 5 minutos.';
+      acoes.append(
+        botaoAcao('Gerar link de vínculo', async () => {
+          const { url } = await chamarApi('/api/assistente/telegram/vincular', { metodo: 'POST' });
+          acoes.querySelector('a')?.remove();
+          acoes.append(el('a', { href: url, class: 'mais-link', target: '_blank', rel: 'noopener noreferrer',
+            texto: 'Abrir o bot no Telegram' }));
+        }),
+        botaoAcao('Verificar vínculo', carregar, { secundario: true }),
+      );
+      return;
+    }
+    status.textContent = 'Chat vinculado. Envie um texto, uma foto ou um PDF e confira a prévia em Lançamentos.';
+    acoes.append(
+      el('a', { href: '#/lancamentos/conferir', class: 'mais-link', texto: 'Abrir prévias' }),
+      botaoAcao('Desvincular chat', async () => {
+        await chamarApi('/api/assistente/telegram/vinculo', { metodo: 'DELETE' });
+        await carregar();
+      }, { secundario: true }),
+    );
+    if (r.telegram.iaDisponivel) {
+      corpo.append(el('p', { texto: r.telegram.iaAtiva
+        ? 'Leitura de fotos pelo OpenRouter ativada.'
+        : 'O OCR local lê as fotos. Ao ativar a IA, a foto também pode ser enviada ao OpenRouter.' }));
+      corpo.append(botaoAcao(r.telegram.iaAtiva ? 'Desativar IA' : 'Ativar IA', async () => {
+        await chamarApi('/api/assistente/telegram/ia', { metodo: 'PUT', corpo: { ativa: !r.telegram.iaAtiva } });
+        corpo.replaceChildren(status, acoes);
+        await carregar();
+      }, { secundario: true }));
+    }
+  }
+
+  await carregar();
+  return paginaMais('Telegram', cartao(corpo, { titulo: 'Chat do assistente', classe: 'mais-cartao' }));
 }
 
 const temas = {

@@ -34,11 +34,13 @@ import path from 'node:path';
 import process from 'node:process';
 
 const BASE = 'https://api.telegram.org';
+export const LIMITE_ANEXO = 8 * 1024 * 1024;
 const TEMPO_LIMITE_MS = 70_000; // long poll de 60 s + folga
 
 export function credenciais() {
   return {
     token: process.env.TELEGRAM_BOT_TOKEN?.trim() || null,
+    bot: process.env.TELEGRAM_BOT_USERNAME?.trim() || null,
     // Quem pode falar com o bot. Sem isto, qualquer pessoa que descubra o nome
     // do bot lança despesa no MEU banco — o token identifica o bot, não o
     // interlocutor.
@@ -57,7 +59,8 @@ async function chamar(metodo, corpo = null, { sinal = null, buscar = globalThis.
 
   const resposta = await buscar(`${BASE}/bot${token}/${metodo}`, {
     method: corpo ? 'POST' : 'GET',
-    signal: sinal,
+    signal: sinal ?? AbortSignal.timeout(8000),
+    redirect: 'error',
     headers: corpo ? { 'content-type': 'application/json' } : {},
     body: corpo ? JSON.stringify(corpo) : undefined,
   });
@@ -164,18 +167,42 @@ export async function confirmarToque(callbackId, texto = null, { buscar = global
  * seria a chamada de IA reconverter, e a conversão ficaria longe de quem sabe
  * o tipo do arquivo.
  */
-export async function baixarBytes(fileId, { nomeBase = 'anexo', buscar = globalThis.fetch } = {}) {
+export async function baixarBytes(fileId, { nomeBase = 'anexo', buscar = globalThis.fetch, limite = Infinity } = {}) {
   try {
     const { token } = credenciais();
     const info = await chamar(`getFile?file_id=${encodeURIComponent(fileId)}`, null, { buscar });
-    if (!info?.file_path) return null;
+    if (!info?.file_path || Number(info.file_size) > limite) return null;
 
     const resposta = await buscar(`${BASE}/file/bot${token}/${info.file_path}`, {
-      signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
+      signal: AbortSignal.timeout(8000),
+      redirect: 'error',
     });
     if (!resposta.ok) return null;
 
-    const conteudo = Buffer.from(await resposta.arrayBuffer());
+    let conteudo;
+    if (Number.isFinite(limite) && resposta.body?.getReader) {
+      const leitor = resposta.body.getReader();
+      const blocos = [];
+      let bytes = 0;
+      try {
+        while (true) {
+          const { done, value } = await leitor.read();
+          if (done) break;
+          bytes += value.byteLength;
+          if (bytes > limite) {
+            await leitor.cancel();
+            return null;
+          }
+          blocos.push(value);
+        }
+        conteudo = Buffer.concat(blocos, bytes);
+      } finally {
+        leitor.releaseLock();
+      }
+    } else {
+      conteudo = Buffer.from(await resposta.arrayBuffer());
+      if (conteudo.length > limite) return null;
+    }
     /**
      * A extensão vem do CAMINHO devolvido pelo Telegram, e é saneada.
      *
@@ -197,7 +224,7 @@ export async function baixarBytes(fileId, { nomeBase = 'anexo', buscar = globalT
 function mime(ext) {
   return {
     '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
-    '.webp': 'image/webp', '.gif': 'image/gif',
+    '.webp': 'image/webp', '.gif': 'image/gif', '.pdf': 'application/pdf',
   }[ext] ?? 'application/octet-stream';
 }
 
@@ -218,6 +245,7 @@ export function traduzir(update) {
       updateId: update.update_id,
       tipo: 'toque',
       callbackId: cb.id,
+      chatPrivado: cb.message?.chat?.type === 'private' && cb.from?.id === cb.message?.chat?.id,
       dados: String(cb.data ?? ''),
       remetente: String(cb.message?.chat?.id ?? cb.from?.id ?? ''),
       chatId: cb.message?.chat?.id,
@@ -237,17 +265,20 @@ export function traduzir(update) {
     origemMsgId: `${remetente}:${m.message_id}`,
     remetente,
     chatId: m.chat?.id,
+    chatPrivado: m.chat?.type === 'private' && m.from?.id === m.chat?.id && !m.from?.is_bot,
+    instante: m.date,
     texto: (m.text ?? m.caption ?? '').trim(),
   };
 
   if (m.photo?.length) {
     // A última é a de maior resolução — e resolução importa: nota fiscal
     // fotografada de longe fica ilegível na miniatura.
-    return { ...base, tipo: 'foto', fileId: m.photo[m.photo.length - 1].file_id };
+    const foto = m.photo.at(-1);
+    return { ...base, tipo: 'foto', fileId: foto.file_id, fileSize: foto.file_size };
   }
   if (m.voice) return { ...base, tipo: 'audio', fileId: m.voice.file_id };
   if (m.audio) return { ...base, tipo: 'audio', fileId: m.audio.file_id };
-  if (m.document) return { ...base, tipo: 'documento', fileId: m.document.file_id };
+  if (m.document) return { ...base, tipo: 'documento', fileId: m.document.file_id, fileSize: m.document.file_size };
   if (base.texto) return { ...base, tipo: 'texto', fileId: null };
 
   return null;

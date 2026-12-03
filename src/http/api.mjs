@@ -29,6 +29,7 @@ import * as relatorios from '../dominio/relatorios.mjs';
 
 import * as entrada from '../dominio/entrada.mjs';
 import * as assistente from '../dominio/assistente.mjs';
+import * as telegramVinculo from '../dominio/telegram-vinculo.mjs';
 import * as auth from '../dominio/auth.mjs';
 import { listarAprendido, esquecer, categorizar } from '../dominio/categorizar.mjs';
 import { cookieDeRefresh, cookieApagado, lerCookie, tokenDeAdmin, tokensIguais } from './seguranca.mjs';
@@ -922,46 +923,11 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
 // O WEBHOOK DO TELEGRAM — o assistente volta por aqui (S.3, Fase S)
 // ---------------------------------------------------------------------------
 
-/**
- * ⛔ ROTA PÚBLICA SEM SESSÃO, e a exceção é ESTREITA.
- *
- * Ela é a segunda rota deste app que não pede credencial nenhuma do titular — a
- * primeira é o webhook do Stripe. As duas existem pela mesma razão: quem chama
- * é um servidor de terceiro, que não tem como ter uma sessão nossa. E as duas
- * pagam o mesmo preço por isso: **autenticação própria, conferida na própria
- * rota, em tempo constante**.
- *
- * As quatro diferenças em relação a uma rota comum, cada uma sendo uma decisão:
- *
- *   1. **não pede `Origin`** — é POST de servidor, não existe navegador;
- *   2. **não pede token de sessão** — quem autentica é o `secret_token`;
- *   3. **não pede assinatura ativa** — a mensagem chega antes de qualquer
- *      pergunta sobre cobrança, e recusá-la por isso perderia o lançamento de
- *      alguém cujo cartão falhou ontem;
- *   4. **responde 200 quase sempre** — ver `atenderWebhook`. O Telegram
- *      reentrega tudo o que não for 2xx.
- *
- * ## ⛔ POR QUE ELA NÃO EXISTE NO MODO MULTI-ASSINANTE
- *
- * Um bot do Telegram tem UM token e UM `TELEGRAM_CHAT_ID`. Ele não carrega
- * subdomínio, não carrega `Host` de assinante e não tem como dizer de quem é a
- * mensagem. Servi-la num deploy multi-assinante exigiria escolher um schema
- * sem nenhuma informação para escolher — e escolher errado grava a despesa de
- * alguém dentro do extrato de outro, que é o ADR-0041 desfeito.
- *
- * Então ela é do modo de UM assinante, e responde 404 no outro. ⚠️ Ligar um bot
- * por assinante é um produto diferente, com uma tabela de bots e um roteamento
- * por token — e é decisão, não extensão.
- */
+// O secret_token autentica a entrega. No modo vinculado o chat privado
+// identifica o assinante no registro, antes de abrir seu schema.
 rota('POST', '/api/telegram/webhook', async ({ ctx, db, corpo, req }) => {
-  /**
-   * ⛔ 404 nos dois casos em que a rota não deve existir, e nunca 401.
-   *
-   * Uma rota pública que responde 401 confirma que existe algo atrás dela. Para
-   * um deploy sem assistente configurado, ou para um deploy multi-assinante,
-   * ela simplesmente não está lá — e essa é a verdade, não um disfarce.
-   */
-  if (ctx.resolvedor || !ctx.telegram?.segredoWebhook) {
+  const vinculado = telegramVinculo.habilitado(ctx);
+  if (!ctx.telegram?.segredoWebhook || (!vinculado && (ctx.resolvedor || process.env.VERCEL === '1'))) {
     const e = new Error('rota não encontrada');
     e.status = 404;
     throw e;
@@ -1002,6 +968,12 @@ rota('POST', '/api/telegram/webhook', async ({ ctx, db, corpo, req }) => {
     throw e;
   }
 
+  if (vinculado) {
+    await telegramVinculo.atenderVinculado(ctx, update, {
+      host: req.headers.host, buscar: ctx.buscarTelegram ?? undefined, preparar: assistente.prepararMensagemVinculada,
+    });
+    return { ok: true };
+  }
   const r = await assistente.atenderWebhook(db, update, { buscar: ctx.buscarTelegram ?? undefined });
 
   /**
@@ -1745,15 +1717,23 @@ rota('POST', '/api/auth/revogar', async ({ ctx, db, usuario }) => {
  * (invariante 23). Ele sobrevive à assinatura porque a tela ainda pergunta —
  * e a resposta honesta, desde que o disco sumiu, é `null`.
  */
-rota('GET', '/api/assistente', async ({ db, ctx }) => ({
+rota('GET', '/api/assistente', async ({ db, ctx, usuario }) => ({
   // ⛔ `await` antes do espalhamento. Sem ele esta rota respondia **200 com o
   // campo `laco` e mais NADA** — `{ ...promessa }` é `{}` —, e a consulta solta
   // ia estourar depois, noutro lugar, como `relation … does not exist` quando o
   // schema já tinha sido derrubado. Medido na Fase Q.
   ...await assistente.estado(db, { dirAnexos: null }),
+  telegram: await telegramVinculo.estadoDoVinculo(ctx, usuario),
   // O laço vive no processo, não no banco: o estado real é o do `ctx`.
   laco: { rodando: Boolean(ctx.laco?.rodando), motivo: ctx.laco?.motivo ?? null },
 }), { status: 200 });
+
+rota('POST', '/api/assistente/telegram/vincular', ({ ctx, usuario }) =>
+  telegramVinculo.convidar(ctx, usuario), { status: 200 });
+rota('DELETE', '/api/assistente/telegram/vinculo', ({ ctx, usuario }) =>
+  telegramVinculo.desvincular(ctx, usuario), { status: 200 });
+rota('PUT', '/api/assistente/telegram/ia', ({ ctx, usuario, corpo }) =>
+  telegramVinculo.mudarIA(ctx, usuario, corpo?.ativa === true), { status: 200 });
 
 rota('GET', '/api/entrada', ({ db, query }) => entrada.listar(db, {
   situacao: query.situacao ?? null,

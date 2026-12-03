@@ -24,12 +24,16 @@
  * `contexto` do log de auditoria.
  */
 import { transacao } from '../core/banco.mjs';
-import { agoraISO, hojeISO } from '../core/datas.mjs';
+import { agoraISO, ehDataISO, hojeISO } from '../core/datas.mjs';
 import { ErroDeDominio } from './contas.mjs';
 import { interpretar, normalizar } from './interpretar.mjs';
 import { categorizar, aprender } from './categorizar.mjs';
 import * as transacoes from './transacoes.mjs';
 import * as parcelamentos from './parcelamentos.mjs';
+import { createHash } from 'node:crypto';
+import { guardarPrevia, lerPrevia, MAX_COMPRAS } from './comprovantes.mjs';
+import { confirmar as confirmarImportacao } from './importacao.mjs';
+import { faturaDaCompra, garantirFatura } from './faturas.mjs';
 
 export const SITUACOES = ['pendente', 'lancada', 'descartada', 'erro'];
 export const CANAIS = ['telegram', 'whatsapp', 'manual'];
@@ -99,7 +103,7 @@ export async function escolherConta(db, texto, { contaPadraoId = null } = {}) {
 export async function receber(db, {
   canal = 'telegram', origemMsgId, remetente = '', tipo = 'texto',
   texto = '', leitura = '', leitor = 'regras', anexo = '',
-  hoje = hojeISO(),
+  hoje = hojeISO(), previa = null, exigirConfirmacao = false,
 } = {}) {
   if (!CANAIS.includes(canal)) throw new ErroDeDominio('canal desconhecido', { campo: 'canal' });
   if (!origemMsgId) throw new ErroDeDominio('mensagem sem identificador de origem', { campo: 'origem_msg_id' });
@@ -116,6 +120,15 @@ export async function receber(db, {
   // carrega valor e estabelecimento.
   const paraLer = [texto, leitura].filter(Boolean).join(' ').trim();
   const lido = interpretar(paraLer, { hoje });
+  if (previa) {
+    lido.valorCentavos = previa.valor_centavos == null ? null : -previa.valor_centavos;
+    lido.sentido = 'saida';
+    lido.data = previa.data ?? null;
+    lido.descricao = previa.estabelecimento ?? (previa.tipo === 'lote' ? 'Fatura do Telegram' : '');
+    lido.termo = normalizar(lido.descricao);
+    lido.parcelas = 1;
+    lido.metodo = null;
+  }
 
   const conta = await escolherConta(db, paraLer, { contaPadraoId: cfg.contaPadraoId });
   // ⛔ O `await` é load-bearing e já custou caro: sem ele `cat` é uma Promise,
@@ -146,7 +159,7 @@ export async function receber(db, {
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pendente', $16, $17)
      returning entrada_id`,
     [
-      canal, String(origemMsgId), String(remetente), tipo, String(texto), String(leitura), leitor,
+      canal, String(origemMsgId), String(remetente), tipo, String(texto), previa ? guardarPrevia(previa) : String(leitura), leitor,
       lido.valorCentavos, lido.data, lido.descricao, cat?.categoriaId ?? null, conta.contaId,
       lido.metodo, lido.parcelas, confianca, agora, String(anexo),
     ],
@@ -158,7 +171,7 @@ export async function receber(db, {
   // valor, conta e categoria presentes, e confiança alta. Qualquer um faltando
   // e a mensagem espera — o custo de esperar é um clique, o de errar é um
   // número errado no relatório do mês.
-  const podeLancarSozinho = cfg.lancarDireto
+  const podeLancarSozinho = !exigirConfirmacao && cfg.lancarDireto
     && entrada.valor_centavos !== null
     && entrada.conta_id !== null
     && entrada.categoria_id !== null
@@ -191,45 +204,25 @@ export async function receber(db, {
  * marcada como lançada apontando para uma transação que não existe mais.
  */
 export async function confirmar(db, entradaId, ajustes = {}, { automatico = false } = {}) {
-  const m = await porId(db, Number(entradaId));
-  if (!m) throw new ErroDeDominio('mensagem não encontrada', { status: 404 });
-  if (m.situacao === 'lancada') throw new ErroDeDominio('esta mensagem já virou lançamento', { status: 409 });
-
-  const valor = ajustes.valor_centavos ?? m.valor_centavos;
-  const contaId = ajustes.conta_id ?? m.conta_id;
-  const categoriaId = ajustes.categoria_id !== undefined ? ajustes.categoria_id : m.categoria_id;
-  const data = ajustes.data ?? m.data_sugerida;
-  const descricao = (ajustes.descricao ?? m.descricao ?? '').trim();
-  const metodo = ajustes.metodo !== undefined ? ajustes.metodo : m.metodo;
-  const parcelas = Number(ajustes.parcelas ?? m.parcelas ?? 1);
-
-  if (valor === null || valor === undefined || Number(valor) === 0) {
-    throw new ErroDeDominio('não dá para lançar sem valor; informe quanto foi', { campo: 'valor_centavos' });
-  }
-  if (!contaId) {
-    throw new ErroDeDominio('escolha a conta de onde o dinheiro saiu', { campo: 'conta_id' });
-  }
-
   return transacao(db, async (b) => {
-    /**
-     * ⛔ A GUARDA "JÁ LANÇADA" VALE AQUI DENTRO, com a linha travada (AUD-006).
-     *
-     * A leitura lá em cima, fora da transação, não segura nada: dois toques em
-     * "Lançar" são dois `callback_query` com `update_id` diferentes, os dois
-     * leem `pendente` antes do commit do outro, e os dois gravam. Eram duas
-     * despesas iguais, e a pendência apontava só para a segunda.
-     *
-     * O `for update` faz a segunda confirmação ESPERAR o commit da primeira, e
-     * então ler `lancada`: o mesmo 409 de sempre, que `processarToque` já
-     * traduz em "Já estava lançado".
-     */
-    const travada = await b.um(
-      'select situacao from entrada_mensagens where entrada_id = $1 for update',
-      [m.entrada_id],
-    );
-    if (!travada) throw new ErroDeDominio('mensagem não encontrada', { status: 404 });
-    if (travada.situacao === 'lancada') {
-      throw new ErroDeDominio('esta mensagem já virou lançamento', { status: 409 });
+    await travarEntrada(b, entradaId);
+    const m = await porId(b, Number(entradaId));
+    verificarPendente(m);
+    if (m.previa?.tipo === 'lote') return confirmarLote(b, m, ajustes);
+    const valor = ajustes.valor_centavos ?? m.valor_centavos;
+    const contaId = ajustes.conta_id ?? m.conta_id;
+    const categoriaId = ajustes.categoria_id !== undefined ? ajustes.categoria_id : m.categoria_id;
+    const data = ajustes.data ?? m.data_sugerida;
+    const descricao = String(ajustes.descricao ?? m.descricao ?? '').trim();
+    const metodo = ajustes.metodo !== undefined ? ajustes.metodo : m.metodo;
+    const parcelas = Number(ajustes.parcelas ?? m.parcelas ?? 1);
+
+    if (valor == null || Number(valor) === 0) {
+      throw new ErroDeDominio('não dá para lançar sem valor; informe quanto foi', { campo: 'valor_centavos' });
+    }
+    if (!contaId) throw new ErroDeDominio('escolha a conta de onde o dinheiro saiu', { campo: 'conta_id' });
+    if (m.previa && (!ehDataISO(data) || !descricao)) {
+      throw new ErroDeDominio('informe a data e a descrição do comprovante');
     }
 
     const criada = await transacoes.criar(b, {
@@ -281,17 +274,71 @@ export async function confirmar(db, entradaId, ajustes = {}, { automatico = fals
   });
 }
 
-export async function descartar(db, entradaId) {
-  const m = await porId(db, Number(entradaId));
+// A trava vale também para a visão cifrada, onde a situação é parte do envelope.
+async function travarEntrada(db, entradaId) {
+  await db.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':entrada:' || $1, 0))", [String(entradaId)]);
+}
+
+function verificarPendente(m) {
   if (!m) throw new ErroDeDominio('mensagem não encontrada', { status: 404 });
-  if (m.situacao === 'lancada') {
-    throw new ErroDeDominio('esta mensagem já virou lançamento; exclua o lançamento se foi engano', { status: 409 });
+  if (m.situacao === 'lancada') throw new ErroDeDominio('esta mensagem já virou lançamento', { status: 409 });
+  if (m.situacao === 'descartada') throw new ErroDeDominio('esta mensagem foi descartada', { status: 409 });
+}
+
+async function confirmarLote(db, mensagem, { conta_id, itens } = {}) {
+  if (!Number.isSafeInteger(conta_id) || conta_id < 1) throw new ErroDeDominio('escolha a conta do lote');
+  if (!Array.isArray(itens) || !itens.length || itens.length > MAX_COMPRAS) {
+    throw new ErroDeDominio('informe de 1 a 100 compras para confirmar o lote');
   }
+  const compras = itens.map((item, i) => {
+    const descricao = typeof item?.descricao === 'string' ? item.descricao.trim() : '';
+    const valor = item?.valor_centavos;
+    if (!descricao || descricao.length > 240 || !ehDataISO(item.data)
+        || !Number.isSafeInteger(valor) || !valor || Math.abs(valor) > 1_000_000_000) {
+      throw new ErroDeDominio('revise o valor, a data e a descrição da compra ' + (i + 1));
+    }
+    return {
+      data: item.data, descricao_original: descricao, valor_centavos: valor, metodo: 'credito',
+      origem: 'pdf_fatura', situacao: 'nova',
+      hash_dedupe: createHash('sha256').update('telegram:' + mensagem.origem_msg_id + ':' + i).digest('hex'),
+    };
+  });
+  const conta = await db.um("select * from contas where conta_id = $1 and arquivada = 0", [conta_id]);
+  if (conta?.tipo !== 'cartao_credito') throw new ErroDeDominio('escolha um cartão de crédito ativo para a fatura');
+  await db.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':telegram:cartao:' || $1, 0))", [String(conta_id)]);
+  const lote = await confirmarImportacao(db, {
+    arquivo: 'Fatura pelo Telegram', formato: 'pdf_fatura', contaId: conta_id, itens: compras,
+    hashesAceitos: compras.map((i) => i.hash_dedupe), observacao: 'Confirmada pelo assistente do Telegram',
+  });
+  const lancamentos = await db.todos('select transacao_id, data from transacoes where lote_importacao_id = $1', [lote.lote_id]);
+  const faturas = new Map();
+  for (const lancamento of lancamentos) {
+    const mes = mensagem.previa.mesReferencia ?? faturaDaCompra(lancamento.data, conta.dia_fechamento);
+    if (!faturas.has(mes)) faturas.set(mes, await garantirFatura(db, conta_id, mes, { conta, fonte: 'pdf_fatura' }));
+    const fatura = faturas.get(mes);
+    await db.executar('update transacoes set fatura_id = $1, data_caixa = $2 where transacao_id = $3',
+      [fatura.fatura_id, fatura.data_vencimento, lancamento.transacao_id]);
+  }
+  const previa = guardarPrevia({ ...mensagem.previa, itens, lote_id: lote.lote_id });
   await db.executar(
-    "update entrada_mensagens set situacao = 'descartada', processada_em = $1 where entrada_id = $2",
-    [agoraISO(), m.entrada_id],
+    "update entrada_mensagens set situacao = 'lancada', processada_em = $1, conta_id = $2, leitura = $3 where entrada_id = $4",
+    [agoraISO(), conta_id, previa, mensagem.entrada_id],
   );
-  return porId(db, m.entrada_id);
+  return { ...await porId(db, mensagem.entrada_id), lote };
+}
+
+export async function descartar(db, entradaId) {
+  return transacao(db, async (b) => {
+    await travarEntrada(b, entradaId);
+    const m = await porId(b, Number(entradaId));
+    if (m?.situacao === 'descartada') return m;
+    verificarPendente(m);
+    await b.executar(
+      "update entrada_mensagens set situacao = 'descartada', processada_em = $1 where entrada_id = $2",
+      [agoraISO(), m.entrada_id],
+    );
+    return porId(b, m.entrada_id);
+  });
 }
 
 export async function marcarErro(db, entradaId, mensagem) {
@@ -315,7 +362,12 @@ const SELECT_BASE = `
     LEFT JOIN contas co ON co.conta_id = e.conta_id`;
 
 export async function porId(db, entradaId) {
-  return db.um(`${SELECT_BASE} where e.entrada_id = $1`, [Number(entradaId)]);
+  return apresentarPrevia(await db.um(`${SELECT_BASE} where e.entrada_id = $1`, [Number(entradaId)]));
+}
+
+function apresentarPrevia(mensagem) {
+  const previa = lerPrevia(mensagem?.leitura);
+  return previa ? { ...mensagem, leitura: '', previa } : mensagem;
 }
 
 export async function listar(db, { situacao = null, limite = 100 } = {}) {
@@ -329,7 +381,7 @@ export async function listar(db, { situacao = null, limite = 100 } = {}) {
       `${SELECT_BASE} order by e.recebida_em desc, e.entrada_id desc limit $1`,
       [n],
     );
-  return { mensagens, ...(await resumo(db)) };
+  return { mensagens: mensagens.map(apresentarPrevia), ...(await resumo(db)) };
 }
 
 export async function resumo(db) {

@@ -14,6 +14,7 @@ import {
   cabecalhosDeDados, cabecalhosDeDocumento, METODOS_DE_MUTACAO,
 } from './seguranca.mjs';
 import { ROTAS, compilarRotas } from './api.mjs';
+import { habilitado as telegramVinculado } from '../dominio/telegram-vinculo.mjs';
 import { quantosUsuarios, verificarAccess } from '../dominio/auth.mjs';
 import { verificarSessao } from '../dominio/admin.mjs';
 import { temAcesso, retencaoVencida, RETENCAO_DIAS, limitesDoPlano } from '../core/assinantes.mjs';
@@ -587,7 +588,8 @@ export function criarManipulador(ctx) {
     // só em quem abriu pelo favorito ou noutro navegador.
     // Rota da plataforma: não pertence a assinante nenhum, e por isso não
     // pergunta pelo banco de ninguém. Ver `PLATAFORMA`.
-    const dePlataforma = ehApi && PLATAFORMA.has(caminho);
+    const dePlataforma = ehApi && (PLATAFORMA.has(caminho)
+      || (caminho === '/api/telegram/webhook' && telegramVinculado(ctx)));
     /**
      * A rota é de administração? Calculado AQUI, uma vez, e passado adiante.
      *
