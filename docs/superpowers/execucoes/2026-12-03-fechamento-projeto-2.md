@@ -139,6 +139,22 @@ O resultado item a item está na seção 9 do
 | B | P1 | Troca de tela sem indicador de carregamento: o conteúdo anterior fica até os dados chegarem | 1 a 2 h |
 | C | P1, decisão do dono | Importar depende de uma pasta do servidor, que o cliente hospedado não tem; não há envio de arquivo | Esconder a aba no modo hospedado: 1 h. Envio de arquivo: estimar à parte |
 
+**A, corrigido em 03/12/2026, com o sim do dono** (`e8ff22d`):
+`"regions": ["gru1"]` em `vercel.json`, com portão em `tests/deploy.test.mjs`
+(falhou antes, passou depois; `deploy`, `local`, `galeria` e `segredo-access`
+49/49). O deploy `yfinnance-c2cu7bfdw-yurimags21.vercel.app` roda em `gru1` e
+está no alias.
+
+| Medida | `iad1` | `gru1` |
+| --- | --- | --- |
+| Partida a frio, `/api/saude` | 10,5 s | 1,4 s |
+| `/api/auth/estado` (uma consulta), cinco medições | 1,63 a 1,65 s | 0,16 a 0,33 s |
+| Resumo (8 chamadas), até a tela aparecer | cerca de 14 s | 1,07 s |
+| Lançamentos | mais de 10 s | 0,96 s |
+| Planos e Mais | mais de 9 s | 0,42 s |
+
+Com as telas abaixo de 1,1 s, o achado B cai para P2.
+
 ### P1, antes de abrir para clientes
 
 | # | Origem | Achado | Por que antes | Custo |

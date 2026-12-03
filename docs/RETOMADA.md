@@ -206,6 +206,11 @@ arquivo) e o painel do operador, que espera a senha do operador. Detalhes na
 seção 9 do [roteiro](conferencia-preview-redesenho.md). No assinante
 `preview` ficaram a "Conta teste" e o gasto de R$ 1,00.
 
+A lentidão foi corrigida em seguida (`e8ff22d`): a função passou a rodar em
+`gru1`, ao lado do banco, e as telas caíram de cerca de 14 s para 0,4 a
+1,1 s. O alias aponta para `yfinnance-c2cu7bfdw-yurimags21.vercel.app`, e o
+ponto de volta anterior é `yfinnance-fmer68ofi-yurimags21.vercel.app`.
+
 ## Pendências que continuam
 
 - **Parcelamento sem idempotência (N-3/N-4).** `/api/parcelamentos` não aceita
