@@ -15,6 +15,9 @@ grant usage on schema util, extensions to yf_runtime, yf_provisionador;
 do $grant$
 begin
   execute pg_catalog.format('grant create on database %I to yf_provisionador', current_database());
+  -- A manutenção também precisa restaurar schemas cujo proprietário é o
+  -- provisionador. O papel que executa a aplicação não recebe essa associação.
+  execute pg_catalog.format('grant yf_provisionador to %I with inherit true, set true', current_user);
 end
 $grant$;
 

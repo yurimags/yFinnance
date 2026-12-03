@@ -287,9 +287,7 @@ export async function listar(db, filtro = {}) {
           order by ordem ${direcao}, transacao_id ${direcao}
           limit ${parametroLimite} offset ${parametroDeslocamento}
        )
-       select v.* from pagina p cross join lateral (
-         select * from v_transacoes where transacao_id = p.transacao_id offset 0
-       ) v
+       select v.* from pagina p join v_transacoes v using (transacao_id)
         order by p.ordem ${direcao}, v.transacao_id ${direcao}`,
       [...params, limite, deslocamento],
     )).map(normalizar);
