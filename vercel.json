@@ -9,7 +9,7 @@
   "functions": {
     "api/proxy.mjs": {
       "maxDuration": 90,
-      "includeFiles": "node_modules/{@tesseract.js-data/por/4.0.0_best_int,tesseract.js/src,tesseract.js-core,pdfjs-dist/legacy/build}/**"
+      "includeFiles": "node_modules/{@tesseract.js-data/por/4.0.0_best_int,tesseract.js/src,tesseract.js-core,pdfjs-dist/legacy/build,@napi-rs/canvas,@napi-rs/canvas-linux-x64-gnu}/**"
     }
   },
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api/proxy" }],
