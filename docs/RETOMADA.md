@@ -145,6 +145,13 @@ preview HTTPS (seção 9) e a decisão do dono sobre levar a ponta local de
 `redesenho/parte-8` para a `master`. Ambos aguardam pedido do dono. A base é
 o checkout isolado `C:/Users/yuri_/.codex/worktrees/redesenho-parte-8/financas`.
 
+Em 03/12/2026 ficaram prontos, sem execução, o
+[plano de integração e a lista priorizada dos menores](superpowers/execucoes/2026-12-03-fechamento-projeto-2.md)
+e o [roteiro da conferência no preview](conferencia-preview-redesenho.md).
+A `master` é ancestral da Parte 8, então o merge não tem conflito. O deploy
+deve sair de um worktree novo, porque `.vercelignore` não exclui `.env` nem
+`.superpowers/`.
+
 ## Pendências que continuam
 
 - **Parcelamento sem idempotência (N-3/N-4).** `/api/parcelamentos` não aceita
