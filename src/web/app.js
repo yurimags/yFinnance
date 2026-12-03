@@ -573,10 +573,31 @@ function telaDeEntrada({ criar }) {
   ]);
 }
 
+function previaDoCadastro() {
+  return el('section', { class: 'cadastro__previa' }, [
+    el('h2', { texto: 'Suas finanças em ordem.' }),
+    el('p', { texto: 'Acompanhe suas contas, organize os gastos e planeje o mês em um só lugar.' }),
+    el('div', { class: 'cadastro__exemplo', 'aria-hidden': 'true' }, [
+      el('div', { class: 'cadastro__exemplo-topo' }, [
+        el('span', { texto: 'Visão do mês' }),
+        el('span', { class: 'cadastro__exemplo-legenda', texto: 'Exemplo' }),
+      ]),
+      el('p', { class: 'cadastro__exemplo-saldo' }, [
+        el('span', { texto: 'Saldo disponível' }),
+        el('strong', { texto: 'R$ 2.480,00' }),
+      ]),
+      el('div', { class: 'cadastro__grafico' }, [1, 2, 3, 4, 5, 6, 7, 8].map(() => el('span'))),
+    ]),
+  ]);
+}
+
 function telaDeCadastro({ oferta, checkout, criar }) {
   const etapa = checkout ? 'concluir' : criar ? 'plano' : 'entrar';
   const erro = el('p', { class: 'campo__erro', role: 'alert' });
-  const campo = (rotulo, entrada) => el('label', { class: 'campo' }, [el('span', { texto: rotulo }), entrada]);
+  const campo = (rotulo, entrada, dica) => el('label', { class: 'campo' }, [
+    el('span', { class: 'campo__rotulo', texto: rotulo }), entrada,
+    dica ? el('span', { class: 'cadastro__dica', texto: dica }) : null,
+  ]);
   const email = el('input', { type: 'email', name: 'email', class: 'entrada', autocomplete: 'username', required: '' });
   const senha = el('input', { type: 'password', name: 'senha', class: 'entrada', autocomplete: checkout ? 'new-password' : 'current-password', required: '' });
   const nome = el('input', { type: 'text', name: 'nome', class: 'entrada', autocomplete: 'name' });
@@ -584,32 +605,62 @@ function telaDeCadastro({ oferta, checkout, criar }) {
   const formulario = el('form', { class: 'entrada-conta' });
   const titulos = { concluir: 'Finalize sua conta', plano: 'Crie sua conta', entrar: 'Entre na sua conta' };
   const ctas = { concluir: 'Criar conta e entrar', plano: 'Iniciar teste grátis', entrar: 'Entrar' };
+  const pendencias = { concluir: 'Criando sua conta…', plano: 'Abrindo o Stripe…', entrar: 'Entrando…' };
   const plano = oferta?.plano;
+  const dias = oferta?.dias_de_teste;
+  const periodoDeTeste = dias === 1 ? '1 dia' : dias + ' dias';
+  const subtitulos = {
+    concluir: 'Defina seu nome e senha para acessar o yFinnance.',
+    plano: plano ? `${periodoDeTeste} grátis, sem precisar de cartão.` : 'Consulte a disponibilidade do plano para começar.',
+    entrar: 'Acesse sua conta para acompanhar suas finanças.',
+  };
   if (etapa === 'plano') {
     if (plano) {
       const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: plano.moeda.toUpperCase() });
       const unidades = { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'], year: ['ano', 'anos'] };
       const unidade = unidades[plano.intervalo];
       const periodo = plano.intervalo_total === 1 ? unidade?.[0] : plano.intervalo_total + ' ' + unidade?.[1];
-      const escolha = el('input', { type: 'radio', name: 'plano', value: plano.id, required: '' });
-      escolha.checked = true;
-      formulario.append(el('fieldset', { class: 'campo' }, [
-        el('legend', { texto: 'Escolha seu plano' }), campo(plano.nome, escolha),
-        el('p', { texto: moeda.format(plano.centavos / 100) + ' por ' + periodo + ' após ' + oferta.dias_de_teste + ' dias grátis.' }),
-        el('p', { texto: 'Sem cartão para começar. Adicione um meio de pagamento para continuar após o teste.' }),
+      const escolha = el('input', {
+        type: 'radio', name: 'plano', value: plano.id, class: 'cadastro__radio',
+        required: '', checked: '', 'aria-labelledby': 'cadastro-plano-nome',
+        'aria-describedby': 'cadastro-plano-preco cadastro-plano-termos',
+      });
+      formulario.append(el('fieldset', { class: 'cadastro__planos' }, [
+        el('legend', { texto: 'Escolha seu plano' }),
+        el('label', { class: 'cadastro__plano' }, [
+          el('span', { class: 'cadastro__plano-topo' }, [
+            el('span', { id: 'cadastro-plano-nome', texto: plano.nome }), escolha,
+          ]),
+          el('span', { class: 'cadastro__preco', id: 'cadastro-plano-preco' }, [
+            el('strong', { texto: moeda.format(plano.centavos / 100) }), el('span', { texto: '/ ' + periodo }),
+          ]),
+          el('span', { class: 'cadastro__dica', id: 'cadastro-plano-termos', texto: 'Após o teste, adicione um meio de pagamento para manter o acesso.' }),
+        ]),
       ]));
-    } else formulario.append(el('p', { texto: 'Os planos estão indisponíveis no momento.' }));
+    } else {
+      formulario.append(el('p', { class: 'cadastro__indisponivel', role: 'status' }, [
+        'Os planos estão indisponíveis no momento. ',
+        el('a', { class: 'cadastro__link', href: '/?cadastro=1', texto: 'Tentar novamente' }),
+      ]));
+    }
   } else if (etapa === 'concluir') {
-    formulario.append(campo('Seu nome', nome), campo('Crie uma senha de pelo menos 10 caracteres', senha));
+    formulario.append(campo('Seu nome', nome), campo('Crie uma senha', senha, 'Use pelo menos 10 caracteres.'));
   } else formulario.append(campo('E-mail', email), campo('Senha', senha));
 
-  const acao = el('button', { type: 'submit', class: 'botao botao--forte', texto: ctas[etapa] });
+  const rotuloAcao = el('span', { texto: ctas[etapa] });
+  const acao = el('button', { type: 'submit', class: 'cadastro__acao' }, [rotuloAcao, icone('seta_direita', { tamanho: 21 })]);
   formulario.append(erro);
-  if (etapa !== 'plano' || plano) formulario.append(acao);
+  if (etapa !== 'plano' || plano) {
+    formulario.append(acao);
+    if (etapa === 'plano') formulario.append(el('p', { class: 'cadastro__stripe' }, [
+      icone('cartao', { tamanho: 17 }), 'Checkout seguro com Stripe',
+    ]));
+  }
   formulario.addEventListener('submit', async (evento) => {
     evento.preventDefault();
     if (acao.disabled || (etapa === 'plano' && !plano)) return;
     acao.disabled = true;
+    rotuloAcao.textContent = pendencias[etapa];
     erro.textContent = '';
     try {
       if (etapa === 'plano') {
@@ -624,15 +675,31 @@ function telaDeCadastro({ oferta, checkout, criar }) {
         location.assign(r.destino);
       }
     } catch (e) { erro.textContent = e.message; }
-    finally { acao.disabled = false; }
+    finally {
+      acao.disabled = false;
+      rotuloAcao.textContent = ctas[etapa];
+    }
   });
-  const alternar = etapa === 'entrar'
-    ? el('a', { href: '/?cadastro=1', class: 'botao', texto: 'Criar conta' })
-    : el('a', { href: '/', class: 'botao', texto: 'Já tenho uma conta' });
-  return el('div', { class: 'entrar' }, [el('div', { class: 'entrar__conteudo' }, [
-    el('div', { class: 'entrar__marca' }, [marcaY({ tamanho: 56 }), el('span', { texto: 'yFinnance' })]),
-    el('h1', { class: 'entrar__titulo', texto: titulos[etapa] }), cartao(formulario, { classe: 'entrar__cartao' }), alternar,
-  ])]);
+  const entrando = etapa === 'entrar';
+  return el('div', { class: 'cadastro' }, [
+    el('header', { class: 'cadastro__topo' }, [
+      el('a', { href: '/', class: 'cadastro__marca' }, [marcaY({ tamanho: 37 }), 'yFinnance']),
+      el('a', {
+        href: entrando ? '/?cadastro=1' : '/', class: 'cadastro__link cadastro__alternar',
+        texto: entrando ? 'Criar conta' : 'Já tenho uma conta',
+      }),
+    ]),
+    el('div', { class: 'cadastro__corpo' }, [
+      previaDoCadastro(),
+      el('section', { class: 'cadastro__painel', 'aria-labelledby': 'cadastro-titulo' }, [
+        el('div', { class: 'cadastro__formulario' }, [
+          el('h1', { class: 'cadastro__titulo', id: 'cadastro-titulo', texto: titulos[etapa] }),
+          el('p', { class: 'cadastro__subtitulo', texto: subtitulos[etapa] }),
+          formulario,
+        ]),
+      ]),
+    ]),
+  ]);
 }
 
 async function iniciar() {
@@ -648,6 +715,7 @@ async function iniciar() {
     }
     if (cadastroDisponivel) {
       document.body.classList.add('sem-casca');
+      conteudo().classList.add('folha--cadastro');
       conteudo().replaceChildren(telaDeCadastro({ oferta, checkout, criar }));
       return;
     }
