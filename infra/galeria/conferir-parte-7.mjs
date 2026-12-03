@@ -168,6 +168,18 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
       segurar = true;
       await confirmarAcao.evaluate((b) => { b.click(); b.click(); });
       await page.waitForFunction(() => document.querySelector('[role=dialog] .botao--perigo')?.disabled === true);
+      const emVoo = await page.evaluate(() => {
+        const caixa = document.querySelector('[role=dialog]');
+        const [cancelar, confirmar] = caixa.querySelectorAll('.modal__acoes button');
+        return { texto: confirmar.textContent, cancelar: cancelar.disabled, fechar: caixa.querySelector('.modal__fechar').disabled };
+      });
+      conferir('Com o pedido em voo, a confirmação diz que está desativando e trava a saída em ' + sufixo,
+        emVoo.texto === 'Desativando…' && emVoo.cancelar && emVoo.fechar, emVoo);
+      await page.keyboard.press('Escape');
+      conferir('Esc não fecha com o pedido em voo em ' + sufixo, await dialogo().count() === 1);
+      await page.locator('.modal').click({ position: { x: 5, y: 5 }, force: true });
+      await page.locator('[role=dialog] .modal__acoes button').first().click({ force: true });
+      conferir('Fundo e Cancelar não fecham com o pedido em voo em ' + sufixo, await dialogo().count() === 1);
       liberar();
       segurar = false;
       const alerta = dialogo().getByRole('alert');

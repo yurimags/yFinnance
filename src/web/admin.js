@@ -371,19 +371,34 @@ function acaoDoOperador(o, todos) {
  * fecha sem chamar a rota, e uma recusa do servidor (409 de último ativo, por
  * exemplo, quando a lista mudou em outra aba) fica escrita DENTRO do modal,
  * ao lado do botão que a causou, em vez de sumir num aviso flutuante.
+ *
+ * ⛔ COM O PEDIDO EM VOO, A CONFIRMAÇÃO NÃO FECHA. A partida a frio leva 12,7 s;
+ * um Cancelar ativo nesse intervalo prometeria desfazer o que o servidor já
+ * está fazendo, e a resposta cairia num modal fora do documento (o 409 sumiria
+ * calado) ou fecharia outro modal aberto depois, como a senha de um operador
+ * recém-criado. Por isso Cancelar, ✕, Esc e o fundo ficam travados até a
+ * resposta, e o botão diz "Desativando…".
  */
 function desativarOperador(o) {
   const erro = el('p', { class: 'campo__erro', role: 'alert' });
+  const cancelar = botao('Cancelar', fecharModal, { classe: 'botao--fantasma' });
+  let janela = null;
+  const travar = (travado) => {
+    cancelar.disabled = travado;
+    janela.bloquearFechamento(travado);
+  };
+
   const confirmarAcao = botao('Desativar operador', async () => {
     erro.textContent = '';
+    confirmarAcao.textContent = 'Desativando…';
+    travar(true);
+    let r;
     try {
-      const r = await pedir(`/api/admin/admins/${encodeURIComponent(o.admin_id)}/desativar`, {
+      r = await pedir(`/api/admin/admins/${encodeURIComponent(o.admin_id)}/desativar`, {
         metodo: 'POST', corpo: {},
       });
-      fecharModal();
-      await abrirOperadores();
-      aviso(`Operador desativado. ${textoSessoesEncerradas(r.sessoes_revogadas)}`);
     } catch (e) {
+      travar(false);
       if (e.status === 401) {
         // `pedir()` já redesenhou a entrada; o modal não tem mais o que confirmar.
         fecharModal();
@@ -392,14 +407,25 @@ function desativarOperador(o) {
       erro.textContent = e.message;
       // `botao()` só reabilita depois deste retorno; o foco volta na sequência.
       setTimeout(() => confirmarAcao.focus(), 0);
+      return;
     }
+    travar(false);
+    fecharModal();
+    // A desativação já aconteceu. Se a lista não recarregar, o aviso diz isso
+    // ao lado da confirmação de sucesso, em vez de cair no modal já fechado.
+    try {
+      await abrirOperadores();
+    } catch (e) {
+      aviso(e.message, 'erro');
+    }
+    aviso(`Operador desativado. ${textoSessoesEncerradas(r.sessoes_revogadas)}`);
   }, { classe: 'botao--perigo' });
 
-  modal('Desativar operador', el('div', {}, [
+  janela = modal('Desativar operador', el('div', {}, [
     el('p', { class: 'modal__texto', texto: mensagemDesativar(o) }),
     erro,
   ]), {
-    acoes: [botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }), confirmarAcao],
+    acoes: [cancelar, confirmarAcao],
   });
 }
 
