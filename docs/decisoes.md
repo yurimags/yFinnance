@@ -5448,3 +5448,38 @@ suspensão continua prevalecendo.
 Os modos anteriores continuam disponíveis quando a origem de cadastro está
 ausente. O Preview do Stripe usa um alias próprio para preservar o acesso ao
 Preview legado.
+
+## ADR-0069 — Vínculo do Telegram, prévia de comprovantes e OCR no servidor
+
+**Data** 03/12/2026 · **Estado** aceito para a etapa 2
+
+O domínio do webhook continua sendo o da plataforma. O segredo da Bot API
+autentica a entrega. Um convite aleatório de uso único e validade de cinco
+minutos vincula o chat privado à sessão do titular. O registro resolve o
+assinante pelo identificador cego do chat. Ele cifra o titular, a geração do
+vínculo, a expiração e a preferência de IA. A relação referencia o assinante
+dentro do registro, com RLS forçada. O webhook usa o schema resolvido para a
+mensagem e para o lançamento. O titular pode revogar o vínculo pelo app.
+
+O parser da caixa de entrada interpreta texto. O leitor de faturas recebe
+linhas de texto do PDF ou do OCR local. A caixa de entrada cifrada guarda a
+prévia e a referência ao anexo. Escritas financeiras usam a confirmação da
+caixa de entrada ou a transação de importação de lote. O reenvio de bytes
+idênticos ou de texto com a mesma grafia no mesmo dia encontra a prévia
+existente no mesmo chat. Compras idênticas em posições distintas da mesma
+fatura continuam sendo compras distintas.
+
+O OCR em português roda na função Node.js. Este ADR amplia a lista de
+dependências diretas para `tesseract.js`, `@tesseract.js-data/por`,
+`pdfjs-dist` e `@napi-rs/canvas`, com versões fixas e lockfile. O Tesseract
+usa seu modelo em português embalado no deploy. O PDF.js e o Canvas
+rasterizam a página que precisa de OCR. O frontend continua usando os
+módulos do próprio app.
+
+OCR local é o padrão. Uma eventual rota multimodal em produção exige
+opt-in do titular, modelo `:free` explicitamente configurado e roteamento
+com parâmetros obrigatórios, coleta negada e retenção zero. O OpenRouter
+é o único destino novo no código executado pelo app. O cliente da NVIDIA
+fica no ensaio de bancada com imagens sintéticas. Os resultados e a
+validação da liberação constam em `docs/ETAPA-2-IA-TELEGRAM.md`.
+
