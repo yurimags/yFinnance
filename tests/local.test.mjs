@@ -612,7 +612,8 @@ test('VENDOR — nenhuma biblioteca de terceiro em JavaScript', () => {
 
   const licencas = fs.readFileSync(path.join(DIR_VENDOR, 'LICENCAS.md'), 'utf8');
   for (const nome of ['motion', 'gsap', 'anime', 'three']) {
-    assert.ok(!new RegExp(`\b${nome}\b`, 'i').test(licencas), `LICENCAS.md ainda cita ${nome}`);
+    // `String.raw`: num template literal comum, `\b` vira backspace e a regex nunca casa.
+    assert.ok(!new RegExp(String.raw`\b${nome}\b`, 'i').test(licencas), `LICENCAS.md ainda cita ${nome}`);
   }
   assert.match(licencas, /Fraunces/);
   assert.match(licencas, /Source Sans 3/);

@@ -396,7 +396,7 @@ escolha nossa, não um `node_modules` vazio.
 **No frontend não há biblioteca de terceiro.** O HUD, a malha 3D e o som saíram
 na Parte 1 do redesenho; `motion`, `gsap` e `anime`, com a camada `anim.js`,
 saíram na Parte 8 (etapa de limpeza). O movimento que sobrou é CSS do próprio
-app, curto (150 a 200 ms), na abertura de modal e folha e nos avisos, e
+app, curto (150 a 200 ms), na abertura de modal e nos avisos, e
 `base.css` o anula com `prefers-reduced-motion`. Número aparece pronto, sem
 contagem animada.
 
