@@ -193,6 +193,10 @@ vazio, e o primeiro acesso abriu. A entrada ficou ok (E-01).
 Nada além do usuário foi gravado no preview. A conferência retoma depois da
 correção, de um deploy novo e do alias.
 
+A correção foi feita em 03/12/2026: o segredo vem de `YF_SEGREDO_ACCESS`,
+obrigatória no Vercel. Os testes estão no fechamento. Faltam a variável no
+Vercel, o deploy e o alias.
+
 ## Pendências que continuam
 
 - **Parcelamento sem idempotência (N-3/N-4).** `/api/parcelamentos` não aceita

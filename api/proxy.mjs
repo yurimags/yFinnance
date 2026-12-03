@@ -60,6 +60,7 @@ import { carregarEnv } from '../src/core/env.mjs';
 import { configHospedado, ErroDeConfiguracao } from '../src/core/modo.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import { garantirAdminInicial, limparSessoes as limparSessoesDeAdmin, quantos as quantosAdmins } from '../src/dominio/admin.mjs';
+import { definirSegredoDeAcesso } from '../src/dominio/auth.mjs';
 import * as log from '../src/core/log.mjs';
 
 /**
@@ -79,6 +80,9 @@ let contextoPromessa = null;
 async function montarContexto() {
   carregarEnv();
   const cfg = configHospedado();
+  // ⛔ Antes de qualquer token: no Vercel há várias instâncias, e todas
+  // precisam assinar com o mesmo segredo (medido no preview em 03/12/2026).
+  if (cfg.segredoAccess) definirSegredoDeAcesso(cfg.segredoAccess);
 
   log.info('app', `yFinnance v${lerVersaoDoPacote()} — função do Vercel`);
   log.info('app', `hosts aceitos: ${cfg.hosts.join(', ')}`);

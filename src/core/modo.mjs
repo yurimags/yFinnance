@@ -70,6 +70,33 @@ export function configHospedado(env = process.env) {
   }
 
   /**
+   * ⛔ `YF_SEGREDO_ACCESS`: o segredo que assina o access token, IGUAL em todas
+   * as instâncias.
+   *
+   * Obrigatória no Vercel (`VERCEL` definida), onde a função sobe em mais de
+   * uma instância. Medido no preview em 03/12/2026: sem ela, cada instância
+   * sorteava o próprio segredo e a segunda respondia 401 "sessão expirada" ao
+   * token que a primeira emitira. Fora do Vercel há um processo só, e a
+   * ausência mantém o sorteio em memória de `dominio/auth.mjs`.
+   *
+   * Não pode repetir `YF_SEGREDO_PROVISIONAMENTO`: quem vazasse um ganharia os
+   * dois papéis.
+   */
+  const segredoAccess = String(env.YF_SEGREDO_ACCESS ?? '').trim();
+  if (!segredoAccess) {
+    if (env.VERCEL) {
+      faltando.push(
+        `YF_SEGREDO_ACCESS (mínimo ${SEGREDO_MINIMO} caracteres; assina o access token e precisa ser `
+        + 'igual em todas as instâncias da função, ou a segunda recusa o login da primeira)',
+      );
+    }
+  } else if (segredoAccess.length < SEGREDO_MINIMO) {
+    faltando.push(`YF_SEGREDO_ACCESS tem ${segredoAccess.length} caracteres; o mínimo é ${SEGREDO_MINIMO}`);
+  } else if (segredoAccess === segredo) {
+    faltando.push('YF_SEGREDO_ACCESS repete YF_SEGREDO_PROVISIONAMENTO; use um valor próprio para cada uma');
+  }
+
+  /**
    * ⚠️ `PORT` deixou de ser OBRIGATÓRIA, e a mudança é da Fase O.
    *
    * Ela só faz sentido para um processo que ESCUTA. Uma função do Vercel não
@@ -276,6 +303,7 @@ export function configHospedado(env = process.env) {
   return {
     hosts,
     segredo,
+    segredoAccess: segredoAccess || null,
     porta,
     stripe,
     telegram: { segredoWebhook: telegramSegredo || null },

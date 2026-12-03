@@ -106,6 +106,28 @@ só, como na era local. Nada foi gravado, porque a criação da conta tomou 401.
 
 Recomendação: a primeira saída, antes de retomar a conferência.
 
+**Corrigido em 03/12/2026, com o sim do dono.** `definirSegredoDeAcesso()` em
+`src/dominio/auth.mjs` fixa o segredo; `configHospedado()` lê
+`YF_SEGREDO_ACCESS`, exige a variável quando `VERCEL` está definida, recusa
+menos de 32 caracteres e recusa repetir `YF_SEGREDO_PROVISIONAMENTO`. Os dois
+entrypoints entregam o segredo antes de qualquer token. Fora do Vercel, sem a
+variável, o processo único continua sorteando o próprio. `.env.example` e a
+tabela de suítes do README foram atualizados.
+
+`tests/segredo-access.test.mjs` simula duas instâncias com duas cargas do
+módulo. Antes da correção: 1/9 (só o caso que documenta o defeito passou).
+Depois: 9/9. Portões e configuração (`local`, `deploy`, `allowlist`,
+`rotacao`, `adaptador` e o novo) 72/72; autenticação com banco (`conexao`,
+`auth`, `auth-http`, `sessao-tenant`, `allowlist-tenant`,
+`entrypoint-hospedado`) 65/65. Uma simulação de merge em três vias juntou
+`src/core/modo.mjs` e `servidor-hospedado.mjs` com as mudanças locais do dono
+sem conflito. Suíte completa no checkout da Parte 8: **1.092/1.092**, zero
+falhas, zero skips, saída 0, 758,19 s (1.083 anteriores mais os 9 novos).
+
+Com o sim do dono, `YF_SEGREDO_ACCESS` foi criada no Vercel em Preview e em
+Production, com um valor aleatório de 64 caracteres para cada ambiente,
+guardado como segredo e não exibido.
+
 ### P1, antes de abrir para clientes
 
 | # | Origem | Achado | Por que antes | Custo |

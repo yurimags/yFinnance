@@ -13,16 +13,23 @@
  *   refresh  30 dias, 256 bits aleatórios, guardado como HASH, em cookie
  *            httpOnly. Cada uso emite outro e queima o anterior.
  *
- * ⚠️ O segredo que assina o access token vive em MEMÓRIA e é sorteado a cada
- * inicialização. Isso é escolha, não esquecimento: gravá-lo no banco o
- * colocaria dentro de todo backup e da exportação JSON. O custo é que reiniciar
- * o app invalida os access tokens vivos — e o cliente simplesmente renova com o
- * refresh, que sobrevive porque está no banco. O usuário não vê nada.
+ * ⚠️ O segredo que assina o access token nunca vai ao banco: lá ele entraria
+ * em todo backup e na exportação JSON. Num processo único ele é sorteado na
+ * memória a cada subida, e reiniciar só obriga o cliente a renovar com o
+ * refresh, que está no banco.
+ *
+ * ⛔ Na Vercel isso não basta, e a medição é de 03/12/2026: a função sobe em
+ * mais de uma instância, cada uma sorteava o próprio segredo, e a segunda
+ * recusava com 401 "sessão expirada" o token que a primeira acabara de emitir.
+ * Por isso o entrypoint entrega `YF_SEGREDO_ACCESS` a `definirSegredoDeAcesso`,
+ * e `configHospedado` exige a variável no Vercel. O sorteio continua sendo o
+ * padrão só para o processo único (local e container).
  */
 import crypto from 'node:crypto';
 import { transacao } from '../core/banco.mjs';
 import { agoraISO } from '../core/datas.mjs';
 import { validarTenant } from '../core/tenant.mjs';
+import { SEGREDO_MINIMO } from '../core/modo.mjs';
 import { ErroDeDominio } from './contas.mjs';
 import { registrar } from './auditoria.mjs';
 
@@ -39,8 +46,25 @@ const MAX_FALHAS = 5;
 const BLOQUEIO_MINUTOS = 15;
 const SENHA_MINIMA = 10;
 
-/** Segredo de assinatura do access token. Só existe nesta execução. */
-const SEGREDO = crypto.randomBytes(64);
+/**
+ * Segredo de assinatura do access token. Sorteado por padrão, o que só serve a
+ * um processo único; com mais de uma instância, `definirSegredoDeAcesso`.
+ */
+let SEGREDO = crypto.randomBytes(64);
+
+/**
+ * Fixa o segredo compartilhado entre instâncias, vindo de `YF_SEGREDO_ACCESS`.
+ *
+ * Chamado uma vez, na subida, antes de qualquer token ser emitido. Trocar o
+ * segredo invalida os access tokens vivos, e o cliente renova pelo refresh.
+ */
+export function definirSegredoDeAcesso(segredo) {
+  const texto = String(segredo ?? '');
+  if (texto.length < SEGREDO_MINIMO) {
+    throw new Error(`segredo do access token com ${texto.length} caracteres; o mínimo é ${SEGREDO_MINIMO}`);
+  }
+  SEGREDO = Buffer.from(texto, 'utf8');
+}
 
 // ---------------------------------------------------------------------------
 // Senha

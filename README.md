@@ -327,6 +327,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `retencao-varredura.test.mjs` | a varredura dos 90 dias: **seca por default**, `forcar` barrado |
 | `retencao.test.mjs` | exportação durante a retenção, com regra mais estreita |
 | `rotacao.test.mjs` | **dois** segredos de webhook durante a janela de rotação |
+| `segredo-access.test.mjs` | o access token vale em **todas** as instâncias da função, com `YF_SEGREDO_ACCESS` |
 | `seguranca.test.mjs` | HTTP real: 401/403/405, CSP, traversal, bind |
 | `sessao-tenant.test.mjs` | o access token é **de um assinante**, e de mais nenhum |
 | `status-erro.test.mjs` | erro de disco na resolução de tenant é 500, não 404 |

@@ -47,6 +47,7 @@ import { configHospedado, ErroDeConfiguracao } from './src/core/modo.mjs';
 import { provisionar } from './src/dominio/assinaturas.mjs';
 import { criarResolvedor } from './src/http/tenants.mjs';
 import { garantirAdminInicial, limparSessoes as limparSessoesDeAdmin, quantos as quantosAdmins } from './src/dominio/admin.mjs';
+import { definirSegredoDeAcesso } from './src/dominio/auth.mjs';
 import * as log from './src/core/log.mjs';
 
 const NODE_MINIMO = 22;
@@ -77,6 +78,8 @@ async function principal() {
     }
     throw e;
   }
+  // Processo único: sem a variável, o sorteio em memória basta.
+  if (config.segredoAccess) definirSegredoDeAcesso(config.segredoAccess);
 
   log.info('app', `yFinnance v${lerVersaoDoPacote()} — processo`);
   log.info('app', `Node ${process.version} · ${process.platform} ${process.arch}`);
