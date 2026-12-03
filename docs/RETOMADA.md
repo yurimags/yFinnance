@@ -152,6 +152,22 @@ A `master` é ancestral da Parte 8, então o merge não tem conflito. O deploy
 deve sair de um worktree novo, porque `.vercelignore` não exclui `.env` nem
 `.superpowers/`.
 
+Ainda em 03/12/2026, com o sim do dono, saiu o deploy de preview de `14a5e5d`,
+a partir do worktree limpo `C:/Users/yuri_/.codex/worktrees/preview-redesenho`
+(sem `.env` nem `.superpowers/`): `https://yfinnance-9inf27gv5-yurimags21.vercel.app`,
+`dpl_7MGeSbJq68cNxn5SJUMZhfpmZAwx`, `READY`, `target` preview. Fumaça na URL
+nova: `/`, `/admin`, `/app.js` e `/planos.js` 200; `/vendor/gsap.js` e
+`/anim.js` 404; cada página carrega só o próprio módulo; CSP e HSTS presentes.
+A API responde 403 "header Host não permitido" nesse endereço, porque
+`YF_HOSTS` só aceita o alias; isso prova que a função sobe (10,5 s na partida
+a frio), e a fumaça da API fica para depois do alias. O alias
+`yfinnance-preview.vercel.app` **não foi mudado** e aponta para
+`yfinnance-3f1abzouc-yurimags21.vercel.app` (25/08/2026), que é o ponto de
+volta. O preview não tem `ADMIN_SENHA_HASH`; o painel depende de um operador
+já existente no banco. O Vercel injeta o script da barra de comentários
+(`vercel.live/.../feedback.js`) nos previews, e a CSP `script-src 'self'` o
+recusa: espera-se esse erro de console só no preview.
+
 ## Pendências que continuam
 
 - **Parcelamento sem idempotência (N-3/N-4).** `/api/parcelamentos` não aceita
