@@ -5,6 +5,7 @@
   "installCommand": null,
   "outputDirectory": "src/web",
   "cleanUrls": true,
+  "regions": ["gru1"],
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api/proxy" }],
   "headers": [
     {

@@ -286,3 +286,16 @@ test('DEPLOY: `.env.example` sobrevive ao `.gitignore` — a negação é a ÚLT
     + 'o arquivo que documenta toda variável obrigatória passa a ser ignorado para quem clonar',
   );
 });
+
+/**
+ * ⛔ A função roda em São Paulo, ao lado do banco.
+ *
+ * Medido no preview em 03/12/2026: sem `regions`, a função subia em `iad1`
+ * (Washington) e o banco fica em `sa-east-1`. Cada tela levou de 11,8 s a
+ * 14,3 s, porque cada consulta atravessava o continente. `gru1` é a região do
+ * Vercel em São Paulo.
+ */
+test('DEPLOY: a função roda em gru1, a região do banco', () => {
+  const vercel = JSON.parse(fs.readFileSync(path.join(RAIZ, 'vercel.json'), 'utf8'));
+  assert.deepEqual(vercel.regions, ['gru1'], 'vercel.json precisa de "regions": ["gru1"]');
+});
