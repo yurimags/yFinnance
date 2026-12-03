@@ -4,6 +4,13 @@
 
 O cadastro do ADR-0068 usa Stripe Checkout e o mesmo domínio para todos
 os assinantes. Para este fluxo, configure `YF_URL_CADASTRO` nos dois ambientes.
+Em 03/12/2026, foi confirmado que Preview e produção acessavam o mesmo
+registro. A migration 002 aplicada durante a configuração do Preview fez
+o deploy antigo de produção recusar a inicialização. A publicação da
+versão compatível restaurou a saúde e o painel do domínio oficial.
+Antes de habilitar o Checkout live, vincule Production ao banco próprio e
+confirme que uma conta sintética do Preview fica fora desse registro.
+
 A origem do Preview do Stripe é `https://yfinnance-stripe-preview.vercel.app`.
 O Vercel exige um plano que permita uso comercial antes de ativar a oferta
 em produção.
