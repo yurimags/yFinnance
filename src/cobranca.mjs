@@ -79,7 +79,7 @@ function ehEventoRepetido(e) {
  * e-mail no Stripe, e aí o e-mail apontaria para o assinante errado enquanto o
  * `customer_id` — que não muda — apontaria para o certo.
  */
-async function acharAssinante(db, intencao) {
+async function acharAssinante(db, intencao, { cadastroVerificado, checkout }) {
   if (intencao.subscriptionId) {
     const porAssinatura = await db.um(
       'select * from assinantes where stripe_subscription_id = $1',
@@ -89,9 +89,9 @@ async function acharAssinante(db, intencao) {
   }
   if (intencao.customerId) {
     const porCliente = await assinantes.porCustomerStripe(db, intencao.customerId);
-    if (porCliente) return porCliente;
+    if (porCliente && (!cadastroVerificado || (intencao.subscriptionId && porCliente.stripe_subscription_id === intencao.subscriptionId))) return porCliente;
   }
-  if (intencao.email) {
+  if (intencao.email && (!cadastroVerificado || checkout)) {
     const porEmail = await assinantes.porEmail(db, intencao.email);
     if (porEmail) {
       /**
@@ -114,7 +114,7 @@ async function acharAssinante(db, intencao) {
       const vinculadoAOutro = porEmail.stripe_customer_id
         && intencao.customerId
         && porEmail.stripe_customer_id !== intencao.customerId
-        && porEmail.estado === 'ativa';
+        && (cadastroVerificado || porEmail.estado === 'ativa');
       if (vinculadoAOutro) return { ...porEmail, [CONFLITO_DE_VINCULO]: true };
       return porEmail;
     }
@@ -132,8 +132,9 @@ const CONFLITO_DE_VINCULO = Symbol('cobranca.conflitoDeVinculo');
  * `{ novo: false }` significa "já processado antes": a rota responde 200 e não
  * reprocessa. Responder erro aqui faria o Stripe reenviar para sempre.
  */
-export async function aplicarEvento(db, evento, { agora = new Date() } = {}) {
+export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVerificado = false } = {}) {
   const intencao = interpretarEvento(evento);
+  const checkout = intencao.tipo === 'checkout.session.completed' || intencao.tipo === 'checkout.session.async_payment_succeeded';
   const processadoEm = agoraISO();
 
   const registrar = (b, { tenant = null, aplicado = 0, motivo = null }) => b.executar(
@@ -170,7 +171,7 @@ export async function aplicarEvento(db, evento, { agora = new Date() } = {}) {
 
       await registrar(b, { motivo: 'em processamento' });
 
-      let assinante = await acharAssinante(b, intencao);
+      let assinante = await acharAssinante(b, intencao, { cadastroVerificado, checkout });
 
       if (assinante?.[CONFLITO_DE_VINCULO]) {
         // Registrado COM o tenant: é por ele que o operador acha de quem é a
@@ -204,7 +205,7 @@ export async function aplicarEvento(db, evento, { agora = new Date() } = {}) {
        * e nunca usou, e faria a entrega do webhook depender de DDL, que é o
        * oposto de "responda rápido".
        */
-      if (!assinante && intencao.estado === 'ativa' && intencao.email) {
+      if (!assinante && intencao.estado === 'ativa' && intencao.email && (!cadastroVerificado || checkout)) {
         assinante = await assinantes.criar(b, { email: intencao.email, estado: 'pendente' });
       }
 

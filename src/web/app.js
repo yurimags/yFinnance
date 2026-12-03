@@ -19,12 +19,15 @@ import { iniciarPrimeiroAcesso } from './primeiro-acesso.js';
 // ---------------------------------------------------------------------------
 
 const CHAVE_TOKEN = 'financas.token';
+const parametrosDaConta = new URLSearchParams(location.search);
+const identificadorDaConta = parametrosDaConta.get('conta') ?? '';
+const prefixoDaConta = /^[a-z0-9][a-z0-9-]{2,55}$/.test(identificadorDaConta) ? '/api/t/' + identificadorDaConta : '';
 
 function capturarToken() {
   const doHash = new URLSearchParams(location.hash.replace(/^#/, '')).get('token');
   if (doHash) {
     sessionStorage.setItem(CHAVE_TOKEN, doHash);
-    history.replaceState(null, '', `${location.pathname}#/${ROTA_PADRAO}`);
+    history.replaceState(null, '', `${location.pathname}${location.search}#/${ROTA_PADRAO}`);
     return doHash;
   }
   return sessionStorage.getItem(CHAVE_TOKEN);
@@ -81,6 +84,9 @@ async function garantirAcesso() {
 /** A chamada crua, sem a renovação automática — usada pelo próprio refresh. */
 async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null } = {}) {
   let url = caminho;
+  if (prefixoDaConta && caminho.startsWith('/api/') && !caminho.startsWith('/api/cadastro/')) {
+    url = prefixoDaConta + caminho.slice(4);
+  }
   if (query) {
     const sp = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) {
@@ -561,8 +567,85 @@ function telaDeEntrada({ criar }) {
   ]);
 }
 
+function telaDeCadastro({ oferta, checkout, criar }) {
+  const etapa = checkout ? 'concluir' : criar ? 'plano' : 'entrar';
+  const erro = el('p', { class: 'campo__erro', role: 'alert' });
+  const campo = (rotulo, entrada) => el('label', { class: 'campo' }, [el('span', { texto: rotulo }), entrada]);
+  const email = el('input', { type: 'email', name: 'email', class: 'entrada', autocomplete: 'username', required: '' });
+  const senha = el('input', { type: 'password', name: 'senha', class: 'entrada', autocomplete: checkout ? 'new-password' : 'current-password', required: '' });
+  const nome = el('input', { type: 'text', name: 'nome', class: 'entrada', autocomplete: 'name' });
+  if (checkout) senha.minLength = 10;
+  const formulario = el('form', { class: 'entrada-conta' });
+  const titulos = { concluir: 'Finalize sua conta', plano: 'Crie sua conta', entrar: 'Entre na sua conta' };
+  const ctas = { concluir: 'Criar conta e entrar', plano: 'Iniciar teste grátis', entrar: 'Entrar' };
+  const plano = oferta?.plano;
+  if (etapa === 'plano') {
+    if (plano) {
+      const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: plano.moeda.toUpperCase() });
+      const unidades = { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'], year: ['ano', 'anos'] };
+      const unidade = unidades[plano.intervalo];
+      const periodo = plano.intervalo_total === 1 ? unidade?.[0] : plano.intervalo_total + ' ' + unidade?.[1];
+      const escolha = el('input', { type: 'radio', name: 'plano', value: plano.id, required: '' });
+      escolha.checked = true;
+      formulario.append(el('fieldset', { class: 'campo' }, [
+        el('legend', { texto: 'Escolha seu plano' }), campo(plano.nome, escolha),
+        el('p', { texto: moeda.format(plano.centavos / 100) + ' por ' + periodo + ' após ' + oferta.dias_de_teste + ' dias grátis.' }),
+        el('p', { texto: 'Sem cartão para começar. Adicione um meio de pagamento para continuar após o teste.' }),
+      ]));
+    } else formulario.append(el('p', { texto: 'Os planos estão indisponíveis no momento.' }));
+  } else if (etapa === 'concluir') {
+    formulario.append(campo('Seu nome', nome), campo('Crie uma senha de pelo menos 10 caracteres', senha));
+  } else formulario.append(campo('E-mail', email), campo('Senha', senha));
+
+  const acao = el('button', { type: 'submit', class: 'botao botao--forte', texto: ctas[etapa] });
+  formulario.append(erro);
+  if (etapa !== 'plano' || plano) formulario.append(acao);
+  formulario.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    if (acao.disabled || (etapa === 'plano' && !plano)) return;
+    acao.disabled = true;
+    erro.textContent = '';
+    try {
+      if (etapa === 'plano') {
+        const r = await requisitar('/api/cadastro/checkout', { metodo: 'POST', corpo: { plano: new FormData(formulario).get('plano') } });
+        if (new URL(r.url).origin !== 'https://checkout.stripe.com') throw new Error('O Checkout retornou um endereço inesperado.');
+        location.assign(r.url);
+      } else {
+        const r = await requisitar('/api/cadastro/' + etapa, {
+          metodo: 'POST', corpo: checkout ? { checkout, nome: nome.value, senha: senha.value } : { email: email.value, senha: senha.value },
+        });
+        if (!/^\/\?conta=[a-z0-9][a-z0-9-]{2,55}$/.test(r.destino)) throw new Error('O aplicativo retornou um endereço inesperado.');
+        location.assign(r.destino);
+      }
+    } catch (e) { erro.textContent = e.message; }
+    finally { acao.disabled = false; }
+  });
+  const alternar = etapa === 'entrar'
+    ? el('a', { href: '/?cadastro=1', class: 'botao', texto: 'Criar conta' })
+    : el('a', { href: '/', class: 'botao', texto: 'Já tenho uma conta' });
+  return el('div', { class: 'entrar' }, [el('div', { class: 'entrar__conteudo' }, [
+    el('div', { class: 'entrar__marca' }, [marcaY({ tamanho: 56 }), el('span', { texto: 'yFinnance' })]),
+    el('h1', { class: 'entrar__titulo', texto: titulos[etapa] }), cartao(formulario, { classe: 'entrar__cartao' }), alternar,
+  ])]);
+}
+
 async function iniciar() {
   aplicar(preferenciaDeTema());
+  if (!prefixoDaConta) {
+    const checkout = parametrosDaConta.get('checkout');
+    const criar = parametrosDaConta.get('cadastro') === '1';
+    let oferta;
+    let cadastroDisponivel = Boolean(checkout || criar);
+    if (!checkout) {
+      try { oferta = await requisitar('/api/cadastro/oferta'); cadastroDisponivel = true; }
+      catch (e) { if (e.status === 502 || e.status === 503) cadastroDisponivel = true; }
+    }
+    if (cadastroDisponivel) {
+      document.body.classList.add('sem-casca');
+      conteudo().replaceChildren(telaDeCadastro({ oferta, checkout, criar }));
+      return;
+    }
+  }
   let estadoAuth = { precisa_criar_conta: false, exige_login: false };
   try { estadoAuth = await requisitar('/api/auth/estado'); }
   catch (e) { definirServidorRespondeu(false); falhaDoServidor = e; }

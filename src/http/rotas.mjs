@@ -18,6 +18,7 @@ import { quantosUsuarios, verificarAccess } from '../dominio/auth.mjs';
 import { verificarSessao } from '../dominio/admin.mjs';
 import { temAcesso, retencaoVencida, RETENCAO_DIAS, limitesDoPlano } from '../core/assinantes.mjs';
 import * as log from '../core/log.mjs';
+import { FORMA_TENANT } from '../core/tenant.mjs';
 
 compilarRotas();
 
@@ -556,7 +557,15 @@ export function criarManipulador(ctx) {
       return responder(res, 400, cabecalhosDeDados(), JSON.stringify({ erro: 'URL inválida' }));
     }
 
-    const caminho = url.pathname;
+    const origemCadastro = ctx.resolvedor?.origemCadastro;
+    const rotaComTenant = origemCadastro && /^\/api\/t\/([^/]+)(\/.+)$/.exec(url.pathname);
+    const tenantNaRota = rotaComTenant ? rotaComTenant[1] : null;
+    const caminho = rotaComTenant ? '/api' + rotaComTenant[2] : url.pathname;
+    const deCadastro = Boolean(origemCadastro && !tenantNaRota && caminho.startsWith('/api/cadastro/'));
+    if (tenantNaRota && (!FORMA_TENANT.test(tenantNaRota) || PLATAFORMA.has(caminho)
+      || ehRotaDeAdmin(caminho) || SEM_ORIGEM.has(caminho) || caminho.startsWith('/api/cadastro/'))) {
+      return responder(res, 404, cabecalhosDeDados(), JSON.stringify({ erro: 'rota não encontrada' }));
+    }
     const metodo = (req.method ?? 'GET').toUpperCase();
     const ehApi = caminho.startsWith('/api/');
     const candidatas = ehApi ? casar(caminho) : [];
@@ -630,10 +639,10 @@ export function criarManipulador(ctx) {
      * o contexto de outro jeito.
      */
     let ativo = ctx;
-    if (ctx.resolvedor && !dePlataforma) {
+    if (ctx.resolvedor && !dePlataforma && !deCadastro) {
       let resolvido;
       try {
-        resolvido = await ctx.resolvedor.resolver(req.headers.host ?? '');
+        resolvido = await ctx.resolvedor.resolver(req.headers.host ?? '', tenantNaRota);
       } catch (e) {
         /**
          * ⛔ 404 é o PADRÃO do erro do cliente, e não o padrão de tudo.
@@ -685,6 +694,7 @@ export function criarManipulador(ctx) {
       } else {
       ativo = {
         ...ctx,
+        caminhoAuth: tenantNaRota ? '/api/t/' + tenantNaRota + '/auth' : undefined,
         tenant: resolvido.tenant,
         assinante: resolvido.assinante,
         db: resolvido.preparado.db,
@@ -795,7 +805,7 @@ export function criarManipulador(ctx) {
     }
 
     // Agora sim, contra o banco de QUEM É. Ver o comentário lá em cima.
-    const temUsuariosDoTenant = ctx.resolvedor && !dePlataforma
+    const temUsuariosDoTenant = ctx.resolvedor && !dePlataforma && !deCadastro && !deAdmin
       ? (await quantosUsuarios(ativo.db)) > 0
       : temUsuarios;
 
@@ -818,7 +828,7 @@ export function criarManipulador(ctx) {
     // painel responderia 401 "este servidor ainda não tem dono cadastrado"
     // para sempre, que é a mesma armadilha do aviso de subida em
     // `servidor-hospedado.mjs`.
-    if (!dePlataforma && !deAdmin && !temUsuariosDoTenant && !PROVISIONAMENTO.has(caminho)) {
+    if (!dePlataforma && !deCadastro && !deAdmin && !temUsuariosDoTenant && !PROVISIONAMENTO.has(caminho)) {
       const motivo = 'este servidor ainda não tem dono cadastrado';
       log.aviso('http', `${metodo} ${caminho} -> 401 (${motivo})`);
       return responder(res, 401, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
@@ -858,7 +868,7 @@ export function criarManipulador(ctx) {
     // Identidade. Enquanto não houver conta cadastrada, o app é o local de
     // sempre; a partir da primeira, só o access token abre as rotas de dados.
     let identidade = { ok: true, usuario: null, modo: 'local' };
-    if (!SEM_TOKEN.has(caminho) && !deAdmin) {
+    if (!SEM_TOKEN.has(caminho) && !deAdmin && !deCadastro) {
       identidade = identificar(req, {
         temUsuarios: temUsuariosDoTenant,
         ehRotaDeAuth: ehRotaDeAuth(caminho),

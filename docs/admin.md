@@ -157,7 +157,7 @@ Todas exigem sessão de admin, exceto `POST /api/admin/login`. Mutação exige
 | `GET` | `/api/admin/assinantes` | lista: `?busca=&estado=&plano=&pagina=&tamanho=` |
 | `GET` | `/api/admin/assinantes/:tenant` | ficha: plano, licença, datas, **uso** e a trilha da conta |
 | `PUT` | `/api/admin/assinantes/:tenant/plano` | `{ plano, motivo }` — efeito imediato nos limites |
-| `PUT` | `/api/admin/assinantes/:tenant/licenca` | `{ acao: estender\|renovar\|revogar, dias, motivo }` |
+| `PUT` | `/api/admin/assinantes/:tenant/licenca` | `{ acao: conceder\|estender\|renovar\|revogar, dias, motivo }` |
 | `POST` | `/api/admin/assinantes/:tenant/suspender` | `{ motivo }` — obrigatório |
 | `POST` | `/api/admin/assinantes/:tenant/reativar` | `{ motivo }` |
 | `PUT` | `/api/admin/assinantes/:tenant/estado` | `{ estado, motivo }` — exceção declarada à regra do webhook, ver §5 |
@@ -200,6 +200,14 @@ Essa separação é a razão de a suspensão ser **coluna própria** e não um e
 novo: o próximo `customer.subscription.updated` reescreve `estado`, e uma
 suspensão que morasse ali seria desfeita em silêncio por um evento que ninguém
 dispara à mão. `tests/admin.test.mjs` mede exatamente isso.
+
+### Cortesia pelo painel
+
+**Conceder acesso de cortesia** libera o app até o fim do prazo mesmo se a
+assinatura estiver pendente. Durante uma cortesia, estender e renovar alteram
+esse prazo. Revogar ou deixar o prazo vencer devolve a decisão de acesso às
+regras de licença e assinatura. A suspensão continua prevalecendo. A ficha
+e a auditoria mostram o prazo da cortesia.
 
 ### ⛔ A exceção: `PUT /api/admin/assinantes/:tenant/estado`
 

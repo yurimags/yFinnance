@@ -166,16 +166,17 @@ async function principal() {
    */
   let preparado;
   let resolvedor = null;
-  if (config.dominioAssinantes) {
+  if (config.dominioAssinantes || config.origemCadastro) {
     resolvedor = criarResolvedor({
       dominio: config.dominioAssinantes,
+      origemCadastro: config.origemCadastro,
       registro,
       // Ver o mesmo ponto em `api/proxy.mjs`: sem `criarSeFaltar`, o assinante
       // que ainda não tem schema resolve em `util` pelo `search_path` e passa a
       // dividir o banco com todos os outros (achado B-4 da Fase Q).
       preparar: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso, criarSeFaltar: true }),
     });
-    log.info('app', `MULTI-ASSINANTE ligado: <assinante>.${config.dominioAssinantes}`);
+    log.info('app', 'MULTI-ASSINANTE ligado');
     preparado = registroPreparado;
   } else {
     // Um modo que se escolhe em silêncio é um modo que ninguém sabe em qual

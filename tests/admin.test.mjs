@@ -547,6 +547,30 @@ test('LICENÇA: estender soma, renovar reconta, revogar FECHA a porta do titular
   assert.equal(acaoInvalida.status, 400);
 });
 
+test('CORTESIA: o administrador concede, estende e revoga acesso sem alterar a cobrança', async () => {
+  const conta = await assinantes.criar(registro, { email: 'cortesia@exemplo.com' });
+  const caminho = '/api/admin/assinantes/' + conta.tenant + '/licenca';
+  const acao = (nome, dias) => comoAdmin({ caminho, metodo: 'PUT', corpo: { acao: nome, dias, motivo: 'Cortesia de teste' } });
+  const concedida = await acao('conceder', 7);
+  assert.equal(concedida.status, 200, concedida.corpo);
+  assert.equal(concedida.json.assinante.estado, 'pendente');
+  assert.equal(concedida.json.assinante.tem_acesso, true);
+  const fimInicial = Date.parse(concedida.json.assinante.cortesia_ate);
+  const token = await virarDono(conta);
+  const consultar = () => pedir({ caminho: '/api/estado', host: hostDe(conta.tenant), bearer: token });
+  assert.equal((await consultar()).status, 200);
+  const estendida = await acao('estender', 3);
+  assert.equal(Date.parse(estendida.json.assinante.cortesia_ate) - fimInicial, 3 * 86400_000);
+  assert.equal(assinantes.temAcesso(estendida.json.assinante, { agora: new Date(fimInicial + 3 * 86400_000) }), false);
+  await assinantes.suspender(registro, conta.tenant, { motivo: 'Teste da precedência' });
+  assert.equal((await consultar()).status, 402);
+  await assinantes.reativar(registro, conta.tenant);
+  const revogada = await acao('revogar');
+  assert.equal(revogada.json.assinante.cortesia_ate, null);
+  assert.equal(revogada.json.assinante.estado, 'pendente');
+  assert.equal((await consultar()).status, 402);
+});
+
 test('SUSPENSÃO: suspender fecha, reativar reabre, e o webhook não desfaz nem um nem outro', async () => {
   const fabio = await assinantes.criar(registro, { email: 'fabio@exemplo.com' });
   await assinantes.definirEstado(registro, fabio.tenant, 'ativa');

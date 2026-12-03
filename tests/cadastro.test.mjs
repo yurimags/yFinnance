@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import test from 'node:test';
+import { criarServidor, escutar, fecharTudo, prepararTenant } from '../src/app.mjs';
+import { dropSchema } from '../src/core/esquemas.mjs';
+import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
+import { criarResolvedor } from '../src/http/tenants.mjs';
+import { assinar } from '../src/integracoes/stripe.mjs';
+import { fecharBanco, prepararDeTeste, registroMigrado } from './ajuda.mjs';
+
+test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e renovação da sessão', async () => {
+  const host = 'yf-cadastro.exemplo.com';
+  const origemCadastro = 'https://' + host;
+  const priceId = 'price_essencial';
+  const webhookSecret = 'whsec_cadastro_ficticio';
+  const checkout = {
+    id: 'cs_test_cadastro123', url: 'https://checkout.stripe.com/c/pay/cs_test_cadastro123',
+    mode: 'subscription', status: 'complete', livemode: false, payment_status: 'no_payment_required',
+    customer: 'cus_cadastro', subscription: { id: 'sub_cadastro', status: 'trialing' },
+    customer_details: { email: 'cadastro@exemplo.com' },
+    line_items: { has_more: false, data: [{ price: { id: priceId }, quantity: 1 }] },
+  };
+  const registro = await registroMigrado();
+  const base = await prepararDeTeste();
+  const schemas = [];
+  const resolvedor = criarResolvedor({
+    registro, origemCadastro,
+    preparar: async ({ tenant }) => {
+      const preparado = await prepararTenant(tenant, { criarSeFaltar: true, silencioso: true });
+      schemas.push({ tenant, preparado });
+      return preparado;
+    },
+  });
+  const stripe = {
+    priceId, webhookSecret, livemode: false, diasDeTeste: 14,
+    chaveSecreta: 'rk_test_chave_ficticia', impostoAutomatico: false,
+  };
+  let iniciouCheckout = 0;
+  const buscarStripe = async (url, opcoes) => {
+    if (url.includes('/v1/prices/')) {
+      return Response.json({
+        id: priceId, active: true, livemode: false, unit_amount: 1990, currency: 'brl',
+        recurring: { interval: 'month', interval_count: 1 }, product: { name: 'Essencial', active: true },
+      });
+    }
+    if (opcoes.method === 'POST') {
+      const corpo = new URLSearchParams(opcoes.body);
+      assert.equal(corpo.get('line_items[0][price]'), priceId);
+      assert.equal(corpo.get('payment_method_collection'), 'if_required');
+      assert.equal(corpo.get('subscription_data[trial_period_days]'), '14');
+      assert.equal(corpo.get('subscription_data[trial_settings][end_behavior][missing_payment_method]'), 'cancel');
+      assert.equal(corpo.get('automatic_tax[enabled]'), 'false');
+      checkout.client_reference_id = corpo.get('client_reference_id');
+      iniciouCheckout++;
+    }
+    return Response.json(checkout);
+  };
+  const { servidor, ctx } = criarServidor(base, {
+    modo: HOSPEDADO, hosts: [host], segredoProvisionamento: 'x'.repeat(SEGREDO_MINIMO),
+    registro, resolvedor, stripe, buscarStripe,
+  });
+  const porta = await escutar(servidor, 0);
+  ctx.porta = porta;
+
+  function pedir(caminho, { corpo, headers = {} } = {}) {
+    return new Promise((resolve, reject) => {
+      const metodo = corpo === undefined ? 'GET' : 'POST';
+      const dados = corpo === undefined ? '' : typeof corpo === 'string' ? corpo : JSON.stringify(corpo);
+      const cabecalhos = { Host: host, ...headers };
+      if (metodo === 'POST') {
+        cabecalhos['Content-Type'] = 'application/json';
+        cabecalhos['Content-Length'] = Buffer.byteLength(dados);
+        if (!cabecalhos['Stripe-Signature']) cabecalhos.Origin = origemCadastro;
+      }
+      const req = http.request({ host: '127.0.0.1', port: porta, path: caminho, method: metodo, headers: cabecalhos }, (res) => {
+        let texto = '';
+        res.setEncoding('utf8');
+        res.on('data', (trecho) => { texto += trecho; });
+        res.on('end', () => resolve({ status: res.statusCode, corpo: texto, json: JSON.parse(texto), cookies: res.headers['set-cookie'] }));
+      });
+      req.on('error', reject);
+      req.end(dados);
+    });
+  }
+
+  try {
+    const oferta = await pedir('/api/cadastro/oferta');
+    assert.equal(oferta.status, 200, oferta.corpo);
+    assert.equal(oferta.json.plano.centavos, 1990);
+    assert.equal(oferta.json.dias_de_teste, 14);
+    const inicio = await pedir('/api/cadastro/checkout', { corpo: { plano: priceId } });
+    assert.equal(inicio.status, 201, inicio.corpo);
+    assert.equal(iniciouCheckout, 1);
+    assert.equal(inicio.json.url, checkout.url);
+    assert.match(inicio.cookies[0], /HttpOnly; Secure/);
+
+    const cadastro = { checkout: checkout.id, nome: 'Titular de teste', senha: 'uma senha segura 1234' };
+    const cookieCadastro = inicio.cookies[0].split(';')[0];
+    const pendente = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
+    assert.equal(pendente.status, 409, pendente.corpo);
+
+    const evento = JSON.stringify({
+      id: 'evt_checkout_cadastro', type: 'checkout.session.completed', livemode: false,
+      created: Math.floor(Date.now() / 1000), data: { object: checkout },
+    });
+    const hook = await pedir('/api/stripe/webhook', {
+      corpo: evento, headers: { 'Stripe-Signature': assinar(Buffer.from(evento), webhookSecret) },
+    });
+    assert.equal(hook.status, 200, hook.corpo);
+    assert.equal(hook.json.recebido, true);
+
+    const concluido = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
+    assert.equal(concluido.status, 201, concluido.corpo);
+    const tenant = new URL(concluido.json.destino, origemCadastro).searchParams.get('conta');
+    const auth = '/api/t/' + tenant + '/auth';
+    assert.ok(concluido.cookies[0].includes('Path=' + auth));
+    const renovado = await pedir(auth + '/refresh', {
+      corpo: {}, headers: { Cookie: concluido.cookies[0].split(';')[0] },
+    });
+    assert.equal(renovado.status, 200, renovado.corpo);
+    assert.ok(renovado.json.access);
+    const contas = await pedir('/api/t/' + tenant + '/contas', { headers: { Authorization: 'Bearer ' + renovado.json.access } });
+    assert.equal(contas.status, 200, contas.corpo);
+    const retornou = await pedir('/api/cadastro/entrar', { corpo: { email: checkout.customer_details.email, senha: cadastro.senha } });
+    assert.equal(retornou.status, 200, retornou.corpo);
+    assert.equal(retornou.json.destino, concluido.json.destino);
+  } finally {
+    await fecharTudo(servidor, base.db);
+    for (const { tenant, preparado } of schemas) {
+      await fecharBanco(preparado.db);
+      await dropSchema(tenant);
+    }
+    await fecharBanco(registro);
+  }
+});

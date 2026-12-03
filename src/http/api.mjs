@@ -49,6 +49,7 @@ import { schemaExiste } from '../core/esquemas.mjs';
 import * as admins from '../dominio/admin.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
 import * as cobranca from '../cobranca.mjs';
+import * as cadastro from './cadastro.mjs';
 import * as log from '../core/log.mjs';
 
 export const ROTAS = [];
@@ -677,7 +678,9 @@ rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
   const sessao = await stripe.criarSessaoDePortal({
     chave: ctx.stripe?.chaveSecreta ?? '',
     customerId,
-    retornoUrl: `https://${ctx.tenant}.${ctx.resolvedor.dominio}/`,
+    retornoUrl: ctx.resolvedor.origemCadastro
+      ? ctx.resolvedor.origemCadastro + '/?conta=' + ctx.tenant
+      : `https://${ctx.tenant}.${ctx.resolvedor.dominio}/`,
     // `undefined` cai no default do módulo, que é o `fetch` de verdade. É por
     // aqui que o teste injeta um duplo e nenhuma conta real é tocada.
     buscar: ctx.buscarStripe ?? undefined,
@@ -852,6 +855,11 @@ rota('DELETE', '/api/assinante', async ({ ctx, corpo }) => {
   };
 }, { status: 200 });
 
+rota('GET', '/api/cadastro/oferta', cadastro.oferta);
+rota('POST', '/api/cadastro/checkout', cadastro.abrirCheckout);
+rota('POST', '/api/cadastro/concluir', cadastro.concluir);
+rota('POST', '/api/cadastro/entrar', cadastro.entrar, { status: 200 });
+
 rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   // Fora do modo hospedado não existe registro de assinantes, e portanto esta
   // rota não existe. 404 é a resposta honesta: um app local não tem cobrança.
@@ -886,7 +894,17 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
     throw e;
   }
 
-  const r = await cobranca.aplicarEvento(ctx.registro, evento);
+  const cadastroVerificado = Boolean(ctx.resolvedor?.origemCadastro);
+  if (cadastroVerificado) {
+    if (evento.livemode !== ctx.stripe.livemode) return { recebido: true };
+    const tipoCheckout = evento.type === 'checkout.session.completed' || evento.type === 'checkout.session.async_payment_succeeded';
+    if (tipoCheckout && stripe.interpretarEvento(evento).aplicar) {
+      const sessao = await stripe.consultarCheckout({ id: evento.data?.object?.id,
+        chave: ctx.stripe.chaveSecreta, buscar: ctx.buscarStripe ?? undefined });
+      if (!stripe.checkoutDoPlano(sessao, ctx.stripe)) return { recebido: true };
+    }
+  }
+  const r = await cobranca.aplicarEvento(ctx.registro, evento, { cadastroVerificado });
 
   /**
    * ⚠️ A resposta é DELIBERADAMENTE magra, e não é economia.
@@ -1495,6 +1513,7 @@ function fichaDoAssinante(a) {
     suspensao_motivo: a.suspensao_motivo ?? null,
     licenca_inicio: a.licenca_inicio ?? null,
     licenca_fim: a.licenca_fim ?? null,
+    cortesia_ate: a.cortesia_ate ?? null,
     graca_ate: a.graca_ate ?? null,
     retencao_ate: a.retencao_ate ?? null,
     criado_em: a.criado_em,
@@ -1569,6 +1588,9 @@ rota('GET', '/api/auth/estado', async ({ db }) => ({
 }), { status: 200 });
 
 rota('POST', '/api/auth/registrar', async ({ ctx, db, corpo, req }) => {
+  if (ctx.resolvedor?.origemCadastro) {
+    throw Object.assign(new Error('Conclua o cadastro pelo Checkout do yFinnance.'), { status: 403 });
+  }
   /**
    * ⛔ O SEGUNDO FATOR DO AUTOATENDIMENTO, e sem ele a Fase C teria trocado uma
    * barreira por nada.
@@ -1617,7 +1639,7 @@ rota('POST', '/api/auth/registrar', async ({ ctx, db, corpo, req }) => {
   log.info('auth', `conta criada: usuario #${s.usuario.usuario_id}${ctx.tenant ? ` (assinante ${ctx.tenant})` : ''}`);
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
-    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro }),
+    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro, caminho: ctx.caminhoAuth }),
   };
 });
 
@@ -1627,7 +1649,7 @@ rota('POST', '/api/auth/login', async ({ ctx, db, corpo, req }) => {
   log.info('auth', `login: usuario #${s.usuario.usuario_id}${ctx.tenant ? ` (assinante ${ctx.tenant})` : ''}`);
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
-    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro }),
+    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro, caminho: ctx.caminhoAuth }),
     __status: 200,
   };
 }, { status: 200 });
@@ -1642,7 +1664,7 @@ rota('POST', '/api/auth/refresh', async ({ ctx, db, req }) => {
   const s = await auth.renovar(db, token, deOnde(req, ctx));
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
-    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro }),
+    __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro, caminho: ctx.caminhoAuth }),
     __status: 200,
   };
 }, { status: 200 });
@@ -1651,7 +1673,7 @@ rota('POST', '/api/auth/logout', ({ ctx, db, req }) => {
   const token = lerCookie(req, 'yf_refresh');
   const r = token ? auth.encerrarSessao(db, token) : { encerradas: 0 };
   // Apaga o cookie mesmo quando não havia sessão: sair tem de sair.
-  return { ...r, __cookie: cookieApagado({ seguro: ctx.cookieSeguro }), __status: 200 };
+  return { ...r, __cookie: cookieApagado({ seguro: ctx.cookieSeguro, caminho: ctx.caminhoAuth }), __status: 200 };
 }, { status: 200 });
 
 rota('GET', '/api/auth/eu', async ({ db, usuario }) => {
@@ -1674,7 +1696,7 @@ rota('POST', '/api/auth/senha', async ({ ctx, db, corpo, usuario }) => {
   // A troca derrubou todas as sessões, inclusive a atual — o cookie tem de ir
   // junto, senão o cliente tentaria renovar com um refresh já revogado e
   // levaria um 401 sem entender por quê.
-  return { ...r, __cookie: cookieApagado({ seguro: ctx.cookieSeguro }), __status: 200 };
+  return { ...r, __cookie: cookieApagado({ seguro: ctx.cookieSeguro, caminho: ctx.caminhoAuth }), __status: 200 };
 }, { status: 200 });
 
 rota('POST', '/api/auth/revogar', async ({ ctx, db, usuario }) => {
@@ -1683,7 +1705,7 @@ rota('POST', '/api/auth/revogar', async ({ ctx, db, usuario }) => {
     e.status = 401;
     throw e;
   }
-  return { revogadas: await auth.revogarTudo(db, usuario.sub, 'revogadas pelo usuário'), __cookie: cookieApagado({ seguro: ctx.cookieSeguro }), __status: 200 };
+  return { revogadas: await auth.revogarTudo(db, usuario.sub, 'revogadas pelo usuário'), __cookie: cookieApagado({ seguro: ctx.cookieSeguro, caminho: ctx.caminhoAuth }), __status: 200 };
 }, { status: 200 });
 
 // ---------------------------------------------------------------------------

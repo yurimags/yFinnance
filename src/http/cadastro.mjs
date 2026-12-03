@@ -1,0 +1,132 @@
+import { createHash, randomBytes } from 'node:crypto';
+import * as assinantes from '../core/assinantes.mjs';
+import * as auth from '../dominio/auth.mjs';
+import * as stripe from '../integracoes/stripe.mjs';
+import { cookieDeRefresh, lerCookie, tokensIguais } from './seguranca.mjs';
+
+const COOKIE_CADASTRO = 'yf_cadastro';
+const UMA_HORA = 3600;
+const provaValida = /^[a-f0-9]{64}$/;
+
+function erro(status, mensagem) {
+  return Object.assign(new Error(mensagem), { status });
+}
+
+function opcoes({ ctx, req }) {
+  const origem = ctx.resolvedor?.origemCadastro;
+  if (!origem || !ctx.registro || req.headers.host !== new URL(origem).host) {
+    throw erro(404, 'cadastro indisponível neste endereço');
+  }
+  return { origem, chave: ctx.stripe.chaveSecreta, buscar: ctx.buscarStripe ?? undefined };
+}
+
+function cookieCadastro(prova, segundos) {
+  return COOKIE_CADASTRO + '=' + prova + '; Path=/api/cadastro; HttpOnly; Secure; SameSite=Strict; Max-Age=' + segundos;
+}
+
+function lerProva(req) {
+  try {
+    const prova = lerCookie(req, COOKIE_CADASTRO);
+    return provaValida.test(prova ?? '') ? prova : null;
+  } catch {
+    return null;
+  }
+}
+
+const referencia = (prova) => createHash('sha256').update(prova).digest('hex');
+
+function sessaoDoApp(req, conta, usuario, preparado) {
+  return auth.abrirSessao(preparado.db, usuario, {
+    tenant: conta.tenant,
+    userAgent: req.headers['user-agent'] ?? '',
+    ip: req.socket?.remoteAddress ?? '',
+  });
+}
+
+function respostaDaSessao(ctx, conta, sessao) {
+  return {
+    destino: '/?conta=' + conta.tenant,
+    __cookie: cookieDeRefresh(sessao.refresh.token, {
+      segundos: auth.REFRESH_DIAS * 86400,
+      seguro: ctx.cookieSeguro,
+      caminho: '/api/t/' + conta.tenant + '/auth',
+    }),
+  };
+}
+
+export async function oferta({ ctx, req }) {
+  const preco = await stripe.consultarPreco({ ...opcoes({ ctx, req }), priceId: ctx.stripe.priceId });
+  if (!preco?.active || preco.livemode !== ctx.stripe.livemode || !preco.recurring
+    || !Number.isSafeInteger(preco.unit_amount) || preco.unit_amount <= 0
+    || typeof preco.product?.name !== 'string' || preco.product.active !== true) {
+    throw erro(503, 'O plano de assinatura está indisponível.');
+  }
+  return {
+    plano: {
+      id: preco.id,
+      nome: preco.product.name,
+      descricao: preco.product.description ?? '',
+      centavos: preco.unit_amount,
+      moeda: preco.currency,
+      intervalo: preco.recurring.interval,
+      intervalo_total: preco.recurring.interval_count,
+    },
+    dias_de_teste: ctx.stripe.diasDeTeste,
+  };
+}
+
+export async function abrirCheckout({ ctx, req, corpo }) {
+  const configuracao = opcoes({ ctx, req });
+  if (String(corpo?.plano ?? '') !== ctx.stripe.priceId) throw erro(400, 'Selecione um plano disponível.');
+  const prova = lerProva(req) ?? randomBytes(32).toString('hex');
+  const sessao = await stripe.criarCheckout({
+    ...configuracao,
+    priceId: ctx.stripe.priceId,
+    referencia: referencia(prova),
+    dias: ctx.stripe.diasDeTeste,
+    impostoAutomatico: ctx.stripe.impostoAutomatico,
+  });
+  let url;
+  try { url = new URL(sessao?.url); } catch { throw erro(502, 'O Stripe não retornou o Checkout.'); }
+  if (url.origin !== 'https://checkout.stripe.com') throw erro(502, 'O Stripe não retornou o Checkout.');
+  return { url: url.href, __cookie: cookieCadastro(prova, UMA_HORA) };
+}
+
+export async function concluir({ ctx, req, corpo }) {
+  const configuracao = opcoes({ ctx, req });
+  const prova = lerProva(req);
+  if (!prova) throw erro(403, 'Reabra o cadastro no navegador em que iniciou o Checkout.');
+  auth.validarSenha(corpo?.senha);
+  const sessao = await stripe.consultarCheckout({ ...configuracao, id: corpo?.checkout });
+  if (!stripe.checkoutDoPlano(sessao, ctx.stripe) || sessao.status !== 'complete'
+    || !tokensIguais(referencia(prova), sessao.client_reference_id)
+    || !['active', 'trialing'].includes(sessao?.subscription?.status)
+    || typeof sessao.customer !== 'string') {
+    throw erro(403, 'Não foi possível confirmar o Checkout desta conta.');
+  }
+  const conta = await assinantes.porCustomerStripe(ctx.registro, sessao.customer);
+  if (!conta || conta.stripe_subscription_id !== sessao.subscription.id || !assinantes.temAcesso(conta)) {
+    throw erro(409, 'O Stripe ainda está confirmando a assinatura. Tente novamente em instantes.');
+  }
+  const { preparado } = await ctx.resolvedor.resolver(req.headers.host, conta.tenant);
+  const novo = await auth.registrar_(preparado.db, { email: conta.email, senha: corpo.senha, nome: corpo.nome ?? '' });
+  const usuario = await auth.porEmail(preparado.db, novo.email);
+  return respostaDaSessao(ctx, conta, await sessaoDoApp(req, conta, usuario, preparado));
+}
+
+export async function entrar({ ctx, req, corpo }) {
+  opcoes({ ctx, req });
+  const email = String(corpo?.email ?? '').trim().toLowerCase();
+  const senha = String(corpo?.senha ?? '');
+  if (!email || email.length > 254 || senha.length < 1 || senha.length > 256) {
+    throw erro(401, 'E-mail ou senha incorretos.');
+  }
+  const conta = await assinantes.porEmail(ctx.registro, email);
+  if (!conta) {
+    auth.derivar(senha, 'sal-inexistente-para-igualar-o-tempo');
+    throw erro(401, 'E-mail ou senha incorretos.');
+  }
+  const { preparado } = await ctx.resolvedor.resolver(req.headers.host, conta.tenant);
+  const usuario = await auth.autenticar(preparado.db, { email, senha });
+  return respostaDaSessao(ctx, conta, await sessaoDoApp(req, conta, usuario, preparado));
+}

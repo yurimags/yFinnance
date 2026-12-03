@@ -58,11 +58,12 @@ schema de assinante. Versão atual: **v1**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v1**
+`registro`. Versão atual: **v2**
 
 | arquivo | o que traz |
 |---|---|
 | `001-inicial.sql` | 6 tabelas, 7 índices e o trigger anti-`TRUNCATE` da auditoria da plataforma |
+| `002-cortesia-de-licenca.sql` | prazo de cortesia que o operador concede sem alterar o estado da assinatura |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A

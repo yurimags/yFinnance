@@ -145,9 +145,10 @@ async function montarContexto() {
    */
   let preparado;
 
-  if (cfg.dominioAssinantes) {
+  if (cfg.dominioAssinantes || cfg.origemCadastro) {
     resolvedor = criarResolvedor({
       dominio: cfg.dominioAssinantes,
+      origemCadastro: cfg.origemCadastro,
       registro,
       // O schema de cada assinante nasce por ESTA função, e não por uma cópia:
       // duas versões de "como nasce o banco de um assinante" divergiriam na
@@ -165,7 +166,7 @@ async function montarContexto() {
       // e o banco dele passa a ser o de todo mundo (achado B-4 da Fase Q).
       preparar: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso, criarSeFaltar: true }),
     });
-    log.info('app', `MULTI-ASSINANTE ligado: <assinante>.${cfg.dominioAssinantes}`);
+    log.info('app', 'MULTI-ASSINANTE ligado');
     // No modo multi-assinante o banco base não é de ninguém: quem responde por
     // uma requisição é o resolvedor, e `ctx.db` nunca é lido para dado de
     // cliente. O registro serve de base porque é o handle que já está aberto.

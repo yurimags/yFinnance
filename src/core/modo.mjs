@@ -173,11 +173,11 @@ export function configHospedado(env = process.env) {
   }
   if (!stripe.chaveSecreta) {
     faltando.push('STRIPE_SECRET_KEY (a chave secreta — sem ela não há como abrir checkout nem portal)');
-  } else if (!/^sk_(test|live)_/.test(stripe.chaveSecreta)) {
+  } else if (!/^(?:sk|rk)_(test|live)_/.test(stripe.chaveSecreta)) {
     // A forma é conferida porque o erro mais provável é colar a PUBLICÁVEL
     // (`pk_…`) no lugar da secreta — e isso daria 401 do Stripe só na primeira
     // cobrança de verdade, que é o pior momento possível para descobrir.
-    faltando.push('STRIPE_SECRET_KEY não tem a forma de chave secreta (`sk_test_…` ou `sk_live_…`)');
+    faltando.push('STRIPE_SECRET_KEY não tem a forma de chave secreta ou restrita do Stripe');
   }
   if (!stripe.priceId) {
     faltando.push('STRIPE_PRICE_ID (o preço da assinatura, criado no Dashboard — nunca no código)');
@@ -275,13 +275,35 @@ export function configHospedado(env = process.env) {
     );
   }
 
-  const assinante = String(env.YF_ASSINANTE ?? '').trim().toLowerCase();
+  const urlCadastro = String(env.YF_URL_CADASTRO ?? '').trim();
+  let origemCadastro = null;
+  if (urlCadastro) {
+    try {
+      const url = new URL(urlCadastro);
+      if (url.protocol !== 'https:' || url.origin !== urlCadastro || url.port) throw new Error();
+      origemCadastro = url.origin;
+      if (!hosts.includes(url.hostname)) hosts.push(url.hostname);
+    } catch {
+      faltando.push('YF_URL_CADASTRO precisa ser uma origem HTTPS sem porta, caminho ou credenciais');
+    }
+    if (dominioAssinantes) faltando.push('YF_URL_CADASTRO e YF_DOMINIO_ASSINANTES são mutuamente exclusivos');
+    const alvo = env.VERCEL_ENV;
+    if ((alvo === 'production' && !stripe.chaveSecreta.includes('_live_'))
+      || (alvo === 'preview' && !stripe.chaveSecreta.includes('_test_'))) {
+      faltando.push('STRIPE_SECRET_KEY precisa pertencer ao ambiente Stripe correspondente ao deploy');
+    }
+  }
+  stripe.livemode = stripe.chaveSecreta.includes('_live_');
+  stripe.diasDeTeste = 14;
+  stripe.impostoAutomatico = String(env.STRIPE_AUTOMATIC_TAX ?? '').trim() === '1';
+
+  const assinante = urlCadastro ? '' : String(env.YF_ASSINANTE ?? '').trim().toLowerCase();
   if (assinante && dominioAssinantes) {
     faltando.push(
       'YF_ASSINANTE e YF_DOMINIO_ASSINANTES foram declaradas JUNTAS, e os dois modos são '
       + 'mutuamente exclusivos: declare o domínio (multi-assinante) OU o assinante único, nunca ambos',
     );
-  } else if (!assinante && !dominioAssinantes) {
+  } else if (!assinante && !dominioAssinantes && !urlCadastro) {
     faltando.push(
       'YF_ASSINANTE (o assinante único servido por esta instância) ou YF_DOMINIO_ASSINANTES '
       + '(o domínio do modo multi-assinante) — sem uma das duas o app sobe e responde 500 em '
@@ -308,6 +330,7 @@ export function configHospedado(env = process.env) {
     stripe,
     telegram: { segredoWebhook: telegramSegredo || null },
     dominioAssinantes: dominioAssinantes || null,
+    origemCadastro,
     assinante: assinante || null,
   };
 }

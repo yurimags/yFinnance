@@ -116,12 +116,12 @@ export function lerCookie(req, nome) {
  * enviado por HTTP. Em servidor de verdade, com TLS, esta é a primeira linha a
  * mudar — e é por isso que ela está isolada aqui, e não espalhada.
  */
-export function cookieDeRefresh(token, { segundos, seguro = false }) {
+export function cookieDeRefresh(token, { segundos, seguro = false, caminho = '/api/auth' }) {
   const partes = [
     `yf_refresh=${encodeURIComponent(token)}`,
     'HttpOnly',
     'SameSite=Strict',
-    'Path=/api/auth',
+    'Path=' + caminho,
     `Max-Age=${segundos}`,
   ];
   // A "primeira linha a mudar" que o comentário acima previa. `Secure` só entra
@@ -131,8 +131,8 @@ export function cookieDeRefresh(token, { segundos, seguro = false }) {
   return partes.join('; ');
 }
 
-export function cookieApagado({ seguro = false } = {}) {
-  const partes = ['yf_refresh=', 'HttpOnly', 'SameSite=Strict', 'Path=/api/auth', 'Max-Age=0'];
+export function cookieApagado({ seguro = false, caminho = '/api/auth' } = {}) {
+  const partes = ['yf_refresh=', 'HttpOnly', 'SameSite=Strict', 'Path=' + caminho, 'Max-Age=0'];
   // O apagamento tem de casar com os atributos do cookie que apaga: o navegador
   // trata `Secure` como parte da identidade do cookie. Apagar sem ele deixaria
   // o cookie seguro VIVO no logout — a falha mais silenciosa possível aqui.

@@ -393,7 +393,7 @@ export async function definirEstado(db, tenant, estado, { agora = new Date(), ev
  */
 async function alterar(db, tenant, aplicar) {
   return transacao(db, async (b) => {
-    const antes = await porTenant(b, tenant);
+    const antes = await b.um('select * from assinantes where tenant = $1 for update', [String(tenant)]);
     if (!antes) throw new ErroDeAssinatura('assinante não encontrado', { status: 404 });
     await aplicar(b, antes);
     const depois = await b.um(
@@ -413,7 +413,8 @@ export async function definirPlano(db, tenant, plano) {
 }
 
 /**
- * A VIGÊNCIA concedida à mão: estender, renovar ou revogar.
+ * A vigência administrativa e a cortesia têm prazos independentes.
+ * Uma cortesia autoriza acesso sem alterar a situação da cobrança.
  *
  * As três são a mesma escrita com aritmética diferente, e por isso são um
  * parâmetro e não três funções — três funções com um `update` cada dariam três
@@ -428,7 +429,7 @@ export async function definirPlano(db, tenant, plano) {
  *     que é o oposto de revogado) e não olha para trás — revogar é um evento
  *     com data, e a data é a de quem revogou.
  */
-export const ACOES_DE_LICENCA = Object.freeze(['estender', 'renovar', 'revogar']);
+export const ACOES_DE_LICENCA = Object.freeze(['conceder', 'estender', 'renovar', 'revogar']);
 
 export async function definirLicenca(db, tenant, { acao, dias = 0, agora = new Date() } = {}) {
   if (!ACOES_DE_LICENCA.includes(acao)) {
@@ -444,6 +445,14 @@ export async function definirLicenca(db, tenant, { acao, dias = 0, agora = new D
   const iso = new Date(agoraMs).toISOString();
 
   return alterar(db, tenant, async (b, a) => {
+    if (acao === 'conceder' || a.cortesia_ate) {
+      const atual = Date.parse(a.cortesia_ate ?? '');
+      const base = acao === 'estender' && atual > agoraMs ? atual : agoraMs;
+      const cortesiaAte = acao === 'revogar' ? null : new Date(base + n * DIAS_MS).toISOString();
+      await b.executar('update assinantes set cortesia_ate = $1 where tenant = $2', [cortesiaAte, a.tenant]);
+      return;
+    }
+
     let fim;
     if (acao === 'revogar') {
       fim = iso;
@@ -518,6 +527,7 @@ export function temAcesso(assinante, { agora = new Date() } = {}) {
    * FECHA — mesma disciplina do `graca_ate`.
    */
   if (assinante.suspenso_em) return false;
+  if (Date.parse(assinante.cortesia_ate ?? '') > new Date(agora).getTime()) return true;
 
   if (assinante.licenca_fim !== null && assinante.licenca_fim !== undefined) {
     const fim = Date.parse(assinante.licenca_fim);

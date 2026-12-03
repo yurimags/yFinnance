@@ -144,8 +144,8 @@ export function aceitaHost(host, { hosts = [], dominio = null, permitidos = null
  * (ADR-0045 §4) fica sem motivo para existir, e o item da §7 do checklist de
  * promoção sai com ela.
  */
-export function criarResolvedor({ dominio, registro, preparar }) {
-  if (!dominio) throw new ErroDeAssinante('o resolvedor exige o domínio dos assinantes', { status: 500 });
+export function criarResolvedor({ dominio = null, origemCadastro = null, registro, preparar }) {
+  if (!dominio && !origemCadastro) throw new ErroDeAssinante('o resolvedor exige o domínio dos assinantes', { status: 500 });
   if (!registro) throw new ErroDeAssinante('o resolvedor exige o registro de assinantes', { status: 500 });
   if (typeof preparar !== 'function') throw new ErroDeAssinante('o resolvedor exige `preparar`', { status: 500 });
 
@@ -153,6 +153,7 @@ export function criarResolvedor({ dominio, registro, preparar }) {
 
   return {
     dominio,
+    origemCadastro,
 
     /** Quantos handles de assinante estão em cache agora. Para teste e diagnóstico. */
     get abertos() {
@@ -172,8 +173,8 @@ export function criarResolvedor({ dominio, registro, preparar }) {
      * de assinante e não é de ninguém é ou erro de DNS, ou tentativa — e as
      * duas merecem 404, não o banco de outra pessoa.
      */
-    async resolver(host) {
-      const tenant = subdominioDe(host, dominio);
+    async resolver(host, tenantNaRota = null) {
+      const tenant = origemCadastro ? tenantNaRota : subdominioDe(host, dominio);
       if (tenant === null) return null;
 
       // Segunda conferência da forma, depois de já ter passado pelo regex.

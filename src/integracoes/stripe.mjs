@@ -225,6 +225,7 @@ export function estadoDeStatus(status) {
 /** Os tipos de evento que este app age sobre. Qualquer outro é ignorado. */
 export const TIPOS_TRATADOS = Object.freeze([
   'checkout.session.completed',
+  'checkout.session.async_payment_succeeded',
   'customer.subscription.created',
   'customer.subscription.updated',
   'customer.subscription.deleted',
@@ -265,9 +266,11 @@ export function interpretarEvento(evento) {
   // `?.id` espalhado por cada ramo abaixo.
   const idDe = (v) => (typeof v === 'string' ? v : (typeof v?.id === 'string' ? v.id : null));
   const customerId = idDe(objeto.customer);
+  const assinaturaDeFatura = idDe(objeto.parent?.subscription_details?.subscription ?? objeto.subscription);
 
   switch (tipo) {
-    case 'checkout.session.completed': {
+    case 'checkout.session.completed':
+    case 'checkout.session.async_payment_succeeded': {
       /**
        * ⛔ O redirect do checkout NÃO é prova de pagamento, e esta rama é a
        * única que poderia ser confundida com ele. A prova é este evento, que
@@ -316,10 +319,10 @@ export function interpretarEvento(evento) {
      * alcançava; medido em 17/08/2026.
      */
     case 'invoice.payment_failed':
-      return { ...base, aplicar: true, estado: 'inadimplente', customerId, subscriptionId: idDe(objeto.subscription), email: objeto.customer_email ?? null };
+      return { ...base, aplicar: true, estado: 'inadimplente', customerId, subscriptionId: assinaturaDeFatura, email: objeto.customer_email ?? null };
 
     case 'invoice.payment_succeeded':
-      return { ...base, aplicar: true, estado: 'ativa', customerId, subscriptionId: idDe(objeto.subscription), email: objeto.customer_email ?? null };
+      return { ...base, aplicar: true, estado: 'ativa', customerId, subscriptionId: assinaturaDeFatura, email: objeto.customer_email ?? null };
 
     default:
       // Inalcançável: `TIPOS_TRATADOS` já filtrou. Fica porque um `case` novo
@@ -341,7 +344,7 @@ export function interpretarEvento(evento) {
  * chave simples; parâmetro aninhado (`line_items[0][price]`) é escrito assim
  * pelo chamador, que é como a própria documentação do Stripe o escreve.
  */
-export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', buscar = globalThis.fetch, base = BASE } = {}) {
+export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', buscar = globalThis.fetch, base = BASE, idempotencia = null } = {}) {
   const segredo = String(chave ?? '');
   if (!segredo) throw new ErroDeStripe('chave secreta do Stripe não configurada', { status: 500 });
   if (typeof buscar !== 'function') throw new ErroDeStripe('cliente HTTP indisponível', { status: 500 });
@@ -353,6 +356,8 @@ export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', bu
     Authorization: `Bearer ${segredo}`,
     'Content-Type': 'application/x-www-form-urlencoded',
   };
+
+  if (idempotencia) cabecalhos['Idempotency-Key'] = idempotencia;
 
   const resposta = await buscar(`${base}${caminho}`, {
     method: metodo,
@@ -369,8 +374,7 @@ export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', bu
   }
 
   if (!resposta.ok) {
-    const motivo = dados?.error?.message ?? `HTTP ${resposta.status}`;
-    const erro = new ErroDeStripe(`Stripe recusou: ${motivo}`, { status: 502 });
+    const erro = new ErroDeStripe('O Stripe recusou a operação de cobrança. Tente novamente.', { status: 502 });
     // O status que o STRIPE devolveu, à parte do `status` que este app responde.
     // `cancelarAssinatura` precisa distinguir "não existe mais" de "falhou".
     erro.statusDoStripe = resposta.status;
@@ -403,27 +407,42 @@ export async function cancelarAssinatura({ chave, subscriptionId, ...resto } = {
   }
 }
 
-/**
- * ⛔ NÃO EXISTE `criarSessaoDeCheckout` NESTE ARQUIVO, e a ausência é a decisão
- * do ADR-0045 (§5.5 da Fase D).
- *
- * Ela existiu na Fase C, com teste verde e **zero chamadores em produção** — a
- * armadilha 4 do prompt em estado declarado. A Fase D exigia uma de duas
- * respostas: ligá-la, ou dizer que a venda acontece fora do app. A segunda é a
- * verdadeira, e é a que custa menos código:
- *
- *   · a primeira venda é um **Payment Link** do Stripe, configurado no painel.
- *     É uma URL, não uma chamada de API — não há sessão a criar, não há
- *     `success_url` a configurar, e não há mais uma chave secreta em uso;
- *   · quem ainda não assinou não tem subdomínio, não tem banco e não tem token.
- *     Não existe requisição autenticada de onde um checkout pudesse partir;
- *   · o que traz esse cliente para dentro já existe e é o único caminho
- *     confiável: `checkout.session.completed`, assinado, pelo webhook.
- *
- * A renovação, a troca de cartão e o cancelamento são outra história: quem já
- * paga TEM subdomínio, banco e token, e para esses existe `criarSessaoDePortal`,
- * logo abaixo — com chamador desde a Fase D.
- */
+export function consultarPreco({ priceId, ...opcoes }) {
+  return chamar('/v1/prices/' + encodeURIComponent(priceId) + '?expand%5B%5D=product', { ...opcoes, metodo: 'GET' });
+}
+
+export function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, ...opcoes }) {
+  return chamar('/v1/checkout/sessions', {
+    ...opcoes,
+    idempotencia: 'yfinnance-cadastro-' + referencia,
+    corpo: {
+      mode: 'subscription',
+      client_reference_id: referencia,
+      'line_items[0][price]': priceId,
+      'line_items[0][quantity]': '1',
+      'automatic_tax[enabled]': String(impostoAutomatico === true),
+      payment_method_collection: 'if_required',
+      'subscription_data[trial_period_days]': String(dias),
+      'subscription_data[trial_settings][end_behavior][missing_payment_method]': 'cancel',
+      success_url: origem + '/?checkout={CHECKOUT_SESSION_ID}',
+      cancel_url: origem + '/?cadastro=1',
+    },
+  });
+}
+
+export function consultarCheckout({ id, ...opcoes }) {
+  if (!/^cs_(?:test|live)_[A-Za-z0-9]+$/.test(String(id ?? ''))) {
+    throw new ErroDeStripe('Sessão de checkout inválida.', { status: 400 });
+  }
+  return chamar('/v1/checkout/sessions/' + id + '?expand%5B%5D=line_items&expand%5B%5D=subscription', { ...opcoes, metodo: 'GET' });
+}
+
+export function checkoutDoPlano(sessao, { priceId, livemode }) {
+  const itens = sessao?.line_items;
+  return sessao?.livemode === livemode && sessao?.mode === 'subscription'
+    && itens?.has_more === false && itens.data?.length === 1
+    && itens.data[0].price?.id === priceId && itens.data[0].quantity === 1;
+}
 
 /**
  * Portal de cobrança HOSPEDADO — trocar cartão, ver faturas, cancelar.

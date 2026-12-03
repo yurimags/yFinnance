@@ -135,6 +135,9 @@ test('DoD — nenhuma URL externa no código, fora das três saídas declaradas'
     // hospedado ela é o produto. Entra aqui como decisão registrada, e é por
     // isso que o portão reprovou antes desta linha existir.
     ['src/integracoes/stripe.mjs', /api\.stripe\.com/],
+    // Checkout hospedado: este endereço só valida o redirecionamento do navegador.
+    ['src/http/cadastro.mjs', /^https:\/\/checkout\.stripe\.com$/],
+    ['src/web/app.js', /^https:\/\/checkout\.stripe\.com$/],
     ['src/web/favicon.svg', /www\.w3\.org/],
     ['src/web/componentes.js', /www\.w3\.org\/2000\/svg/],
     // O grão do substrato é um `data:image/svg+xml` embutido, e SVG inline

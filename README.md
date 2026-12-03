@@ -104,28 +104,20 @@ primeiro Tab da página oferece "pular para o conteúdo".
 
 ## Como o dinheiro entra: a cobrança
 
-O produto é pago, e a cobrança é **hospedada pelo Stripe** (ADR-0045). O app
-**nunca vê cartão**, e isso é decisão de desenho, não conveniência:
+O yFinnance oferece assinatura com Stripe Checkout hospedado. O cadastro público
+é habilitado por ambiente com `YF_URL_CADASTRO`. A tela mostra o preço recorrente
+do Stripe e oferece 14 dias de teste sem cartão. Se o usuário não adicionar um
+meio de pagamento, a assinatura é cancelada ao fim do teste.
 
-- quem cobra é um **Payment Link** em modo assinatura. O app não cria sessão de
-  checkout;
-- o **e-mail** que o link coleta é a chave que liga o pagamento à conta
-  (ADR-0042 §7.1);
-- a **única fonte de verdade** sobre quem pagou é o webhook
-  `POST /api/stripe/webhook`. Nem parâmetro, nem cabeçalho, nem "o checkout
-  redirecionou com sucesso";
-- o webhook autentica por **HMAC-SHA256 do corpo cru**, com janela de replay de
-  300 s e comparação em tempo constante. Ele aceita **mais de um segredo** ao
-  mesmo tempo, que é o que torna possível rotacionar sem janela cega (ADR-0047 §4).
+O webhook valida a assinatura do evento, o ambiente e o preço do Checkout.
+A conclusão do cadastro exige a sessão do Stripe e o cookie do navegador que
+iniciou o Checkout. Depois da criação da conta, o identificador na URL escolhe
+o schema e o token de sessão vinculado à conta autoriza o acesso. O painel
+`/admin` usa credenciais separadas e pode conceder cortesia com prazo.
 
-⛔ **`temAcesso` é chamado num lugar só**, na resolução da requisição, e ele
-deriva do cliente **nada**: só a linha do registro, que só o webhook escreve.
-Sem assinatura válida a resposta é **402** — e não 403, porque o significado é
-"pague", não "você não é você".
-
-⚠️ **O que ainda NÃO existe:** produto, preço, Payment Link e endpoint de
-webhook não estão criados na conta do Stripe. As três variáveis do preview
-carregam **placeholders sintéticos**. Ver `docs/ANDAMENTO-FASE-S.md` §3 (S.4).
+O servidor conserva o modo de um assinante e o modo por subdomínio para
+instalações existentes. Veja também [Administração](docs/admin.md) e a
+[configuração de ambiente](.env.example).
 
 ---
 
@@ -261,6 +253,7 @@ com um erro que fala de rede. **ADR-0064**.
 |---|---|
 | `adaptador.test.mjs` | a fronteira da função do Vercel: as duas formas de invocação (C-24) |
 | `admin.test.mjs` | o painel de administração: sessão própria, escrita e trilha |
+| `cadastro.test.mjs` | oferta, Checkout sem cartão, webhook e sessão no cadastro público |
 | `admin-painel.test.mjs` | painel do operador: quem pode ser desativado, textos da confirmação e identidade B1 |
 | `agregar.test.mjs` | as contas que a tela faz sozinha, sem passar pelo servidor |
 | `allowlist-tenant.test.mjs` | o recíproco da allowlist, agora **com** assinante |

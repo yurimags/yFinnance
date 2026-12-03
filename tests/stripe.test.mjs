@@ -303,6 +303,7 @@ test('EVENTO: sem id na forma do Stripe, ou sem `created`, é ILEGÍVEL', () => 
 
 test('EVENTO: a lista de tipos tratados é fechada e nomeada', () => {
   assert.deepEqual([...TIPOS_TRATADOS].sort(), [
+    'checkout.session.async_payment_succeeded',
     'checkout.session.completed',
     'customer.subscription.created',
     'customer.subscription.deleted',
@@ -352,7 +353,8 @@ test('REDE: recusa do Stripe vira 502 e NÃO ecoa a chave secreta', async () => 
 
   assert.ok(e instanceof ErroDeStripe, 'recusa do Stripe tem de virar ErroDeStripe, não erro cru');
   assert.equal(e.status, 502);
-  assert.match(e.message, /No such price|HTTP 400/);
+  assert.match(e.message, /Stripe recusou a operação de cobrança/);
+  assert.doesNotMatch(e.message, /No such price/);
   assert.ok(!e.message.includes('SEGREDO_QUE_NAO_PODE_VAZAR'), 'a chave nunca entra em mensagem de erro');
 });
 

@@ -588,7 +588,7 @@ async function abrirLista() {
     { titulo: 'Identificador', render: (a) => el('code', { texto: a.tenant }) },
     { titulo: 'Situação', render: situacao },
     { titulo: 'Plano', render: (a) => a.plano_rotulo },
-    { titulo: 'Licença até', render: (a) => dia(a.licenca_fim) },
+    { titulo: 'Licença até', render: (a) => dia(a.cortesia_ate ?? a.licenca_fim) },
     { titulo: 'Desde', render: (a) => dia(a.criado_em) },
     { titulo: '', render: (a) => botao('Abrir', () => abrirFicha(a.tenant), { classe: 'botao--mini' }) },
   ];
@@ -639,6 +639,7 @@ async function abrirFicha(tenant) {
     linha('Plano', a.plano_rotulo),
     linha('Limite de contas', a.limites?.contas ?? 'sem limite'),
     linha('Limite de lançamentos', a.limites?.transacoes ?? 'sem limite'),
+    linha('Cortesia até', quando(a.cortesia_ate)),
     linha('Vigência desde', quando(a.licenca_inicio)),
     linha('Vigência até', quando(a.licenca_fim) === '—' ? 'sem prazo' : quando(a.licenca_fim)),
     linha('Graça até', quando(a.graca_ate)),
@@ -705,7 +706,7 @@ function resumirMudanca(x) {
   if (!x.antes) return 'conta criada';
 
   const mudou = [];
-  for (const chave of ['plano', 'licenca_fim', 'suspenso', 'estado']) {
+  for (const chave of ['plano', 'licenca_fim', 'cortesia_ate', 'suspenso', 'estado']) {
     if (JSON.stringify(x.antes[chave]) !== JSON.stringify(x.depois[chave])) {
       mudou.push(`${chave}: ${formatarValor(x.antes[chave])} → ${formatarValor(x.depois[chave])}`);
     }
@@ -839,10 +840,11 @@ function abrirEstado(a) {
 
 function abrirLicenca(a) {
   const acao = selecao('acao', [
-    { valor: 'estender', rotulo: 'Estender: soma ao prazo atual' },
+    { valor: 'conceder', rotulo: 'Conceder acesso de cortesia' },
+    { valor: 'estender', rotulo: 'Estender o prazo atual' },
     { valor: 'renovar', rotulo: 'Renovar: reconta a partir de hoje' },
-    { valor: 'revogar', rotulo: 'Revogar: fecha o acesso agora' },
-  ], 'estender');
+    { valor: 'revogar', rotulo: 'Revogar a licença' },
+  ], a.cortesia_ate || a.licenca_fim ? 'estender' : 'conceder');
   const dias = texto('dias', '30', { inputmode: 'numeric' });
   const motivo = texto('motivo', '');
   const campoDias = campo('Dias', dias, { dica: 'Ignorado ao revogar.' });
@@ -856,7 +858,7 @@ function abrirLicenca(a) {
     campo('Ação', acao),
     campoDias,
     campo('Motivo', motivo),
-    el('p', { class: 'campo__dica', texto: 'A licença é independente da assinatura no Stripe: revogar fecha a porta sem cancelar a cobrança.' }),
+    el('p', { class: 'campo__dica', texto: 'A cortesia libera o app até a data escolhida. Se houver cortesia, estender, renovar e revogar afetam esse prazo. A cobrança continua regida pelo Stripe.' }),
   ]), {
     acoes: [
       botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),

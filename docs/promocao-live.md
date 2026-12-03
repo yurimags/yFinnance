@@ -1,5 +1,30 @@
 # Promoção para LIVE — o checklist humano
 
+## Publicação com cadastro no Vercel
+
+O cadastro do ADR-0068 usa Stripe Checkout e o mesmo domínio para todos
+os assinantes. Para este fluxo, configure `YF_URL_CADASTRO` nos dois ambientes.
+A origem do Preview do Stripe é `https://yfinnance-stripe-preview.vercel.app`.
+O Vercel exige um plano que permita uso comercial antes de ativar a oferta
+em produção.
+
+1. Confirme os bancos e as chaves restritas de cada ambiente. Configure
+   `STRIPE_PRICE_ID` e `STRIPE_WEBHOOK_SECRET` próprios de teste e de live.
+2. Faça o resguardo do registro de produção e aplique a migration
+   `002-cortesia-de-licenca.sql` pelo executor normal. Verifique o operador
+   em `/admin` com credenciais próprias de produção.
+3. Aponte o webhook live para `/api/stripe/webhook` na origem de produção.
+   Inscreva os tipos em `TIPOS_TRATADOS` de `src/integracoes/stripe.mjs` e
+   valide uma entrega assinada e o catálogo. O fluxo usa Checkout hospedado
+   com teste de 14 dias sem cartão e portal de cobrança do Stripe.
+4. Ative `STRIPE_AUTOMATIC_TAX` após a habilitação no Stripe e a confirmação
+   dos registros aplicáveis. A decisão temporária é manter o cálculo desligado.
+
+Valide o cadastro completo no sandbox e confira o ambiente live com
+consultas de leitura e evento sem efeito. Mantenha a produção comercial
+desativada até esses requisitos estarem confirmados.
+
+
 > **Este documento é o entregável final do projeto.** Depois da Fase L não há
 > outro prompt para carregá-lo adiante: **é aqui que ele vive.**
 >

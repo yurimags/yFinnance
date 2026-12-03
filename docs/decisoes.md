@@ -5427,3 +5427,24 @@ estabilizou nas três chamadas seguintes.
 É a mesma corrida que o modo multi-assinante já aceita por decisão (ADR-0065 §2),
 e a janela é de **um boot por assinante novo**. Fica registrada, e não escondida:
 quem vir esse 500 na estreia de um assinante saberá que é isto, e não outra coisa.
+
+## ADR-0068 — Cadastro e cortesia no mesmo domínio do Vercel
+
+**Decisão de 03/12/2026.** A origem HTTPS configurada em `YF_URL_CADASTRO`
+serve a entrada pública, os planos do Stripe e um teste inicial de 14 dias
+sem cartão. Cada titular continua associado a um schema. A API do titular
+recebe o identificador no caminho, exige sessão vinculada ao mesmo assinante
+e limita o cookie de renovação ao caminho de autenticação daquele titular.
+
+O navegador vai para o Stripe Checkout. Um cookie protegido associa a
+sessão de Checkout ao navegador que a iniciou. O webhook valida a assinatura,
+o ambiente e o preço configurado. O cadastro conclui depois do vínculo da
+assinatura no registro. As chaves de teste e produção são restritas e distintas.
+
+A cortesia administrativa tem prazo próprio e conserva o estado do Stripe.
+O painel registra concessão, extensão e revogação na trilha existente. A
+suspensão continua prevalecendo.
+
+Os modos anteriores continuam disponíveis quando a origem de cadastro está
+ausente. O Preview do Stripe usa um alias próprio para preservar o acesso ao
+Preview legado.
