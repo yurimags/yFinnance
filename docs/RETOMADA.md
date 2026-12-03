@@ -16,12 +16,16 @@
   `519c4d9` da Parte 4. O código validado está em `e0081b1`. A suíte
   completa em checkout isolado passou 1.080/1.080, com zero falhas
   e zero skips.
+- A Parte 6 foi concluída em `redesenho/parte-6`, criada a partir de
+  `3c748ee` da Parte 5. O código validado está em `1d40564`. A suíte
+  completa em checkout isolado passou 1.083/1.083, com zero falhas
+  e zero skips.
 - As branches do redesenho são locais. A master local tem 38 commits
   a mais que `origin/master`. Não houve push, deploy ou merge.
 - `docs/ANDAMENTO-FASE-T.md` continua com as alterações não commitadas do dono.
   Não foi tocado nem entrou no índice. Os outros arquivos dele foram preservados.
-- O banco de dev `qogpfhaeqlgznkrwanjl` respondeu na Parte 5. O teste de
-  conexão passou 6/6, com smoke em 248,66 ms antes da suíte completa.
+- O banco de dev `qogpfhaeqlgznkrwanjl` respondeu na Parte 6. O teste de
+  conexão passou 6/6, com smoke em 240,25 ms antes da suíte completa.
 
 ## O que a parte 2 entrega
 
@@ -78,12 +82,26 @@ na navegação, 45/45 na Parte 2, 73/73 na Parte 3, 38/38 na Parte 4 e 48/48 na
 Parte 5. As evidências estão em
 `docs/superpowers/execucoes/2026-11-17-redesenho-5.md`.
 
+## O que a Parte 6 entrega
+
+O primeiro acesso guia a criação da primeira conta, abre a folha do + para
+um gasto de hoje e apresenta o convite do WhatsApp. Cada passo pode ser
+pulado. A jornada termina no Resumo, onde o gasto já aparece. O progresso
+é guardado por assinante neste navegador. As telas vazias oferecem a ação
+adequada aos dados e aos filtros disponíveis.
+
+Os testes focados passaram 127/127. A galeria passou 5/5 na navegação,
+45/45 na Parte 2, 73/73 na Parte 3, 38/38 na Parte 4, 48/48 na Parte 5 e
+77/77 na Parte 6. Os resultados e as capturas estão no
+[registro de execução da Parte 6](superpowers/execucoes/2026-12-02-redesenho-6.md).
+
 ## Próximo passo
 
-A Parte 6 (Primeiro acesso e estados vazios) aguarda pedido do dono. A base é a
-ponta local de `redesenho/parte-5`, no checkout isolado
-`C:/Users/yuri_/.codex/worktrees/redesenho-parte-5/financas`. A seção 7.7 do
-desenho aprovado define os três passos e os estados vazios.
+A Parte 7 (Painel do operador) aguarda pedido do dono. A base é a ponta
+local de `redesenho/parte-6`, no checkout isolado
+`C:/Users/yuri_/.codex/worktrees/redesenho-parte-6/financas`. A seção 7.9
+do [desenho aprovado](superpowers/specs/2026-11-17-redesenho-identidade-e-ux-design.md)
+define a aplicação de B1 e a desativação de operador com confirmação (N-7).
 
 ## Pendências que continuam
 
@@ -128,5 +146,7 @@ desenho aprovado define os três passos e os estados vazios.
   evidências em `.superpowers/evidencias-parte-3/abas-*.png`.
 - Capturas e logs da Parte 4 em `C:/financas/.superpowers/evidencias-parte-4/`.
 - Capturas e logs da Parte 5 em `C:/financas/.superpowers/evidencias-parte-5/`.
+- Capturas e logs da Parte 6 em
+  `C:/Users/yuri_/.codex/worktrees/redesenho-parte-6/financas/.superpowers/evidencias-parte-6/`.
 - Ledgers de execução em `.superpowers/sdd/` (ignorados pelo git). O da parte 1
   foi mantido porque a remoção recursiva foi bloqueada pela política automática.

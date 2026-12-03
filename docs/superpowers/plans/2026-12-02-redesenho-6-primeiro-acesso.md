@@ -24,20 +24,20 @@ Base `3c748ee`. Preservar B1, Partes 1 a 5, atalhos, esquema, regras financeiras
 
 ## Tarefa 1 · Primeiro acesso
 
-- [ ] Criar `tests/primeiro-acesso.test.mjs` para `etapaInicial({ guardada, contas, transacoes })` e `dadosPrimeiraConta(nome, saldo, hoje)`. Exigir passos `conta`, `gasto`, `whatsapp` e `null` para sessão já atendida. Testar contas arquivadas, recarga, saldo negativo e validação. Rodar `node --test tests/primeiro-acesso.test.mjs` e observar a falha por módulo ausente.
-- [ ] Criar `src/web/primeiro-acesso.js` e `primeiro-acesso.css`. Ligar `iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamento, aoConcluir })` ao bootstrap em `app.js`. Reaproveitar POST/GET de contas, a folha com callbacks opcionais e o texto de Mais. Registrar estáticos e incluir a folha de estilos.
-- [ ] Rodar o teste focado. Esperar todos verdes, inclusive os contratos da submissão e retomada. Exercitar a jornada no cenário sintético da galeria.
-- [ ] Fazer commit local de produção e dos testes do fluxo com caminhos nomeados.
+- [x] Criar `tests/primeiro-acesso.test.mjs` para `etapaInicial({ guardada, contas, transacoes })` e `dadosPrimeiraConta(nome, saldo, hoje)`. Exigir passos `conta`, `gasto`, `whatsapp` e `null` para sessão já atendida. Testar contas arquivadas, recarga, saldo negativo e validação. Rodar `node --test tests/primeiro-acesso.test.mjs` e observar a falha por módulo ausente.
+- [x] Criar `src/web/primeiro-acesso.js` e `primeiro-acesso.css`. Ligar `iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamento, aoConcluir })` ao bootstrap em `app.js`. Reaproveitar POST/GET de contas, a folha com callbacks opcionais e o texto de Mais. Registrar estáticos e incluir a folha de estilos.
+- [x] Rodar o teste focado. Esperar todos verdes, inclusive os contratos da submissão e retomada. Exercitar a jornada no cenário sintético da galeria.
+- [x] Fazer commit local de produção e dos testes do fluxo com caminhos nomeados.
 
 ## Tarefa 2 · Estados vazios
 
-- [ ] Acrescentar ao roteiro `infra/galeria/conferir-parte-6.mjs` verificações das primeiras ações em Resumo, Lançamentos, Planos, Contas e cartões e Conferir. Observar a falha nas ações ausentes antes da implementação.
-- [ ] Preservar o link do Resumo para Contas e reaproveitar `formularioConta` em Lançamentos quando faltar conta ativa. Diferenciar filtro vazio de lista nova. Usar os fluxos atuais de orçamento, recorrência, compra parcelada e WhatsApp. Manter os atalhos existentes.
-- [ ] Rodar o roteiro até passar, verificar 375 e 1280 px em claro e escuro, foco, movimento, erro e retorno de navegação. Guardar PNGs em `.superpowers/evidencias-parte-6` e revisar as imagens. Rodar as regressões de navegação e das Partes 2 a 6 e os testes Node focados.
-- [ ] Fazer commit local da entrega com caminhos nomeados.
+- [x] Acrescentar ao roteiro `infra/galeria/conferir-parte-6.mjs` verificações das primeiras ações em Resumo, Lançamentos, Planos, Contas e cartões e Conferir. Observar a falha nas ações ausentes antes da implementação.
+- [x] Preservar o link do Resumo para Contas e reaproveitar `formularioConta` em Lançamentos quando faltar conta ativa. Diferenciar filtro vazio de lista nova. Usar os fluxos atuais de orçamento, recorrência, compra parcelada e WhatsApp. Manter os atalhos existentes.
+- [x] Rodar o roteiro até passar, verificar 375 e 1280 px em claro e escuro, foco, movimento, erro e retorno de navegação. Guardar PNGs em `.superpowers/evidencias-parte-6` e revisar as imagens. Rodar as regressões de navegação e das Partes 2 a 6 e os testes Node focados.
+- [x] Fazer commit local da entrega com caminhos nomeados.
 
 ## Tarefa 3 · Verificação e retomada
 
-- [ ] Revisar o diff completo desde `3c748ee`. Conferir B1, CSP, dependências, schema, servidor e arquivos do dono.
-- [ ] Em checkout isolado do código commitado, rodar `node --test tests/conexao.test.mjs` e confirmar 6/6. Restaurar o dev informado e repetir o teste se a pausa impedir a conexão. Depois rodar `npm test` e registrar totais, duração, status e commit.
-- [ ] Registrar os resultados em `docs/superpowers/execucoes/2026-12-02-redesenho-6.md`, atualizar `docs/RETOMADA.md` e commitar só os arquivos nomeados. Entregar o prompt para a próxima etapa sem iniciá-la.
+- [x] Revisar o diff completo desde `3c748ee`. Conferir B1, CSP, dependências, schema, servidor e arquivos do dono.
+- [x] Em checkout isolado do código commitado, rodar `node --test tests/conexao.test.mjs` e confirmar 6/6. Restaurar o dev informado e repetir o teste se a pausa impedir a conexão. Depois rodar `npm test` e registrar totais, duração, status e commit.
+- [x] Registrar os resultados em `docs/superpowers/execucoes/2026-12-02-redesenho-6.md`, atualizar `docs/RETOMADA.md` e commitar só os arquivos nomeados. Entregar o prompt para a próxima etapa sem iniciá-la.
