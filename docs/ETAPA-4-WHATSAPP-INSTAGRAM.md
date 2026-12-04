@@ -10,8 +10,26 @@ envia o convite no chat e confirma a prévia na tela **Lançamentos → Conferir
 O domínio de produção serve `dpl_46PjbxAFymkeCTHSzg4Wa18tJJ2K` (`d773680`).
 O registro tem migrations 1 a 5, 483 de 483 tabelas com RLS forçada e 478 de
 478 views com `security_invoker`. O OCR local segue como padrão. A etapa
-aguarda as contas da Meta, as migrations de produção e a validação de ponta
-a ponta nos chats de teste.
+aguarda a configuração dos webhooks, as migrations de produção e a validação
+de ponta a ponta nos chats de teste. Há quatro assinantes.
+
+O candidato desativado `dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2` (`5166078`) foi
+compilado no alvo de produção da Vercel sem promover o domínio público.
+No alias de verificação, `/`, `/api/saude` e `/api/auth/estado` retornaram
+200, `/api/transacoes` sem sessão retornou 401, os callbacks da Meta
+desativados retornaram 404 e o callback do Telegram sem segredo retornou
+401. A versão dos arquivos de interface conferiu byte a byte.
+
+O resguardo nativo cifrado do registro
+`etapa4-registro-antes-do-corte-2026-12-04T01-32-25-552Z.yfbackup` foi aberto
+e restaurado localmente. O registro restaurado manteve quatro assinantes,
+migrations 1 a 5, RLS forçada e os e-mails cifrados nas linhas físicas.
+Aplique um resguardo novo junto ao corte.
+
+A suíte completa passou em 1.106 de 1.107 casos. Sob concorrência, a busca
+textual de 50.000 lançamentos levou 3.807 ms frente ao limite de 3.600 ms.
+Os dois testes de desempenho passaram isoladamente. A rodada focada na
+atualização para Login Unificado passou nos 34 casos.
 
 ## Formatos e confirmação
 
@@ -43,7 +61,9 @@ receber de novo o aviso, sem duplicar a prévia ou o lançamento.
 O titular concluiu o cadastro no Meta for Developers e indicou o portfólio
 existente **Yuri Magalhaes**. O app **yFinnance Mensagens Teste** foi criado com os dois casos de uso. A Meta
 liberou a WABA e o número de teste do WhatsApp. O destinatário de teste
-precisa ser autorizado no painel. O Instagram aguarda uma conta profissional
+já foi autorizado no painel. O token de acesso da WABA de teste, a chave de
+verificação e o destinatário estão armazenados como segredos na Vercel.
+O App Secret e os callbacks ainda precisam ser configurados. O Instagram aguarda uma conta profissional
 de teste. Ao conectá-la via Login Unificado, habilite o acesso às mensagens
 e aceite o papel de testador na conta que vai enviar o Direct.
 
@@ -93,7 +113,10 @@ Fontes da Meta:
 4. Crie um deploy de produção sem domínio com as credenciais de teste e com
    `YF_URL_CADASTRO` apontando para um alias temporário, como em
    `.vercel/etapa3-sintetico.mjs`. Use dados sintéticos. Configure o callback
-   no alias, com acesso da Meta ao endpoint protegido por HMAC.
+   no alias, com acesso da Meta ao endpoint protegido por HMAC. Para executar
+   o ensaio interativo, use `.vercel/etapa4-sintetico.mjs` com o ambiente de
+   `.vercel/com-ambiente-etapa2.ps1` e o nome do canal. O acesso sintético
+   existe apenas na memória do processo.
 5. Em cada canal, faça vínculo, envie texto e imagem, valide a edição e a
    confirmação no app, reenvie e confira o total. Teste PDF, um documento
    aceito e um arquivo incompatível. Confirme a recusa de assinatura
