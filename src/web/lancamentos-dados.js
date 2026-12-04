@@ -125,6 +125,7 @@ const IMPORTADAS = new Set(['ofx', 'csv_conta', 'csv_fatura', 'pdf_fatura']);
 /** De onde veio o lançamento, para o detalhe do item. O canal do assistente vence a origem. */
 export function origemDoItem(t, conta) {
   if (t.canal_entrada === 'whatsapp') return 'pelo WhatsApp';
+  if (t.canal_entrada === 'instagram') return 'pelo Instagram';
   if (t.canal_entrada === 'telegram') return 'pelo Telegram';
   if (IMPORTADAS.has(t.origem)) return 'importado';
   if (t.origem === 'recorrencia') return 'recorrente';

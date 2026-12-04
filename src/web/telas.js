@@ -12,7 +12,7 @@ import * as F from './formato.js';
 import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
 import { renderPlanos } from './planos.js';
-import { renderMais, renderWhatsApp, renderTelegram, renderAparencia, renderMinhaAssinatura, renderMeusDados, renderSair } from './mais.js';
+import { renderMais, renderCanalMeta, renderTelegram, renderAparencia, renderMinhaAssinatura, renderMeusDados, renderSair } from './mais.js';
 import { abrirLancamento } from './lancamento.js';
 import { renderLancamentos, abasDeLancamentos } from './lancamentos.js';
 import { renderConferir } from './conferir.js';
@@ -42,7 +42,8 @@ TELAS['meus-dados'] = {
 };
 TELAS.sair = { titulo: 'Sair', render: () => renderSair(sair, estaLogado() && !estado.assinaturaBloqueada ? menuDaConta : null) };
 TELAS.telegram = { titulo: 'Telegram', render: () => renderTelegram(api) };
-TELAS.whatsapp = { titulo: 'Conectar o WhatsApp', render: () => renderWhatsApp(() => api('/api/assistente')) };
+TELAS.whatsapp = { titulo: 'WhatsApp', render: () => renderCanalMeta(api, 'whatsapp') };
+TELAS.instagram = { titulo: 'Instagram', render: () => renderCanalMeta(api, 'instagram') };
 TELAS.aparencia = { titulo: 'Aparência', render: () => renderAparencia(preferenciaDeTema(), definirTema) };
 
 /**

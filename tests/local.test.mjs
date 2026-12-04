@@ -130,6 +130,7 @@ test('DoD — nenhuma URL externa no código, fora das saídas declaradas', () =
   const permitidos = new Map([
     ['src/integracoes/telegram.mjs', /api\.telegram\.org/],
     ['src/integracoes/ia.mjs', /api\.anthropic\.com/],
+    ['src/integracoes/meta-mensagens.mjs', /^https:\/\/(?:graph\.(?:facebook|instagram)\.com|wa\.me\/|ig\.me\/m\/)$/],
     ['src/integracoes/ia-comprovantes.mjs', /^https:\/\/openrouter\.ai\/api\/v1\/chat\/completions$/],
     ['src/dominio/telegram-vinculo.mjs', /^https:\/\/t\.me\/$/],
     // A TERCEIRA saída, e a primeira que não é opt-in: cobrança (ADR-0042).
@@ -184,13 +185,12 @@ test('DoD — só os módulos de integração chamam a rede', () => {
   // contra o próprio loopback. É o oposto de sair para a rede.
   const servidorLocal = new Set(['src/app.mjs']);
 
-  // Os TRÊS módulos que podem sair para a rede, e nenhum outro. A lista mora
-  // aqui, e não numa pasta inteira liberada, porque `src/integracoes/` poderia
-  // ganhar um quarto arquivo amanhã sem ninguém decidir nada.
+  // As saídas para a rede são declaradas por módulo.
   const podemSair = new Set([
     'src/integracoes/telegram.mjs',
     'src/integracoes/ia.mjs',
     'src/integracoes/stripe.mjs',
+    'src/integracoes/meta-mensagens.mjs',
   ]);
   const infracoes = [];
 

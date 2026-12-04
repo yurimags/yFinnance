@@ -14,7 +14,7 @@ import { api, estado, atualizar } from './app.js';
 import { abasDeLancamentos } from './lancamentos.js';
 import { ROTA_WHATSAPP, ROTA_TELEGRAM } from './mais.js';
 
-const CANAIS = { telegram: 'pelo Telegram', whatsapp: 'pelo WhatsApp', manual: 'pelo app' };
+const CANAIS = { telegram: 'pelo Telegram', whatsapp: 'pelo WhatsApp', instagram: 'pelo Instagram', manual: 'pelo app' };
 
 const completa = (m) => m.valor_centavos !== null && m.valor_centavos !== undefined && Number(m.valor_centavos) !== 0 && Boolean(m.conta_id && m.data_sugerida && (!m.previa || m.descricao));
 
@@ -260,7 +260,7 @@ export async function renderConferir() {
         : cartao(vazio({
           titulo: 'Nada para conferir',
           texto: 'Quando o assistente tiver dúvida sobre uma mensagem sua, ela aparece aqui para você confirmar.',
-          acao: el('a', { class: 'acao acao--secundaria', href: ROTA_WHATSAPP, texto: 'Ver convite do WhatsApp' }),
+          acao: el('a', { class: 'acao acao--secundaria', href: ROTA_WHATSAPP, texto: 'Conectar o WhatsApp' }),
         })));
     } catch (e) {
       if (minha !== versao) return;

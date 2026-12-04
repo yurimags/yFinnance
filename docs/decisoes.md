@@ -5483,3 +5483,32 @@ com parâmetros obrigatórios, coleta negada e retenção zero. O OpenRouter
 fica no ensaio de bancada com imagens sintéticas. Os resultados e a
 validação da liberação constam em `docs/ETAPA-2-IA-TELEGRAM.md`.
 
+
+
+## ADR-0070 — WhatsApp e Instagram usam a entrada do assistente
+
+**Decisão.** Dois callbacks recebem o desafio em GET e as mensagens em POST.
+Entram nas listas de exceção de sessão e de Origin, com roteamento antes da
+resolução por Host. A verificação compara o token do desafio em tempo
+constante. A entrega exige HMAC-SHA256 sobre os bytes recebidos, o objeto e
+a conta esperada em cada canal. O WhatsApp também exige WABA, número da
+Cloud API e lista de destinatários de teste. As rotas de convite e revogação
+continuam exigindo sessão, assinante ativo e Origin.
+
+Cada vínculo usa um convite de cinco minutos e uma chave HMAC por canal,
+conta da Meta e remetente. O registro cifra os dados do vínculo e guarda
+apenas metadados técnicos das entregas. Uma reserva com expiração protege
+a execução concorrente. A situação da resposta permite retomar falhas
+depois da gravação sem baixar o anexo de novo. O app usa a mesma caixa de
+entrada e a mesma transação de confirmação do Telegram.
+
+O transporte baixa mídias em HTTPS apenas de hosts da Meta aceitos pelo
+adaptador, sem seguir redirecionamentos e com limite durante a leitura.
+A prévia exige revisão. A confirmação grava no schema do assinante. O OCR
+dos novos canais permanece local.
+
+A aplicação com os canais desligados pode iniciar antes das duas migrations
+aditivas desta etapa. Os demais requisitos de integridade permanecem
+obrigatórios. Com credenciais válidas de um canal, o boot exige as duas
+migrations. O deploy desativado é a opção de reversão depois do corte.
+Mais detalhes em [Etapa 4](ETAPA-4-WHATSAPP-INSTAGRAM.md).

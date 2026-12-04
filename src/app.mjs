@@ -133,6 +133,7 @@ export async function prepararBanco({
   dirAnexos = DIR_ANEXOS_PADRAO,
   antesDeAplicar = null,
   aplicarMigrations = true,
+  pendentesPermitidas = [],
   criarSeFaltar = false,
   pool = null,
   silencioso = false,
@@ -186,7 +187,7 @@ export async function prepararBanco({
     : { aplicadas: [], backup: null };
 
   const integridade = await verificarIntegridade(banco, {
-    pendentes: await migracoesPendentes(banco, dirMigrations),
+    pendentes: (await migracoesPendentes(banco, dirMigrations)).filter((nome) => !pendentesPermitidas.includes(nome)),
   });
   if (!integridade.ok) {
     await fechar(banco);

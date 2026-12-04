@@ -173,7 +173,7 @@ export function criarResolvedor({ dominio = null, origemCadastro = null, registr
      * de assinante e não é de ninguém é ou erro de DNS, ou tentativa — e as
      * duas merecem 404, não o banco de outra pessoa.
      */
-    async resolverTelegram(tenant) {
+    async resolverChatVinculado(tenant) {
       validarTenant(tenant);
       return this.resolver(origemCadastro ? null : tenant + '.' + dominio, tenant);
     },

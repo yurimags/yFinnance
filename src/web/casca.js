@@ -15,7 +15,8 @@ const rotas = new Map([
   ['planos', ['planos', 'planos']], ['orcamentos', ['planos', 'orcamentos']],
   ['assinaturas', ['planos', 'assinaturas']], ['fluxo', ['planos', 'fluxo']],
   ['minha-assinatura', ['mais', 'minha-assinatura']], ['meus-dados', ['mais', 'meus-dados']], ['sair', ['mais', 'sair']],
-  ['whatsapp', ['mais', 'whatsapp']], ['aparencia', ['mais', 'aparencia']],
+  ['whatsapp', ['mais', 'whatsapp']], ['instagram', ['mais', 'instagram']],
+  ['aparencia', ['mais', 'aparencia']],
   ['mais', ['mais', 'mais']], ['categorias', ['mais', 'categorias']], ['ajustes', ['mais', 'ajustes']], ['contas', ['mais', 'contas']],
 ]);
 export function resolverRota(nome) {

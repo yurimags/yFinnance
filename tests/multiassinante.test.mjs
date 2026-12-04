@@ -379,7 +379,9 @@ test('ENTITLEMENT: toda rota de dados exige assinatura — recíproco derivado d
     const r = await pedir({
       caminho: caminho.replace(/:[a-z_]+/g, '1'), metodo, host: hostDe(fabio.tenant), access: token,
     });
-    if (r.status !== 402) vazaram.push(`${metodo} ${caminho} -> ${r.status}`);
+    const callbackMeta = ['/api/whatsapp/webhook', '/api/instagram/webhook'].includes(caminho);
+    const esperado = callbackMeta ? 404 : 402;
+    if (r.status !== esperado) vazaram.push(`${metodo} ${caminho} -> ${r.status}`);
   }
   assert.deepEqual(vazaram, [], `rota servida a quem não tem assinatura:\n${vazaram.join('\n')}`);
 });

@@ -301,7 +301,7 @@ export async function listar(db, filtro = {}) {
 }
 
 /**
- * Pendura `canal_entrada` (`telegram`, `whatsapp` ou `null`) nas linhas já
+ * Pendura `canal_entrada` (`telegram`, `whatsapp`, `instagram` ou `null`) nas linhas já
  * lidas, numa consulta só, como `anexarTags`.
  *
  * Lançamento do assistente entra com `origem = 'manual'`; só a mensagem que o
@@ -318,7 +318,7 @@ async function anexarCanal(db, linhas) {
     `select transacao_id, canal
        from entrada_mensagens
       where transacao_id = any($1::bigint[])
-        and canal in ('telegram', 'whatsapp')`,
+        and canal in ('telegram', 'whatsapp', 'instagram')`,
     [linhas.map((l) => l.transacao_id)],
   );
   const porTransacao = new Map(canais.map((c) => [String(c.transacao_id), c.canal]));

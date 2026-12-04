@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v5**
+`registro`. Versão atual: **v6**
 
 | arquivo | o que traz |
 |---|---|
@@ -70,6 +70,7 @@ schema de assinante. Versão atual: **v4**
 | `003-rls.sql` | políticas RLS do registro |
 | `004-dados-cifrados.sql` | cifragem e conferência dos dados do registro |
 | `005-telegram-vinculos.sql` | convites e vínculos cifrados do Telegram, com índices cegos e RLS forçada |
+| `006-canais-meta.sql` | vínculos cifrados de WhatsApp e Instagram e metadados de entrega com RLS forçada |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A
@@ -81,7 +82,7 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 ## Migrations — `tenant`
 
 `src/migrations-pg/tenant/` · aplicado **uma vez por assinante**, dentro de
-`tenant_<slug>`. Versão atual: **v6**
+`tenant_<slug>`. Versão atual: **v7**
 
 | arquivo | o que traz |
 |---|---|
@@ -91,6 +92,7 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 | `004-telegram-updates.sql` | a tabela `telegram_updates` e 1 índice — a idempotência do webhook do assistente, sem PII |
 | `005-rls.sql` | políticas RLS de cada cliente |
 | `006-dados-cifrados.sql` | cifragem do legado e conferência de saldos e faturas |
+| `007-canal-instagram.sql` | admite Instagram no gatilho da view cifrada de entrada, sem regravar os dados |
 
 ⚠️ A numeração de cada conjunto é **independente** e começa em `001`. Os três
 têm um `001-inicial.sql`, e é por isso que `_migrations` ganhou a coluna `alvo`:

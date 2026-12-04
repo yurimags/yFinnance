@@ -61,6 +61,7 @@ import { verificarPapeisDeProducao } from '../src/core/conexao.mjs';
 import { configuracaoDeChaves } from '../src/core/chaves-dados.mjs';
 import { configHospedado, ErroDeConfiguracao } from '../src/core/modo.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
+import { CANAIS_META, configMeta } from '../src/integracoes/meta-mensagens.mjs';
 import { garantirAdminInicial, limparSessoes as limparSessoesDeAdmin, quantos as quantosAdmins } from '../src/dominio/admin.mjs';
 import { definirSegredoDeAcesso } from '../src/dominio/auth.mjs';
 import * as log from '../src/core/log.mjs';
@@ -82,6 +83,11 @@ let contextoPromessa = null;
 async function montarContexto() {
   carregarEnv();
   const cfg = configHospedado();
+  // A versão com os canais desligados serve antes e depois da migração.
+  // Com um canal configurado, a inicialização exige ambas as migrations.
+  const metaAtiva = CANAIS_META.some((canal) => configMeta(canal));
+  const pendentesRegistro = metaAtiva ? [] : ['006-canais-meta.sql'];
+  const pendentesTenant = metaAtiva ? [] : ['007-canal-instagram.sql'];
   if (process.env.VERCEL_ENV === 'production') {
     configuracaoDeChaves({ obrigatoria: true });
     await verificarPapeisDeProducao();
@@ -104,6 +110,7 @@ async function montarContexto() {
     schema: SCHEMA_REGISTRO,
     dirMigrations: DIR_MIGRATIONS_REGISTRO,
     aplicarMigrations: false,
+    pendentesPermitidas: pendentesRegistro,
     silencioso: true,
   });
   const registro = registroPreparado.db;
@@ -170,7 +177,9 @@ async function montarContexto() {
       // que nenhuma linha de código cumpria. Sem ele, quem pagou pelo webhook e
       // nunca apareceu chega aqui sem schema, o `search_path` resolve em `util`
       // e o banco dele passa a ser o de todo mundo (achado B-4 da Fase Q).
-      preparar: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso, criarSeFaltar: true }),
+      preparar: ({ tenant, silencioso }) => prepararTenant(tenant, {
+        silencioso, criarSeFaltar: true, pendentesPermitidas: pendentesTenant,
+      }),
     });
     log.info('app', 'MULTI-ASSINANTE ligado');
     // No modo multi-assinante o banco base não é de ninguém: quem responde por
@@ -219,6 +228,7 @@ async function montarContexto() {
       silencioso: true,
       criarSeFaltar: true,
       aplicarMigrations: !schemaJaExistia,
+      pendentesPermitidas: pendentesTenant,
     });
     if (!schemaJaExistia) log.aviso('app', `schema do assinante ${cfg.assinante} CRIADO nesta subida`);
   }

@@ -30,6 +30,9 @@ import * as relatorios from '../dominio/relatorios.mjs';
 import * as entrada from '../dominio/entrada.mjs';
 import * as assistente from '../dominio/assistente.mjs';
 import * as telegramVinculo from '../dominio/telegram-vinculo.mjs';
+import * as metaVinculo from '../dominio/meta-vinculo.mjs';
+import { CANAIS_META, traduzirWebhook as traduzirWebhookMeta } from '../integracoes/meta-mensagens.mjs';
+import { createHmac } from 'node:crypto';
 import * as auth from '../dominio/auth.mjs';
 import { listarAprendido, esquecer, categorizar } from '../dominio/categorizar.mjs';
 import { cookieDeRefresh, cookieApagado, lerCookie, tokenDeAdmin, tokensIguais } from './seguranca.mjs';
@@ -1731,6 +1734,48 @@ rota('POST', '/api/auth/revogar', async ({ ctx, db, usuario }) => {
  * (invariante 23). Ele sobrevive à assinatura porque a tela ainda pergunta —
  * e a resposta honesta, desde que o disco sumiu, é `null`.
  */
+for (const canal of CANAIS_META) {
+  const webhook = '/api/' + canal + '/webhook';
+  function configWebhook(ctx) {
+    const config = metaVinculo.canalDisponivel(ctx, canal);
+    if (!config) throw Object.assign(new Error('rota não encontrada'), { status: 404 });
+    return config;
+  }
+  rota('GET', webhook, ({ ctx, query }) => {
+    const config = configWebhook(ctx);
+    const desafio = query['hub.challenge'];
+    if (query['hub.mode'] !== 'subscribe' || typeof desafio !== 'string' || !/^\d{1,64}$/.test(desafio)
+      || !tokensIguais(query['hub.verify_token'], config.verificacao)) {
+      throw Object.assign(new Error('verificação recusada'), { status: 403 });
+    }
+    return desafio;
+  }, { status: 200, respostaTexto: true });
+
+  rota('POST', webhook, async ({ ctx, corpo, req }) => {
+    const config = configWebhook(ctx);
+    const assinatura = 'sha256=' + createHmac('sha256', config.segredo).update(corpo).digest('hex');
+    if (!tokensIguais(req.headers['x-hub-signature-256'], assinatura)) {
+      throw Object.assign(new Error('não autorizado'), { status: 401 });
+    }
+    let evento;
+    try {
+      evento = JSON.parse(corpo.toString('utf8'));
+    } catch {
+      throw Object.assign(new Error('corpo do webhook não é JSON válido'), { status: 400 });
+    }
+    await metaVinculo.atenderMeta(ctx, config, traduzirWebhookMeta(config, evento), {
+      host: req.headers.host, buscar: ctx.buscarMeta,
+    });
+    return { ok: true };
+  }, { status: 200, corpoCru: true });
+
+  const assistenteCanal = '/api/assistente/' + canal;
+  rota('POST', assistenteCanal + '/vincular', ({ ctx, usuario }) =>
+    metaVinculo.convidar(ctx, usuario, canal), { status: 200 });
+  rota('DELETE', assistenteCanal + '/vinculo', ({ ctx, usuario }) =>
+    metaVinculo.desvincular(ctx, usuario, canal), { status: 200 });
+}
+
 rota('GET', '/api/assistente', async ({ db, ctx, usuario }) => ({
   // ⛔ `await` antes do espalhamento. Sem ele esta rota respondia **200 com o
   // campo `laco` e mais NADA** — `{ ...promessa }` é `{}` —, e a consulta solta
@@ -1738,6 +1783,8 @@ rota('GET', '/api/assistente', async ({ db, ctx, usuario }) => ({
   // schema já tinha sido derrubado. Medido na Fase Q.
   ...await assistente.estado(db, { dirAnexos: null }),
   telegram: await telegramVinculo.estadoDoVinculo(ctx, usuario),
+  whatsapp: await metaVinculo.estadoDoVinculo(ctx, usuario, 'whatsapp'),
+  instagram: await metaVinculo.estadoDoVinculo(ctx, usuario, 'instagram'),
   // O laço vive no processo, não no banco: o estado real é o do `ctx`.
   laco: { rodando: Boolean(ctx.laco?.rodando), motivo: ctx.laco?.motivo ?? null },
 }), { status: 200 });

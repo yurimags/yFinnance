@@ -97,6 +97,7 @@ const PUBLICAS_PRETENDIDAS = [
   '/api/auth/logout',
   '/api/auth/refresh',
   '/api/auth/registrar',
+  '/api/instagram/webhook',
   '/api/saude',
   /**
    * ⛔ A SÉTIMA, e a única que não é de autenticação: o webhook do Stripe
@@ -145,9 +146,10 @@ const PUBLICAS_PRETENDIDAS = [
    *     existe algo atrás dela.
    */
   '/api/telegram/webhook',
+  '/api/whatsapp/webhook',
 ];
 
-test('ALLOWLIST: `SEM_TOKEN` tem exatamente estes 8 caminhos', () => {
+test('ALLOWLIST: `SEM_TOKEN` tem exatamente estes 10 caminhos', () => {
   // ⚠️ Mudar esta lista TORNA UMA ROTA PÚBLICA. Não a atualize para fazer o
   // teste passar: se a mudança é intencional, ela é decisão de segurança e
   // exige ADR — e é aqui que o ADR fica registrado.
@@ -193,11 +195,10 @@ test('RECÍPROCO: toda rota fora da allowlist recusa quem não tem credencial', 
 
   // Guarda de denominador: um portão que mede amostra encolhida imprime número
   // plausível e passa. Aqui o número é exato e derivado das duas pontas.
-  assert.equal(
-    fora.length,
-    ROTAS.length - PUBLICAS_PRETENDIDAS.length,
-    'toda rota pretendida como pública tem de existir em ROTAS',
-  );
+  const declaradas = ROTAS.filter((r) => publicas.has(r.padraoOriginal ?? r.caminho));
+  assert.deepEqual([...new Set(declaradas.map((r) => r.padraoOriginal ?? r.caminho))].sort(), PUBLICAS_PRETENDIDAS);
+  assert.equal(declaradas.length, PUBLICAS_PRETENDIDAS.length + 2, 'os webhooks da Meta têm GET e POST');
+  assert.equal(fora.length + declaradas.length, ROTAS.length);
   assert.ok(fora.length >= 70, `esperava dezenas de rotas protegidas, achei ${fora.length}`);
 
   const vazaram = [];

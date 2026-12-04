@@ -120,7 +120,10 @@ for (const nome of fs.readdirSync(path.join(DIR_WEB, 'fontes')).filter((n) => n.
  * conjunto é decisão de segurança e exige ADR — o teste vai reprovar, e a
  * reprovação é o portão funcionando, não um teste a amansar.
  */
+const WEBHOOKS_META = ['/api/whatsapp/webhook', '/api/instagram/webhook'];
+
 export const SEM_TOKEN = new Set([
+  ...WEBHOOKS_META,
   '/api/saude',
   '/api/auth/estado',
   '/api/auth/registrar',
@@ -228,7 +231,7 @@ export const PLATAFORMA = new Set([
 ]);
 
 /** As rotas dispensadas da EXIGÊNCIA de `Origin`. Ver `avaliar` em seguranca.mjs. */
-export const SEM_ORIGEM = new Set(['/api/stripe/webhook', '/api/telegram/webhook']);
+export const SEM_ORIGEM = new Set(['/api/stripe/webhook', '/api/telegram/webhook', ...WEBHOOKS_META]);
 
 /**
  * As rotas que um assinante SEM assinatura válida ainda alcança.
@@ -589,7 +592,8 @@ export function criarManipulador(ctx) {
     // Rota da plataforma: não pertence a assinante nenhum, e por isso não
     // pergunta pelo banco de ninguém. Ver `PLATAFORMA`.
     const dePlataforma = ehApi && (PLATAFORMA.has(caminho)
-      || (caminho === '/api/telegram/webhook' && telegramVinculado(ctx)));
+      || (caminho === '/api/telegram/webhook' && telegramVinculado(ctx))
+      || WEBHOOKS_META.includes(caminho));
     /**
      * A rota é de administração? Calculado AQUI, uma vez, e passado adiante.
      *
@@ -985,6 +989,9 @@ export function criarManipulador(ctx) {
           admin,
         });
         const status = escolhida.rota.status ?? (metodo === 'POST' ? 201 : 200);
+        if (escolhida.rota.respostaTexto) {
+          return responder(res, status, cabecalhosDeDocumento('text/plain; charset=utf-8'), resultado);
+        }
         // `__cookie` e `__status` saem do corpo antes de serializar: são
         // instruções para o transporte, não dados da resposta. Sem removê-los,
         // o refresh token voltaria TAMBÉM no JSON — e aí o `HttpOnly` do

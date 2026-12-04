@@ -329,6 +329,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `stripe.test.mjs` | HMAC em tempo constante, janela de replay, rotação |
 | `teto-monetario.test.mjs` | o teto de magnitude por lançamento, e a soma que não estoura |
 | `telegram-webhook.test.mjs` | segredo, idempotência e isolamento no webhook legado |
+| `meta-vinculo.test.mjs` | webhooks assinados, isolamento por canal, recuperação, prévia e confirmação |
 | `telegram-vinculo.test.mjs` | sessão, vínculo, RLS, prévias e confirmação idempotente de comprovantes e faturas |
 | `tenant.test.mjs` | a forma do identificador e a montagem do caminho, falhando fechado |
 | `vazamento-caminho.test.mjs` | nenhuma resposta 2xx carrega o caminho do volume |

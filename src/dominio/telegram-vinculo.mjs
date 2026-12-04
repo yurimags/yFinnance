@@ -1,11 +1,10 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { transacao } from '../core/banco.mjs';
 import { configuracaoDeChaves } from '../core/chaves-dados.mjs';
-import { porTenant, temAcesso } from '../core/assinantes.mjs';
 import { formatarBRL } from '../core/money.mjs';
 import * as bot from '../integracoes/telegram.mjs';
 import { configComprovantes } from '../integracoes/ia-comprovantes.mjs';
-import * as auth from './auth.mjs';
+import { abrirContaDoChat, titularDoChat } from './vinculo-chat.mjs';
 import { ErroDeDominio } from './contas.mjs';
 import * as entrada from './entrada.mjs';
 
@@ -24,11 +23,7 @@ export function habilitado(ctx) {
 
 async function titular(ctx, usuario) {
   if (!habilitado(ctx) || !ctx.tenant) throw new ErroDeDominio('Telegram indisponível', { status: 404 });
-  const u = usuario?.sub && await auth.porId(ctx.db, usuario.sub);
-  if (!u?.ativo) throw new ErroDeDominio('entre na sua conta para vincular o Telegram', { status: 401 });
-  const assinante = await porTenant(ctx.registro, ctx.tenant);
-  if (!assinante) throw new ErroDeDominio('assinante não encontrado', { status: 404 });
-  return { assinanteId: assinante.assinante_id, usuarioId: u.usuario_id };
+  return titularDoChat(ctx, usuario, 'Telegram');
 }
 
 async function travar(registro, chave) {
@@ -115,15 +110,9 @@ async function localizar(ctx, chat, host) {
     `select v.usuario_id, v.geracao, v.permite_ia, a.tenant from telegram_vinculos v
        join assinantes a on a.assinante_id = v.assinante_id where v.chat_hash = $1`, [chat],
   );
-  if (!r || (!ctx.resolvedor && r.tenant !== ctx.tenant)) return null;
-  const resolvido = ctx.resolvedor ? await ctx.resolvedor.resolverTelegram(r.tenant) : null;
-  if (ctx.resolvedor && !temAcesso(resolvido?.assinante)) return null;
-  const db = resolvido?.preparado.db ?? ctx.db;
-  if (!(await auth.porId(db, r.usuario_id))?.ativo) return null;
-  const origem = ctx.resolvedor?.origemCadastro
-    ?? 'https://' + (ctx.resolvedor?.dominio ? r.tenant + '.' + ctx.resolvedor.dominio : host);
-  const url = new URL(origem);
-  if (ctx.resolvedor?.origemCadastro) url.searchParams.set('conta', r.tenant);
+  const destino = await abrirContaDoChat(ctx, r, host);
+  if (!destino) return null;
+  const { db, url } = destino;
   url.hash = '/lancamentos/conferir';
   return { db, geracao: r.geracao, permiteIA: r.permite_ia, url: url.toString() };
 }

@@ -208,7 +208,7 @@ test('WEBHOOK: assinatura de OUTRO segredo não passa', async () => {
 // 3. ⛔ O RECÍPROCO — a exceção não vazou
 // ---------------------------------------------------------------------------
 
-test('EXCEÇÃO: `SEM_ORIGEM` tem exatamente DOIS caminhos, e `PLATAFORMA` exatamente DOIS', () => {
+test('EXCEÇÃO: `SEM_ORIGEM` tem exatamente QUATRO caminhos, e `PLATAFORMA` exatamente DOIS', () => {
   // ⚠️ Mudar qualquer um destes dois conjuntos é decisão de segurança e exige
   // ADR. Não atualize a lista para o teste passar — ver `allowlist.test.mjs`.
   //
@@ -238,8 +238,8 @@ test('EXCEÇÃO: `SEM_ORIGEM` tem exatamente DOIS caminhos, e `PLATAFORMA` exata
    * de um assinante, então ele pergunta sim de quem é o banco. Se alguém um dia
    * o puser em `PLATAFORMA` "por simetria", este caso reprova.
    */
-  assert.deepEqual([...SEM_ORIGEM].sort(), [CAMINHO, TELEGRAM].sort());
-  assert.equal(SEM_ORIGEM.size, 2, 'o denominador de `SEM_ORIGEM` é DOIS');
+  assert.deepEqual([...SEM_ORIGEM].sort(), [CAMINHO, TELEGRAM, '/api/instagram/webhook', '/api/whatsapp/webhook'].sort());
+  assert.equal(SEM_ORIGEM.size, 4, 'o denominador de `SEM_ORIGEM` é QUATRO');
   assert.ok(!PLATAFORMA.has(TELEGRAM), 'o webhook do Telegram NÃO é rota de plataforma: ele escreve no banco de um assinante');
   assert.ok(SEM_TOKEN.has(CAMINHO), 'o webhook não apresenta credencial deste app');
   assert.ok(SEM_TOKEN.has(TELEGRAM), 'o webhook do Telegram não apresenta credencial deste app');

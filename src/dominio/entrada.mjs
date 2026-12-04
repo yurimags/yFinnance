@@ -36,9 +36,10 @@ import { confirmar as confirmarImportacao } from './importacao.mjs';
 import { faturaDaCompra, garantirFatura } from './faturas.mjs';
 
 export const SITUACOES = ['pendente', 'lancada', 'descartada', 'erro'];
-export const CANAIS = ['telegram', 'whatsapp', 'manual'];
+export const CANAIS = ['telegram', 'whatsapp', 'instagram', 'manual'];
 
 const CONTEXTO = 'assistente';
+const NOMES_DOS_CANAIS = { telegram: 'Telegram', whatsapp: 'WhatsApp', instagram: 'Instagram' };
 
 // ---------------------------------------------------------------------------
 // Configuração
@@ -124,7 +125,7 @@ export async function receber(db, {
     lido.valorCentavos = previa.valor_centavos == null ? null : -previa.valor_centavos;
     lido.sentido = 'saida';
     lido.data = previa.data ?? null;
-    lido.descricao = previa.estabelecimento ?? (previa.tipo === 'lote' ? 'Fatura do Telegram' : '');
+    lido.descricao = previa.estabelecimento ?? (previa.tipo === 'lote' ? 'Fatura' + (NOMES_DOS_CANAIS[canal] ? ' do ' + NOMES_DOS_CANAIS[canal] : '') : '');
     lido.termo = normalizar(lido.descricao);
     lido.parcelas = 1;
     lido.metodo = null;
@@ -290,6 +291,7 @@ async function confirmarLote(db, mensagem, { conta_id, itens } = {}) {
   if (!Array.isArray(itens) || !itens.length || itens.length > MAX_COMPRAS) {
     throw new ErroDeDominio('informe de 1 a 100 compras para confirmar o lote');
   }
+  const canal = NOMES_DOS_CANAIS[mensagem.canal];
   const compras = itens.map((item, i) => {
     const descricao = typeof item?.descricao === 'string' ? item.descricao.trim() : '';
     const valor = item?.valor_centavos;
@@ -300,15 +302,15 @@ async function confirmarLote(db, mensagem, { conta_id, itens } = {}) {
     return {
       data: item.data, descricao_original: descricao, valor_centavos: valor, metodo: 'credito',
       origem: 'pdf_fatura', situacao: 'nova',
-      hash_dedupe: createHash('sha256').update('telegram:' + mensagem.origem_msg_id + ':' + i).digest('hex'),
+      hash_dedupe: createHash('sha256').update(mensagem.canal + ':' + mensagem.origem_msg_id + ':' + i).digest('hex'),
     };
   });
   const conta = await db.um("select * from contas where conta_id = $1 and arquivada = 0", [conta_id]);
   if (conta?.tipo !== 'cartao_credito') throw new ErroDeDominio('escolha um cartão de crédito ativo para a fatura');
-  await db.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':telegram:cartao:' || $1, 0))", [String(conta_id)]);
+  await db.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':assistente:cartao:' || $1, 0))", [String(conta_id)]);
   const lote = await confirmarImportacao(db, {
-    arquivo: 'Fatura pelo Telegram', formato: 'pdf_fatura', contaId: conta_id, itens: compras,
-    hashesAceitos: compras.map((i) => i.hash_dedupe), observacao: 'Confirmada pelo assistente do Telegram',
+    arquivo: canal ? 'Fatura pelo ' + canal : 'Fatura pelo app', formato: 'pdf_fatura', contaId: conta_id, itens: compras,
+    hashesAceitos: compras.map((i) => i.hash_dedupe), observacao: canal ? 'Confirmada pelo assistente do ' + canal : 'Confirmada pelo assistente',
     hashDoChamador: true,
   });
   const lancamentos = await db.todos('select transacao_id, data from transacoes where lote_importacao_id = $1', [lote.lote_id]);
