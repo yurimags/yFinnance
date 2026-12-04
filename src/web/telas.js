@@ -1441,9 +1441,12 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
 
   // Fatura vai para o cartão: a conta de destino já sugere o primeiro cartão.
   const ehFatura = (f) => f === 'csv_fatura' || f === 'pdf_fatura';
-  const cartaoPadrao = estado.contas.find((c) => c.tipo === 'cartao_credito' && !c.arquivada);
-  const selConta = selecao('conta_id', contas,
-    ehFatura(primeiro.formato_provavel) && cartaoPadrao ? cartaoPadrao.conta_id : contas[0].valor);
+  // E extrato vai para uma conta que não é cartão.
+  const ativas = estado.contas.filter((c) => !c.arquivada);
+  const cartaoPadrao = ativas.find((c) => c.tipo === 'cartao_credito');
+  const contaPadrao = ativas.find((c) => c.tipo !== 'cartao_credito');
+  const sugerida = ehFatura(primeiro.formato_provavel) ? cartaoPadrao : contaPadrao;
+  const selConta = selecao('conta_id', contas, sugerida ? sugerida.conta_id : contas[0].valor);
 
   const alternar = () => {
     areaCsv.classList.toggle('oculto', !selFormato.value.startsWith('csv'));
@@ -1487,12 +1490,12 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
       r.problemas.length
         ? el('div', { class: 'aviso aviso--erro' }, [el('strong', { texto: 'Confira: ' }), r.problemas.join(' · ')])
         : el('div', { class: 'aviso aviso--ok', texto: `Detectado: delimitador "${r.delimitador === '\t' ? 'TAB' : r.delimitador}", ${r.encoding}, ${r.totalLinhas} linha(s), cabeçalho ${r.temCabecalho ? 'sim' : 'não'}.` }),
-      r.datasAmbiguas > 0
-        ? el('div', { class: 'aviso' }, [
+      ...(r.datasAmbiguas > 0
+        ? [el('div', { class: 'aviso' }, [
           el('strong', { texto: `${r.datasAmbiguas} data(s) ambíguas. ` }),
           '03/08 pode ser 3 de agosto ou 8 de março. O app está lendo como pt-BR (dia primeiro) — confira na pré-visualização.',
-        ])
-        : null,
+        ])]
+        : []),
       ...campos.map(([chave, rotulo]) => campo(rotulo, selecao(`col_${chave}`, [
         { valor: '', rotulo: '— não usar —' }, ...colunas,
       ], r.mapeamento[chave] ?? ''), { dica: r.confianca[chave] ? `detectado por ${r.confianca[chave]}` : null })),
@@ -1531,9 +1534,10 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
     ], { aria: 'Etapas da importação' }),
     campo(varios ? `Arquivos (${lista.length})` : 'Arquivo',
       el('ul', { class: 'importar__lista' }, lista.map((a) => el('li', { texto: a.nome })))),
-    formatos.size > 1
-      ? el('div', { class: 'aviso' }, ['Os arquivos marcados parecem ser de formatos diferentes. Importe juntos só extratos ou faturas da mesma conta.'])
-      : null,
+    // `append` escreveria `null` como texto: o aviso entra só quando existe.
+    ...(formatos.size > 1
+      ? [el('div', { class: 'aviso' }, ['Os arquivos marcados parecem ser de formatos diferentes. Importe juntos só extratos ou faturas da mesma conta.'])]
+      : []),
     campo('Conta ou cartão de destino', selConta),
     campo('Formato', selFormato),
     caixa('inverter_sinal', primeiro.formato_provavel === 'csv_fatura', 'Inverter sinal (fatura lista compra como positivo)'),
@@ -1585,7 +1589,9 @@ const NATUREZA_DA_PREVIA = {
 function textoDoVinculo(i) {
   const v = i.vinculo;
   if (!v) {
-    if (i.natureza === 'pagamento_fatura') return 'fica fora de receitas e despesas; escolha o par para ligar à fatura';
+    if (i.natureza === 'pagamento_fatura' && i.situacao !== 'duplicada') {
+      return 'fica fora de receitas e despesas; escolha o par para ligar à fatura';
+    }
     return '';
   }
   if (v.tipo === 'pagamento_fatura') {
@@ -1767,7 +1773,10 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
           el('td', {}, [c]),
           el('td', {}, [marca(i.repetidaNoArquivo ? 'repetida no lote' : (SITUACAO_DA_PREVIA[i.situacao] ?? i.situacao),
             i.situacao === 'nova' ? 'ok' : i.situacao === 'suspeita' ? 'atencao' : 'neutra')]),
-          el('td', { texto: F.data(i.data) }),
+          // A parcela k>1 é gravada no mês da fatura dela; a data da compra fica ao lado.
+          el('td', {}, i.data_gravada && i.data_gravada !== i.data
+            ? [F.data(i.data_gravada), el('small', { class: 'previa__detalhe', texto: ` compra em ${F.data(i.data)}` })]
+            : [F.data(i.data)]),
           el('td', {}, descricao),
           el('td', {}, [marca(NATUREZA_DA_PREVIA[i.natureza] ?? i.natureza ?? '—', i.vinculo ? 'ok' : 'neutra')]),
           el('td', { class: `num ${F.classeValor(i.valor_centavos)}`, texto: F.brl(i.valor_centavos) }),

@@ -957,7 +957,8 @@ export async function confirmar(db, {
       const doArquivo = (itens ?? []).filter((i) => listaArquivos.length === 1 || inteiro(i.arquivo_id) === a.arquivo_id);
       const marcados = atuais.filter((x, k) => arquivoDoItem(paraGravar[k]) === a);
       if (marcados.length === 0) continue;
-      const datas = marcados.map((x) => x.data).sort();
+      // A data que fica gravada: a parcela k>1 entra no mês da fatura dela.
+      const datas = marcados.map((x) => x.data_gravada ?? x.data).sort();
       const r = await b.um(
         `insert into lotes_importacao (conta_id, arquivo, formato, bytes, hash_arquivo, importado_em,
                                        qtd_novas, qtd_duplicadas, qtd_suspeitas, periodo_inicio, periodo_fim, observacao)
