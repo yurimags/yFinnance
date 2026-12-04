@@ -1279,6 +1279,14 @@ body.sem-casca .folha { padding: 0; max-width: none; }
 .previa__linha--duplicada { opacity: 0.5; }
 .previa__linha--suspeita { background: var(--realce); }
 .previa__motivo { color: var(--tinta-fraca); font-size: 0.76rem; max-width: 22rem; }
+.previa__motivo select, .previa__motivo .botao { display: block; margin-top: 0.3rem; max-width: 100%; }
+.previa__detalhe { color: var(--tinta-fraca); font-size: 0.74rem; }
+
+/* Etapa 3: envio de vários arquivos e importação dos marcados. */
+.importar__envio { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 0.75rem; }
+.importar__arquivos { max-width: 100%; font: inherit; color: var(--tinta-media); }
+.importar__acoes { display: flex; justify-content: flex-end; margin-top: 0.75rem; }
+.importar__lista { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; font-size: 0.86rem; }
 
 .lista-limitacoes { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
 .lista-limitacoes li { position: relative; padding-left: 1rem; color: var(--tinta-media); font-size: 0.84rem; }

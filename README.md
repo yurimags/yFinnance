@@ -285,6 +285,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `exclusao.test.mjs` | `DELETE /api/assinante`: frase, alvo e o disco conferido depois |
 | `faixas-de-entrada.test.mjs` | os três pisos de entrada: parcela, faixa de datas, controle |
 | `hospedado.test.mjs` | a pilha HTTP do modo hospedado, com as regras públicas |
+| `importacao-historica.test.mjs` | vários meses por arquivo: natureza, parcelas, pagamento de fatura sem duplicar, transferência própria, estorno, desfazer por lote |
 | `importacao-upload.test.mjs` | o ciclo inteiro: upload, prévia, confirmar, desfazer — e o arquivo de um assinante invisível para o outro |
 | `importadores.test.mjs` | OFX, CSV, dedupe, lote atômico, desfazer |
 | `interpretar.test.mjs` | o parser do assistente: valor, data, parcelas, sentido |
@@ -333,6 +334,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `vazamento-caminho.test.mjs` | nenhuma resposta 2xx carrega o caminho do volume |
 | `vazamento-erro.test.mjs` | o corpo de erro classificado por **destinatário** |
 | `vazamento-infra.test.mjs` | só a rota de diagnóstico expõe dado do host (versão, plataforma) |
+| `vercel-pacote.test.mjs` | o pacote da função leva os binários que o pdf.js carrega por `require` dinâmico |
 | `webhook.test.mjs` | o webhook do Stripe pela pilha HTTP de verdade |
 
 Para subir o servidor sem abrir o navegador:

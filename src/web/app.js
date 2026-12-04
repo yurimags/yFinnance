@@ -82,7 +82,7 @@ async function garantirAcesso() {
 }
 
 /** A chamada crua, sem a renovação automática — usada pelo próprio refresh. */
-async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null } = {}) {
+async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null, formulario = null } = {}) {
   let url = caminho;
   if (prefixoDaConta && caminho.startsWith('/api/') && !caminho.startsWith('/api/cadastro/')) {
     url = prefixoDaConta + caminho.slice(4);
@@ -112,7 +112,11 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null 
   // acontecer sem uma versão intermediária quebrada.
   if (token) opcoes.headers['X-Token'] = token;
   if (acesso) opcoes.headers.Authorization = `Bearer ${acesso}`;
-  if (corpo !== null) {
+  if (formulario !== null) {
+    // `FormData` (o upload de extrato): o navegador monta o `multipart` e o
+    // `boundary`. Um `Content-Type` escrito à mão perderia o `boundary`.
+    opcoes.body = formulario;
+  } else if (corpo !== null) {
     opcoes.headers['Content-Type'] = 'application/json';
     opcoes.body = JSON.stringify(corpo);
   }

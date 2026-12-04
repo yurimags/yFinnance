@@ -1318,30 +1318,69 @@ TELAS.importar = {
       botao('Atualizar lista', () => atualizar())));
 
     /**
-     * `diretorio` é `null` no modo hospedado (ADR-0049 §1): não há pasta que o
-     * titular alcance, e imprimir o caminho do volume não ajudaria ninguém a
-     * pôr arquivo nenhum lá. A frase muda junto — dizer "coloque na pasta" sem
-     * dizer qual seria pior que não dizer.
+     * ⛔ Os bytes sobem pela rota de upload e passam a ser endereçados por id
+     * (Fase R). A versão anterior desta tela listava uma pasta do servidor e
+     * mandava o NOME do arquivo, que a API hospedada não aceita.
      */
-    raiz.appendChild(secao('Como funciona', el('div', { class: 'aviso' }, [
-      arquivos.diretorio
-        ? 'Coloque os arquivos exportados do banco na pasta '
-        : 'Envie os arquivos exportados do banco para a pasta de importação desta conta',
-      ...(arquivos.diretorio ? [el('code', { class: 'embutido', texto: arquivos.diretorio })] : []),
-      ' e recarregue esta tela. Extensões aceitas: .ofx, .qfx, .csv, .txt, .pdf. ',
-      el('strong', { texto: 'Toda importação passa por uma pré-visualização, e você escolhe linha a linha o que entra.' }),
-    ]), { nota: 'O app só lê arquivos que estão direto nesta pasta — não há endpoint que aceite caminho arbitrário.' }));
+    const seletor = el('input', {
+      type: 'file', multiple: 'multiple', accept: '.ofx,.qfx,.csv,.txt,.pdf', class: 'importar__arquivos',
+      'aria-label': 'Arquivos do banco',
+    });
+    const enviar = botao('Enviar arquivos', async () => {
+      const lista = [...(seletor.files ?? [])];
+      if (lista.length === 0) { aviso('Escolha ao menos um arquivo.', 'atencao'); return; }
+      let enviados = 0;
+      for (const arquivo of lista) {
+        const formulario = new FormData();
+        formulario.append('arquivo', arquivo, arquivo.name);
+        try {
+          await api('/api/importar/upload', { metodo: 'POST', formulario });
+          enviados += 1;
+        } catch (e) {
+          aviso(`${arquivo.name}: ${e.message}`, 'erro', 8000);
+        }
+      }
+      if (enviados) aviso(`${enviados} arquivo(s) enviado(s). Marque os da mesma conta ou cartão e importe.`);
+      await atualizar();
+    }, { classe: 'botao--forte' });
 
-    raiz.appendChild(secao('Arquivos disponíveis', arquivos.arquivos.length === 0
-      ? vazio('Nenhum arquivo em importar/',
-        'Exporte o extrato (OFX ou CSV) ou a fatura (CSV ou PDF) pelo app do banco e salve o arquivo nessa pasta.')
-      : tabela([
-        { chave: 'nome', titulo: 'Arquivo' },
-        { titulo: 'Formato provável', render: (a) => marca(a.formato_provavel, 'neutra') },
-        { titulo: 'Tamanho', num: true, render: (a) => F.bytes(a.bytes) },
-        { titulo: 'Modificado', render: (a) => F.instante(a.modificado_em) },
-        { titulo: '', render: (a) => botao('Importar', () => assistenteDeImportacao(a), { classe: 'botao--forte botao--mini' }) },
-      ], arquivos.arquivos)));
+    raiz.appendChild(secao('Enviar extratos e faturas', [
+      el('div', { class: 'aviso' }, [
+        'Exporte do app do banco o extrato (OFX ou CSV) ou a fatura do cartão (CSV ou PDF). ',
+        'Pode enviar vários meses de uma vez. ',
+        el('strong', { texto: 'Toda importação passa por uma pré-visualização, e você escolhe linha a linha o que entra.' }),
+      ]),
+      el('div', { class: 'importar__envio' }, [seletor, enviar]),
+    ], { nota: 'Extensões aceitas: .ofx, .qfx, .csv, .txt e .pdf. Os arquivos ficam guardados por 30 dias para a importação; os lançamentos ficam.' }));
+
+    const marcados = new Set();
+    const importarMarcados = botao('Importar marcados', () => {
+      const escolhidos = arquivos.arquivos.filter((a) => marcados.has(a.arquivo_id));
+      if (escolhidos.length === 0) { aviso('Marque ao menos um arquivo.', 'atencao'); return; }
+      assistenteDeImportacao(escolhidos);
+    }, { classe: 'botao--forte botao--mini' });
+
+    raiz.appendChild(secao('Arquivos enviados', arquivos.arquivos.length === 0
+      ? vazio('Nenhum arquivo enviado',
+        'Envie acima o extrato ou a fatura exportados pelo banco. Vários meses da mesma conta entram numa importação só.')
+      : [
+        tabela([
+          {
+            titulo: '',
+            render: (a) => {
+              const c = el('input', { type: 'checkbox', class: 'caixa', 'aria-label': `Marcar ${a.nome}` });
+              c.addEventListener('change', () => { if (c.checked) marcados.add(a.arquivo_id); else marcados.delete(a.arquivo_id); });
+              return c;
+            },
+          },
+          { chave: 'nome', titulo: 'Arquivo' },
+          { titulo: 'Formato provável', render: (a) => marca(a.formato_provavel, 'neutra') },
+          { titulo: 'Tamanho', num: true, render: (a) => F.bytes(a.bytes) },
+          { titulo: 'Enviado', render: (a) => F.instante(a.recebido_em) },
+          { titulo: '', render: (a) => botao('Importar', () => assistenteDeImportacao([a]), { classe: 'botao--mini' }) },
+        ], arquivos.arquivos),
+        el('div', { class: 'importar__acoes' }, [importarMarcados]),
+      ]));
 
     raiz.appendChild(secao('Histórico de importações', lotes.lotes.length === 0
       ? vazio('Nenhuma importação ainda', 'O histórico aparece aqui, e cada lote pode ser desfeito com um clique.')
@@ -1360,6 +1399,7 @@ TELAS.importar = {
             : botao('Desfazer', async () => {
               const ok = await confirmar('Desfazer importação',
                 `Os ${l.transacoes_atuais} lançamento(s) do arquivo "${l.arquivo}" serão removidos. `
+                + 'Pagamentos de fatura e transferências que este lote pareou voltam a ficar soltos. '
                 + 'Lançamentos que você editou depois de importar serão mantidos.',
                 { rotuloConfirmar: 'Desfazer', perigo: true });
               if (!ok) return;
@@ -1374,7 +1414,7 @@ TELAS.importar = {
   },
 };
 
-async function assistenteDeImportacao(arquivo) {
+async function assistenteDeImportacao(arquivosEscolhidos) {
   const contas = opcoesConta();
   if (contas.length === 0) {
     modal('Nenhuma conta cadastrada', el('p', { class: 'modal__texto', texto: 'Crie a conta de destino antes de importar.' }), {
@@ -1382,6 +1422,11 @@ async function assistenteDeImportacao(arquivo) {
     });
     return;
   }
+
+  const lista = Array.isArray(arquivosEscolhidos) ? arquivosEscolhidos : [arquivosEscolhidos];
+  const primeiro = lista[0];
+  const varios = lista.length > 1;
+  const formatos = new Set(lista.map((a) => a.formato_provavel));
 
   const corpo = el('div', { class: 'formulario' });
   const areaCsv = el('div', { class: 'formulario__grupo oculto' });
@@ -1392,21 +1437,32 @@ async function assistenteDeImportacao(arquivo) {
     { valor: 'csv_conta', rotulo: 'CSV — extrato de conta' },
     { valor: 'csv_fatura', rotulo: 'CSV — fatura de cartão' },
     { valor: 'pdf_fatura', rotulo: 'PDF — fatura de cartão' },
-  ], arquivo.formato_provavel);
+  ], primeiro.formato_provavel);
+
+  // Fatura vai para o cartão: a conta de destino já sugere o primeiro cartão.
+  const ehFatura = (f) => f === 'csv_fatura' || f === 'pdf_fatura';
+  const cartaoPadrao = estado.contas.find((c) => c.tipo === 'cartao_credito' && !c.arquivada);
+  const selConta = selecao('conta_id', contas,
+    ehFatura(primeiro.formato_provavel) && cartaoPadrao ? cartaoPadrao.conta_id : contas[0].valor);
 
   const alternar = () => {
     areaCsv.classList.toggle('oculto', !selFormato.value.startsWith('csv'));
-    areaPdf.classList.toggle('oculto', selFormato.value !== 'pdf_fatura');
+    areaPdf.classList.toggle('oculto', !ehFatura(selFormato.value));
     q(corpo, 'inverter_sinal').checked = selFormato.value === 'csv_fatura';
   };
   selFormato.addEventListener('change', alternar);
 
   const areaMapeamento = el('div', {});
   areaCsv.append(
-    el('p', { class: 'campo__dica', texto: 'O layout do CSV varia entre bancos e entre exportações. O app propõe o mapeamento, você confirma.' }),
+    el('p', {
+      class: 'campo__dica',
+      texto: varios
+        ? 'O layout do CSV varia entre bancos. O app propõe o mapeamento pelo primeiro arquivo e usa o mesmo nos outros: envie juntos só arquivos do mesmo banco.'
+        : 'O layout do CSV varia entre bancos e entre exportações. O app propõe o mapeamento, você confirma.',
+    }),
     areaMapeamento,
     botao('Detectar colunas', async () => {
-      const r = await api('/api/importar/inspecionar', { metodo: 'POST', corpo: { arquivo: arquivo.nome } });
+      const r = await api('/api/importar/inspecionar', { metodo: 'POST', corpo: { arquivo_id: primeiro.arquivo_id } });
       desenharMapeamento(r);
     }, { classe: 'botao--mini' }),
   );
@@ -1448,12 +1504,15 @@ async function assistenteDeImportacao(arquivo) {
     );
   }
 
-  areaPdf.append(
-    campo('Mês de referência da fatura', texto('mes_referencia', '', { placeholder: 'AAAA-MM (ex.: 2026-08)' }), {
-      dica: 'O PDF costuma omitir o ano nos lançamentos. O mês de referência é o que permite derivar o ano certo na virada. '
+  areaPdf.append(varios
+    ? el('p', {
+      class: 'campo__dica',
+      texto: 'Com várias faturas, cada uma usa o mês de referência que ela mesma declara. Se o app não achar o mês de alguma, importe essa fatura sozinha e informe o mês.',
+    })
+    : campo('Mês de referência da fatura', texto('mes_referencia', '', { placeholder: 'AAAA-MM (ex.: 2026-08)' }), {
+      dica: 'A fatura costuma omitir o ano nos lançamentos, e é o mês dela que diz em que fatura cada parcela cai. '
         + 'Deixe vazio para o app tentar deduzir do texto — e confira o resultado.',
-    }),
-  );
+    }));
 
   /**
    * A TRILHA da importação — a tela-assinatura do app.
@@ -1470,10 +1529,14 @@ async function assistenteDeImportacao(arquivo) {
       { rotulo: 'conferir', estado: 'espera' },
       { rotulo: 'importar', estado: 'espera' },
     ], { aria: 'Etapas da importação' }),
-    campo('Arquivo', texto('arquivo', arquivo.nome, { readonly: 'readonly' })),
-    campo('Conta de destino', selecao('conta_id', contas, contas[0].valor)),
+    campo(varios ? `Arquivos (${lista.length})` : 'Arquivo',
+      el('ul', { class: 'importar__lista' }, lista.map((a) => el('li', { texto: a.nome })))),
+    formatos.size > 1
+      ? el('div', { class: 'aviso' }, ['Os arquivos marcados parecem ser de formatos diferentes. Importe juntos só extratos ou faturas da mesma conta.'])
+      : null,
+    campo('Conta ou cartão de destino', selConta),
     campo('Formato', selFormato),
-    caixa('inverter_sinal', arquivo.formato_provavel === 'csv_fatura', 'Inverter sinal (fatura lista compra como positivo)'),
+    caixa('inverter_sinal', primeiro.formato_provavel === 'csv_fatura', 'Inverter sinal (fatura lista compra como positivo)'),
     areaCsv,
     areaPdf,
   );
@@ -1487,23 +1550,21 @@ async function assistenteDeImportacao(arquivo) {
         if (v !== '') mapeamentoAtual[chave] = Number(v);
       }
     }
-    const previa = await api('/api/importar/previa', {
-      metodo: 'POST',
-      corpo: {
-        arquivo: arquivo.nome,
-        conta_id: Number(val(corpo, 'conta_id')),
-        formato: selFormato.value,
-        mapeamento: mapeamentoAtual,
-        tem_cabecalho: temCabecalhoAtual,
-        inverter_sinal: q(corpo, 'inverter_sinal').checked,
-        mes_referencia: val(corpo, 'mes_referencia') || null,
-      },
-    });
+    const parametros = {
+      arquivo_ids: lista.map((a) => a.arquivo_id),
+      conta_id: Number(val(corpo, 'conta_id')),
+      formato: selFormato.value,
+      mapeamento: mapeamentoAtual,
+      tem_cabecalho: temCabecalhoAtual,
+      inverter_sinal: q(corpo, 'inverter_sinal').checked,
+      mes_referencia: varios ? null : (val(corpo, 'mes_referencia') || null),
+    };
+    const previa = await api('/api/importar/previa', { metodo: 'POST', corpo: parametros });
     fecharModal();
-    telaDePrevia(previa);
+    telaDePrevia(previa, parametros);
   };
 
-  modal(`Importar ${arquivo.nome}`, corpo, {
+  modal(varios ? `Importar ${lista.length} arquivos` : `Importar ${primeiro.nome}`, corpo, {
     acoes: [
       botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
       botao('Pré-visualizar', gerarPrevia, { classe: 'botao--forte' }),
@@ -1514,13 +1575,52 @@ async function assistenteDeImportacao(arquivo) {
 
 const SITUACAO_DA_PREVIA = { nova: 'nova', suspeita: 'suspeita', duplicada: 'já existe' };
 
-function telaDePrevia(previa) {
+const NATUREZA_DA_PREVIA = {
+  compra: 'compra', parcela: 'parcela', estorno: 'estorno', pix_enviado: 'Pix enviado',
+  pix_recebido: 'Pix recebido', transferencia: 'transferência', pagamento_fatura: 'pagamento de fatura',
+  credito: 'entrada', debito: 'saída',
+};
+
+/** O que a importação fará com o vínculo do item, em uma frase. */
+function textoDoVinculo(i) {
+  const v = i.vinculo;
+  if (!v) {
+    if (i.natureza === 'pagamento_fatura') return 'fica fora de receitas e despesas; escolha o par para ligar à fatura';
+    return '';
+  }
+  if (v.tipo === 'pagamento_fatura') {
+    return v.transacao_id
+      ? `completa o pagamento já lançado em ${v.conta_nome} (fatura ${F.mesCurto(v.mes_referencia)})`
+      : `paga a fatura ${F.mesCurto(v.mes_referencia)} com ${v.conta_nome}`;
+  }
+  if (v.tipo === 'transferencia') return `transferência com ${v.conta_nome} (${F.data(v.data)})`;
+  if (v.tipo === 'estorno') return `estorna "${v.descricao}" de ${F.data(v.data)}`;
+  return '';
+}
+
+function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = null) {
   // AUD-008: a cópia repetida DENTRO do arquivo não é lançamento que já
   // existia. Só a primeira entra (D-7 continua decisão do dono).
   const itens = marcarRepetidas(previa.itens);
   const repetidas = itens.filter((i) => i.repetidaNoArquivo).length;
   const jaExistem = Math.max(0, Number(previa.resumo.duplicadas ?? 0) - repetidas);
-  const aceitos = new Set(previa.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe));
+  const importaveis = new Set(previa.itens.filter((i) => i.situacao !== 'duplicada').map((i) => i.hash_dedupe));
+  const aceitos = new Set(aceitosAntes
+    ? [...aceitosAntes].filter((h) => importaveis.has(h))
+    : previa.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe));
+  const varios = (previa.arquivos?.length ?? 1) > 1;
+
+  /**
+   * Mudar um vínculo refaz a prévia NO SERVIDOR: é ele quem procura a outra
+   * perna, a fatura e a compra original. A marcação dos itens é preservada.
+   */
+  const refazer = async (novas) => {
+    if (!parametros) return;
+    const r = await api('/api/importar/previa', { metodo: 'POST', corpo: { ...parametros, escolhas: novas } });
+    fecharModal();
+    telaDePrevia(r, parametros, novas, aceitos);
+  };
+
   const corpo = el('div', {}, [
     trilha([
       { rotulo: 'arquivo', estado: 'vencida' },
@@ -1530,9 +1630,31 @@ function telaDePrevia(previa) {
     ], { aria: 'Etapas da importação' }),
   ]);
   const areaResumo = el('div', {});
+  const areaMeses = el('div', { class: 'rolagem' });
   const areaTabela = el('div', { class: 'rolagem previa__lista' });
 
+  const somaMarcada = () => {
+    let entradas = 0;
+    let saidas = 0;
+    for (const i of previa.itens) {
+      if (!aceitos.has(i.hash_dedupe)) continue;
+      if (i.valor_centavos > 0) entradas += i.valor_centavos; else saidas += i.valor_centavos;
+    }
+    return { entradas, saidas };
+  };
+
+  areaMeses.replaceChildren(tabela([
+    { titulo: previa.conta.tipo === 'cartao_credito' ? 'Fatura' : 'Mês', render: (m) => F.mesCurto(m.mes) },
+    { chave: 'novas', titulo: 'Novas', num: true },
+    { titulo: 'Já existem', num: true, render: (m) => String(m.duplicadas) },
+    { chave: 'suspeitas', titulo: 'Suspeitas', num: true },
+    { titulo: 'Entradas', num: true, render: (m) => F.brl(m.entradas_centavos) },
+    { titulo: 'Saídas', num: true, render: (m) => F.brl(m.saidas_centavos) },
+  ], previa.meses ?? [], { vazio: 'nenhum lançamento lido' }));
+
   function desenhar() {
+    const soma = somaMarcada();
+    const vinc = previa.resumo.vinculos ?? {};
     areaResumo.replaceChildren(...[
       el('div', { class: 'previa__resumo' }, [
         el('span', { class: 'previa__n previa__n--nova' }, [el('strong', { texto: String(previa.resumo.novas) }), ' novas']),
@@ -1541,17 +1663,39 @@ function telaDePrevia(previa) {
         el('span', { class: 'previa__n previa__n--sus' }, [el('strong', { texto: String(previa.resumo.suspeitas) }), ' possíveis duplicatas (você decide)']),
         el('span', { class: 'previa__n' }, [el('strong', { texto: String(aceitos.size) }), ' marcadas para importar']),
       ]),
-      previa.ja_importado.length
-        ? el('div', { class: 'aviso' }, [
-          el('strong', { texto: 'Este arquivo exato já foi importado antes. ' }),
-          `Última vez em ${F.instante(previa.ja_importado[0].importado_em)}, com ${previa.ja_importado[0].qtd_novas} lançamento(s).`,
+      el('div', { class: 'previa__resumo' }, [
+        el('span', { class: 'previa__n' }, ['Período ', el('strong', { texto: `${F.data(previa.periodo.inicio)} a ${F.data(previa.periodo.fim)}` })]),
+        el('span', { class: 'previa__n' }, ['Marcadas: entradas ', el('strong', { class: F.classeValor(soma.entradas), texto: F.brl(soma.entradas) })]),
+        el('span', { class: 'previa__n' }, ['saídas ', el('strong', { class: F.classeValor(soma.saidas), texto: F.brl(soma.saidas) })]),
+        el('span', { class: 'previa__n' }, ['líquido ', el('strong', { class: F.classeValor(soma.entradas + soma.saidas), texto: F.brl(soma.entradas + soma.saidas) })]),
+      ]),
+      (vinc.pagamentos_de_fatura || vinc.transferencias || vinc.estornos)
+        ? el('div', { class: 'aviso aviso--ok' }, [
+          el('strong', { texto: 'Vínculos encontrados: ' }),
+          [
+            vinc.pagamentos_de_fatura ? `${vinc.pagamentos_de_fatura} pagamento(s) de fatura ligado(s) ao cartão` : null,
+            vinc.transferencias ? `${vinc.transferencias} transferência(s) entre contas suas` : null,
+            vinc.estornos ? `${vinc.estornos} estorno(s) ligado(s) à compra` : null,
+          ].filter(Boolean).join(' · '),
+          '. Pagamento de fatura e transferência ficam fora de receitas e despesas: as compras do cartão já são a despesa.',
         ])
         : null,
+      previa.lacunas?.length
+        ? el('div', { class: 'aviso' }, [
+          el('strong', { texto: 'Meses sem nenhum lançamento: ' }),
+          previa.lacunas.map((m) => F.mesCurto(m)).join(', '),
+          '. Se houve movimento nesses meses, falta um arquivo.',
+        ])
+        : null,
+      ...(previa.arquivos ?? []).filter((a) => a.ja_importado?.length).map((a) => el('div', { class: 'aviso' }, [
+        el('strong', { texto: `${varios ? a.arquivo : 'Este arquivo'} já foi importado antes. ` }),
+        `Última vez em ${F.instante(a.ja_importado[0].importado_em)}, com ${a.ja_importado[0].qtd_novas} lançamento(s).`,
+      ])),
       repetidas
         ? el('div', { class: 'aviso previa__repetidas' }, [
-          el('strong', { texto: `${repetidas} ${repetidas === 1 ? 'linha aparece repetida' : 'linhas aparecem repetidas'} neste arquivo. ` }),
-          'Uma cópia repetida no arquivo não é um lançamento que já existia: só a primeira entra. '
-          + 'Se foram mesmo duas compras iguais, lance a outra à mão depois de importar.',
+          el('strong', { texto: `${repetidas} ${repetidas === 1 ? 'linha aparece repetida' : 'linhas aparecem repetidas'} no lote. ` }),
+          'Uma cópia repetida não é um lançamento que já existia: só a primeira entra. '
+          + 'Extratos que se sobrepõem caem aqui. Se foram mesmo duas compras iguais, lance a outra à mão depois de importar.',
         ])
         : null,
       ...(previa.meta.avisos ?? []).map((a) => el('div', { class: 'aviso', texto: a })),
@@ -1563,6 +1707,7 @@ function telaDePrevia(previa) {
         : null,
     ].filter(Boolean));
 
+    const nomeDoArquivo = new Map((previa.arquivos ?? []).map((a) => [a.arquivo_id, a.arquivo]));
     areaTabela.replaceChildren(el('table', { class: 'tabela' }, [
       el('thead', {}, [el('tr', {}, [
         el('th', {}, [(() => {
@@ -1576,7 +1721,8 @@ function telaDePrevia(previa) {
           return c;
         })()]),
         el('th', { texto: 'Situação' }), el('th', { texto: 'Data' }), el('th', { texto: 'Descrição' }),
-        el('th', { class: 'num', texto: 'Valor' }), el('th', { texto: 'Motivo' }),
+        el('th', { texto: 'Tipo' }),
+        el('th', { class: 'num', texto: 'Valor' }), el('th', { texto: 'Vínculo e motivo' }),
       ])]),
       el('tbody', {}, itens.map((i) => {
         const c = el('input', { type: 'checkbox', class: 'caixa' });
@@ -1587,24 +1733,58 @@ function telaDePrevia(previa) {
           else aceitos.delete(i.hash_dedupe);
           desenhar();
         });
+
+        // O par de um pagamento de fatura pode ser escolhido; os outros
+        // vínculos podem ser recusados. Os dois refazem a prévia.
+        let controle = null;
+        if (i.situacao !== 'duplicada' && parametros) {
+          if (i.natureza === 'pagamento_fatura' && i.opcoes?.length) {
+            const sel = selecao(`par_${i.indice}`, [
+              { valor: '', rotulo: '— sem vínculo —' },
+              ...i.opcoes.map((o) => ({ valor: o.conta_id, rotulo: o.nome })),
+            ], i.vinculo?.conta_id ?? '');
+            sel.addEventListener('change', () => {
+              const novas = { ...escolhas, [i.hash_dedupe]: sel.value ? { conta_id: Number(sel.value) } : { recusar: true } };
+              refazer(novas);
+            });
+            controle = sel;
+          } else if (i.vinculo) {
+            controle = botao('Não ligar', () => refazer({ ...escolhas, [i.hash_dedupe]: { recusar: true } }), { classe: 'botao--mini botao--fantasma' });
+          } else if (escolhas[i.hash_dedupe]?.recusar) {
+            controle = botao('Ligar de novo', () => {
+              const novas = { ...escolhas };
+              delete novas[i.hash_dedupe];
+              refazer(novas);
+            }, { classe: 'botao--mini botao--fantasma' });
+          }
+        }
+
+        const descricao = [el('span', { texto: i.descricao_original })];
+        if (i.parcela_numero) descricao.push(el('small', { class: 'previa__detalhe', texto: ` parcela ${i.parcela_numero}/${i.parcela_total}${i.mes_fatura ? ` · fatura ${F.mesCurto(i.mes_fatura)}` : ''}` }));
+        if (varios) descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ${nomeDoArquivo.get(i.arquivo_id) ?? ''}` }));
+
         return el('tr', { class: `previa__linha previa__linha--${i.situacao}` }, [
           el('td', {}, [c]),
-          el('td', {}, [marca(i.repetidaNoArquivo ? 'repetida no arquivo' : (SITUACAO_DA_PREVIA[i.situacao] ?? i.situacao),
+          el('td', {}, [marca(i.repetidaNoArquivo ? 'repetida no lote' : (SITUACAO_DA_PREVIA[i.situacao] ?? i.situacao),
             i.situacao === 'nova' ? 'ok' : i.situacao === 'suspeita' ? 'atencao' : 'neutra')]),
           el('td', { texto: F.data(i.data) }),
-          el('td', { texto: i.descricao_original }),
+          el('td', {}, descricao),
+          el('td', {}, [marca(NATUREZA_DA_PREVIA[i.natureza] ?? i.natureza ?? '—', i.vinculo ? 'ok' : 'neutra')]),
           el('td', { class: `num ${F.classeValor(i.valor_centavos)}`, texto: F.brl(i.valor_centavos) }),
-          el('td', { class: 'previa__motivo', texto: i.motivo || '—' }),
+          el('td', { class: 'previa__motivo' }, [
+            el('span', { texto: [textoDoVinculo(i), i.motivo].filter(Boolean).join(' · ') || '—' }),
+            controle,
+          ].filter(Boolean)),
         ]);
       })),
     ]));
   }
 
   desenhar();
-  corpo.append(areaResumo, areaTabela);
+  corpo.append(areaResumo, secao(previa.conta.tipo === 'cartao_credito' ? 'Por fatura' : 'Por mês', areaMeses), areaTabela);
 
   modal(`Pré-visualização · ${previa.arquivo} → ${previa.conta.nome}`, corpo, {
-    largura: '64rem',
+    largura: '72rem',
     acoes: [
       botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
       botao('Importar marcadas', async () => {
@@ -1617,16 +1797,18 @@ function telaDePrevia(previa) {
             conta_id: previa.conta.conta_id,
             bytes: previa.bytes,
             hash_arquivo: previa.hash_arquivo,
+            arquivos: previa.arquivos,
             itens: previa.itens,
             hashes_aceitos: [...aceitos],
+            escolhas,
           },
         });
         fecharModal();
         // Lote concluído: a voz do `importar`, não a do `lancar` que o `aviso`
         // toca por padrão. É a única ação do app que grava dezenas de linhas
         // de uma vez, e ela merece o próprio timbre.
-
-        aviso(`${r.gravadas} lançamento(s) importado(s) em "${r.conta}".`);
+        const lotes = r.lotes?.length ?? 1;
+        aviso(`${r.gravadas} lançamento(s) importado(s) em "${r.conta}"${lotes > 1 ? `, em ${lotes} lotes` : ''}.`);
         // A malha recebe o volume novo: mais lançamentos no mês, mais motas.
         await atualizar();
       }, { classe: 'botao--forte' }),

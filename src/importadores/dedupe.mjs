@@ -48,13 +48,28 @@ export function normalizarDescricao(texto) {
  * de registrar a verdade. Para lançamento importado o nonce é sempre ausente,
  * que é onde a deduplicação precisa morder.
  */
-export function hashDedupe({ contaId, data, valorCentavos, descricaoOriginal, fitid = null, nonce = null }) {
+/**
+ * ⛔ PARCELA ENTRA NO HASH (etapa 3).
+ *
+ * `normalizarDescricao` tira o "3/10" do fim, e muitas faturas repetem em toda
+ * parcela a data da COMPRA. Sem o número da parcela, a 2/10 da fatura de
+ * novembro teria o mesmo hash da 1/10 de outubro, e importar vários meses
+ * declararia "duplicada" cada parcela depois da primeira. O número só entra
+ * quando existe, então o hash de um lançamento sem parcela não mudou.
+ */
+export function hashDedupe({
+  contaId, data, valorCentavos, descricaoOriginal, fitid = null, nonce = null,
+  parcelaNumero = null, parcelaTotal = null,
+}) {
   if (!Number.isInteger(contaId)) throw new TypeError('contaId precisa ser inteiro');
   if (!Number.isSafeInteger(valorCentavos)) throw new TypeError('valorCentavos precisa ser inteiro');
 
   const partes = fitid
     ? ['fitid', String(contaId), String(fitid)]
     : ['campos', String(contaId), String(data), String(valorCentavos), normalizarDescricao(descricaoOriginal)];
+  if (!fitid && Number.isInteger(parcelaNumero) && Number.isInteger(parcelaTotal)) {
+    partes.push('parcela', String(parcelaNumero), String(parcelaTotal));
+  }
 
   if (nonce) partes.push('nonce', String(nonce));
 

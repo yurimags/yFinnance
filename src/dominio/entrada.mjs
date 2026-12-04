@@ -309,6 +309,7 @@ async function confirmarLote(db, mensagem, { conta_id, itens } = {}) {
   const lote = await confirmarImportacao(db, {
     arquivo: 'Fatura pelo Telegram', formato: 'pdf_fatura', contaId: conta_id, itens: compras,
     hashesAceitos: compras.map((i) => i.hash_dedupe), observacao: 'Confirmada pelo assistente do Telegram',
+    hashDoChamador: true,
   });
   const lancamentos = await db.todos('select transacao_id, data from transacoes where lote_importacao_id = $1', [lote.lote_id]);
   const faturas = new Map();

@@ -34,10 +34,18 @@ import { hashDedupe, semelhanca, normalizarDescricao } from '../importadores/ded
 import { lerOfx } from '../importadores/ofx.mjs';
 import { lerCsv, proporMapeamento, aplicar, assinatura as assinaturaCsv } from '../importadores/csv.mjs';
 import { lerPdfFatura } from '../importadores/pdf-fatura.mjs';
+import {
+  naturezaDe, podeSerTransferenciaPropria, metodoDaNatureza, semMarcaDeEstorno,
+} from '../importadores/natureza.mjs';
 import { registrar } from './auditoria.mjs';
-import { ErroDeDominio, limitarTexto } from './contas.mjs';
+import { ErroDeDominio, limitarTexto, porId as contaPorId } from './contas.mjs';
 import { idDeSistema } from './categorias.mjs';
-import { diffDias } from '../core/datas.mjs';
+import {
+  garantirFatura, faturaDaCompra, dataDeVencimento, statusDeFatura,
+} from './faturas.mjs';
+import {
+  diffDias, somarDias, somarMeses, mesDe, somarMesesNoMes, hojeISO, ehDataISO, ehMesISO,
+} from '../core/datas.mjs';
 
 const EXTENSOES = new Set(['.ofx', '.qfx', '.csv', '.txt', '.pdf']);
 
@@ -239,40 +247,94 @@ export async function inspecionar(db, arquivoId, { delimitador = null, temCabeca
 // Pré-visualização
 // ---------------------------------------------------------------------------
 
+/** Janela, em dias, entre as duas pernas de uma transferência ou de um pagamento. */
+const JANELA_TRANSFERENCIA_DIAS = 3;
+const JANELA_PAGAMENTO_DIAS = 5;
+/** Até quantos dias depois da compra um estorno ainda procura a compra original. */
+const JANELA_ESTORNO_DIAS = 180;
+
+const inteiro = (v) => (v === null || v === undefined ? null : Number(v));
+
+/** Quantos meses vão de `de` até `ate` (`AAAA-MM`). */
+function mesesEntre(de, ate) {
+  return (Number(ate.slice(0, 4)) - Number(de.slice(0, 4))) * 12 + Number(ate.slice(5, 7)) - Number(de.slice(5, 7));
+}
+
 /**
- * Classifica cada lançamento em `nova`, `duplicada` ou `suspeita`.
- *
- *  - duplicada: hash idêntico já existe na conta. Bloqueada (o banco também
- *    recusaria, mas aqui o motivo fica legível).
- *  - suspeita: não é idêntica, mas tem mesmo valor, data a até 3 dias e
- *    descrição parecida. Vai para a coluna "você decide".
+ * A fatura que um pagamento quita: a do cartão cujo vencimento fica mais perto
+ * da data do pagamento. Paga-se perto do vencimento; um mês antes ou depois
+ * cobre quem adianta ou atrasa.
  */
+export function faturaDoPagamento(dataPagamento, cartao) {
+  const base = mesDe(dataPagamento);
+  let melhor = null;
+  for (const delta of [-1, 0, 1]) {
+    const mes = somarMesesNoMes(base, delta);
+    const venc = dataDeVencimento(mes, cartao.dia_fechamento, cartao.dia_vencimento);
+    const dist = Math.abs(diffDias(venc, dataPagamento));
+    if (!melhor || dist < melhor.dist) melhor = { mes, dist };
+  }
+  return melhor.mes;
+}
+
+/** O cartão que a descrição cita pelo nome, se exatamente um for citado. */
+function cartaoCitado(descricao, cartoes) {
+  const d = ` ${normalizarDescricao(descricao)} `;
+  const GENERICAS = new Set(['cartao', 'credito', 'conta', 'banco', 'fatura']);
+  const citados = cartoes.filter((c) => normalizarDescricao(c.nome).split(' ')
+    .some((p) => p.length >= 3 && !GENERICAS.has(p) && d.includes(` ${p} `)));
+  return citados.length === 1 ? citados[0] : null;
+}
+
 /**
  * Classifica lançamentos LIDOS contra o que já existe na conta: `nova`,
- * `duplicada` ou `suspeita`.
+ * `duplicada` ou `suspeita`, e propõe o que a importação faz com cada um.
  *
- * Vive separada porque tinha DOIS consumidores: a importação por arquivo (OFX,
- * CSV, PDF) e a sincronização com a Pluggy. **Hoje tem um** — a Pluggy saiu do
- * produto na Fase L (ADR-0054), e `grep -rn "classificar" src/` confirma que o
- * único chamador restante é a importação por arquivo, neste mesmo módulo.
+ *  - duplicada: hash idêntico já existe na conta. Bloqueada (o banco também
+ *    recusaria, mas aqui o motivo fica legível). Também é duplicada a linha de
+ *    pagamento de fatura cujo pagamento já está registrado.
+ *  - suspeita: não é idêntica, mas tem mesmo valor, data a até 3 dias e
+ *    descrição parecida. Vai para a coluna "você decide".
  *
- * Fica separada mesmo assim, e a razão mudou de "dois chamadores" para "um
- * contrato": a restrição 2.9 do briefing exige que TUDO que vira lançamento
- * passe pela mesma pré-visualização e pelo mesmo dedupe. Uma fonte nova
- * qualquer — e o assistente de entrada já é uma, por outro caminho — encontra
- * a porta pronta em vez de nascer com um dedupe próprio.
+ * Desde a etapa 3, cada item traz também a `natureza` (compra, parcela, Pix,
+ * transferência, estorno, pagamento de fatura) e, quando cabe, um `vinculo`:
+ *
+ *  - `pagamento_fatura`: o pagamento vira transferência entre a conta e o
+ *    cartão, ligado à fatura. As compras do cartão continuam sendo a despesa;
+ *  - `transferencia`: a outra perna já está noutra conta sua. As duas ficam
+ *    pareadas e saem dos totais de receita e despesa;
+ *  - `estorno`: a compra original, na mesma conta, já lançada ou no mesmo lote.
+ *
+ * Vive separada porque a restrição 2.9 do briefing exige que TUDO que vira
+ * lançamento passe pela mesma pré-visualização e pelo mesmo dedupe. Ela roda de
+ * novo na confirmação, dentro da transação: o que o cliente devolve no corpo só
+ * escolhe itens, e nunca decide vínculo.
  *
  * `lidos` é a forma normalizada que todo importador produz:
  * `{ data, valor_centavos, descricao_original, fitid?, metodo?, ... }`.
  */
-export async function classificar(db, conta, lidos, origem) {
-  // ⛔ UMA consulta, e o índice montado em memória. Já era assim em SQLite, e
-  // em Postgres passou a ser obrigatório: uma consulta POR ITEM custaria 4
-  // idas de rede cada (armadilha 59), e um extrato de um ano tem centenas.
-  const existentes = await db.todos(
-    'select transacao_id, data, valor_centavos, descricao_original, hash_dedupe, fitid from transacoes where conta_id = $1',
-    [conta.conta_id],
+export async function classificar(db, conta, lidos, origem, { escolhas = {} } = {}) {
+  const contaId = Number(conta.conta_id);
+  const ehCartao = conta.tipo === 'cartao_credito';
+
+  // ⛔ UMA consulta por necessidade, e o índice montado em memória: uma
+  // consulta POR ITEM custaria 4 idas de rede cada (armadilha 59), e um
+  // extrato de um ano tem centenas.
+  const existentesBrutos = await db.todos(
+    `select transacao_id, data, valor_centavos, descricao_original, hash_dedupe, fitid,
+            parcela_numero, parcela_total, categoria_id, estorno_de_id, pagamento_de_fatura_id
+       from transacoes where conta_id = $1`,
+    [contaId],
   );
+  const existentes = existentesBrutos.map((t) => ({
+    ...t,
+    transacao_id: Number(t.transacao_id),
+    valor_centavos: Number(t.valor_centavos),
+    categoria_id: inteiro(t.categoria_id),
+    estorno_de_id: inteiro(t.estorno_de_id),
+    pagamento_de_fatura_id: inteiro(t.pagamento_de_fatura_id),
+    parcela_numero: inteiro(t.parcela_numero),
+  }));
   const porHash = new Map(existentes.map((t) => [t.hash_dedupe, t]));
   const porValor = new Map();
   for (const t of existentes) {
@@ -280,40 +342,131 @@ export async function classificar(db, conta, lidos, origem) {
     if (!porValor.has(chave)) porValor.set(chave, []);
     porValor.get(chave).push(t);
   }
+  const jaEstornadas = new Set(existentes.map((t) => t.estorno_de_id).filter(Boolean));
+  const pernasDePagamento = existentes.filter((t) => t.pagamento_de_fatura_id !== null);
+
+  const contas = (await db.todos(
+    'select conta_id, nome, tipo, arquivada, dia_fechamento, dia_vencimento from contas',
+  )).map((c) => ({
+    ...c,
+    conta_id: Number(c.conta_id),
+    dia_fechamento: inteiro(c.dia_fechamento),
+    dia_vencimento: inteiro(c.dia_vencimento),
+  }));
+  const ativa = (c) => !c.arquivada || c.arquivada === 0 || c.arquivada === '0';
+  const cartoes = contas.filter((c) => c.tipo === 'cartao_credito' && c.conta_id !== contaId && ativa(c));
+  const contasDeOrigem = contas.filter((c) => c.tipo !== 'cartao_credito' && c.conta_id !== contaId && ativa(c));
+
+  /**
+   * ⛔ A perna ÓRFÃ de um pagamento de fatura.
+   *
+   * A fatura do cartão pode chegar antes do extrato da conta, ou o contrário.
+   * O lado que chega primeiro sem saber o par entra com a categoria de
+   * pagamento e sem vínculo. Quando o outro lado chega, ele se pareia com essa
+   * perna, em vez de criar uma segunda: criar a segunda contaria o pagamento
+   * duas vezes no saldo do cartão.
+   */
+  const catPagamento = Number(await idDeSistema(db, 'categoria_pagamento_fatura_id'));
+  const naturezasLidas = lidos.map((l) => naturezaDe(l, conta));
+  const orfas = naturezasLidas.includes('pagamento_fatura')
+    ? (await db.todos(
+      `select transacao_id, conta_id, data, valor_centavos from transacoes
+        where conta_id <> $1 and categoria_id = $2 and transferencia_par_id is null`,
+      [contaId, catPagamento],
+    )).map((t) => ({
+      ...t, transacao_id: Number(t.transacao_id), conta_id: Number(t.conta_id), valor_centavos: Number(t.valor_centavos),
+    }))
+    : [];
+
+  // As candidatas à outra perna de uma transferência: lançamentos ainda sem
+  // par nas outras contas próprias (cartão não recebe Pix nem TED).
+  const naturezas = naturezasLidas;
+  let outrasPernas = [];
+  if (!ehCartao && naturezas.some(podeSerTransferenciaPropria) && contasDeOrigem.length > 0) {
+    const datas = lidos.map((l) => l.data).sort();
+    const tipos = new Map(contas.map((c) => [c.conta_id, c]));
+    outrasPernas = (await db.todos(
+      `select transacao_id, conta_id, data, valor_centavos, descricao_original, metodo
+         from transacoes
+        where conta_id <> $1 and transferencia_par_id is null and pagamento_de_fatura_id is null
+          and data between $2 and $3`,
+      [contaId, somarDias(datas[0], -JANELA_TRANSFERENCIA_DIAS), somarDias(datas.at(-1), JANELA_TRANSFERENCIA_DIAS)],
+    )).map((t) => ({
+      ...t,
+      transacao_id: Number(t.transacao_id),
+      conta_id: Number(t.conta_id),
+      valor_centavos: Number(t.valor_centavos),
+    })).filter((t) => {
+      const c = tipos.get(t.conta_id);
+      return c && c.tipo !== 'cartao_credito' && podeSerTransferenciaPropria(naturezaDe(t, c));
+    });
+  }
 
   const vistosNoLote = new Map();
+  const usadas = new Set(); // pernas e pagamentos já casados com um item deste lote
+  const itens = [];
 
-  return lidos.map((l, i) => {
+  for (const [i, l] of lidos.entries()) {
+    const parcela = { parcelaNumero: inteiro(l.parcela_numero), parcelaTotal: inteiro(l.parcela_total) };
     const hash = hashDedupe({
-      contaId: conta.conta_id,
+      contaId,
       data: l.data,
       valorCentavos: l.valor_centavos,
       descricaoOriginal: l.descricao_original,
       fitid: l.fitid ?? null,
+      ...parcela,
     });
+    const natureza = naturezas[i];
 
     let situacao = 'nova';
     let motivo = '';
     let conflito = null;
+    const resumir = (t) => ({ transacao_id: t.transacao_id, data: t.data, valor_centavos: t.valor_centavos, descricao: t.descricao_original });
+
+    // O hash ANTERIOR à etapa 3, sem a parcela: o que já foi importado antes
+    // dela foi gravado com ele, e sem o número da parcela.
+    const hashSemParcela = parcela.parcelaNumero && !l.fitid
+      ? hashDedupe({ contaId, data: l.data, valorCentavos: l.valor_centavos, descricaoOriginal: l.descricao_original })
+      : null;
 
     if (porHash.has(hash)) {
       situacao = 'duplicada';
       const t = porHash.get(hash);
       motivo = l.fitid ? `FITID ${l.fitid} já importado` : 'mesma conta, data, valor e descrição já existem';
-      conflito = { transacao_id: t.transacao_id, data: t.data, valor_centavos: t.valor_centavos, descricao: t.descricao_original };
+      conflito = resumir(t);
     } else if (vistosNoLote.has(hash)) {
       situacao = 'duplicada';
       motivo = `linha repetida dentro do próprio lote (igual à linha ${vistosNoLote.get(hash) + 1})`;
-    } else {
-      const candidatos = porValor.get(String(l.valor_centavos)) ?? [];
-      for (const t of candidatos) {
+    } else if (hashSemParcela && porHash.get(hashSemParcela)?.parcela_numero === null) {
+      situacao = 'suspeita';
+      const t = porHash.get(hashSemParcela);
+      motivo = `um lançamento igual de ${t.data} foi importado antes sem o número da parcela`;
+      conflito = resumir(t);
+    } else if (natureza === 'pagamento_fatura') {
+      const perna = pernasDePagamento.find((t) => !usadas.has(t.transacao_id)
+        && t.valor_centavos === l.valor_centavos
+        && Math.abs(diffDias(t.data, l.data)) <= JANELA_PAGAMENTO_DIAS);
+      if (perna) {
+        usadas.add(perna.transacao_id);
+        situacao = 'duplicada';
+        motivo = `pagamento de fatura já registrado em ${perna.data}`;
+        conflito = resumir(perna);
+      }
+    }
+
+    if (situacao === 'nova') {
+      for (const t of porValor.get(String(l.valor_centavos)) ?? []) {
+        // Parcelas diferentes da mesma compra têm valor, data e descrição
+        // iguais por definição. Não são duplicata uma da outra.
+        if (parcela.parcelaNumero && t.parcela_numero && t.parcela_numero !== parcela.parcelaNumero) continue;
+        if (t.pagamento_de_fatura_id !== null) continue;
         const dias = Math.abs(diffDias(t.data, l.data));
         if (dias > 3) continue;
         const sem = semelhanca(t.descricao_original, l.descricao_original);
         if (sem >= 0.55) {
           situacao = 'suspeita';
           motivo = `parecido com um lançamento de ${t.data} (${Math.round(sem * 100)}% de semelhança, ${dias} dia(s) de diferença)`;
-          conflito = { transacao_id: t.transacao_id, data: t.data, valor_centavos: t.valor_centavos, descricao: t.descricao_original };
+          conflito = resumir(t);
           break;
         }
       }
@@ -321,7 +474,112 @@ export async function classificar(db, conta, lidos, origem) {
 
     vistosNoLote.set(hash, i);
 
-    return {
+    // --- o vínculo proposto -------------------------------------------------
+    let vinculo = null;
+    let opcoes = null;
+    const escolha = escolhas[hash] ?? null;
+    if (situacao !== 'duplicada') {
+      if (natureza === 'pagamento_fatura') {
+        // Do lado da conta, o par é um cartão; do lado do cartão, a conta que pagou.
+        const lado = ehCartao ? contasDeOrigem : cartoes;
+        opcoes = lado.map((c) => ({ conta_id: c.conta_id, nome: c.nome }));
+        const orfa = escolha?.recusar === true ? null : orfas
+          .filter((t) => !usadas.has(t.transacao_id) && t.valor_centavos === -l.valor_centavos
+            && Math.abs(diffDias(t.data, l.data)) <= JANELA_PAGAMENTO_DIAS
+            && lado.some((c) => c.conta_id === t.conta_id)
+            && (!escolha?.conta_id || t.conta_id === Number(escolha.conta_id)))
+          .sort((a, b) => Math.abs(diffDias(a.data, l.data)) - Math.abs(diffDias(b.data, l.data)))[0] ?? null;
+        let par = null;
+        if (orfa) par = lado.find((c) => c.conta_id === orfa.conta_id);
+        else if (escolha?.conta_id) par = lado.find((c) => c.conta_id === Number(escolha.conta_id)) ?? null;
+        else if (!ehCartao) par = cartaoCitado(l.descricao_original, cartoes) ?? (cartoes.length === 1 ? cartoes[0] : null);
+        else par = contasDeOrigem.length === 1 ? contasDeOrigem[0] : null;
+
+        if (par && escolha?.recusar !== true) {
+          if (orfa) usadas.add(orfa.transacao_id);
+          const cartao = ehCartao ? conta : par;
+          vinculo = {
+            tipo: 'pagamento_fatura',
+            conta_id: par.conta_id,
+            conta_nome: par.nome,
+            mes_referencia: faturaDoPagamento(l.data, cartao),
+            // Com a perna órfã, o pagamento se completa sem criar outra.
+            transacao_id: orfa?.transacao_id ?? null,
+          };
+        }
+      } else if (podeSerTransferenciaPropria(natureza) && escolha?.recusar !== true) {
+        const candidatas = outrasPernas
+          .filter((t) => !usadas.has(t.transacao_id) && t.valor_centavos === -l.valor_centavos)
+          .map((t) => ({ t, dias: Math.abs(diffDias(t.data, l.data)) }))
+          .filter((x) => x.dias <= JANELA_TRANSFERENCIA_DIAS)
+          .sort((a, b) => a.dias - b.dias);
+        // Duas candidatas igualmente perto: escolher uma seria chutar.
+        if (candidatas.length === 1 || (candidatas.length > 1 && candidatas[0].dias < candidatas[1].dias)) {
+          const { t } = candidatas[0];
+          usadas.add(t.transacao_id);
+          const outra = contas.find((c) => c.conta_id === t.conta_id);
+          vinculo = {
+            tipo: 'transferencia',
+            transacao_id: t.transacao_id,
+            conta_id: t.conta_id,
+            conta_nome: outra?.nome ?? '',
+            data: t.data,
+            descricao: t.descricao_original,
+          };
+        } else if (candidatas.length > 1) {
+          motivo = motivo || `${candidatas.length} lançamentos noutras contas podem ser a outra perna; nenhum foi escolhido`;
+        }
+      } else if ((natureza === 'estorno' || (ehCartao && natureza === 'credito')) && escolha?.recusar !== true) {
+        const alvo = semMarcaDeEstorno(l.descricao_original);
+        const parecida = (desc) => semelhanca(alvo, desc) >= 0.5;
+        const doBanco = existentes
+          .filter((t) => !jaEstornadas.has(t.transacao_id) && t.valor_centavos === -l.valor_centavos
+            && diffDias(t.data, l.data) >= 0 && diffDias(t.data, l.data) <= JANELA_ESTORNO_DIAS
+            && parecida(t.descricao_original))
+          .sort((a, b) => (a.data < b.data ? 1 : -1))[0];
+        const doLote = doBanco ? null : itens
+          .filter((x) => x.situacao !== 'duplicada' && !x.estornada && x.valor_centavos === -l.valor_centavos
+            && diffDias(x.data, l.data) >= 0 && diffDias(x.data, l.data) <= JANELA_ESTORNO_DIAS
+            && parecida(x.descricao_original))
+          .at(-1);
+        if (doBanco) {
+          jaEstornadas.add(doBanco.transacao_id);
+          vinculo = { tipo: 'estorno', transacao_id: doBanco.transacao_id, data: doBanco.data, descricao: doBanco.descricao_original };
+        } else if (doLote) {
+          doLote.estornada = true;
+          vinculo = { tipo: 'estorno', indice: doLote.indice, data: doLote.data, descricao: doLote.descricao_original };
+        }
+      }
+    }
+
+    // Em qual fatura a compra do cartão cai. O mês declarado pela fatura vence
+    // a data da compra: uma parcela 2/10 traz a data da compra original, mas
+    // pertence à fatura que a cobra.
+    //
+    // ⛔ E a regra 6.4 vale do mesmo jeito: a fatura de uma compra é a que o dia
+    // de fechamento determina pela DATA. Por isso a parcela não fica com a data
+    // da compra original: ela é gravada no mesmo dia do mês em que é cobrada,
+    // como faz `parcelamentos.criar`. O hash continua sendo o da linha lida.
+    let mesFatura = null;
+    let dataGravada = l.data;
+    if (ehCartao && natureza !== 'pagamento_fatura' && conta.dia_fechamento) {
+      const fech = Number(conta.dia_fechamento);
+      const pelaData = faturaDaCompra(l.data, fech);
+      mesFatura = pelaData;
+      if (l.mes_fatura && l.mes_fatura !== pelaData && parcela.parcelaNumero > 1) {
+        const delta = mesesEntre(pelaData, l.mes_fatura);
+        const deslocada = somarMeses(l.data, delta);
+        if (faturaDaCompra(deslocada, fech) === l.mes_fatura) {
+          dataGravada = deslocada;
+          mesFatura = l.mes_fatura;
+        }
+      }
+      if (l.mes_fatura && mesFatura !== l.mes_fatura) {
+        motivo = motivo || `pelo dia de fechamento cadastrado (${fech}), cai na fatura ${mesFatura}, e não na ${l.mes_fatura} do arquivo`;
+      }
+    }
+
+    itens.push({
       indice: i,
       situacao,
       motivo,
@@ -333,97 +591,257 @@ export async function classificar(db, conta, lidos, origem) {
       descricao_original: l.descricao_original,
       descricao_normalizada: normalizarDescricao(l.descricao_original),
       contraparte: l.contraparte ?? '',
-      metodo: l.metodo ?? null,
+      metodo: metodoDaNatureza(natureza, l.metodo ?? null),
       fitid: l.fitid ?? null,
-      parcela_numero: l.parcela_numero ?? null,
-      parcela_total: l.parcela_total ?? null,
+      parcela_numero: parcela.parcelaNumero,
+      parcela_total: parcela.parcelaTotal,
+      natureza,
+      vinculo,
+      opcoes,
+      mes_fatura: mesFatura,
+      // O mês que o arquivo declarou: é ele que volta na confirmação.
+      mes_fatura_arquivo: l.mes_fatura ?? null,
+      data_gravada: dataGravada,
+      arquivo_id: l.arquivo_id ?? null,
       origem,
-    };
-  });
+    });
+  }
+
+  for (const x of itens) delete x.estornada;
+  return itens;
 }
 
+/** Lê um arquivo enviado no formato escolhido. */
+function lerArquivo(arq, {
+  formato, mapeamento, temCabecalho, delimitador, formatoData, inverterSinal, mesReferencia,
+}) {
+  const buffer = arq.conteudo;
+  if (formato === 'ofx') {
+    const r = lerOfx(buffer);
+    return {
+      lidos: r.lancamentos,
+      meta: { dialeto: r.dialeto, encoding: r.encoding, conta_do_arquivo: r.conta, saldo: r.saldo, avisos: r.avisos, periodo: r.periodo },
+    };
+  }
+  if (formato === 'csv_conta' || formato === 'csv_fatura') {
+    const lido = lerCsv(buffer, { delimitador });
+    const mapa = mapeamento ?? proporMapeamento(lido.linhas, { temCabecalho }).mapeamento;
+    const r = aplicar(lido.linhas, { mapeamento: mapa, temCabecalho, formatoData, inverterSinal });
+    const avisos = [];
+    const mes = formato === 'csv_fatura' ? (mesReferencia ?? null) : null;
+    if (formato === 'csv_fatura' && !mes && r.lancamentos.some((l) => l.parcela_numero > 1)) {
+      avisos.push('Há parcelas sem o mês de referência da fatura. Informe o mês para que cada parcela entre na fatura que a cobra.');
+    }
+    return {
+      lidos: r.lancamentos.map((l) => (mes ? { ...l, mes_fatura: mes } : l)),
+      meta: { encoding: lido.encoding, delimitador: lido.delimitador, rejeitadas: r.rejeitadas, periodo: r.periodo, assinatura: lido.assinatura, mapeamento: mapa, avisos, mesReferencia: mes },
+    };
+  }
+  if (formato === 'pdf_fatura') {
+    const r = lerPdfFatura(buffer, { mesReferencia });
+    return {
+      lidos: r.lancamentos.map((l) => ({ ...l, mes_fatura: r.mesReferencia })),
+      meta: { periodo: r.periodo, avisos: r.avisos, mesReferencia: r.mesReferencia, confianca: r.confianca },
+    };
+  }
+  throw new ErroDeDominio(`formato "${formato}" não suportado`, { campo: 'formato' });
+}
+
+/** Totais de uma lista de itens, em centavos. */
+function somar(itens) {
+  let entradas = 0;
+  let saidas = 0;
+  for (const i of itens) {
+    if (i.valor_centavos > 0) entradas += i.valor_centavos;
+    else saidas += i.valor_centavos;
+  }
+  return { quantidade: itens.length, entradas_centavos: entradas, saidas_centavos: saidas, liquido_centavos: entradas + saidas };
+}
+
+/**
+ * Os meses que o lote cobre, com os totais de cada um, e os meses vazios no
+ * meio do período (a lacuna que um arquivo a mais preencheria).
+ */
+function meses(itens) {
+  const porMes = new Map();
+  for (const i of itens) {
+    // No cartão, o mês é o da FATURA: é por fatura que o titular confere.
+    const m = i.mes_fatura ?? mesDe(i.data_gravada ?? i.data);
+    if (!porMes.has(m)) porMes.set(m, []);
+    porMes.get(m).push(i);
+  }
+  const ordenados = [...porMes.keys()].sort();
+  const lista = ordenados.map((mes) => {
+    const doMes = porMes.get(mes);
+    const importaveis = doMes.filter((i) => i.situacao !== 'duplicada');
+    return {
+      mes,
+      novas: doMes.filter((i) => i.situacao === 'nova').length,
+      suspeitas: doMes.filter((i) => i.situacao === 'suspeita').length,
+      duplicadas: doMes.filter((i) => i.situacao === 'duplicada').length,
+      ...somar(importaveis),
+    };
+  });
+  const lacunas = [];
+  if (ordenados.length > 1) {
+    for (let m = ordenados[0]; m < ordenados.at(-1); m = somarMesesNoMes(m, 1)) {
+      if (!porMes.has(m)) lacunas.push(m);
+    }
+  }
+  return { meses: lista, lacunas };
+}
+
+/**
+ * Pré-visualiza um ou VÁRIOS arquivos da mesma conta ou do mesmo cartão.
+ *
+ * Vários meses de extrato ou de fatura entram juntos: os itens de todos os
+ * arquivos passam por UMA classificação, então o mês que aparece em dois
+ * extratos sobrepostos sai como "repetido no lote" e entra uma vez só.
+ *
+ * `arquivoId` (um) continua aceito; `arquivoIds` (vários) é o caminho novo.
+ */
 export async function previsualizar(db, {
-  arquivoId, contaId, formato, mapeamento = null, temCabecalho = true,
+  arquivoId = null, arquivoIds = null, contaId, formato, mapeamento = null, temCabecalho = true,
   delimitador = null, formatoData = 'auto', inverterSinal = false, mesReferencia = null,
-  agora = new Date(),
+  escolhas = {}, mesesReferencia = {}, agora = new Date(),
 }) {
   const conta = await db.um('select * from contas where conta_id = $1', [Number(contaId)]);
   if (!conta) throw new ErroDeDominio('conta de destino não encontrada', { campo: 'conta_id' });
 
-  const arq = await arquivoPorId(db, arquivoId, { agora });
-  const buffer = arq.conteudo;
-  const arquivo = arq.nome;
-  // ⚠️ Já calculado no upload, e por isso NÃO recalculado aqui. Recalcular a
-  // cada prévia daria a mesma resposta gastando CPU — e abriria a chance de os
-  // dois cálculos divergirem um dia, que é o defeito caro: o dedupe passaria a
-  // depender de qual dos dois caminhos gravou a linha.
-  const hashArquivo = arq.hash_arquivo;
+  const ids = [...new Set((arquivoIds ?? [arquivoId]).map(Number))];
+  if (ids.length === 0 || ids.some((id) => !Number.isInteger(id) || id <= 0)) {
+    throw new ErroDeDominio('escolha ao menos um arquivo enviado', { campo: 'arquivo_id' });
+  }
+  if (ids.length > MAX_ARQUIVOS_POR_LOTE) {
+    throw new ErroDeDominio(`no máximo ${MAX_ARQUIVOS_POR_LOTE} arquivos por importação`, { campo: 'arquivo_ids' });
+  }
 
-  let lidos;
-  let meta = {};
-
-  if (formato === 'ofx') {
-    const r = lerOfx(buffer);
-    lidos = r.lancamentos;
-    meta = { dialeto: r.dialeto, encoding: r.encoding, conta_do_arquivo: r.conta, saldo: r.saldo, avisos: r.avisos, periodo: r.periodo };
-  } else if (formato === 'csv_conta' || formato === 'csv_fatura') {
-    const lido = lerCsv(buffer, { delimitador });
-    const mapa = mapeamento ?? proporMapeamento(lido.linhas, { temCabecalho }).mapeamento;
-    const r = aplicar(lido.linhas, { mapeamento: mapa, temCabecalho, formatoData, inverterSinal });
-    lidos = r.lancamentos;
-    meta = { encoding: lido.encoding, delimitador: lido.delimitador, rejeitadas: r.rejeitadas, periodo: r.periodo, assinatura: lido.assinatura, mapeamento: mapa };
-  } else if (formato === 'pdf_fatura') {
-    const r = lerPdfFatura(buffer, { mesReferencia });
-    lidos = r.lancamentos;
-    meta = { periodo: r.periodo, avisos: r.avisos, mesReferencia: r.mesReferencia, confianca: r.confianca };
-  } else {
-    throw new ErroDeDominio(`formato "${formato}" não suportado`, { campo: 'formato' });
+  const arquivos = [];
+  const lidos = [];
+  for (const id of ids) {
+    const arq = await arquivoPorId(db, id, { agora });
+    let lido;
+    try {
+      // ⚠️ O mês de referência digitado vale para UM arquivo. Com vários, cada
+      // fatura em PDF declara o seu.
+      lido = lerArquivo(arq, {
+        formato, mapeamento, temCabecalho, delimitador, formatoData, inverterSinal,
+        mesReferencia: (ehMesISO(mesesReferencia?.[id]) ? mesesReferencia[id] : null) ?? (ids.length === 1 ? mesReferencia : null),
+      });
+    } catch (e) {
+      if (ids.length === 1) throw e;
+      throw new ErroDeDominio(`${arq.nome}: ${e.message}`, { campo: 'arquivo_ids' });
+    }
+    // ⚠️ O hash já foi calculado no upload, e por isso NÃO é recalculado aqui:
+    // o dedupe por arquivo não pode depender de qual dos dois cálculos gravou.
+    arquivos.push({
+      arquivo_id: Number(arq.arquivo_id),
+      arquivo: arq.nome,
+      hash_arquivo: arq.hash_arquivo,
+      bytes: arq.conteudo.length,
+      meta: lido.meta,
+    });
+    for (const l of lido.lidos) lidos.push({ ...l, arquivo_id: Number(arq.arquivo_id) });
   }
 
   const origem = formato === 'ofx' ? 'ofx' : formato;
-  const itens = await classificar(db, conta, lidos, origem);
+  const itens = await classificar(db, conta, lidos, origem, { escolhas });
+
+  const hashes = arquivos.map((a) => a.hash_arquivo);
+  const jaImportado = await db.todos(
+    `select lote_id, hash_arquivo, importado_em, qtd_novas from lotes_importacao
+      where hash_arquivo = any($1::text[]) and desfeito_em is null
+      order by importado_em desc`,
+    [hashes],
+  );
+
+  for (const a of arquivos) {
+    const doArquivo = itens.filter((i) => i.arquivo_id === a.arquivo_id);
+    const datas = doArquivo.map((i) => i.data).sort();
+    a.periodo = { inicio: datas[0] ?? null, fim: datas.at(-1) ?? null };
+    a.resumo = {
+      total: doArquivo.length,
+      novas: doArquivo.filter((i) => i.situacao === 'nova').length,
+      duplicadas: doArquivo.filter((i) => i.situacao === 'duplicada').length,
+      suspeitas: doArquivo.filter((i) => i.situacao === 'suspeita').length,
+    };
+    a.ja_importado = jaImportado.filter((j) => j.hash_arquivo === a.hash_arquivo);
+  }
+
+  const importaveis = itens.filter((i) => i.situacao !== 'duplicada');
   const resumo = {
     novas: itens.filter((i) => i.situacao === 'nova').length,
     duplicadas: itens.filter((i) => i.situacao === 'duplicada').length,
     suspeitas: itens.filter((i) => i.situacao === 'suspeita').length,
     total: itens.length,
+    vinculos: {
+      pagamentos_de_fatura: importaveis.filter((i) => i.vinculo?.tipo === 'pagamento_fatura').length,
+      transferencias: importaveis.filter((i) => i.vinculo?.tipo === 'transferencia').length,
+      estornos: importaveis.filter((i) => i.vinculo?.tipo === 'estorno').length,
+    },
   };
+  const naturezasContadas = {};
+  for (const i of itens) naturezasContadas[i.natureza] = (naturezasContadas[i.natureza] ?? 0) + 1;
 
   const datas = itens.map((i) => i.data).sort();
+  const primeiro = arquivos[0];
+  const avisos = arquivos.flatMap((a) => (a.meta.avisos ?? []).map((x) => (arquivos.length > 1 ? `${a.arquivo}: ${x}` : x)));
 
   return {
-    arquivo,
-    arquivo_id: Number(arq.arquivo_id),
+    // Os campos de um arquivo só continuam no topo: a tela e os testes da
+    // importação de um arquivo os leem assim.
+    arquivo: arquivos.length === 1 ? primeiro.arquivo : `${arquivos.length} arquivos`,
+    arquivo_id: primeiro.arquivo_id,
+    hash_arquivo: primeiro.hash_arquivo,
+    bytes: primeiro.bytes,
+    arquivos,
     formato,
-    conta: { conta_id: conta.conta_id, nome: conta.nome, tipo: conta.tipo },
-    hash_arquivo: hashArquivo,
-    bytes: buffer.length,
+    conta: { conta_id: Number(conta.conta_id), nome: conta.nome, tipo: conta.tipo },
     resumo,
+    totais: { arquivo: somar(itens), importaveis: somar(importaveis) },
+    naturezas: naturezasContadas,
     periodo: { inicio: datas[0] ?? null, fim: datas.at(-1) ?? null },
+    ...meses(itens),
     itens,
-    meta,
+    meta: { ...primeiro.meta, avisos },
     // Se este arquivo exato já foi importado antes, é sinal e não erro.
-    ja_importado: await db.todos(
-      'select lote_id, importado_em, qtd_novas from lotes_importacao where hash_arquivo = $1 and desfeito_em is null',
-      [hashArquivo],
-    ),
+    ja_importado: jaImportado,
   };
 }
+
+/** Teto de arquivos numa importação só: doze meses e alguma folga. */
+export const MAX_ARQUIVOS_POR_LOTE = 24;
 
 // ---------------------------------------------------------------------------
 // Confirmação — atômica
 // ---------------------------------------------------------------------------
 
+const SQL_INSERIR = `insert into transacoes (conta_id, data, data_caixa, descricao_original, descricao, valor_centavos,
+                         categoria_id, categoria_manual, contraparte, metodo, origem, hash_dedupe,
+                         fitid, conciliado, observacao, lote_importacao_id, criado_em, atualizado_em,
+                         fatura_id, parcela_numero, parcela_total, estorno_de_id, pagamento_de_fatura_id)
+   values ($1, $2, $3, $4, $4, $5, $6, 0, $7, $8, $9, $10, $11, 0, '', $12, $13, $13, $14, $15, $16, $17, $18)
+   returning transacao_id`;
+
 /**
  * Grava o lote. `hashes` é a lista de `hash_dedupe` que EU marquei na tela.
  * Nada que não esteja nessa lista entra.
+ *
+ * Com vários arquivos, cada arquivo vira o SEU lote (e se desfaz sozinho), mas
+ * todos entram na mesma transação: ou tudo, ou nada.
+ *
+ * `escolhas` é o que a pessoa decidiu sobre os vínculos, por hash:
+ * `{ recusar: true }` para importar sem vínculo, ou `{ conta_id }` para dizer
+ * qual cartão foi pago (ou de qual conta saiu o pagamento).
  */
 export async function confirmar(db, {
   arquivo, formato, contaId, bytes = 0, hashArquivo = '', itens, hashesAceitos,
-  categoriaPadraoId = null, observacao = '',
+  categoriaPadraoId = null, observacao = '', arquivos = null, escolhas = {},
+  hashDoChamador = false,
 }) {
   const conta = await db.um('select * from contas where conta_id = $1', [Number(contaId)]);
   if (!conta) throw new ErroDeDominio('conta de destino não encontrada', { campo: 'conta_id' });
+  const contaIdNum = Number(conta.conta_id);
 
   const aceitos = new Set(hashesAceitos ?? []);
   /**
@@ -440,15 +858,38 @@ export async function confirmar(db, {
    * é decisão do dono (D-7 da triagem), e não é tomada aqui.
    */
   const jaEscolhidos = new Set();
-  const paraGravar = itens.filter((i) => {
+  const paraGravar = (itens ?? []).filter((i) => {
     if (!aceitos.has(i.hash_dedupe) || jaEscolhidos.has(i.hash_dedupe)) return false;
     jaEscolhidos.add(i.hash_dedupe);
     return true;
   });
   if (paraGravar.length === 0) throw new ErroDeDominio('nenhum lançamento selecionado para importar');
 
+  // Os arquivos do lote. Sem a lista, é a importação de um arquivo só.
+  const listaArquivos = Array.isArray(arquivos) && arquivos.length > 0
+    ? arquivos.map((a) => ({
+      arquivo_id: inteiro(a.arquivo_id),
+      arquivo: limitarTexto(String(a.arquivo ?? a.nome ?? '').trim() || 'arquivo', 'nome', { rotulo: 'nome do arquivo', max: 255 }),
+      hash_arquivo: String(a.hash_arquivo ?? ''),
+      bytes: Number(a.bytes ?? 0) || 0,
+    }))
+    : [{ arquivo_id: null, arquivo, hash_arquivo: hashArquivo, bytes }];
+  if (listaArquivos.length > MAX_ARQUIVOS_POR_LOTE) {
+    throw new ErroDeDominio(`no máximo ${MAX_ARQUIVOS_POR_LOTE} arquivos por importação`, { campo: 'arquivos' });
+  }
+  const arquivoDoItem = (i) => (listaArquivos.length === 1
+    ? listaArquivos[0]
+    : listaArquivos.find((a) => a.arquivo_id === inteiro(i.arquivo_id)) ?? null);
+  for (const i of paraGravar) {
+    if (!arquivoDoItem(i)) throw new ErroDeDominio('um lançamento marcado não pertence a nenhum dos arquivos', { campo: 'itens' });
+  }
+
   const catPadrao = categoriaPadraoId ?? await idDeSistema(db, 'categoria_nao_categorizado_id');
+  const catPagamento = await idDeSistema(db, 'categoria_pagamento_fatura_id');
+  const catTransferencia = await idDeSistema(db, 'categoria_transferencia_id');
   const agora = new Date().toISOString();
+  const hoje = hojeISO();
+  const origem = formato === 'ofx' ? 'ofx' : formato;
 
   /**
    * ⛔ UMA transação para o lote inteiro. Falhou no meio, não sobra nada.
@@ -460,70 +901,254 @@ export async function confirmar(db, {
    * `set_config` são pagos UMA vez (armadilha 59).
    */
   return transacao(db, async (b) => {
-    const datas = paraGravar.map((i) => i.data).sort();
-    const r = await b.um(
-      `insert into lotes_importacao (conta_id, arquivo, formato, bytes, hash_arquivo, importado_em,
-                                     qtd_novas, qtd_duplicadas, qtd_suspeitas, periodo_inicio, periodo_fim, observacao)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-       returning lote_id`,
-      [
-        conta.conta_id, arquivo, formato === 'ofx' ? 'ofx' : formato, bytes, hashArquivo, agora,
-        paraGravar.length,
-        itens.filter((i) => i.situacao === 'duplicada').length,
-        itens.filter((i) => i.situacao === 'suspeita').length,
-        datas[0] ?? null, datas.at(-1) ?? null, observacao,
-      ],
-    );
-    const loteId = Number(r.lote_id);
+    /**
+     * ⛔ A classificação RODA DE NOVO aqui dentro. O corpo traz os itens da
+     * prévia, mas quem decide duplicata e vínculo é o banco de agora: entre a
+     * prévia e o clique pode ter entrado outro lote, e um vínculo apontado
+     * pelo cliente nunca chega a tocar o lançamento de outra conta.
+     */
+    const lidos = paraGravar.map((i) => ({
+      data: i.data,
+      data_caixa: i.data_caixa ?? null,
+      valor_centavos: Number(i.valor_centavos),
+      descricao_original: String(i.descricao_original ?? ''),
+      contraparte: i.contraparte ?? '',
+      metodo: i.metodo ?? null,
+      fitid: i.fitid ?? null,
+      parcela_numero: inteiro(i.parcela_numero),
+      parcela_total: inteiro(i.parcela_total),
+      mes_fatura: i.mes_fatura_arquivo ?? null,
+      arquivo_id: inteiro(i.arquivo_id),
+    }));
+    for (const l of lidos) {
+      if (!ehDataISO(l.data)) throw new ErroDeDominio('data inválida num lançamento marcado', { campo: 'itens' });
+      if (!Number.isSafeInteger(l.valor_centavos) || l.valor_centavos === 0) {
+        throw new ErroDeDominio('valor inválido num lançamento marcado', { campo: 'itens' });
+      }
+      if (l.mes_fatura !== null && !ehMesISO(l.mes_fatura)) l.mes_fatura = null;
+    }
+    const atuais = await classificar(b, conta, lidos, origem, { escolhas });
 
-    // ⚠️ Não existe mais um objeto "statement preparado" reusável: `banco.mjs`
-    // expõe consulta por chamada, e o `pg` já reaproveita o plano do lado do
-    // servidor. O SQL fica numa constante para que o laço não o remonte.
-    const SQL_INSERIR = `insert into transacoes (conta_id, data, data_caixa, descricao_original, descricao, valor_centavos,
-                             categoria_id, categoria_manual, contraparte, metodo, origem, hash_dedupe,
-                             fitid, conciliado, observacao, lote_importacao_id, criado_em, atualizado_em)
-       values ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, $10, $11, $12, 0, '', $13, $14, $15)`;
+    for (const [k, atual] of atuais.entries()) {
+      /**
+       * ⚠️ `hashDoChamador` é só para quem chama por dentro (a fatura confirmada
+       * pelo Telegram), que tem a própria chave por mensagem e a própria trava
+       * contra reenvio. A rota HTTP nunca liga esta opção.
+       */
+      if (hashDoChamador) {
+        atual.hash_dedupe = paraGravar[k].hash_dedupe;
+        if (atual.situacao === 'duplicada') atual.situacao = 'nova';
+        continue;
+      }
+      if (atual.hash_dedupe !== paraGravar[k].hash_dedupe) {
+        throw new ErroDeDominio('a prévia não confere com os lançamentos enviados; gere a prévia de novo', { status: 409 });
+      }
+      if (atual.situacao === 'duplicada') {
+        throw new ErroDeDominio(
+          `o lançamento de ${atual.data} (${atual.descricao_original}) já existe nesta conta. Nada foi importado.`,
+          { status: 409 },
+        );
+      }
+    }
 
-    let gravadas = 0;
-    for (const i of paraGravar) {
+    // Um lote por arquivo, com as contagens do arquivo inteiro.
+    const lotes = new Map();
+    for (const a of listaArquivos) {
+      const doArquivo = (itens ?? []).filter((i) => listaArquivos.length === 1 || inteiro(i.arquivo_id) === a.arquivo_id);
+      const marcados = atuais.filter((x, k) => arquivoDoItem(paraGravar[k]) === a);
+      if (marcados.length === 0) continue;
+      const datas = marcados.map((x) => x.data).sort();
+      const r = await b.um(
+        `insert into lotes_importacao (conta_id, arquivo, formato, bytes, hash_arquivo, importado_em,
+                                       qtd_novas, qtd_duplicadas, qtd_suspeitas, periodo_inicio, periodo_fim, observacao)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         returning lote_id`,
+        [
+          contaIdNum, a.arquivo, origem, a.bytes, a.hash_arquivo, agora,
+          marcados.length,
+          doArquivo.filter((i) => i.situacao === 'duplicada').length,
+          doArquivo.filter((i) => i.situacao === 'suspeita').length,
+          datas[0], datas.at(-1), observacao,
+        ],
+      );
+      lotes.set(a, { lote_id: Number(r.lote_id), arquivo: a.arquivo, gravadas: 0, periodo: { inicio: datas[0], fim: datas.at(-1) } });
+    }
+
+    const faturaCache = new Map();
+    const faturaDe = async (cartao, mes) => {
+      const chave = `${cartao.conta_id}:${mes}`;
+      if (!faturaCache.has(chave)) {
+        const fonte = cartao.conta_id === contaIdNum && (origem === 'pdf_fatura' || origem === 'csv_fatura') ? origem : 'derivada';
+        faturaCache.set(chave, await garantirFatura(b, cartao.conta_id, mes, { fonte, hoje, conta: cartao }));
+      }
+      return faturaCache.get(chave);
+    };
+    const contaCompleta = async (id) => {
+      const c = await contaPorId(b, Number(id));
+      if (!c) throw new ErroDeDominio('conta do vínculo não encontrada', { status: 409 });
+      return c;
+    };
+    const cartaoDestino = conta.tipo === 'cartao_credito' ? await contaCompleta(contaIdNum) : null;
+
+    const idPorIndice = new Map();
+    const contagem = { pagamentos_de_fatura: 0, transferencias: 0, estornos: 0 };
+
+    for (const [k, i] of atuais.entries()) {
+      const lote = lotes.get(arquivoDoItem(paraGravar[k]));
+      const v = i.vinculo;
+
+      let categoria = catPadrao;
+      let estornoDe = null;
+      let faturaId = null;
+      let dataCaixa = i.data_caixa ?? null;
+      let pagamento = null;
+
+      if (i.natureza === 'pagamento_fatura') categoria = catPagamento;
+
+      if (v?.tipo === 'pagamento_fatura') {
+        const cartao = cartaoDestino ?? await contaCompleta(v.conta_id);
+        const fatura = await faturaDe(cartao, v.mes_referencia);
+        if (fatura.pagamento_transacao_id) {
+          throw new ErroDeDominio(
+            `a fatura ${v.mes_referencia} de ${cartao.nome} já tem pagamento registrado. Desmarque o vínculo ou desfaça o pagamento.`,
+            { status: 409 },
+          );
+        }
+        pagamento = { cartao, fatura };
+      } else if (v?.tipo === 'transferencia') {
+        categoria = catTransferencia;
+      } else if (v?.tipo === 'estorno') {
+        estornoDe = v.transacao_id ?? idPorIndice.get(v.indice) ?? null;
+        if (estornoDe) {
+          const original = await b.um('select categoria_id from transacoes where transacao_id = $1', [estornoDe]);
+          if (original?.categoria_id) categoria = Number(original.categoria_id);
+        }
+      }
+
+      if (cartaoDestino && i.mes_fatura && i.natureza !== 'pagamento_fatura') {
+        const fatura = await faturaDe(cartaoDestino, i.mes_fatura);
+        faturaId = fatura.fatura_id;
+        dataCaixa = fatura.data_vencimento;
+      }
+
+      let id;
       try {
-        await b.executar(SQL_INSERIR, [
-          conta.conta_id, i.data, i.data_caixa ?? null, i.descricao_original, i.descricao_original,
-          i.valor_centavos, catPadrao, i.contraparte ?? '', i.metodo ?? null, i.origem,
-          i.hash_dedupe, i.fitid ?? null, loteId, agora, agora,
+        const r = await b.um(SQL_INSERIR, [
+          contaIdNum, i.data_gravada ?? i.data, dataCaixa, i.descricao_original, i.valor_centavos, categoria,
+          i.contraparte ?? '', i.metodo ?? null, origem, i.hash_dedupe, i.fitid ?? null,
+          lote.lote_id, agora, faturaId, i.parcela_numero, i.parcela_total, estornoDe,
+          pagamento ? pagamento.fatura.fatura_id : null,
         ]);
-        gravadas += 1;
+        id = Number(r.transacao_id);
       } catch (e) {
-        // ⛔ O SQLSTATE, e não a MENSAGEM. A versão anterior casava
-        // `/UNIQUE/i` contra `e.message`, que era texto do SQLite. O Postgres
-        // diz "duplicate key value violates unique constraint" — sem a
-        // palavra UNIQUE em maiúscula isolada —, então o teste de substring
-        // passaria a NUNCA casar: a duplicata viraria erro 500 cru em vez da
-        // mensagem que explica o que aconteceu.
+        // ⛔ O SQLSTATE, e não a MENSAGEM: o Postgres diz "duplicate key value
+        // violates unique constraint", e casar texto do SQLite nunca pegaria.
+        // Corrida com outra importação: meia importação é pior que nenhuma.
         if (e.code === '23505') {
-          // Corrida com outra importação, ou marcação de suspeita que era
-          // duplicata mesmo. Abortar o lote inteiro é o comportamento certo:
-          // meia importação é pior que nenhuma.
           throw new ErroDeDominio(
             `o lançamento de ${i.data} (${i.descricao_original}) já existe nesta conta. Nada foi importado.`,
             { status: 409 },
           );
         }
+        if (e.code === '23514') {
+          throw new ErroDeDominio(
+            `o lançamento de ${i.data} (${i.descricao_original}) tem um dado que o banco recusa. Nada foi importado.`,
+            { campo: 'itens' },
+          );
+        }
         throw e;
+      }
+      idPorIndice.set(i.indice, id);
+      lote.gravadas += 1;
+
+      if (pagamento) {
+        // A outra perna: a entrada no cartão (ou a saída da conta que pagou).
+        // Ela é deste lote também, e por isso sai junto ao desfazer.
+        const { cartao, fatura } = pagamento;
+        let outraId;
+        if (v.transacao_id) {
+          // A perna órfã que o outro lado deixou: completa o pagamento, se
+          // ainda estiver solta AGORA.
+          const r = await b.executar(
+            `update transacoes set transferencia_par_id = $1, pagamento_de_fatura_id = $2, atualizado_em = $3
+              where transacao_id = $4 and conta_id = $5 and transferencia_par_id is null and categoria_id = $6`,
+            [id, fatura.fatura_id, agora, Number(v.transacao_id), Number(v.conta_id), catPagamento],
+          );
+          if (r.linhas !== 1) {
+            throw new ErroDeDominio('a outra perna do pagamento mudou desde a prévia; gere a prévia de novo', { status: 409 });
+          }
+          outraId = Number(v.transacao_id);
+        } else {
+          const outraContaId = cartaoDestino ? Number(v.conta_id) : cartao.conta_id;
+          const descricao = `Pagamento da fatura ${fatura.mes_referencia} — ${cartao.nome}`;
+          const hash = hashDedupe({
+            contaId: outraContaId, data: i.data, valorCentavos: -i.valor_centavos,
+            descricaoOriginal: descricao, nonce: crypto.randomUUID(),
+          });
+          const r = await b.um(SQL_INSERIR, [
+            outraContaId, i.data, null, descricao, -i.valor_centavos, catPagamento,
+            '', i.metodo ?? null, origem, hash, null, lote.lote_id, agora, null, null, null, null,
+            fatura.fatura_id,
+          ]);
+          outraId = Number(r.transacao_id);
+        }
+        // As duas pernas apontam uma para a outra (a órfã já aponta, e repetir é inofensivo).
+        await b.executar('update transacoes set transferencia_par_id = $1 where transacao_id = $2', [id, outraId]);
+        await b.executar('update transacoes set transferencia_par_id = $1 where transacao_id = $2', [outraId, id]);
+
+        // `pagamento_transacao_id` aponta a perna da CONTA, como em
+        // `registrarPagamento`; o status é recalculado na leitura das faturas.
+        const pernaDaConta = cartaoDestino ? outraId : id;
+        const valor = Math.abs(i.valor_centavos);
+        const cheia = await b.um('select total_centavos from v_faturas where fatura_id = $1', [fatura.fatura_id]);
+        const status = statusDeFatura(fatura.mes_referencia, Number(cartao.dia_fechamento), {
+          hoje, quitada: valor >= Math.abs(Number(cheia?.total_centavos ?? 0)),
+        });
+        await b.executar(
+          `update faturas set pagamento_transacao_id = $1, total_pago_centavos = $2, status = $3, atualizado_em = $4
+            where fatura_id = $5`,
+          [pernaDaConta, valor, status, agora, fatura.fatura_id],
+        );
+        fatura.pagamento_transacao_id = pernaDaConta;
+        contagem.pagamentos_de_fatura += 1;
+      } else if (v?.tipo === 'transferencia') {
+        // ⛔ A outra perna só é pareada se ainda estiver solta AGORA.
+        const r = await b.executar(
+          `update transacoes set transferencia_par_id = $1, atualizado_em = $2
+            where transacao_id = $3 and conta_id <> $4 and transferencia_par_id is null`,
+          [id, agora, v.transacao_id, contaIdNum],
+        );
+        if (r.linhas !== 1) {
+          throw new ErroDeDominio('a outra perna da transferência mudou desde a prévia; gere a prévia de novo', { status: 409 });
+        }
+        await b.executar('update transacoes set transferencia_par_id = $1 where transacao_id = $2', [v.transacao_id, id]);
+        contagem.transferencias += 1;
+      } else if (estornoDe) {
+        contagem.estornos += 1;
       }
     }
 
-    await b.executar('update lotes_importacao set qtd_novas = $1 where lote_id = $2', [gravadas, loteId]);
+    const resultado = [...lotes.values()];
+    for (const lote of resultado) {
+      await b.executar('update lotes_importacao set qtd_novas = $1 where lote_id = $2', [lote.gravadas, lote.lote_id]);
+      await registrar(b, {
+        entidade: 'lote_importacao',
+        entidadeId: lote.lote_id,
+        acao: 'importar',
+        depois: { arquivo: lote.arquivo, formato: origem, conta: conta.nome, gravadas: lote.gravadas, periodo: lote.periodo },
+        contexto: `importação de ${lote.arquivo}`,
+      });
+    }
 
-    await registrar(b, {
-      entidade: 'lote_importacao',
-      entidadeId: loteId,
-      acao: 'importar',
-      depois: { arquivo, formato, conta: conta.nome, gravadas, periodo: { inicio: datas[0], fim: datas.at(-1) } },
-      contexto: `importação de ${arquivo}`,
-    });
-
-    return { lote_id: loteId, gravadas, arquivo, conta: conta.nome };
+    const gravadas = resultado.reduce((s, l) => s + l.gravadas, 0);
+    return {
+      lote_id: resultado[0].lote_id,
+      lotes: resultado,
+      gravadas,
+      arquivo: resultado.length === 1 ? resultado[0].arquivo : `${resultado.length} arquivos`,
+      conta: conta.nome,
+      vinculos: contagem,
+    };
   });
 }
 
@@ -548,56 +1173,127 @@ export async function listarLotes(db, { limite = 50 } = {}) {
  * Lançamentos EDITADOS por mim depois da importação são preservados de
  * propósito: apagá-los descartaria trabalho manual que a importação não fez.
  * A resposta diz quantos foram mantidos e por quê.
+ *
+ * Etapa 3: o lote pode ter criado vínculos, e desfazer devolve cada um:
+ *  - o pagamento de fatura sai com as DUAS pernas (as duas são do lote) e a
+ *    fatura volta a ficar sem pagamento. Se uma das pernas foi editada, as duas
+ *    ficam, porque meia transferência quebraria a regra 6.3;
+ *  - a transferência pareada com um lançamento de outra conta solta o par:
+ *    a outra perna fica, sem vínculo;
+ *  - um estorno de outro lote que apontava uma compra deste perde a referência.
  */
 export async function desfazer(db, loteId) {
   const lote = await db.um('select * from lotes_importacao where lote_id = $1', [Number(loteId)]);
   if (!lote) throw new ErroDeDominio('lote não encontrado', { status: 404 });
   if (lote.desfeito_em) throw new ErroDeDominio('este lote já foi desfeito', { status: 409 });
+  const idLote = Number(lote.lote_id);
 
   return transacao(db, async (b) => {
-    const transacoes = await b.todos('select * from transacoes where lote_importacao_id = $1', [lote.lote_id]);
+    const transacoes = (await b.todos('select * from transacoes where lote_importacao_id = $1', [idLote]))
+      .map((t) => ({
+        ...t,
+        transacao_id: Number(t.transacao_id),
+        transferencia_par_id: inteiro(t.transferencia_par_id),
+        pagamento_de_fatura_id: inteiro(t.pagamento_de_fatura_id),
+        categoria_manual: Number(t.categoria_manual),
+        conciliado: Number(t.conciliado),
+      }));
+    const doLote = new Map(transacoes.map((t) => [t.transacao_id, t]));
 
+    const editada = (t) => t.categoria_manual === 1
+      || t.conciliado === 1
+      || t.descricao !== t.descricao_original
+      || t.observacao !== '';
+    const preservar = new Set(transacoes.filter(editada).map((t) => t.transacao_id));
+    // As duas pernas de um pagamento ficam ou saem juntas.
+    for (const t of transacoes) {
+      if (t.pagamento_de_fatura_id === null || t.transferencia_par_id === null) continue;
+      if (preservar.has(t.transacao_id) || preservar.has(t.transferencia_par_id)) {
+        preservar.add(t.transacao_id);
+        if (doLote.has(t.transferencia_par_id)) preservar.add(t.transferencia_par_id);
+      }
+    }
+
+    const agora = new Date().toISOString();
+    const hoje = hojeISO();
     const preservadas = [];
-    const removidas = [];
+    const sair = transacoes.filter((t) => !preservar.has(t.transacao_id));
+    const idsSair = sair.map((t) => t.transacao_id);
 
     for (const t of transacoes) {
-      const foiEditada = t.categoria_manual === 1
-        || t.conciliado === 1
-        || t.descricao !== t.descricao_original
-        || t.observacao !== ''
-        || t.transferencia_par_id !== null;
+      if (!preservar.has(t.transacao_id)) continue;
+      preservadas.push({ transacao_id: t.transacao_id, descricao: t.descricao });
+      await b.executar(
+        'update transacoes set lote_importacao_id = null, atualizado_em = $1 where transacao_id = $2',
+        [agora, t.transacao_id],
+      );
+    }
 
-      if (foiEditada) {
-        preservadas.push({ transacao_id: t.transacao_id, descricao: t.descricao });
+    let pagamentosDesfeitos = 0;
+    let paresSoltos = 0;
+    if (idsSair.length > 0) {
+      // ⛔ Os ponteiros soltam ANTES do DELETE: as FKs são RESTRICT.
+      //
+      // A perna de fora do lote que ele pareou volta a ficar solta. Se era a
+      // perna órfã de um pagamento, ela deixa de apontar a fatura, e a fatura
+      // perde o pagamento: um pagamento de uma perna só seria despesa solta.
+      const parceiras = (await b.todos(
+        `select transacao_id, pagamento_de_fatura_id from transacoes
+          where transferencia_par_id = any($1::bigint[]) and not (transacao_id = any($1::bigint[]))`,
+        [idsSair],
+      )).map((t) => ({ transacao_id: Number(t.transacao_id), pagamento: inteiro(t.pagamento_de_fatura_id) }));
+      const pernasDeFatura = [...idsSair, ...parceiras.filter((p) => p.pagamento !== null).map((p) => p.transacao_id)];
+      const faturasPagas = await b.todos(
+        `select f.fatura_id, f.mes_referencia, c.dia_fechamento
+           from faturas f join contas c on c.conta_id = f.conta_id
+          where f.pagamento_transacao_id = any($1::bigint[])`,
+        [pernasDeFatura],
+      );
+      for (const f of faturasPagas) {
         await b.executar(
-          'update transacoes set lote_importacao_id = null, atualizado_em = $1 where transacao_id = $2',
-          [new Date().toISOString(), t.transacao_id],
+          `update faturas set pagamento_transacao_id = null, total_pago_centavos = 0, status = $1, atualizado_em = $2
+            where fatura_id = $3`,
+          [statusDeFatura(f.mes_referencia, Number(f.dia_fechamento), { hoje }), agora, Number(f.fatura_id)],
         );
-        continue;
+        pagamentosDesfeitos += 1;
       }
-      await b.executar('delete from transacao_tags where transacao_id = $1', [t.transacao_id]);
-      await b.executar('delete from transacoes where transacao_id = $1', [t.transacao_id]);
-      removidas.push(t.transacao_id);
+      for (const p of parceiras) {
+        await b.executar(
+          `update transacoes set transferencia_par_id = null, pagamento_de_fatura_id = null, atualizado_em = $2
+            where transacao_id = $1`,
+          [p.transacao_id, agora],
+        );
+      }
+      paresSoltos = parceiras.length;
+      await b.executar(
+        'update transacoes set estorno_de_id = null, atualizado_em = $2 where estorno_de_id = any($1::bigint[])',
+        [idsSair, agora],
+      );
+      await b.executar('update transacoes set transferencia_par_id = null where transacao_id = any($1::bigint[])', [idsSair]);
+      await b.executar('delete from transacao_tags where transacao_id = any($1::bigint[])', [idsSair]);
+      await b.executar('delete from transacoes where transacao_id = any($1::bigint[])', [idsSair]);
     }
 
     await b.executar(
       'update lotes_importacao set desfeito_em = $1 where lote_id = $2',
-      [new Date().toISOString(), lote.lote_id],
+      [agora, idLote],
     );
 
     await registrar(b, {
       entidade: 'lote_importacao',
-      entidadeId: lote.lote_id,
+      entidadeId: idLote,
       acao: 'desfazer',
       antes: { arquivo: lote.arquivo, qtd_novas: lote.qtd_novas },
-      depois: { removidas: removidas.length, preservadas: preservadas.length },
+      depois: { removidas: idsSair.length, preservadas: preservadas.length, pagamentos_desfeitos: pagamentosDesfeitos, pares_soltos: paresSoltos },
       contexto: `desfazer importação de ${lote.arquivo}`,
     });
 
     return {
-      lote_id: lote.lote_id,
-      removidas: removidas.length,
+      lote_id: idLote,
+      removidas: idsSair.length,
       preservadas,
+      pagamentos_desfeitos: pagamentosDesfeitos,
+      pares_soltos: paresSoltos,
       aviso: preservadas.length
         ? `${preservadas.length} lançamento(s) foram mantidos porque você os editou depois de importar. Eles perderam o vínculo com o lote.`
         : null,

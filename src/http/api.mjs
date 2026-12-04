@@ -405,8 +405,18 @@ rota('POST', '/api/importar/inspecionar', ({ db, corpo }) => importacao.inspecio
   temCabecalho: corpo.tem_cabecalho ?? null,
 }), { status: 200 });
 
+/**
+ * `arquivo_ids` (vários meses da mesma conta ou do mesmo cartão) e `escolhas`
+ * (o que a pessoa decidiu sobre pagamento de fatura, transferência e estorno)
+ * entraram na etapa 3. `arquivo_id` sozinho continua valendo.
+ */
+const escolhasDoCorpo = (corpo) => (corpo.escolhas && typeof corpo.escolhas === 'object' && !Array.isArray(corpo.escolhas)
+  ? corpo.escolhas : {});
+
 rota('POST', '/api/importar/previa', ({ db, corpo }) => importacao.previsualizar(db, {
-  arquivoId: corpo.arquivo_id,
+  arquivoId: corpo.arquivo_id ?? null,
+  arquivoIds: Array.isArray(corpo.arquivo_ids) ? corpo.arquivo_ids : null,
+  escolhas: escolhasDoCorpo(corpo),
   contaId: corpo.conta_id,
   formato: corpo.formato,
   mapeamento: corpo.mapeamento ?? null,
@@ -415,6 +425,8 @@ rota('POST', '/api/importar/previa', ({ db, corpo }) => importacao.previsualizar
   formatoData: corpo.formato_data ?? 'auto',
   inverterSinal: corpo.inverter_sinal ?? false,
   mesReferencia: corpo.mes_referencia ?? null,
+  mesesReferencia: corpo.meses_referencia && typeof corpo.meses_referencia === 'object' && !Array.isArray(corpo.meses_referencia)
+    ? corpo.meses_referencia : {},
 }), { status: 200 });
 rota('GET', '/api/importar/lotes', async ({ db }) => ({ lotes: await importacao.listarLotes(db) }), { status: 200 });
 rota('GET', '/api/importar/perfis', async ({ db }) => ({ perfis: await importacao.listarPerfis(db) }), { status: 200 });
@@ -429,6 +441,8 @@ rota('POST', '/api/importar/confirmar', ({ db, corpo }) => importacao.confirmar(
   hashesAceitos: corpo.hashes_aceitos ?? [],
   categoriaPadraoId: corpo.categoria_padrao_id ?? null,
   observacao: corpo.observacao ?? '',
+  arquivos: Array.isArray(corpo.arquivos) ? corpo.arquivos : null,
+  escolhas: escolhasDoCorpo(corpo),
 }));
 
 rota('POST', '/api/importar/perfis', ({ db, corpo }) => importacao.salvarPerfil(db, {

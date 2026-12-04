@@ -709,30 +709,40 @@ test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e
   const db = await bancoMigrado();
   const conta = await contaCorrente(db);
 
-  const item = (i, hash) => ({
-    indice: i, situacao: 'nova', motivo: null, conflito: null,
-    hash_dedupe: hash,
-    data: '2026-02-1' + i, data_caixa: null, valor_centavos: -1000 - i,
-    descricao_original: 'COMPRA ' + i, descricao_normalizada: 'compra ' + i,
-    contraparte: '', metodo: null, origem: 'csv_conta', fitid: null,
-  });
+  // \u26a0\ufe0f Etapa 3: a confirma\u00e7\u00e3o reclassifica os itens dentro da transa\u00e7\u00e3o e
+  // recusa um hash que ela mesma n\u00e3o calcularia. O hash vem do dedupe.
+  const item = (i, { metodo = null } = {}) => {
+    const base = {
+      data: '2026-02-1' + i, valor_centavos: -1000 - i, descricao_original: 'COMPRA ' + i,
+    };
+    return {
+      indice: i, situacao: 'nova', motivo: null, conflito: null,
+      hash_dedupe: hashDedupe({
+        contaId: conta.conta_id, data: base.data, valorCentavos: base.valor_centavos,
+        descricaoOriginal: base.descricao_original,
+      }),
+      ...base, data_caixa: null, descricao_normalizada: 'compra ' + i,
+      contraparte: '', metodo, origem: 'csv_conta', fitid: null,
+    };
+  };
 
-  // O terceiro repete o hash do primeiro: o lote e os dois primeiros j\u00e1 entraram
-  // quando o banco recusa.
+  // O terceiro traz um m\u00e9todo que o banco recusa: o lote e os dois primeiros
+  // j\u00e1 entraram quando a restri\u00e7\u00e3o dispara.
   // (AUD-008: o gatilho deixou de ser o hash repetido dentro de `itens`, que
-  // `confirmar` agora grava uma vez so. O terceiro item ja existe na conta.)
+  // `confirmar` grava uma vez s\u00f3. Na etapa 3, a duplicata de algo que j\u00e1
+  // existe na conta \u00e9 barrada pela reclassifica\u00e7\u00e3o, antes do primeiro insert.)
   await transacoes.criar(db, {
     conta_id: conta.conta_id, data: '2026-02-01', descricao: 'ja estava aqui', valor_centavos: -1,
-    origem: 'csv_conta', hash_dedupe: 'hash-z',
+    origem: 'csv_conta',
   });
-  const itens = [item(0, 'hash-a'), item(1, 'hash-b'), item(2, 'hash-z')];
+  const itens = [item(0), item(1), item(2, { metodo: 'cheque' })];
 
   await assert.rejects(() => importacao.confirmar(db, {
     arquivo: 'extrato-interrompido.csv', formato: 'csv_conta', contaId: conta.conta_id,
     bytes: 123, hashArquivo: 'h'.repeat(16),
     itens,
     hashesAceitos: itens.map((i) => i.hash_dedupe),
-  }), 'a importa\u00e7\u00e3o com hash repetido tinha de falhar');
+  }), 'a importa\u00e7\u00e3o com um item inv\u00e1lido tinha de falhar');
 
   // ⛔ O ponto do teste: nem lote, nem transa\u00e7\u00e3o, nem meia importa\u00e7\u00e3o.
   assert.equal((await db.um('SELECT count(*) n FROM lotes_importacao')).n, 0,
@@ -745,7 +755,7 @@ test('importa\u00e7\u00e3o interrompida no meio n\u00e3o deixa lote nem lan\u00e
   const ok = await importacao.confirmar(db, {
     arquivo: 'extrato-bom.csv', formato: 'csv_conta', contaId: conta.conta_id,
     bytes: 123, hashArquivo: 'i'.repeat(16),
-    itens: [item(0, 'hash-c')], hashesAceitos: ['hash-c'],
+    itens: [item(5)], hashesAceitos: [item(5).hash_dedupe],
   });
   assert.ok(ok.lote_id > 0, 'o banco n\u00e3o aceitou uma importa\u00e7\u00e3o boa depois da falha');
   assert.equal((await db.um('SELECT count(*) n FROM transacoes')).n, 2);

@@ -271,9 +271,13 @@ export async function vincularCompras(db, contaId, { hoje = hojeISO() } = {}) {
   const conta = await exigirCartao(db, contaId);
 
   return transacao(db, async () => {
+    // ⛔ A compra que veio de uma FATURA importada já sabe em que fatura está:
+    // a própria fatura disse. Uma parcela 2/10 traz a data da compra original,
+    // e a data levaria a parcela para a fatura da 1/10 (etapa 3).
     const compras = await db.todos(
       `select transacao_id, data, fatura_id, data_caixa from transacoes
-        where conta_id = $1 and pagamento_de_fatura_id is null`,
+        where conta_id = $1 and pagamento_de_fatura_id is null
+          and not (fatura_id is not null and origem in ('pdf_fatura', 'csv_fatura'))`,
       [conta.conta_id],
     );
 
