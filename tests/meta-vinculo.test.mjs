@@ -71,6 +71,10 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
     const url = new URL(destino);
     assert.equal(opcoes.redirect, 'error');
     if (url.pathname.endsWith('/messages')) {
+      assert.equal(url.host, 'graph.facebook.com');
+      const conta = url.pathname.includes('/' + WA_CONTA + '/') ? WA_CONTA : IG_CONTA;
+      assert.equal(url.pathname, '/v27.0/' + conta + '/messages');
+      assert.equal(opcoes.headers.Authorization, 'Bearer token-sintetico-' + (conta === WA_CONTA ? 'wa' : 'ig'));
       respostas.push(JSON.parse(opcoes.body));
       return new Response(null, { status: falharEnvio ? 503 : 200 });
     }

@@ -130,7 +130,7 @@ test('DoD — nenhuma URL externa no código, fora das saídas declaradas', () =
   const permitidos = new Map([
     ['src/integracoes/telegram.mjs', /api\.telegram\.org/],
     ['src/integracoes/ia.mjs', /api\.anthropic\.com/],
-    ['src/integracoes/meta-mensagens.mjs', /^https:\/\/(?:graph\.(?:facebook|instagram)\.com|wa\.me\/|ig\.me\/m\/)$/],
+    ['src/integracoes/meta-mensagens.mjs', /^https:\/\/(?:graph\.facebook\.com|wa\.me\/|ig\.me\/m\/)$/],
     ['src/integracoes/ia-comprovantes.mjs', /^https:\/\/openrouter\.ai\/api\/v1\/chat\/completions$/],
     ['src/dominio/telegram-vinculo.mjs', /^https:\/\/t\.me\/$/],
     // A TERCEIRA saída, e a primeira que não é opt-in: cobrança (ADR-0042).

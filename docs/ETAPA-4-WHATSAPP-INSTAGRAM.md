@@ -3,7 +3,7 @@
 ## Escopo e estado em 03/12/2026
 
 O WhatsApp Business Platform usa a Cloud API. O Instagram usa a API oficial com
-Instagram Login para uma conta profissional. A conta do yFinnance emite um
+Login Unificado para uma conta profissional. A conta do yFinnance emite um
 convite de uso único, válido por cinco minutos, separado por canal. A pessoa
 envia o convite no chat e confirma a prévia na tela **Lançamentos → Conferir**.
 
@@ -41,11 +41,11 @@ receber de novo o aviso, sem duplicar a prévia ou o lançamento.
 ## Configuração de teste
 
 O titular concluiu o cadastro no Meta for Developers e indicou o portfólio
-existente **Yuri Magalhaes**. O app em preparação é **yFinnance Mensagens
-Teste**, com os dois casos de uso. No WhatsApp, use a WABA e o número de teste
-fornecidos pela Meta e autorize o número que vai enviar mensagens. No Instagram, conecte uma conta profissional de teste
-via Instagram Login, habilite o acesso às mensagens e aceite o papel de
-testador na conta que vai enviar o Direct.
+existente **Yuri Magalhaes**. O app **yFinnance Mensagens Teste** foi criado com os dois casos de uso. A Meta
+liberou a WABA e o número de teste do WhatsApp. O destinatário de teste
+precisa ser autorizado no painel. O Instagram aguarda uma conta profissional
+de teste. Ao conectá-la via Login Unificado, habilite o acesso às mensagens
+e aceite o papel de testador na conta que vai enviar o Direct.
 
 Cadastre os valores no gerenciador de segredos da Vercel do ambiente de
 teste. O segredo de verificação é escolhido para o callback. O App Secret
@@ -57,7 +57,7 @@ assina os eventos e o Access Token autoriza chamadas de mídia e resposta.
 | `YF_WHATSAPP_APP_SECRET`, `YF_WHATSAPP_VERIFY_TOKEN`, `YF_WHATSAPP_ACCESS_TOKEN` | Credenciais do app e token com `whatsapp_business_messaging` |
 | `YF_WHATSAPP_ACCOUNT_ID`, `YF_WHATSAPP_WABA_ID` | ID do número de teste e ID da WABA de teste |
 | `YF_WHATSAPP_PERFIL`, `YF_WHATSAPP_TESTE_DESTINATARIOS` | Número de teste e destinatários de teste separados por vírgula, com código do país e somente dígitos |
-| `YF_INSTAGRAM_APP_SECRET`, `YF_INSTAGRAM_VERIFY_TOKEN`, `YF_INSTAGRAM_ACCESS_TOKEN` | Credenciais do app e token da conta profissional, com `instagram_business_basic` e `instagram_business_manage_messages` |
+| `YF_INSTAGRAM_APP_SECRET`, `YF_INSTAGRAM_VERIFY_TOKEN`, `YF_INSTAGRAM_ACCESS_TOKEN` | Credenciais do app e token de integração concedido à conta profissional, com `instagram_basic` e `instagram_manage_messages` |
 | `YF_INSTAGRAM_ACCOUNT_ID`, `YF_INSTAGRAM_PERFIL` | ID numérico e nome de usuário da conta profissional |
 
 Configure o callback de WhatsApp em `/api/whatsapp/webhook` e o do
@@ -71,7 +71,7 @@ de transmitir mensagens. Qualquer custo exige autorização do titular.
 Fontes da Meta:
 [WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/),
 [download de mídia do WhatsApp](https://www.postman.com/meta/whatsapp-business-platform/request/zsq66eh/download-media),
-[Instagram com Instagram Login](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api),
+[Instagram com Login Unificado](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started),
 [campos do webhook do Instagram](https://developers.facebook.com/docs/graph-api/webhooks/reference/instagram).
 
 ## Corte e reversão
@@ -84,8 +84,9 @@ Fontes da Meta:
    etapa enquanto os canais estão desligados. Confirme o candidato sem
    domínio e promova-o antes de aplicar as novas migrations no banco
    compartilhado. O histórico continua sendo conferido por nome e checksum.
-3. Aplique `006-canais-meta.sql` no registro e `007-canal-instagram.sql`
-   nos schemas de assinantes. Verifique RLS forçada em `_yf_meta_vinculos`
+3. Aplique `006-canais-meta.sql` no registro antes de ativar qualquer canal.
+   Aplique `007-canal-instagram.sql` nos schemas de assinantes antes de
+   ativar o Instagram. Verifique RLS forçada em `_yf_meta_vinculos`
    e `meta_entregas`, a view `meta_vinculos` com `security_invoker`,
    papel sem BYPASSRLS, integridade e totais de assinantes. A migration
    de assinantes só amplia a validação da coluna cifrada na view de entrada.

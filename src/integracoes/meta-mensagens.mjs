@@ -1,5 +1,6 @@
 export const CANAIS_META = ['whatsapp', 'instagram'];
 export const LIMITE_ANEXO_META = 8 * 1024 * 1024;
+const GRAPH = 'https://graph.facebook.com';
 const JANELA_RESPOSTA = 24 * 60 * 60;
 const DIAS_REENTREGA = 7;
 const ID = /^\d{1,30}$/;
@@ -41,8 +42,7 @@ export function configMeta(canal) {
   if (!segredo || !verificacao || !token || !ID.test(conta) || !/^v\d{1,3}\.0$/.test(versao)) return null;
   if (whats ? !TELEFONE.test(perfil) || !ID.test(waba) || !teste.every((n) => TELEFONE.test(n))
     : !/^[a-z0-9._]{1,30}$/i.test(perfil)) return null;
-  return { canal, segredo, verificacao, token, conta, perfil, versao, waba, teste,
-    graph: whats ? 'https://graph.facebook.com' : 'https://graph.instagram.com' };
+  return { canal, segredo, verificacao, token, conta, perfil, versao, waba, teste };
 }
 
 export function destinoDoConvite(config, comando) {
@@ -167,7 +167,7 @@ export async function baixarAnexoMeta(config, anexo, { buscar = globalThis.fetch
   let declarado = mime(anexo.mime);
   if (whats) {
     if (!ID.test(anexo.id) || declarado && !IMAGENS.has(declarado) && !DOCUMENTOS.has(declarado)) return null;
-    const url = new URL(config.graph + '/' + config.versao + '/' + anexo.id);
+    const url = new URL(GRAPH + '/' + config.versao + '/' + anexo.id);
     url.searchParams.set('phone_number_id', config.conta);
     const resposta = await requisitar(buscar, url, { headers });
     if (!resposta.ok) throw statusErro('Mídia do WhatsApp temporariamente indisponível.', 503);
@@ -207,7 +207,7 @@ export async function responderMeta(config, msg, textoResposta, { buscar = globa
     ? { messaging_product: 'whatsapp', recipient_type: 'individual', to: msg.remetente, type: 'text',
       text: { body: textoResposta, preview_url: false } }
     : { recipient: { id: msg.remetente }, message: { text: textoResposta } };
-  const resposta = await requisitar(buscar, config.graph + '/' + config.versao + '/' + config.conta + '/messages', {
+  const resposta = await requisitar(buscar, GRAPH + '/' + config.versao + '/' + config.conta + '/messages', {
     method: 'POST', headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' },
     body: JSON.stringify(corpo),
   });

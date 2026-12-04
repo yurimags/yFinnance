@@ -5509,6 +5509,7 @@ dos novos canais permanece local.
 
 A aplicação com os canais desligados pode iniciar antes das duas migrations
 aditivas desta etapa. Os demais requisitos de integridade permanecem
-obrigatórios. Com credenciais válidas de um canal, o boot exige as duas
-migrations. O deploy desativado é a opção de reversão depois do corte.
+obrigatórios. O boot exige a migration do registro para qualquer canal ativo
+e a do tenant quando o Instagram está ativo. O deploy desativado é a opção
+de reversão depois do corte.
 Mais detalhes em [Etapa 4](ETAPA-4-WHATSAPP-INSTAGRAM.md).
