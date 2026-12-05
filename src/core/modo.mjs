@@ -311,6 +311,22 @@ export function configHospedado(env = process.env) {
     );
   }
 
+  /**
+   * ⛔ `YF_DEV_LOOPBACK_HTTP` — a exceção de DEV ao "só HTTPS" da camada 2.
+   *
+   * Sem ela não há login pelo navegador em `http://localhost` (achado O-5 da
+   * auditoria): o `Origin` em texto claro leva 403. Ligada com "1", aceita
+   * `http://` só para os hosts de LOOPBACK já listados em `YF_HOSTS` (ver
+   * `origensHospedadas`). Quem a liga é o lançador `.claude/dev-hospedado.mjs`.
+   *
+   * ⛔ E o app recusa subir com ela no Vercel: lá ela não tem uso legítimo, e
+   * declarada por engano seria texto claro aceito num deploy.
+   */
+  const loopbackHttp = String(env.YF_DEV_LOOPBACK_HTTP ?? '').trim() === '1';
+  if (loopbackHttp && env.VERCEL) {
+    faltando.push('YF_DEV_LOOPBACK_HTTP é só para desenvolvimento local e não pode ser declarada num deploy do Vercel');
+  }
+
   if (faltando.length > 0) {
     throw new ErroDeConfiguracao(
       ['o app exige variáveis que não estão definidas:', '', ...faltando.map((f) => `  · ${f}`)].join('\n'),
@@ -332,8 +348,12 @@ export function configHospedado(env = process.env) {
     dominioAssinantes: dominioAssinantes || null,
     origemCadastro,
     assinante: assinante || null,
+    loopbackHttp,
   };
 }
+
+/** Hosts de loopback, com ou sem porta. Nada além destes ganha `http://`. */
+const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 /**
  * Origens aceitas em mutação, no modo hospedado: HTTPS e nada mais.
@@ -341,7 +361,15 @@ export function configHospedado(env = process.env) {
  * Sem `http://` na lista de propósito. Aceitá-lo permitiria que uma origem em
  * texto claro — um proxy mal configurado, um `Origin` forjado por cliente fora
  * do navegador — passasse pela camada 5.
+ *
+ * ⚠️ A única exceção é `loopbackHttp` (ver `YF_DEV_LOOPBACK_HTTP` em
+ * `configHospedado`): ligada, os hosts de LOOPBACK da lista ganham também a
+ * origem `http://`, com a mesma porta. Nenhum outro host ganha.
  */
-export function origensHospedadas(hosts) {
-  return new Set(hosts.map((h) => `https://${h}`));
+export function origensHospedadas(hosts, { loopbackHttp = false } = {}) {
+  const origens = new Set(hosts.map((h) => `https://${h}`));
+  if (loopbackHttp) {
+    for (const h of hosts) if (LOOPBACK.test(h)) origens.add(`http://${h}`);
+  }
+  return origens;
 }

@@ -219,7 +219,12 @@ async function principal() {
     resolvedor,
     stripe: config.stripe,
     telegram: config.telegram,
+    loopbackHttp: config.loopbackHttp,
   });
+  if (config.loopbackHttp) {
+    // Um modo que se escolhe em silêncio é um modo que ninguém sabe em qual está.
+    log.aviso('app', 'YF_DEV_LOOPBACK_HTTP ligada: mutação aceita Origin http:// de loopback (só dev)');
+  }
 
   try {
     await escutar(servidor, porta, ENDERECO_HOSPEDADO);

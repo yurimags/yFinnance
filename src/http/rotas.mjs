@@ -622,6 +622,7 @@ export function criarManipulador(ctx) {
       hosts: ctx.hosts,
       exigeOrigem: !SEM_ORIGEM.has(caminho),
       dominioAssinantes: ctx.resolvedor?.dominio ?? null,
+      loopbackHttp: ctx.loopbackHttp === true,
     });
 
     if (recusa) {

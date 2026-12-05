@@ -164,9 +164,9 @@ export function cookieApagado({ seguro = false, caminho = '/api/auth' } = {}) {
  * seguro continua obrigatório — aceitar texto claro deixaria passar uma origem
  * sem TLS, que é o que `origensHospedadas` recusa desde o ADR-0040.
  */
-export function origemPermitida(origem, { hosts = [], dominio = null }) {
+export function origemPermitida(origem, { hosts = [], dominio = null, loopbackHttp = false }) {
   const alvo = String(origem ?? '').toLowerCase();
-  if (origensHospedadas(hosts).has(alvo)) return true;
+  if (origensHospedadas(hosts, { loopbackHttp }).has(alvo)) return true;
   if (dominio === null) return false;
   if (!alvo.startsWith('https://')) return false;
   return subdominioDe(alvo.slice('https://'.length), dominio) !== null;
@@ -211,6 +211,8 @@ export function avaliar(req, {
    * continua sendo de um assinante só.
    */
   dominioAssinantes = null,
+  /** A exceção de dev para `http://` em loopback. Ver `YF_DEV_LOOPBACK_HTTP`. */
+  loopbackHttp = false,
 }) {
   // Camada 1 (allowlist do header Host). A guarda de loopback e o bind em
   // 127.0.0.1 saíram com o modo local (ADR-0060 §1) — quem os substitui é a
@@ -243,7 +245,7 @@ export function avaliar(req, {
     } else {
       // Presente, é conferido SEMPRE — inclusive nas rotas dispensadas da
       // exigência. Ver o comentário de `exigeOrigem`.
-      if (!origemPermitida(origem, { hosts, dominio: dominioAssinantes })) {
+      if (!origemPermitida(origem, { hosts, dominio: dominioAssinantes, loopbackHttp })) {
         return { status: 403, motivo: `Origin não permitido: ${origem}` };
       }
     }

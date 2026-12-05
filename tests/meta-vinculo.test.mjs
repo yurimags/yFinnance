@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import pg from 'pg';
+import { configMeta, responderMeta, traduzirWebhook } from '../src/integracoes/meta-mensagens.mjs';
 import { prepararTenant } from '../src/app.mjs';
 import { abrir } from '../src/core/banco.mjs';
 import { criar as criarAssinante, definirEstado } from '../src/core/assinantes.mjs';
@@ -258,4 +259,54 @@ test('Só a migration aditiva do Instagram pode ficar pendente no deploy com os 
   await db.executar('delete from _migrations where numero = 6');
   await assert.rejects(prepararTenant(db.__slug, { ...cfg, pendentesPermitidas }), (erro) =>
     erro.problemas.some((p) => p.detalhe === '006-dados-cifrados.sql'));
+});
+
+test('WhatsApp responde à forma cadastrada sem autorizar um segundo remetente', async (t) => {
+  const remetente = '551198765012';
+  const cadastrado = '5511998765012';
+  const variaveis = {
+    YF_META_GRAPH_VERSAO: 'v25.0',
+    YF_WHATSAPP_APP_SECRET: 'app-secret-sintetico',
+    YF_WHATSAPP_VERIFY_TOKEN: 'verificador-sintetico',
+    YF_WHATSAPP_ACCESS_TOKEN: 'token-sintetico',
+    YF_WHATSAPP_ACCOUNT_ID: '555001',
+    YF_WHATSAPP_WABA_ID: '555002',
+    YF_WHATSAPP_PERFIL: '15550009900',
+    YF_WHATSAPP_TESTE_DESTINATARIOS: remetente + ':' + cadastrado,
+  };
+  const anteriores = Object.fromEntries(Object.keys(variaveis).map(chave => [chave, process.env[chave]]));
+  t.after(() => {
+    for (const [chave, valor] of Object.entries(anteriores)) {
+      if (valor === undefined) delete process.env[chave]; else process.env[chave] = valor;
+    }
+  });
+  Object.assign(process.env, variaveis);
+
+  const config = configMeta('whatsapp');
+  assert.ok(config);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const evento = {
+    object: 'whatsapp_business_account',
+    entry: [{ id: config.waba, changes: [{ field: 'messages', value: {
+      metadata: { phone_number_id: config.conta },
+      messages: [remetente, cadastrado].map(from => ({
+        id: 'wamid.teste.' + from, from, timestamp, type: 'text', text: { body: 'Ensaio sintético' },
+      })),
+    } }] }],
+  };
+
+  const mensagens = traduzirWebhook(config, evento);
+  assert.equal(mensagens.length, 1);
+  assert.equal(mensagens[0].remetente, remetente);
+  let destinatario;
+  await responderMeta(config, mensagens[0], 'Recebido', {
+    buscar: async (_url, opcoes) => {
+      destinatario = JSON.parse(opcoes.body).to;
+      return new Response(null, { status: 200 });
+    },
+  });
+  assert.equal(destinatario, cadastrado);
+
+  process.env.YF_WHATSAPP_TESTE_DESTINATARIOS = remetente + ':5511998765013';
+  assert.equal(configMeta('whatsapp'), null);
 });

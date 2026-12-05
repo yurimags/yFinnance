@@ -250,6 +250,7 @@ async function montarContexto() {
     resolvedor,
     stripe: cfg.stripe,
     telegram: cfg.telegram,
+    loopbackHttp: cfg.loopbackHttp,
   });
 
   return { ctx, manipular: criarManipulador(ctx) };

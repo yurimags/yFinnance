@@ -22,7 +22,7 @@ import process from 'node:process';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SEGREDO_MINIMO, configHospedado, origensHospedadas } from '../src/core/modo.mjs';
-import { CSP, cabecalhosBase } from '../src/http/seguranca.mjs';
+import { CSP, cabecalhosBase, origemPermitida } from '../src/http/seguranca.mjs';
 import { ORIGENS } from '../src/dominio/transacoes.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -489,6 +489,52 @@ test('MODO — hospedado só aceita origem HTTPS em mutação', () => {
   assert.ok(origens.has('https://exemplo.com'));
   assert.ok(origens.has('https://outro.app'));
   assert.ok(!origens.has('http://exemplo.com'), 'origem em texto claro não pode entrar na allowlist');
+});
+
+/**
+ * ⛔ A exceção de DEV para `http://localhost`, e o tamanho dela.
+ *
+ * Sem ela não há login pelo navegador em `http://localhost` (achado O-5): a
+ * camada anti-CSRF só aceita origem HTTPS. Ela é opt-in por
+ * `YF_DEV_LOOPBACK_HTTP=1`, que só o lançador `.claude/dev-hospedado.mjs` liga,
+ * vale só para os hosts de LOOPBACK já listados em `YF_HOSTS` (com a porta
+ * exata) e o app recusa subir com ela no Vercel.
+ */
+test('MODO — a exceção de dev aceita http só em loopback da lista, e só ligada', () => {
+  const hosts = ['localhost:8734', '127.0.0.1:8734', 'exemplo.com'];
+
+  const desligada = origensHospedadas(hosts);
+  assert.ok(!desligada.has('http://localhost:8734'), 'sem a variável, http continua fora');
+
+  const ligada = origensHospedadas(hosts, { loopbackHttp: true });
+  assert.ok(ligada.has('https://localhost:8734'));
+  assert.ok(ligada.has('http://localhost:8734'));
+  assert.ok(ligada.has('http://127.0.0.1:8734'));
+  assert.ok(!ligada.has('http://exemplo.com'), 'host que não é loopback nunca ganha http');
+  assert.ok(!ligada.has('http://localhost:9999'), 'só a porta listada em YF_HOSTS');
+
+  assert.equal(origemPermitida('http://localhost:8734', { hosts, loopbackHttp: true }), true);
+  assert.equal(origemPermitida('http://localhost:8734', { hosts }), false);
+  assert.equal(origemPermitida('http://exemplo.com', { hosts, loopbackHttp: true }), false);
+});
+
+test('MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel', () => {
+  const env = {
+    YF_HOSTS: 'localhost:8734',
+    DATABASE_URL: 'postgresql://naoexiste:naoexiste@127.0.0.1:5432/naoexiste',
+    YF_SEGREDO_PROVISIONAMENTO: 'a'.repeat(SEGREDO_MINIMO),
+    STRIPE_WEBHOOK_SECRET: 'whsec_placeholder',
+    STRIPE_SECRET_KEY: 'sk_test_placeholder',
+    STRIPE_PRICE_ID: 'price_placeholder',
+    YF_ASSINANTE: 'teste-assinante-unico',
+  };
+  assert.equal(configHospedado(env).loopbackHttp, false, 'desligada por padrão');
+  assert.equal(configHospedado({ ...env, YF_DEV_LOOPBACK_HTTP: '1' }).loopbackHttp, true);
+  assert.throws(
+    () => configHospedado({ ...env, YF_DEV_LOOPBACK_HTTP: '1', VERCEL: '1' }),
+    (e) => e.name === 'ErroDeConfiguracao' && e.message.includes('YF_DEV_LOOPBACK_HTTP'),
+    'a exceção de dev nunca pode valer num deploy',
+  );
 });
 
 /**

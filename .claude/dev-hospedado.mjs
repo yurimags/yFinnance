@@ -23,7 +23,11 @@ const padrao = (nome, valor) => {
 padrao('YF_MODO', 'hospedado');
 padrao('PORT', '8734');
 padrao('YF_HOSTS', 'localhost,localhost:8734,127.0.0.1,127.0.0.1:8734');
-padrao('YF_ASSINANTE', 'dev-conferencia-local');
+// O assinante `dev-conferencia-local` continua no banco, mas a senha do dono
+// dele se perdeu. Este é o de login pelo navegador, criado em 01/12/2026.
+padrao('YF_ASSINANTE', 'dev-login-local');
+// Login pelo navegador em http://localhost (ver `configHospedado`). Só dev.
+padrao('YF_DEV_LOOPBACK_HTTP', '1');
 padrao('YF_SEGREDO_PROVISIONAMENTO', randomBytes(32).toString('hex'));
 padrao('STRIPE_SECRET_KEY', 'sk_test_FALSO_apenas_para_subir_em_dev');
 padrao('STRIPE_WEBHOOK_SECRET', 'whsec_FALSO_apenas_para_subir_em_dev');

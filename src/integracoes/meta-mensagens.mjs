@@ -27,6 +27,20 @@ const texto = (valor) => typeof valor === 'string' ? valor.trim() : '';
 const mime = (valor) => texto(valor).toLowerCase().split(';')[0].trim();
 const statusErro = (mensagem, status) => Object.assign(new Error(mensagem), { status });
 
+function destinatariosWhatsApp(valor) {
+  const destinatarios = new Map();
+  for (const item of valor.split(',')) {
+    const [remetente, resposta = remetente, ...extras] = item.split(':').map(parte => parte.trim());
+    if (extras.length || !TELEFONE.test(remetente) || !TELEFONE.test(resposta) || destinatarios.has(remetente)) return null;
+    // Em alguns números móveis do Brasil, a Meta omite o nono dígito no webhook,
+    // mas exige a forma cadastrada no sandbox para enviar a resposta.
+    if (resposta !== remetente && (!/^55[1-9]\d[6-9]\d{7}$/.test(remetente)
+      || resposta !== remetente.slice(0, 4) + '9' + remetente.slice(4))) return null;
+    destinatarios.set(remetente, resposta);
+  }
+  return destinatarios;
+}
+
 export function configMeta(canal) {
   if (!CANAIS_META.includes(canal)) return null;
   const base = 'YF_' + canal.toUpperCase();
@@ -38,9 +52,9 @@ export function configMeta(canal) {
   const versao = env('YF_META_GRAPH_VERSAO');
   const whats = canal === 'whatsapp';
   const waba = whats ? env(base + '_WABA_ID') : null;
-  const teste = whats ? env(base + '_TESTE_DESTINATARIOS').split(',').map((n) => n.trim()) : null;
+  const teste = whats ? destinatariosWhatsApp(env(base + '_TESTE_DESTINATARIOS')) : null;
   if (!segredo || !verificacao || !token || !ID.test(conta) || !/^v\d{1,3}\.0$/.test(versao)) return null;
-  if (whats ? !TELEFONE.test(perfil) || !ID.test(waba) || !teste.every((n) => TELEFONE.test(n))
+  if (whats ? !TELEFONE.test(perfil) || !ID.test(waba) || !teste
     : !/^[a-z0-9._]{1,30}$/i.test(perfil)) return null;
   return { canal, segredo, verificacao, token, conta, perfil, versao, waba, teste };
 }
@@ -65,7 +79,7 @@ function traduzirWhatsApp(config, entrada) {
     const { field, value } = mudanca ?? {};
     if (field !== 'messages' || value?.metadata?.phone_number_id !== config.conta) return [];
     return lista(value.messages).map((m) => {
-      if (!m || !config.teste.includes(m.from) || m.group_id || m.context?.group_id) return null;
+      if (!m || !config.teste.has(m.from) || m.group_id || m.context?.group_id) return null;
       if (m.type === 'reaction' || m.type === 'system') return null;
       const anexo = m.type === 'image' || m.type === 'document' ? m[m.type] : null;
       return mensagem(m.id, m.from, Number(m.timestamp), {
@@ -203,10 +217,12 @@ export async function responderMeta(config, msg, textoResposta, { buscar = globa
   // Margem para evitar a borda da janela. Só responde a mensagens recebidas.
   if (Date.now() / 1000 >= msg.instante + JANELA_RESPOSTA - 60) return;
   const whats = config.canal === 'whatsapp';
+  const destinatario = whats ? config.teste.get(msg.remetente) : msg.remetente;
+  if (!destinatario) return;
   const corpo = whats
-    ? { messaging_product: 'whatsapp', recipient_type: 'individual', to: msg.remetente, type: 'text',
+    ? { messaging_product: 'whatsapp', recipient_type: 'individual', to: destinatario, type: 'text',
       text: { body: textoResposta, preview_url: false } }
-    : { recipient: { id: msg.remetente }, message: { text: textoResposta } };
+    : { recipient: { id: destinatario }, message: { text: textoResposta } };
   const resposta = await requisitar(buscar, GRAPH + '/' + config.versao + '/' + config.conta + '/messages', {
     method: 'POST', headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' },
     body: JSON.stringify(corpo),
