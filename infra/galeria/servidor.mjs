@@ -7,7 +7,7 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(DIR, '../../src/web');
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const rotas = {
-  '/api/auth/estado': 'auth-estado', '/api/estado': 'estado', '/api/contas': 'contas', '/api/categorias': 'categorias', '/api/categorias/sugerir': 'categoria-sugerir',
+  '/api/auth/estado': 'auth-estado', '/api/auth/eu': 'auth-eu', '/api/estado': 'estado', '/api/contas': 'contas', '/api/categorias': 'categorias', '/api/categorias/sugerir': 'categoria-sugerir',
   '/api/transacoes': 'transacoes', '/api/transacoes/totais': 'totais', '/api/orcamentos': 'orcamentos',
   '/api/orcamentos/alertas': 'alertas', '/api/assinaturas': 'assinaturas', '/api/assistente': 'assistente',
   '/api/entrada': 'entrada', '/api/entrada/resumo': 'entrada-resumo', '/api/fluxo': 'fluxo',

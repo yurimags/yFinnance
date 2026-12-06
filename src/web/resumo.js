@@ -9,7 +9,7 @@
 import { el, icone } from './componentes.js';
 import * as F from './formato.js';
 import { TIPOS, periodoDe, anterior, proximo, rotulo as rotuloDoPeriodo } from './periodo.js';
-import { cartao, valorGrande, pilulas, selo, barraDeGasto, barrasDoPeriodo, linhaDeLista, vazio } from './pecas.js';
+import { cartao, valorGrande, pilulas, selo, barraDeGasto, barrasDoPeriodo, linhaDeLista, vazio, botaoOlho, aplicarOcultos } from './pecas.js';
 import { criarLeitorResumo, lerTipoGuardado } from './resumo-dados.js';
 import { api, estado } from './app.js';
 import { CONVITE_WHATSAPP, ROTA_WHATSAPP, textoDoAssistente } from './mais.js';
@@ -47,6 +47,84 @@ function convite(assistente) {
     el('p', { texto: assistente?.ativo === true ? textoDoAssistente(assistente) : CONVITE_WHATSAPP }),
     link('Conectar o WhatsApp', ROTA_WHATSAPP, 'mais-link'),
   ], { classe: 'resumo__convite' });
+}
+
+/** Topo azul da Início: saudação, o olho e o saldo em contas. */
+function topoInicio(eu) {
+  const nome = String(eu?.usuario?.nome ?? '').trim().split(/\s+/)[0] ?? '';
+  const total = Number(estado.consolidado?.BRL?.total_centavos ?? estado.contas
+    .filter((c) => !c.arquivada && c.tipo !== 'cartao_credito')
+    .reduce((s, c) => s + Number(c.saldo_centavos ?? 0), 0));
+  const inicial = (nome || 'y').charAt(0).toLocaleUpperCase('pt-BR');
+  return el('section', { class: 'inicio-topo', 'aria-label': 'Saldo' }, [
+    el('div', { class: 'inicio-topo__linha' }, [
+      el('a', { class: 'inicio-avatar tocavel', href: '#/mais', 'aria-label': 'Abrir o Perfil', texto: inicial }),
+      el('div', { class: 'inicio-topo__acoes' }, [
+        botaoOlho({ classe: 'inicio-topo__botao' }),
+        el('a', { class: 'inicio-topo__botao tocavel', href: ROTA_WHATSAPP, 'aria-label': 'Assistente por mensagem' }, [icone('sino', { tamanho: 22 })]),
+      ]),
+    ]),
+    el('h1', { class: 'resumo__saudacao inicio-ola', texto: nome ? `Olá, ${nome}` : 'Olá!' }),
+    el('p', { class: 'inicio-rotulo', texto: 'Saldo em contas' }),
+    el('p', { class: 'inicio-saldo num ocultavel', texto: F.brl(total) }),
+  ]);
+}
+
+/** Atalhos redondos logo abaixo do topo. */
+function atalhosInicio() {
+  const item = (rotulo, nomeIcone, destino, aria = null) => {
+    const conteudo = [el('span', { class: 'atalho__icone' }, [icone(nomeIcone, { tamanho: 22 })]), el('span', { class: 'atalho__rotulo', texto: rotulo })];
+    return typeof destino === 'function'
+      ? el('button', { type: 'button', class: 'atalho', 'aria-label': aria, onclick: destino }, conteudo)
+      : el('a', { class: 'atalho', href: destino }, conteudo);
+  };
+  return el('nav', { class: 'atalhos', 'aria-label': 'Atalhos' }, [
+    item('Novo', 'mais', () => TELAS.transacoes.novo(), 'Novo lançamento'),
+    item('Importar', 'importar', '#/importar'),
+    item('Faturas', 'cartao', '#/faturas'),
+    item('Orçamento', 'orcamentos', '#/orcamentos'),
+    item('Assinaturas', 'assinaturas', '#/assinaturas'),
+    item('Relatórios', 'relatorios', '#/relatorios'),
+    item('Contas', 'contas', '#/contas'),
+  ]);
+}
+
+/** Cartões de crédito: a fatura de cada um, ou o convite para cadastrar. */
+function cartaoDosCartoes() {
+  const cartoes = estado.contas.filter((c) => !c.arquivada && c.tipo === 'cartao_credito');
+  if (!cartoes.length) {
+    return cartao([
+      el('div', { class: 'inicio-linha' }, [
+        el('span', { class: 'inicio-linha__icone' }, [icone('cartao', { tamanho: 20 })]),
+        el('span', { class: 'inicio-linha__texto' }, [el('strong', { texto: 'Cartão de crédito' }), el('span', { class: 'texto-suave', texto: 'Cadastre seu cartão para acompanhar a fatura' })]),
+      ]),
+      el('a', { class: 'acao acao--secundaria acao--larga', href: '#/contas', texto: 'Cadastrar cartão' }),
+    ], { classe: 'inicio-cartoes' });
+  }
+  return cartao([
+    el('h2', { class: 'cartao__titulo', texto: 'Cartões de crédito' }),
+    ...cartoes.map((c) => el('a', { class: 'inicio-linha inicio-linha--link tocavel', href: '#/faturas' }, [
+      el('span', { class: 'inicio-linha__icone' }, [icone('cartao', { tamanho: 20 })]),
+      el('span', { class: 'inicio-linha__texto' }, [el('strong', { texto: c.nome }), el('span', { class: 'texto-suave', texto: 'Ver fatura' })]),
+      el('strong', { class: 'inicio-linha__valor num ocultavel', texto: F.brl(Math.abs(Number(c.saldo_centavos ?? 0))) }),
+    ])),
+  ], { classe: 'inicio-cartoes' });
+}
+
+/** Um destaque lido dos números do período, sem inventar nada. */
+function cartaoDeDestaque(d, p, hoje) {
+  const total = Math.abs(Number(d.gastou ?? 0));
+  const maior = d.categorias[0];
+  if (!maior || !total) return null;
+  const valor = Math.abs(Number(maior.gasto_centavos ?? 0));
+  const pct = Math.round((valor / total) * 100);
+  return el('a', { class: 'inicio-destaque tocavel', href: maior.categoria_id ? `#/transacoes/categoria/${maior.categoria_id}/de/${p.de}/ate/${p.ate}` : `#/transacoes/periodo/${p.de}/${p.ate}` }, [
+    el('span', { class: 'inicio-destaque__icone' }, [icone('alvo', { tamanho: 20 })]),
+    el('span', { class: 'inicio-destaque__texto' }, [
+      el('strong', { texto: `${maior.categoria ?? 'Sem categoria'} levou ${pct}% dos gastos` }),
+      el('span', { texto: `${rotuloDoPeriodo(p, hoje).replace(/^./, (l) => l.toLocaleUpperCase('pt-BR'))} · toque para ver os lançamentos` }),
+    ]),
+  ]);
 }
 
 function desenhar(d, hoje) {
@@ -95,18 +173,18 @@ function desenhar(d, hoje) {
   ], { titulo: 'Últimos lançamentos', classe: 'resumo__ultimos' });
 
   return [
-    el('div', { class: 'resumo__coluna' }, [principal, numeros, categorias]),
-    el('div', { class: 'resumo__coluna' }, [grafico, recentes, convite(d.assistente),
+    el('div', { class: 'resumo__coluna escalonar' }, [principal, numeros, cartaoDeDestaque(d, p, hoje), categorias]),
+    el('div', { class: 'resumo__coluna escalonar' }, [grafico, recentes, cartaoDosCartoes(), convite(d.assistente),
       link('Ver mais análises', `#/relatorios/por_categoria/periodo/${p.tipo}/${intervalo}`, 'resumo__link resumo__analises')]),
   ];
 }
 
-function semContas(assistente) {
+function semContas(assistente, eu) {
   return el('div', { class: 'resumo' }, [
-    el('h1', { class: 'resumo__saudacao', texto: 'Oi!' }),
+    topoInicio(eu),
     cartao(vazio({
       titulo: 'Onde está o seu dinheiro?',
-      texto: 'Cadastre a conta ou o cartão que você usa. Depois é só lançar um gasto e o Resumo mostra para onde ele foi.',
+      texto: 'Cadastre a conta ou o cartão que você usa. Depois é só lançar um gasto e a tela Início mostra para onde ele foi.',
       acao: el('a', { class: 'acao', href: '#/contas', texto: estado.contas.length
         ? 'Criar uma conta' : 'Criar sua primeira conta' }),
     })),
@@ -115,7 +193,9 @@ function semContas(assistente) {
 }
 
 export async function renderResumo() {
-  if (!estado.contas.some((c) => !c.arquivada)) return semContas(await api('/api/assistente').catch(() => null));
+  aplicarOcultos();
+  const eu = await api('/api/auth/eu').catch(() => null);
+  if (!estado.contas.some((c) => !c.arquivada)) return semContas(await api('/api/assistente').catch(() => null), eu);
   const hoje = F.hojeISO();
   const leitor = criarLeitorResumo({ api, hojeISO: hoje });
   let periodo = periodoDe(lerGuardado(), hoje);
@@ -135,11 +215,10 @@ export async function renderResumo() {
   }, { aria: 'Período' });
 
   raiz.append(
+    topoInicio(eu),
+    atalhosInicio(),
     el('div', { class: 'resumo__topo' }, [
-      el('div', {}, [
-        el('h1', { class: 'resumo__saudacao', texto: 'Oi!' }),
-        el('div', { class: 'resumo__navegar' }, [seta('seta_esquerda', 'Período anterior', anterior), rotulo, seta('seta_direita', 'Próximo período', proximo)]),
-      ]),
+      el('div', { class: 'resumo__navegar' }, [seta('seta_esquerda', 'Período anterior', anterior), rotulo, seta('seta_direita', 'Próximo período', proximo)]),
       escolha,
     ]),
     corpo,

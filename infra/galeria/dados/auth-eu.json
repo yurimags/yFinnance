@@ -1,0 +1,4 @@
+{
+  "usuario": { "usuario_id": 1, "email": "yuri@exemplo.com", "nome": "Yuri Souza", "papel": "dono", "ativo": true },
+  "modo": "sessao"
+}
