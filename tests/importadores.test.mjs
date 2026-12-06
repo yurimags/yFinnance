@@ -18,6 +18,19 @@ import { paraCentavos } from '../src/core/money.mjs';
 // Fixtures sintéticas
 // ---------------------------------------------------------------------------
 
+test('OFX conserva a parcela descrita em NAME/MEMO na deduplicação entre formatos', () => {
+  for (const descricao of ['Oficina sintética 1/3', 'Oficina sintética Parcela 2 de 3']) {
+    const numero = descricao.includes('1/3') ? 1 : 2;
+    const r = lerOfx(`<OFX><CCSTMTRS><CURDEF>BRL<BANKTRANLIST><STMTTRN>`
+      + `<DTPOSTED>20261202<TRNAMT>-10.60<FITID>SYN-P${numero}<NAME>Oficina sintética<MEMO>${descricao}`
+      + '</STMTTRN></BANKTRANLIST></CCSTMTRS></OFX>');
+    assert.equal(r.movimentos[0].parcela_numero, numero);
+    assert.equal(r.movimentos[0].parcela_total, 3);
+    assert.equal(r.lancamentos[0].parcela_numero, numero);
+    assert.equal(r.lancamentos[0].parcela_total, 3);
+  }
+});
+
 const OFX_SGML = `OFXHEADER:100
 DATA:OFXSGML
 VERSION:102

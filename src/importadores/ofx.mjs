@@ -11,6 +11,7 @@
  */
 
 import { movimento } from './documento.mjs';
+import { lerParcela } from './csv.mjs';
 
 export class ErroDeOfx extends Error {
   constructor(mensagem, { linha = null } = {}) {
@@ -234,12 +235,16 @@ export function lerOfx(entrada) {
     const memo = campo(bloco, 'MEMO');
     const nome = campo(bloco, 'NAME');
     const tipo = (campo(bloco, 'TRNTYPE') ?? '').toUpperCase();
+    const descricao = (nome && memo && nome !== memo) ? `${nome} — ${memo}` : (memo || nome || null);
+    const parcela = lerParcela(descricao);
 
     const l = {
       data,
       data_caixa: dataOfx(campo(bloco, 'DTAVAIL')) ?? null,
       valor_centavos: valor,
-      descricao_original: (nome && memo && nome !== memo) ? `${nome} — ${memo}` : (memo || nome || null),
+      descricao_original: descricao,
+      parcela_numero: parcela?.numero ?? null,
+      parcela_total: parcela?.total ?? null,
       contraparte: nome ?? '',
       fitid: campo(bloco, 'FITID'),
       metodo: TIPO_PARA_METODO[tipo] ?? null,
