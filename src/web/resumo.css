@@ -1,36 +1,50 @@
 /* Resumo: uma coluna no celular, duas a partir de 900 px. */
 .resumo { display: grid; gap: 24px; min-width: 0; }
 .resumo__topo { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; }
-.resumo__saudacao { margin: 0 0 4px; font-size: clamp(30px, 6vw, 40px); }
-.resumo__navegar { display: flex; align-items: center; gap: 4px; }
-.resumo__periodo { margin: 0; min-width: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
-.resumo__seta { display: grid; place-items: center; width: var(--toque); height: var(--toque); padding: 0; border: 0; border-radius: 50%; color: var(--texto); background: none; }
-.resumo__seta:hover { background: var(--superficie-2); }
-.resumo__corpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; transition: opacity var(--rapido); }
+.resumo__saudacao { margin: 0 0 6px; font-size: clamp(26px, 5vw, 30px); }
+.resumo__navegar { display: flex; align-items: center; gap: 2px; margin-left: -10px; }
+.resumo__periodo { margin: 0; min-width: 0; font-size: 15px; font-weight: 500; color: var(--texto-medio); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.resumo__seta { display: grid; place-items: center; width: var(--toque); height: var(--toque); min-height: var(--toque); padding: 0; border: 0; border-radius: var(--canto-pequeno); color: var(--texto-suave); background: none; transition: background var(--rapido) ease, color var(--rapido) ease; }
+.resumo__seta:hover { background: var(--superficie-2); color: var(--texto); }
+.resumo__seta svg { width: 18px; height: 18px; }
+.resumo__corpo { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 20px; align-items: start; transition: opacity var(--rapido); }
 .resumo__corpo[aria-busy='true'] { opacity: .6; }
-.resumo__coluna { display: grid; gap: 24px; min-width: 0; }
-.resumo__principal .valor-grande__numero { margin-bottom: 16px; overflow-wrap: anywhere; }
-.resumo__principal .valor-grande__rotulo { font-size: 18px; }
-.resumo__numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 16px; margin: 0; }
-.resumo__numero { min-width: 0; }
-.resumo__numero dt { color: var(--texto-suave); font-size: 15px; }
-.resumo__numero dd { margin: 4px 0 0; font: 600 clamp(17px, 4.8vw, 20px)/1.2 var(--letra-destaque); white-space: nowrap; }
+.resumo__coluna { display: grid; gap: 20px; min-width: 0; }
+.resumo__principal { padding: 28px; }
+.resumo__principal .valor-grande__numero { margin-bottom: 18px; overflow-wrap: anywhere; }
+.resumo__principal .valor-grande__rotulo { font-size: 14px; }
+.resumo__principal .selo--bom { background: color-mix(in srgb, var(--destaque-bom) 92%, transparent); }
+.resumo__numeros-cartao { padding: 0; overflow: hidden; }
+.resumo__numeros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 0; background: var(--contorno); }
+.resumo__numeros:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+.resumo__numero:nth-child(3) { grid-column: 1 / -1; }
+.resumo__numero { min-width: 0; padding: 18px 20px; background: var(--superficie); }
+.resumo__numero dt { color: var(--texto-suave); font-size: 13px; font-weight: 500; }
+.resumo__numero dd { margin: 6px 0 0; font: 600 clamp(17px, 4.6vw, 19px)/1.2 var(--letra-destaque); letter-spacing: var(--tracking-numero); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .resumo__categorias { list-style: none; margin: 0; padding: 0; }
 .resumo__categoria { display: block; color: var(--texto); text-decoration: none; border-radius: var(--canto-pequeno); }
-.resumo__categoria:hover .barra-gasto__cab > span { text-decoration: underline; text-underline-offset: 3px; }
+.resumo__categoria:hover .barra-gasto__cab > span { color: var(--texto); text-decoration: underline; text-underline-offset: 3px; }
 .resumo__categoria .barra-gasto { margin: 0; padding: 10px 0; }
-.resumo__link { display: inline-flex; align-items: center; min-height: var(--toque); margin-top: 8px; color: var(--texto); font-weight: 700; text-underline-offset: 4px; }
-.resumo__analises { margin-top: 0; }
-.resumo__ultimos .lista-linha { cursor: pointer; }
+.resumo__link { display: inline-flex; align-items: center; gap: 6px; min-height: var(--toque); margin-top: 8px; color: var(--acao); font-size: 14px; font-weight: 600; text-decoration: none; }
+.resumo__link::after { content: '→'; transition: transform var(--rapido) ease; }
+.resumo__link:hover::after { transform: translateX(2px); }
+.resumo__analises { margin-top: 0; justify-self: start; }
+.resumo__ultimos .lista-linha { cursor: pointer; border-radius: var(--canto-pequeno); transition: background var(--rapido) ease; }
+.resumo__ultimos .lista-linha:hover { background: var(--superficie-2); }
 .resumo__ultimos .lista-linha:last-child { border-bottom: 0; }
 .resumo__ultimos .acao { margin-top: 8px; }
-.resumo__convite strong { font-family: var(--letra-destaque); font-size: 20px; }
-.resumo__convite p { margin-bottom: 0; }
+.resumo__convite { background: var(--acao-suave); border-color: transparent; box-shadow: none; }
+.resumo__convite strong { display: block; margin-bottom: 4px; font-family: var(--letra-destaque); font-size: 15px; font-weight: 600; }
+.resumo__convite p { margin: 0 0 4px; color: var(--texto-medio); font-size: 14px; }
+.resumo__convite .mais-link { min-height: var(--toque); color: var(--sobre-acao-suave); font-size: 14px; font-weight: 600; text-decoration: none; }
+.resumo__convite .mais-link:hover { text-decoration: underline; }
 .resumo__grafico .barras-periodo { gap: 3px; }
 @media (max-width: 899px) {
-  .resumo__corpo { grid-template-columns: minmax(0, 1fr); }
+  .resumo { gap: 20px; }
+  .resumo__corpo { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .resumo__coluna { display: contents; }
-  .resumo__principal { order: 1; } .resumo__numeros-cartao { order: 2; } .resumo__grafico { order: 3; }
+  .resumo__principal { order: 1; padding: 22px; } .resumo__numeros-cartao { order: 2; } .resumo__grafico { order: 3; }
   .resumo__para-onde { order: 4; } .resumo__ultimos { order: 5; } .resumo__convite { order: 6; } .resumo__analises { order: 7; }
   .resumo__topo { align-items: start; }
+  .resumo__numero { padding: 14px 16px; }
 }

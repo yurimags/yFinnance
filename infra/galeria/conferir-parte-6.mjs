@@ -133,8 +133,8 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
     const m = await medir(alvo);
     conferir('Passo ' + n + ' tem tema, largura, toque, foco e movimento em ' + largura + ' ' + tema,
       m.janela === largura && m.largura === largura && m.tema === tema && m.movimento && m.casca
-        && m.cor === (tema === 'claro' ? 'rgb(20, 33, 61)' : 'rgb(255, 253, 247)')
-        && m.alturas.every((h) => h >= 44) && m.contorno === '3px' && await focado(alvo), m);
+        && m.cor === (tema === 'claro' ? 'rgb(16, 24, 40)' : 'rgb(237, 240, 246)')
+        && m.alturas.every((h) => h >= 44) && m.contorno === '2px' && await focado(alvo), m);
   };
 
   await page.emulateMedia({ reducedMotion: 'reduce' });

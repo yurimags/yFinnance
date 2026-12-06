@@ -18,26 +18,30 @@ body.primeiro-acesso-ativo .pular { display: none; }
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font: 700 24px var(--letra-destaque);
+  font: 700 20px var(--letra-destaque);
+  letter-spacing: -0.025em;
 }
 .primeiro-acesso__passo {
   margin: 0;
   padding: 4px 12px;
-  border-radius: 24px;
-  background: var(--superficie-2);
-  font-weight: 700;
+  border-radius: var(--canto-pilula);
+  background: var(--acao-suave);
+  color: var(--sobre-acao-suave);
+  font-size: 13px;
+  font-weight: 600;
 }
 .primeiro-acesso h1 {
   margin: 0 0 12px;
-  font: 600 clamp(34px, 5vw, 48px)/1.1 var(--letra-destaque);
+  font: 600 clamp(28px, 4.5vw, 34px)/1.15 var(--letra-destaque);
+  letter-spacing: var(--tracking-titulo);
 }
-.primeiro-acesso__descricao { margin: 0 0 24px; max-width: 42ch; font-size: 18px; }
-.primeiro-acesso__cartao { padding: clamp(16px, 5vw, 28px); }
+.primeiro-acesso__descricao { margin: 0 0 24px; max-width: 42ch; color: var(--texto-suave); font-size: 16px; }
+.primeiro-acesso__cartao { padding: clamp(18px, 5vw, 28px); box-shadow: var(--elevacao-media); }
 .primeiro-acesso__form { display: grid; gap: 16px; }
 .primeiro-acesso__form .campo { margin: 0; }
-.primeiro-acesso__form .campo__rotulo { color: var(--texto); font-size: 16px; }
+.primeiro-acesso__form .campo__rotulo { color: var(--texto-medio); font-size: 14px; }
 .primeiro-acesso__form .entrada { width: 100%; min-height: var(--toque); }
-.primeiro-acesso__form .campo__erro { margin: 0; font-size: 16px; }
+.primeiro-acesso__form .campo__erro { margin: 0; font-size: 14px; }
 .primeiro-acesso__form .campo__erro:empty { display: none; }
 .primeiro-acesso__acoes { display: flex; flex-wrap: wrap; gap: 12px; }
 .primeiro-acesso__convite {
@@ -46,8 +50,9 @@ body.primeiro-acesso-ativo .pular { display: none; }
   gap: 12px;
   align-items: start;
   margin-bottom: 20px;
-  font-size: 17px;
+  font-size: 15px;
 }
 .primeiro-acesso__convite p { margin: 0; }
-.primeiro-acesso-ativo .folha-lancamento .folha-modal__topo h2 { font-size: clamp(21px, 5vw, 26px); }
+.primeiro-acesso-ativo .folha-lancamento .folha-modal__topo h2 { font-size: clamp(19px, 4.5vw, 22px); }
 .primeiro-acesso-ativo .folha-lancamento .primeiro-acesso__passo { justify-self: start; }
+.primeiro-acesso__convite > svg { color: var(--acao); }

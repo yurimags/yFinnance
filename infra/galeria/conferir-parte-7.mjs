@@ -78,10 +78,10 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   });
   const verificar = async (nome, largura, tema) => {
     const m = await medir();
-    const texto = tema === 'claro' ? 'rgb(20, 33, 61)' : 'rgb(255, 253, 247)';
+    const texto = tema === 'claro' ? 'rgb(16, 24, 40)' : 'rgb(237, 240, 246)';
     conferir(nome + ' cabe, tem toque de 44 px, sem movimento e no tema ' + tema + ' em ' + largura,
       m.janela === largura && m.largura === largura && m.pequenos.length === 0 && m.animacoes === 0
-        && m.transicoes === 0 && m.tema === texto && m.topo === 'rgb(20, 33, 61)', m);
+        && m.transicoes === 0 && m.tema === texto && m.topo === (tema === 'claro' ? 'rgb(255, 255, 255)' : 'rgb(13, 17, 25)'), m);
   };
   const contorno = (alvo) => alvo.evaluate((e) => getComputedStyle(e).outlineWidth);
 
@@ -102,7 +102,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
       conferir('O foco inicial fica no e-mail em ' + sufixo, await focado(email));
       await email.fill(eu.email);
       await page.keyboard.press('Tab');
-      conferir('Tab leva à senha com foco visível de 3 px em ' + sufixo, await contorno(page.getByLabel('Senha')) === '3px');
+      conferir('Tab leva à senha com foco visível de 2 px em ' + sufixo, await contorno(page.getByLabel('Senha')) === '2px');
       await page.getByLabel('Senha').fill('senha-de-teste');
       await verificar('Entrada', largura, tema);
       await capturar('01-entrada-' + sufixo);

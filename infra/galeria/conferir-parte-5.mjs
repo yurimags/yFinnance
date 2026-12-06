@@ -98,12 +98,12 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
       conferir('Grade, toque, tema, largura e movimento em ' + nome, medidas.pagina === medidas.janela
         && medidas.altura >= 44 && medidas.colunas === (largura === 375 ? 1 : 2)
         && medidas.movimento && medidas.tema === tema
-        && medidas.cor === (tema === 'claro' ? 'rgb(20, 33, 61)' : 'rgb(255, 253, 247)'), medidas);
+        && medidas.cor === (tema === 'claro' ? 'rgb(16, 24, 40)' : 'rgb(237, 240, 246)'), medidas);
       if (pastaCapturas) await page.screenshot({ path: pastaCapturas + '/mais-' + nome + '.png', fullPage: true });
 
       await page.keyboard.press('Tab');
       const foco = await entrada('Contas e cartões').evaluate((a) => ({ ativo: document.activeElement === a, contorno: getComputedStyle(a).outlineWidth }));
-      conferir('Tab alcança a primeira entrada com foco visível em ' + nome, foco.ativo && foco.contorno === '3px', foco);
+      conferir('Tab alcança a primeira entrada com foco visível em ' + nome, foco.ativo && foco.contorno === '2px', foco);
       await page.keyboard.press('Enter');
       await h1('Contas e cartões').waitFor();
       conferir('Contas herda o foco e mantém Mais selecionado em ' + nome, await h1('Contas e cartões').evaluate((a) =>
@@ -162,9 +162,9 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   await page.reload();
   await h1('Aparência').waitFor();
   conferir('Seguir o sistema persiste e usa o escuro do dispositivo', await temaSistema.isChecked()
-    && await page.evaluate(() => document.documentElement.dataset.tema === 'sistema' && getComputedStyle(document.body).color === 'rgb(255, 253, 247)'));
+    && await page.evaluate(() => document.documentElement.dataset.tema === 'sistema' && getComputedStyle(document.body).color === 'rgb(237, 240, 246)'));
   await page.emulateMedia({ colorScheme: 'light' });
-  conferir('Seguir o sistema responde à troca para claro', await page.evaluate(() => getComputedStyle(document.body).color === 'rgb(20, 33, 61)'));
+  conferir('Seguir o sistema responde à troca para claro', await page.evaluate(() => getComputedStyle(document.body).color === 'rgb(16, 24, 40)'));
   if (pastaCapturas) await page.screenshot({ path: pastaCapturas + '/aparencia-1280.png' });
 
   await ir('minha-assinatura', 'Minha assinatura do yFinnance');

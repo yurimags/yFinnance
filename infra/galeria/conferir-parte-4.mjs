@@ -164,13 +164,13 @@ async (page, pastaCapturas) => {
       });
       conferir('Leiaute, tema, foco e movimento em ' + nome, medidas.tema === tema && medidas.largura === largura
         && medidas.larguraConteudo === largura && medidas.colunas === (largura === 375 ? 1 : 2)
-        && medidas.foco && medidas.contorno === '3px' && medidas.altura >= 44
+        && medidas.foco && medidas.contorno === '2px' && medidas.altura >= 44
         && medidas.movimentoReduzido && !medidas.movimentoAtivo, medidas);
       const selos = orcamento.locator('.selo--alerta');
-      conferir('Estouro textual e em tomate em ' + nome, await selos.count() === 1
+      conferir('Estouro textual e em coral em ' + nome, await selos.count() === 1
         && moeda(await selos.first().textContent()).includes('Passou R$ 63,90')
         && await selos.first().locator('svg').count() === 1
-        && await selos.first().evaluate((el) => getComputedStyle(el).backgroundColor === 'rgb(255, 90, 60)'));
+        && await selos.first().evaluate((el, cor) => getComputedStyle(el).backgroundColor === cor, tema === 'claro' ? 'rgb(253, 240, 235)' : 'rgb(52, 25, 15)'));
       conferir('Total de contas fixas em ' + nome, moeda(await fixas.innerText()).includes('R$ 139,80')
         && await fixas.getByText('Salário de dezembro').count() === 0
         && await fixas.getByText('Clube cancelado').count() === 0

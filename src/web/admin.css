@@ -1,39 +1,39 @@
-/* Painel do operador com a identidade B1. Só tokens de base.css; a estrutura do painel não muda. */
-.app--sem-lateral .folha { max-width: 1280px; padding: 32px 40px 80px; }
+/* Painel do operador com a identidade Fintech premium. Só tokens de base.css; a estrutura do painel não muda. */
+.app--sem-lateral .folha { max-width: 1240px; padding: 32px 40px 80px; }
 
-/* Topo: a faixa noite com a marca, como a lateral do app. */
-.topo { position: sticky; top: 0; z-index: 30; height: auto; min-height: 76px; padding: 12px 40px; gap: 16px 24px; flex-wrap: wrap; background: var(--noite); color: var(--papel); border: 0; backdrop-filter: none; }
-.topo .marca { color: var(--papel); }
+/* Topo: faixa clara com a marca e um contorno fino, como a lateral do app. */
+.topo { position: sticky; top: 0; z-index: 30; height: auto; min-height: 64px; padding: 10px 40px; gap: 12px 24px; flex-wrap: wrap; background: var(--lateral-fundo); color: var(--texto); border: 0; border-bottom: var(--traco) solid var(--contorno); box-shadow: var(--sombra); backdrop-filter: none; }
+.topo .marca { color: var(--texto); }
 .topo .marca__simbolo { width: auto; height: auto; border-radius: 0; }
-.topo .marca__nome { font: 600 24px/1.1 var(--letra-destaque); letter-spacing: -.5px; }
-.topo .marca__sub { color: var(--papel); font-size: 14px; }
+.topo .marca__nome { font: 700 18px/1.1 var(--letra-destaque); letter-spacing: -0.025em; }
+.topo .marca__sub { color: var(--texto-suave); font-size: 13px; }
 .topo__acoes { flex-wrap: wrap; gap: 8px; min-width: 0; }
-.topo__acoes .hud-rotulo { color: var(--papel); font-size: 15px; overflow-wrap: anywhere; min-width: 0; margin-right: 8px; }
-.topo__acoes .botao { background: transparent; color: var(--papel); border-color: var(--papel); box-shadow: none; padding: 8px 14px; font-weight: 600; }
-.topo__acoes .botao:hover:not(:disabled) { background: var(--papel); color: var(--noite); }
+.topo__acoes .hud-rotulo { color: var(--texto-suave); font-size: 14px; overflow-wrap: anywhere; min-width: 0; margin-right: 8px; }
+.topo__acoes .botao { background: transparent; color: var(--texto-medio); border-color: transparent; box-shadow: none; padding: 8px 12px; font-weight: 600; }
+.topo__acoes .botao:hover:not(:disabled) { background: var(--superficie-2); color: var(--texto); border-color: transparent; }
 
 /* Entrada: o mesmo desenho da entrada do app, dentro da folha. */
 .entrar { display: grid; place-items: center; min-height: 0; padding: 32px 0 48px; background: none; }
 .entrar__conteudo { width: min(100%, 440px); }
-.entrar__marca { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 24px; color: var(--texto); font: 700 30px var(--letra-destaque); }
-.entrar__titulo { margin: 0 0 12px; font: 600 clamp(32px, 5vw, 40px)/1.15 var(--letra-destaque); letter-spacing: 0; text-align: center; }
-.entrar__sub { margin: 0 auto 28px; max-width: 35ch; color: var(--texto-suave); text-align: center; font-size: 17px; }
-.entrar__cartao { display: grid; gap: 20px; padding: 28px; background: var(--superficie); color: var(--texto); border: var(--traco) solid var(--contorno); border-radius: var(--canto); box-shadow: var(--sombra); }
+.entrar__marca { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 28px; color: var(--texto); font: 700 22px var(--letra-destaque); letter-spacing: -0.025em; }
+.entrar__titulo { margin: 0 0 8px; font: 600 clamp(26px, 4vw, 30px)/1.2 var(--letra-destaque); letter-spacing: var(--tracking-titulo); text-align: center; }
+.entrar__sub { margin: 0 auto 28px; max-width: 36ch; color: var(--texto-suave); text-align: center; font-size: 15px; }
+.entrar__cartao { display: grid; gap: 18px; padding: 28px; background: var(--superficie); color: var(--texto); border: var(--traco) solid var(--contorno); border-radius: var(--canto); box-shadow: var(--elevacao-media); }
 .entrar__cartao .campo { margin: 0; }
-.entrar__cartao .campo__rotulo { color: var(--texto); font-size: 16px; font-weight: 600; }
-.entrar__cartao .entrada { width: 100%; padding: 12px; }
+.entrar__cartao .campo__rotulo { color: var(--texto-medio); font-size: 14px; font-weight: 500; }
+.entrar__cartao .entrada { width: 100%; padding: 11px 12px; }
 .entrar__cartao .campo__erro { margin: 0; }
 .entrar__acao { width: auto; padding: 0; margin: 0; }
-.entrar__acao .botao { width: 100%; justify-content: center; font-weight: 700; }
+.entrar__acao .botao { width: 100%; min-height: var(--toque); justify-content: center; font-size: 15px; font-weight: 600; }
 
 /* Botões e linhas de ação. */
 .acoes-linha { flex-wrap: wrap; gap: 8px; align-items: center; }
 .botao { padding: 8px 16px; font-weight: 600; }
-.botao--mini { padding: 6px 12px; font-size: 15px; }
-.botao--perigo:hover:not(:disabled) { background: var(--acao); color: var(--sobre-acao); border-color: var(--contorno); }
-.hud-rotulo { color: var(--texto-suave); font-size: 15px; }
-.tabela th { font-size: 14px; color: var(--texto-suave); }
-.tabela td { font-size: 15px; }
+.botao--mini { padding: 4px 10px; font-size: 13px; }
+.botao--perigo:hover:not(:disabled) { background: var(--alerta-suave); color: var(--sobre-alerta-suave); border-color: var(--alerta); }
+.hud-rotulo { color: var(--texto-suave); font-size: 14px; }
+.tabela th { font-size: 12px; color: var(--texto-suave); }
+.tabela td { font-size: 14px; }
 .tabela code { overflow-wrap: anywhere; }
 .operador-voce { color: var(--texto-suave); font-weight: 600; }
 
