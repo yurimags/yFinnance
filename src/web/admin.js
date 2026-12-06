@@ -273,7 +273,7 @@ function desenharEntrada(mensagem = null) {
     }
   };
 
-  // O mesmo desenho da entrada do app (marca, título em Fraunces e cartão),
+  // O mesmo desenho da entrada do app (marca, título na voz da identidade e cartão),
   // com o mesmo formulário e o mesmo fluxo de antes.
   const formulario = el('form', {
     class: 'entrar__cartao',

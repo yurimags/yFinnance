@@ -1,78 +1,204 @@
+/* ==========================================================================
+   base.css: identidade "Fintech premium" (redesenho v2).
+
+   Sóbria e confiável: neutros frios, um único acento de marca (cobalto),
+   contornos de 1 px, sombras curtas e suaves, Inter em toda a interface e
+   números tabulares. Hierarquia por tamanho, peso e espaço, não por cor.
+
+   Regras que não mudam:
+   - Cor de marca nunca diz positivo ou negativo. Entrada é verde; saída é a
+     cor do texto; alerta (estouro, vencido) é coral com ícone e texto.
+   - Toda cor mora nos tokens abaixo. O resto das folhas só aponta para eles.
+   - Pares de texto medidos em tests/identidade.test.mjs (AA nos dois temas).
+   ========================================================================== */
 :root {
   color-scheme: light;
-  --noite: #14213d;
-  --tomate: #ff5a3c;
-  --tomate-texto: var(--tomate);
-  --sol: #ffd23f;
-  --verde: #1f8a5b;
-  --papel: #fffdf7;
-  --areia: #f1ede2;
+  /* Paleta crua. */
+  --nanquim: #101828;
+  --grafite: #344054;
+  --cinza: #556070;
+  --nevoa: #f5f6f8;
+  --gelo: #eef1f5;
+  --linha: #e3e7ed;
+  --linha-forte: #cfd5de;
   --branco: #ffffff;
-  --fundo: var(--papel);
+  --cobalto: #2454d6;
+  --cobalto-escuro: #1c43b0;
+  --cobalto-claro: #eaf0fd;
+  --verde: #067647;
+  --verde-claro: #e8f6ee;
+  --verde-escuro: #05603a;
+  --coral: #c4320a;
+  --coral-claro: #fdf0eb;
+  --coral-escuro: #b42318;
+  --ceu: #8aa4ec;
+  --ambar: #e9a23b;
+  /* Papéis. */
+  --fundo: var(--nevoa);
   --superficie: var(--branco);
-  --superficie-2: var(--areia);
-  --texto: var(--noite);
-  --texto-suave: #51586a;
-  --contorno: var(--noite);
-  --acao: var(--tomate-texto);
-  --sobre-acao: var(--noite);
-  --destaque-bom: var(--sol);
-  --sobre-destaque-bom: var(--noite);
-  --entrada: #176944;
-  --letra-destaque: 'Fraunces', Georgia, serif;
-  --letra-texto: 'Source Sans 3', system-ui, sans-serif;
-  --canto: 16px;
+  --superficie-2: var(--gelo);
+  --superficie-3: #e6eaf0;
+  --texto: var(--nanquim);
+  --texto-medio: var(--grafite);
+  --texto-suave: var(--cinza);
+  --texto-fraco: #8a93a3;
+  --contorno: var(--linha);
+  --contorno-forte: var(--linha-forte);
+  --acao: var(--cobalto);
+  --acao-hover: var(--cobalto-escuro);
+  --sobre-acao: var(--branco);
+  --acao-suave: var(--cobalto-claro);
+  --sobre-acao-suave: var(--cobalto);
+  --destaque-bom: var(--verde-claro);
+  --sobre-destaque-bom: var(--verde-escuro);
+  --alerta: var(--coral);
+  --alerta-suave: var(--coral-claro);
+  --sobre-alerta-suave: var(--coral-escuro);
+  --entrada: var(--verde);
+  --saida: var(--nanquim);
+  --principal-fundo: var(--nanquim);
+  --sobre-principal: var(--branco);
+  --principal-suave: #aab4c3;
+  --principal-contorno: #2a3447;
+  --lateral-fundo: var(--branco);
+  --veu: #0b1220;
+  --foco: var(--cobalto);
+  /* Letra: uma voz só, com algarismos tabulares nos números. */
+  --letra-destaque: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --letra-texto: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --tracking-titulo: -0.022em;
+  --tracking-numero: -0.02em;
+  /* Forma. */
+  --canto: 14px;
   --canto-pequeno: 10px;
-  --traco: 2px;
-  --sombra: 3px 3px 0 var(--contorno);
+  --canto-pilula: 999px;
+  --traco: 1px;
+  --sombra: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.04);
+  --elevacao-media: 0 4px 12px -2px rgba(16, 24, 40, 0.08), 0 2px 4px -2px rgba(16, 24, 40, 0.04);
+  --elevacao-alta: 0 24px 48px -12px rgba(16, 24, 40, 0.22), 0 8px 16px -8px rgba(16, 24, 40, 0.08);
+  --anel-foco: 0 0 0 4px rgba(36, 84, 214, 0.18);
   --toque: 44px;
   --passo: 4px;
   --rapido: 160ms;
-  --serie-1: var(--tomate);
-  --serie-2: var(--sol);
-  --serie-3: var(--verde);
-  --serie-4: var(--texto-suave);
+  --suave: cubic-bezier(.2, .7, .2, 1);
+  /* Séries de gráfico: distintas em luminosidade, não só em matiz. */
+  --serie-1: var(--cobalto);
+  --serie-2: var(--ceu);
+  --serie-3: var(--ambar);
+  --serie-4: #98a2b3;
+  --barra-base: var(--ceu);
 }
 :root[data-tema='escuro'] {
   color-scheme: dark;
-  --fundo: #0f1830;
-  --superficie: var(--noite);
-  --superficie-2: #1d2d4e;
-  --texto: var(--papel);
-  --texto-suave: #c4c8d1;
-  --contorno: #fffdf73d;
-  --entrada: #72d5a2;
+  --fundo: #0a0d14;
+  --superficie: #11151f;
+  --superficie-2: #181e2b;
+  --superficie-3: #202838;
+  --texto: #edf0f6;
+  --texto-medio: #c9d0dc;
+  --texto-suave: #9ba5b7;
+  --texto-fraco: #6b7588;
+  --contorno: #232a3a;
+  --contorno-forte: #323b4f;
+  --acao: #7c9bff;
+  --acao-hover: #9bb3ff;
+  --sobre-acao: #0a0d14;
+  --acao-suave: #1a2342;
+  --sobre-acao-suave: #a9bdff;
+  --destaque-bom: #0f2f21;
+  --sobre-destaque-bom: #6ce9a6;
+  --alerta: #ff8a65;
+  --alerta-suave: #34190f;
+  --sobre-alerta-suave: #ffb59c;
+  --entrada: #47cd89;
+  --saida: #edf0f6;
+  --principal-fundo: #1a2340;
+  --sobre-principal: #edf0f6;
+  --principal-suave: #b3bfd9;
+  --principal-contorno: #2c3a63;
+  --lateral-fundo: #0d1119;
+  --veu: #000000;
+  --foco: #7c9bff;
+  --sombra: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --elevacao-media: 0 6px 16px -4px rgba(0, 0, 0, 0.5);
+  --elevacao-alta: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+  --anel-foco: 0 0 0 4px rgba(124, 155, 255, 0.25);
+  --serie-1: #7c9bff;
+  --serie-2: #3e5bb8;
+  --serie-3: #e9a23b;
+  --serie-4: #5d6779;
+  --barra-base: #3e5bb8;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-tema='sistema'] {
     color-scheme: dark;
-  --fundo: #0f1830;
-  --superficie: var(--noite);
-  --superficie-2: #1d2d4e;
-  --texto: var(--papel);
-  --texto-suave: #c4c8d1;
-  --contorno: #fffdf73d;
-  --entrada: #72d5a2;
+    --fundo: #0a0d14;
+    --superficie: #11151f;
+    --superficie-2: #181e2b;
+    --superficie-3: #202838;
+    --texto: #edf0f6;
+    --texto-medio: #c9d0dc;
+    --texto-suave: #9ba5b7;
+    --texto-fraco: #6b7588;
+    --contorno: #232a3a;
+    --contorno-forte: #323b4f;
+    --acao: #7c9bff;
+    --acao-hover: #9bb3ff;
+    --sobre-acao: #0a0d14;
+    --acao-suave: #1a2342;
+    --sobre-acao-suave: #a9bdff;
+    --destaque-bom: #0f2f21;
+    --sobre-destaque-bom: #6ce9a6;
+    --alerta: #ff8a65;
+    --alerta-suave: #34190f;
+    --sobre-alerta-suave: #ffb59c;
+    --entrada: #47cd89;
+    --saida: #edf0f6;
+    --principal-fundo: #1a2340;
+    --sobre-principal: #edf0f6;
+    --principal-suave: #b3bfd9;
+    --principal-contorno: #2c3a63;
+    --lateral-fundo: #0d1119;
+    --veu: #000000;
+    --foco: #7c9bff;
+    --sombra: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --elevacao-media: 0 6px 16px -4px rgba(0, 0, 0, 0.5);
+    --elevacao-alta: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+    --anel-foco: 0 0 0 4px rgba(124, 155, 255, 0.25);
+    --serie-1: #7c9bff;
+    --serie-2: #3e5bb8;
+    --serie-3: #e9a23b;
+    --serie-4: #5d6779;
+    --barra-base: #3e5bb8;
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--fundo); color: var(--texto); font-family: var(--letra-texto); line-height: 1.5; }
-h1, h2, h3 { font-family: var(--letra-destaque); line-height: 1.15; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--fundo); color: var(--texto);
+  font-family: var(--letra-texto); font-size: 15px; line-height: 1.5;
+  font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+h1, h2, h3 { font-family: var(--letra-destaque); font-weight: 600; line-height: 1.2; letter-spacing: var(--tracking-titulo); }
 button, input, select, textarea { font: inherit; }
 button, a, input, select { touch-action: manipulation; }
 button, input, select { min-height: var(--toque); }
 button { cursor: pointer; }
 button:disabled { cursor: wait; }
-:focus-visible { outline: 3px solid var(--acao); outline-offset: 4px; }
+::selection { background: var(--acao-suave); color: var(--texto); }
+:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .num { font-variant-numeric: tabular-nums; }
-/* Movimento da identidade: só CSS curto, na abertura de modal e nos
-   avisos (seção 5.3). Movimento reduzido anula tudo logo abaixo. */
+/* Movimento: só CSS curto, na abertura de modal e nos avisos.
+   Movimento reduzido anula tudo logo abaixo. */
 @keyframes surgir-fundo { from { opacity: 0; } }
-@keyframes surgir-caixa { from { opacity: 0; transform: translateY(6px); } }
-@keyframes entrar-aviso { from { opacity: 0; transform: translateX(16px); } }
+@keyframes surgir-caixa { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+@keyframes entrar-aviso { from { opacity: 0; transform: translateY(8px); } }
+@keyframes surgir-folha { from { opacity: 0; transform: translateY(24px); } }
 .modal { animation: surgir-fundo var(--rapido) ease-out; }
-.modal__caixa { animation: surgir-caixa 180ms ease-out; }
-.aviso-flutuante { animation: entrar-aviso 180ms ease-out; }
+.modal__caixa { animation: surgir-caixa 180ms var(--suave); }
+.aviso-flutuante { animation: entrar-aviso 180ms var(--suave); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+/* Títulos que recebem foco por programa (troca de tela) não ganham anel. */
+h1[tabindex='-1']:focus, h2[tabindex='-1']:focus, .tela__titulo:focus, main:focus { outline: none; }

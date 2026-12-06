@@ -114,7 +114,7 @@ const ICONES = {
 /** Fonte única da marca usada na lateral e na entrada. */
 export function marcaY({ tamanho = 30, classe = '' } = {}) {
   return svg('svg', { viewBox: '0 0 32 32', width: tamanho, height: tamanho, 'aria-hidden': 'true', focusable: 'false', class: classe }, [
-    svg('rect', { x: 1, y: 1, width: 30, height: 30, rx: 8, fill: '#ff5a3c', stroke: '#ffffff', 'stroke-width': 1.5 }),
+    svg('rect', { x: 1, y: 1, width: 30, height: 30, rx: 9, fill: '#2454d6' }),
     svg('path', { d: 'M9 9 L16 18 M22 9 L10 27', fill: 'none', stroke: '#ffffff', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
   ]);
 }
