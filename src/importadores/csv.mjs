@@ -10,6 +10,7 @@
  */
 import { paraCentavos, ErroMonetario } from '../core/money.mjs';
 import { ehDataISO, montar } from '../core/datas.mjs';
+import { camposIlegiveis, movimento } from './documento.mjs';
 
 export class ErroDeCsv extends Error {
   constructor(mensagem, { linha = null } = {}) {
@@ -59,31 +60,46 @@ function contarFora(linha, delim) {
 }
 
 /** Parser RFC 4180: aspas, aspas escapadas e quebra de linha dentro do campo. */
-export function analisar(texto, delimitador) {
+export function analisar(texto, delimitador, numerosLinhas = null) {
   const linhas = [];
   let campo = '';
   let linha = [];
   let aspas = false;
+  let numero = 1;
+  let inicioLinha = 1;
+  const concluirLinha = () => {
+    linha.push(campo);
+    const limpa = linha.map((c) => c.trim());
+    if (limpa.some(Boolean)) {
+      linhas.push(limpa);
+      numerosLinhas?.push(inicioLinha);
+    }
+    linha = [];
+    campo = '';
+  };
 
   for (let i = 0; i < texto.length; i++) {
     const c = texto[i];
     if (aspas) {
       if (c === '"') {
         if (texto[i + 1] === '"') { campo += '"'; i++; } else aspas = false;
-      } else campo += c;
+      } else {
+        campo += c;
+        if (c === '\n') numero += 1;
+      }
       continue;
     }
     if (c === '"') { aspas = true; continue; }
     if (c === delimitador) { linha.push(campo); campo = ''; continue; }
     if (c === '\r') continue;
-    if (c === '\n') { linha.push(campo); linhas.push(linha); linha = []; campo = ''; continue; }
+    if (c === '\n') { concluirLinha(); inicioLinha = ++numero; continue; }
     campo += c;
   }
-  if (campo !== '' || linha.length) { linha.push(campo); linhas.push(linha); }
+  if (campo !== '' || linha.length) concluirLinha();
 
   if (aspas) throw new ErroDeCsv('o arquivo termina com aspas abertas — provavelmente está truncado');
 
-  return linhas.map((l) => l.map((c) => c.trim())).filter((l) => l.some((c) => c !== ''));
+  return linhas;
 }
 
 // ---------------------------------------------------------------------------
@@ -153,7 +169,7 @@ export function dataAmbigua(bruto) {
 
 const PISTAS = {
   data: ['data', 'date', 'dt', 'data da compra', 'data do lancamento', 'data lancamento', 'data de compra'],
-  descricao: ['descricao', 'description', 'historico', 'histórico', 'detalhe', 'estabelecimento', 'titulo', 'lancamento', 'memo'],
+  descricao: ['descricao', 'description', 'historico', 'histórico', 'detalhe', 'estabelecimento', 'titulo', 'title', 'lancamento', 'memo'],
   valor: ['valor', 'amount', 'value', 'quantia', 'montante', 'valor (r$)', 'valor em r$'],
   entrada: ['entrada', 'credito', 'crédito', 'receita', 'deposito'],
   saida: ['saida', 'saída', 'debito', 'débito', 'despesa', 'retirada'],
@@ -164,6 +180,13 @@ const PISTAS = {
 };
 
 const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+export function tipoCsv(linhas) {
+  const colunas = new Set((linhas[0] ?? []).map(semAcento));
+  if (colunas.has('date') && colunas.has('title') && colunas.has('amount')) return 'fatura';
+  if (colunas.has('data') && colunas.has('valor') && colunas.has('identificador') && colunas.has('descricao')) return 'extrato';
+  return null;
+}
 
 /** Um cabeçalho é provável quando nenhuma célula da 1ª linha parece data/valor. */
 export function pareceCabecalho(linhas) {
@@ -209,7 +232,7 @@ export function proporMapeamento(linhas, { temCabecalho = null } = {}) {
       const n = semAcento(nome);
       for (const [campo, pistas] of Object.entries(PISTAS)) {
         if (mapa[campo] !== undefined) continue;
-        if (pistas.some((p) => n === p || n.includes(p))) {
+        if (pistas.some((p) => n === p || (p.length > 2 && n.includes(p)))) {
           mapa[campo] = i;
           confianca[campo] = 'cabeçalho';
         }
@@ -288,23 +311,22 @@ export function proporMapeamento(linhas, { temCabecalho = null } = {}) {
  * NEGATIVA. Quem decide é a tela, não o parser.
  */
 export function aplicar(linhas, {
-  mapeamento, temCabecalho = true, formatoData = 'auto', inverterSinal = false,
+  mapeamento, temCabecalho = true, formatoData = 'auto', inverterSinal = false, numerosLinhas = null,
 }) {
   if (mapeamento.data === undefined) throw new ErroDeCsv('mapeamento sem coluna de data');
   const dados = temCabecalho ? linhas.slice(1) : linhas;
 
   const lancamentos = [];
+  const movimentos = [];
   const rejeitadas = [];
 
   dados.forEach((linha, i) => {
-    const numeroLinha = i + (temCabecalho ? 2 : 1);
+    const indice = i + (temCabecalho ? 1 : 0);
+    const numeroLinha = numerosLinhas?.[indice] ?? indice + 1;
     const data = lerData(linha[mapeamento.data], { formato: formatoData });
-    if (!data) {
-      rejeitadas.push({ linha: numeroLinha, motivo: `data ilegível: "${linha[mapeamento.data] ?? ''}"`, bruto: linha });
-      return;
-    }
-
-    let valor;
+    const problemas = [];
+    if (!data) problemas.push('data ilegível');
+    let valor = null;
     try {
       if (mapeamento.valor !== undefined) {
         valor = paraCentavos(String(linha[mapeamento.valor] ?? ''));
@@ -313,24 +335,23 @@ export function aplicar(linhas, {
         const sai = String(linha[mapeamento.saida] ?? '').trim();
         if (ent && ent !== '0' && ent !== '0,00') valor = Math.abs(paraCentavos(ent));
         else if (sai && sai !== '0' && sai !== '0,00') valor = -Math.abs(paraCentavos(sai));
-        else { rejeitadas.push({ linha: numeroLinha, motivo: 'entrada e saída vazias', bruto: linha }); return; }
+        else problemas.push('entrada e saída vazias');
       }
     } catch (e) {
-      rejeitadas.push({ linha: numeroLinha, motivo: e.message, bruto: linha });
-      return;
+      problemas.push(e.message);
     }
 
     if (valor === 0) {
-      rejeitadas.push({ linha: numeroLinha, motivo: 'valor zero', bruto: linha });
-      return;
+      problemas.push('valor zero');
+      valor = null;
     }
-    if (inverterSinal) valor = -valor;
+    if (inverterSinal && valor !== null) valor = -valor;
 
-    const descricao = String(linha[mapeamento.descricao] ?? '').trim() || 'Sem descrição';
+    const descricao = String(linha[mapeamento.descricao] ?? '').trim() || null;
     const parcelaBruta = mapeamento.parcela !== undefined ? String(linha[mapeamento.parcela] ?? '') : '';
     const parcela = lerParcela(parcelaBruta) ?? lerParcela(descricao);
 
-    lancamentos.push({
+    const l = {
       data,
       valor_centavos: valor,
       descricao_original: descricao,
@@ -340,12 +361,20 @@ export function aplicar(linhas, {
       parcela_numero: parcela?.numero ?? null,
       parcela_total: parcela?.total ?? null,
       linha: numeroLinha,
-    });
+    };
+    const normalizado = movimento(l, numeroLinha);
+    movimentos.push(normalizado);
+    if (camposIlegiveis(normalizado).length) {
+      rejeitadas.push({ linha: numeroLinha, motivo: problemas.join(', ') || 'descrição ilegível', bruto: linha });
+    } else {
+      lancamentos.push(l);
+    }
   });
 
   const datas = lancamentos.map((l) => l.data).sort();
   return {
     lancamentos,
+    movimentos,
     rejeitadas,
     periodo: { inicio: datas[0] ?? null, fim: datas.at(-1) ?? null },
   };
@@ -381,8 +410,9 @@ export function lerCsv(entrada, { delimitador = null } = {}) {
   if (!texto.trim()) throw new ErroDeCsv('arquivo vazio');
 
   const d = delimitador ?? detectarDelimitador(texto);
-  const linhas = analisar(texto, d);
+  const numerosLinhas = [];
+  const linhas = analisar(texto, d, numerosLinhas);
   if (linhas.length === 0) throw new ErroDeCsv('nenhuma linha com conteúdo');
 
-  return { encoding, delimitador: d, linhas, assinatura: assinatura(linhas, d) };
+  return { encoding, delimitador: d, linhas, numerosLinhas, assinatura: assinatura(linhas, d) };
 }

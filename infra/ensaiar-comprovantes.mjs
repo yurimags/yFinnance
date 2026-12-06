@@ -124,9 +124,10 @@ function pdf(objetos) {
   return Buffer.concat(partes);
 }
 
-export function pdfFatura(somenteImagem = false) {
-  const linhas = ['FATURA 12/2026', '03/12/2026 Mercado Ipe 21,40', '03/12/2026 Oficina Arara 97,80',
-    '02/12/2026 Padaria Jatoba 15,20', 'Total da fatura 134,40'];
+export function pdfFatura(somenteImagem = false, linhas = [
+  'FATURA 12/2026', '03/12/2026 Mercado Ipe 21,40', '03/12/2026 Oficina Arara 97,80',
+  '02/12/2026 Padaria Jatoba 15,20', 'Total da fatura 134,40',
+]) {
   const catalogo = '<< /Type /Catalog /Pages 2 0 R >>';
   const paginas = '<< /Type /Pages /Kids [3 0 R] /Count 1 >>';
   if (somenteImagem) {
@@ -134,16 +135,17 @@ export function pdfFatura(somenteImagem = false) {
     const jpeg = fig.toBuffer('image/jpeg');
     const comandos = 'q 430 0 0 ' + fig.height / 2 + ' 16 16 cm /Foto Do Q';
     return pdf([catalogo, paginas,
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 460 210] /Resources << /XObject << /Foto 5 0 R >> >> /Contents 4 0 R >>',
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 460 ${Math.max(210, Math.ceil(fig.height / 2) + 32)}] /Resources << /XObject << /Foto 5 0 R >> >> /Contents 4 0 R >>`,
       `<< /Length ${comandos.length} >>\nstream\n${comandos}\nendstream`,
       Buffer.concat([Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${fig.width} /Height ${fig.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`), jpeg, Buffer.from('\nendstream')]),
     ]);
   }
-  const comandos = linhas.map((l, i) => `BT /F1 18 Tf 32 ${250 - i * 30} Td (${l}) Tj ET`).join('\n');
+  const altura = Math.max(280, linhas.length * 30 + 60);
+  const comandos = linhas.map((l, i) => `BT /F1 18 Tf 32 ${altura - 30 - i * 30} Td (${l.replace(/([()\\])/g, '\\$1')}) Tj ET`).join('\n');
   return pdf([catalogo, paginas,
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 460 280] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 550 ${altura}] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>`,
     `<< /Length ${comandos.length} >>\nstream\n${comandos}\nendstream`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
   ]);
 }
 

@@ -1428,6 +1428,10 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
   const primeiro = lista[0];
   const varios = lista.length > 1;
   const formatos = new Set(lista.map((a) => a.formato_provavel));
+  const inspecao = primeiro.formato_provavel === 'ofx' ? null : await api('/api/importar/inspecionar', {
+    metodo: 'POST', corpo: { arquivo_id: primeiro.arquivo_id },
+  });
+  const formatoInicial = inspecao?.formato_provavel ?? primeiro.formato_provavel;
 
   const corpo = el('div', { class: 'formulario' });
   const areaCsv = el('div', { class: 'formulario__grupo oculto' });
@@ -1438,7 +1442,8 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
     { valor: 'csv_conta', rotulo: 'CSV — extrato de conta' },
     { valor: 'csv_fatura', rotulo: 'CSV — fatura de cartão' },
     { valor: 'pdf_fatura', rotulo: 'PDF — fatura de cartão' },
-  ], primeiro.formato_provavel);
+    { valor: 'pdf_conta', rotulo: 'PDF — extrato de conta' },
+  ], formatoInicial);
 
   // Fatura vai para o cartão: a conta de destino já sugere o primeiro cartão.
   const ehFatura = (f) => f === 'csv_fatura' || f === 'pdf_fatura';
@@ -1446,13 +1451,19 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
   const ativas = estado.contas.filter((c) => !c.arquivada);
   const cartaoPadrao = ativas.find((c) => c.tipo === 'cartao_credito');
   const contaPadrao = ativas.find((c) => c.tipo !== 'cartao_credito');
-  const sugerida = ehFatura(primeiro.formato_provavel) ? cartaoPadrao : contaPadrao;
+  const sugerida = ehFatura(formatoInicial) ? cartaoPadrao : contaPadrao;
   const selConta = selecao('conta_id', contas, sugerida ? sugerida.conta_id : contas[0].valor);
 
   const alternar = () => {
     areaCsv.classList.toggle('oculto', !selFormato.value.startsWith('csv'));
     areaPdf.classList.toggle('oculto', !ehFatura(selFormato.value));
     q(corpo, 'inverter_sinal').checked = selFormato.value === 'csv_fatura';
+    q(corpo, 'inverter_sinal').closest('label').classList.toggle('oculto', !selFormato.value.startsWith('csv'));
+    const selecionada = ativas.find((c) => Number(c.conta_id) === Number(selConta.value));
+    if (ehFatura(selFormato.value) !== (selecionada?.tipo === 'cartao_credito')) {
+      const destino = ehFatura(selFormato.value) ? cartaoPadrao : contaPadrao;
+      if (destino) selConta.value = destino.conta_id;
+    }
   };
   selFormato.addEventListener('change', alternar);
 
@@ -1466,13 +1477,12 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
     }),
     areaMapeamento,
     botao('Detectar colunas', async () => {
-      const r = await api('/api/importar/inspecionar', { metodo: 'POST', corpo: { arquivo_id: primeiro.arquivo_id } });
-      desenharMapeamento(r);
+      if (inspecao?.mapeamento) desenharMapeamento(inspecao);
     }, { classe: 'botao--mini' }),
   );
 
   let mapeamentoAtual = null;
-  let temCabecalhoAtual = true;
+  let temCabecalhoAtual = inspecao?.temCabecalho ?? null;
 
   function desenharMapeamento(r) {
     mapeamentoAtual = r.mapeamento;
@@ -1541,7 +1551,7 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
       : []),
     campo('Conta ou cartão de destino', selConta),
     campo('Formato', selFormato),
-    caixa('inverter_sinal', primeiro.formato_provavel === 'csv_fatura', 'Inverter sinal (fatura lista compra como positivo)'),
+    caixa('inverter_sinal', formatoInicial === 'csv_fatura', 'Inverter sinal (fatura lista compra como positivo)'),
     areaCsv,
     areaPdf,
   );
@@ -1621,11 +1631,16 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
    * Mudar um vínculo refaz a prévia NO SERVIDOR: é ele quem procura a outra
    * perna, a fatura e a compra original. A marcação dos itens é preservada.
    */
-  const refazer = async (novas) => {
+  const refazer = async (novas, atualizados = parametros, corrigida = null) => {
     if (!parametros) return;
-    const r = await api('/api/importar/previa', { metodo: 'POST', corpo: { ...parametros, escolhas: novas } });
+    const r = await api('/api/importar/previa', { metodo: 'POST', corpo: { ...atualizados, escolhas: novas } });
+    if (corrigida) {
+      const item = r.itens.find((i) => i.arquivo_id === corrigida.arquivo_id
+        && i.referencia?.linha === corrigida.referencia.linha && i.referencia?.pagina === corrigida.referencia.pagina);
+      if (item?.situacao === 'nova') aceitos.add(item.hash_dedupe);
+    }
     fecharModal();
-    telaDePrevia(r, parametros, novas, aceitos);
+    telaDePrevia(r, atualizados, novas, aceitos);
   };
 
   const corpo = el('div', {}, [
@@ -1639,12 +1654,88 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
   const areaResumo = el('div', {});
   const areaMeses = el('div', { class: 'rolagem' });
   const areaTabela = el('div', { class: 'rolagem previa__lista' });
+  const avisos = previa.meta.avisos ?? [];
+  const avisosDaLeitura = varios && previa.formato.startsWith('pdf_') && avisos.length > 1
+    ? [el('details', { class: 'aviso' }, [
+      el('summary', { texto: `${avisos.length} avisos dos PDFs` }),
+      el('ul', {}, avisos.map((texto) => el('li', { texto }))),
+    ])]
+    : avisos.map((texto) => el('div', { class: 'aviso', texto }));
+
+  const localDaLinha = (r) => r.pagina ? `página ${r.pagina}, linha ${r.linha}` : `linha ${r.linha}`;
+  const rotulosTotais = {
+    entradas_centavos: 'Total de entradas', saidas_centavos: 'Total de saídas',
+    fatura_centavos: 'Total da fatura', saldo_inicial_centavos: 'Saldo inicial', saldo_final_centavos: 'Saldo final',
+  };
+  const rotulosCampos = { data: 'data', descricao_original: 'descrição', valor_centavos: 'valor' };
+  const editar = (linha, arquivoId) => {
+    const referencia = linha.referencia;
+    if (!parametros || !referencia) return null;
+    const data = dataInput('data_revisada', linha.data);
+    const descricao = texto('descricao_revisada', linha.descricao_original);
+    const valor = numeroInput('valor_revisado', F.paraCampo(linha.valor_centavos));
+    return el('details', {}, [
+      el('summary', { texto: 'Editar ' + localDaLinha(referencia) }),
+      el('div', { class: 'formulario' }, [
+        campo('Data', data), campo('Descrição', descricao),
+        campo('Valor com sinal', valor, { dica: 'Use sinal negativo para saída ou compra.' }),
+        botao('Atualizar prévia', async () => {
+          const revisoes = parametros.revisoes ?? {};
+          const chave = (referencia.pagina ?? 0) + ':' + referencia.linha;
+          await refazer(escolhas, {
+            ...parametros,
+            revisoes: {
+              ...revisoes,
+              [arquivoId]: {
+                ...revisoes[arquivoId],
+                [chave]: {
+                  data: data.value || null,
+                  descricao_original: descricao.value.trim() || null,
+                  valor_centavos: valor.value.trim() ? F.paraCentavos(valor.value) : null,
+                },
+              },
+            },
+          }, { arquivo_id: arquivoId, referencia });
+        }, { classe: 'botao--mini' }),
+      ]),
+    ]);
+  };
+  const documentos = (previa.arquivos ?? []).filter((a) => a.documento).map((a) => {
+    const d = a.documento;
+    const linhas = Object.entries(d.declarados).filter(([, valor]) => valor !== null).map(([chave, valor]) => ({
+      rotulo: rotulosTotais[chave], declarado_centavos: valor, ...d.conciliacao.find((c) => c.campo === chave),
+    }));
+    return el('section', { class: 'formulario__grupo' }, [
+      el('p', { texto: [
+        varios ? a.arquivo : null, d.tipo === 'fatura' ? 'Fatura' : 'Extrato', d.moeda,
+        `${F.data(d.periodo.inicio)} a ${F.data(d.periodo.fim)}`,
+      ].filter(Boolean).join(' · ') }),
+      ...d.pendencias.map((mensagem) => el('div', { class: 'aviso aviso--erro', texto: mensagem })),
+      linhas.length ? el('div', { class: 'rolagem' }, [tabela([
+        { chave: 'rotulo', titulo: 'Total ou saldo' },
+        { titulo: 'Declarado', num: true, render: (r) => F.brl(r.declarado_centavos) },
+        { titulo: 'Calculado', num: true, render: (r) => F.brl(r.calculado_centavos) },
+        { titulo: 'Diferença', num: true, render: (r) => F.brl(r.diferenca_centavos) },
+      ], linhas)]) : null,
+      ...d.ilegiveis.map((i) => el('div', {}, [
+        el('p', { texto: [
+          localDaLinha(i.referencia),
+          i.descricao_original,
+          'Campos ilegíveis: ' + i.campos.map((c) => rotulosCampos[c]).join(', '),
+        ].filter(Boolean).join(' · ') }),
+        editar(i, a.arquivo_id),
+      ])),
+    ].filter(Boolean));
+  });
+  const revisao = previa.requer_revisao
+    ? caixa('revisado', false, 'Conferi os campos e os totais. Quero importar as linhas marcadas.')
+    : null;
 
   const somaMarcada = () => {
     let entradas = 0;
     let saidas = 0;
     for (const i of previa.itens) {
-      if (!aceitos.has(i.hash_dedupe)) continue;
+      if (i.situacao === 'duplicada' || !aceitos.has(i.hash_dedupe)) continue;
       if (i.valor_centavos > 0) entradas += i.valor_centavos; else saidas += i.valor_centavos;
     }
     return { entradas, saidas };
@@ -1705,13 +1796,6 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
           + 'Extratos que se sobrepõem caem aqui. Se foram mesmo duas compras iguais, lance a outra à mão depois de importar.',
         ])
         : null,
-      ...(previa.meta.avisos ?? []).map((a) => el('div', { class: 'aviso', texto: a })),
-      previa.meta.rejeitadas?.length
-        ? el('div', { class: 'aviso aviso--erro' }, [
-          el('strong', { texto: `${previa.meta.rejeitadas.length} linha(s) não puderam ser lidas: ` }),
-          previa.meta.rejeitadas.slice(0, 5).map((r) => `linha ${r.linha} (${r.motivo})`).join('; '),
-        ])
-        : null,
     ].filter(Boolean));
 
     const nomeDoArquivo = new Map((previa.arquivos ?? []).map((a) => [a.arquivo_id, a.arquivo]));
@@ -1769,6 +1853,8 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
         const descricao = [el('span', { texto: i.descricao_original })];
         if (i.parcela_numero) descricao.push(el('small', { class: 'previa__detalhe', texto: ` parcela ${i.parcela_numero}/${i.parcela_total}${i.mes_fatura ? ` · fatura ${F.mesCurto(i.mes_fatura)}` : ''}` }));
         if (varios) descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ${nomeDoArquivo.get(i.arquivo_id) ?? ''}` }));
+        if (i.categoria_sugerida) descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ${i.categoria_sugerida.nome}` }));
+        if (i.situacao !== 'duplicada' && previa.requer_revisao && i.referencia) descricao.push(editar(i, i.arquivo_id));
 
         return el('tr', { class: `previa__linha previa__linha--${i.situacao}` }, [
           el('td', {}, [c]),
@@ -1791,7 +1877,9 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
   }
 
   desenhar();
-  corpo.append(areaResumo, secao(previa.conta.tipo === 'cartao_credito' ? 'Por fatura' : 'Por mês', areaMeses), areaTabela);
+  corpo.append(areaResumo, ...avisosDaLeitura,
+    ...documentos, secao(previa.conta.tipo === 'cartao_credito' ? 'Por fatura' : 'Por mês', areaMeses), areaTabela,
+    ...(revisao ? [revisao] : []));
 
   modal(`Pré-visualização · ${previa.arquivo} → ${previa.conta.nome}`, corpo, {
     largura: '72rem',
@@ -1799,18 +1887,15 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
       botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
       botao('Importar marcadas', async () => {
         if (aceitos.size === 0) { aviso('Nada marcado para importar.', 'atencao'); return; }
+        const revisado = q(corpo, 'revisado')?.checked ?? false;
+        if (previa.requer_revisao && !revisado) { aviso('Confirme a revisão dos documentos antes de importar.', 'atencao'); return; }
         const r = await api('/api/importar/confirmar', {
           metodo: 'POST',
           corpo: {
-            arquivo: previa.arquivo,
-            formato: previa.formato,
-            conta_id: previa.conta.conta_id,
-            bytes: previa.bytes,
-            hash_arquivo: previa.hash_arquivo,
-            arquivos: previa.arquivos,
-            itens: previa.itens,
+            ...parametros,
             hashes_aceitos: [...aceitos],
             escolhas,
+            revisado,
           },
         });
         fecharModal();

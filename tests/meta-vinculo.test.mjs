@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import pg from 'pg';
-import { prepararTenant } from '../src/app.mjs';
+import { configMeta, responderMeta, traduzirWebhook } from '../src/integracoes/meta-mensagens.mjs';
+import { DIR_MIGRATIONS, prepararTenant } from '../src/app.mjs';
 import { abrir } from '../src/core/banco.mjs';
 import { criar as criarAssinante, definirEstado } from '../src/core/assinantes.mjs';
-import { bancoMigrado, cartao, contaCorrente, fecharBanco, servidorDeTeste } from './ajuda.mjs';
+import { bancoMigrado, cartao, contaCorrente, fecharBanco, servidorDeTeste, tempDir } from './ajuda.mjs';
 import { casos, imagem, pdfFatura } from '../infra/ensaiar-comprovantes.mjs';
 
 const SEGREDO = 'segredo-inventado-para-assinar-fixtures';
@@ -248,14 +251,73 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
 test('Só a migration aditiva do Instagram pode ficar pendente no deploy com os canais desligados', async (t) => {
   const db = await bancoMigrado();
   t.after(() => fecharBanco(db));
-  const cfg = { aplicarMigrations: false, silencioso: true };
+  const temp = tempDir('yf-meta-migrations-');
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const dirMigrations = path.join(temp, 'tenant');
+  fs.mkdirSync(dirMigrations);
+  for (const nome of fs.readdirSync(DIR_MIGRATIONS).filter((n) => /^00[1-7]-/.test(n))) {
+    fs.copyFileSync(path.join(DIR_MIGRATIONS, nome), path.join(dirMigrations, nome));
+  }
+  const cfg = { aplicarMigrations: false, silencioso: true, dirMigrations };
   const pendentesPermitidas = ['007-canal-instagram.sql'];
-  await db.executar('delete from _migrations where numero = 7');
+  await db.executar('delete from _migrations where numero >= 7');
   await assert.rejects(prepararTenant(db.__slug, cfg), (erro) =>
     erro.problemas.some((p) => p.detalhe === '007-canal-instagram.sql'));
   const preparado = await prepararTenant(db.__slug, { ...cfg, pendentesPermitidas });
   assert.equal(preparado.versaoSchema, 6);
+  await assert.rejects(prepararTenant(db.__slug, { ...cfg, dirMigrations: DIR_MIGRATIONS, pendentesPermitidas }), (erro) =>
+    erro.problemas.some((p) => p.detalhe === '008-extrato-pdf.sql'));
   await db.executar('delete from _migrations where numero = 6');
   await assert.rejects(prepararTenant(db.__slug, { ...cfg, pendentesPermitidas }), (erro) =>
     erro.problemas.some((p) => p.detalhe === '006-dados-cifrados.sql'));
+});
+
+test('WhatsApp responde à forma cadastrada sem autorizar um segundo remetente', async (t) => {
+  const remetente = '551198765012';
+  const cadastrado = '5511998765012';
+  const variaveis = {
+    YF_META_GRAPH_VERSAO: 'v25.0',
+    YF_WHATSAPP_APP_SECRET: 'app-secret-sintetico',
+    YF_WHATSAPP_VERIFY_TOKEN: 'verificador-sintetico',
+    YF_WHATSAPP_ACCESS_TOKEN: 'token-sintetico',
+    YF_WHATSAPP_ACCOUNT_ID: '555001',
+    YF_WHATSAPP_WABA_ID: '555002',
+    YF_WHATSAPP_PERFIL: '15550009900',
+    YF_WHATSAPP_TESTE_DESTINATARIOS: remetente + ':' + cadastrado,
+  };
+  const anteriores = Object.fromEntries(Object.keys(variaveis).map(chave => [chave, process.env[chave]]));
+  t.after(() => {
+    for (const [chave, valor] of Object.entries(anteriores)) {
+      if (valor === undefined) delete process.env[chave]; else process.env[chave] = valor;
+    }
+  });
+  Object.assign(process.env, variaveis);
+
+  const config = configMeta('whatsapp');
+  assert.ok(config);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const evento = {
+    object: 'whatsapp_business_account',
+    entry: [{ id: config.waba, changes: [{ field: 'messages', value: {
+      metadata: { phone_number_id: config.conta },
+      messages: [remetente, cadastrado].map(from => ({
+        id: 'wamid.teste.' + from, from, timestamp, type: 'text', text: { body: 'Ensaio sintético' },
+      })),
+    } }] }],
+  };
+
+  const mensagens = traduzirWebhook(config, evento);
+  assert.equal(mensagens.length, 1);
+  assert.equal(mensagens[0].remetente, remetente);
+  let destinatario;
+  await responderMeta(config, mensagens[0], 'Recebido', {
+    buscar: async (_url, opcoes) => {
+      destinatario = JSON.parse(opcoes.body).to;
+      return new Response(null, { status: 200 });
+    },
+  });
+  assert.equal(destinatario, cadastrado);
+
+  process.env.YF_WHATSAPP_TESTE_DESTINATARIOS = remetente + ':5511998765013';
+  assert.equal(configMeta('whatsapp'), null);
 });

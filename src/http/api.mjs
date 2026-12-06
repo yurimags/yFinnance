@@ -416,37 +416,39 @@ rota('POST', '/api/importar/inspecionar', ({ db, corpo }) => importacao.inspecio
 const escolhasDoCorpo = (corpo) => (corpo.escolhas && typeof corpo.escolhas === 'object' && !Array.isArray(corpo.escolhas)
   ? corpo.escolhas : {});
 
-rota('POST', '/api/importar/previa', ({ db, corpo }) => importacao.previsualizar(db, {
+const parametrosImportacao = (corpo) => ({
   arquivoId: corpo.arquivo_id ?? null,
   arquivoIds: Array.isArray(corpo.arquivo_ids) ? corpo.arquivo_ids : null,
   escolhas: escolhasDoCorpo(corpo),
   contaId: corpo.conta_id,
   formato: corpo.formato,
   mapeamento: corpo.mapeamento ?? null,
-  temCabecalho: corpo.tem_cabecalho ?? true,
+  temCabecalho: corpo.tem_cabecalho ?? null,
   delimitador: corpo.delimitador ?? null,
   formatoData: corpo.formato_data ?? 'auto',
-  inverterSinal: corpo.inverter_sinal ?? false,
+  inverterSinal: corpo.inverter_sinal ?? null,
   mesReferencia: corpo.mes_referencia ?? null,
   mesesReferencia: corpo.meses_referencia && typeof corpo.meses_referencia === 'object' && !Array.isArray(corpo.meses_referencia)
     ? corpo.meses_referencia : {},
-}), { status: 200 });
+  revisoes: corpo.revisoes && typeof corpo.revisoes === 'object' && !Array.isArray(corpo.revisoes)
+    ? corpo.revisoes : {},
+});
+rota('POST', '/api/importar/previa', ({ db, corpo }) => importacao.previsualizar(db, parametrosImportacao(corpo)), { status: 200 });
 rota('GET', '/api/importar/lotes', async ({ db }) => ({ lotes: await importacao.listarLotes(db) }), { status: 200 });
 rota('GET', '/api/importar/perfis', async ({ db }) => ({ perfis: await importacao.listarPerfis(db) }), { status: 200 });
 
-rota('POST', '/api/importar/confirmar', ({ db, corpo }) => importacao.confirmar(db, {
-  arquivo: corpo.arquivo,
-  formato: corpo.formato,
-  contaId: corpo.conta_id,
-  bytes: corpo.bytes ?? 0,
-  hashArquivo: corpo.hash_arquivo ?? '',
-  itens: corpo.itens ?? [],
-  hashesAceitos: corpo.hashes_aceitos ?? [],
-  categoriaPadraoId: corpo.categoria_padrao_id ?? null,
-  observacao: corpo.observacao ?? '',
-  arquivos: Array.isArray(corpo.arquivos) ? corpo.arquivos : null,
-  escolhas: escolhasDoCorpo(corpo),
-}));
+rota('POST', '/api/importar/confirmar', ({ db, corpo }) => {
+  const anteriores = Array.isArray(corpo.arquivos) ? corpo.arquivos : (Array.isArray(corpo.itens) ? corpo.itens : []);
+  const parametros = parametrosImportacao({
+    ...corpo, arquivo_ids: corpo.arquivo_ids ?? (corpo.arquivo_id != null
+      ? null : [...new Set(anteriores.map((a) => a?.arquivo_id).filter(Boolean))]),
+  });
+  return importacao.confirmarArquivos(db, {
+    parametros, hashesAceitos: Array.isArray(corpo.hashes_aceitos) ? corpo.hashes_aceitos : [],
+    revisado: corpo.revisado, categoriaPadraoId: corpo.categoria_padrao_id ?? null,
+    observacao: corpo.observacao ?? '',
+  });
+});
 
 rota('POST', '/api/importar/perfis', ({ db, corpo }) => importacao.salvarPerfil(db, {
   nome: corpo.nome,
