@@ -10,7 +10,7 @@ async (page) => {
   const rotulo = () => page.locator('.resumo__periodo').textContent();
   const abrirResumo = async (consulta = 'resumo') => {
     await page.goto(`${BASE}/?regressao=${consulta}#/resumo`);
-    await page.waitForFunction(() => document.title === 'Resumo · yFinnance');
+    await page.waitForFunction(() => document.title === 'Início · yFinnance');
     await pronto();
   };
   const erros = [];
@@ -80,7 +80,7 @@ async (page) => {
   await page.route('**/api/relatorios/receita_para_categoria?*', async (rota) => { await falha; return rota.fulfill({ status: 500, json: { erro: 'falha tardia' } }); });
   await page.getByRole('button', { name: 'Período anterior' }).click();
   await page.evaluate(() => { location.hash = '#/mais'; });
-  await page.waitForFunction(() => document.title === 'Mais · yFinnance');
+  await page.waitForFunction(() => document.title === 'Perfil · yFinnance');
   soltarFalha();
   await page.waitForTimeout(150); await quadros();
   conferir('Falha tardia não aparece em Mais', await page.evaluate(() => location.hash === '#/mais' && !document.querySelector('.resumo') && !document.body.textContent.includes('falha tardia')));
@@ -89,7 +89,7 @@ async (page) => {
   // 5. Categoria leva a Lançamentos com filtro limpo e intervalo completo.
   const velha = page.waitForRequest((r) => r.url().includes('/api/transacoes?') && r.url().includes('busca=velha'));
   await page.goto(`${BASE}/?regressao=filtro-velho#/transacoes/busca/velha`);
-  await page.waitForFunction(() => document.title === 'Lançamentos · yFinnance');
+  await page.waitForFunction(() => document.title === 'Extrato · yFinnance');
   conferir('Havia uma busca antiga no filtro', await velha.then(() => true, () => false));
   await abrirResumo('categoria');
   const consulta = page.waitForRequest((r) => r.url().includes('/api/transacoes?') && r.url().includes('categoria_id='));

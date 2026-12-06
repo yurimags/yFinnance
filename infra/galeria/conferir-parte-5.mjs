@@ -71,7 +71,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
   await page.setViewportSize({ width: 375, height: 900 });
   await page.goto(base + '/#/mais');
-  await h1('Mais').waitFor();
+  await h1('Perfil').waitFor();
   const entradas = ['Contas e cartões', 'Categorias', 'Conectar o WhatsApp', 'Minha assinatura do yFinnance', 'Meus dados', 'Aparência', 'Sair'];
   conferir('Mais tem sete entradas na ordem do desenho', JSON.stringify(await page.locator('.mais-entrada strong').allTextContents()) === JSON.stringify(entradas));
 
@@ -80,7 +80,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
     for (const tema of ['claro', 'escuro']) {
       await page.evaluate((t) => { localStorage.setItem('financas.tema', t); }, tema);
       await page.reload();
-      await h1('Mais').waitFor();
+      await h1('Perfil').waitFor();
       await page.evaluate(() => document.fonts.ready);
       const medidas = await page.evaluate(() => {
         const link = document.querySelector('.mais-entrada');
@@ -98,7 +98,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
       conferir('Grade, toque, tema, largura e movimento em ' + nome, medidas.pagina === medidas.janela
         && medidas.altura >= 44 && medidas.colunas === (largura === 375 ? 1 : 2)
         && medidas.movimento && medidas.tema === tema
-        && medidas.cor === (tema === 'claro' ? 'rgb(16, 24, 40)' : 'rgb(237, 240, 246)'), medidas);
+        && medidas.cor === (tema === 'claro' ? 'rgb(15, 20, 36)' : 'rgb(238, 240, 247)'), medidas);
       if (pastaCapturas) await page.screenshot({ path: pastaCapturas + '/mais-' + nome + '.png', fullPage: true });
 
       await page.keyboard.press('Tab');
@@ -108,8 +108,8 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
       await h1('Contas e cartões').waitFor();
       conferir('Contas herda o foco e mantém Mais selecionado em ' + nome, await h1('Contas e cartões').evaluate((a) =>
         a === document.activeElement && Boolean(document.querySelector('[data-area="mais"][aria-current="page"]')) && document.documentElement.scrollWidth === innerWidth));
-      await page.getByRole('link', { name: 'Voltar para Mais' }).click();
-      await h1('Mais').waitFor();
+      await page.getByRole('link', { name: 'Voltar para o Perfil' }).click();
+      await h1('Perfil').waitFor();
       conferir('Voltar recupera foco da entrada em ' + nome, await entrada('Contas e cartões').evaluate((a) => a === document.activeElement));
 
       await entrada('Meus dados').click();
@@ -126,7 +126,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
       await page.keyboard.press('Escape');
       conferir('Esc cancela sem DELETE e devolve foco em ' + nome,
         frases.length === 0 && await dialogo.count() === 0 && await botao('Excluir minha conta').evaluate((e) => e === document.activeElement));
-      await ir('mais', 'Mais');
+      await ir('mais', 'Perfil');
     }
   }
 
@@ -137,7 +137,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   conferir('Favorito de Ajustes continua acessível', await h1('Ajustes').isVisible());
 
   await page.evaluate(() => { location.hash = '#/resumo'; });
-  await page.waitForFunction(() => document.title === 'Resumo · yFinnance' && !document.querySelector('#conteudo[aria-busy]'));
+  await page.waitForFunction(() => document.title === 'Início · yFinnance' && !document.querySelector('#conteudo[aria-busy]'));
   await page.locator('.convite-whatsapp__estado').filter({ hasText: /2 lançamentos/ }).waitFor();
   conferir('Resumo e lateral mostram o estado do assistente', await page.locator('.resumo__convite').getByText(/2 lançamentos/).isVisible());
   estadoTelegram = 'erro';
@@ -162,9 +162,9 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   await page.reload();
   await h1('Aparência').waitFor();
   conferir('Seguir o sistema persiste e usa o escuro do dispositivo', await temaSistema.isChecked()
-    && await page.evaluate(() => document.documentElement.dataset.tema === 'sistema' && getComputedStyle(document.body).color === 'rgb(237, 240, 246)'));
+    && await page.evaluate(() => document.documentElement.dataset.tema === 'sistema' && getComputedStyle(document.body).color === 'rgb(238, 240, 247)'));
   await page.emulateMedia({ colorScheme: 'light' });
-  conferir('Seguir o sistema responde à troca para claro', await page.evaluate(() => getComputedStyle(document.body).color === 'rgb(16, 24, 40)'));
+  conferir('Seguir o sistema responde à troca para claro', await page.evaluate(() => getComputedStyle(document.body).color === 'rgb(15, 20, 36)'));
   if (pastaCapturas) await page.screenshot({ path: pastaCapturas + '/aparencia-1280.png' });
 
   await ir('minha-assinatura', 'Minha assinatura do yFinnance');
@@ -229,7 +229,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   autenticado = true;
   retencao = true;
   await page.goto(base + '/?cenario=retencao#/mais');
-  await h1('Mais').waitFor();
+  await h1('Perfil').waitFor();
   conferir('Assinatura cancelada oferece portal, dados e saída', await entrada('Minha assinatura do yFinnance').isVisible()
     && await entrada('Meus dados').isVisible() && await entrada('Sair').isVisible() && await entrada('Contas e cartões').count() === 0);
   await entrada('Meus dados').click();

@@ -78,10 +78,10 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   });
   const verificar = async (nome, largura, tema) => {
     const m = await medir();
-    const texto = tema === 'claro' ? 'rgb(16, 24, 40)' : 'rgb(237, 240, 246)';
+    const texto = tema === 'claro' ? 'rgb(15, 20, 36)' : 'rgb(238, 240, 247)';
     conferir(nome + ' cabe, tem toque de 44 px, sem movimento e no tema ' + tema + ' em ' + largura,
       m.janela === largura && m.largura === largura && m.pequenos.length === 0 && m.animacoes === 0
-        && m.transicoes === 0 && m.tema === texto && m.topo === (tema === 'claro' ? 'rgb(255, 255, 255)' : 'rgb(13, 17, 25)'), m);
+        && m.transicoes === 0 && m.tema === texto && m.topo === 'rgb(12, 34, 121)', m);
   };
   const contorno = (alvo) => alvo.evaluate((e) => getComputedStyle(e).outlineWidth);
 

@@ -113,7 +113,7 @@ async (page, pastaCapturas) => {
   const abrir = async (hash = 'planos', tema = 'claro') => {
     await page.evaluate((valor) => localStorage.setItem('financas.tema', valor), tema);
     await page.goto(base + '/?parte=4&acesso=' + (++acesso) + '#/' + hash);
-    const titulo = hash.startsWith('orcamentos') ? 'Orçamentos' : hash.startsWith('assinaturas') ? 'Recorrências' : 'Planos';
+    const titulo = hash.startsWith('orcamentos') ? 'Orçamentos' : hash.startsWith('assinaturas') ? 'Recorrências' : 'Planejar';
     await page.waitForFunction((nome) => document.title === nome + ' · yFinnance', titulo);
   };
   const tabular = async (alvo) => {
@@ -170,7 +170,7 @@ async (page, pastaCapturas) => {
       conferir('Estouro textual e em coral em ' + nome, await selos.count() === 1
         && moeda(await selos.first().textContent()).includes('Passou R$ 63,90')
         && await selos.first().locator('svg').count() === 1
-        && await selos.first().evaluate((el, cor) => getComputedStyle(el).backgroundColor === cor, tema === 'claro' ? 'rgb(253, 240, 235)' : 'rgb(52, 25, 15)'));
+        && await selos.first().evaluate((el, cor) => getComputedStyle(el).backgroundColor === cor, tema === 'claro' ? 'rgb(252, 239, 233)' : 'rgb(51, 23, 14)'));
       conferir('Total de contas fixas em ' + nome, moeda(await fixas.innerText()).includes('R$ 139,80')
         && await fixas.getByText('Salário de dezembro').count() === 0
         && await fixas.getByText('Clube cancelado').count() === 0

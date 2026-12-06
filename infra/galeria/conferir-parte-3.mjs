@@ -34,7 +34,7 @@ async (page) => {
   const soltarLista = () => page.unroute(ehLista).catch(() => {});
   const abrir = async (hash, consulta) => {
     await page.goto(`${BASE}/?regressao=${consulta}#/${hash}`);
-    await page.waitForFunction(() => document.title === 'Lançamentos · yFinnance');
+    await page.waitForFunction(() => document.title === 'Extrato · yFinnance');
     await pronto();
   };
   const semRolagemHorizontal = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
@@ -252,7 +252,7 @@ async (page) => {
   const descartados = [];
   await page.route(ehDescartar, (rota) => { descartados.push(rota.request().url()); return rota.fulfill({ json: { situacao: 'descartada' } }); });
   await page.goto(`${BASE}/?regressao=conferir#/transacoes/conferir`);
-  await page.waitForFunction(() => document.title === 'Lançamentos · yFinnance');
+  await page.waitForFunction(() => document.title === 'Extrato · yFinnance');
   await prontoConferir();
   const abaConferir = page.locator('nav.lancamentos__abas [aria-current="page"]');
   conferir('Aba Conferir ativa mostra o número', (await abaConferir.textContent()).includes('Conferir') && (await abaConferir.textContent()).includes('2'));
