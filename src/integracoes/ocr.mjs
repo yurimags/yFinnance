@@ -13,18 +13,58 @@ async function reconhecer(entrada, worker) {
   return data.text;
 }
 
-async function pdfEmTexto(bytes, worker) {
+async function abrirPdf(bytes) {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const tarefa = getDocument({
+  return getDocument({
     data: Uint8Array.from(bytes), useSystemFonts: true, isEvalSupported: false,
     maxImageSize: 16_000_000, disableFontFace: true, useWasm: false,
   });
+}
 
+export async function lerTextoPdf(bytes) {
+  const tarefa = await abrirPdf(bytes);
   try {
     const pdf = await tarefa.promise;
-    if (pdf.numPages > MAX_PAGINAS) return { texto: '', limite: true };
+    if (pdf.numPages > 60) return { limite: true, paginas: [] };
+    const paginas = [];
+    for (let numero = 1; numero <= pdf.numPages; numero += 1) {
+      const pagina = await pdf.getPage(numero);
+      const { items } = await pagina.getTextContent();
+      const linhas = [];
+      let linha = [];
+      let altura;
+      for (const item of items) {
+        if (!('str' in item)) continue;
+        const y = item.transform[5];
+        if (linha.length && Math.abs(altura - y) > 2) {
+          linhas.push(linha.join(' ').trim());
+          linha = [];
+        }
+        if (item.str.trim()) linha.push(item.str.trim());
+        altura = y;
+        if (item.hasEOL && linha.length) {
+          linhas.push(linha.join(' ').trim());
+          linha = [];
+        }
+      }
+      if (linha.length) linhas.push(linha.join(' ').trim());
+      paginas.push({ numero, linhas });
+      pagina.cleanup();
+    }
+    return { paginas };
+  } finally {
+    await tarefa.destroy();
+  }
+}
+
+async function pdfEmTexto(bytes, worker, somentePaginas) {
+  const tarefa = await abrirPdf(bytes);
+  try {
+    const pdf = await tarefa.promise;
+    const numeros = somentePaginas ?? Array.from({ length: pdf.numPages }, (_, i) => i + 1);
+    if (numeros.length > MAX_PAGINAS) return { texto: '', limite: true };
     const textos = [];
-    for (let n = 1; n <= pdf.numPages; n += 1) {
+    for (const n of numeros) {
       const pagina = await pdf.getPage(n);
       const natural = pagina.getViewport({ scale: 1 });
       const viewport = pagina.getViewport({
@@ -33,19 +73,19 @@ async function pdfEmTexto(bytes, worker) {
       const { canvas, context } = pdf.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
       try {
         await pagina.render({ canvas, canvasContext: context, viewport }).promise;
-        textos.push(await reconhecer(canvas.toBuffer('image/png'), worker));
+        textos.push({ numero: n, texto: await reconhecer(canvas.toBuffer('image/png'), worker) });
       } finally {
         pdf.canvasFactory.destroy({ canvas, context });
         pagina.cleanup();
       }
     }
-    return { texto: textos.join('\n') };
+    return { texto: textos.map((p) => p.texto).join('\n'), paginas: textos };
   } finally {
     await tarefa.destroy();
   }
 }
 
-export async function lerOCR(bytes, { pdf = false } = {}) {
+export async function lerOCR(bytes, { pdf = false, somentePaginas = null } = {}) {
   let worker;
   let alarme;
   let expirou = false;
@@ -63,7 +103,7 @@ export async function lerOCR(bytes, { pdf = false } = {}) {
           await worker.terminate();
           return { texto: '' };
         }
-        return pdf ? pdfEmTexto(bytes, worker) : { texto: await reconhecer(bytes, worker) };
+        return pdf ? pdfEmTexto(bytes, worker, somentePaginas) : { texto: await reconhecer(bytes, worker) };
       })(),
       new Promise((resolve) => {
         alarme = setTimeout(() => {

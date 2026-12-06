@@ -10,6 +10,8 @@
  * a decodificação UTF-8 produz o caractere de substituição.
  */
 
+import { movimento } from './documento.mjs';
+
 export class ErroDeOfx extends Error {
   constructor(mensagem, { linha = null } = {}) {
     super(mensagem);
@@ -213,40 +215,39 @@ export function lerOfx(entrada) {
 
   const avisos = [];
   const lancamentos = [];
+  const movimentos = [];
 
   blocos.forEach((bloco, i) => {
     const data = dataOfx(campo(bloco, 'DTPOSTED'));
-    if (!data) {
-      avisos.push(`lançamento ${i + 1}: DTPOSTED ausente ou ilegível — descartado`);
-      return;
-    }
-    let valor;
+    if (!data) avisos.push(`lançamento ${i + 1}: DTPOSTED ausente ou ilegível — descartado`);
+    let valor = null;
     try {
       valor = valorOfx(campo(bloco, 'TRNAMT'));
     } catch (e) {
       avisos.push(`lançamento ${i + 1}: ${e.message} — descartado`);
-      return;
     }
     if (valor === 0) {
       avisos.push(`lançamento ${i + 1}: valor zero — descartado`);
-      return;
+      valor = null;
     }
 
     const memo = campo(bloco, 'MEMO');
     const nome = campo(bloco, 'NAME');
     const tipo = (campo(bloco, 'TRNTYPE') ?? '').toUpperCase();
 
-    lancamentos.push({
+    const l = {
       data,
       data_caixa: dataOfx(campo(bloco, 'DTAVAIL')) ?? null,
       valor_centavos: valor,
-      descricao_original: (nome && memo && nome !== memo) ? `${nome} — ${memo}` : (memo ?? nome ?? 'Sem descrição'),
+      descricao_original: (nome && memo && nome !== memo) ? `${nome} — ${memo}` : (memo || nome || null),
       contraparte: nome ?? '',
       fitid: campo(bloco, 'FITID'),
       metodo: TIPO_PARA_METODO[tipo] ?? null,
       trntype: tipo || null,
       checknum: campo(bloco, 'CHECKNUM'),
-    });
+    };
+    movimentos.push(movimento(l, i + 1));
+    if (data && valor !== null && l.descricao_original) lancamentos.push(l);
   });
 
   const datas = lancamentos.map((l) => l.data).sort();
@@ -265,6 +266,11 @@ export function lerOfx(entrada) {
       moeda: campo(normalizado, 'CURDEF'),
     },
     periodo: { inicio: datas[0] ?? null, fim: datas.at(-1) ?? null },
+    periodoDeclarado: {
+      inicio: dataOfx(campo(normalizado, 'DTSTART')),
+      fim: dataOfx(campo(normalizado, 'DTEND')),
+    },
+    tipoDocumento: /<CCSTMTRS>/i.test(normalizado) ? 'fatura' : 'extrato',
     saldo: (() => {
       const bloco = extrairBlocos(normalizado, 'LEDGERBAL')[0];
       if (!bloco) return null;
@@ -275,6 +281,7 @@ export function lerOfx(entrada) {
       }
     })(),
     lancamentos,
+    movimentos,
     avisos,
   };
 }

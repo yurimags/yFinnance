@@ -32,14 +32,16 @@ import crypto from 'node:crypto';
 import { transacao } from '../core/banco.mjs';
 import { hashDedupe, semelhanca, normalizarDescricao } from '../importadores/dedupe.mjs';
 import { lerOfx } from '../importadores/ofx.mjs';
-import { lerCsv, proporMapeamento, aplicar, assinatura as assinaturaCsv } from '../importadores/csv.mjs';
-import { lerPdfFatura } from '../importadores/pdf-fatura.mjs';
+import { lerCsv, proporMapeamento, aplicar, tipoCsv, assinatura as assinaturaCsv } from '../importadores/csv.mjs';
+import { inspecionarPdf, lerPdfDocumento } from '../importadores/pdf-documento.mjs';
+import { camposIlegiveis, reconciliar, referenciaDe, validarMovimento } from '../importadores/documento.mjs';
 import {
   naturezaDe, podeSerTransferenciaPropria, metodoDaNatureza, semMarcaDeEstorno,
 } from '../importadores/natureza.mjs';
 import { registrar } from './auditoria.mjs';
 import { ErroDeDominio, limitarTexto, porId as contaPorId } from './contas.mjs';
 import { idDeSistema } from './categorias.mjs';
+import { categorizar } from './categorizar.mjs';
 import {
   garantirFatura, faturaDaCompra, dataDeVencimento, statusDeFatura,
 } from './faturas.mjs';
@@ -213,7 +215,7 @@ export async function expurgarArquivosVencidos(db, { agora = new Date() } = {}) 
 function formatoProvavel(nome) {
   const ext = path.extname(nome).toLowerCase();
   if (ext === '.ofx' || ext === '.qfx') return 'ofx';
-  if (ext === '.pdf') return 'pdf_fatura';
+  if (ext === '.pdf') return /extrato/i.test(nome) ? 'pdf_conta' : 'pdf_fatura';
   if (/fatura|cartao|cartão|credit/i.test(nome)) return 'csv_fatura';
   return 'csv_conta';
 }
@@ -231,13 +233,22 @@ function formatoProvavel(nome) {
  */
 export async function inspecionar(db, arquivoId, { delimitador = null, temCabecalho = null, agora = new Date() } = {}) {
   const arq = await arquivoPorId(db, arquivoId, { agora });
+  if (path.extname(arq.nome).toLowerCase() === '.pdf') {
+    const tipo = await inspecionarPdf(arq.conteudo);
+    return { arquivo_id: Number(arq.arquivo_id), tipo_documento: tipo,
+      formato_provavel: tipo ? (tipo === 'fatura' ? 'pdf_fatura' : 'pdf_conta') : formatoProvavel(arq.nome) };
+  }
   const lido = lerCsv(arq.conteudo, { delimitador });
   const proposta = proporMapeamento(lido.linhas, { temCabecalho });
+  const tipo = tipoCsv(lido.linhas);
   return {
     arquivo_id: Number(arq.arquivo_id),
     arquivo: arq.nome,
+    tipo_documento: tipo,
+    formato_provavel: tipo ? (tipo === 'fatura' ? 'csv_fatura' : 'csv_conta') : formatoProvavel(arq.nome),
     ...lido,
     linhas: undefined,
+    numerosLinhas: undefined,
     totalLinhas: lido.linhas.length,
     ...proposta,
   };
@@ -322,7 +333,7 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
   // extrato de um ano tem centenas.
   const existentesBrutos = await db.todos(
     `select transacao_id, data, valor_centavos, descricao_original, hash_dedupe, fitid,
-            parcela_numero, parcela_total, categoria_id, estorno_de_id, pagamento_de_fatura_id
+            parcela_numero, parcela_total, categoria_id, estorno_de_id, pagamento_de_fatura_id, origem
        from transacoes where conta_id = $1`,
     [contaId],
   );
@@ -334,8 +345,20 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
     estorno_de_id: inteiro(t.estorno_de_id),
     pagamento_de_fatura_id: inteiro(t.pagamento_de_fatura_id),
     parcela_numero: inteiro(t.parcela_numero),
+    parcela_total: inteiro(t.parcela_total),
   }));
   const porHash = new Map(existentes.map((t) => [t.hash_dedupe, t]));
+  const hashPorCampos = (l, nonce = null) => hashDedupe({
+    contaId, data: l.data, valorCentavos: l.valor_centavos, descricaoOriginal: l.descricao_original,
+    parcelaNumero: inteiro(l.parcela_numero), parcelaTotal: inteiro(l.parcela_total), nonce,
+  });
+  const porCampos = new Map();
+  const indexar = (l) => {
+    const chave = hashPorCampos(l);
+    if (!porCampos.has(chave)) porCampos.set(chave, []);
+    porCampos.get(chave).push(l);
+  };
+  for (const t of existentes) if (t.origem !== 'manual' && t.origem !== 'recorrencia') indexar(t);
   const porValor = new Map();
   for (const t of existentes) {
     const chave = String(t.valor_centavos);
@@ -408,14 +431,14 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
 
   for (const [i, l] of lidos.entries()) {
     const parcela = { parcelaNumero: inteiro(l.parcela_numero), parcelaTotal: inteiro(l.parcela_total) };
-    const hash = hashDedupe({
-      contaId,
-      data: l.data,
-      valorCentavos: l.valor_centavos,
-      descricaoOriginal: l.descricao_original,
-      fitid: l.fitid ?? null,
-      ...parcela,
-    });
+    const origemItem = l.origem ?? origem;
+    const campos = hashPorCampos(l);
+    // O identificador continua distinguindo movimentos iguais no mesmo
+    // formato, mas pode ser reaproveitado pelo banco em movimentos diferentes.
+    const hash = l.fitid ? hashPorCampos(l, origemItem + ':' + l.fitid) : campos;
+    const iguais = (porCampos.get(campos) ?? []).filter((t) =>
+      t.origem !== origemItem || !t.fitid || !l.fitid || t.fitid === l.fitid);
+    const porConteudo = iguais.length === 1 ? iguais[0] : null;
     const natureza = naturezas[i];
 
     let situacao = 'nova';
@@ -429,14 +452,14 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
       ? hashDedupe({ contaId, data: l.data, valorCentavos: l.valor_centavos, descricaoOriginal: l.descricao_original })
       : null;
 
-    if (porHash.has(hash)) {
+    if (porHash.has(hash) || porConteudo?.transacao_id) {
       situacao = 'duplicada';
-      const t = porHash.get(hash);
-      motivo = l.fitid ? `FITID ${l.fitid} já importado` : 'mesma conta, data, valor e descrição já existem';
+      const t = porHash.get(hash) ?? porConteudo;
+      motivo = l.fitid && l.fitid === t.fitid ? `FITID ${l.fitid} já importado` : 'mesma conta, data, valor e descrição já existem';
       conflito = resumir(t);
-    } else if (vistosNoLote.has(hash)) {
+    } else if (vistosNoLote.has(hash) || porConteudo) {
       situacao = 'duplicada';
-      motivo = `linha repetida dentro do próprio lote (igual à linha ${vistosNoLote.get(hash) + 1})`;
+      motivo = `linha repetida dentro do próprio lote (igual à linha ${(vistosNoLote.get(hash) ?? porConteudo.indice) + 1})`;
     } else if (hashSemParcela && porHash.get(hashSemParcela)?.parcela_numero === null) {
       situacao = 'suspeita';
       const t = porHash.get(hashSemParcela);
@@ -472,7 +495,8 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
       }
     }
 
-    vistosNoLote.set(hash, i);
+    if (!vistosNoLote.has(hash)) vistosNoLote.set(hash, i);
+    if (situacao !== 'duplicada') indexar({ ...l, indice: i, origem: origemItem });
 
     // --- o vínculo proposto -------------------------------------------------
     let vinculo = null;
@@ -603,7 +627,8 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
       mes_fatura_arquivo: l.mes_fatura ?? null,
       data_gravada: dataGravada,
       arquivo_id: l.arquivo_id ?? null,
-      origem,
+      referencia: l.referencia ?? null,
+      origem: origemItem,
     });
   }
 
@@ -612,39 +637,115 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
 }
 
 /** Lê um arquivo enviado no formato escolhido. */
-function lerArquivo(arq, {
-  formato, mapeamento, temCabecalho, delimitador, formatoData, inverterSinal, mesReferencia,
+async function lerArquivo(arq, {
+  formato, mapeamento, temCabecalho, delimitador, formatoData, inverterSinal, mesReferencia, leituraAssistida,
 }) {
   const buffer = arq.conteudo;
+  const extensao = path.extname(arq.nome).toLowerCase();
+  const compativel = formato === 'ofx' ? ['.ofx', '.qfx']
+    : ['csv_fatura', 'csv_conta'].includes(formato) ? ['.csv', '.txt']
+      : ['pdf_fatura', 'pdf_conta'].includes(formato) ? ['.pdf'] : [];
+  if (!compativel.includes(extensao)) {
+    throw new ErroDeDominio('o formato escolhido não corresponde à extensão do arquivo', { campo: 'formato' });
+  }
   if (formato === 'ofx') {
     const r = lerOfx(buffer);
     return {
-      lidos: r.lancamentos,
-      meta: { dialeto: r.dialeto, encoding: r.encoding, conta_do_arquivo: r.conta, saldo: r.saldo, avisos: r.avisos, periodo: r.periodo },
+      movimentos: r.movimentos,
+      tipo: r.tipoDocumento,
+      moeda: r.conta.moeda?.toUpperCase() ?? 'BRL',
+      declarados: { saldo_final_centavos: r.saldo?.valor_centavos ?? null },
+      periodo_declarado: r.periodoDeclarado,
+      meta: { dialeto: r.dialeto, encoding: r.encoding, conta_do_arquivo: r.conta, saldo: r.saldo },
     };
   }
   if (formato === 'csv_conta' || formato === 'csv_fatura') {
     const lido = lerCsv(buffer, { delimitador });
-    const mapa = mapeamento ?? proporMapeamento(lido.linhas, { temCabecalho }).mapeamento;
-    const r = aplicar(lido.linhas, { mapeamento: mapa, temCabecalho, formatoData, inverterSinal });
+    const tipo = formato === 'csv_fatura' ? 'fatura' : 'extrato';
+    const detectado = tipoCsv(lido.linhas);
+    if (detectado && detectado !== tipo) {
+      throw new ErroDeDominio('o conteúdo indica outro tipo de CSV. Confira o tipo e a conta de destino.', { campo: 'formato' });
+    }
+    const proposta = proporMapeamento(lido.linhas, { temCabecalho });
+    const mapa = mapeamento ?? proposta.mapeamento;
+    if (mapa.data == null || mapa.descricao == null || (mapa.valor == null && (mapa.entrada == null || mapa.saida == null))) {
+      throw new ErroDeDominio('confira o mapeamento da data, descrição e valor nas colunas do CSV', { campo: 'mapeamento' });
+    }
+    const r = aplicar(lido.linhas, {
+      mapeamento: mapa, temCabecalho: proposta.temCabecalho, formatoData, numerosLinhas: lido.numerosLinhas,
+      inverterSinal: inverterSinal ?? (tipo === 'fatura'),
+    });
     const avisos = [];
-    const mes = formato === 'csv_fatura' ? (mesReferencia ?? null) : null;
-    if (formato === 'csv_fatura' && !mes && r.lancamentos.some((l) => l.parcela_numero > 1)) {
+    const mes = tipo === 'fatura' ? mesReferencia : null;
+    if (tipo === 'fatura' && !mes && r.movimentos.some((l) => l.parcela_numero > 1)) {
       avisos.push('Há parcelas sem o mês de referência da fatura. Informe o mês para que cada parcela entre na fatura que a cobra.');
     }
     return {
-      lidos: r.lancamentos.map((l) => (mes ? { ...l, mes_fatura: mes } : l)),
-      meta: { encoding: lido.encoding, delimitador: lido.delimitador, rejeitadas: r.rejeitadas, periodo: r.periodo, assinatura: lido.assinatura, mapeamento: mapa, avisos, mesReferencia: mes },
+      movimentos: r.movimentos.map((l) => (mes ? { ...l, mes_fatura: mes } : l)),
+      tipo, moeda: 'BRL',
+      meta: { encoding: lido.encoding, delimitador: lido.delimitador, assinatura: lido.assinatura, mapeamento: mapa, avisos, mesReferencia: mes },
     };
   }
-  if (formato === 'pdf_fatura') {
-    const r = lerPdfFatura(buffer, { mesReferencia });
+  if (formato === 'pdf_fatura' || formato === 'pdf_conta') {
+    const tipo = formato === 'pdf_fatura' ? 'fatura' : 'extrato';
+    const r = await lerPdfDocumento(buffer, { tipo, mesReferencia, leituraAssistida });
     return {
-      lidos: r.lancamentos.map((l) => ({ ...l, mes_fatura: r.mesReferencia })),
-      meta: { periodo: r.periodo, avisos: r.avisos, mesReferencia: r.mesReferencia, confianca: r.confianca },
+      ...r, tipo,
+      movimentos: r.movimentos.map((l) => ({ ...l, mes_fatura: r.mesReferencia })),
+      meta: { avisos: r.avisos, mesReferencia: r.mesReferencia, leitura: r.leitura },
     };
   }
   throw new ErroDeDominio(`formato "${formato}" não suportado`, { campo: 'formato' });
+}
+
+function revisarMovimentos(lido, revisoes) {
+  const pendencias = [...(lido.pendencias ?? [])];
+  const movimentos = lido.movimentos.map((m) => {
+    const correcao = revisoes?.[referenciaDe(m)];
+    try {
+      if (!correcao) return validarMovimento(m);
+      const revisto = { ...m };
+      for (const campo of ['data', 'descricao_original', 'valor_centavos']) {
+        if (Object.hasOwn(correcao, campo)) revisto[campo] = correcao[campo];
+      }
+      return validarMovimento(revisto);
+    } catch {
+      throw new ErroDeDominio('data, descrição, valor ou identificador inválido na linha ' + m.referencia.linha, { campo: 'revisoes' });
+    }
+  });
+  const ilegiveis = movimentos.filter((m) => camposIlegiveis(m).length)
+    .map((m) => ({ ...m, campos: camposIlegiveis(m) }));
+  const declarados = lido.declarados ?? {};
+  const conciliacao = reconciliar({ tipo: lido.tipo, movimentos, declarados });
+  if (ilegiveis.length) pendencias.push('Há linhas com campos ilegíveis. Corrija ou confirme que deseja importar apenas as linhas legíveis.');
+  if (conciliacao.some((c) => !c.coincide)) pendencias.push('Os valores lidos divergem do documento. Confira os totais antes de importar.');
+  if (lido.moeda !== 'BRL') pendencias.push('A conta de destino usa BRL. Escolha um arquivo com valores em reais.');
+  return {
+    lidos: lido.moeda === 'BRL' ? movimentos.filter((m) => !camposIlegiveis(m).length) : [],
+    documento: {
+      tipo: lido.tipo, moeda: lido.moeda, periodo_declarado: lido.periodo_declarado ?? null,
+      declarados, conciliacao, ilegiveis, pendencias,
+    },
+  };
+}
+
+async function sugerirCategorias(db, itens) {
+  const porDescricao = new Map();
+  let nomes;
+  for (const i of itens) {
+    if (i.situacao === 'duplicada' || i.vinculo || ['pagamento_fatura', 'estorno'].includes(i.natureza)) continue;
+    const sentido = i.valor_centavos > 0 ? 'entrada' : 'saida';
+    const chave = sentido + ':' + i.descricao_normalizada;
+    if (!porDescricao.has(chave)) {
+      porDescricao.set(chave, await categorizar(db, { termo: i.descricao_original, sentido }));
+    }
+    const sugestao = porDescricao.get(chave);
+    if (!sugestao) continue;
+    nomes ??= new Map((await db.todos('select categoria_id, nome from categorias where arquivada = 0'))
+      .map((c) => [Number(c.categoria_id), c.nome]));
+    const nome = nomes.get(sugestao.categoriaId);
+    if (nome) i.categoria_sugerida = { ...sugestao, nome };
+  }
 }
 
 /** Totais de uma lista de itens, em centavos. */
@@ -701,9 +802,9 @@ function meses(itens) {
  * `arquivoId` (um) continua aceito; `arquivoIds` (vários) é o caminho novo.
  */
 export async function previsualizar(db, {
-  arquivoId = null, arquivoIds = null, contaId, formato, mapeamento = null, temCabecalho = true,
-  delimitador = null, formatoData = 'auto', inverterSinal = false, mesReferencia = null,
-  escolhas = {}, mesesReferencia = {}, agora = new Date(),
+  arquivoId = null, arquivoIds = null, contaId, formato, mapeamento = null, temCabecalho = null,
+  delimitador = null, formatoData = 'auto', inverterSinal = null, mesReferencia = null,
+  escolhas = {}, mesesReferencia = {}, revisoes = {}, leituraAssistida = null, agora = new Date(),
 }) {
   const conta = await db.um('select * from contas where conta_id = $1', [Number(contaId)]);
   if (!conta) throw new ErroDeDominio('conta de destino não encontrada', { campo: 'conta_id' });
@@ -724,9 +825,10 @@ export async function previsualizar(db, {
     try {
       // ⚠️ O mês de referência digitado vale para UM arquivo. Com vários, cada
       // fatura em PDF declara o seu.
-      lido = lerArquivo(arq, {
-        formato, mapeamento, temCabecalho, delimitador, formatoData, inverterSinal,
-        mesReferencia: (ehMesISO(mesesReferencia?.[id]) ? mesesReferencia[id] : null) ?? (ids.length === 1 ? mesReferencia : null),
+      lido = await lerArquivo(arq, {
+        formato, mapeamento, temCabecalho, delimitador, formatoData, inverterSinal, leituraAssistida,
+        mesReferencia: (ehMesISO(mesesReferencia?.[id]) ? mesesReferencia[id] : null)
+          ?? (ids.length === 1 && ehMesISO(mesReferencia) ? mesReferencia : null),
       });
     } catch (e) {
       if (ids.length === 1) throw e;
@@ -734,18 +836,24 @@ export async function previsualizar(db, {
     }
     // ⚠️ O hash já foi calculado no upload, e por isso NÃO é recalculado aqui:
     // o dedupe por arquivo não pode depender de qual dos dois cálculos gravou.
+    const { lidos: completos, documento } = revisarMovimentos(lido, revisoes[id]);
+    if ((lido.tipo === 'fatura') !== (conta.tipo === 'cartao_credito')) {
+      throw new ErroDeDominio('escolha um cartão para fatura ou uma conta para extrato', { campo: 'conta_id' });
+    }
     arquivos.push({
       arquivo_id: Number(arq.arquivo_id),
       arquivo: arq.nome,
       hash_arquivo: arq.hash_arquivo,
       bytes: arq.conteudo.length,
       meta: lido.meta,
+      documento,
     });
-    for (const l of lido.lidos) lidos.push({ ...l, arquivo_id: Number(arq.arquivo_id) });
+    for (const l of completos) lidos.push({ ...l, arquivo_id: Number(arq.arquivo_id) });
   }
 
   const origem = formato === 'ofx' ? 'ofx' : formato;
   const itens = await classificar(db, conta, lidos, origem, { escolhas });
+  await sugerirCategorias(db, itens);
 
   const hashes = arquivos.map((a) => a.hash_arquivo);
   const jaImportado = await db.todos(
@@ -759,6 +867,8 @@ export async function previsualizar(db, {
     const doArquivo = itens.filter((i) => i.arquivo_id === a.arquivo_id);
     const datas = doArquivo.map((i) => i.data).sort();
     a.periodo = { inicio: datas[0] ?? null, fim: datas.at(-1) ?? null };
+    a.documento.periodo = a.documento.periodo_declarado?.inicio && a.documento.periodo_declarado?.fim
+      ? a.documento.periodo_declarado : a.periodo;
     a.resumo = {
       total: doArquivo.length,
       novas: doArquivo.filter((i) => i.situacao === 'nova').length,
@@ -803,6 +913,7 @@ export async function previsualizar(db, {
     periodo: { inicio: datas[0] ?? null, fim: datas.at(-1) ?? null },
     ...meses(itens),
     itens,
+    requer_revisao: arquivos.some((a) => a.documento.pendencias.length),
     meta: { ...primeiro.meta, avisos },
     // Se este arquivo exato já foi importado antes, é sinal e não erro.
     ja_importado: jaImportado,
@@ -811,6 +922,23 @@ export async function previsualizar(db, {
 
 /** Teto de arquivos numa importação só: doze meses e alguma folga. */
 export const MAX_ARQUIVOS_POR_LOTE = 24;
+
+export async function confirmarArquivos(db, { parametros, hashesAceitos, revisado, categoriaPadraoId, observacao }) {
+  const previa = await previsualizar(db, parametros);
+  if (previa.requer_revisao && revisado !== true) {
+    throw new ErroDeDominio('revise os campos ilegíveis e as divergências antes de confirmar', { status: 409, campo: 'revisado' });
+  }
+  const disponiveis = new Set(previa.itens.filter((i) => i.situacao !== 'duplicada').map((i) => i.hash_dedupe));
+  if (hashesAceitos.some((hash) => !disponiveis.has(hash))) {
+    throw new ErroDeDominio('uma linha marcada mudou ou já foi importada. Gere a prévia de novo.', { status: 409, campo: 'hashes_aceitos' });
+  }
+  const categoriasPorHash = new Map(previa.itens.filter((i) => i.categoria_sugerida)
+    .map((i) => [i.hash_dedupe, i.categoria_sugerida.categoriaId]));
+  return confirmar(db, {
+    formato: previa.formato, contaId: previa.conta.conta_id, arquivos: previa.arquivos, itens: previa.itens,
+    hashesAceitos, categoriaPadraoId, observacao, escolhas: parametros.escolhas, categoriasPorHash,
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Confirmação — atômica
@@ -837,7 +965,7 @@ const SQL_INSERIR = `insert into transacoes (conta_id, data, data_caixa, descric
 export async function confirmar(db, {
   arquivo, formato, contaId, bytes = 0, hashArquivo = '', itens, hashesAceitos,
   categoriaPadraoId = null, observacao = '', arquivos = null, escolhas = {},
-  hashDoChamador = false,
+  hashDoChamador = false, categoriasPorHash = new Map(),
 }) {
   const conta = await db.um('select * from contas where conta_id = $1', [Number(contaId)]);
   if (!conta) throw new ErroDeDominio('conta de destino não encontrada', { campo: 'conta_id' });
@@ -901,6 +1029,9 @@ export async function confirmar(db, {
    * `set_config` são pagos UMA vez (armadilha 59).
    */
   return transacao(db, async (b) => {
+    // A unicidade por hash não basta para duas exportações com formatos
+    // diferentes. Na mesma conta, a segunda confirmação reclassifica após a primeira.
+    await b.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':importacao:' || $1, 0))", [String(contaIdNum)]);
     /**
      * ⛔ A classificação RODA DE NOVO aqui dentro. O corpo traz os itens da
      * prévia, mas quem decide duplicata e vínculo é o banco de agora: entre a
@@ -998,7 +1129,7 @@ export async function confirmar(db, {
       const lote = lotes.get(arquivoDoItem(paraGravar[k]));
       const v = i.vinculo;
 
-      let categoria = catPadrao;
+      let categoria = categoriaPadraoId ?? categoriasPorHash.get(i.hash_dedupe) ?? catPadrao;
       let estornoDe = null;
       let faturaId = null;
       let dataCaixa = i.data_caixa ?? null;

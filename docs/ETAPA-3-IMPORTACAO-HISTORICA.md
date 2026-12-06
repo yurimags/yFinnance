@@ -132,13 +132,141 @@ dos lançamentos.
 
 ## Pendências
 
-- O botão `botao--forte` fica com texto e fundo azul-marinho no hover em todo
-  o app. É da camada visual, anterior a esta etapa.
 - A linha repetida entre dois extratos sobrepostos pertence a um lote só.
   Desfazer esse lote remove a linha, mesmo que o outro arquivo também a traga.
   Reimportar o arquivo desfeito a devolve.
-- A prévia de várias faturas repete dois avisos por PDF (mês deduzido e ano
-  derivado). Agrupar os avisos deixaria a tela mais curta.
 - A transferência sem candidato único na outra conta entra sem vínculo. A
   prévia ainda não oferece escolher a outra perna, como já faz com o
   pagamento de fatura.
+
+## Ajustes locais de 05/12/2026
+
+- A prévia de várias faturas em PDF reúne os avisos em uma seção expansível,
+  com o nome de cada arquivo e a mensagem completa. Com um só PDF, os
+  avisos continuam diretamente visíveis.
+- Os botões principais mantêm as cores do tema ao passar o mouse. Antes,
+  uma regra antiga sobrepunha a cor de fundo e deixava o texto azul-marinho
+  sobre um fundo da mesma cor.
+- A galeria local foi conferida pela extensão do Chrome com um e dois PDFs
+  sintéticos. A seção permaneceu aberta após alterar a seleção de lançamentos.
+- Os 41 testes focados de importação histórica, upload, PDF e navegação
+  passaram em um PostgreSQL local isolado. A alteração foi aplicada no
+  checkout local.
+
+## Importação de vários bancos com uma saída comum
+
+O fluxo deve abastecer o yFinnance com extratos de conta e faturas fechadas,
+atuais ou históricos, enviados pela própria pessoa em PDF, CSV ou OFX quando
+disponíveis. A primeira rodada de cobertura inclui Nubank, Bradesco, Caixa,
+C6 Bank e Santander. A validação é por tipo de documento e formato de
+exportação de cada banco. A conexão bancária por Open Finance segue em pausa.
+
+### Verificação local com exportações do Nubank
+
+- Os leitores do repositório extraíram linhas do CSV de fatura e do CSV e do
+  OFX do extrato. A tela sugere extrato para o CSV de fatura pelo nome e exige
+  que a pessoa corrija o tipo antes de pré-visualizar.
+- O PDF de fatura contém texto, mas o leitor atual não reconheceu os
+  lançamentos nem com o mês informado. O PDF de extrato também contém texto e
+  hoje é encaminhado indevidamente ao leitor de faturas.
+- CSV e OFX do mesmo extrato coincidiram por data, valor e descrição
+  normalizada. O CSV reutilizou um identificador em linhas com valores
+  diferentes. A deduplicação atual usa o identificador como chave quando ele
+  está presente. É necessário tratar colisões sem eliminar movimentos válidos.
+- Os documentos foram inspecionados localmente. Os arquivos reais ficam fora
+  do repositório e dos testes. Os demais bancos aguardam amostras sintéticas
+  ou anonimizadas para confirmar cobertura.
+
+### Desenho para o próximo incremento
+
+1. Reaproveitar os leitores de OFX e CSV e extrair texto de PDFs localmente.
+   Usar OCR para páginas digitalizadas. Quando a estrutura for ambígua, um
+   modelo pode identificar o documento e propor linhas na mesma estrutura
+   exigida dos leitores existentes, sem exigir um leitor dedicado por banco.
+2. Estender a representação normalizada do importador com tipo de documento,
+   período, moeda, totais e saldos quando declarados e referência de
+   página ou linha. Cada movimento carrega data, descrição original, valor
+   com sinal em centavos, identificador quando presente e informação de
+   parcela quando disponível. Campo ilegível fica vazio e marcado para revisão.
+3. Validar a saída estruturada e reconciliar saldos e totais do documento
+   quando disponíveis. Mostrar valores divergentes e páginas ou linhas
+   incompletas na prévia editável. A confirmação passa pelo fluxo atual de
+   lote, deduplicação e reversão, com validação também entre formatos.
+4. Usar as regras e o histórico de categorias do próprio assinante para
+   sugerir categorias localmente. Preservar o tratamento de Pix, estornos,
+   transferências, parcelas e pagamentos de fatura do domínio financeiro.
+5. Ensaiar a leitura assistida com dados sintéticos e manter a extração local
+   como padrão. Antes de usar um provedor externo com documentos reais,
+   exigir autorização e aplicar a política de retenção zero da etapa 2.
+
+Os próximos testes devem cobrir extrato e fatura em PDF com texto e com OCR,
+CSV de cartão com nome genérico, OFX e CSV com o mesmo movimento, identificador
+repetido com valores diferentes, uma linha ausente e saldo divergente. Cada
+formato só entra na cobertura verificada depois de passar pela prévia,
+confirmação, reenvio e reversão com dados sintéticos.
+
+### Primeiro incremento local
+
+A prévia mostra o tipo, a moeda e o período de cada arquivo. Quando o
+documento declara entradas, saídas, valor da fatura ou saldos, a tela mostra
+os valores declarados e calcula as diferenças quando houver dados para
+conferência. Em OFX, o saldo final aparece com o valor declarado. A
+reconciliação de saldo também precisa do saldo inicial do mesmo documento.
+
+Cada movimento conserva a data, a descrição, o valor com sinal em centavos,
+o identificador e a parcela quando disponíveis. A origem indica página e
+linha do texto extraído no PDF, linha física no CSV ou número do bloco no
+OFX. Campos ilegíveis aparecem em uma seção editável. A confirmação relê os
+arquivos enviados, aplica as correções e exige aceite explícito quando
+persistem divergências ou trechos ilegíveis. Leitura com OCR também exige
+conferência. A confirmação revalida as duplicatas na transação e mantém
+um lote reversível por arquivo.
+
+A sugestão de categoria usa as regras e o histórico do assinante. A
+deduplicação compara conta, data, valor, descrição normalizada e parcela
+entre formatos. Dentro do mesmo formato, identificadores distintos ajudam
+a distinguir movimentos iguais. Identificadores repetidos com valores
+diferentes preservam os dois movimentos. A seleção atual aceita vários
+arquivos do mesmo formato e destino. A comparação entre formatos funciona
+em importações sucessivas na mesma conta ou cartão.
+
+A extração de PDF e o OCR são locais. A interface de leitura assistida é
+testada com respostas simuladas e valida o tipo, a moeda, os centavos
+inteiros, as datas e as referências ao texto. Campos legíveis da extração
+local são preservados. O fluxo HTTP usa os leitores locais. A política de
+provedores e autorização continua em [Etapa 2](ETAPA-2-IA-TELEGRAM.md).
+
+#### Cobertura por banco e formato
+
+`Validado` indica que a amostra sintética passou pela prévia, confirmação,
+reenvio e reversão. `Pendente` indica que o formato ainda aguarda uma amostra
+representativa. A tabela registra validação do leiaute e não a
+disponibilidade de exportação no banco.
+
+| Banco | Extrato PDF texto | Extrato PDF OCR | Extrato CSV | Extrato OFX | Fatura PDF texto | Fatura PDF OCR | Fatura CSV | Fatura OFX |
+|---|---|---|---|---|---|---|---|---|
+| Nubank | Validado | Validado | Validado | Validado | Validado | Validado | Validado | Pendente |
+| Bradesco | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente |
+| Caixa | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente |
+| C6 Bank | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente |
+| Santander | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente |
+
+Os testes cobrem o CSV de fatura com nome genérico, o identificador
+reutilizado com valores diferentes, a confirmação concorrente de OFX e
+CSV, a linha ausente, o saldo divergente, a correção da prévia e as respostas
+inválidas da leitura assistida. O ensaio usa somente anexos sintéticos.
+As 11 suítes focadas passaram nos 117 casos no PostgreSQL isolado, incluindo
+proteção, restauração, migrations e regressões do assistente. A conferência
+visual desta versão ficou pendente porque a extensão do Chrome não tinha
+abas acessíveis e não conseguiu abrir uma janela.
+
+A migration de tenant `008-extrato-pdf.sql` permite registrar
+`pdf_conta` nos lotes e lançamentos, nas funções que validam os dados antes
+de cifrar. Sua aplicação nesta retomada foi local, no PostgreSQL isolado.
+O domínio público segue vinculado ao deploy `dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2`.
+Os canais Meta seguem desligados e Open Finance permanece em pausa.
+A verificação de produção foi somente de leitura. A saúde retornou 200 e
+os dois webhooks da Meta retornaram 404. O registro tinha quatro assinantes
+com e-mails cifrados, 485 tabelas com RLS forçada e 479 views com
+`security_invoker`. O papel `yf_runtime` seguia sem `BYPASSRLS` e os 26
+resguardos do corte estavam presentes e com conteúdo.

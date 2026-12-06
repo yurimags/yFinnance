@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import pg from 'pg';
 import { configMeta, responderMeta, traduzirWebhook } from '../src/integracoes/meta-mensagens.mjs';
-import { prepararTenant } from '../src/app.mjs';
+import { DIR_MIGRATIONS, prepararTenant } from '../src/app.mjs';
 import { abrir } from '../src/core/banco.mjs';
 import { criar as criarAssinante, definirEstado } from '../src/core/assinantes.mjs';
-import { bancoMigrado, cartao, contaCorrente, fecharBanco, servidorDeTeste } from './ajuda.mjs';
+import { bancoMigrado, cartao, contaCorrente, fecharBanco, servidorDeTeste, tempDir } from './ajuda.mjs';
 import { casos, imagem, pdfFatura } from '../infra/ensaiar-comprovantes.mjs';
 
 const SEGREDO = 'segredo-inventado-para-assinar-fixtures';
@@ -249,13 +251,22 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
 test('Só a migration aditiva do Instagram pode ficar pendente no deploy com os canais desligados', async (t) => {
   const db = await bancoMigrado();
   t.after(() => fecharBanco(db));
-  const cfg = { aplicarMigrations: false, silencioso: true };
+  const temp = tempDir('yf-meta-migrations-');
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const dirMigrations = path.join(temp, 'tenant');
+  fs.mkdirSync(dirMigrations);
+  for (const nome of fs.readdirSync(DIR_MIGRATIONS).filter((n) => /^00[1-7]-/.test(n))) {
+    fs.copyFileSync(path.join(DIR_MIGRATIONS, nome), path.join(dirMigrations, nome));
+  }
+  const cfg = { aplicarMigrations: false, silencioso: true, dirMigrations };
   const pendentesPermitidas = ['007-canal-instagram.sql'];
-  await db.executar('delete from _migrations where numero = 7');
+  await db.executar('delete from _migrations where numero >= 7');
   await assert.rejects(prepararTenant(db.__slug, cfg), (erro) =>
     erro.problemas.some((p) => p.detalhe === '007-canal-instagram.sql'));
   const preparado = await prepararTenant(db.__slug, { ...cfg, pendentesPermitidas });
   assert.equal(preparado.versaoSchema, 6);
+  await assert.rejects(prepararTenant(db.__slug, { ...cfg, dirMigrations: DIR_MIGRATIONS, pendentesPermitidas }), (erro) =>
+    erro.problemas.some((p) => p.detalhe === '008-extrato-pdf.sql'));
   await db.executar('delete from _migrations where numero = 6');
   await assert.rejects(prepararTenant(db.__slug, { ...cfg, pendentesPermitidas }), (erro) =>
     erro.problemas.some((p) => p.detalhe === '006-dados-cifrados.sql'));

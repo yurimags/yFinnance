@@ -33,7 +33,7 @@ body { background: var(--fundo); font-family: var(--letra-texto); font-size: 16p
 .kpi__rotulo { font-size: 15px; }
 .kpi__nota, .secao__nota, .campo__dica { font-size: 14px; }
 .botao { border: var(--traco) solid var(--contorno); border-radius: var(--canto-pequeno); background: var(--superficie); color: var(--texto); min-height: var(--toque); font-size: 16px; }
-.botao--forte, .botao--forte:hover { background: var(--acao); color: var(--sobre-acao); border-color: var(--contorno); box-shadow: var(--sombra); }
+.botao--forte, .botao--forte:hover:not(:disabled) { background: var(--acao); color: var(--sobre-acao); border-color: var(--contorno); box-shadow: var(--sombra); }
 .botao--perigo { color: var(--texto); border-color: var(--acao); }
 .entrada { min-height: var(--toque); border: 1px solid var(--contorno); background: var(--superficie); color: var(--texto); font-size: 16px; }
 .campo__erro { color: var(--texto); font-weight: 600; }
