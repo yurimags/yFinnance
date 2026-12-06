@@ -1,51 +1,100 @@
-.planos { display: grid; gap: 24px; min-width: 0; }
-.planos__cabecalho { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 20px; }
-.planos__cabecalho h1 { margin: 0; font-size: clamp(26px, 5vw, 30px); }
-.planos__cabecalho p { margin: 0; color: var(--texto-medio); font-size: 15px; font-weight: 500; }
-.planos__cabecalho p::first-letter { text-transform: uppercase; }
-.planos__grade, .planos__coluna { display: grid; gap: 20px; min-width: 0; align-items: start; }
+/* Planejar: o mês num cartão azul, orçamento por categoria em cartões com
+   barra grossa, contas fixas e parcelas em listas com sigla redonda.
+   Uma coluna no celular, duas no computador. Só tokens de base.css. */
+.planos { display: grid; gap: 22px; min-width: 0; }
+.planos__cabecalho { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 20px; }
+.planos__cabecalho h1 { margin: 0; font-size: clamp(28px, 6vw, 32px); font-weight: 800; letter-spacing: -0.035em; }
+.planos__cabecalho h1:focus { outline: none; }
+.planos__mes-atual { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 8px 14px; border-radius: var(--canto-pilula); background: var(--acao-suave); color: var(--sobre-acao-suave); font-size: 14px; font-weight: 700; }
+.planos__mes-atual span::first-letter { text-transform: uppercase; }
+.planos__grade, .planos__coluna { display: grid; gap: 18px; min-width: 0; align-items: start; }
 .planos__grade { grid-template-columns: minmax(0, 1fr); }
 .planos__coluna { align-content: start; gap: 12px; }
 .planos__grade > .planos__coluna { gap: 28px; }
-.planos__secao-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.planos__secao-topo h2 { margin: 0; font-size: 18px; }
-.planos__secao-topo .acao { min-height: var(--toque); padding: 6px 12px; max-width: 100%; font-size: 14px; text-align: start; }
+.planos__secao-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; margin-bottom: 14px; }
+.planos__secao-topo h2 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.025em; }
+.planos__secao-topo h2:focus { outline: none; }
+.planos__secao-topo .acao { min-height: var(--toque); padding: 8px 16px; max-width: 100%; font-size: 14px; text-align: start; }
 .planos__corpo { min-width: 0; }
+.planos__corpo > [role='status'] { margin: 0; padding: 18px; border-radius: var(--canto); background: var(--superficie); color: var(--texto-suave); }
+
+/* O mês num cartão azul. */
+.planos__resumo { display: grid; gap: 4px; padding: 24px; border-radius: var(--canto); background: var(--principal-fundo); color: var(--sobre-principal); box-shadow: var(--elevacao-media); }
+.planos__resumo-rotulo { margin: 0; color: var(--principal-suave); font-size: 14px; font-weight: 600; }
+.planos__resumo-valor { width: fit-content; margin: 0 0 14px; font: 800 clamp(30px, 8vw, 38px)/1.1 var(--letra-destaque); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.planos .planos__resumo-barra { height: 12px; border-radius: var(--canto-pilula); background: var(--marca-vidro); overflow: hidden; }
+.planos__resumo-barra .barra__preenchida { height: 100%; border-radius: var(--canto-pilula); background: var(--sobre-principal); }
+.planos__resumo--passou .planos__resumo-barra .barra__preenchida { background: var(--coral); }
+.planos__resumo-numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0 0; }
+.planos__resumo-numeros div { min-width: 0; }
+.planos__resumo-numeros dt { color: var(--principal-suave); font-size: 12.5px; font-weight: 600; }
+.planos__resumo-numeros dd { margin: 2px 0 0; font-size: 15px; font-weight: 800; letter-spacing: var(--tracking-numero); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.planos__resumo-dias { width: fit-content; margin: 14px 0 0; padding: 5px 12px; border-radius: var(--canto-pilula); background: var(--marca-vidro); font-size: 13px; font-weight: 700; }
+.valores-ocultos .planos__resumo .ocultavel { background: var(--marca-vidro); }
+
+/* Orçamento por categoria. */
 .planos__orcamento, .planos__painel, .planos__mensagem { padding: 20px; }
-.planos__orcamento h3, .planos__mensagem h3 { margin: 0 0 12px; font-size: 16px; overflow-wrap: anywhere; }
-.planos__categoria-pai, .planos__mensagem p { margin: 0 0 8px; color: var(--texto-suave); font-size: 14px; overflow-wrap: anywhere; }
-.planos__mensagem .acao { margin-top: 8px; }
-.planos__valores { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 12px; }
+.planos__orcamento-topo { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-bottom: 14px; }
+.planos__orcamento-nome { min-width: 0; }
+.planos__orcamento h3, .planos__mensagem h3 { margin: 0; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.planos__mensagem h3 { margin-bottom: 6px; }
+.planos__categoria-pai, .planos__mensagem p { margin: 0 0 2px; color: var(--texto-suave); font-size: 13px; overflow-wrap: anywhere; }
+.planos__mensagem p { margin-bottom: 12px; font-size: 14px; }
+.planos__mensagem .acao { margin-top: 4px; }
+.planos__sigla { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--acao-suave); color: var(--sobre-acao-suave); font-size: 13px; font-weight: 800; }
+.planos__sigla--linha { width: 42px; height: 42px; }
+.planos__pct { padding: 4px 10px; border-radius: var(--canto-pilula); background: var(--superficie-2); color: var(--texto-medio); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.planos__pct--estouro { background: var(--alerta-suave); color: var(--sobre-alerta-suave); }
+.planos__valores { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 0 12px; }
 .planos__valores dt, .planos__nota, .planos__linha .texto-suave { font-size: 13px; }
-.planos__valores dt { color: var(--texto-suave); }
-.planos__valores dd { margin: 2px 0 0; font-size: 17px; font-weight: 600; letter-spacing: var(--tracking-numero); font-variant-numeric: tabular-nums; }
-.planos .planos__barra { height: 8px; background: var(--superficie-2); border-radius: var(--canto-pilula); overflow: hidden; }
-.planos__barra .barra__preenchida { background: var(--acao); border-radius: var(--canto-pilula); }
+.planos__valores dt { color: var(--texto-suave); font-weight: 600; }
+.planos__valores dd { margin: 2px 0 0; font-size: 17px; font-weight: 800; letter-spacing: var(--tracking-numero); font-variant-numeric: tabular-nums; }
+.planos .planos__barra { height: 12px; background: var(--superficie-2); border-radius: var(--canto-pilula); overflow: hidden; }
+.planos__barra .barra__preenchida { height: 100%; background: var(--acao); border-radius: var(--canto-pilula); }
 .planos__barra--estouro .barra__preenchida { background: var(--alerta); }
-.planos__estouro { margin-top: 10px; }
-.planos__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 10px; }
-.planos__acoes .acao { padding-block: 6px; }
-.planos__link { display: inline-flex; align-items: center; min-height: var(--toque); color: var(--acao); font-size: 14px; font-weight: 600; text-decoration: none; }
-.planos__link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.planos__total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; font-weight: 600; }
-.planos__total strong { font-size: 19px; letter-spacing: var(--tracking-numero); font-variant-numeric: tabular-nums; }
-.planos__nota { margin: 4px 0 8px; }
-.planos__lista { display: grid; margin: 0; padding: 0; list-style: none; }
-.planos__lista li { min-width: 0; border-top: var(--traco) solid var(--contorno); }
-.planos__linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; width: 100%; border: 0; padding: 12px 0; color: var(--texto); background: transparent; text-align: start; }
-.planos__linha:hover .planos__linha-texto strong { text-decoration: underline; text-underline-offset: 3px; }
-.planos__linha-texto, .planos__linha-valor { display: grid; min-width: 0; }
+.planos__estouro { margin-top: 12px; }
+.planos__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 14px; }
+.planos__acoes .acao { min-height: var(--toque); padding: 8px 18px; font-size: 14px; }
+.planos__link { display: inline-flex; align-items: center; gap: 4px; min-height: var(--toque); color: var(--acao); font-size: 14px; font-weight: 700; text-decoration: none; }
+.planos__link::after { content: '›'; font-size: 20px; line-height: 1; transition: transform var(--rapido) var(--suave); }
+.planos__link:hover::after { transform: translateX(3px); }
+
+/* Listas de contas fixas e parcelas. */
+.planos__total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; font-weight: 700; }
+.planos__total strong { font-size: 18px; font-weight: 800; letter-spacing: var(--tracking-numero); font-variant-numeric: tabular-nums; }
+.planos__total--destaque { align-items: center; padding: 14px 16px; margin: -4px -4px 0; border-radius: var(--canto-medio); background: var(--acao-suave); color: var(--sobre-acao-suave); }
+.planos__total--destaque strong { font-size: 22px; color: var(--texto); }
+.planos__total--mes { align-items: center; }
+.planos__chip { display: inline-flex; padding: 4px 12px; border-radius: var(--canto-pilula); background: var(--superficie-2); }
+.planos__chip strong { font-size: 14px; }
+.planos__nota { margin: 10px 0 6px; color: var(--texto-suave); }
+.planos__lista { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.planos__lista li { min-width: 0; }
+.planos__linha { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; width: 100%; min-height: 64px; border: 0; border-radius: var(--canto-medio); padding: 10px 8px; margin: 0; color: var(--texto); background: transparent; text-align: start; transition: background var(--rapido) ease, transform 140ms var(--suave); }
+.planos__linha:hover { background: var(--superficie-2); }
+.planos__linha:active { transform: scale(.98); }
+.planos__linha:focus-visible { outline-offset: -2px; }
+.planos__linha-texto, .planos__linha-valor { display: grid; gap: 2px; min-width: 0; }
 .planos__linha-texto { overflow-wrap: anywhere; }
+.planos__linha-texto strong { font-weight: 700; }
 .planos__linha-valor { justify-items: end; text-align: end; }
 .planos__linha-valor strong, .planos__total strong, .planos__valores dd { white-space: nowrap; }
-.planos__mes + .planos__mes { margin-top: 14px; }
-.planos__mes .planos__total { margin-bottom: 6px; }
-.planos__mes h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--texto-suave); }
+.planos__linha-valor strong { font-weight: 800; }
+.planos__mes { padding-top: 6px; }
+.planos__mes + .planos__mes { margin-top: 14px; padding-top: 18px; border-top: var(--traco) solid var(--contorno); }
+.planos__mes .planos__total { margin-bottom: 8px; }
+.planos__mes h3 { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--texto-suave); }
 .planos__painel > .planos__link { margin-top: 8px; }
+
 @media (min-width: 900px) {
-  .planos__grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .planos { gap: 26px; }
+  .planos__grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  .planos__resumo { padding: 28px; }
 }
 @media (max-width: 899px) {
-  .planos__cabecalho { display: block; }
-  .planos :is(button, a) { scroll-margin-bottom: 84px; }
+  .planos :is(button, a) { scroll-margin-bottom: 96px; }
+  .planos__secao-topo { align-items: flex-start; }
+  .planos__resumo-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+  .planos__resumo-numeros div:nth-child(3) { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; }
+  .planos__resumo-numeros div:nth-child(3) dd { margin: 0; }
 }
