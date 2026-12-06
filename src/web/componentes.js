@@ -109,12 +109,17 @@ const ICONES = {
   filtro: ['M4 6h16', 'M7 12h10', 'M10 18h4'],
   arquivo: ['M6 3h8l4 4v14H6z', 'M14 3v5h4', 'M9 12h6', 'M9 16h6'],
   sair: ['M10 5H4v14h6', 'M8 12h12', 'M16 8l4 4-4 4'],
+  extrato: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3.5 6h.01', 'M3.5 12h.01', 'M3.5 18h.01'],
+  perfil: ['M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6'],
+  olho: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
+  olho_fechado: ['M3 3l18 18', 'M10.6 5.1A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1', 'M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.5 9.5 0 0 0 5.4-1.6', 'M9.9 9.9a3 3 0 0 0 4.2 4.2'],
+  mais: ['M12 5v14', 'M5 12h14'],
 };
 
 /** Fonte única da marca usada na lateral e na entrada. */
 export function marcaY({ tamanho = 30, classe = '' } = {}) {
   return svg('svg', { viewBox: '0 0 32 32', width: tamanho, height: tamanho, 'aria-hidden': 'true', focusable: 'false', class: classe }, [
-    svg('rect', { x: 1, y: 1, width: 30, height: 30, rx: 8, fill: '#ff5a3c', stroke: '#ffffff', 'stroke-width': 1.5 }),
+    svg('rect', { x: 1, y: 1, width: 30, height: 30, rx: 9, fill: '#0c2279' }),
     svg('path', { d: 'M9 9 L16 18 M22 9 L10 27', fill: 'none', stroke: '#ffffff', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
   ]);
 }
@@ -1028,7 +1033,7 @@ export function graficoDeArea(pontos, series, {
     }
 
     pontosDaSerie.push(coords.map(([cx, cy]) => svg('circle', {
-      class: 'area__ponto', cx, cy, r: 4, fill: 'var(--papel)', stroke: s.cor, 'stroke-width': 2.5,
+      class: 'area__ponto', cx, cy, r: 4, fill: 'var(--superficie)', stroke: s.cor, 'stroke-width': 2.5,
     })));
   }
 

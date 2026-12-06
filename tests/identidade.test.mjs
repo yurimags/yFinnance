@@ -19,12 +19,24 @@ function contraste(a, b) {
   const [x,y] = [lum(a),lum(b)].sort((x,y) => y-x);
   return (x+.05)/(y+.05);
 }
-test('TOKENS: as sete cores aprovadas', () => {
+test('TOKENS: as cores aprovadas da identidade Azul meia-noite', () => {
   const t = tokensDe(css, ':root');
-  assert.deepEqual(Object.fromEntries(['noite','tomate','sol','verde','papel','areia','branco'].map((n) => [n,t[`--${n}`]])), {noite:'#14213d',tomate:'#ff5a3c',sol:'#ffd23f',verde:'#1f8a5b',papel:'#fffdf7',areia:'#f1ede2',branco:'#ffffff'});
+  const nomes = ['nanquim','grafite','cinza','nevoa','gelo','linha','branco','meia-noite','verde','coral'];
+  assert.deepEqual(Object.fromEntries(nomes.map((n) => [n,t[`--${n}`]])), {
+    nanquim:'#0f1424', grafite:'#3a4152', cinza:'#5a6172', nevoa:'#f3f4f8', gelo:'#eceef4',
+    linha:'#e6e8ef', branco:'#ffffff', 'meia-noite':'#0c2279', verde:'#0a7a48', coral:'#c43d1a',
+  });
+});
+test('TEMAS: o escuro do sistema repete o escuro escolhido', () => {
+  const escolhido = tokensDe(css, ":root[data-tema='escuro']");
+  const sistema = tokensDe(css, "  :root[data-tema='sistema']");
+  assert.deepEqual(sistema, escolhido);
 });
 test('CONTRASTE: pares de texto passam AA em ambos os temas', () => {
-  const pares = [['texto','fundo'],['texto','superficie'],['texto','superficie-2'],['texto-suave','fundo'],['texto-suave','superficie'],['sobre-acao','acao'],['sobre-destaque-bom','destaque-bom'],['entrada','superficie']];
+  const pares = [['texto','fundo'],['texto','superficie'],['texto','superficie-2'],['texto-medio','superficie'],['texto-suave','fundo'],['texto-suave','superficie'],['texto-suave','superficie-2'],
+    ['sobre-acao','acao'],['acao','superficie'],['sobre-acao-suave','acao-suave'],['sobre-destaque-bom','destaque-bom'],['entrada','superficie'],
+    ['alerta','superficie'],['sobre-alerta-suave','alerta-suave'],['sobre-principal','principal-fundo'],['principal-suave','principal-fundo'],
+    ['sobre-marca','marca-fundo'],['marca-suave','marca-fundo'],['sobre-lateral','lateral-fundo'],['lateral-suave','lateral-fundo']];
   for (const tema of ['claro','escuro']) for (const [a,b] of pares) {
     const r = contraste(resolver(tema,`--${a}`),resolver(tema,`--${b}`));
     assert.ok(r >= 4.5, `${tema}: ${a}/${b}: ${r.toFixed(2)}`);

@@ -1,78 +1,248 @@
+/* ==========================================================================
+   base.css: identidade "Azul meia-noite" (redesenho v2).
+
+   App de banco com identidade própria: o azul meia-noite é a
+   marca, no topo da Início, na lateral e nas ações; neutros frios em volta,
+   cartões brancos sem contorno com cantos de 24 px, botões em pílula,
+   atalhos redondos, Plus Jakarta Sans e números tabulares. O movimento é
+   suave e com mola, e desliga com prefers-reduced-motion.
+
+   Regras que não mudam:
+   - Cor de marca nunca diz positivo ou negativo. Entrada é verde; saída é a
+     cor do texto; alerta (estouro, vencido) é coral com ícone e texto.
+   - Toda cor mora nos tokens abaixo. O resto das folhas só aponta para eles.
+   - Pares de texto medidos em tests/identidade.test.mjs (AA nos dois temas).
+   ========================================================================== */
 :root {
   color-scheme: light;
-  --noite: #14213d;
-  --tomate: #ff5a3c;
-  --tomate-texto: var(--tomate);
-  --sol: #ffd23f;
-  --verde: #1f8a5b;
-  --papel: #fffdf7;
-  --areia: #f1ede2;
+  /* Paleta crua. */
+  --nanquim: #0f1424;
+  --grafite: #3a4152;
+  --cinza: #5a6172;
+  --nevoa: #f3f4f8;
+  --gelo: #eceef4;
+  --linha: #e6e8ef;
+  --linha-forte: #d3d7e2;
   --branco: #ffffff;
-  --fundo: var(--papel);
+  --meia-noite: #0c2279;
+  --meia-noite-escuro: #091a5c;
+  --meia-noite-claro: #e8ebf7;
+  --anil: #3b55c4;
+  --ceu: #9aaaf0;
+  --verde: #0a7a48;
+  --verde-claro: #e3f5ec;
+  --verde-escuro: #075e37;
+  --coral: #c43d1a;
+  --coral-claro: #fcefe9;
+  --coral-escuro: #a8321a;
+  --ambar: #e9a23b;
+  /* Papéis. */
+  --fundo: var(--nevoa);
   --superficie: var(--branco);
-  --superficie-2: var(--areia);
-  --texto: var(--noite);
-  --texto-suave: #51586a;
-  --contorno: var(--noite);
-  --acao: var(--tomate-texto);
-  --sobre-acao: var(--noite);
-  --destaque-bom: var(--sol);
-  --sobre-destaque-bom: var(--noite);
-  --entrada: #176944;
-  --letra-destaque: 'Fraunces', Georgia, serif;
-  --letra-texto: 'Source Sans 3', system-ui, sans-serif;
-  --canto: 16px;
-  --canto-pequeno: 10px;
-  --traco: 2px;
-  --sombra: 3px 3px 0 var(--contorno);
+  --superficie-2: var(--gelo);
+  --superficie-3: #e2e5ee;
+  --texto: var(--nanquim);
+  --texto-medio: var(--grafite);
+  --texto-suave: var(--cinza);
+  --texto-fraco: #8c93a3;
+  --contorno: var(--linha);
+  --contorno-forte: var(--linha-forte);
+  --acao: var(--meia-noite);
+  --acao-hover: var(--meia-noite-escuro);
+  --sobre-acao: var(--branco);
+  --acao-suave: var(--meia-noite-claro);
+  --sobre-acao-suave: var(--meia-noite);
+  --marca-fundo: var(--meia-noite);
+  --sobre-marca: var(--branco);
+  --marca-suave: #b9c3ef;
+  --marca-vidro: #ffffff1f;
+  --destaque-bom: var(--verde-claro);
+  --sobre-destaque-bom: var(--verde-escuro);
+  --alerta: var(--coral);
+  --alerta-suave: var(--coral-claro);
+  --sobre-alerta-suave: var(--coral-escuro);
+  --entrada: var(--verde);
+  --saida: var(--nanquim);
+  --principal-fundo: var(--meia-noite);
+  --sobre-principal: var(--branco);
+  --principal-suave: #b9c3ef;
+  --principal-contorno: #1d3594;
+  --lateral-fundo: var(--meia-noite);
+  --sobre-lateral: var(--branco);
+  --lateral-suave: #b9c3ef;
+  --veu: #070a14;
+  --foco: var(--meia-noite);
+  /* Letra: uma voz só, com algarismos tabulares nos números. */
+  --letra-destaque: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --letra-texto: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --tracking-titulo: -0.025em;
+  --tracking-numero: -0.03em;
+  /* Forma: cantos generosos, botões em pílula, sem contorno nos cartões. */
+  --canto: 24px;
+  --canto-medio: 16px;
+  --canto-pequeno: 12px;
+  --canto-pilula: 999px;
+  --traco: 1px;
+  --sombra: 0 1px 2px rgba(15, 20, 36, 0.04);
+  --elevacao-media: 0 6px 20px -6px rgba(15, 20, 36, 0.12), 0 2px 6px -2px rgba(15, 20, 36, 0.05);
+  --elevacao-alta: 0 28px 56px -16px rgba(15, 20, 36, 0.28), 0 10px 20px -10px rgba(15, 20, 36, 0.1);
+  --anel-foco: 0 0 0 4px rgba(12, 34, 121, 0.16);
   --toque: 44px;
   --passo: 4px;
-  --rapido: 160ms;
-  --serie-1: var(--tomate);
-  --serie-2: var(--sol);
-  --serie-3: var(--verde);
-  --serie-4: var(--texto-suave);
+  /* Movimento: suave e com mola, como num app de banco. */
+  --rapido: 180ms;
+  --medio: 320ms;
+  --lento: 460ms;
+  --suave: cubic-bezier(.2, .8, .2, 1);
+  --mola: cubic-bezier(.32, .72, 0, 1);
+  /* Séries de gráfico: distintas em luminosidade, não só em matiz. */
+  --serie-1: var(--meia-noite);
+  --serie-2: var(--ceu);
+  --serie-3: var(--ambar);
+  --serie-4: #a3aab9;
+  --barra-base: #c9d1f3;
 }
 :root[data-tema='escuro'] {
   color-scheme: dark;
-  --fundo: #0f1830;
-  --superficie: var(--noite);
-  --superficie-2: #1d2d4e;
-  --texto: var(--papel);
-  --texto-suave: #c4c8d1;
-  --contorno: #fffdf73d;
-  --entrada: #72d5a2;
+  --fundo: #070a14;
+  --superficie: #0f1424;
+  --superficie-2: #181f33;
+  --superficie-3: #20283f;
+  --texto: #eef0f7;
+  --texto-medio: #c9cedd;
+  --texto-suave: #9aa3b8;
+  --texto-fraco: #6a7389;
+  --contorno: #212943;
+  --contorno-forte: #2e3756;
+  --acao: #8ea2ff;
+  --acao-hover: #aab9ff;
+  --sobre-acao: #070a14;
+  --acao-suave: #161f45;
+  --sobre-acao-suave: #b4c1ff;
+  --marca-fundo: #0c2279;
+  --sobre-marca: #ffffff;
+  --marca-suave: #b9c3ef;
+  --destaque-bom: #0d2e20;
+  --sobre-destaque-bom: #74e7ae;
+  --alerta: #ff8f6b;
+  --alerta-suave: #33170e;
+  --sobre-alerta-suave: #ffb9a1;
+  --entrada: #4fd394;
+  --saida: #eef0f7;
+  --principal-fundo: #0c2279;
+  --sobre-principal: #ffffff;
+  --principal-suave: #b9c3ef;
+  --principal-contorno: #1d3594;
+  --lateral-fundo: #0a1a5e;
+  --sobre-lateral: #ffffff;
+  --lateral-suave: #b9c3ef;
+  --veu: #000000;
+  --foco: #8ea2ff;
+  --sombra: 0 0 0 1px #ffffff0d;
+  --elevacao-media: 0 0 0 1px #ffffff0f, 0 8px 20px -6px rgba(0, 0, 0, 0.6);
+  --elevacao-alta: 0 0 0 1px #ffffff12, 0 28px 56px -16px rgba(0, 0, 0, 0.8);
+  --anel-foco: 0 0 0 4px rgba(142, 162, 255, 0.25);
+  --serie-1: #8ea2ff;
+  --serie-2: #3b55c4;
+  --serie-3: #e9a23b;
+  --serie-4: #5d6779;
+  --barra-base: #26315a;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-tema='sistema'] {
     color-scheme: dark;
-  --fundo: #0f1830;
-  --superficie: var(--noite);
-  --superficie-2: #1d2d4e;
-  --texto: var(--papel);
-  --texto-suave: #c4c8d1;
-  --contorno: #fffdf73d;
-  --entrada: #72d5a2;
+    --fundo: #070a14;
+    --superficie: #0f1424;
+    --superficie-2: #181f33;
+    --superficie-3: #20283f;
+    --texto: #eef0f7;
+    --texto-medio: #c9cedd;
+    --texto-suave: #9aa3b8;
+    --texto-fraco: #6a7389;
+    --contorno: #212943;
+    --contorno-forte: #2e3756;
+    --acao: #8ea2ff;
+    --acao-hover: #aab9ff;
+    --sobre-acao: #070a14;
+    --acao-suave: #161f45;
+    --sobre-acao-suave: #b4c1ff;
+    --marca-fundo: #0c2279;
+    --sobre-marca: #ffffff;
+    --marca-suave: #b9c3ef;
+    --destaque-bom: #0d2e20;
+    --sobre-destaque-bom: #74e7ae;
+    --alerta: #ff8f6b;
+    --alerta-suave: #33170e;
+    --sobre-alerta-suave: #ffb9a1;
+    --entrada: #4fd394;
+    --saida: #eef0f7;
+    --principal-fundo: #0c2279;
+    --sobre-principal: #ffffff;
+    --principal-suave: #b9c3ef;
+    --principal-contorno: #1d3594;
+    --lateral-fundo: #0a1a5e;
+    --sobre-lateral: #ffffff;
+    --lateral-suave: #b9c3ef;
+    --veu: #000000;
+    --foco: #8ea2ff;
+    --sombra: 0 0 0 1px #ffffff0d;
+    --elevacao-media: 0 0 0 1px #ffffff0f, 0 8px 20px -6px rgba(0, 0, 0, 0.6);
+    --elevacao-alta: 0 0 0 1px #ffffff12, 0 28px 56px -16px rgba(0, 0, 0, 0.8);
+    --anel-foco: 0 0 0 4px rgba(142, 162, 255, 0.25);
+    --serie-1: #8ea2ff;
+    --serie-2: #3b55c4;
+    --serie-3: #e9a23b;
+    --serie-4: #5d6779;
+    --barra-base: #26315a;
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--fundo); color: var(--texto); font-family: var(--letra-texto); line-height: 1.5; }
-h1, h2, h3 { font-family: var(--letra-destaque); line-height: 1.15; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--fundo); color: var(--texto);
+  font-family: var(--letra-texto); font-size: 15px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; -webkit-tap-highlight-color: transparent;
+}
+h1, h2, h3 { font-family: var(--letra-destaque); font-weight: 700; line-height: 1.2; letter-spacing: var(--tracking-titulo); }
 button, input, select, textarea { font: inherit; }
 button, a, input, select { touch-action: manipulation; }
 button, input, select { min-height: var(--toque); }
 button { cursor: pointer; }
 button:disabled { cursor: wait; }
-:focus-visible { outline: 3px solid var(--acao); outline-offset: 4px; }
+::selection { background: var(--acao-suave); color: var(--texto); }
+:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .num { font-variant-numeric: tabular-nums; }
-/* Movimento da identidade: só CSS curto, na abertura de modal e nos
-   avisos (seção 5.3). Movimento reduzido anula tudo logo abaixo. */
+/* Movimento: a tela entra subindo de leve, os cartões em cascata, a folha
+   sobe com mola e tudo que se toca afunda um pouco. Movimento reduzido
+   anula tudo logo abaixo. */
 @keyframes surgir-fundo { from { opacity: 0; } }
-@keyframes surgir-caixa { from { opacity: 0; transform: translateY(6px); } }
-@keyframes entrar-aviso { from { opacity: 0; transform: translateX(16px); } }
+@keyframes surgir-caixa { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@keyframes entrar-aviso { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@keyframes surgir-folha { from { transform: translateY(100%); } }
+@keyframes entrar-tela { from { opacity: 0; transform: translateY(14px); } }
+@keyframes pulsar { 50% { opacity: .55; } }
 .modal { animation: surgir-fundo var(--rapido) ease-out; }
-.modal__caixa { animation: surgir-caixa 180ms ease-out; }
-.aviso-flutuante { animation: entrar-aviso 180ms ease-out; }
+.modal__caixa { animation: surgir-caixa 180ms var(--suave); }
+.aviso-flutuante { animation: entrar-aviso var(--medio) var(--mola); }
+.folha > * { animation: entrar-tela var(--medio) var(--mola) both; }
+.folha > *:nth-child(2) { animation-delay: 40ms; }
+.folha > *:nth-child(3) { animation-delay: 80ms; }
+.folha > *:nth-child(n+4) { animation-delay: 120ms; }
+.escalonar > * { animation: entrar-tela var(--medio) var(--mola) both; }
+.escalonar > *:nth-child(2) { animation-delay: 50ms; }
+.escalonar > *:nth-child(3) { animation-delay: 100ms; }
+.escalonar > *:nth-child(4) { animation-delay: 150ms; }
+.escalonar > *:nth-child(n+5) { animation-delay: 200ms; }
+.tocavel, .acao, .pilula, .lista-linha, .lanc-item, .mais-entrada, .atalho, .area-link, .barra-inferior__area, .resumo__seta, .botao {
+  transition: transform 140ms var(--suave), background-color var(--rapido) ease, color var(--rapido) ease, box-shadow var(--rapido) ease, border-color var(--rapido) ease;
+}
+.tocavel:active, .acao:active, .pilula:active, .lista-linha:active, .lanc-item:active, .mais-entrada:active, .atalho:active, .barra-inferior__area:active, .botao:active:not(:disabled) { transform: scale(.97); }
+.carregando { margin: 0; padding: 24px 0; color: var(--texto-suave); font-weight: 600; animation: pulsar 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+/* Valores escondidos (o olho do topo): o número vira uma barra discreta. */
+.valores-ocultos :is(.ocultavel, .valor-grande__numero, .resumo__numero dd, .lista-linha__valor, .lanc-item__valor, .lancamentos__total dd, .barra-gasto__cab strong, .planos__valores dd, .planos__total strong, .planos__linha-valor strong, .kpi__valor) { color: transparent !important; background: var(--superficie-3); border-radius: 8px; user-select: none; }
+.valores-ocultos :is(.ocultavel, .valor-grande__numero, .kpi__valor) * { visibility: hidden; }
+/* Títulos que recebem foco por programa (troca de tela) não ganham anel. */
+h1[tabindex='-1']:focus, h2[tabindex='-1']:focus, .tela__titulo:focus, main:focus { outline: none; }

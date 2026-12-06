@@ -39,7 +39,7 @@ async (page, pastaCapturas, base = 'http://127.0.0.1:8750') => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
   await page.goto(base + '/#token=galeria');
-  await pronto('Resumo · yFinnance');
+  await pronto('Início · yFinnance');
   conferir('Nenhuma biblioteca de animação no app', await semGlobais());
   await page.goto(base + '/?limpeza=categorias#/categorias');
   await pronto('Categorias · yFinnance');
@@ -51,7 +51,7 @@ async (page, pastaCapturas, base = 'http://127.0.0.1:8750') => {
   const finais = await page.evaluate(() => [...document.querySelectorAll('.kpi__valor')].map((n) => n.textContent));
   conferir('Indicador em dinheiro mostra só o valor final, sem contagem', kpi.final && kpi.vistos.every((v) => finais.includes(v)), kpi);
   await page.goto(base + '/?limpeza=planos#/planos');
-  await pronto('Planos · yFinnance');
+  await pronto('Planejar · yFinnance');
   await page.waitForTimeout(900);
   const barras = await page.evaluate(() => ({
     finais: [...document.querySelectorAll('.barra__preenchida')].map((b) => b.style.width),
@@ -77,7 +77,7 @@ async (page, pastaCapturas, base = 'http://127.0.0.1:8750') => {
       await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: tema === 'claro' ? 'light' : 'dark' });
       await page.evaluate((t) => localStorage.setItem('financas.tema', t), tema);
       await page.goto(base + `/?limpeza=${sufixo}#/resumo`);
-      await pronto('Resumo · yFinnance');
+      await pronto('Início · yFinnance');
       conferir(`${sufixo}: tema aplicado`, await page.evaluate((t) => document.documentElement.dataset.tema === t, tema));
       conferir(`${sufixo}: sem overflow no Resumo`, await semOverflow());
       await foto('01-resumo');
@@ -119,7 +119,7 @@ async (page, pastaCapturas, base = 'http://127.0.0.1:8750') => {
       conferir(`${sufixo}: aviso sai sozinho`, await aviso.count() === 0);
 
       await page.goto(base + `/?limpeza=${sufixo}#/planos`);
-      await pronto('Planos · yFinnance');
+      await pronto('Planejar · yFinnance');
       await quadros();
       conferir(`${sufixo}: sem overflow em Planos`, await semOverflow());
       await foto('05-planos');

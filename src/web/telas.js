@@ -29,12 +29,12 @@ export const TELAS = {};
 /** Quatro áreas; telas secundárias continuam acessíveis por favorito. */
 export const ORDEM_TELAS = ['painel', 'transacoes', 'orcamentos', 'mais', 'relatorios', 'assinaturas', 'categorias', 'ajustes', 'faturas', 'importar', 'fluxo', 'contas'];
 export const GRUPOS_MENU = [
-  { titulo: 'Resumo', telas: ['painel'] },
-  { titulo: 'Lançamentos', telas: ['transacoes'] },
-  { titulo: 'Planos', telas: ['orcamentos'] },
-  { titulo: 'Mais', telas: ['mais'] },
+  { titulo: 'Início', telas: ['painel'] },
+  { titulo: 'Extrato', telas: ['transacoes'] },
+  { titulo: 'Planejar', telas: ['orcamentos'] },
+  { titulo: 'Perfil', telas: ['mais'] },
 ];
-TELAS.mais = { titulo: 'Mais', tecla: 'M', icone: 'ajustes', render: () => renderMais(estado.assinaturaBloqueada) };
+TELAS.mais = { titulo: 'Perfil', tecla: 'M', icone: 'ajustes', render: () => renderMais(estado.assinaturaBloqueada) };
 TELAS['minha-assinatura'] = { titulo: 'Minha assinatura do yFinnance', render: () => renderMinhaAssinatura(api, estado.assinaturaBloqueada) };
 TELAS['meus-dados'] = {
   titulo: 'Meus dados',
@@ -109,7 +109,7 @@ function pilulaDeVariacao(atual, anterior, { bomSubir = true } = {}) {
 }
 
 TELAS.painel = {
-  titulo: 'Resumo',
+  titulo: 'Início',
   tecla: 'P',
   icone: 'painel',
   dica: 'Como você está no dia, na semana, no mês e no ano',
@@ -520,7 +520,7 @@ const VISTAS_MOVIMENTO = [
 ];
 
 TELAS.transacoes = {
-  titulo: 'Lançamentos',
+  titulo: 'Extrato',
   tecla: 'L',
   icone: 'transacoes',
   dica: 'Lançamentos, faturas do cartão e importação',
@@ -3229,7 +3229,7 @@ function graficoDeSaldo(projecoes) {
 // ===========================================================================
 
 TELAS.planos = {
-  titulo: 'Planos',
+  titulo: 'Planejar',
   render: () => renderPlanos({
     api, regime: estado.regime,
     editarOrcamento: formularioOrcamento,

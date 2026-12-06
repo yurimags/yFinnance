@@ -12,6 +12,8 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   const passo = (n) => tela.getByText('Passo ' + n + ' de 3', { exact: true }).waitFor();
   const botao = (name, area = page) => area.getByRole('button', { name, exact: true });
   const h1 = (name) => page.getByRole('heading', { name, exact: true, level: 1 });
+  // A Início saúda pelo nome ("Olá, Yuri") ou só "Olá!": o h1 é o mesmo.
+  const saudacao = () => page.locator('h1.resumo__saudacao');
   const conta = (dados = {}) => ({
     conta_id: 51, nome: 'Conta do dia a dia', arquivada: 0, tipo: 'conta_corrente', moeda: 'BRL',
     saldo_inicial_centavos: 20000, saldo_centavos: 20000, qtd_transacoes: 0, ...dados,
@@ -133,8 +135,8 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
     const m = await medir(alvo);
     conferir('Passo ' + n + ' tem tema, largura, toque, foco e movimento em ' + largura + ' ' + tema,
       m.janela === largura && m.largura === largura && m.tema === tema && m.movimento && m.casca
-        && m.cor === (tema === 'claro' ? 'rgb(20, 33, 61)' : 'rgb(255, 253, 247)')
-        && m.alturas.every((h) => h >= 44) && m.contorno === '3px' && await focado(alvo), m);
+        && m.cor === (tema === 'claro' ? 'rgb(15, 20, 36)' : 'rgb(238, 240, 247)')
+        && m.alturas.every((h) => h >= 44) && m.contorno === '2px' && await focado(alvo), m);
   };
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -224,12 +226,12 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
       conferir('Convite futuro recebe o foco em ' + sufixo, await focado(h1('Seus gastos pelo WhatsApp'))
         && await tela.getByText('Em breve: anote seus gastos pelo WhatsApp', { exact: true }).isVisible());
       await page.keyboard.press('Tab');
-      await verificarTela(botao('Ir para o Resumo', tela), largura, tema, 3);
+      await verificarTela(botao('Ir para o Início', tela), largura, tema, 3);
       await capture('03-whatsapp-' + sufixo);
       await page.keyboard.press('Enter');
       const recente = page.locator('.resumo__ultimos').getByText('Café do dia', { exact: true });
       await recente.waitFor();
-      conferir('Resumo mostra o gasto e recebe foco em ' + sufixo, await focado(h1('Oi!')) && new URL(page.url()).hash === '#/resumo');
+      conferir('Resumo mostra o gasto e recebe foco em ' + sufixo, await focado(saudacao()) && new URL(page.url()).hash === '#/resumo');
       await capture('04-resumo-' + sufixo);
       await navegar('contas');
       await h1('Contas e cartões').waitFor();
@@ -266,12 +268,12 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   await page.reload();
   await passo(3);
   await botao('Pular', tela).click();
-  await h1('Oi!').waitFor();
+  await saudacao().waitFor();
   conferir('Pular as três etapas termina no Resumo sem mutações', new URL(page.url()).hash === '#/resumo'
     && dados.criacoes.length === 0 && dados.compras.length === 0
     && await page.locator('.resumo__convite').getByRole('link', { name: 'Conectar o WhatsApp' }).isVisible());
   await page.reload();
-  await h1('Oi!').waitFor();
+  await saudacao().waitFor();
   conferir('Pular também conclui para este navegador', await tela.count() === 0);
 
   comecar('pular-gasto');
@@ -284,7 +286,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   await passo(3);
   conferir('A folha do + oferece Pular sem registrar gasto', dados.criacoes.length === 1 && dados.compras.length === 0);
   await botao('Pular', tela).click();
-  await h1('Oi!').waitFor();
+  await saudacao().waitFor();
   await navegar('contas');
   await h1('Contas e cartões').waitFor();
   const semGasto = page.locator('tbody tr').filter({ hasText: 'Conta teste' });
@@ -299,7 +301,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   await page.getByLabel('E-mail').fill('teste@example.invalid');
   await page.getByLabel('Senha', { exact: true }).fill('senha-de-teste');
   await botao('Entrar').click();
-  await h1('Planos').waitFor();
+  await h1('Planejar').waitFor();
   conferir('Login com conta arquivada preserva a rota', await tela.count() === 0 && new URL(page.url()).hash === '#/planos');
 
   comecar('conflito');
@@ -316,7 +318,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   const vazio = page.locator('.estado-vazio');
   comecar('pular');
   await ir('resumo');
-  await h1('Oi!').waitFor();
+  await saudacao().waitFor();
   await capture('06-resumo-sem-conta-1280-escuro');
   await vazio.getByRole('link', { name: 'Criar sua primeira conta' }).click();
   await h1('Contas e cartões').waitFor();
@@ -326,7 +328,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   conferir('Resumo vazio leva a Contas, que oferece o cadastro existente', new URL(page.url()).hash === '#/contas'
     && await botao('Criar primeira conta').isVisible());
   await navegar('lancamentos');
-  await h1('Lançamentos').waitFor();
+  await h1('Extrato').waitFor();
   await botao('Criar uma conta', vazio).click();
   await page.getByRole('dialog', { name: 'Nova conta' }).waitFor();
   await page.keyboard.press('Escape');
@@ -346,13 +348,13 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
 
   comecar('pular-gasto');
   await ir('resumo');
-  await h1('Oi!').waitFor();
+  await saudacao().waitFor();
   await botao('Lançar um gasto', page.locator('.resumo__ultimos')).click();
   await page.getByRole('dialog', { name: 'Novo lançamento' }).waitFor();
   await page.keyboard.press('Escape');
   conferir('Resumo vazio com conta abre a folha do +', await botao('Lançar um gasto', page.locator('.resumo__ultimos')).isVisible());
   await navegar('lancamentos');
-  await h1('Lançamentos').waitFor();
+  await h1('Extrato').waitFor();
   const busca = page.getByRole('searchbox');
   await busca.fill('sem resultado');
   await botao('Limpar busca e filtros', vazio).click();
@@ -360,7 +362,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   conferir('Lista filtrada vazia limpa a busca e volta à primeira ação',
     await busca.inputValue() === '' && await botao('Lançar um gasto', vazio).isVisible());
   await navegar('planos');
-  await h1('Planos').waitFor();
+  await h1('Planejar').waitFor();
   const orcamento = page.getByRole('region', { name: 'Orçamento do mês' });
   const fixas = page.getByRole('region', { name: 'Contas fixas e assinaturas' });
   const parcelas = page.getByRole('region', { name: 'Parcelas a vencer' });

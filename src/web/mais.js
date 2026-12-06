@@ -43,12 +43,38 @@ function listaDeEntradas(itens) {
     ])])));
 }
 
+/** Cartão de quem está usando o app: avatar com a inicial, nome e e-mail. */
+function cartaoDoPerfil() {
+  const avatar = el('span', { class: 'perfil-cartao__avatar', 'aria-hidden': 'true', texto: 'y' });
+  const nome = el('strong', { class: 'perfil-cartao__nome', texto: 'Seu perfil' });
+  const email = el('span', { class: 'perfil-cartao__email', hidden: true });
+  const raiz = el('section', { class: 'perfil-cartao', 'aria-label': 'Sua conta' }, [
+    avatar, el('span', { class: 'perfil-cartao__texto' }, [nome, email]),
+  ]);
+  // Import tardio: mais.js também é lido pelos testes de casca, fora do navegador.
+  import('./app.js').then(({ api }) => api('/api/auth/eu')).then((eu) => {
+    const u = eu?.usuario;
+    const nomeCompleto = String(u?.nome ?? '').trim();
+    if (nomeCompleto) {
+      nome.textContent = nomeCompleto;
+      avatar.textContent = nomeCompleto.charAt(0).toLocaleUpperCase('pt-BR');
+    }
+    if (u?.email) { email.textContent = u.email; email.hidden = false; }
+  }).catch(() => { /* sem resposta, fica o "Seu perfil" */ });
+  return raiz;
+}
+
+const TITULOS_DOS_GRUPOS = ['Sua conta', 'Preferências'];
+
 export function renderMais(bloqueio) {
   const grupos = bloqueio
     ? [[assinatura, ['meus-dados', 'arquivo', 'Meus dados', 'Veja as opções para baixar seus dados.'], saida]]
     : [[...organizacao, assinatura], [...preferencias, saida]];
-  return paginaMais('Mais', [
-    el('nav', { class: 'mais-grade', 'aria-label': 'Configurações de Mais' }, grupos.map(listaDeEntradas)),
+  const titulos = bloqueio ? ['Sua assinatura'] : TITULOS_DOS_GRUPOS;
+  return paginaMais('Perfil', [
+    cartaoDoPerfil(),
+    el('nav', { class: 'mais-grade', 'aria-label': 'Configurações do Perfil' }, grupos.map((itens, i) =>
+      el('section', { class: 'mais-grupo' }, [el('h2', { class: 'mais-grupo__titulo', texto: titulos[i] }), listaDeEntradas(itens)]))),
     bloqueio ? null : el('a', { class: 'mais-link', href: '#/ajustes', texto: 'Ajustes avançados' }),
   ], bloqueio?.mensagem ?? 'Gerencie suas contas, sua assinatura e suas preferências.');
 }

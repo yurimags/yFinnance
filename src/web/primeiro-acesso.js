@@ -34,12 +34,16 @@ function tela(passo, titulo, descricao, corpo) {
   const h1 = el('h1', { tabindex: -1, texto: titulo });
   return el('div', { class: 'primeiro-acesso' }, [
     el('div', { class: 'primeiro-acesso__conteudo' }, [
-      el('header', { class: 'primeiro-acesso__topo' }, [
-        el('div', { class: 'primeiro-acesso__marca' }, [marcaY({ tamanho: 42 }), 'yFinnance']),
-        el('p', { class: 'primeiro-acesso__passo', texto: `Passo ${passo} de 3` }),
+      el('div', { class: 'primeiro-acesso__faixa' }, [
+        el('header', { class: 'primeiro-acesso__topo' }, [
+          el('div', { class: 'primeiro-acesso__marca' }, [marcaY({ tamanho: 42 }), 'yFinnance']),
+          el('p', { class: 'primeiro-acesso__passo', texto: `Passo ${passo} de 3` }),
+        ]),
+        el('div', { class: 'primeiro-acesso__trilho', 'aria-hidden': 'true' }, [1, 2, 3].map((n) =>
+          el('span', { class: n <= passo ? 'primeiro-acesso__etapa primeiro-acesso__etapa--feita' : 'primeiro-acesso__etapa' }))),
+        h1,
+        el('p', { class: 'primeiro-acesso__descricao', texto: descricao }),
       ]),
-      h1,
-      el('p', { class: 'primeiro-acesso__descricao texto-suave', texto: descricao }),
       cartao(corpo, { classe: 'primeiro-acesso__cartao' }),
     ]),
   ]);
@@ -159,12 +163,12 @@ export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamen
       pular.disabled = true;
       void aoConcluir();
     };
-    const continuar = botao('Ir para o Resumo', terminar);
+    const continuar = botao('Ir para o Início', terminar);
     const pular = botao('Pular', terminar, true);
     apresentar(tela(3, 'Seus gastos pelo WhatsApp', CONVITE_WHATSAPP, [
       el('div', { class: 'primeiro-acesso__convite' }, [
         icone('entrada', { tamanho: 36 }),
-        el('p', { texto: 'Você encontra este convite no Resumo e em Mais.' }),
+        el('p', { texto: 'Você encontra este convite na tela Início e no Perfil.' }),
       ]),
       el('div', { class: 'primeiro-acesso__acoes' }, [continuar, pular]),
     ]));

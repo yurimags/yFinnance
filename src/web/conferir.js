@@ -43,7 +43,7 @@ export async function renderConferir() {
   const alerta = el('p', { class: 'conferir__alerta', role: 'alert' });
   const lista = el('div', { class: 'conferir__lista' });
   const raiz = el('div', { class: 'lancamentos conferir' }, [
-    el('div', { class: 'lancamentos__topo' }, [el('h1', { class: 'lancamentos__titulo', texto: 'Lançamentos' })]),
+    el('div', { class: 'lancamentos__topo' }, [el('h1', { class: 'lancamentos__titulo', texto: 'Extrato' })]),
     abasDeLancamentos('conferir', { pendentes: estado.pendentesConferir }),
     el('p', { class: 'texto-suave conferir__intro', texto: 'O que o assistente entendeu das suas mensagens. Confira antes de virar lançamento.' }),
     el('a', { href: ROTA_TELEGRAM, class: 'mais-link', texto: 'Configurar Telegram' }),

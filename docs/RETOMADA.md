@@ -1,4 +1,18 @@
-# Retomada em 02/12/2026
+# Retomada em 06/12/2026
+
+## Redesenho v2 (Azul meia-noite)
+
+- Branch local `redesenho/v2`, criada a partir de `redesenho/parte-8`
+  (`579dd2a`), no worktree `.worktrees/v2` dentro de `C:\financas`.
+- Nova identidade de app de banco: azul meia-noite `#0c2279`, Plus Jakarta
+  Sans, cartões de 24 px, pílulas, atalhos redondos, movimento com mola e o
+  olho que esconde os valores. Áreas renomeadas para Início, Extrato,
+  Planejar e Perfil (endereços antigos continuam valendo).
+- Especificação: `docs/superpowers/specs/2026-12-06-redesenho-v2-azul-meia-noite.md`.
+  Registro: `docs/superpowers/execucoes/2026-12-06-redesenho-v2.md`.
+- Galeria: 440/440 nas oito conferências. Testes de front sem banco: 126/126.
+  A suíte completa com banco precisa ser rodada no computador do dono.
+- Sem push, deploy ou merge.
 
 ## Estado
 

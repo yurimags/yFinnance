@@ -1,53 +1,40 @@
+/* Primeiro acesso: faixa azul meia-noite com a marca, o passo e o título;
+   o cartão da etapa sobe por cima dela. */
 body.primeiro-acesso-ativo .pular { display: none; }
-.primeiro-acesso {
-  display: grid;
-  place-items: center;
-  min-height: 100dvh;
-  padding: clamp(24px, 6vw, 56px) 20px;
-}
-.primeiro-acesso__conteudo { width: min(100%, 32rem); }
-.primeiro-acesso__topo {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 24px;
-}
-.primeiro-acesso__marca {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font: 700 24px var(--letra-destaque);
-}
-.primeiro-acesso__passo {
-  margin: 0;
-  padding: 4px 12px;
-  border-radius: 24px;
-  background: var(--superficie-2);
-  font-weight: 700;
-}
-.primeiro-acesso h1 {
-  margin: 0 0 12px;
-  font: 600 clamp(34px, 5vw, 48px)/1.1 var(--letra-destaque);
-}
-.primeiro-acesso__descricao { margin: 0 0 24px; max-width: 42ch; font-size: 18px; }
-.primeiro-acesso__cartao { padding: clamp(16px, 5vw, 28px); }
+.primeiro-acesso { display: grid; place-items: center; min-height: 100dvh; padding: 40px 24px; }
+.primeiro-acesso__conteudo { width: min(100%, 34rem); }
+.primeiro-acesso__faixa { position: relative; padding: 26px 28px 76px; border-radius: 28px; background: var(--marca-fundo); color: var(--sobre-marca); box-shadow: var(--elevacao-media); overflow: hidden; }
+.primeiro-acesso__faixa::after { content: ''; position: absolute; right: -90px; top: -130px; width: 300px; height: 300px; border-radius: 50%; background: var(--marca-vidro); pointer-events: none; }
+.primeiro-acesso__faixa > * { position: relative; z-index: 1; }
+.primeiro-acesso__faixa :focus-visible { outline-color: var(--sobre-marca); }
+.primeiro-acesso__topo { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
+.primeiro-acesso__marca { display: inline-flex; align-items: center; gap: 10px; font: 800 21px var(--letra-destaque); letter-spacing: -0.04em; }
+.primeiro-acesso__marca svg rect { fill: var(--branco); }
+.primeiro-acesso__marca svg path { stroke: var(--meia-noite); }
+.primeiro-acesso__passo { margin: 0; padding: 5px 12px; border-radius: var(--canto-pilula); background: var(--marca-vidro); color: var(--sobre-marca); font-size: 13px; font-weight: 700; }
+.primeiro-acesso__trilho { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 22px; }
+.primeiro-acesso__etapa { height: 5px; border-radius: var(--canto-pilula); background: var(--marca-vidro); }
+.primeiro-acesso__etapa--feita { background: var(--branco); }
+.primeiro-acesso h1 { margin: 0 0 10px; font: 800 clamp(28px, 4.6vw, 34px)/1.15 var(--letra-destaque); letter-spacing: -0.035em; }
+.primeiro-acesso h1:focus { outline: none; }
+.primeiro-acesso__descricao { margin: 0; max-width: 42ch; color: var(--marca-suave); font-size: 16px; }
+.primeiro-acesso__cartao { position: relative; margin: -48px 14px 0; padding: clamp(20px, 5vw, 28px); box-shadow: var(--elevacao-alta); }
 .primeiro-acesso__form { display: grid; gap: 16px; }
 .primeiro-acesso__form .campo { margin: 0; }
-.primeiro-acesso__form .campo__rotulo { color: var(--texto); font-size: 16px; }
+.primeiro-acesso__form .campo__rotulo { color: var(--texto-medio); font-size: 14px; font-weight: 600; }
 .primeiro-acesso__form .entrada { width: 100%; min-height: var(--toque); }
-.primeiro-acesso__form .campo__erro { margin: 0; font-size: 16px; }
+.primeiro-acesso__form .campo__erro { margin: 0; font-size: 14px; }
 .primeiro-acesso__form .campo__erro:empty { display: none; }
-.primeiro-acesso__acoes { display: flex; flex-wrap: wrap; gap: 12px; }
-.primeiro-acesso__convite {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 12px;
-  align-items: start;
-  margin-bottom: 20px;
-  font-size: 17px;
+.primeiro-acesso__acoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.primeiro-acesso__acoes .acao { flex: 1 1 auto; }
+.primeiro-acesso__convite { display: grid; grid-template-columns: 56px 1fr; gap: 14px; align-items: center; margin-bottom: 20px; font-size: 15px; }
+.primeiro-acesso__convite > svg { box-sizing: content-box; width: 28px; height: 28px; padding: 14px; border-radius: 50%; background: var(--acao-suave); color: var(--sobre-acao-suave); }
+.primeiro-acesso__convite p { margin: 0; color: var(--texto-medio); }
+.primeiro-acesso-ativo .folha-lancamento .folha-modal__topo h2 { font-size: clamp(19px, 4.5vw, 22px); }
+.primeiro-acesso-ativo .folha-lancamento .primeiro-acesso__passo { justify-self: start; background: var(--acao-suave); color: var(--sobre-acao-suave); }
+@media (max-width: 899px) {
+  .primeiro-acesso { place-items: start stretch; min-height: 0; padding: 0 16px 32px; }
+  .primeiro-acesso__conteudo { width: auto; }
+  .primeiro-acesso__faixa { margin: 0 -16px; padding: calc(20px + env(safe-area-inset-top)) 20px 72px; border-radius: 0 0 28px 28px; box-shadow: none; }
+  .primeiro-acesso__cartao { margin: -48px 0 0; }
 }
-.primeiro-acesso__convite p { margin: 0; }
-.primeiro-acesso-ativo .folha-lancamento .folha-modal__topo h2 { font-size: clamp(21px, 5vw, 26px); }
-.primeiro-acesso-ativo .folha-lancamento .primeiro-acesso__passo { justify-self: start; }

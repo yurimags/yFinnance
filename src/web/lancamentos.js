@@ -35,7 +35,7 @@ const ABAS = [
 export function abasDeLancamentos(atual, { pendentes = 0 } = {}) {
   const n = Number(pendentes) || 0;
   const visiveis = ABAS.filter((a) => a.id !== 'conferir' || n > 0 || atual === 'conferir');
-  return el('nav', { class: 'lancamentos__abas pilulas', 'aria-label': 'Vistas de Lançamentos', dados: { atual } }, visiveis.map((a) => el('a', {
+  return el('nav', { class: 'lancamentos__abas pilulas', 'aria-label': 'Vistas do Extrato', dados: { atual } }, visiveis.map((a) => el('a', {
     class: 'pilula',
     href: a.rota,
     'aria-current': a.id === atual ? 'page' : null,
@@ -155,7 +155,7 @@ export async function renderLancamentos(args = []) {
   const lote = el('div', { class: 'lancamentos__lote', role: 'region', 'aria-label': 'Ações nos selecionados', hidden: true });
 
   raiz.append(
-    el('div', { class: 'lancamentos__topo' }, [el('h1', { class: 'lancamentos__titulo', texto: 'Lançamentos' })]),
+    el('div', { class: 'lancamentos__topo' }, [el('h1', { class: 'lancamentos__titulo', texto: 'Extrato' })]),
     abasDeLancamentos('tudo', { pendentes: estado.pendentesConferir }),
     el('div', { class: 'lancamentos__busca' }, [el('div', { class: 'lancamentos__busca-caixa' }, [icone('lupa', { tamanho: 20 }), busca]), botaoFiltros]),
     ativos, totais, ordem, lote, lista, rodape,
