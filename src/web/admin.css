@@ -1,48 +1,60 @@
-/* Painel do operador com a identidade Fintech premium. Só tokens de base.css; a estrutura do painel não muda. */
+/* Painel do operador com a identidade Azul meia-noite. Só tokens de base.css; a estrutura do painel não muda. */
 .app--sem-lateral .folha { max-width: 1240px; padding: 32px 40px 80px; }
 
-/* Topo: faixa clara com a marca e um contorno fino, como a lateral do app. */
-.topo { position: sticky; top: 0; z-index: 30; height: auto; min-height: 64px; padding: 10px 40px; gap: 12px 24px; flex-wrap: wrap; background: var(--lateral-fundo); color: var(--texto); border: 0; border-bottom: var(--traco) solid var(--contorno); box-shadow: var(--sombra); backdrop-filter: none; }
-.topo .marca { color: var(--texto); }
+/* Topo: faixa azul meia-noite com a marca invertida, como a lateral do app. */
+.topo { position: sticky; top: 0; z-index: 30; height: auto; min-height: 68px; padding: 10px 40px; gap: 12px 24px; flex-wrap: wrap; background: var(--marca-fundo); color: var(--sobre-marca); border: 0; box-shadow: var(--elevacao-media); backdrop-filter: none; }
+.topo .marca { gap: 12px; color: var(--sobre-marca); text-decoration: none; }
 .topo .marca__simbolo { width: auto; height: auto; border-radius: 0; }
-.topo .marca__nome { font: 700 18px/1.1 var(--letra-destaque); letter-spacing: -0.025em; }
-.topo .marca__sub { color: var(--texto-suave); font-size: 13px; }
-.topo__acoes { flex-wrap: wrap; gap: 8px; min-width: 0; }
-.topo__acoes .hud-rotulo { color: var(--texto-suave); font-size: 14px; overflow-wrap: anywhere; min-width: 0; margin-right: 8px; }
-.topo__acoes .botao { background: transparent; color: var(--texto-medio); border-color: transparent; box-shadow: none; padding: 8px 12px; font-weight: 600; }
-.topo__acoes .botao:hover:not(:disabled) { background: var(--superficie-2); color: var(--texto); border-color: transparent; }
+.topo .marca__simbolo svg rect { fill: var(--branco); }
+.topo .marca__simbolo svg path { stroke: var(--meia-noite); }
+.topo .marca__nome { color: var(--sobre-marca); font: 800 19px/1.1 var(--letra-destaque); letter-spacing: -0.04em; }
+.topo .marca__sub { color: var(--marca-suave); font-size: 13px; font-weight: 500; }
+.topo :focus-visible { outline-color: var(--sobre-marca); }
+.topo__acoes { flex-wrap: wrap; gap: 6px; min-width: 0; }
+.topo__acoes .hud-rotulo { color: var(--marca-suave); font-size: 14px; overflow-wrap: anywhere; min-width: 0; margin-right: 8px; }
+.topo__acoes .botao { background: transparent; color: var(--sobre-marca); border-color: transparent; border-radius: var(--canto-pilula); box-shadow: none; padding: 8px 16px; font-weight: 700; }
+.topo__acoes .botao:hover:not(:disabled) { background: var(--marca-vidro); color: var(--sobre-marca); border-color: transparent; }
 
-/* Entrada: o mesmo desenho da entrada do app, dentro da folha. */
-.entrar { display: grid; place-items: center; min-height: 0; padding: 32px 0 48px; background: none; }
+/* Entrada: cartão branco centrado, logo abaixo da faixa azul do topo. */
+.entrar { display: grid; place-items: center; min-height: 0; padding: 40px 0 56px; background: none; }
 .entrar__conteudo { width: min(100%, 440px); }
-.entrar__marca { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 28px; color: var(--texto); font: 700 22px var(--letra-destaque); letter-spacing: -0.025em; }
-.entrar__titulo { margin: 0 0 8px; font: 600 clamp(26px, 4vw, 30px)/1.2 var(--letra-destaque); letter-spacing: var(--tracking-titulo); text-align: center; }
+.entrar__marca { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 24px; color: var(--texto); font: 800 24px var(--letra-destaque); letter-spacing: -0.04em; }
+.entrar__titulo { margin: 0 0 8px; font: 800 clamp(26px, 4vw, 32px)/1.2 var(--letra-destaque); letter-spacing: -0.035em; text-align: center; }
 .entrar__sub { margin: 0 auto 28px; max-width: 36ch; color: var(--texto-suave); text-align: center; font-size: 15px; }
-.entrar__cartao { display: grid; gap: 18px; padding: 28px; background: var(--superficie); color: var(--texto); border: var(--traco) solid var(--contorno); border-radius: var(--canto); box-shadow: var(--elevacao-media); }
+.entrar__cartao { display: grid; gap: 18px; padding: 28px; background: var(--superficie); color: var(--texto); border: 0; border-radius: var(--canto); box-shadow: var(--elevacao-alta); }
 .entrar__cartao .campo { margin: 0; }
-.entrar__cartao .campo__rotulo { color: var(--texto-medio); font-size: 14px; font-weight: 500; }
-.entrar__cartao .entrada { width: 100%; padding: 11px 12px; }
+.entrar__cartao .campo__rotulo { color: var(--texto-medio); font-size: 14px; font-weight: 600; }
+.entrar__cartao .entrada { width: 100%; padding: 11px 14px; }
 .entrar__cartao .campo__erro { margin: 0; }
 .entrar__acao { width: auto; padding: 0; margin: 0; }
-.entrar__acao .botao { width: 100%; min-height: var(--toque); justify-content: center; font-size: 15px; font-weight: 600; }
+.entrar__acao .botao { width: 100%; min-height: 48px; justify-content: center; font-size: 15px; font-weight: 700; }
 
-/* Botões e linhas de ação. */
+/* Cartões, botões e tabelas: o mesmo desenho do app (pílulas, cartões sem contorno). */
+.secao, .kpi { border: 0; border-radius: var(--canto); box-shadow: var(--sombra); }
+.tela__titulo { font-weight: 800; letter-spacing: -0.035em; }
 .acoes-linha { flex-wrap: wrap; gap: 8px; align-items: center; }
-.botao { padding: 8px 16px; font-weight: 600; }
-.botao--mini { padding: 4px 10px; font-size: 13px; }
+.botao { border-radius: var(--canto-pilula); padding: 8px 18px; font-weight: 700; }
+.botao--forte, .botao--forte:hover:not(:disabled) { background: var(--acao); color: var(--sobre-acao); border-color: var(--acao); }
+.botao--mini { padding: 4px 14px; font-size: 13px; }
+.botao--fantasma { border-color: transparent; background: var(--acao-suave); color: var(--sobre-acao-suave); }
+.botao--fantasma:hover:not(:disabled) { background: var(--superficie-3); color: var(--texto); border-color: transparent; }
+.botao--perigo { border-color: transparent; background: var(--alerta-suave); color: var(--sobre-alerta-suave); }
 .botao--perigo:hover:not(:disabled) { background: var(--alerta-suave); color: var(--sobre-alerta-suave); border-color: var(--alerta); }
+.entrada { border-radius: var(--canto-pequeno); }
 .hud-rotulo { color: var(--texto-suave); font-size: 14px; }
-.tabela th { font-size: 12px; color: var(--texto-suave); }
+.tabela th { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--texto-suave); }
 .tabela td { font-size: 14px; }
+.tabela tbody tr { transition: background var(--rapido) ease; }
 .tabela code { overflow-wrap: anywhere; }
+.pill { border-radius: var(--canto-pilula); font-weight: 700; }
 .operador-voce { color: var(--texto-suave); font-weight: 600; }
 
 @media (max-width: 899px) {
   .app--sem-lateral .folha { padding: 24px 16px 64px; }
-  .topo { position: static; padding: 16px; }
+  .topo { position: static; padding: 14px 16px; }
   .topo__acoes { width: 100%; margin-left: 0; }
   .topo__acoes .hud-rotulo { flex-basis: 100%; margin: 0; }
   .entrar { padding: 16px 0 32px; }
-  .entrar__cartao { padding: 24px; }
+  .entrar__cartao { padding: 22px; }
   .acoes-linha { justify-content: flex-start; }
 }
