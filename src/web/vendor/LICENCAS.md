@@ -13,7 +13,7 @@ Download de desenvolvimento: `infra/baixar-fontes.mjs`. Sem rede em runtime.
 
 | Família | Uso | Pesos | Subsets | Origem |
 |---|---|---|---|---|
-| Inter | toda a interface: títulos, texto e números tabulares | 400 a 700 (variável) | latin, latin-ext | https://github.com/rsms/inter |
+| Plus Jakarta Sans | toda a interface: títulos, texto e números tabulares | 400 a 800 (variável) | latin, latin-ext | https://github.com/tokotype/PlusJakartaSans |
 
 2 arquivos originais (um por subset), sem alteração. A fonte não é vendida
 isoladamente. Os nomes reservados foram preservados. A SIL Open Font License 1.1

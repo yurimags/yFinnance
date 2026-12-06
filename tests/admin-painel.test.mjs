@@ -52,7 +52,7 @@ test('admin.html carrega a identidade Fintech premium e segue o tema do sistema'
   const html = ler('admin.html');
   for (const folha of ['/base.css', '/ponte.css', '/admin.css']) assert.ok(html.includes(`href="${folha}"`), folha);
   assert.match(html, /<html lang="pt-BR" data-tema="sistema">/);
-  assert.match(html, /<meta name="theme-color" content="#2454d6">/);
+  assert.match(html, /<meta name="theme-color" content="#0c2279">/);
   assert.ok(!/<style/.test(html), 'nenhum <style> inline');
   assert.ok(!/\sstyle=/.test(html), 'nenhum atributo style');
   assert.ok(!/<script(?![^>]*\bsrc=)/.test(html), 'nenhum <script> inline');

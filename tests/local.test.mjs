@@ -615,7 +615,7 @@ test('VENDOR — nenhuma biblioteca de terceiro em JavaScript', () => {
     // `String.raw`: num template literal comum, `\b` vira backspace e a regex nunca casa.
     assert.ok(!new RegExp(String.raw`\b${nome}\b`, 'i').test(licencas), `LICENCAS.md ainda cita ${nome}`);
   }
-  assert.match(licencas, /Inter/);
+  assert.match(licencas, /Plus Jakarta Sans/);
 });
 
 /**
@@ -674,20 +674,20 @@ test('CASCA — o tema antigo saiu', () => {
 test('FONTES — a voz da identidade é servida por este processo', () => {
   const dir = path.join(RAIZ, 'src', 'web', 'fontes');
   const arquivos = fs.readdirSync(dir).filter((n) => n.endsWith('.woff2'));
-  // A Inter é variável: um arquivo por subset cobre de 400 a 700.
+  // A Plus Jakarta Sans é variável: um arquivo por subset cobre de 400 a 800.
   assert.ok(arquivos.length >= 2, `esperava os 2 .woff2, achei ${arquivos.length}`);
 
   // A família, e os dois subsets. O `latin-ext` não é opcional: sem ele
   // os glifos de português caem para a pilha do sistema NO MEIO de uma palavra
   // acentuada, o que é pior que não ter a fonte.
-  for (const familia of ['inter']) {
+  for (const familia of ['plus-jakarta-sans']) {
     for (const subset of ['latin', 'latin-ext']) {
       assert.ok(arquivos.some((a) => a.startsWith(familia) && a.includes(subset)),
         `falta ${familia} / ${subset}`);
     }
   }
 
-  assert.ok(!arquivos.some((n) => /^(chakra-petch|space-grotesk|jetbrains-mono|fraunces|source-sans-3)/.test(n)));
+  assert.ok(!arquivos.some((n) => /^(chakra-petch|space-grotesk|jetbrains-mono|fraunces|source-sans-3|inter-)/.test(n)));
   // E nenhuma pilha de fonte, folha ou página ainda pede as famílias antigas.
   const web = path.join(RAIZ, 'src', 'web');
   for (const nome of fs.readdirSync(web).filter((n) => /\.(css|html|js)$/.test(n))) {
@@ -701,7 +701,7 @@ test('FONTES — a voz da identidade é servida por este processo', () => {
   }
 
   const licencas = fs.readFileSync(path.join(DIR_VENDOR, 'LICENCAS.md'), 'utf8');
-  assert.match(licencas, /Inter/);
+  assert.match(licencas, /Plus Jakarta Sans/);
   assert.match(licencas, /Open Font License/, 'a OFL da fonte precisa continuar declarada');
 });
 
@@ -749,10 +749,10 @@ test('MARCA — o favicon é SVG válido', () => {
     'elemento aberto e não fechado');
 });
 
-test('MARCA — y branco no quadrado cobalto, sem gradiente', () => {
+test('MARCA — y branco no quadrado azul meia-noite, sem gradiente', () => {
   for (const arquivo of ['favicon.svg', 'componentes.js']) {
     const s = fs.readFileSync(path.join(RAIZ, 'src/web', arquivo), 'utf8');
-    assert.match(s, /#2454d6/); assert.match(s, /#ffffff/);
+    assert.match(s, /#0c2279/); assert.match(s, /#ffffff/);
     assert.ok(!/#3677f0|#1f54df|--logo-/.test(s));
     const marca = arquivo === 'componentes.js' ? s.slice(s.indexOf('export function marcaY'), s.indexOf('export function icone')) : s;
     assert.ok(!/linearGradient/.test(marca));

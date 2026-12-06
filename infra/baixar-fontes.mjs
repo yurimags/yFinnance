@@ -1,10 +1,10 @@
 /**
- * Baixa a fonte OFL do yFinnance (Inter, latin + latin-ext) e gera `fontes.css`
+ * Baixa a fonte OFL do yFinnance (Plus Jakarta Sans, latin + latin-ext) e gera `fontes.css`
  * local. Rodado UMA VEZ, em desenvolvimento: o app em runtime nao fala com
  * ninguem (CSP `font-src 'self'`).
  *
- * A Inter chega como fonte variavel: um arquivo por subset cobre os pesos de
- * 400 a 700. Por isso o CSS gerado declara a faixa de peso, e nao um arquivo
+ * A Plus Jakarta Sans chega como fonte variavel: um arquivo por subset cobre os pesos de
+ * 400 a 800. Por isso o CSS gerado declara a faixa de peso, e nao um arquivo
  * por peso.
  *
  * Uso: node infra/baixar-fontes.mjs src/web/fontes
@@ -14,9 +14,9 @@ import path from 'node:path';
 
 const DEST = process.argv[2];
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
-const URL_CSS = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap';
+const URL_CSS = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400..800&display=swap';
 
-const APELIDO = { 'Inter': 'inter' };
+const APELIDO = { 'Plus Jakarta Sans': 'plus-jakarta-sans' };
 const SUBSETS = new Set(['latin', 'latin-ext']);
 
 const css = await fetch(URL_CSS, { headers: { 'User-Agent': UA } }).then((r) => r.text());
@@ -45,7 +45,7 @@ for (const [, subset, bloco] of blocos) {
 const cabecalho = `/* ==========================================================================
    fontes.css — GERADO. Nao edite a mao.
 
-   A voz da identidade yFinnance (Inter, fonte variavel de 400 a 700),
+   A voz da identidade yFinnance (Plus Jakarta Sans, variavel de 400 a 800),
    hospedada AQUI. O download aconteceu uma vez, em desenvolvimento
    (\`infra/baixar-fontes.mjs\`); o app em runtime nao fala com origem
    nenhuma: a CSP declara \`font-src 'self'\` e a restricao 2.1 do projeto

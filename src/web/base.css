@@ -1,9 +1,11 @@
 /* ==========================================================================
-   base.css: identidade "Fintech premium" (redesenho v2).
+   base.css: identidade "Azul meia-noite" (redesenho v2).
 
-   Sóbria e confiável: neutros frios, um único acento de marca (cobalto),
-   contornos de 1 px, sombras curtas e suaves, Inter em toda a interface e
-   números tabulares. Hierarquia por tamanho, peso e espaço, não por cor.
+   App de banco com identidade própria: o azul meia-noite é a
+   marca, no topo da Início, na lateral e nas ações; neutros frios em volta,
+   cartões brancos sem contorno com cantos de 24 px, botões em pílula,
+   atalhos redondos, Plus Jakarta Sans e números tabulares. O movimento é
+   suave e com mola, e desliga com prefers-reduced-motion.
 
    Regras que não mudam:
    - Cor de marca nunca diz positivo ou negativo. Entrada é verde; saída é a
@@ -14,41 +16,46 @@
 :root {
   color-scheme: light;
   /* Paleta crua. */
-  --nanquim: #101828;
-  --grafite: #344054;
-  --cinza: #556070;
-  --nevoa: #f5f6f8;
-  --gelo: #eef1f5;
-  --linha: #e3e7ed;
-  --linha-forte: #cfd5de;
+  --nanquim: #0f1424;
+  --grafite: #3a4152;
+  --cinza: #5a6172;
+  --nevoa: #f3f4f8;
+  --gelo: #eceef4;
+  --linha: #e6e8ef;
+  --linha-forte: #d3d7e2;
   --branco: #ffffff;
-  --cobalto: #2454d6;
-  --cobalto-escuro: #1c43b0;
-  --cobalto-claro: #eaf0fd;
-  --verde: #067647;
-  --verde-claro: #e8f6ee;
-  --verde-escuro: #05603a;
-  --coral: #c4320a;
-  --coral-claro: #fdf0eb;
-  --coral-escuro: #b42318;
-  --ceu: #8aa4ec;
+  --meia-noite: #0c2279;
+  --meia-noite-escuro: #091a5c;
+  --meia-noite-claro: #e8ebf7;
+  --anil: #3b55c4;
+  --ceu: #9aaaf0;
+  --verde: #0a7a48;
+  --verde-claro: #e3f5ec;
+  --verde-escuro: #075e37;
+  --coral: #c43d1a;
+  --coral-claro: #fcefe9;
+  --coral-escuro: #a8321a;
   --ambar: #e9a23b;
   /* Papéis. */
   --fundo: var(--nevoa);
   --superficie: var(--branco);
   --superficie-2: var(--gelo);
-  --superficie-3: #e6eaf0;
+  --superficie-3: #e2e5ee;
   --texto: var(--nanquim);
   --texto-medio: var(--grafite);
   --texto-suave: var(--cinza);
-  --texto-fraco: #8a93a3;
+  --texto-fraco: #8c93a3;
   --contorno: var(--linha);
   --contorno-forte: var(--linha-forte);
-  --acao: var(--cobalto);
-  --acao-hover: var(--cobalto-escuro);
+  --acao: var(--meia-noite);
+  --acao-hover: var(--meia-noite-escuro);
   --sobre-acao: var(--branco);
-  --acao-suave: var(--cobalto-claro);
-  --sobre-acao-suave: var(--cobalto);
+  --acao-suave: var(--meia-noite-claro);
+  --sobre-acao-suave: var(--meia-noite);
+  --marca-fundo: var(--meia-noite);
+  --sobre-marca: var(--branco);
+  --marca-suave: #b9c3ef;
+  --marca-vidro: #ffffff1f;
   --destaque-bom: var(--verde-claro);
   --sobre-destaque-bom: var(--verde-escuro);
   --alerta: var(--coral);
@@ -56,120 +63,137 @@
   --sobre-alerta-suave: var(--coral-escuro);
   --entrada: var(--verde);
   --saida: var(--nanquim);
-  --principal-fundo: var(--nanquim);
+  --principal-fundo: var(--meia-noite);
   --sobre-principal: var(--branco);
-  --principal-suave: #aab4c3;
-  --principal-contorno: #2a3447;
-  --lateral-fundo: var(--branco);
-  --veu: #0b1220;
-  --foco: var(--cobalto);
+  --principal-suave: #b9c3ef;
+  --principal-contorno: #1d3594;
+  --lateral-fundo: var(--meia-noite);
+  --sobre-lateral: var(--branco);
+  --lateral-suave: #b9c3ef;
+  --veu: #070a14;
+  --foco: var(--meia-noite);
   /* Letra: uma voz só, com algarismos tabulares nos números. */
-  --letra-destaque: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --letra-texto: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --tracking-titulo: -0.022em;
-  --tracking-numero: -0.02em;
-  /* Forma. */
-  --canto: 14px;
-  --canto-pequeno: 10px;
+  --letra-destaque: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --letra-texto: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --tracking-titulo: -0.025em;
+  --tracking-numero: -0.03em;
+  /* Forma: cantos generosos, botões em pílula, sem contorno nos cartões. */
+  --canto: 24px;
+  --canto-medio: 16px;
+  --canto-pequeno: 12px;
   --canto-pilula: 999px;
   --traco: 1px;
-  --sombra: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.04);
-  --elevacao-media: 0 4px 12px -2px rgba(16, 24, 40, 0.08), 0 2px 4px -2px rgba(16, 24, 40, 0.04);
-  --elevacao-alta: 0 24px 48px -12px rgba(16, 24, 40, 0.22), 0 8px 16px -8px rgba(16, 24, 40, 0.08);
-  --anel-foco: 0 0 0 4px rgba(36, 84, 214, 0.18);
+  --sombra: 0 1px 2px rgba(15, 20, 36, 0.04);
+  --elevacao-media: 0 6px 20px -6px rgba(15, 20, 36, 0.12), 0 2px 6px -2px rgba(15, 20, 36, 0.05);
+  --elevacao-alta: 0 28px 56px -16px rgba(15, 20, 36, 0.28), 0 10px 20px -10px rgba(15, 20, 36, 0.1);
+  --anel-foco: 0 0 0 4px rgba(12, 34, 121, 0.16);
   --toque: 44px;
   --passo: 4px;
-  --rapido: 160ms;
-  --suave: cubic-bezier(.2, .7, .2, 1);
+  /* Movimento: suave e com mola, como num app de banco. */
+  --rapido: 180ms;
+  --medio: 320ms;
+  --lento: 460ms;
+  --suave: cubic-bezier(.2, .8, .2, 1);
+  --mola: cubic-bezier(.32, .72, 0, 1);
   /* Séries de gráfico: distintas em luminosidade, não só em matiz. */
-  --serie-1: var(--cobalto);
+  --serie-1: var(--meia-noite);
   --serie-2: var(--ceu);
   --serie-3: var(--ambar);
-  --serie-4: #98a2b3;
-  --barra-base: var(--ceu);
+  --serie-4: #a3aab9;
+  --barra-base: #c9d1f3;
 }
 :root[data-tema='escuro'] {
   color-scheme: dark;
-  --fundo: #0a0d14;
-  --superficie: #11151f;
-  --superficie-2: #181e2b;
-  --superficie-3: #202838;
-  --texto: #edf0f6;
-  --texto-medio: #c9d0dc;
-  --texto-suave: #9ba5b7;
-  --texto-fraco: #6b7588;
-  --contorno: #232a3a;
-  --contorno-forte: #323b4f;
-  --acao: #7c9bff;
-  --acao-hover: #9bb3ff;
-  --sobre-acao: #0a0d14;
-  --acao-suave: #1a2342;
-  --sobre-acao-suave: #a9bdff;
-  --destaque-bom: #0f2f21;
-  --sobre-destaque-bom: #6ce9a6;
-  --alerta: #ff8a65;
-  --alerta-suave: #34190f;
-  --sobre-alerta-suave: #ffb59c;
-  --entrada: #47cd89;
-  --saida: #edf0f6;
-  --principal-fundo: #1a2340;
-  --sobre-principal: #edf0f6;
-  --principal-suave: #b3bfd9;
-  --principal-contorno: #2c3a63;
-  --lateral-fundo: #0d1119;
+  --fundo: #070a14;
+  --superficie: #0f1424;
+  --superficie-2: #181f33;
+  --superficie-3: #20283f;
+  --texto: #eef0f7;
+  --texto-medio: #c9cedd;
+  --texto-suave: #9aa3b8;
+  --texto-fraco: #6a7389;
+  --contorno: #212943;
+  --contorno-forte: #2e3756;
+  --acao: #8ea2ff;
+  --acao-hover: #aab9ff;
+  --sobre-acao: #070a14;
+  --acao-suave: #161f45;
+  --sobre-acao-suave: #b4c1ff;
+  --marca-fundo: #0c2279;
+  --sobre-marca: #ffffff;
+  --marca-suave: #b9c3ef;
+  --destaque-bom: #0d2e20;
+  --sobre-destaque-bom: #74e7ae;
+  --alerta: #ff8f6b;
+  --alerta-suave: #33170e;
+  --sobre-alerta-suave: #ffb9a1;
+  --entrada: #4fd394;
+  --saida: #eef0f7;
+  --principal-fundo: #0c2279;
+  --sobre-principal: #ffffff;
+  --principal-suave: #b9c3ef;
+  --principal-contorno: #1d3594;
+  --lateral-fundo: #0a1a5e;
+  --sobre-lateral: #ffffff;
+  --lateral-suave: #b9c3ef;
   --veu: #000000;
-  --foco: #7c9bff;
-  --sombra: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --elevacao-media: 0 6px 16px -4px rgba(0, 0, 0, 0.5);
-  --elevacao-alta: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
-  --anel-foco: 0 0 0 4px rgba(124, 155, 255, 0.25);
-  --serie-1: #7c9bff;
-  --serie-2: #3e5bb8;
+  --foco: #8ea2ff;
+  --sombra: 0 0 0 1px #ffffff0d;
+  --elevacao-media: 0 0 0 1px #ffffff0f, 0 8px 20px -6px rgba(0, 0, 0, 0.6);
+  --elevacao-alta: 0 0 0 1px #ffffff12, 0 28px 56px -16px rgba(0, 0, 0, 0.8);
+  --anel-foco: 0 0 0 4px rgba(142, 162, 255, 0.25);
+  --serie-1: #8ea2ff;
+  --serie-2: #3b55c4;
   --serie-3: #e9a23b;
   --serie-4: #5d6779;
-  --barra-base: #3e5bb8;
+  --barra-base: #26315a;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-tema='sistema'] {
     color-scheme: dark;
-    --fundo: #0a0d14;
-    --superficie: #11151f;
-    --superficie-2: #181e2b;
-    --superficie-3: #202838;
-    --texto: #edf0f6;
-    --texto-medio: #c9d0dc;
-    --texto-suave: #9ba5b7;
-    --texto-fraco: #6b7588;
-    --contorno: #232a3a;
-    --contorno-forte: #323b4f;
-    --acao: #7c9bff;
-    --acao-hover: #9bb3ff;
-    --sobre-acao: #0a0d14;
-    --acao-suave: #1a2342;
-    --sobre-acao-suave: #a9bdff;
-    --destaque-bom: #0f2f21;
-    --sobre-destaque-bom: #6ce9a6;
-    --alerta: #ff8a65;
-    --alerta-suave: #34190f;
-    --sobre-alerta-suave: #ffb59c;
-    --entrada: #47cd89;
-    --saida: #edf0f6;
-    --principal-fundo: #1a2340;
-    --sobre-principal: #edf0f6;
-    --principal-suave: #b3bfd9;
-    --principal-contorno: #2c3a63;
-    --lateral-fundo: #0d1119;
+    --fundo: #070a14;
+    --superficie: #0f1424;
+    --superficie-2: #181f33;
+    --superficie-3: #20283f;
+    --texto: #eef0f7;
+    --texto-medio: #c9cedd;
+    --texto-suave: #9aa3b8;
+    --texto-fraco: #6a7389;
+    --contorno: #212943;
+    --contorno-forte: #2e3756;
+    --acao: #8ea2ff;
+    --acao-hover: #aab9ff;
+    --sobre-acao: #070a14;
+    --acao-suave: #161f45;
+    --sobre-acao-suave: #b4c1ff;
+    --marca-fundo: #0c2279;
+    --sobre-marca: #ffffff;
+    --marca-suave: #b9c3ef;
+    --destaque-bom: #0d2e20;
+    --sobre-destaque-bom: #74e7ae;
+    --alerta: #ff8f6b;
+    --alerta-suave: #33170e;
+    --sobre-alerta-suave: #ffb9a1;
+    --entrada: #4fd394;
+    --saida: #eef0f7;
+    --principal-fundo: #0c2279;
+    --sobre-principal: #ffffff;
+    --principal-suave: #b9c3ef;
+    --principal-contorno: #1d3594;
+    --lateral-fundo: #0a1a5e;
+    --sobre-lateral: #ffffff;
+    --lateral-suave: #b9c3ef;
     --veu: #000000;
-    --foco: #7c9bff;
-    --sombra: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --elevacao-media: 0 6px 16px -4px rgba(0, 0, 0, 0.5);
-    --elevacao-alta: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
-    --anel-foco: 0 0 0 4px rgba(124, 155, 255, 0.25);
-    --serie-1: #7c9bff;
-    --serie-2: #3e5bb8;
+    --foco: #8ea2ff;
+    --sombra: 0 0 0 1px #ffffff0d;
+    --elevacao-media: 0 0 0 1px #ffffff0f, 0 8px 20px -6px rgba(0, 0, 0, 0.6);
+    --elevacao-alta: 0 0 0 1px #ffffff12, 0 28px 56px -16px rgba(0, 0, 0, 0.8);
+    --anel-foco: 0 0 0 4px rgba(142, 162, 255, 0.25);
+    --serie-1: #8ea2ff;
+    --serie-2: #3b55c4;
     --serie-3: #e9a23b;
     --serie-4: #5d6779;
-    --barra-base: #3e5bb8;
+    --barra-base: #26315a;
   }
 }
 * { box-sizing: border-box; }
@@ -177,9 +201,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--fundo); color: var(--texto);
   font-family: var(--letra-texto); font-size: 15px; line-height: 1.5;
-  font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; -webkit-tap-highlight-color: transparent;
 }
-h1, h2, h3 { font-family: var(--letra-destaque); font-weight: 600; line-height: 1.2; letter-spacing: var(--tracking-titulo); }
+h1, h2, h3 { font-family: var(--letra-destaque); font-weight: 700; line-height: 1.2; letter-spacing: var(--tracking-titulo); }
 button, input, select, textarea { font: inherit; }
 button, a, input, select { touch-action: manipulation; }
 button, input, select { min-height: var(--toque); }
@@ -188,17 +212,37 @@ button:disabled { cursor: wait; }
 ::selection { background: var(--acao-suave); color: var(--texto); }
 :focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .num { font-variant-numeric: tabular-nums; }
-/* Movimento: só CSS curto, na abertura de modal e nos avisos.
-   Movimento reduzido anula tudo logo abaixo. */
+/* Movimento: a tela entra subindo de leve, os cartões em cascata, a folha
+   sobe com mola e tudo que se toca afunda um pouco. Movimento reduzido
+   anula tudo logo abaixo. */
 @keyframes surgir-fundo { from { opacity: 0; } }
-@keyframes surgir-caixa { from { opacity: 0; transform: translateY(8px) scale(.985); } }
-@keyframes entrar-aviso { from { opacity: 0; transform: translateY(8px); } }
-@keyframes surgir-folha { from { opacity: 0; transform: translateY(24px); } }
+@keyframes surgir-caixa { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@keyframes entrar-aviso { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@keyframes surgir-folha { from { transform: translateY(100%); } }
+@keyframes entrar-tela { from { opacity: 0; transform: translateY(14px); } }
+@keyframes pulsar { 50% { opacity: .55; } }
 .modal { animation: surgir-fundo var(--rapido) ease-out; }
 .modal__caixa { animation: surgir-caixa 180ms var(--suave); }
-.aviso-flutuante { animation: entrar-aviso 180ms var(--suave); }
+.aviso-flutuante { animation: entrar-aviso var(--medio) var(--mola); }
+.folha > * { animation: entrar-tela var(--medio) var(--mola) both; }
+.folha > *:nth-child(2) { animation-delay: 40ms; }
+.folha > *:nth-child(3) { animation-delay: 80ms; }
+.folha > *:nth-child(n+4) { animation-delay: 120ms; }
+.escalonar > * { animation: entrar-tela var(--medio) var(--mola) both; }
+.escalonar > *:nth-child(2) { animation-delay: 50ms; }
+.escalonar > *:nth-child(3) { animation-delay: 100ms; }
+.escalonar > *:nth-child(4) { animation-delay: 150ms; }
+.escalonar > *:nth-child(n+5) { animation-delay: 200ms; }
+.tocavel, .acao, .pilula, .lista-linha, .lanc-item, .mais-entrada, .atalho, .area-link, .barra-inferior__area, .resumo__seta, .botao {
+  transition: transform 140ms var(--suave), background-color var(--rapido) ease, color var(--rapido) ease, box-shadow var(--rapido) ease, border-color var(--rapido) ease;
+}
+.tocavel:active, .acao:active, .pilula:active, .lista-linha:active, .lanc-item:active, .mais-entrada:active, .atalho:active, .barra-inferior__area:active, .botao:active:not(:disabled) { transform: scale(.97); }
+.carregando { margin: 0; padding: 24px 0; color: var(--texto-suave); font-weight: 600; animation: pulsar 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+/* Valores escondidos (o olho do topo): o número vira uma barra discreta. */
+.valores-ocultos :is(.ocultavel, .valor-grande__numero, .resumo__numero dd, .lista-linha__valor, .lanc-item__valor, .lancamentos__total dd, .barra-gasto__cab strong, .planos__valores dd, .planos__total strong, .planos__linha-valor strong, .kpi__valor) { color: transparent !important; background: var(--superficie-3); border-radius: 8px; user-select: none; }
+.valores-ocultos :is(.ocultavel, .valor-grande__numero, .kpi__valor) * { visibility: hidden; }
 /* Títulos que recebem foco por programa (troca de tela) não ganham anel. */
 h1[tabindex='-1']:focus, h2[tabindex='-1']:focus, .tela__titulo:focus, main:focus { outline: none; }

@@ -19,12 +19,12 @@ function contraste(a, b) {
   const [x,y] = [lum(a),lum(b)].sort((x,y) => y-x);
   return (x+.05)/(y+.05);
 }
-test('TOKENS: as cores aprovadas da identidade Fintech premium', () => {
+test('TOKENS: as cores aprovadas da identidade Azul meia-noite', () => {
   const t = tokensDe(css, ':root');
-  const nomes = ['nanquim','grafite','cinza','nevoa','gelo','linha','branco','cobalto','verde','coral'];
+  const nomes = ['nanquim','grafite','cinza','nevoa','gelo','linha','branco','meia-noite','verde','coral'];
   assert.deepEqual(Object.fromEntries(nomes.map((n) => [n,t[`--${n}`]])), {
-    nanquim:'#101828', grafite:'#344054', cinza:'#556070', nevoa:'#f5f6f8', gelo:'#eef1f5',
-    linha:'#e3e7ed', branco:'#ffffff', cobalto:'#2454d6', verde:'#067647', coral:'#c4320a',
+    nanquim:'#0f1424', grafite:'#3a4152', cinza:'#5a6172', nevoa:'#f3f4f8', gelo:'#eceef4',
+    linha:'#e6e8ef', branco:'#ffffff', 'meia-noite':'#0c2279', verde:'#0a7a48', coral:'#c43d1a',
   });
 });
 test('TEMAS: o escuro do sistema repete o escuro escolhido', () => {
@@ -35,7 +35,8 @@ test('TEMAS: o escuro do sistema repete o escuro escolhido', () => {
 test('CONTRASTE: pares de texto passam AA em ambos os temas', () => {
   const pares = [['texto','fundo'],['texto','superficie'],['texto','superficie-2'],['texto-medio','superficie'],['texto-suave','fundo'],['texto-suave','superficie'],['texto-suave','superficie-2'],
     ['sobre-acao','acao'],['acao','superficie'],['sobre-acao-suave','acao-suave'],['sobre-destaque-bom','destaque-bom'],['entrada','superficie'],
-    ['alerta','superficie'],['sobre-alerta-suave','alerta-suave'],['sobre-principal','principal-fundo'],['principal-suave','principal-fundo']];
+    ['alerta','superficie'],['sobre-alerta-suave','alerta-suave'],['sobre-principal','principal-fundo'],['principal-suave','principal-fundo'],
+    ['sobre-marca','marca-fundo'],['marca-suave','marca-fundo'],['sobre-lateral','lateral-fundo'],['lateral-suave','lateral-fundo']];
   for (const tema of ['claro','escuro']) for (const [a,b] of pares) {
     const r = contraste(resolver(tema,`--${a}`),resolver(tema,`--${b}`));
     assert.ok(r >= 4.5, `${tema}: ${a}/${b}: ${r.toFixed(2)}`);

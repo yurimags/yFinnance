@@ -120,3 +120,29 @@ export function folha(titulo, conteudo, { aoFechar = () => {}, rotuloFechar = 'F
 export const vazio = ({ titulo, texto, acao = null }) => el('div', { class: 'estado-vazio' }, [
   icone('alvo', { tamanho: 36 }), el('h2', { texto: titulo }), el('p', { class: 'texto-suave', texto }), acao,
 ]);
+
+/** O olho do topo: esconde e mostra os valores em todo o app, e lembra. */
+const CHAVE_OCULTAR = 'financas.ocultarValores';
+export function valoresOcultos() {
+  try { return localStorage.getItem(CHAVE_OCULTAR) === '1'; } catch { return false; }
+}
+export function aplicarOcultos(sim = valoresOcultos()) {
+  document.body.classList.toggle('valores-ocultos', Boolean(sim));
+}
+export function botaoOlho({ classe = '' } = {}) {
+  const b = el('button', { type: 'button', class: `olho ${classe}`.trim() });
+  const pintar = () => {
+    const oculto = valoresOcultos();
+    b.setAttribute('aria-pressed', String(oculto));
+    b.setAttribute('aria-label', oculto ? 'Mostrar valores' : 'Esconder valores');
+    b.replaceChildren(icone(oculto ? 'olho_fechado' : 'olho', { tamanho: 22 }));
+  };
+  b.addEventListener('click', () => {
+    const novo = !valoresOcultos();
+    try { localStorage.setItem(CHAVE_OCULTAR, novo ? '1' : '0'); } catch { /* sem armazenamento: vale só nesta tela */ }
+    aplicarOcultos(novo);
+    pintar();
+  });
+  pintar();
+  return b;
+}

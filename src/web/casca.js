@@ -2,10 +2,10 @@ import { el, icone, marcaY } from './componentes.js';
 import { cartao } from './pecas.js';
 import { CONVITE_WHATSAPP, ROTA_WHATSAPP, textoDoAssistente } from './mais.js';
 export const AREAS = [
-  { id: 'resumo', rotulo: 'Resumo' },
-  { id: 'lancamentos', rotulo: 'Lançamentos' },
-  { id: 'planos', rotulo: 'Planos' },
-  { id: 'mais', rotulo: 'Mais' },
+  { id: 'resumo', rotulo: 'Início' },
+  { id: 'lancamentos', rotulo: 'Extrato' },
+  { id: 'planos', rotulo: 'Planejar' },
+  { id: 'mais', rotulo: 'Perfil' },
 ];
 export const ROTA_PADRAO = 'resumo';
 const rotas = new Map([
@@ -23,7 +23,7 @@ export function resolverRota(nome) {
   return { area, tela };
 }
 
-const icones = { resumo: 'painel', lancamentos: 'transacoes', planos: 'orcamentos', mais: 'ajustes' };
+const icones = { resumo: 'painel', lancamentos: 'extrato', planos: 'relatorios', mais: 'perfil' };
 function linkArea(a, classe) {
   return el('a', { class: classe, href: `#/${a.id}`, dados: { area: a.id } }, [
     icone(icones[a.id], { tamanho: 22 }), el('span', { texto: a.rotulo }),
@@ -67,16 +67,18 @@ export function marcarArea(id) {
 export function atalhosDaArea(area, tela) {
   if (area === 'mais' && tela !== 'mais') {
     return el('a', { class: 'mais-link mais-voltar', href: '#/mais' }, [
-      icone('seta_esquerda', { tamanho: 16 }), 'Voltar para Mais',
+      icone('seta_esquerda', { tamanho: 16 }), 'Voltar para o Perfil',
     ]);
   }
+  // Na Início, os atalhos redondos já levam a Relatórios: o trilho some.
+  if (area === 'resumo' && tela === 'painel') return null;
   const destinos = {
-    resumo: [['resumo','Resumo','painel'],['relatorios','Relatórios','relatorios']],
-    planos: [['planos','Planos','planos'],['orcamentos','Orçamentos','orcamentos'],['assinaturas','Assinaturas','assinaturas'],['fluxo','Fluxo de caixa','fluxo']],
+    resumo: [['resumo','Início','painel'],['relatorios','Relatórios','relatorios']],
+    planos: [['planos','Planejar','planos'],['orcamentos','Orçamentos','orcamentos'],['assinaturas','Assinaturas','assinaturas'],['fluxo','Fluxo de caixa','fluxo']],
   };
   const itens = destinos[area];
   if (!itens) return null;
-  return el('nav', { class: 'atalhos-area', 'aria-label': `Telas de ${area === 'resumo' ? 'Resumo' : 'Planos'}` }, itens.filter(([, , id]) => id !== 'planos' || tela !== 'planos').map(([rota,rotulo,id]) =>
+  return el('nav', { class: 'atalhos-area', 'aria-label': `Telas de ${area === 'resumo' ? 'Início' : 'Planejar'}` }, itens.filter(([, , id]) => id !== 'planos' || tela !== 'planos').map(([rota,rotulo,id]) =>
     el('a', { href: `#/${rota}`, texto: rotulo, 'aria-current': id === tela ? 'location' : null })));
 }
 
