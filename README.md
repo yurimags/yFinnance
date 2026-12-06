@@ -77,14 +77,15 @@ portão exigindo as duas coisas.
 
 ### Interface
 
-A identidade **Fintech premium** (redesenho v2) usa neutros frios, um único
-acento cobalto (`#2454d6`), contornos de 1 px, sombras curtas e a Inter em toda
-a interface, com números tabulares. Cor de marca nunca diz positivo ou
-negativo: entrada é verde, saída é a cor do texto e alerta é coral com texto.
-O padrão é claro; em **Mais > Aparência** você escolhe escuro ou seguir o
-sistema. A preferência antiga `auto` continua funcionando como seguir o sistema.
+A identidade **Azul meia-noite** (redesenho v2) é de app de banco: o azul
+meia-noite (`#0c2279`) no topo da Início, na lateral e nas ações; cartões sem
+contorno com cantos de 24 px, botões em pílula, atalhos redondos, Plus Jakarta
+Sans e números tabulares, com movimento suave. Cor de marca nunca diz
+positivo ou negativo: entrada é verde, saída é a cor do texto e alerta é coral
+com texto. O padrão é claro; em **Perfil > Aparência** você escolhe escuro ou
+seguir o sistema. O olho do topo da Início esconde os valores no app inteiro.
 
-São quatro áreas: **Resumo, Lançamentos, Planos e Mais**. A lateral aparece a
+São quatro áreas: **Início, Extrato, Planejar e Perfil**. A lateral aparece a
 partir de 900 px; abaixo disso, a barra inferior mantém as quatro áreas e o
 botão de novo lançamento. Favoritos antigos continuam abrindo a tela na área
 correspondente.
@@ -92,9 +93,9 @@ correspondente.
 HTML, CSS e módulos ES são servidos diretamente, sem framework e sem build.
 `base.css` define tokens e contraste; `pecas.css` e `pecas.js` compõem a interface;
 `casca.css` e `casca.js` organizam a navegação. `ponte.css` adapta as telas antigas
-(estilo.css) aos tokens novos. A fonte **Inter** (variável, 400 a 700) é OFL 1.1,
+(estilo.css) aos tokens novos. A fonte **Plus Jakarta Sans** (variável, 400 a 800) é OFL 1.1,
 hospedada em `src/web/fontes/`, sem busca externa em runtime. A especificação da
-identidade está em `docs/superpowers/specs/2026-12-06-redesenho-v2-fintech-premium.md`.
+identidade está em `docs/superpowers/specs/2026-12-06-redesenho-v2-azul-meia-noite.md`.
 A galeria local tem dados inventados e nenhuma gravação; veja a seção ao fim.
 
 ### Atalhos de teclado
@@ -264,7 +265,7 @@ com um erro que fala de rede. **ADR-0064**.
 |---|---|
 | `adaptador.test.mjs` | a fronteira da função do Vercel: as duas formas de invocação (C-24) |
 | `admin.test.mjs` | o painel de administração: sessão própria, escrita e trilha |
-| `admin-painel.test.mjs` | painel do operador: quem pode ser desativado, textos da confirmação e identidade Fintech premium |
+| `admin-painel.test.mjs` | painel do operador: quem pode ser desativado, textos da confirmação e identidade Azul meia-noite |
 | `agregar.test.mjs` | as contas que a tela faz sozinha, sem passar pelo servidor |
 | `allowlist-tenant.test.mjs` | o recíproco da allowlist, agora **com** assinante |
 | `allowlist.test.mjs` | negar por default, liberar por allowlist — e o recíproco |
@@ -405,7 +406,7 @@ app, curto (150 a 200 ms), na abertura de modal e nos avisos, e
 contagem animada.
 
 `src/web/vendor/` guarda só `LICENCAS.md`, que inventaria as fontes hospedadas
-(Inter, OFL 1.1). O portão `VENDOR` de `tests/local.test.mjs`
+(Plus Jakarta Sans, OFL 1.1). O portão `VENDOR` de `tests/local.test.mjs`
 reprova se código de terceiro voltar para lá, se `index.html` ou `admin.html`
 carregarem outra `<script>` além do próprio módulo, ou se o mapa de estáticos
 voltar a servir `/vendor/`.
