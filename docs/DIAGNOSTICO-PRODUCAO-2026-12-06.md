@@ -292,3 +292,5 @@ migrations/corte, sem integração à main até cumprir os portões. Registro ú
 EXECUCAO-LANCAMENTO-2026-12-07.md e evidências hospedagem-gratuita.md,
 fts-paginacao-cifrada.md e direitos-assinante.md contêm provas reproduzíveis.
 Não está pronto para declaração de lançamento concluído.
+
+Código da retomada enviado e conferido: cd4d888dc681bf5390703aa583fe897e47dc983e, tag yf-lancamento-validado-local-2026-12-07-r2. Main ec3b6c7 preservada; zero deploys do candidato; produção 5166078 READY e saúde200, oferta401, reconferidas às13h38 de Brasília. Detalhes no registro único e git-e-producao-r2.json.

@@ -463,3 +463,42 @@ continuam sem demonstração. Não se inventou responsável, frase de recuperaç
 ou aceite jurídico. Os scripts e ensaios sintéticos existentes não os substituem.
 O corte não ocorreu: sem migrations ou troca de domínio em produção. A main
 remota não foi alterada e o deploy Git da branch candidata continua desabilitado.
+
+## Resguardo verificável da retomada
+
+Código e evidências da retomada enviados atomicamente:
+[`cd4d888dc681bf5390703aa583fe897e47dc983e`](https://github.com/yurimags/yFinnance/commit/cd4d888dc681bf5390703aa583fe897e47dc983e),
+tag anotada `yf-lancamento-validado-local-2026-12-07-r2`, objeto
+`095e3603596255e81bf927b540bda9b616ada631`. `ls-remote` confirmou a tag
+resolvida para o mesmo código; main remota preservada em
+`ec3b6c73557a5a9be750c5043a5db0f2d72fed71`, contida no candidato.
+Conferidos antes do push: repositório público `yurimags/yFinnance`, ID
+1326660120, proprietário e permissões, alvo exato da branch e bloqueio de deploy
+automático desta branch. Nenhum merge de main ou deploy foi disparado.
+
+Revisão independente somente leitura do diff final: sem achado bloqueador
+concreto na busca, direitos, exportações e navegação. Staging por manifesto de
+144 arquivos nomeados; sem `.env`/`.vercel`, varredura sem correspondência das
+chaves configuradas e sem padrões longos de chave Stripe/JWT. `git diff --cached
+--check` passou após remover uma linha vazia final do harness. Dez TAPs tiveram
+somente espaços finais normalizados, com hashes bruto/versionado no mapa
+`normalizacao-tap-r2.json` e cópias brutas ignoradas preservadas.
+
+Após o push, consulta ao projeto Vercel confirmado retornou zero deploys para
+`cd4d888`; alias de produção continua READY no mesmo deploy/SHA5166078.
+Nova medição em 07/12, 13h38 de Brasília: saúde200/1.641ms,
+oferta401/1.559ms. O monitor reprova corretamente a oferta antiga; esse resultado
+não é apresentado como candidato publicado. Metadados em
+`git-e-producao-r2.json`. O servidor QA e somente o container sintético próprio
+com volume anônimo foram encerrados após o resguardo; evidências e backups locais
+foram preservados. O diagnóstico original do dono recebeu apenas adendo,
+mantendo seus 11.584 bytes originais intactos (SHA-256
+`2eed00f1be4fdf96ae2fac95f48b2dbdbd47fddb4062172c86b10148bb0c1eed`).
+
+A ação mínima imediata do titular é autenticar a conta Netlify Free no navegador
+e concluir pessoalmente eventual aceite, sem contratar plano, adicionar cartão
+ou colar segredo no chat. Esse acesso destrava a verificação da hospedagem
+comercial e do banco isolado; ainda será necessário comprovar os demais portões
+externos listados acima. Não se solicita nova aprovação de código, push ou
+publicação: essa autorização já existe. O pedido integral de lançamento permanece
+pendente das condições efetivas, e não é substituído por um prompt de próxima fase.
