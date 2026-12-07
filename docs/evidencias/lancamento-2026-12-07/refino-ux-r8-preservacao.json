@@ -1,0 +1,966 @@
+{
+  "feitoEm": "2026-12-07T22:06:00.738Z",
+  "origens": [
+    [
+      "refino",
+      "C:/Users/yuri_/.codex/worktrees/yfinnance-refino-v2/financas"
+    ],
+    [
+      "dono-antigo",
+      "C:/financas"
+    ]
+  ],
+  "baseRefino": "b574ab6",
+  "baseCandidato": "86c5386a8cf04cd175d9c2c2cd24a18efafafbf2",
+  "resguardoLocal": "C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\.vercel\\resgate-ux-ui-1796680077972",
+  "arquivos": 135,
+  "todosArquivosOriginaisPreservados": true,
+  "manifestoSha256": "6c1aec937f7c9eeaada23946b0238baa3d4a9e4300dee6316fcd436ae935485d",
+  "inventario": [
+    {
+      "origem": "refino",
+      "arquivo": "src/web/admin-dados.js",
+      "bytes": 1446,
+      "sha256": "6d7b137b988834ffaaf0b20d4c4819907990536c6433791bec75f81e140dfc0a",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/admin.css",
+      "bytes": 4782,
+      "sha256": "fea1bd428a57c5cbc960a1612651b85756090bc80c1f1e46eca7356611864849",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/admin.html",
+      "bytes": 2848,
+      "sha256": "ed1989746d6d971f3c7c098e592ef08ddc797dbfda91ef5047fc4e7b20a5b2c4",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/admin.js",
+      "bytes": 40017,
+      "sha256": "70d73b92f8e8ace65e61a1b8f50bca2d90d7b28120290879006b3d42ee6f5b30",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/agregar.js",
+      "bytes": 3577,
+      "sha256": "96d5b7df603e5d4558ab986756d7bf00ea52015d0c71bbe11352fcf6a3babfad",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/app.js",
+      "bytes": 24511,
+      "sha256": "64da8043524d158722cf4d607889e99d6784ba4203cdcd4bfcb7ff8a77f29917",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/base.css",
+      "bytes": 12579,
+      "sha256": "deb7947ba9f470fc9359daa9757ebcb7bc77c4d6e7b1993e5d165adb42abebe8",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/casca.css",
+      "bytes": 7678,
+      "sha256": "03505fff8ba4eb06ac395b5db3cb4c4716d863dd50a054429d4b6cd3be8f0607",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/casca.js",
+      "bytes": 4933,
+      "sha256": "f47df88b73931780e79633303b400baaff331ffc41b2ffa19b1b415909d00165",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/componentes.js",
+      "bytes": 55035,
+      "sha256": "8ccecf9f29fc167e3dd35606b85c490d0e5d6bd7b9b31915c2224fafa86e5bef",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/conferir.js",
+      "bytes": 10266,
+      "sha256": "2e35bf5fa59957a04aaad852826da3cdecb2eb0b3d95c758207bfad09d08731d",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/estilo.css",
+      "bytes": 73987,
+      "sha256": "0a2b549e39fd7411b1ff6ab2e4e0a308f933770082c51e7e47a8f0bfbc85a864",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/favicon.png",
+      "bytes": 20528,
+      "sha256": "7f9575b62f5033f8289230b05a592db6e1e2fa24df371ded4b49d2f1b21027bb",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/favicon.svg",
+      "bytes": 267,
+      "sha256": "661192e7b6dc5c7ab2f1a384137f7a5e6a67d4131d6cf6d98113199c3348191c",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/fontes/bricolage-grotesque-OFL.txt",
+      "bytes": 4403,
+      "sha256": "4b5a7d8f37f5602621c8a8d7358a6a2e71317e6c231c661e15aef0275d3e07ba",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/fontes/bricolage-grotesque-variavel-latin-ext.woff2",
+      "bytes": 18668,
+      "sha256": "e808f16b56f84dc7933e498cc8a41d4a5cd853adc6eef154584baa5de1008b15",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/fontes/bricolage-grotesque-variavel-latin.woff2",
+      "bytes": 41344,
+      "sha256": "a97804dc9fbe5fc972a08018c5eda4dab7ef2346f64c57e61419d05e6de4ea1c",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/fontes/plus-jakarta-sans-variavel-latin-ext.woff2",
+      "bytes": 21728,
+      "sha256": "38e3b8fd8045048eb311d90170a4429ed2c8f405852dc3d91b5af8452758703f",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/fontes/plus-jakarta-sans-variavel-latin.woff2",
+      "bytes": 27348,
+      "sha256": "153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/fontes.css",
+      "bytes": 1577,
+      "sha256": "eeab550b215b381460bb90974e6d267f450f3114d668d8360648a61ebc5b6306",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/formato.js",
+      "bytes": 7816,
+      "sha256": "72fe078781794a769c3b6e7b861e06673d42cb1bf134e210f89eb3f750ca35b4",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/index.html",
+      "bytes": 1872,
+      "sha256": "5bd7fd61f1acf424024ee02478adcf7920d890e20e20e741824816379e3963a0",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/lancamento-estado.js",
+      "bytes": 9095,
+      "sha256": "cbddd7300b64c474bffb9df56c9c6e919ede1324636b09f9f9b2d57bd71f6ab8",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/lancamento.css",
+      "bytes": 6278,
+      "sha256": "dcd0923bee465a29c8c866aeea397635b873debdc70db27bdcde2a1e212644dd",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/lancamento.js",
+      "bytes": 14803,
+      "sha256": "2e6a5a6f44bdc5c0a910b6a8400ad4b9eec5bcd2b121863dcacd01d94f7caa1b",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/lancamentos-dados.js",
+      "bytes": 7614,
+      "sha256": "d1b73e3682cc1f9f660d189edc3c2ea9b72e54c5444d17b626a85f1fbd53d0c4",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/lancamentos.css",
+      "bytes": 13492,
+      "sha256": "f750bbf2238f236088d2e007e9e16a578b14019c8ad24e98daaddcbdea5d90d3",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/lancamentos.js",
+      "bytes": 18214,
+      "sha256": "7f1ecb4bb40bae65ebe0b295f7db3e537e81ad6a01bd433a79054227730bd6ac",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/mais.css",
+      "bytes": 5644,
+      "sha256": "5f9686658ceeb4d744c7abc63cdf014bc87a1bf2e9172ec5516b7321fa11825d",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/mais.js",
+      "bytes": 12531,
+      "sha256": "9c1e87f7b928acc1ac0aa04bffd89fbde1abb46a773a5f1166e95f83ee80ed94",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/pecas.css",
+      "bytes": 7955,
+      "sha256": "330ce3029ea7b7429b0406c920a8537cf6ecb17276f503e01443ed7e83963de9",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/pecas.js",
+      "bytes": 10013,
+      "sha256": "62c4ba1cdc2b5681ae8c426636226e78a41fff3f74dda4fc75bbac8e8bb73c86",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/periodo.js",
+      "bytes": 2147,
+      "sha256": "ab1599e1e60b2aedbaaa6dd688756af965298f4cec3a57b0a71c4317eaa8b4d4",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/planos-dados.js",
+      "bytes": 2768,
+      "sha256": "91f40ef68b687c79ded609fa619de10e3da4586dba115d91ec1ad11f28af5a19",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/planos.css",
+      "bytes": 7117,
+      "sha256": "6b7dda65c62f138a9cbd009bd9bae9c6d7494ef90e875b9c2f8b5f8789c7dc8a",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/planos.js",
+      "bytes": 10385,
+      "sha256": "d5e8b1d8e44a530b71b106bfc44b590392eb7d11dfe323502ac87db21e01aba3",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/ponte.css",
+      "bytes": 12393,
+      "sha256": "a17d93877b92347a9b9131b88ba2138f6bfc1677b28450915f95a3f3ebe03b48",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/primeiro-acesso.css",
+      "bytes": 3741,
+      "sha256": "57a980ffe2065a8a2596af1f923637dabbff72bc36c2396faee53db978be18f9",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/primeiro-acesso.js",
+      "bytes": 7330,
+      "sha256": "a2d2a9f3d5d660bb46023733e0c29b4b4eb8c5d2e7eb05430d98fe2615c3b5c6",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/resumo-dados.js",
+      "bytes": 7111,
+      "sha256": "b20367f30cb555ddd32a8ae537c637e076b8467ab54727a5ec051cafd84c5b6c",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/resumo.css",
+      "bytes": 9822,
+      "sha256": "cf8dcfbdaed45cccab7539e87a8d3ffb6c486cf8f6f28b4810de89d954bc6b5b",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/resumo.js",
+      "bytes": 12335,
+      "sha256": "42f236a7e4d7f5604a28c465c9b45198e1a6bda47ac4dbf26cf4e5c0abb18fb0",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/telas.js",
+      "bytes": 172595,
+      "sha256": "e5c0b0778b7a00c7a911c16913dbe6607a1307d1e0af5e076f1b4a7768401895",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/tema.js",
+      "bytes": 360,
+      "sha256": "59ad9921be642ae9e5ad01f7f73cb8c20bac731d654eada34e55b32f5a6c9943",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "src/web/vendor/LICENCAS.md",
+      "bytes": 1322,
+      "sha256": "864b0d36a0ecbd90f3733aecb2bd9508a843ee8ac789b68472f1f57d2fa9b722",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/conferir-navegacao.mjs",
+      "bytes": 2697,
+      "sha256": "e13a91358e8ffb6f5c7d279782805c44f01c12bd0d0c896b1bd1a67c4da3f0d5",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/conferir-parte-2.mjs",
+      "bytes": 21702,
+      "sha256": "62bcacf92d6113825867df65fad6763c931f7fcf995b8444027c5b56338bfa11",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/conferir-parte-3.mjs",
+      "bytes": 30089,
+      "sha256": "f432b2092cd43e6724a20b049a88c5f2da0aefc782e54a746c4c2207fe0e8223",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/conferir-parte-4.mjs",
+      "bytes": 15956,
+      "sha256": "8716e44f5917b8c93cb98059a32e81bd39387969e67ef945771d4a558b553b40",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/conferir-parte-5.mjs",
+      "bytes": 15838,
+      "sha256": "9017e20905cde9e6442baf5c4bd7359a4b209aaff78f2038e4acf6a735b12658",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/conferir-parte-6.mjs",
+      "bytes": 21323,
+      "sha256": "8f0d2fb90c9b9fadfe96558d2231e2d7e12a3669cbe21644be14956ce9231e8d",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/conferir-parte-7.mjs",
+      "bytes": 12843,
+      "sha256": "2181598b89cd55f3f51e07c89244f613a50421cb389f6e91d896fde856cf2a0d",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/conferir-parte-8.mjs",
+      "bytes": 8450,
+      "sha256": "7dc42b1b8b49909e0d9c6efed963b509ce78c193f5c86563fe5a2232b1c2db14",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/alertas.json",
+      "bytes": 63,
+      "sha256": "5e4171fad52d493b4dde0d33fd6900cb171310e7e6a8d6a89103ff939f605d55",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/assinaturas.json",
+      "bytes": 180,
+      "sha256": "83b189948d2c231c574ba3940f3f364bdf50222218a66d3e186a75fbc8737ba9",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/assistente.json",
+      "bytes": 200,
+      "sha256": "a5aae403dda7d4007a5b7ab5625d08cdc080c63f423808610e619cbf87d0b63a",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/auth-estado-cadastro.json",
+      "bytes": 58,
+      "sha256": "3bdec72f991bbdef4ec7262bbfe78283cf378fcbe0dcdf073f1b3aad3fbf04ae",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/auth-estado-login.json",
+      "bytes": 58,
+      "sha256": "ba3acf865777ba1ed4ddb58cf9d694dc69764ef9969ce51826b9e375350da653",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/auth-estado.json",
+      "bytes": 59,
+      "sha256": "4f99882234229827c8ea1abe85534fdae588785b28bb7316105cfaa9753c29f3",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/auth-eu.json",
+      "bytes": 140,
+      "sha256": "d559c3093197c9c841f79e99004998d9d41e5d4925e8776db4d6810570cc0dc3",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/categoria-sugerir.json",
+      "bytes": 157,
+      "sha256": "b8cbff48cd5aff3e718babbe38a9fe4a23df23a004fb561da0275f90a5454f9d",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/categorias.json",
+      "bytes": 845,
+      "sha256": "09214bdbdd64860d984622c0ab926faa5f4c351652c4d08185e8b3a698fc4a7b",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/contas.json",
+      "bytes": 366,
+      "sha256": "753349e796fe55bae2cced8479b6c7556909211775d1f0d97a524a9c49115f1a",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/entrada-resumo.json",
+      "bytes": 72,
+      "sha256": "0652c02ca4f516fbd0657528254f6272e55dc55b684fed9220d424c6af891ab1",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/entrada.json",
+      "bytes": 1274,
+      "sha256": "8379bc01cb207e48eb5a4e115a30b2b65c1191bcf2da242756453915c22c9a11",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/estado.json",
+      "bytes": 785,
+      "sha256": "6f8219b73f0abe0b0ef612c32b8c560558280d3f0b4704bf84c24d61e822f4d2",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/fluxo.json",
+      "bytes": 320,
+      "sha256": "d2d4dfc8dfa8835ab15119aff0ebf58a6ac0b31d380bf10ba8c13ac1eb0a2b8d",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/orcamentos.json",
+      "bytes": 865,
+      "sha256": "8b8cad186315be734f555bf7db585eb9eb72a4ca9adbdedbac56bffee3a94190",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/relatorio-categorias.json",
+      "bytes": 445,
+      "sha256": "52aa9906f22de7123e43858cc9920441ffdf889a00e8c7593a1adfb427dba4b0",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/relatorio-comparativo.json",
+      "bytes": 355,
+      "sha256": "b6dad07abf510e77d8a6aac7e57af45a7b98a76698cb165c4cacf62e8be2d59b",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/relatorio-contrapartes.json",
+      "bytes": 177,
+      "sha256": "c406cba65203996f583050768c22d787d5481efd0a2b4c879981e9254326a117",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/relatorio-dias.json",
+      "bytes": 178,
+      "sha256": "9a04f2e7c59d5c0418f33216178fbd5e57c24c91fe40b17be5ada8df84655e3d",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/relatorio-essencial.json",
+      "bytes": 452,
+      "sha256": "3e1ac866177fb3e4c0082ba1652803e41a6d4613a3fda58f87d423e13ce47d36",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/relatorio-receita.json",
+      "bytes": 709,
+      "sha256": "d893b6ede21a3ab44999f26f7e369a52b9437bd6068a65c7a874b62ceb508aaf",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/relatorio-serie.json",
+      "bytes": 370,
+      "sha256": "39b3a43c00669de90f2868e61d77fcdc2af411e66e1f4a6b9114820b2e3dfbf9",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/totais.json",
+      "bytes": 193,
+      "sha256": "48ad93f734d7a1e1baad9a9c190b4bca1ceefeedc59190600172947ecc37b8db",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/dados/transacoes.json",
+      "bytes": 2371,
+      "sha256": "28341741a09ef925fbddd3fedbbd7f9bb51704d5587f5decdcb3c85462980459",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/galeria.css",
+      "bytes": 429,
+      "sha256": "3be80aebbb613a00cce5e8fc5314c45ed2c223c93e276400ca4a00bd0ef1b051",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/motion-abas.js",
+      "bytes": 4492,
+      "sha256": "eee7a80ae9b27fec2e6e67af24bc4281a3a890aac6177c39dbcf47e46c07f2a5",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/motion-cartoes.js",
+      "bytes": 2887,
+      "sha256": "fc9c404fdb7a7e43f8ec7e8af345aed233ebb9da12cda5d1bab5b62f7faf89ce",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/motion-cifras.js",
+      "bytes": 6449,
+      "sha256": "0fd0aef797958de0cf75a478e5d30af53ab78e203c8fc5fd7675bb9ef549a40c",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/motion-interface.css",
+      "bytes": 3420,
+      "sha256": "528bb212a4bcb792cd17972b5e347799a2e28b3502a9452458c0e30692e55561",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/motion-interface.js",
+      "bytes": 3193,
+      "sha256": "7eff0a31a2206610d2f2978c00bf5448b45f970a2074ddf6990f2b8820e814d8",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/motion-periodo.css",
+      "bytes": 229,
+      "sha256": "c29c41225a2810e5d85fca519357c0c98a22400872dba08c99534575fd020088",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/motion-periodo.js",
+      "bytes": 1642,
+      "sha256": "ec5662b2066ea787bbf98b1d822bd5dfcf46bbd7be235e1e8ba680e8f87cea11",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/pecas.html",
+      "bytes": 863,
+      "sha256": "98723353e7bd1a27f406b8dca1be2916318112ccc14ff5de8b66f112c3147a88",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/pecas.js",
+      "bytes": 2080,
+      "sha256": "aa4a1b316723713104ed20543d31d1118c49a82a549b639b5318c94728ab4c16",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/servidor.mjs",
+      "bytes": 5636,
+      "sha256": "677dc25044a6d3448689f7e5ed4aa43fc5975e14bb09bb5bb77d6020b1f22902",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/vendor/motion-15.0.1.js",
+      "bytes": 205036,
+      "sha256": "bbf8d020067141d25a1879cf5e8e666ed245ffc97a79887a3fefe536b9d362aa",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "refino",
+      "arquivo": "infra/galeria/vendor/motion-LICENSE.md",
+      "bytes": 1100,
+      "sha256": "1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/admin.html",
+      "bytes": 3908,
+      "sha256": "b415c13af6ac9d51adb526e707f6bbc8eca40925b01113c6e74912fb5d149dc9",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/admin.js",
+      "bytes": 35589,
+      "sha256": "016e8272df466f9e9df2582eb2c2b1594d1179d7dcdb0104dd9890c14f2eec40",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/agregar.js",
+      "bytes": 3577,
+      "sha256": "96d5b7df603e5d4558ab986756d7bf00ea52015d0c71bbe11352fcf6a3babfad",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/anim.js",
+      "bytes": 7511,
+      "sha256": "2dbcbbfcb9b8d78e697765ddfa9e1d03d3d3a14b98c0dc18d7bbe188d231c1df",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/app.js",
+      "bytes": 22496,
+      "sha256": "1b1d9d5d4150fabb891deaaab7a70538573cf2192a9fec786b0d91c203afbcb5",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/base.css",
+      "bytes": 2183,
+      "sha256": "849dafc0c14ef0db087b4788a6ac5d8c3a6a962774c02cd26677f3d8c3a0955d",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/casca.css",
+      "bytes": 5207,
+      "sha256": "706840b31f5153ac6e2475726f37e0cb925a64b37f64a37b7857c1be8d364073",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/casca.js",
+      "bytes": 3881,
+      "sha256": "5e38b0c73843b76e55671e22664853bb31687b063c23f1abb04d5ddf9f071694",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/componentes.js",
+      "bytes": 55540,
+      "sha256": "88bad0e8be42eaff91bf039f868f61d6ee6db2ad284a4e75aa6d7b463336363e",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/conferir.js",
+      "bytes": 10210,
+      "sha256": "3ad4eb8ac82ec5c2c7b47a1d5e60a0879a7485fd62f0f441397370f65c09d23b",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/estilo.css",
+      "bytes": 75930,
+      "sha256": "bb66a384068843f8a5609ade8ad1acc144c86fc2d03cebc43cc99244d9a8e7f5",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/favicon.png",
+      "bytes": 22604,
+      "sha256": "4e8dd9501b8934dc2f22b7a679dd5bf1e643fae545921341fbddb1a57ccc6908",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/favicon.svg",
+      "bytes": 307,
+      "sha256": "91a44e201382b160846092fe5f6b3e43b295754757f5294690cebb48b31a833a",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/fontes/fraunces-600-latin-ext.woff2",
+      "bytes": 59388,
+      "sha256": "a2930b27d13a228bd9ab6a49269b5f800237892ad560cb9dd7fab01b1620f88e",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/fontes/fraunces-600-latin.woff2",
+      "bytes": 67304,
+      "sha256": "7234ed860a9cc83045413c4faee63c960a8f2d1917adcf728119307d56e0d783",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/fontes/fraunces-700-latin-ext.woff2",
+      "bytes": 59388,
+      "sha256": "a2930b27d13a228bd9ab6a49269b5f800237892ad560cb9dd7fab01b1620f88e",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/fontes/fraunces-700-latin.woff2",
+      "bytes": 67304,
+      "sha256": "7234ed860a9cc83045413c4faee63c960a8f2d1917adcf728119307d56e0d783",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/fontes/source-sans-3-400-latin-ext.woff2",
+      "bytes": 60088,
+      "sha256": "a85a7459bdb3cdc1136751e151a506bae653fc29ada3ca86237477df6f1b59e6",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/fontes/source-sans-3-400-latin.woff2",
+      "bytes": 28872,
+      "sha256": "19143dca075972bc84e3fd9eab7416dd40cc565dccb2435a044bdfabe060c7d5",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/fontes/source-sans-3-600-latin-ext.woff2",
+      "bytes": 60088,
+      "sha256": "a85a7459bdb3cdc1136751e151a506bae653fc29ada3ca86237477df6f1b59e6",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/fontes/source-sans-3-600-latin.woff2",
+      "bytes": 28872,
+      "sha256": "19143dca075972bc84e3fd9eab7416dd40cc565dccb2435a044bdfabe060c7d5",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/fontes/source-sans-3-700-latin-ext.woff2",
+      "bytes": 60088,
+      "sha256": "a85a7459bdb3cdc1136751e151a506bae653fc29ada3ca86237477df6f1b59e6",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/fontes/source-sans-3-700-latin.woff2",
+      "bytes": 28872,
+      "sha256": "19143dca075972bc84e3fd9eab7416dd40cc565dccb2435a044bdfabe060c7d5",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/fontes.css",
+      "bytes": 4547,
+      "sha256": "d3f9cb1ed775af03a010e2c3389e52c41a90571cac8a3aae90d6a5b298b24400",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/formato.js",
+      "bytes": 7816,
+      "sha256": "72fe078781794a769c3b6e7b861e06673d42cb1bf134e210f89eb3f750ca35b4",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/index.html",
+      "bytes": 1992,
+      "sha256": "a899b1fbd917b2bc94fc181c88c13e94df8c41710d8dc698d3e1d5ba5d0d167c",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/lancamento-estado.js",
+      "bytes": 9095,
+      "sha256": "cbddd7300b64c474bffb9df56c9c6e919ede1324636b09f9f9b2d57bd71f6ab8",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/lancamento.css",
+      "bytes": 3202,
+      "sha256": "c9f0130aab6fb0f4cc8fbb5a073897a9f220106bd835e34d019a057eda7a399b",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/lancamento.js",
+      "bytes": 13861,
+      "sha256": "1c535cda5afec161cf1c99b663eac8b734045bf8697b8e96b66541cb22a86689",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/lancamentos-dados.js",
+      "bytes": 7765,
+      "sha256": "7ca274872b7b6d253abc343e34940fb1f9d0750a6e656fcb2ee961992d35a225",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/lancamentos.css",
+      "bytes": 9066,
+      "sha256": "eff9f297fcff35cb4426994614a5cbf80f35d6b495e2560a5f02d513e872b80d",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/lancamentos.js",
+      "bytes": 17995,
+      "sha256": "51f45527638a73fa659e39b009229921ef6f3c56c1927d263609935eeda0e5cd",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/pecas.css",
+      "bytes": 4767,
+      "sha256": "0b1763a8fc8cb54b37ef62fc3619c98c1dabcbd9600f4ce536931054df11bb08",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/pecas.js",
+      "bytes": 6985,
+      "sha256": "8d1f8c7d96cc5f9730e11a9f13191cf00af225f35ee1d514941845b8f99c178e",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/periodo.js",
+      "bytes": 2184,
+      "sha256": "6b9349ac36229b6e2015cb4f87cd3d95a6717f61380f13f2957eba174e31497c",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/ponte.css",
+      "bytes": 6657,
+      "sha256": "f460be3087637cbcb19fdeea952b32bee6924706ba1bc5cadde7e015585a4ca5",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/resumo-dados.js",
+      "bytes": 7026,
+      "sha256": "6f59f8338b2033550ecc2091db567583ec7649d2f9c25a39325a85a16f7e64cc",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/resumo.css",
+      "bytes": 2777,
+      "sha256": "c2edf3eefa6fd949e3f086c795d3ebbee87e30906e64fb62357bc19c92b46728",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/resumo.js",
+      "bytes": 7683,
+      "sha256": "6ea885c16348e2617fd9deba111f4f0f0c1c86b277732ae346f9cff6b02b7867",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/telas.js",
+      "bytes": 175126,
+      "sha256": "e8260587e2b40fc40677ab689f7309ce29cb30d419dd036ade560a3891ca5abc",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/tema.js",
+      "bytes": 369,
+      "sha256": "696deef4083c87439ee6f8ef3ba3cdc839d54a8d050056a3514fb2d313e75c25",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/vendor/anime.js",
+      "bytes": 118043,
+      "sha256": "8d5b3a58a1f64023a04a4cedeef135a2263b18da04b35177ac13438a0bad033b",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/vendor/gsap.js",
+      "bytes": 72927,
+      "sha256": "92bb9a96476f983d212a2bc4f54c889039c1696dd4461d40a736860938570fbb",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/vendor/LICENCAS.md",
+      "bytes": 5398,
+      "sha256": "7e7afcc95aee61d34f25ebecdd0214e04e3ec0c30575a1d316a78bfe42d184d7",
+      "preservadoAgora": true
+    },
+    {
+      "origem": "dono-antigo",
+      "arquivo": "src/web/vendor/motion.js",
+      "bytes": 139661,
+      "sha256": "4222be6c7c3a0da41f6feb6c6668db43e8283195c3800ed7ba821d7b2d6af10b",
+      "preservadoAgora": true
+    }
+  ]
+}

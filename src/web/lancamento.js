@@ -41,10 +41,12 @@ function campo(rotulo, controle, { dica = null, classe = '' } = {}) {
 }
 
 function semConta() {
-  return folha('Novo lançamento', el('div', { class: 'lancamento' }, [
+  const d = folha('Novo lançamento', el('div', { class: 'lancamento' }, [
     el('p', { texto: 'Para lançar, crie antes a conta ou o cartão de onde o dinheiro sai ou entra.' }),
     el('a', { class: 'acao acao--larga', href: '#/contas', texto: 'Ir para Contas', onclick: (e) => { e.currentTarget.closest('dialog')?.close(); } }),
   ]));
+  d.classList.add('folha-lancamento--novo');
+  return d;
 }
 
 export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarParcelas = false } = {}) {
@@ -256,6 +258,7 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
     },
   });
   d.classList.add('folha-lancamento');
+  if (!aoAvancar && !l.edicao) d.classList.add('folha-lancamento--novo');
   if (aoAvancar) {
     d.setAttribute('aria-describedby', 'primeiro-acesso-etapa');
     d.addEventListener('cancel', (e) => { if (l.estado().enviando) e.preventDefault(); });

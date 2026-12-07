@@ -1,0 +1,110 @@
+[data-interface-motion] body:not(.sem-casca) {
+  background: light-dark(var(--refino-marfim), var(--fundo));
+}
+[data-interface-motion] .lateral {
+  --lateral-fundo: var(--refino-azul);
+  --foco: var(--sobre-lateral);
+  --canto-acao: var(--refino-canto-acao);
+}
+[data-interface-motion] .barra-inferior { --texto-fraco: var(--texto-suave); }
+[data-interface-motion] .barra-inferior__area { transition-property: transform, background-color; }
+
+[data-interface-motion] .principal { overflow-x: clip; }
+[data-interface-motion] #conteudo > * { animation: none; }
+
+/* A cópia é somente pintura, fora de #conteudo e da árvore acessível. A
+   janela recorta ambos os eixos sem adicionar largura/altura à página. */
+.motion-slider-janela {
+  position: fixed;
+  z-index: var(--z-conteudo, 10);
+  overflow: clip;
+  contain: paint;
+  pointer-events: none;
+  user-select: none;
+}
+.motion-slider-janela *, .motion-slider-janela *::before, .motion-slider-janela *::after {
+  pointer-events: none !important;
+  animation: none !important;
+  transition: none !important;
+}
+.motion-slider-copia { position: absolute; margin: 0; }
+.motion-slider-janela [data-motion-cartao] { opacity: 1; translate: none; }
+
+[data-interface-motion] #conteudo > .atalhos-area[aria-label='Telas de Planejar'] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(100%, 440px);
+}
+[data-interface-motion] #conteudo > .atalhos-area[aria-label='Telas de Planejar'] a {
+  justify-content: center;
+  padding-inline: 4px;
+  font-size: clamp(12px, 3.3vw, 14px);
+  text-align: center;
+  white-space: normal;
+}
+[data-interface-motion] .lancamentos__abas a:focus-visible,
+[data-interface-motion] .atalhos-area a:focus-visible { outline-offset: -3px; }
+
+.motion-cifra { position: relative; }
+.motion-cifra-em-linha { display: inline-block; }
+.motion-cifra-final { opacity: 0; }
+.motion-cifra-visual { position: absolute; inset: 0; pointer-events: none; }
+/* Algarismos intermediários podem ocupar mais espaço que os da cifra final. */
+.motion-cifra-em-linha > .motion-cifra-visual { white-space: nowrap; }
+.valores-ocultos .motion-cifra-visual { visibility: hidden; }
+
+/* Um destaque compartilhado acompanha a seleção sem trocar o fundo dos links. */
+[data-motion-indicador] { isolation: isolate; }
+#menu[data-motion-indicador],
+.atalhos-area[data-motion-indicador],
+.lancamentos__abas[data-motion-indicador] { position: relative; }
+.motion-marca-aba {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  border-radius: var(--canto-pilula);
+  border: 1px solid var(--acao);
+  background: var(--superficie);
+  pointer-events: none;
+}
+#menu[data-motion-indicador] .motion-marca-aba {
+  border: 0;
+  background: var(--branco);
+}
+#menu[data-motion-indicador] .area-link:is(:hover, [aria-current]) { background: transparent; }
+/* Branco fora do destaque e preto sobre ele, inclusive durante a passagem. */
+#menu[data-motion-indicador] .area-link > :is(svg, span:not(.area-pendencias)) {
+  color: var(--branco);
+  mix-blend-mode: difference;
+}
+.barra-inferior[data-motion-indicador] .motion-marca-aba {
+  border-radius: var(--canto-medio);
+  background: var(--acao-suave);
+}
+:is(.atalhos-area, .lancamentos__abas)[data-motion-indicador] > a[aria-current] {
+  background: transparent;
+  color: var(--texto);
+  box-shadow: none;
+}
+.lancamentos__abas[data-motion-indicador] .lancamentos__contagem {
+  background: var(--acao);
+  color: var(--sobre-acao);
+}
+
+[data-motion-subabas] .motion-marca-aba {
+  border: 0;
+  background: light-dark(var(--refino-azul), var(--meia-noite-claro));
+}
+[data-motion-subabas] > a:active { transform: none; }
+[data-motion-subabas] > a > .motion-rotulo-aba {
+  color: var(--branco);
+  mix-blend-mode: difference;
+}
+[data-motion-subabas] > a:focus-visible { outline-color: light-dark(var(--foco), var(--texto)); }
+
+[data-motion-cartao] { opacity: 0; translate: 0 12px; }
+[data-motion-cartao]:focus-within { opacity: 1; translate: none; }
+@media (prefers-reduced-motion: reduce) {
+  [data-motion-cartao] { opacity: 1 !important; translate: none !important; }
+}

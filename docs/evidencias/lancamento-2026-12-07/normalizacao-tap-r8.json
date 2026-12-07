@@ -1,0 +1,8 @@
+{
+  "docs/evidencias/lancamento-2026-12-07/refino-ux-r8-testes-red.tap": {
+    "sha256_bruto": "ea0e2f013448c378bce49a439c50a79fa44cb890c7c936dc3385d4f377f904f0",
+    "sha256_versionado": "f45388474a49623634acccb294097a9ff14325aa9dd8444eb2db7c5e2e4d567f",
+    "operacao": "somente espaços/tabs ao fim da linha",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r8/refino-ux-r8-testes-red.tap.ea0e2f013448c378bce49a439c50a79fa44cb890c7c936dc3385d4f377f904f0"
+  }
+}

@@ -1,20 +1,20 @@
 # Material de terceiro servido pelo app
 
-O navegador não roda biblioteca de terceiro. As três de animação do tema antigo
-(ADR-0030) e a malha 3D saíram no redesenho; o movimento que sobrou é CSS do
-próprio app. O único material de terceiro servido é a fonte abaixo, em
-`src/web/fontes/`, hospedada pelo próprio app: **nenhuma vem de CDN**, porque a
-CSP tem `font-src 'self'`.
+Motion15.0.1 (MIT) é servido localmente em motion-15.0.1.js. O arquivo foi conferido byte a byte contra o tarball oficial npm, com SRI SHA512 e SHA256 do bundle registrados em docs/evidencias/lancamento-2026-12-07/refino-ux-r8-motion-origem.json. Licença integral: [motion-LICENSE.md](motion-LICENSE.md). Não há CDN no carregamento da aplicação.
 
 # Fontes
 
-A família é SIL Open Font License 1.1, hospedada pelo app.
-Download de desenvolvimento: `infra/baixar-fontes.mjs`. Sem rede em runtime.
+As famílias são distribuídas sob a SIL Open Font License 1.1.
+A Plus Jakarta Sans é obtida em desenvolvimento com `infra/baixar-fontes.mjs`.
+Os dois arquivos WOFF2 da Bricolage Grotesque vieram do Google Fonts, com
+pesos de 600 a 800, e são servidos localmente.
 
 | Família | Uso | Pesos | Subsets | Origem |
 |---|---|---|---|---|
 | Plus Jakarta Sans | toda a interface: títulos, texto e números tabulares | 400 a 800 (variável) | latin, latin-ext | https://github.com/tokotype/PlusJakartaSans |
+| Bricolage Grotesque | títulos nas telas de Início, Planejar e novo lançamento | 600 a 800 (variável) | latin, latin-ext | https://github.com/ateliertriay/bricolage |
 
-2 arquivos originais (um por subset), sem alteração. A fonte não é vendida
-isoladamente. Os nomes reservados foram preservados. A SIL Open Font License 1.1
-integral acompanha o repositório de origem acima.
+Cada família inclui um arquivo original por subset. Os nomes reservados
+foram preservados. A licença integral da Bricolage Grotesque acompanha os
+arquivos em [bricolage-grotesque-OFL.txt](../fontes/bricolage-grotesque-OFL.txt).
+A da Plus Jakarta Sans está no repositório de origem.

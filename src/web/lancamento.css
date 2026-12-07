@@ -44,3 +44,24 @@
 @media (max-width: 899px) {
   .lancamento__grade { grid-template-columns: minmax(0, 1fr); }
 }
+
+.folha-lancamento--novo .folha-modal__topo h2 { font-size: clamp(23px, 6vw, 28px); }
+.folha-lancamento--novo .lancamento__valor-rotulo {
+  color: var(--texto-medio);
+  font-size: 14px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.folha-lancamento--novo .lancamento__moeda { font-family: var(--letra-texto); }
+.folha-lancamento--novo .lancamento__valor-campo {
+  border-color: var(--refino-controle);
+  border-radius: var(--canto-medio);
+  font-family: var(--letra-texto);
+  font-weight: 800;
+}
+.folha-lancamento--novo .lancamento__valor-campo::placeholder,
+.folha-lancamento--novo .entrada::placeholder { color: var(--texto-suave); opacity: 1; }
+.folha-lancamento--novo :is(.lancamento__campo .entrada, .lancamento__categoria) {
+  border: var(--traco) solid var(--refino-controle);
+}
+.folha-lancamento--novo .lancamento__campo .entrada[aria-invalid='true'] { border-color: var(--alerta); }

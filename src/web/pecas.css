@@ -6,10 +6,10 @@
 .cartao--principal .valor-grande__rotulo { color: var(--texto-suave); }
 .cartao__titulo { font-size: 16px; font-weight: 700; margin: 0 0 14px; overflow-wrap: anywhere; letter-spacing: -0.015em; }
 
-.acao { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 22px; min-height: 48px; border: 0; border-radius: var(--canto-pilula); background: var(--acao); color: var(--sobre-acao); font-size: 15px; font-weight: 700; letter-spacing: -0.01em; text-decoration: none; }
+.acao { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 22px; min-height: 48px; border: 0; border-radius: var(--canto-acao, var(--canto-pilula)); background: var(--acao); color: var(--sobre-acao); font-size: 15px; font-weight: 700; letter-spacing: -0.01em; text-decoration: none; }
 .acao:hover { background: var(--acao-hover); }
 .acao:disabled { opacity: .5; }
-.acao--secundaria { color: var(--sobre-acao-suave); background: var(--acao-suave); }
+.acao--secundaria { border-radius: var(--canto-pilula); color: var(--sobre-acao-suave); background: var(--acao-suave); }
 .acao--secundaria:hover { background: var(--superficie-3); color: var(--texto); }
 .acao--larga { width: 100%; }
 
@@ -24,7 +24,7 @@
 .selo--neutro { background: var(--superficie-2); color: var(--texto-medio); }
 
 .valor-grande__rotulo { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
-.valor-grande__numero { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 4px; margin: 0 0 16px; font: 800 clamp(32px, 8vw, 48px)/1.08 var(--letra-destaque); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.valor-grande__numero { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 4px; margin: 0 0 16px; font: 800 clamp(32px, 8vw, 48px)/1.08 var(--letra-texto); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .valor-grande__moeda { font-size: .46em; font-weight: 700; letter-spacing: 0; margin-right: 2px; }
 .valor-grande__centavos { font-size: .52em; font-weight: 700; letter-spacing: -0.01em; color: var(--texto-suave); }
 .texto-suave { color: var(--texto-suave); }
@@ -68,3 +68,36 @@
   .lista-linha { grid-template-columns: 42px minmax(0, 1fr) auto; gap: 12px; }
   .lista-linha__sigla { width: 42px; height: 42px; }
 }
+
+/* O mesmo cartão de orçamento em Início e Planejar. */
+.orcamento-indicador {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 20px;
+  border-radius: var(--canto);
+  background: var(--refino-azul);
+  color: var(--sobre-marca);
+}
+.orcamento-indicador p { margin: 0; }
+.orcamento-indicador__rotulo { color: var(--marca-suave); font-size: 14px; font-weight: 700; }
+.orcamento-indicador__valor {
+  width: fit-content;
+  font: 800 clamp(28px, 7.5vw, 36px)/1.15 var(--letra-texto);
+  letter-spacing: var(--tracking-numero);
+  overflow-wrap: anywhere;
+}
+.orcamento-indicador--estouro :is(.orcamento-indicador__rotulo, .orcamento-indicador__valor) { color: var(--refino-alerta-marca); }
+.orcamento-indicador .orcamento-indicador__barra { height: 8px; margin-top: 2px; background: var(--refino-trilho-marca); }
+.orcamento-indicador__barra .barra__preenchida { background: var(--sobre-marca); }
+.orcamento-indicador--estouro .barra__preenchida { background: var(--refino-alerta-marca); }
+.orcamento-indicador__numeros {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+.orcamento-indicador__numeros dt, .orcamento-indicador__nota { color: var(--marca-suave); font-size: 13px; }
+.orcamento-indicador__numeros dd { width: fit-content; margin: 2px 0 0; font-weight: 800; overflow-wrap: anywhere; }
+.orcamento-indicador__nota { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.valores-ocultos .orcamento-indicador .ocultavel { background: var(--marca-vidro); }

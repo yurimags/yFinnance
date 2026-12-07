@@ -69,6 +69,14 @@ for (const [nome, tipo] of [
   ['resumo-dados.js', 'text/javascript; charset=utf-8'],
   ['resumo.js', 'text/javascript; charset=utf-8'],
   ['resumo.css', 'text/css; charset=utf-8'],
+  ['motion-interface.js', 'text/javascript; charset=utf-8'],
+  ['motion-slider.js', 'text/javascript; charset=utf-8'],
+  ['motion-cifras.js', 'text/javascript; charset=utf-8'],
+  ['motion-cartoes.js', 'text/javascript; charset=utf-8'],
+  ['motion-abas.js', 'text/javascript; charset=utf-8'],
+  ['motion-periodo.js', 'text/javascript; charset=utf-8'],
+  ['motion-interface.css', 'text/css; charset=utf-8'],
+  ['motion-periodo.css', 'text/css; charset=utf-8'],
   ['lancamento-estado.js', 'text/javascript; charset=utf-8'],
   ['envio-idempotente.js', 'text/javascript; charset=utf-8'],
   ['renovacao-sessao.js', 'text/javascript; charset=utf-8'],
@@ -87,6 +95,8 @@ for (const [nome, tipo] of [
 ]) {
   ESTATICOS.set(`/${nome}`, { arquivo: nome, tipo });
 }
+
+ESTATICOS.set('/vendor/motion-15.0.1.js', { arquivo: 'vendor/motion-15.0.1.js', tipo: 'text/javascript; charset=utf-8' });
 
 /**
  * As fontes da identidade, hospedadas aqui (OFL 1.1 — ver `vendor/LICENCAS.md`).

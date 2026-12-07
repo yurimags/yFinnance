@@ -1,0 +1,189 @@
+TAP version 13
+# Subtest: VENDOR — somente Motion aprovado, pinado e MIT, sem rede ou código dinâmico
+not ok 1 - VENDOR — somente Motion aprovado, pinado e MIT, sem rede ou código dinâmico
+  ---
+  duration_ms: 3.4438
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\local.test.mjs:646:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+
+    + []
+    - [
+    -   'motion-15.0.1.js'
+    - ]
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'motion-15.0.1.js'
+  actual:
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/local.test.mjs:648:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: VENDOR — app carrega Motion e adaptador locais; painel continua só com módulo próprio
+not ok 2 - VENDOR — app carrega Motion e adaptador locais; painel continua só com módulo próprio
+  ---
+  duration_ms: 0.8685
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\local.test.mjs:661:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+
+      [
+    -   '<script defer src="/vendor/motion-15.0.1.js">',
+        '<script type="module" src="/app.js">',
+    -   '<script type="module" src="/motion-interface.js">'
+      ]
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: '<script defer src="/vendor/motion-15.0.1.js">'
+    1: '<script type="module" src="/app.js">'
+    2: '<script type="module" src="/motion-interface.js">'
+  actual:
+    0: '<script type="module" src="/app.js">'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/local.test.mjs:669:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: FONTES — a voz da identidade é servida por este processo
+not ok 3 - FONTES — a voz da identidade é servida por este processo
+  ---
+  duration_ms: 0.5493
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\local.test.mjs:709:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    dois subsets de cada família aprovada
+
+    2 !== 4
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 4
+  actual: 2
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/local.test.mjs:713:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    node:internal/test_runner/test:981:31
+    node:internal/process/task_queues:149:7
+    AsyncResource.runInAsyncScope (node:async_hooks:214:14)
+    AsyncResource.runMicrotask (node:internal/process/task_queues:146:8)
+  ...
+# Subtest: formatarUsoOrcamento preserva excesso acima de 100% e uma casa decimal
+not ok 4 - formatarUsoOrcamento preserva excesso acima de 100% e uma casa decimal
+  ---
+  duration_ms: 2.4086
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\pecas.test.mjs:5:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+
+    + 'undefined'
+    - 'function'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'function'
+  actual: 'undefined'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/pecas.test.mjs:7:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: leitor: orçamento mensal expõe a mesma situação recebida do servidor, sem recalcular
+not ok 5 - leitor: orçamento mensal expõe a mesma situação recebida do servidor, sem recalcular
+  ---
+  duration_ms: 7.5454
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\resumo-dados.test.mjs:110:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    o total mensal já calculado não pode ser substituído pelo gasto dos recentes ou do resumo
+    + actual - expected
+
+    + undefined
+    - {
+    -   itens: [
+    -     {
+    -       categoria_id: 7,
+    -       restante_centavos: -12500
+    -     }
+    -   ],
+    -   total_gasto_centavos: 112500,
+    -   total_orcado_centavos: 100000,
+    -   total_restante_centavos: -12500
+    - }
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    total_orcado_centavos: 100000
+    total_gasto_centavos: 112500
+    total_restante_centavos: -12500
+    itens:
+      0:
+        categoria_id: 7
+        restante_centavos: -12500
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/resumo-dados.test.mjs:114:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: leitor: orçamento vazio fica null e períodos não mensais não usam situação mensal
+not ok 6 - leitor: orçamento vazio fica null e períodos não mensais não usam situação mensal
+  ---
+  duration_ms: 0.9917
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\resumo-dados.test.mjs:118:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+
+    + undefined
+    - null
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ~
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/resumo-dados.test.mjs:120:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 0
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 191.5719

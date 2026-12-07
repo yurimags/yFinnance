@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { SEGREDO_MINIMO, configHospedado, origensHospedadas } from '../src/core/modo.mjs';
 import { CSP, cabecalhosBase, origemPermitida } from '../src/http/seguranca.mjs';
@@ -32,9 +33,9 @@ const DIR_VENDOR = path.join(RAIZ, 'src', 'web', 'vendor');
 /**
  * Todo arquivo de código ESCRITO NESTE PROJETO.
  *
- * `src/web/vendor/` fica de fora. Desde a limpeza do redesenho ele guarda só
- * `LICENCAS.md`, e o portão `VENDOR`, logo abaixo, reprova se um arquivo de
- * código de terceiro voltar para lá.
+ * `src/web/vendor/` fica de fora. O portão `VENDOR` valida separadamente a
+ * única biblioteca aprovada por nome, licença, hash e ausência de primitivas
+ * de rede ou execução dinâmica.
  */
 function arquivosDoApp() {
   const encontrados = [];
@@ -641,56 +642,48 @@ test('SEGREDOS — o `.env.example` documenta as chaves do Stripe e NÃO traz va
   }
 });
 
-/**
- * Não há mais biblioteca de terceiro no navegador (redesenho, seção 8).
- *
- * As três de animação (ADR-0030) e o Three saíram. `vendor/` guarda só o
- * inventário de licenças, que passa a falar apenas das fontes. Uma biblioteca
- * nova não pode voltar para cá sem passar por este portão, porque o portão de
- * rede que ela exigiria (nenhuma primitiva de rede) saiu junto com elas.
- */
-test('VENDOR — nenhuma biblioteca de terceiro em JavaScript', () => {
-  const codigo = fs.readdirSync(DIR_VENDOR).filter((n) => /\.(m?js|css|html|svg)$/.test(n)).sort();
-  assert.deepEqual(codigo, [], 'código de terceiro voltou para src/web/vendor sem passar pelo portão');
-
+/** A única biblioteca aprovada é o build Motion 15.0.1 pinado, local e imutável. */
+test('VENDOR — somente Motion aprovado, pinado e MIT, sem rede ou código dinâmico', () => {
+  const codigo = fs.readdirSync(DIR_VENDOR).filter(n => /\.(m?js|css|html|svg)$/.test(n)).sort();
+  assert.deepEqual(codigo, ['motion-15.0.1.js']);
+  const bytes = fs.readFileSync(path.join(DIR_VENDOR, 'motion-15.0.1.js'));
+  assert.equal(bytes.length, 205036);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), 'bbf8d020067141d25a1879cf5e8e666ed245ffc97a79887a3fefe536b9d362aa');
+  const fonte = bytes.toString('utf8');
+  for (const re of [/\bfetch\b/, /\bXMLHttpRequest\b/, /\bWebSocket\b/, /\bEventSource\b/, /\bsendBeacon\b/, /\beval\b/, /\bFunction\b/]) assert.ok(!re.test(fonte), 'vendor contém primitiva proibida: ' + re);
+  const mit = fs.readFileSync(path.join(DIR_VENDOR, 'motion-LICENSE.md'), 'utf8');
+  assert.match(mit, /The MIT License/);assert.match(mit, /Permission is hereby granted/);assert.match(mit, /THE SOFTWARE IS PROVIDED "AS IS"/);
   const licencas = fs.readFileSync(path.join(DIR_VENDOR, 'LICENCAS.md'), 'utf8');
-  for (const nome of ['motion', 'gsap', 'anime', 'three']) {
-    // `String.raw`: num template literal comum, `\b` vira backspace e a regex nunca casa.
-    assert.ok(!new RegExp(String.raw`\b${nome}\b`, 'i').test(licencas), `LICENCAS.md ainda cita ${nome}`);
-  }
-  assert.match(licencas, /Plus Jakarta Sans/);
+  assert.match(licencas, /Motion/);assert.match(licencas, /15\.0\.1/);assert.match(licencas, /MIT/);assert.match(licencas, /Plus Jakarta Sans/);
 });
 
-/**
- * O app e o painel carregam um módulo só, o deles, e nada de fora.
- *
- * Antes, `index.html` trazia três `<script defer>` de vendor e `admin.html`
- * um. Agora a única `<script>` de cada página é o próprio módulo, nenhum
- * módulo de `src/web` toca `anim.js` ou os globais das bibliotecas, e o mapa
- * de estáticos não serve mais nada em `/vendor/`.
- */
-test('VENDOR — o app e o painel só carregam os próprios módulos', () => {
+/** Scripts self-only; só o adaptador conhece o global da biblioteca. */
+test('VENDOR — app carrega Motion e adaptador locais; painel continua só com módulo próprio', async () => {
   const dir = path.join(RAIZ, 'src', 'web');
-  for (const [pagina, modulo] of [['index.html', '/app.js'], ['admin.html', '/admin.js']]) {
+  const esperados = {
+    'index.html': ['<script defer src="/vendor/motion-15.0.1.js">', '<script type="module" src="/app.js">', '<script type="module" src="/motion-interface.js">'],
+    'admin.html': ['<script type="module" src="/admin.js">'],
+  };
+  for (const [pagina, scripts] of Object.entries(esperados)) {
     const html = fs.readFileSync(path.join(dir, pagina), 'utf8');
-    assert.deepEqual(html.match(/<script\b[^>]*>/g), [`<script type="module" src="${modulo}">`], `${pagina} carrega outra coisa além de ${modulo}`);
-    assert.ok(!/\/vendor\//.test(html), `${pagina} ainda aponta para /vendor/`);
-    // Nenhum `src` nem `href` do HTML aponta para fora.
-    for (const attr of html.match(/(?:src|href)="([^"]+)"/g) ?? []) {
-      assert.match(attr, /="[/#]/, `carregamento externo em ${pagina}: ${attr}`);
-    }
+    assert.deepEqual((html.match(/<script\b[^>]*>/g) ?? []).sort(), [...scripts].sort());
+    for (const attr of html.match(/(?:src|href)="([^"]+)"/g) ?? []) assert.match(attr, /="(?:\/(?!\/)|#)/, 'carregamento externo em ' + pagina);
+    assert.ok(!/<script(?![^>]*\bsrc=)/.test(html));
   }
-
   const rotas = fs.readFileSync(path.join(RAIZ, 'src', 'http', 'rotas.mjs'), 'utf8');
-  assert.ok(!rotas.includes('/vendor/'), 'o mapa de estáticos ainda serve /vendor/');
-  assert.ok(!rotas.includes("'anim.js'"), 'o mapa de estáticos ainda serve anim.js');
-  assert.ok(!fs.existsSync(path.join(dir, 'anim.js')), 'anim.js continua em src/web');
-
-  for (const nome of fs.readdirSync(dir).filter((n) => n.endsWith('.js'))) {
+  assert.ok(rotas.includes("'/vendor/motion-15.0.1.js'"));
+  assert.ok(rotas.includes("'vendor/motion-15.0.1.js'"), 'vendor precisa ter arquivo explícito, sem resolução livre de diretório');
+  for (const nome of ['motion-interface.js', 'motion-periodo.js']) assert.ok(rotas.includes("'" + nome + "'"), nome + ' ausente do mapa explícito');
+  assert.ok(!rotas.includes("'anim.js'"));assert.ok(!fs.existsSync(path.join(dir, 'anim.js')));
+  for (const nome of fs.readdirSync(dir).filter(n => n.endsWith('.js'))) {
     const fonte = fs.readFileSync(path.join(dir, nome), 'utf8');
-    assert.ok(!fonte.includes("'./anim.js'"), `${nome} importa anim.js`);
-    assert.ok(!/\b(?:globalThis|window)\.(?:Motion|gsap|anime)\b/.test(fonte), `${nome} lê o global de uma biblioteca de animação`);
+    assert.ok(!fonte.includes("'./anim.js'"));
+    assert.ok(!/\b(?:globalThis|window|self)\s*(?:\.\s*(?:gsap|anime)|\[\s*['"](?:gsap|anime)['"])/.test(fonte), nome);
+    if (nome !== 'motion-interface.js') assert.ok(!/\b(?:globalThis|window|self)\s*(?:\.\s*Motion|\[\s*['"]Motion['"])|(?<![\w.])Motion\s*(?:\?\.|\.)/.test(fonte), nome + ' acessa Motion fora do adaptador');
   }
+  const periodo = await import('../src/web/motion-periodo.js');
+  assert.equal(typeof periodo.iniciarPeriodo, 'function');assert.equal(periodo.iniciarPeriodo.length, 3);
+  assert.match(CSP, /script-src 'self'/);assert.ok(!/unsafe-eval|unsafe-inline/.test(CSP));
 });
 
 test('CASCA — o tema antigo saiu', () => {
@@ -717,13 +710,13 @@ test('CASCA — o tema antigo saiu', () => {
 test('FONTES — a voz da identidade é servida por este processo', () => {
   const dir = path.join(RAIZ, 'src', 'web', 'fontes');
   const arquivos = fs.readdirSync(dir).filter((n) => n.endsWith('.woff2'));
-  // A Plus Jakarta Sans é variável: um arquivo por subset cobre de 400 a 800.
-  assert.ok(arquivos.length >= 2, `esperava os 2 .woff2, achei ${arquivos.length}`);
+  // Duas famílias variáveis, cada uma com latin e latin-ext locais.
+  assert.equal(arquivos.length, 4, 'dois subsets de cada família aprovada');
 
-  // A família, e os dois subsets. O `latin-ext` não é opcional: sem ele
+  // Cada família e seus dois subsets. O `latin-ext` não é opcional: sem ele
   // os glifos de português caem para a pilha do sistema NO MEIO de uma palavra
   // acentuada, o que é pior que não ter a fonte.
-  for (const familia of ['plus-jakarta-sans']) {
+  for (const familia of ['plus-jakarta-sans', 'bricolage-grotesque']) {
     for (const subset of ['latin', 'latin-ext']) {
       assert.ok(arquivos.some((a) => a.startsWith(familia) && a.includes(subset)),
         `falta ${familia} / ${subset}`);
@@ -745,6 +738,10 @@ test('FONTES — a voz da identidade é servida por este processo', () => {
 
   const licencas = fs.readFileSync(path.join(DIR_VENDOR, 'LICENCAS.md'), 'utf8');
   assert.match(licencas, /Plus Jakarta Sans/);
+  assert.match(licencas, /Bricolage Grotesque/);
+  const ofl = fs.readFileSync(path.join(dir, 'bricolage-grotesque-OFL.txt'), 'utf8');
+  assert.match(ofl, /SIL OPEN FONT LICENSE/i);
+  for (const nome of arquivos) assert.equal(fs.readFileSync(path.join(dir, nome)).subarray(0, 4).toString(), 'wOF2', nome);
   assert.match(licencas, /Open Font License/, 'a OFL da fonte precisa continuar declarada');
 });
 
@@ -891,7 +888,7 @@ test('DoD — todo arquivo servido está no mapa explícito de estáticos', () =
     assert.ok(rotas.includes(`'${entrada.name}'`), `${entrada.name} existe em src/web mas não está no mapa`);
   }
   for (const arquivo of fs.readdirSync(DIR_VENDOR).filter(servivel)) {
-    assert.ok(rotas.includes(`'${arquivo}'`), `vendor/${arquivo} existe mas não está no mapa`);
+    assert.ok(rotas.includes(`'vendor/${arquivo}'`), `vendor/${arquivo} existe mas não está no mapa explícito`);
   }
 
   // E o inverso: o mapa não pode apontar para arquivo inexistente. Foi

@@ -9,7 +9,7 @@
 import { el, icone } from './componentes.js';
 import * as F from './formato.js';
 import { TIPOS, periodoDe, anterior, proximo, rotulo as rotuloDoPeriodo } from './periodo.js';
-import { cartao, valorGrande, pilulas, selo, barraDeGasto, barrasDoPeriodo, linhaDeLista, vazio, botaoOlho, aplicarOcultos } from './pecas.js';
+import { cartao, valorGrande, pilulas, selo, indicadorOrcamento, barraDeGasto, barrasDoPeriodo, linhaDeLista, vazio, botaoOlho, aplicarOcultos } from './pecas.js';
 import { criarLeitorResumo, lerTipoGuardado } from './resumo-dados.js';
 import { api, estado } from './app.js';
 import { conviteDoWhatsApp, linkDoWhatsApp } from './mais.js';
@@ -124,7 +124,7 @@ function desenhar(d, hoje) {
   const intervalo = `${p.de}/${p.ate}`;
   const principal = cartao([
     valorGrande(d.gastou, { rotulo: fraseDoGasto(p, hoje) }),
-    selo(d.selo.texto, { tom: d.selo.tom }),
+    d.orcamento ? null : selo(d.selo.texto, { tom: d.selo.tom }),
   ], { principal: true, classe: 'resumo__principal' });
 
   const numeros = cartao(el('dl', { class: 'resumo__numeros' }, [
@@ -165,8 +165,8 @@ function desenhar(d, hoje) {
   ], { titulo: 'Últimos lançamentos', classe: 'resumo__ultimos' });
 
   return [
-    el('div', { class: 'resumo__coluna escalonar' }, [principal, numeros, cartaoDeDestaque(d, p, hoje), categorias]),
-    el('div', { class: 'resumo__coluna escalonar' }, [grafico, recentes, cartaoDosCartoes(), conviteDoWhatsApp(d.assistente),
+    el('div', { class: 'resumo__coluna' }, [principal, d.orcamento ? indicadorOrcamento(d.orcamento) : null, numeros, cartaoDeDestaque(d, p, hoje), categorias]),
+    el('div', { class: 'resumo__coluna' }, [grafico, recentes, cartaoDosCartoes(), conviteDoWhatsApp(d.assistente),
       link('Ver mais análises', `#/relatorios/por_categoria/periodo/${p.tipo}/${intervalo}`, 'resumo__link resumo__analises')]),
   ];
 }
@@ -224,9 +224,6 @@ export async function renderResumo() {
   async function mostrar(p) {
     const minha = ++versao;
     periodo = p;
-    raiz.dataset.de = p.de;
-    rotulo.textContent = rotuloDoPeriodo(p, hoje);
-    rotulo.textContent = rotulo.textContent.charAt(0).toLocaleUpperCase('pt-BR') + rotulo.textContent.slice(1);
     corpo.setAttribute('aria-busy', 'true');
     try {
       const dados = await leitor.carregar(p);
@@ -239,7 +236,12 @@ export async function renderResumo() {
         el('button', { type: 'button', class: 'acao', texto: 'Tentar de novo', onclick: () => mostrar(periodo) }),
       ]));
     } finally {
-      if (minha === versao) corpo.removeAttribute('aria-busy');
+      if (minha === versao) {
+        const nome = rotuloDoPeriodo(p, hoje);
+        rotulo.textContent = nome.charAt(0).toLocaleUpperCase('pt-BR') + nome.slice(1);
+        raiz.dataset.de = p.de;
+        corpo.removeAttribute('aria-busy');
+      }
     }
   }
 

@@ -1,0 +1,502 @@
+TAP version 13
+# Subtest: as rotas antigas abrem a área nova certa
+ok 1 - as rotas antigas abrem a área nova certa
+  ---
+  duration_ms: 3.1454
+  type: 'test'
+  ...
+# Subtest: rota desconhecida, vazia ou hostil abre o Resumo
+ok 2 - rota desconhecida, vazia ou hostil abre o Resumo
+  ---
+  duration_ms: 0.3398
+  type: 'test'
+  ...
+# Subtest: são quatro áreas, nesta ordem
+ok 3 - são quatro áreas, nesta ordem
+  ---
+  duration_ms: 0.1956
+  type: 'test'
+  ...
+# Subtest: áreas novas e telas secundárias conservam o destino
+ok 4 - áreas novas e telas secundárias conservam o destino
+  ---
+  duration_ms: 0.2445
+  type: 'test'
+  ...
+# Subtest: as telas de WhatsApp, Instagram e Aparência mantêm Mais selecionado
+ok 5 - as telas de WhatsApp, Instagram e Aparência mantêm Mais selecionado
+  ---
+  duration_ms: 0.3267
+  type: 'test'
+  ...
+# Subtest: as telas de assinatura, dados e saída mantêm Mais selecionado
+ok 6 - as telas de assinatura, dados e saída mantêm Mais selecionado
+  ---
+  duration_ms: 0.1554
+  type: 'test'
+  ...
+# Subtest: review: direção vertical das quatro áreas, horizontal das subabas e reverso
+ok 7 - review: direção vertical das quatro áreas, horizontal das subabas e reverso
+  ---
+  duration_ms: 0.731
+  type: 'test'
+  ...
+# Subtest: review: clique rápido e callbacks tardios nunca reabrem nem apagam a execução atual
+ok 8 - review: clique rápido e callbacks tardios nunca reabrem nem apagam a execução atual
+  ---
+  duration_ms: 0.8308
+  type: 'test'
+  ...
+# Subtest: review: motor ausente/falho/síncrono, fallback e bloqueio dinâmico deixam estado final
+ok 9 - review: motor ausente/falho/síncrono, fallback e bloqueio dinâmico deixam estado final
+  ---
+  duration_ms: 0.9916
+  type: 'test'
+  ...
+# Subtest: review DOM: clone não duplica identidade/ação; ghost fica fora do conteúdo e limpar é idempotente
+ok 10 - review DOM: clone não duplica identidade/ação; ghost fica fora do conteúdo e limpar é idempotente
+  ---
+  duration_ms: 2.7748
+  type: 'test'
+  ...
+# Subtest: review DOM: snapshot usa cifras FINAIS e remove estado parcial de Cartões
+ok 11 - review DOM: snapshot usa cifras FINAIS e remove estado parcial de Cartões
+  ---
+  duration_ms: 0.86
+  type: 'test'
+  ...
+# Subtest: review DOM: slider restaura transform e priority, sem ressuscitar translate alterado pelo Cards
+ok 12 - review DOM: slider restaura transform e priority, sem ressuscitar translate alterado pelo Cards
+  ---
+  duration_ms: 0.5436
+  type: 'test'
+  ...
+# Subtest: review DOM: subabas do Extrato movem só conteúdo, preservando topo e trilho
+ok 13 - review DOM: subabas do Extrato movem só conteúdo, preservando topo e trilho
+  ---
+  duration_ms: 0.4987
+  type: 'test'
+  ...
+# Subtest: review DOM: destino desconectado ou falha do motor não deixam ghost nem estilos
+ok 14 - review DOM: destino desconectado ou falha do motor não deixam ghost nem estilos
+  ---
+  duration_ms: 0.6043
+  type: 'test'
+  ...
+# Subtest: review adapter: observa troca interna do Extrato e possui cancelamento explícito nas fronteiras privadas
+ok 15 - review adapter: observa troca interna do Extrato e possui cancelamento explícito nas fronteiras privadas
+  ---
+  duration_ms: 0.9367
+  type: 'test'
+  ...
+# Subtest: TOKENS: as cores aprovadas da identidade Azul meia-noite
+ok 16 - TOKENS: as cores aprovadas da identidade Azul meia-noite
+  ---
+  duration_ms: 2.8223
+  type: 'test'
+  ...
+# Subtest: TEMAS: o escuro do sistema repete o escuro escolhido
+ok 17 - TEMAS: o escuro do sistema repete o escuro escolhido
+  ---
+  duration_ms: 0.4183
+  type: 'test'
+  ...
+# Subtest: CONTRASTE: pares de texto passam AA em ambos os temas
+ok 18 - CONTRASTE: pares de texto passam AA em ambos os temas
+  ---
+  duration_ms: 11.6358
+  type: 'test'
+  ...
+# Subtest: BASE: cores só nos tokens, sem degradê
+ok 19 - BASE: cores só nos tokens, sem degradê
+  ---
+  duration_ms: 0.4368
+  type: 'test'
+  ...
+# Subtest: PEÇAS e CASCA: cores vêm dos tokens, sem degradê
+ok 20 - PEÇAS e CASCA: cores vêm dos tokens, sem degradê
+  ---
+  duration_ms: 1.5653
+  type: 'test'
+  ...
+# Subtest: DoD — a Pluggy não voltou: nenhum identificador dela em código (ADR-0054)
+ok 21 - DoD — a Pluggy não voltou: nenhum identificador dela em código (ADR-0054)
+  ---
+  duration_ms: 43.6711
+  type: 'test'
+  ...
+# Subtest: DoD — nenhuma URL externa no código, fora das saídas declaradas
+ok 22 - DoD — nenhuma URL externa no código, fora das saídas declaradas
+  ---
+  duration_ms: 21.1495
+  type: 'test'
+  ...
+# Subtest: DoD — só os módulos de integração chamam a rede
+ok 23 - DoD — só os módulos de integração chamam a rede
+  ---
+  duration_ms: 29.1184
+  type: 'test'
+  ...
+# Subtest: DoD — cada cliente do frontend só fala com a própria origem, por caminho relativo
+ok 24 - DoD — cada cliente do frontend só fala com a própria origem, por caminho relativo
+  ---
+  duration_ms: 0.9874
+  type: 'test'
+  ...
+# Subtest: DoD — o endereço de escuta: ENDERECO é loopback, ENDERECO_HOSPEDADO é a única literal aberta
+ok 25 - DoD — o endereço de escuta: ENDERECO é loopback, ENDERECO_HOSPEDADO é a única literal aberta
+  ---
+  duration_ms: 24.5131
+  type: 'test'
+  ...
+# Subtest: MODO — o modo hospedado RECUSA subir sem cada variável que o protege
+ok 26 - MODO — o modo hospedado RECUSA subir sem cada variável que o protege
+  ---
+  duration_ms: 2.6707
+  type: 'test'
+  ...
+# Subtest: VERCEL — os cabeçalhos servidos pelo Vercel são os mesmos que o Node serve
+ok 27 - VERCEL — os cabeçalhos servidos pelo Vercel são os mesmos que o Node serve
+  ---
+  duration_ms: 1.4389
+  type: 'test'
+  ...
+# Subtest: MODO — hospedado só aceita origem HTTPS em mutação
+ok 28 - MODO — hospedado só aceita origem HTTPS em mutação
+  ---
+  duration_ms: 0.2127
+  type: 'test'
+  ...
+# Subtest: MODO — a exceção de dev aceita http só em loopback da lista, e só ligada
+ok 29 - MODO — a exceção de dev aceita http só em loopback da lista, e só ligada
+  ---
+  duration_ms: 0.638
+  type: 'test'
+  ...
+# Subtest: MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel
+ok 30 - MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel
+  ---
+  duration_ms: 0.7077
+  type: 'test'
+  ...
+# Subtest: DoD — dependências fixas de Postgres e OCR local
+ok 31 - DoD — dependências fixas de Postgres e OCR local
+  ---
+  duration_ms: 20.2602
+  type: 'test'
+  ...
+# Subtest: SEGREDOS — o `.env.example` documenta as chaves do Stripe e NÃO traz valor real
+ok 32 - SEGREDOS — o `.env.example` documenta as chaves do Stripe e NÃO traz valor real
+  ---
+  duration_ms: 1.5579
+  type: 'test'
+  ...
+# Subtest: VENDOR — somente Motion aprovado, pinado e MIT, sem rede ou código dinâmico
+ok 33 - VENDOR — somente Motion aprovado, pinado e MIT, sem rede ou código dinâmico
+  ---
+  duration_ms: 3.1695
+  type: 'test'
+  ...
+# Subtest: VENDOR — app carrega Motion e adaptador locais; painel continua só com módulo próprio
+ok 34 - VENDOR — app carrega Motion e adaptador locais; painel continua só com módulo próprio
+  ---
+  duration_ms: 8.0746
+  type: 'test'
+  ...
+# Subtest: CASCA — o tema antigo saiu
+ok 35 - CASCA — o tema antigo saiu
+  ---
+  duration_ms: 4.9465
+  type: 'test'
+  ...
+# Subtest: FONTES — a voz da identidade é servida por este processo
+ok 36 - FONTES — a voz da identidade é servida por este processo
+  ---
+  duration_ms: 9.2662
+  type: 'test'
+  ...
+# Subtest: MARCA — favicon e marcaY desenham o mesmo y
+ok 37 - MARCA — favicon e marcaY desenham o mesmo y
+  ---
+  duration_ms: 1.0388
+  type: 'test'
+  ...
+# Subtest: MARCA — o favicon é SVG válido
+ok 38 - MARCA — o favicon é SVG válido
+  ---
+  duration_ms: 0.7218
+  type: 'test'
+  ...
+# Subtest: MARCA — y branco no quadrado azul meia-noite, sem gradiente
+ok 39 - MARCA — y branco no quadrado azul meia-noite, sem gradiente
+  ---
+  duration_ms: 0.9002
+  type: 'test'
+  ...
+# Subtest: MARCA — sem escolha de cor da marca
+ok 40 - MARCA — sem escolha de cor da marca
+  ---
+  duration_ms: 6.3985
+  type: 'test'
+  ...
+# Subtest: DoD — nenhum segredo versionado, e o .env está ignorado
+ok 41 - DoD — nenhum segredo versionado, e o .env está ignorado
+  ---
+  duration_ms: 18.0004
+  type: 'test'
+  ...
+# Subtest: DoD — a CSP continua sem unsafe-inline e sem origem externa
+ok 42 - DoD — a CSP continua sem unsafe-inline e sem origem externa
+  ---
+  duration_ms: 0.6641
+  type: 'test'
+  ...
+# Subtest: DoD — todo arquivo servido está no mapa explícito de estáticos
+ok 43 - DoD — todo arquivo servido está no mapa explícito de estáticos
+  ---
+  duration_ms: 1.5214
+  type: 'test'
+  ...
+# Subtest: DoD — todo arquivo de src/web analisa como ES module
+ok 44 - DoD — todo arquivo de src/web analisa como ES module
+  ---
+  duration_ms: 1767.6176
+  type: 'test'
+  ...
+# Subtest: DoD — cada migration no disco está documentada em docs/schema.md
+ok 45 - DoD — cada migration no disco está documentada em docs/schema.md
+  ---
+  duration_ms: 1.8257
+  type: 'test'
+  ...
+# Subtest: DoD — os ADRs são numerados sem lacuna e sem repetição
+ok 46 - DoD — os ADRs são numerados sem lacuna e sem repetição
+  ---
+  duration_ms: 2.4183
+  type: 'test'
+  ...
+# Subtest: README — todo `TODO(validar)` de src/ tem linha na tabela de pendências
+ok 47 - README — todo `TODO(validar)` de src/ tem linha na tabela de pendências
+  ---
+  duration_ms: 12.4753
+  type: 'test'
+  ...
+# Subtest: README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs
+ok 48 - README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs
+  ---
+  duration_ms: 1.4858
+  type: 'test'
+  ...
+# Subtest: ENTRADA — a tela de login não fala mais do app local
+ok 49 - ENTRADA — a tela de login não fala mais do app local
+  ---
+  duration_ms: 0.3945
+  type: 'test'
+  ...
+# Subtest: formatarUsoOrcamento preserva excesso acima de 100% e uma casa decimal
+ok 50 - formatarUsoOrcamento preserva excesso acima de 100% e uma casa decimal
+  ---
+  duration_ms: 3.8849
+  type: 'test'
+  ...
+# Subtest: alturasDasBarras: a maior é 100 e as outras são proporcionais
+ok 51 - alturasDasBarras: a maior é 100 e as outras são proporcionais
+  ---
+  duration_ms: 1.5712
+  type: 'test'
+  ...
+# Subtest: partirValor separa inteiro e centavos, com milhar
+ok 52 - partirValor separa inteiro e centavos, com milhar
+  ---
+  duration_ms: 0.984
+  type: 'test'
+  ...
+# Subtest: siglaDe
+ok 53 - siglaDe
+  ---
+  duration_ms: 0.3305
+  type: 'test'
+  ...
+# Subtest: indicesDosRotulos não deixa o penúltimo rótulo colado ao último
+ok 54 - indicesDosRotulos não deixa o penúltimo rótulo colado ao último
+  ---
+  duration_ms: 0.6503
+  type: 'test'
+  ...
+# Subtest: Orçamento mede o gasto contra o disponível, com saldo acumulado
+ok 55 - Orçamento mede o gasto contra o disponível, com saldo acumulado
+  ---
+  duration_ms: 2.0924
+  type: 'test'
+  ...
+# Subtest: Orçamento distingue teto exato, zero sem gasto e estouro de um centavo
+ok 56 - Orçamento distingue teto exato, zero sem gasto e estouro de um centavo
+  ---
+  duration_ms: 0.2935
+  type: 'test'
+  ...
+# Subtest: Recorrências somam valores vinculados e as previsões restantes e excluem renda
+ok 57 - Recorrências somam valores vinculados e as previsões restantes e excluem renda
+  ---
+  duration_ms: 18.0934
+  type: 'test'
+  ...
+# Subtest: Recorrências apresentam vencimento do próprio dia e ausência de projeção futura
+ok 58 - Recorrências apresentam vencimento do próprio dia e ausência de projeção futura
+  ---
+  duration_ms: 0.2998
+  type: 'test'
+  ...
+# Subtest: Parcelas preservam as datas e centavos do servidor e agrupam o futuro na virada do ano
+ok 59 - Parcelas preservam as datas e centavos do servidor e agrupam o futuro na virada do ano
+  ---
+  duration_ms: 0.5377
+  type: 'test'
+  ...
+# Subtest: Cobrança vinculada em outro mês continua sendo o próximo vencimento
+ok 60 - Cobrança vinculada em outro mês continua sendo o próximo vencimento
+  ---
+  duration_ms: 0.171
+  type: 'test'
+  ...
+# Subtest: completarSerie: mês preenche todos os dias, com fevereiro bissexto
+ok 61 - completarSerie: mês preenche todos os dias, com fevereiro bissexto
+  ---
+  duration_ms: 4.7053
+  type: 'test'
+  ...
+# Subtest: completarSerie: saída negativa vira barra positiva e entrada não conta
+ok 62 - completarSerie: saída negativa vira barra positiva e entrada não conta
+  ---
+  duration_ms: 0.3341
+  type: 'test'
+  ...
+# Subtest: completarSerie: ano tem doze meses e dia não desenha gráfico
+ok 63 - completarSerie: ano tem doze meses e dia não desenha gráfico
+  ---
+  duration_ms: 0.2628
+  type: 'test'
+  ...
+# Subtest: completarSerie: gasto zero produz zeros
+ok 64 - completarSerie: gasto zero produz zeros
+  ---
+  duration_ms: 0.3527
+  type: 'test'
+  ...
+# Subtest: seloDoPeriodo: mês com orçamento usa o restante do servidor sem recalcular
+ok 65 - seloDoPeriodo: mês com orçamento usa o restante do servidor sem recalcular
+  ---
+  duration_ms: 0.5106
+  type: 'test'
+  ...
+# Subtest: seloDoPeriodo: mês sem orçamento cadastrado compara com o mês anterior
+ok 66 - seloDoPeriodo: mês sem orçamento cadastrado compara com o mês anterior
+  ---
+  duration_ms: 0.2316
+  type: 'test'
+  ...
+# Subtest: seloDoPeriodo: dia, semana e ano ignoram o orçamento mensal
+ok 67 - seloDoPeriodo: dia, semana e ano ignoram o orçamento mensal
+  ---
+  duration_ms: 0.2027
+  type: 'test'
+  ...
+# Subtest: mostrarSaldo: só quando o período contém hoje
+ok 68 - mostrarSaldo: só quando o período contém hoje
+  ---
+  duration_ms: 0.1572
+  type: 'test'
+  ...
+# Subtest: indicesDosRotulos: no máximo sete, com o primeiro e o último
+ok 69 - indicesDosRotulos: no máximo sete, com o primeiro e o último
+  ---
+  duration_ms: 0.5526
+  type: 'test'
+  ...
+# Subtest: leitor: orçamento mensal expõe a mesma situação recebida do servidor, sem recalcular
+ok 70 - leitor: orçamento mensal expõe a mesma situação recebida do servidor, sem recalcular
+  ---
+  duration_ms: 2.4045
+  type: 'test'
+  ...
+# Subtest: leitor: orçamento vazio fica null e períodos não mensais não usam situação mensal
+ok 71 - leitor: orçamento vazio fica null e períodos não mensais não usam situação mensal
+  ---
+  duration_ms: 1.5145
+  type: 'test'
+  ...
+# Subtest: leitor: mês atual pede cada número ao seu endpoint, em competência
+ok 72 - leitor: mês atual pede cada número ao seu endpoint, em competência
+  ---
+  duration_ms: 1.2554
+  type: 'test'
+  ...
+# Subtest: leitor: semana compara com a semana anterior de periodo.js, sem comparativo
+ok 73 - leitor: semana compara com a semana anterior de periodo.js, sem comparativo
+  ---
+  duration_ms: 0.4614
+  type: 'test'
+  ...
+# Subtest: leitor: ano pede série mensal; dia dispensa série; passado dispensa saldo
+ok 74 - leitor: ano pede série mensal; dia dispensa série; passado dispensa saldo
+  ---
+  duration_ms: 1.1174
+  type: 'test'
+  ...
+# Subtest: leitor: trocar e voltar não repete leitura; limpar volta a ler
+ok 75 - leitor: trocar e voltar não repete leitura; limpar volta a ler
+  ---
+  duration_ms: 1.2902
+  type: 'test'
+  ...
+# Subtest: leitor: erro deixa retentar o mesmo período
+ok 76 - leitor: erro deixa retentar o mesmo período
+  ---
+  duration_ms: 1.1225
+  type: 'test'
+  ...
+# Subtest: leitor: falha do assistente não derruba os números
+ok 77 - leitor: falha do assistente não derruba os números
+  ---
+  duration_ms: 0.4613
+  type: 'test'
+  ...
+# Subtest: leitor: pedidos concorrentes do mesmo período compartilham a leitura
+ok 78 - leitor: pedidos concorrentes do mesmo período compartilham a leitura
+  ---
+  duration_ms: 0.5428
+  type: 'test'
+  ...
+# Subtest: filtroDeAtalho: categoria com intervalo completo vira filtro de saída limpo
+ok 79 - filtroDeAtalho: categoria com intervalo completo vira filtro de saída limpo
+  ---
+  duration_ms: 0.3953
+  type: 'test'
+  ...
+# Subtest: filtroDeAtalho: formatos antigos ou inválidos não são atalho
+ok 80 - filtroDeAtalho: formatos antigos ou inválidos não são atalho
+  ---
+  duration_ms: 0.1337
+  type: 'test'
+  ...
+# Subtest: contextoDeAnalise: lê o período do Resumo e protege o comparativo
+ok 81 - contextoDeAnalise: lê o período do Resumo e protege o comparativo
+  ---
+  duration_ms: 0.4049
+  type: 'test'
+  ...
+# Subtest: lerTipoGuardado: só o tipo, e desconhecido volta a Mês
+ok 82 - lerTipoGuardado: só o tipo, e desconhecido volta a Mês
+  ---
+  duration_ms: 0.133
+  type: 'test'
+  ...
+1..82
+# tests 82
+# suites 0
+# pass 82
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2212.3782

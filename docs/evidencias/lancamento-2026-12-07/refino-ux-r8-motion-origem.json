@@ -1,0 +1,13 @@
+{
+  "pacote": "motion",
+  "versao": "15.0.1",
+  "licenca": "MIT",
+  "registro": "https://registry.npmjs.org/motion/15.0.1",
+  "tarball": "https://registry.npmjs.org/motion/-/motion-15.0.1.tgz",
+  "integridadeTarball": "sha512-/pv+uvNuh5yErkctnrhVTdTi4FBkCR6KCJvPQSda45OneXYigpHygIQVqvzL13tVIAnAMiLEwVtOXhce68xuuA==",
+  "arquivo": "dist/motion.js",
+  "bytes": 205036,
+  "sha256": "bbf8d020067141d25a1879cf5e8e666ed245ffc97a79887a3fefe536b9d362aa",
+  "igualAoArquivoDoDono": true,
+  "baixadoSemCobranca": true
+}

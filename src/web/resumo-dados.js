@@ -95,6 +95,7 @@ export function criarLeitorResumo({ api, hojeISO }) {
       serie: completarSerie(periodo, serie?.pontos ?? [], hojeISO),
       categorias: categorias.itens ?? [],
       recentes: recentes.linhas ?? [],
+      orcamento: orcamento?.situacao?.itens?.length > 0 ? orcamento.situacao : null,
       selo: seloDoPeriodo({
         periodo,
         atual: Number(categorias.total_gasto_centavos ?? 0),

@@ -1,5 +1,5 @@
 import { aviso, barra, el, icone } from './componentes.js';
-import { cartao, selo, siglaDe } from './pecas.js';
+import { cartao, formatarUsoOrcamento, indicadorOrcamento, selo, siglaDe } from './pecas.js';
 import { brl, data, hojeISO, mesExtenso } from './formato.js';
 import { parcelasPorMes, progressoOrcamento, recorrenciasDoMes } from './planos-dados.js';
 
@@ -45,37 +45,13 @@ function mensagem(titulo, descricao, ...acoes) {
 
 const cifra = (valor) => el('strong', { class: 'num', texto: brl(valor) });
 
-/** O mês num cartão azul: quanto ainda dá para gastar, com a barra do todo. */
-function resumoDoMes(situacao) {
-  const orcado = Number(situacao.total_orcado_centavos ?? 0);
-  const gasto = Number(situacao.total_gasto_centavos ?? 0);
-  const restante = Number(situacao.total_restante_centavos ?? orcado - gasto);
-  const fracao = orcado > 0 ? Math.max(0, Math.min(1, gasto / orcado)) : Number(gasto > 0);
-  const pct = orcado > 0 ? Math.round((gasto / orcado) * 100) : 0;
-  const dias = Number(situacao.dias_restantes);
-  const passou = restante < 0;
-  return el('div', { class: `planos__resumo${passou ? ' planos__resumo--passou' : ''}` }, [
-    el('p', { class: 'planos__resumo-rotulo', texto: passou ? 'Você passou do planejado em' : 'Ainda dá para gastar' }),
-    el('p', { class: 'planos__resumo-valor num ocultavel', texto: brl(Math.abs(restante)) }),
-    barra(fracao, { classe: 'planos__resumo-barra', rotulo: `${brl(gasto)} gastos de ${brl(orcado)} planejados` }),
-    el('dl', { class: 'planos__resumo-numeros' }, [
-      el('div', {}, [el('dt', { texto: 'Gasto' }), el('dd', { class: 'num ocultavel', texto: brl(gasto) })]),
-      el('div', {}, [el('dt', { texto: 'Planejado' }), el('dd', { class: 'num ocultavel', texto: brl(orcado) })]),
-      el('div', {}, [el('dt', { texto: 'Usado' }), el('dd', { class: 'num', texto: `${pct}%` })]),
-    ]),
-    Number.isFinite(dias) && dias > 0
-      ? el('p', { class: 'planos__resumo-dias', texto: dias === 1 ? 'Falta 1 dia para o mês acabar' : `Faltam ${dias} dias para o mês acabar` })
-      : null,
-  ]);
-}
-
 function cartaoOrcamento(item, mes, editar) {
   const { fracao, estouro } = progressoOrcamento(item);
   const nome = item.categoria_nome;
   const { gasto_centavos: gasto, disponivel_centavos: disponivel, orcado_centavos: orcado } = item;
   const botaoEditar = acao('Editar', () => editar(item, mes), true);
   botaoEditar.setAttribute('aria-label', `Editar orçamento de ${nome}`);
-  const pct = disponivel > 0 ? Math.round((gasto / disponivel) * 100) : 0;
+  const pct = formatarUsoOrcamento(disponivel > 0 ? gasto / disponivel : 0);
   return cartao([
     el('div', { class: 'planos__orcamento-topo' }, [
       el('span', { class: 'planos__sigla', 'aria-hidden': 'true', texto: siglaDe(nome ?? '') }),
@@ -83,7 +59,7 @@ function cartaoOrcamento(item, mes, editar) {
         item.categoria_pai_nome ? el('p', { class: 'texto-suave planos__categoria-pai', texto: item.categoria_pai_nome }) : null,
         el('h3', { texto: nome }),
       ]),
-      el('span', { class: `planos__pct${estouro ? ' planos__pct--estouro' : ''}`, texto: `${pct}%` }),
+      el('span', { class: `planos__pct${estouro ? ' planos__pct--estouro' : ''}`, texto: pct }),
     ]),
     el('dl', { class: 'planos__valores' }, [
       el('div', {}, [el('dt', { texto: 'Gasto' }), el('dd', {}, [cifra(gasto)])]),
@@ -226,7 +202,7 @@ export function renderPlanos({ api, regime, editarOrcamento, editarAssinatura, a
         const { situacao } = await api('/api/orcamentos', { query: { mes, regime } });
         if (!situacao.itens.length) return mensagem('Nenhum orçamento neste mês', 'Defina quanto você quer gastar em cada categoria.');
         return el('div', { class: 'planos__coluna' }, [
-          resumoDoMes(situacao),
+          indicadorOrcamento(situacao),
           ...situacao.itens.map((item) => cartaoOrcamento(item, mes, editarOrcamento)),
         ]);
       }, { acaoPrincipal: acao('Definir orçamento', () => editarOrcamento(null, mes)) }),

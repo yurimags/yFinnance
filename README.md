@@ -420,21 +420,11 @@ ADR-0069. O lockfile fixa as versões. O portão em `tests/local.test.mjs`
 confere as dependências diretas e os módulos que as importam. A suíte usa
 o runner nativo `node --test`.
 
-**No frontend não há biblioteca de terceiro.** O HUD, a malha 3D e o som saíram
-na Parte 1 do redesenho; `motion`, `gsap` e `anime`, com a camada `anim.js`,
-saíram na Parte 8 (etapa de limpeza). O movimento que sobrou é CSS do próprio
-app, curto (150 a 200 ms), na abertura de modal e nos avisos, e
-`base.css` o anula com `prefers-reduced-motion`. Número aparece pronto, sem
-contagem animada.
+**Movimento no frontend:** o refino de06/12 foi recuperado do worktree de desenho e integrado ao app real: Motion15.0.1(MIT), servido pela mesma origem, faz os indicadores de abas, entrada de cartões, deslizamento de telas e contagem visual de valores. O bundle foi comparado byte a byte ao pacote oficial npm, com SRI e SHA256 registrados. A fonte Bricolage Grotesque(OFL) acompanha a Plus Jakarta Sans. Não há carregamento de CDN.
 
-`src/web/vendor/` guarda só `LICENCAS.md`, que inventaria as fontes hospedadas
-(Plus Jakarta Sans, OFL 1.1). O portão `VENDOR` de `tests/local.test.mjs`
-reprova se código de terceiro voltar para lá, se `index.html` ou `admin.html`
-carregarem outra `<script>` além do próprio módulo, ou se o mapa de estáticos
-voltar a servir `/vendor/`.
+A camada visual mantém o número final no DOM e fora de aria-hidden; cópias animadas são decorativas. Ocultar valores, trocar para movimento reduzido ou esconder a aba encerra a contagem. Timers de segurança restauram o estado final se o motor parar. Falta de Motion mantém o aplicativo utilizável.
 
-Com o GSAP fora do código, a licença comercial dele (decisão D-4, 22/08/2026)
-deixa de cobrir algo que o produto use. Fechar ou não a D-4 continua com o dono.
+O portão VENDOR mede arquivo/versão/hash/licença, ausência de primitivas de rede/execução dinâmica e scripts self-only. O mapa HTTP serve o caminho exato do bundle; não foi aberto diretório arbitrário nem relaxada a CSP. O painel continua com seu módulo próprio. HUD, malha3D e som do tema antigo permanecem preservados no histórico; esses arquivos não constam da leva de refino encontrada de06/12.
 
 ---
 
@@ -664,7 +654,7 @@ financas/
 │  ├─ ferramentas/        preparar-banco · migrar-frota · backup-agora
 │  │                      varrer-retencao · senha-admin · limpar-schemas-de-teste
 │  └─ web/                index.html · admin.html · app.js · telas.js  (sem bundler)
-│     └─ vendor/          LICENCAS.md (só as fontes; nenhum código de terceiro)
+│     └─ vendor/          Motion fixo + MIT + licenças das fontes
 ├─ infra/                 medidores: espelho, fumaças, alcance de fs, frota
 ├─ tests/                 node --test, contra um Postgres de verdade
 ├─ fixtures/              100% sintéticas

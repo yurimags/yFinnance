@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { alturasDasBarras, partirValor, siglaDe, indicesDosRotulos } from '../src/web/pecas.js';
+
+test('formatarUsoOrcamento preserva excesso acima de 100% e uma casa decimal', async () => {
+  const { formatarUsoOrcamento } = await import('../src/web/pecas.js');
+  assert.equal(typeof formatarUsoOrcamento, 'function');
+  assert.equal(formatarUsoOrcamento(1.125), '112,5%');
+  assert.equal(formatarUsoOrcamento(1.25), '125%');
+  assert.equal(formatarUsoOrcamento(0.4326), '43,3%');
+  assert.equal(formatarUsoOrcamento(0), '0%');
+});
 test('alturasDasBarras: a maior é 100 e as outras são proporcionais', () => {
   assert.deepEqual(alturasDasBarras([50, 100, 0, 25]), [50, 100, 0, 25]);
   assert.deepEqual(alturasDasBarras([0, 0]), [0, 0]);

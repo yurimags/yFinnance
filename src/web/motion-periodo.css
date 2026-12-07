@@ -1,0 +1,7 @@
+.resumo__topo .pilulas[data-movimento='motion'] {
+  overflow: clip;
+}
+.resumo__topo .pilulas[data-movimento='motion']::before {
+  transform: translateX(calc(var(--posicao-motion, var(--segmento)) * 100%));
+  transition: none;
+}

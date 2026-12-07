@@ -1,4 +1,4 @@
-import { el, icone, aviso } from './componentes.js';
+import { barra, el, icone, aviso } from './componentes.js';
 import { brl as dinheiro } from './formato.js';
 
 export function alturasDasBarras(valores) {
@@ -145,4 +145,38 @@ export function botaoOlho({ classe = '' } = {}) {
   });
   pintar();
   return b;
+}
+
+const percentualOrcamento = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
+export const formatarUsoOrcamento = (fracao) => percentualOrcamento.format(fracao);
+
+/** Situação mensal já calculada pelo servidor, com os mesmos totais nas duas telas. */
+export function indicadorOrcamento(situacao) {
+  const orcado = Number(situacao.total_orcado_centavos ?? 0);
+  const gasto = Number(situacao.total_gasto_centavos ?? 0);
+  const restante = Number(situacao.total_restante_centavos ?? orcado - gasto);
+  const fracao = orcado > 0 ? gasto / orcado : Number(gasto > 0);
+  const pct = orcado > 0 ? fracao : 0;
+  const dias = Number(situacao.dias_restantes);
+  const passou = restante < 0;
+  const trilho = barra(fracao, { classe: 'orcamento-indicador__barra' });
+  trilho.removeAttribute('role');
+  trilho.removeAttribute('aria-label');
+  trilho.setAttribute('aria-hidden', 'true');
+
+  return el('section', { class: `orcamento-indicador${passou ? ' orcamento-indicador--estouro' : ''}`, 'aria-label': 'Situação do orçamento' }, [
+    el('p', { class: 'orcamento-indicador__rotulo', texto: passou ? 'Você passou do orçamento em' : 'Ainda dá para gastar' }),
+    el('p', { class: 'orcamento-indicador__valor num ocultavel', texto: dinheiro(Math.abs(restante)) }),
+    trilho,
+    el('dl', { class: 'orcamento-indicador__numeros' }, [
+      el('div', {}, [el('dt', { texto: 'Gasto' }), el('dd', { class: 'num ocultavel', texto: dinheiro(gasto) })]),
+      el('div', {}, [el('dt', { texto: 'Planejado' }), el('dd', { class: 'num ocultavel', texto: dinheiro(orcado) })]),
+    ]),
+    el('p', { class: 'orcamento-indicador__nota' }, [
+      el('span', { class: 'num', texto: `${formatarUsoOrcamento(pct)} usado` }),
+      Number.isFinite(dias) && dias > 0
+        ? el('span', { texto: dias === 1 ? 'Falta 1 dia para o mês acabar' : `Faltam ${dias} dias para o mês acabar` })
+        : null,
+    ]),
+  ]);
 }

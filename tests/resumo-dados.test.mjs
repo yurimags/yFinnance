@@ -107,6 +107,23 @@ function apiFalsa(respostas = {}) {
   return { api, pedidos };
 }
 
+test('leitor: orçamento mensal expõe a mesma situação recebida do servidor, sem recalcular', async () => {
+  const situacao = { total_orcado_centavos: 100000, total_gasto_centavos: 112500, total_restante_centavos: -12500, itens: [{ categoria_id: 7, restante_centavos: -12500 }] };
+  const { api } = apiFalsa({ '/api/orcamentos': () => ({ situacao }) });
+  const d = await criarLeitorResumo({ api, hojeISO: '2026-11-17' }).carregar(periodoDe('mes', '2026-11-17'));
+  assert.equal(d.orcamento, situacao, 'o total mensal já calculado não pode ser substituído pelo gasto dos recentes ou do resumo');
+  assert.equal(d.orcamento.total_gasto_centavos, 112500);assert.equal(d.orcamento.total_restante_centavos, -12500);
+});
+
+test('leitor: orçamento vazio fica null e períodos não mensais não usam situação mensal', async () => {
+  const { api } = apiFalsa({ '/api/orcamentos': { situacao: { total_restante_centavos: 999, itens: [] } } });
+  assert.equal((await criarLeitorResumo({ api, hojeISO: '2026-11-17' }).carregar(periodoDe('mes', '2026-11-17'))).orcamento, null);
+  for (const tipo of ['dia', 'semana', 'ano']) {
+    const f = apiFalsa();const d = await criarLeitorResumo({ api: f.api, hojeISO: '2026-11-17' }).carregar(periodoDe(tipo, '2026-11-17'));
+    assert.equal(d.orcamento, null);assert.ok(!f.pedidos.some(url => url.startsWith('/api/orcamentos')));
+  }
+});
+
 test('leitor: mês atual pede cada número ao seu endpoint, em competência', async () => {
   const { api, pedidos } = apiFalsa();
   const d = await criarLeitorResumo({ api, hojeISO: '2026-11-17' }).carregar(periodoDe('mes', '2026-11-17'));

@@ -1,8 +1,8 @@
 # Execução única de preparação e lançamento — 07/12/2026
 
-Estado atual: **R7 68df4fa validada(1.372/1.372) e publicada na homologação;
-produção ainda não cortada. Restam custódia/rotina operacional, Telegram real
-e decisões/instrumentos de privacidade.**
+Estado atual: **R8 (refino recuperado + slider) validada localmente: 1.384/1.384;
+publicação da homologação em conferência. Produção ainda não cortada. Restam
+custódia/rotina operacional, Telegram real e decisões/instrumentos de privacidade.**
 Os relatos e resultados anteriores permanecem como histórico. O adendo da
 retomada no fim deste registro substitui os estados antigos de WhatsApp/Instagram,
 D-7 e direitos de contas sem acesso financeiro.
@@ -958,3 +958,53 @@ excluídas nos ensaios. Não foram excluídos dados reais.
 Nenhuma compra, plano, domínio, cobrança real ou mensagem a terceiro foi feita.
 Não há URL/deploy final de produção nesta entrega: o corte permanece bloqueado
 pelos itens acima, sem declaração de aplicativo pronto.
+
+
+## R8 — recuperação do refino e slider solicitado pelo titular
+
+O refino de ontem estava sem commit na worktree yfinnance-refino-v2, com
+animações disponíveis apenas na rota de galeria /galeria/motion. O fetch das
+refs não encontrou um incremento equivalente já enviado. Antes de integrar,
+135 arquivos foram resguardados com SHA/bytes; uma segunda revisão conferiu
+os 135 originais e as 135 cópias, sem divergências. Nenhum arquivo original
+foi editado. Inventário: refino-ux-r8-preservacao.json.
+
+Integrados o visual marfim/Azul meia-noite, tipografia Bricolage local, cartões,
+indicadores, cifras animadas e período. Motion15.0.1 MIT foi conferido byte a
+byte com o tarball oficial npm e SRI. Sem CDN, eval, rede adicional ou nova
+permissão. Three.js e uma biblioteca CountUp separada não estavam nesse refino;
+o efeito de contagem encontrado usa Motion. Não se anunciou sua recuperação
+sem uma fonte correspondente. Auth/capabilities/cache/retry e regras financeiras
+atuais do Resumo foram preservados na reconciliação manual.
+
+Por pedido expresso, subagentes implementaram e revisaram o slider. Áreas
+principais usam eixo vertical; subabas de Extrato/Planejar usam horizontal,
+com direção de ida/volta, saída/entrada e cancelamento. O motor não intercepta
+rolagem. Cópia é inert/aria-hidden, sem IDs/controles ativos, fora do conteúdo;
+limpeza preserva transformações e não disputa translate dos cartões. Há fallback,
+proteção contra callbacks antigos e cancelamento ao ocultar valores, focar campo,
+sair, reduzir movimento ou ocultar página. Regressões incorporadas no arquivo de
+casca existente, sem remover testes. Fonte/testes congelados durante cada suíte.
+
+Baseline refino: 1.375/1.375; foco após integração: 82/82. Suíte COMPLETA final
+Node22.23.5/PostgreSQL17.6 local isolado: **1.384/1.384**, zero falhas, pulos,
+cancelamentos ou TODO;442188,7269ms;exit0. TAP final:
+suite-2026-12-07T22-24-57-161Z.tap. Foram reconferidos297arquivos src/tests/api
+sem alteração durante a rodada. API/banco reais no navegador, claro/escuro,
+375/393/1280/1920px, eixos observados, teclado, cliques rápidos, privacidade,
+limpeza e ausência de overflow de página; console sem erro/aviso. Ver
+slider-r8-cua.md, slider-revisao-r8.md e refino-ux-r8-baseline.json.
+
+A fixture LOCAL exclusiva do slider foi excluída após a conferência e a suíte;
+servidor e galeria locais próprios encerrados. Neon A/bench/Alfa e resguardos
+anteriores permanecem preservados. Não foram removidos dados reais.
+
+Pesquisa de domínios concluída em fontes oficiais, sem compra/DNS. Registro.br:
+R$184/5anos ouR$364/10anos para .com.br; .com CloudflareUS$11,17/ano e
+PorkbunUS$11,81/ano. GoDaddy/Namecheap/Hostinger comparados incluindo condições
+e renovações. Um domínio admite dev/homolog/produção por subdomínios. Ver
+pesquisa-dominios-2026-12-07.md. Disponibilidade do nome não foi presumida.
+
+Esta revisão não resolve os impedimentos externos de produção registrados em
+R7. WhatsApp/Instagram continuam explicitamente adiados; OpenFinance pausado;
+IA externa desligada. Publicação/checagem hospedada R8 será identificada abaixo.

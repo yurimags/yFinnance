@@ -246,3 +246,62 @@ button:disabled { cursor: wait; }
 .valores-ocultos :is(.ocultavel, .valor-grande__numero, .kpi__valor) * { visibility: hidden; }
 /* Títulos que recebem foco por programa (troca de tela) não ganham anel. */
 h1[tabindex='-1']:focus, h2[tabindex='-1']:focus, .tela__titulo:focus, main:focus { outline: none; }
+
+/* Fonte de títulos do protótipo, servida pela mesma origem. */
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+  src: url('/fontes/bricolage-grotesque-variavel-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+  src: url('/fontes/bricolage-grotesque-variavel-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Protótipo nas telas Início e Planejar e na folha de novo lançamento. */
+:root {
+  --refino-marfim: #f8f5ed;
+  --refino-azul: #091747;
+  --refino-azul-hover: #172968;
+  --refino-trilho-marca: #354777;
+  --refino-alerta-marca: #ffac91;
+  --refino-acao: light-dark(var(--refino-azul), #8ea2ff);
+  --refino-acao-hover: light-dark(var(--refino-azul-hover), #aab9ff);
+  --refino-barra-grafico: light-dark(#596caa, #697fbe);
+  --refino-controle: light-dark(#7b8292, #747f9c);
+  --refino-titulo: 'Bricolage Grotesque', var(--letra-texto);
+  --refino-canto-acao: 14px;
+}
+
+body:has(#conteudo > :is(.resumo, .planos)) {
+  background: light-dark(var(--refino-marfim), var(--fundo));
+}
+body:has(#conteudo > :is(.resumo, .planos)) .lateral {
+  --lateral-fundo: var(--refino-azul);
+  --foco: var(--sobre-lateral);
+  --canto-acao: var(--refino-canto-acao);
+}
+body:has(#conteudo > :is(.resumo, .planos)) .barra-inferior {
+  --texto-fraco: var(--texto-suave);
+}
+body:has(#conteudo > :is(.resumo, .planos)) .barra-inferior__area {
+  transition-property: transform, background-color;
+}
+:is(.resumo, .planos, .folha-lancamento--novo) {
+  --letra-destaque: var(--refino-titulo);
+  --canto-acao: var(--refino-canto-acao);
+  --acao: var(--refino-acao);
+  --acao-hover: var(--refino-acao-hover);
+  --foco: var(--acao);
+}
+.folha > :is(.resumo, .planos) { animation: none; }
+@media (max-width: 899px) {
+  html:has(#conteudo > :is(.resumo, .planos)) { scroll-padding-bottom: 96px; }
+}
