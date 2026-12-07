@@ -321,6 +321,16 @@ de produção ou do projeto Arena Mítica foi removido. Ver `encerramento-recurs
 
 ## Referências
 
+Entrega de código confirmada no GitHub: commit
+[`2697ab1d6b1397a66b9bf852124903352fc93235`](https://github.com/yurimags/yFinnance/commit/2697ab1d6b1397a66b9bf852124903352fc93235),
+branch [`lancamento/validacao-2026-12-07`](https://github.com/yurimags/yFinnance/tree/lancamento/validacao-2026-12-07)
+e tag anotada `yf-lancamento-validado-local-2026-12-07`, enviada atomicamente e
+conferida por `ls-remote`. A main remota permanece `ec3b6c7`. Consulta Vercel
+posterior confirmou **zero deploys** para o SHA candidato; o domínio segue no
+deploy/revisão de produção anteriores e saúde 200. Metadados em
+`git-e-producao-final.json`. Um eventual commit posterior só deste registro/evidência
+não altera o código validado identificado pela tag.
+
 - `DIAGNOSTICO-PRODUCAO-2026-12-06.md` no checkout original do dono.
 - `ETAPA-1-PROTECAO.md`, `ETAPA-2-IA-TELEGRAM.md`,
   `ETAPA-3-IMPORTACAO-HISTORICA.md`, `ETAPA-4-WHATSAPP-INSTAGRAM.md`.

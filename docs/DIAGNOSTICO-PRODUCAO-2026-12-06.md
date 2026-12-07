@@ -239,3 +239,5 @@ A produção continua preservada; esses resultados não tornam completos o ciclo
 Checkout hospedado, operação de recuperação, decisões de privacidade/deduplicação
 ou testes reais dos canais. O registro único contém o commit candidato e os
 passos mínimos para remover os bloqueios, sem necessidade de novo prompt.
+
+Código candidato enviado: 2697ab1d6b1397a66b9bf852124903352fc93235, tag yf-lancamento-validado-local-2026-12-07, branch lancamento/validacao-2026-12-07 no repositório yurimags/yFinnance. Produção 5166078 preservada; sem corte.

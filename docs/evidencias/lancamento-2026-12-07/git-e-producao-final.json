@@ -1,0 +1,18 @@
+{
+  "verificado_em": "2026-12-07T15:15:20.6080604Z",
+  "repositorio": "https://github.com/yurimags/yFinnance",
+  "repository_id": 1326660120,
+  "branch": "lancamento/validacao-2026-12-07",
+  "codigo": "2697ab1d6b1397a66b9bf852124903352fc93235",
+  "tag": "yf-lancamento-validado-local-2026-12-07",
+  "main_remota_preservada": "ec3b6c73557a5a9be750c5043a5db0f2d72fed71",
+  "push": true,
+  "deploys_candidato": 0,
+  "producao": "https://yfinnance.vercel.app",
+  "producao_revision": "5166078bbefa2409bc3f22e8684f7354ffcb0722",
+  "producao_deploy": "dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2",
+  "saude_producao": 200,
+  "upgrade": false,
+  "contratacao_paga": false,
+  "cobranca_real": false
+}
