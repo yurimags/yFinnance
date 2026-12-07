@@ -1,0 +1,71 @@
+{
+  "finalidade": "homologacao sintetica; producao financeira anterior preservada",
+  "revisao": "68df4fa0095c489898c09e752daea08d21df21c2",
+  "tag": "yf-lancamento-validado-local-2026-12-07-r7",
+  "suite": {
+    "node": "22.23.5",
+    "testes": 1372,
+    "aprovados": 1372,
+    "falhas": 0,
+    "pulos": 0,
+    "cancelados": 0,
+    "todo": 0,
+    "duracaoMs": 429438.908
+  },
+  "vercel": {
+    "time": "team_6IPOMnOcIYYkEDVqLlKCfocX",
+    "projeto": "prj_4Mfix06xkS7aw97QWWzb1tSEXfXO",
+    "deploy": "dpl_ApnL42oxDvipZWWhWkgbgPxxBwLF",
+    "urlImutavel": "https://yfinnance-homologacao-20261207-bex27vz8z-yurimags21.vercel.app",
+    "alias": "https://yfinnance-homologacao-20261207.vercel.app",
+    "fonteArquivos": 169,
+    "fonteSha256": "83b24492f4b20bbad6af5516ec617775e3cc8363b8f7aec688ca12ed92b81d02",
+    "estado": "READY",
+    "aliasPromovido": true,
+    "hostImutavelRecusadoPorAllowlist": 403,
+    "saudeAlias": 200
+  },
+  "netlify": {
+    "time": "yurimags",
+    "site": "e8c6834e-5a66-4738-958b-e9a2ce9551c6",
+    "deploy": "6b17234a155639665f1c7dd3",
+    "url": "https://yfinnance-homologacao-20261207.netlify.app",
+    "estadoGui": "Published",
+    "buildInicioUtc": "2026-12-07T21:21:15Z",
+    "buildFimUtc": "2026-12-07T21:21:39Z",
+    "buildSegundos": 24,
+    "saude": {
+      "http": 200,
+      "ms": 639,
+      "requestId": "01M9966HP9ESHMWTB22JN4PMS1"
+    },
+    "oferta": {
+      "http": 200,
+      "ms": 333,
+      "requestId": "01M9966J6RKAHTBG35RNPBB54A",
+      "preco": "price_1UiS1k2MjwEX0arv3LJ3q8TT",
+      "diasTeste": 14
+    }
+  },
+  "logsR6ConferidosNoNavegador": {
+    "intervaloGmtMenos3": "2026-12-07 16:19 ate 18:19",
+    "retencaoExibidaHoras": 24,
+    "requestIdsSemResultado": [
+      "01M994CP0KPKN8J9KS4NMRS5RY",
+      "01M994D07512YBYQ0MC3QMNJZ3"
+    ],
+    "limite": "O painel nao retornou correspondencias; isso nao nega as falhas HTTP nem identifica sozinho sua causa. Evidencias do cliente e de locks preservadas."
+  },
+  "provaHospedadaR7": {
+    "httpCorretos": 46,
+    "aberturasInicio": 4,
+    "exportacoes": 2,
+    "erros502504": 0,
+    "netlifyShareLocksSimultaneos": 3,
+    "netlifyWaitersObservados": 0,
+    "exportFrioForcado": false,
+    "limite": "Latencia Netlify remanescente: Inicio14.842/7.390ms, export17.610ms; base/estado22.257ms. Sem novo SLO ou aumento de limites."
+  },
+  "nenhumaCobrancaReal": true,
+  "nenhumPlanoPago": true
+}

@@ -257,3 +257,11 @@ Exige daemon local, imagem oficial 17.6 já cacheada e pasta privada. O modo
 entregue verifica em destino offline novo e remove somente seus recursos
 após o ensaio; não publica uma aplicação nem reaproveita QA/homologação.
 Isso não declara cofre real, custódia independente ou rotina ativa.
+
+**Adendo de execução real R5:** após a rodada integral 1372/1372, foi produzida
+nova cópia v2 e recuperada offline sem consultar a origem, conferindo os HMACs
+do snapshot original, 485 tabelas, 395 views, 25 saldos e 12 faturas. Recursos
+novos foram removidos; pacote e 34 resguardos anteriores permaneceram intactos.
+[Prova real](evidencias/lancamento-2026-12-07/recuperacao-real-r5.md).
+O material real usado ainda veio do DPAPI original; cofre externo, rotina
+recorrente e recebimento de alertas continuam sem declaração de conclusão.

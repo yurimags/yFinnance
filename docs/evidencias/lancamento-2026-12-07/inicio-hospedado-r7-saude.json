@@ -1,0 +1,20 @@
+[
+  {
+    "provedor": "netlify",
+    "instante": "2026-12-07T21:27:36.086Z",
+    "status": 200,
+    "ms": 351,
+    "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=0.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+    "netlifyId": "01M996FBYCMCJ6WA245AJDNTJ4",
+    "vercelId": null
+  },
+  {
+    "provedor": "vercel",
+    "instante": "2026-12-07T21:27:36.225Z",
+    "status": 200,
+    "ms": 133,
+    "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=0.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"f9d43b6e-ee9e-4f06-9651-4bf142023520\"",
+    "netlifyId": null,
+    "vercelId": "gru1::gru1::vgp94-1796678856909-0d044d5fdc66"
+  }
+]

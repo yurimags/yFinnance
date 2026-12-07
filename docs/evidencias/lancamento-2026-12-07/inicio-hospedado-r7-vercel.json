@@ -1,0 +1,359 @@
+{
+  "instante": "2026-12-07T21:25:56.651Z",
+  "release": "dpl_ApnL42oxDvipZWWhWkgbgPxxBwLF",
+  "provedor": "vercel",
+  "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+  "medidas": [
+    {
+      "rota": "/auth/login",
+      "metodo": "POST",
+      "inicio": "2026-12-07T21:25:50.482Z",
+      "status": 200,
+      "ms": 580,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=175.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"ed38bb50-f8c5-4ba6-bade-d3198b1dce49\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::trb8l-1796678751374-0865647fee42",
+      "bytes": 676,
+      "sha256": "be228f8071e3ca4c99327a5a16d4de6708fde2ac33008558fe3bd494addaed8f"
+    },
+    {
+      "rota": "/contas?arquivadas=1",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:51.066Z",
+      "status": 200,
+      "ms": 208,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=20.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"ed38bb50-f8c5-4ba6-bade-d3198b1dce49\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::db44n-1796678751838-2787396348a9",
+      "bytes": 2099,
+      "sha256": "72ca6bec1f623a773220c652032f59322b7265e1be9c59fb7c047ec66dd690bd"
+    },
+    {
+      "rota": "/categorias?arquivadas=1",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:51.067Z",
+      "status": 200,
+      "ms": 351,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=109.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"ed38bb50-f8c5-4ba6-bade-d3198b1dce49\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::nc67c-1796678751869-df1b11a30561",
+      "bytes": 50070,
+      "sha256": "9f0348283bfdf1bb495eb920348a02b8bb4648ef09f341c02fca7d7c42fb174b"
+    },
+    {
+      "rota": "/estado",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:51.069Z",
+      "status": 200,
+      "ms": 451,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=85.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"ed38bb50-f8c5-4ba6-bade-d3198b1dce49\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::ng444-1796678751871-968044a3e50b",
+      "bytes": 3079,
+      "sha256": "8a7eea0dda8960755395eb766803842d44c5b14809dfd999f9b920ec191a506e"
+    },
+    {
+      "rota": "/auth/eu",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:51.522Z",
+      "status": 200,
+      "ms": 60,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=19.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"ed38bb50-f8c5-4ba6-bade-d3198b1dce49\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::rbfsj-1796678752287-5d0afc010151",
+      "bytes": 296,
+      "sha256": "9ac320161285c0ffce4b8c8d75e97709b9f60640925c11c1e68785c1fd022502"
+    },
+    {
+      "rota": "/assistente",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:51.523Z",
+      "status": 200,
+      "ms": 1228,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=273.7, yf_rota;dur=212.3, yf_reuso;desc=\"0\", yf_instancia;desc=\"22c5c347-8337-4a0c-aca4-22c2a0034cd5\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::r44s5-1796678752288-0087f071dce0",
+      "bytes": 498,
+      "sha256": "38e103f91587d9e6c748c06b23a93b8856b8f7a5a81d5b1e5cdda35b34c54cbc"
+    },
+    {
+      "rota": "/contas",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:52.752Z",
+      "status": 200,
+      "ms": 281,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=80.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"22c5c347-8337-4a0c-aca4-22c2a0034cd5\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::fbnnz-1796678753517-84847d1c8cd7",
+      "bytes": 2099,
+      "sha256": "72ca6bec1f623a773220c652032f59322b7265e1be9c59fb7c047ec66dd690bd"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:53.038Z",
+      "status": 200,
+      "ms": 91,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=35.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"ed38bb50-f8c5-4ba6-bade-d3198b1dce49\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::tqwrk-1796678753813-ef9742ca9a36",
+      "bytes": 409,
+      "sha256": "a05aa3231fa2844cbbcb6c26a683114b0a91ace5a5105de64cd12153536a4ed8"
+    },
+    {
+      "rota": "/relatorios/receita_para_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:53.036Z",
+      "status": 200,
+      "ms": 133,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=81.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"22c5c347-8337-4a0c-aca4-22c2a0034cd5\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::fbnnz-1796678753812-b2d46ee55617",
+      "bytes": 566,
+      "sha256": "8217f8f75f12fa67f7d71e5e53febfd851f10b20294978e2d1e65680a93f84f4"
+    },
+    {
+      "rota": "/orcamentos?mes=2026-12&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:53.046Z",
+      "status": 200,
+      "ms": 160,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=85.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"22c5c347-8337-4a0c-aca4-22c2a0034cd5\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::r95ht-1796678753850-bccf687b71d2",
+      "bytes": 820,
+      "sha256": "78a1155d0390453ac1bdfd8ffd06c193fa59349393ad1ee57d30bc4dd9252f06"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-11-01&ate=2026-11-30&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:53.039Z",
+      "status": 200,
+      "ms": 173,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=101.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"ed38bb50-f8c5-4ba6-bade-d3198b1dce49\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::5zcsr-1796678753845-652843d8f789",
+      "bytes": 177,
+      "sha256": "1e3cfe91033db4d71bb22d320a89a1943710d8da3d969e9cd94b82f3bd878ee7"
+    },
+    {
+      "rota": "/contas",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:53.044Z",
+      "status": 200,
+      "ms": 224,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=47.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"22c5c347-8337-4a0c-aca4-22c2a0034cd5\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::xgklv-1796678753852-00b084c10af6",
+      "bytes": 2099,
+      "sha256": "72ca6bec1f623a773220c652032f59322b7265e1be9c59fb7c047ec66dd690bd"
+    },
+    {
+      "rota": "/transacoes?de=2026-12-01&ate=2026-12-31&regime=competencia&limite=3&ordem=desc",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:53.042Z",
+      "status": 200,
+      "ms": 247,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=68.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"ed38bb50-f8c5-4ba6-bade-d3198b1dce49\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::lxj9n-1796678753856-77639e028b0a",
+      "bytes": 4460,
+      "sha256": "9ef9767837d600ffd9a2ffb6048d1a55f206ee56f7a039efacbec9cb6259107b"
+    },
+    {
+      "rota": "/relatorios/serie_temporal?de=2026-12-01&ate=2026-12-31&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:53.037Z",
+      "status": 200,
+      "ms": 1270,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=275.9, yf_rota;dur=183.8, yf_reuso;desc=\"0\", yf_instancia;desc=\"7eda4309-153f-4d9c-a8d4-0174e32f7104\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::xjpk9-1796678753813-183c3022211c",
+      "bytes": 691,
+      "sha256": "34b85858d9155f778bfab06f7316a318caa38a9a517b0816ff1cc1d4339b66ce"
+    },
+    {
+      "rota": "Inicio-DEZ2026:rodada1",
+      "sucesso": true,
+      "ms": 1276,
+      "contrato": {
+        "periodo": {
+          "tipo": "mes",
+          "de": "2026-12-01",
+          "ate": "2026-12-31"
+        },
+        "possuiSerie": true,
+        "possuiCategorias": true,
+        "recentes": 3
+      }
+    },
+    {
+      "rota": "/transacoes?de=2026-12-01&ate=2026-12-31&regime=competencia&limite=3&ordem=desc",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:54.316Z",
+      "status": 200,
+      "ms": 94,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=50.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"22c5c347-8337-4a0c-aca4-22c2a0034cd5\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::mj6tt-1796678755082-199fc5a780fb",
+      "bytes": 4460,
+      "sha256": "9ef9767837d600ffd9a2ffb6048d1a55f206ee56f7a039efacbec9cb6259107b"
+    },
+    {
+      "rota": "/relatorios/receita_para_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:54.312Z",
+      "status": 200,
+      "ms": 138,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=87.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"7eda4309-153f-4d9c-a8d4-0174e32f7104\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::572v7-1796678755081-40b287a146dc",
+      "bytes": 566,
+      "sha256": "8217f8f75f12fa67f7d71e5e53febfd851f10b20294978e2d1e65680a93f84f4"
+    },
+    {
+      "rota": "/orcamentos?mes=2026-12&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:54.316Z",
+      "status": 200,
+      "ms": 138,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=96.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"ed38bb50-f8c5-4ba6-bade-d3198b1dce49\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::srlq4-1796678755084-cc0d2252374d",
+      "bytes": 820,
+      "sha256": "78a1155d0390453ac1bdfd8ffd06c193fa59349393ad1ee57d30bc4dd9252f06"
+    },
+    {
+      "rota": "/contas",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:54.316Z",
+      "status": 200,
+      "ms": 155,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=43.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"22c5c347-8337-4a0c-aca4-22c2a0034cd5\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::ktmr9-1796678755082-41198d37c332",
+      "bytes": 2099,
+      "sha256": "72ca6bec1f623a773220c652032f59322b7265e1be9c59fb7c047ec66dd690bd"
+    },
+    {
+      "rota": "/relatorios/serie_temporal?de=2026-12-01&ate=2026-12-31&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:54.314Z",
+      "status": 200,
+      "ms": 322,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=172.0, yf_rota;dur=98.4, yf_reuso;desc=\"0\", yf_instancia;desc=\"1e9144a7-b19c-4a8e-b088-6ce2df5511a7\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::rjcnw-1796678755081-ed39e7e9ead6",
+      "bytes": 691,
+      "sha256": "34b85858d9155f778bfab06f7316a318caa38a9a517b0816ff1cc1d4339b66ce"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-11-01&ate=2026-11-30&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:54.316Z",
+      "status": 200,
+      "ms": 324,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=165.2, yf_rota;dur=110.0, yf_reuso;desc=\"0\", yf_instancia;desc=\"dab4866b-128c-4e1a-8e23-87912aeb8d43\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::qthfc-1796678755082-d7a21433cd6e",
+      "bytes": 177,
+      "sha256": "1e3cfe91033db4d71bb22d320a89a1943710d8da3d969e9cd94b82f3bd878ee7"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:25:54.315Z",
+      "status": 200,
+      "ms": 1130,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=200.4, yf_rota;dur=140.5, yf_reuso;desc=\"0\", yf_instancia;desc=\"f9d43b6e-ee9e-4f06-9651-4bf142023520\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::lxj9n-1796678755081-8441bbc18075",
+      "bytes": 409,
+      "sha256": "a05aa3231fa2844cbbcb6c26a683114b0a91ace5a5105de64cd12153536a4ed8"
+    },
+    {
+      "rota": "Inicio-DEZ2026:rodada2",
+      "sucesso": true,
+      "ms": 1135,
+      "contrato": {
+        "periodo": {
+          "tipo": "mes",
+          "de": "2026-12-01",
+          "ate": "2026-12-31"
+        },
+        "possuiSerie": true,
+        "possuiCategorias": true,
+        "recentes": 3
+      }
+    },
+    {
+      "rota": "/exportar",
+      "metodo": "POST",
+      "inicio": "2026-12-07T21:25:55.615Z",
+      "status": 201,
+      "ms": 379,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=309.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"f9d43b6e-ee9e-4f06-9651-4bf142023520\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::s5mx7-1796678756388-700b8be3087d",
+      "bytes": 80526,
+      "sha256": "df4002a7a6df3ef65458fa518de40a327fd70cc8a6ade7d30e8a4ee1bd29630c"
+    },
+    {
+      "rota": "exportacao:contrato",
+      "sucesso": true,
+      "tabelas": 19,
+      "transacoes": 9,
+      "contas": 3
+    },
+    {
+      "rota": "/auth/logout",
+      "metodo": "POST",
+      "inicio": "2026-12-07T21:25:56.561Z",
+      "status": 200,
+      "ms": 87,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=47.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"f9d43b6e-ee9e-4f06-9651-4bf142023520\"",
+      "netlifyId": null,
+      "vercelId": "gru1::gru1::572v7-1796678757326-e72b8c379ac3",
+      "bytes": 21,
+      "sha256": "216b81564f5077bf1ded1d44a2577a09fce43213fde58c432e3540e6add8e3f1"
+    }
+  ],
+  "locks": [
+    {
+      "instante": "2026-12-07T21:25:55.900Z",
+      "linhas": [
+        {
+          "pid": 727,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 187
+        }
+      ]
+    }
+  ]
+}

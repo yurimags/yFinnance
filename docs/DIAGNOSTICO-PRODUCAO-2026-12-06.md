@@ -348,3 +348,31 @@ As conclusões históricas acima permanecem preservadas. O registro corrente é
 Nenhuma cobrança real, compra ou plano pago foi executado. Não há declaração
  de aplicativo pronto nem publicação final nesta atualização. Evidências estão
  em docs/evidencias/lancamento-2026-12-07 no worktree de lançamento.
+
+
+## Atualização comprovada — 07/12/2026, R7 hospedada
+
+Histórico anterior integralmente preservado. Estado corrente detalhado em
+EXECUCAO-LANCAMENTO-2026-12-07.md no worktree de lançamento.
+- Revisão68df4fa0095c489898c09e752daea08d21df21c2, tagR7, suíte COMPLETA
+  Node22.23.5:1.372/1.372, zero fail/cancel/skip/todo. Fonte congelada.
+- Homologação Netlify https://yfinnance-homologacao-20261207.netlify.app,
+  deploy6b17234a155639665f1c7dd3; Vercel dpl_ApnL42oxDvipZWWhWkgbgPxxBwLF
+  no projeto isolado. Neonrapid-water-94447087 sem dados pessoais de produção.
+- Timeout reproduzido com fila exclusiva de inicialização: corrigido com
+  validação READONLY/ciclo compartilhado, mantendo mutações exclusivas.
+  Ensaio hospedado46/46HTTP,4Inícios,2exports, sem502/504; latência Netlify
+  remanescente14,8/7,4s(Início),17,6s(export) documentada, sem ampliar limites.
+- Ciclo sandbox completo até cancelamento/DELETE: assinatura Beta canceled,
+  registro/schema ausentes. Reenvio real invoice.paid200 não recriou conta.
+  Estorno revisado no painel, exportaçãoGUI e móvelclaro/escuro conferidos.
+- Backup realv2+recuperação OFFLINE comprovados:485tabelas,395views cifradas,
+  25saldos/12faturas contra o SNAPSHOT ORIGINAL, SEM consultar a origem.
+  Novo pacote cifrado+34backups anteriores preservados; destino removido.
+- Ainda faltam custódia fora do DPAPI, agenda/destino/alerta reais, Telegram
+  isolado entregue ao chat e decisões/instrumentos de privacidade/retencão.
+  Proposta pública pronta com Yuri Magalhães de Souza/ytechyuri@gmail.com,
+  sem publicar promessas não demonstradas. WhatsApp/Instagram adiados.
+- Main ec3b6c7 e produção5166078 não foram cortadas. Nenhum gasto, cobrança
+  real, compra, plano, mensagem a terceiro ou exclusão de dado real.
+  NÃO declarar produção pronta enquanto os portões restantes estiverem abertos.

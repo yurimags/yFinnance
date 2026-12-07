@@ -1,0 +1,907 @@
+{
+  "instante": "2026-12-07T21:25:03.776Z",
+  "release": "6b17234a155639665f1c7dd3",
+  "provedor": "netlify",
+  "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+  "medidas": [
+    {
+      "rota": "/auth/login",
+      "metodo": "POST",
+      "inicio": "2026-12-07T21:23:44.677Z",
+      "status": 200,
+      "ms": 7349,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=6769.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"491bedf3-6dd5-4acb-878b-41e70fc5e71b\"",
+      "netlifyId": "01M9968A77HMS5X8XVMMMM4E9Y",
+      "vercelId": null,
+      "bytes": 676,
+      "sha256": "ad5301a912872eedc331306a19546792bd4f47c2a6451c6627aa88b6e2349b68"
+    },
+    {
+      "rota": "/contas?arquivadas=1",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:23:52.029Z",
+      "status": 200,
+      "ms": 2697,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2510.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"491bedf3-6dd5-4acb-878b-41e70fc5e71b\"",
+      "netlifyId": "01M9968HB26MC3VCBX7GSAJKJ4",
+      "vercelId": null,
+      "bytes": 2099,
+      "sha256": "72ca6bec1f623a773220c652032f59322b7265e1be9c59fb7c047ec66dd690bd"
+    },
+    {
+      "rota": "/categorias?arquivadas=1",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:23:52.031Z",
+      "status": 200,
+      "ms": 14642,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=7028.4, yf_rota;dur=5885.3, yf_reuso;desc=\"0\", yf_instancia;desc=\"746f28c1-2194-4490-9c49-64d3f020025c\"",
+      "netlifyId": "01M9968HC1F2SJ951Q52C9NA84",
+      "vercelId": null,
+      "bytes": 50070,
+      "sha256": "9f0348283bfdf1bb495eb920348a02b8bb4648ef09f341c02fca7d7c42fb174b"
+    },
+    {
+      "rota": "/estado",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:23:52.033Z",
+      "status": 200,
+      "ms": 22257,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=7041.0, yf_rota;dur=13556.6, yf_reuso;desc=\"0\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "netlifyId": "01M9968HC4WNZQKCC8XPTPT631",
+      "vercelId": null,
+      "bytes": 3079,
+      "sha256": "b400e5fffd30b4383f19e8b29d3880f07fae498a9ef22574be9cefc19d861903"
+    },
+    {
+      "rota": "/auth/eu",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:14.291Z",
+      "status": 200,
+      "ms": 2788,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2581.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "netlifyId": "01M996973MQHFM6E3966KGRQGE",
+      "vercelId": null,
+      "bytes": 296,
+      "sha256": "51ce1ea54423e205b496ba84e5beeba4600e25e66d4db115f661e94a1f80c8d1"
+    },
+    {
+      "rota": "/assistente",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:14.293Z",
+      "status": 200,
+      "ms": 3767,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3226.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"746f28c1-2194-4490-9c49-64d3f020025c\"",
+      "netlifyId": "01M996973PCX2M76SF4CT010XD",
+      "vercelId": null,
+      "bytes": 498,
+      "sha256": "38e103f91587d9e6c748c06b23a93b8856b8f7a5a81d5b1e5cdda35b34c54cbc"
+    },
+    {
+      "rota": "/contas",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:18.061Z",
+      "status": 200,
+      "ms": 2742,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2577.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"746f28c1-2194-4490-9c49-64d3f020025c\"",
+      "netlifyId": "01M9969AR6XNK0CPN0G3B4AXJY",
+      "vercelId": null,
+      "bytes": 2099,
+      "sha256": "72ca6bec1f623a773220c652032f59322b7265e1be9c59fb7c047ec66dd690bd"
+    },
+    {
+      "rota": "/relatorios/serie_temporal?de=2026-12-01&ate=2026-12-31&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:20.807Z",
+      "status": 200,
+      "ms": 2750,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2578.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"746f28c1-2194-4490-9c49-64d3f020025c\"",
+      "netlifyId": "01M9969DEAYPBHP7WAQKSS29E8",
+      "vercelId": null,
+      "bytes": 691,
+      "sha256": "34b85858d9155f778bfab06f7316a318caa38a9a517b0816ff1cc1d4339b66ce"
+    },
+    {
+      "rota": "/relatorios/receita_para_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:20.806Z",
+      "status": 200,
+      "ms": 2759,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2576.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "netlifyId": "01M9969DE99YHMZZK3TWPDNTQS",
+      "vercelId": null,
+      "bytes": 566,
+      "sha256": "8217f8f75f12fa67f7d71e5e53febfd851f10b20294978e2d1e65680a93f84f4"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:20.808Z",
+      "status": 200,
+      "ms": 4100,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3897.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"491bedf3-6dd5-4acb-878b-41e70fc5e71b\"",
+      "netlifyId": "01M9969DFH5J8G1JF4SKK6NS4S",
+      "vercelId": null,
+      "bytes": 409,
+      "sha256": "a05aa3231fa2844cbbcb6c26a683114b0a91ace5a5105de64cd12153536a4ed8"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-11-01&ate=2026-11-30&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:20.810Z",
+      "status": 200,
+      "ms": 7414,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3137.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"491bedf3-6dd5-4acb-878b-41e70fc5e71b\"",
+      "netlifyId": "01M9969DFRSSZHY18RXVH7K6YD",
+      "vercelId": null,
+      "bytes": 177,
+      "sha256": "1e3cfe91033db4d71bb22d320a89a1943710d8da3d969e9cd94b82f3bd878ee7"
+    },
+    {
+      "rota": "/contas",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:20.814Z",
+      "status": 200,
+      "ms": 13665,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=6712.4, yf_rota;dur=5539.6, yf_reuso;desc=\"0\", yf_instancia;desc=\"740c4206-e1bc-4fb7-856b-57ac5c69d133\"",
+      "netlifyId": "01M9969DFNDBK7NNMXR750W45T",
+      "vercelId": null,
+      "bytes": 2099,
+      "sha256": "72ca6bec1f623a773220c652032f59322b7265e1be9c59fb7c047ec66dd690bd"
+    },
+    {
+      "rota": "/transacoes?de=2026-12-01&ate=2026-12-31&regime=competencia&limite=3&ordem=desc",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:20.812Z",
+      "status": 200,
+      "ms": 14073,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=6788.0, yf_rota;dur=5898.8, yf_reuso;desc=\"0\", yf_instancia;desc=\"a01c2fb3-7b5a-4f39-8e66-f2467dfcb34b\"",
+      "netlifyId": "01M9969DFN89Z1CD801D17VZZY",
+      "vercelId": null,
+      "bytes": 4460,
+      "sha256": "9ef9767837d600ffd9a2ffb6048d1a55f206ee56f7a039efacbec9cb6259107b"
+    },
+    {
+      "rota": "/orcamentos?mes=2026-12&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:20.816Z",
+      "status": 200,
+      "ms": 14829,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=6754.7, yf_rota;dur=6612.1, yf_reuso;desc=\"0\", yf_instancia;desc=\"4120a47c-bec3-42a9-934e-b0bced571a27\"",
+      "netlifyId": "01M9969DFS4SQJQH8XAE7A2AMC",
+      "vercelId": null,
+      "bytes": 820,
+      "sha256": "78a1155d0390453ac1bdfd8ffd06c193fa59349393ad1ee57d30bc4dd9252f06"
+    },
+    {
+      "rota": "Inicio-DEZ2026:rodada1",
+      "sucesso": true,
+      "ms": 14842,
+      "contrato": {
+        "periodo": {
+          "tipo": "mes",
+          "de": "2026-12-01",
+          "ate": "2026-12-31"
+        },
+        "possuiSerie": true,
+        "possuiCategorias": true,
+        "recentes": 3
+      }
+    },
+    {
+      "rota": "/contas",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:35.652Z",
+      "status": 200,
+      "ms": 2611,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2444.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"740c4206-e1bc-4fb7-856b-57ac5c69d133\"",
+      "netlifyId": "01M9969VXXZJ0ZMM4ZNA0EJDH6",
+      "vercelId": null,
+      "bytes": 2099,
+      "sha256": "72ca6bec1f623a773220c652032f59322b7265e1be9c59fb7c047ec66dd690bd"
+    },
+    {
+      "rota": "/relatorios/receita_para_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:35.648Z",
+      "status": 200,
+      "ms": 2747,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2510.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"491bedf3-6dd5-4acb-878b-41e70fc5e71b\"",
+      "netlifyId": "01M9969VZ7WRF9TMCBWGNM5W72",
+      "vercelId": null,
+      "bytes": 566,
+      "sha256": "8217f8f75f12fa67f7d71e5e53febfd851f10b20294978e2d1e65680a93f84f4"
+    },
+    {
+      "rota": "/transacoes?de=2026-12-01&ate=2026-12-31&regime=competencia&limite=3&ordem=desc",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:35.652Z",
+      "status": 200,
+      "ms": 2886,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2723.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"4120a47c-bec3-42a9-934e-b0bced571a27\"",
+      "netlifyId": "01M9969VY1532WPRV3QD4RF87V",
+      "vercelId": null,
+      "bytes": 4460,
+      "sha256": "9ef9767837d600ffd9a2ffb6048d1a55f206ee56f7a039efacbec9cb6259107b"
+    },
+    {
+      "rota": "/relatorios/serie_temporal?de=2026-12-01&ate=2026-12-31&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:35.649Z",
+      "status": 200,
+      "ms": 3378,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3178.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"746f28c1-2194-4490-9c49-64d3f020025c\"",
+      "netlifyId": "01M9969VYY6JSSB8RXX03WYV9E",
+      "vercelId": null,
+      "bytes": 691,
+      "sha256": "34b85858d9155f778bfab06f7316a318caa38a9a517b0816ff1cc1d4339b66ce"
+    },
+    {
+      "rota": "/orcamentos?mes=2026-12&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:35.652Z",
+      "status": 200,
+      "ms": 3663,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3494.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"a01c2fb3-7b5a-4f39-8e66-f2467dfcb34b\"",
+      "netlifyId": "01M9969VXZTS6WY1C4FXQ36SW0",
+      "vercelId": null,
+      "bytes": 820,
+      "sha256": "78a1155d0390453ac1bdfd8ffd06c193fa59349393ad1ee57d30bc4dd9252f06"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:35.650Z",
+      "status": 200,
+      "ms": 4065,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3864.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "netlifyId": "01M9969VYZMC4JGVCFFT3QCVWD",
+      "vercelId": null,
+      "bytes": 409,
+      "sha256": "a05aa3231fa2844cbbcb6c26a683114b0a91ace5a5105de64cd12153536a4ed8"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-11-01&ate=2026-11-30&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T21:24:35.651Z",
+      "status": 200,
+      "ms": 7386,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3103.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "netlifyId": "01M9969VZ23S98H1JSSJ9TGSW9",
+      "vercelId": null,
+      "bytes": 177,
+      "sha256": "1e3cfe91033db4d71bb22d320a89a1943710d8da3d969e9cd94b82f3bd878ee7"
+    },
+    {
+      "rota": "Inicio-DEZ2026:rodada2",
+      "sucesso": true,
+      "ms": 7390,
+      "contrato": {
+        "periodo": {
+          "tipo": "mes",
+          "de": "2026-12-01",
+          "ate": "2026-12-31"
+        },
+        "possuiSerie": true,
+        "possuiCategorias": true,
+        "recentes": 3
+      }
+    },
+    {
+      "rota": "/exportar",
+      "metodo": "POST",
+      "inicio": "2026-12-07T21:24:43.179Z",
+      "status": 201,
+      "ms": 17610,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=17389.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "netlifyId": "01M996A3A5FJSATCGBEED1P49E",
+      "vercelId": null,
+      "bytes": 80526,
+      "sha256": "7947df0799a356a741d7d63976291262348efe281fbfb6bd0899489a8436fdc4"
+    },
+    {
+      "rota": "exportacao:contrato",
+      "sucesso": true,
+      "tabelas": 19,
+      "transacoes": 9,
+      "contas": 3
+    },
+    {
+      "rota": "/auth/logout",
+      "metodo": "POST",
+      "inicio": "2026-12-07T21:25:00.990Z",
+      "status": 200,
+      "ms": 2783,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2622.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "netlifyId": "01M996AMNQT04CZ1RWY0AJ1VQP",
+      "vercelId": null,
+      "bytes": 21,
+      "sha256": "216b81564f5077bf1ded1d44a2577a09fce43213fde58c432e3540e6add8e3f1"
+    }
+  ],
+  "locks": [
+    {
+      "instante": "2026-12-07T21:23:47.709Z",
+      "linhas": [
+        {
+          "pid": 1065,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 201
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:23:48.290Z",
+      "linhas": [
+        {
+          "pid": 1065,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 782
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:23:48.876Z",
+      "linhas": [
+        {
+          "pid": 1065,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1367
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:23:49.457Z",
+      "linhas": [
+        {
+          "pid": 1065,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1950
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:02.290Z",
+      "linhas": [
+        {
+          "pid": 1068,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 27
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:02.874Z",
+      "linhas": [
+        {
+          "pid": 1065,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 532
+        },
+        {
+          "pid": 1068,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 610
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:03.455Z",
+      "linhas": [
+        {
+          "pid": 1065,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1114
+        },
+        {
+          "pid": 1068,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1192
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:04.041Z",
+      "linhas": [
+        {
+          "pid": 1065,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1699
+        },
+        {
+          "pid": 1068,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1777
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:30.878Z",
+      "linhas": [
+        {
+          "pid": 1065,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 314
+        },
+        {
+          "pid": 1068,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 343
+        },
+        {
+          "pid": 3135,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 433
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:31.454Z",
+      "linhas": [
+        {
+          "pid": 1065,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 892
+        },
+        {
+          "pid": 1068,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 922
+        },
+        {
+          "pid": 3135,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1011
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:32.039Z",
+      "linhas": [
+        {
+          "pid": 1065,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1476
+        },
+        {
+          "pid": 1068,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1505
+        },
+        {
+          "pid": 3135,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1595
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:32.622Z",
+      "linhas": [
+        {
+          "pid": 1065,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2060
+        },
+        {
+          "pid": 1068,
+          "mode": "ShareLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2090
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:46.141Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 37
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:46.724Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 620
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:47.310Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1206
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:47.891Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1787
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:48.468Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2365
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:49.051Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2947
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:49.638Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3534
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:50.228Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 4123
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:50.805Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 4702
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:51.400Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 5296
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:51.989Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 5886
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:52.576Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 6469
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:53.156Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 7052
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:53.741Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 7636
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:54.324Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 8220
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:54.927Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 8819
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:55.526Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 9414
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:56.125Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 10015
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:56.745Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 10616
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:57.324Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 11220
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:57.908Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 11805
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:58.494Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 12390
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:59.081Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 12977
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:24:59.672Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 13567
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T21:25:00.265Z",
+      "linhas": [
+        {
+          "pid": 1403,
+          "mode": "ExclusiveLock",
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 14161
+        }
+      ]
+    }
+  ]
+}

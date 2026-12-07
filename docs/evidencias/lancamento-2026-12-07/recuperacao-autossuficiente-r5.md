@@ -97,3 +97,10 @@ stdin, sem dependência de DPAPI. **Aceitar stdin não prova cofre independente*
 frase/material real fora do perfil, recuperação da conta/MFA, custódia remota,
 quota, rotina recorrente e recebimento de alertas continuam pendentes. Nenhum
 serviço foi contratado, pagamento realizado ou expurgo real ativado.
+
+**Adendo posterior:** após a suíte integral 1372/1372 e liberação, a nova cópia
+real v2 e sua recuperação offline foram aprovadas. A origem não foi consultada
+pelo restaurador; os HMACs do snapshot original conferiram e os recursos novos
+foram removidos. Prova: [recuperacao-real-r5.md](recuperacao-real-r5.md).
+Os bloqueios de custódia/rotina acima permanecem; a espera descrita no início
+deste documento registra o estado anterior à autorização e à execução real.

@@ -1,7 +1,8 @@
 # Execução única de preparação e lançamento — 07/12/2026
 
-Estado da retomada: **correções adicionais validadas localmente; lançamento
-continua bloqueado pelos portões externos de hospedagem, operação e privacidade**.
+Estado atual: **R7 68df4fa validada(1.372/1.372) e publicada na homologação;
+produção ainda não cortada. Restam custódia/rotina operacional, Telegram real
+e decisões/instrumentos de privacidade.**
 Os relatos e resultados anteriores permanecem como histórico. O adendo da
 retomada no fim deste registro substitui os estados antigos de WhatsApp/Instagram,
 D-7 e direitos de contas sem acesso financeiro.
@@ -895,3 +896,65 @@ alteração live. Evidências em `conferencia-browser-r7.md` e
 `stripe-live-somente-leitura-r7.md`. Exclusão final e cancelamento efetivo ainda
 serão ensaiados. Fonte e estado das integrações não são promovidos a prontos
 com esses itens pendentes.
+
+## R7 hospedada — resultado consolidado e impedimentos restantes
+
+Revisão funcional68df4fa0095c489898c09e752daea08d21df21c2, tag
+yf-lancamento-validado-local-2026-12-07-r7, enviada à branch candidata.
+Netlify6b17234a155639665f1c7dd3Published24s; Vercel
+dpl_ApnL42oxDvipZWWhWkgbgPxxBwLFREADY/promovido SOMENTE no projeto
+prj_4Mfix06xkS7aw97QWWzb1tSEXfXO. URLs/evidências em deploy-homologacao-r7.json.
+Main remota ec3b6c7 e produção5166078 não receberam o candidato.
+
+O leitor real e exportação repetidos nos dois provedores passaram46/46HTTP,
+quatro aberturas do Início, duas exportações, sem502/504. Netlify concedeu
+ShareLocks simultâneos sem waiters; export preservou ciclo exclusivo.
+Latência Netlify ainda material(Início14,8/7,4s, export17,6s, uma base/estado22,3s).
+As exportações foram atendidas por contextos reutilizados; não se forçou uma
+exportação fria. Nenhum SLO/prazo/limite foi ampliado. Ver inicio-hospedado-r7.md.
+
+Ciclo sandbox cobre cadastro/Checkout/provisionamento/login/uso/portal, trial
+sem cartão cancelado, conversão paga/renovação, inadimplência/graça/replay,
+recuperação da mesma fatura, estorno revisado sem suspensão automática,
+cancelamento programado e DELETE de uma assinatura ainda ativa. Beta ficou
+canceled/sem registro/schema. Reentrega genuína do invoice.paid antigo200 não
+a recriou nem reaplicou o ledger. B também foi excluída pela API, com tokens
+recusados contra A e saldo de A preservado. Não houve dinheiro real.
+
+Recuperação REAL v2 concluiu21:27:39UTC:485tabelas/52.015linhas,395views/
+51.838linhas autenticadas,25saldos/12faturas/HMACs do SNAPSHOT ORIGINAL,
+papéis/owner/ACL/TOC/RLS aprovados SEM consultar origem. Três GCM+índice novos
+e34backups anteriores preservados; destino offline removido. Não fecha
+custódia fora do DPAPI, rotina recorrente real ou alerta recebido. Ver
+recuperacao-real-r5.md.
+
+Impedimentos para afirmar pronto/publicar produção:
+1. Destino/custódia de recuperação independente deste perfil/máquina, retenção
+   das novas cópias reais e canal operacional de alerta recebido. Os destinos
+   gratuitos e limites concretos estão em destino-resguardo-gratuito-r4.md;
+   não se escolheu uma exclusão irreversível de backups reais ou concessão de
+   acesso novo por inferência. Rotinas sintéticas não foram anunciadas como ativas.
+2. Telegram: token/webhook atuais pertencem ao bot ligado à produção antiga;
+   homologação não tem bot isolado. Falta sessão/chat de teste legítimos para
+   provar entrega de texto/anexos/revisão/confirmação/revogação. Não se
+   redirecionou o bot em uso nem enviaram mensagens a terceiros. Alternativa
+   de lançar sem Telegram exige decisão explícita; ainda não foi dada.
+3. Privacidade/atendimento/retenção: nome/email públicos confirmados. A proposta
+   está preparada, mas mecanismo aplicável de transferência Brasil→EUA no
+   Netlify/contratoLegacy e escopo OCR, política de tickets/risco/cópias e
+   recuperação externa não foram comprovados/decididos. Não foi presumida
+   obrigação de contratar serviço pago. Ver privacidade-dpa-r3.md.
+4. Após esses portões: configurar destino final, chaves/webhook live corretos
+   e executar corte/monitoramento/retorno. Existem nomes Stripe sensíveis na
+   produção Vercel; API de leitura omitiu os valores mesmo com decrypt, logo
+   não comprova chave live válida nem sua ausência. Conta/produto/preço live
+   foram conferidos sem cobrar. Não se habilitou live na homologação.
+
+WhatsApp/Instagram adiados por decisão expressa; OpenFinance pausado; IA
+externa desligada/OCR local no servidor funcional. Fixtures A/bench/Alfa e
+resguardos preservados para continuidade; somente Beta/B próprias foram
+excluídas nos ensaios. Não foram excluídos dados reais.
+
+Nenhuma compra, plano, domínio, cobrança real ou mensagem a terceiro foi feita.
+Não há URL/deploy final de produção nesta entrega: o corte permanece bloqueado
+pelos itens acima, sem declaração de aplicativo pronto.

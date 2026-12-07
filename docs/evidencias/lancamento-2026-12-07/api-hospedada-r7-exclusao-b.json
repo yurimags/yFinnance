@@ -1,0 +1,242 @@
+{
+  "inicio": "2026-12-07T21:32:33.149Z",
+  "base": "https://yfinnance-homologacao-20261207.netlify.app",
+  "publicacaoInformada": {
+    "sha": "68df4fa",
+    "build": "6b17234a155639665f1c7dd3"
+  },
+  "alvoExclusao": "teste-http-r5-mxdq9yvm-950349-b",
+  "preservar": "teste-http-r5-mxdq9yvm-950349-a",
+  "semStripe": true,
+  "http": [
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/login",
+      "method": "POST",
+      "start": "2026-12-07T21:32:33.928Z",
+      "end": "2026-12-07T21:32:37.038Z",
+      "ms": 3107,
+      "status": 200,
+      "bytes": 676,
+      "netlifyId": "01M996RF3KZCXDG6FV1979DH6D",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2824.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/auth/login",
+      "method": "POST",
+      "start": "2026-12-07T21:32:37.039Z",
+      "end": "2026-12-07T21:32:43.109Z",
+      "ms": 6071,
+      "status": 200,
+      "bytes": 676,
+      "netlifyId": "01M996RJ1F3X0CK6JPFN1630C0",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5913.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "method": "GET",
+      "start": "2026-12-07T21:32:43.110Z",
+      "end": "2026-12-07T21:32:45.741Z",
+      "ms": 2630,
+      "status": 200,
+      "bytes": 2099,
+      "netlifyId": "01M996RQZ67XWN9D84TCY744FT",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2464.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/contas",
+      "method": "GET",
+      "start": "2026-12-07T21:32:45.742Z",
+      "end": "2026-12-07T21:32:48.363Z",
+      "ms": 2622,
+      "status": 200,
+      "bytes": 1507,
+      "netlifyId": "01M996RTHDPJSQGBD245TYM4Y1",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2463.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "method": "GET",
+      "start": "2026-12-07T21:32:48.364Z",
+      "end": "2026-12-07T21:32:49.751Z",
+      "ms": 1387,
+      "status": 401,
+      "bytes": 27,
+      "netlifyId": "01M996RX3C85C8G2QJDFS5VR9T",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1231.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "erro": "sessão expirada"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/assinante",
+      "method": "DELETE",
+      "start": "2026-12-07T21:32:49.949Z",
+      "end": "2026-12-07T21:32:55.406Z",
+      "ms": 5457,
+      "status": 200,
+      "bytes": 146,
+      "netlifyId": "01M996RYMWXM5EQ8KNCYSGMFDQ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5300.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/contas",
+      "method": "GET",
+      "start": "2026-12-07T21:32:55.571Z",
+      "end": "2026-12-07T21:32:56.380Z",
+      "ms": 808,
+      "status": 404,
+      "bytes": 90,
+      "netlifyId": "01M996S45H4CFA2QW5HMS9TNC9",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=616.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "erro": "não existe assinante para este endereço"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/auth/refresh",
+      "method": "POST",
+      "start": "2026-12-07T21:32:56.381Z",
+      "end": "2026-12-07T21:32:57.156Z",
+      "ms": 776,
+      "status": 404,
+      "bytes": 90,
+      "netlifyId": "01M996S4XWENX4D3TSWD6GHTB3",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=616.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "erro": "não existe assinante para este endereço"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "method": "GET",
+      "start": "2026-12-07T21:32:57.157Z",
+      "end": "2026-12-07T21:32:58.551Z",
+      "ms": 1394,
+      "status": 401,
+      "bytes": 27,
+      "netlifyId": "01M996S5P49N777F2ZZ3PHFVXQ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1233.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "erro": "sessão expirada"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/refresh",
+      "method": "POST",
+      "start": "2026-12-07T21:32:58.552Z",
+      "end": "2026-12-07T21:33:01.220Z",
+      "ms": 2668,
+      "status": 401,
+      "bytes": 64,
+      "netlifyId": "01M996S72X9Z8E6CSV0WV1059M",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2464.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "erro": "sessão inválida"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "method": "GET",
+      "start": "2026-12-07T21:33:01.220Z",
+      "end": "2026-12-07T21:33:03.869Z",
+      "ms": 2649,
+      "status": 200,
+      "bytes": 2099,
+      "netlifyId": "01M996S9N4SM4YMD57Y7XJ1CHH",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2475.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/logout",
+      "method": "POST",
+      "start": "2026-12-07T21:33:04.118Z",
+      "end": "2026-12-07T21:33:06.863Z",
+      "ms": 2745,
+      "status": 200,
+      "bytes": 21,
+      "netlifyId": "01M996SCFMQ36JXSJCX23QZVVS",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2588.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\""
+    }
+  ],
+  "antes": {
+    "instante": "2026-12-07T21:32:33.724Z",
+    "schemaExiste": true,
+    "contagens": {
+      "contas": 2,
+      "transacoes": 0,
+      "usuarios": 1,
+      "linhas_sessoes": 2
+    }
+  },
+  "respostaDelete": {
+    "excluido": true,
+    "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+    "dados_apagados": true,
+    "registro_apagado": true,
+    "reversivel": false
+  },
+  "depois": {
+    "instante": "2026-12-07T21:33:04.117Z",
+    "registroAusente": true,
+    "schemaAusente": true,
+    "linhasSessaoRemovidasEstruturalmente": true,
+    "staleAccessNoProprioTenant": 404,
+    "staleAccessECookieEmARecusados401": true,
+    "contasAAntes": [
+      {
+        "conta_id": 1,
+        "tipo": "conta_corrente",
+        "moeda": "BRL",
+        "saldo_centavos": 98500
+      },
+      {
+        "conta_id": 2,
+        "tipo": "cartao_credito",
+        "moeda": "BRL",
+        "saldo_centavos": -25992
+      },
+      {
+        "conta_id": 3,
+        "tipo": "conta_corrente",
+        "moeda": "BRL",
+        "saldo_centavos": 0
+      }
+    ],
+    "contasADepois": [
+      {
+        "conta_id": 1,
+        "tipo": "conta_corrente",
+        "moeda": "BRL",
+        "saldo_centavos": 98500
+      },
+      {
+        "conta_id": 2,
+        "tipo": "cartao_credito",
+        "moeda": "BRL",
+        "saldo_centavos": -25992
+      },
+      {
+        "conta_id": 3,
+        "tipo": "conta_corrente",
+        "moeda": "BRL",
+        "saldo_centavos": 0
+      }
+    ],
+    "ANaoAlteradaFinanceiramente": true,
+    "requisicoesTardiasNaoRecriamB": true,
+    "manifestoAtualizadoLimpo": true
+  },
+  "sucesso": true,
+  "finalizadoEm": "2026-12-07T21:38:41.859Z",
+  "executor": {
+    "arquivoIgnorado": ".vercel/excluir-fixture-b-api-r7.mjs",
+    "sha256": "567a7ce7f72e953015486ac88fce14eaaaf37d57a8ac1b06cae014c78deb9ae3",
+    "node": "22.23.5"
+  },
+  "limites": [
+    "404 no próprio tenant removido não é401de sessão;401foi observado no cruzamento paraA.",
+    "Nenhuma família/cookie de UI foi lida ou usada.",
+    "A preservada; Alfa/bench/produção fora do alvo."
+  ]
+}

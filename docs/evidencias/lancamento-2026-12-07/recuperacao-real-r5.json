@@ -1,0 +1,80 @@
+{
+  "verificadoEm": "2026-12-07T21:27:39.84Z",
+  "node": "v22.23.5",
+  "escopo": "nova cópia REAL somente leitura e recuperação operacional REAL offline, sem QA/homologação",
+  "backup": {
+    "schemas": 26,
+    "tabelas": 485,
+    "cifradas": 395,
+    "sha256Inventario": "370ad2d05b0decdf355581559963f4ebef25a57936670a2f7be8cef738b036e9",
+    "itensDadosToc": 485,
+    "pacote": "e1894a7c-f5b9-424c-8d51-b7a2d8ef2def",
+    "formato": "yf-prod-pacote-2",
+    "manifestoCifrado": true,
+    "resumosDoMesmoSnapshot": true,
+    "arquivos": [
+      {
+        "nome": "frota.yfbackup",
+        "bytes": 78852061,
+        "sha256": "24a04859c68901d52a45540369be083f4bec9c949e04ac4aa535f23a1e0fa060"
+      },
+      {
+        "nome": "papeis.yfbackup",
+        "bytes": 11740,
+        "sha256": "793c7e791b39e221866c8a129c668720acecbf00083aeb2b6979575ff322e173"
+      },
+      {
+        "nome": "manifesto.yfbackup",
+        "bytes": 117621,
+        "sha256": "04423dad9f7e3ca1d36ebad1b83d48468f76d056c0b369ed5f9d784c0848adaf"
+      }
+    ]
+  },
+  "indexSha256": "ed57acc4bf3f0320c059c11b2b78cdf73f49969f7346f21368c76833e6686f88",
+  "recuperacao": {
+    "ok": true,
+    "instante": "2026-12-07T21:27:39.84Z",
+    "duracaoMs": 277006,
+    "pacote": "e1894a7c-f5b9-424c-8d51-b7a2d8ef2def",
+    "origemConsultada": false,
+    "materialObtidoAutomaticamente": false,
+    "snapshotOriginalConferido": true,
+    "tabelas": 485,
+    "linhasFisicas": 52015,
+    "viewsCifradas": 395,
+    "linhasAutenticadas": 51838,
+    "saldos": 25,
+    "faturas": 12,
+    "viewsFinanceirasAusentes": 8,
+    "rlsTabelas": 485,
+    "tocSha256": "bee9df00148c9a2f2dd2c2c9e37f1e042ea2f4563d0ad2a8988d6a456af2355a",
+    "manifestoAutenticado": true,
+    "temporarios": {
+      "bytes": "9764864",
+      "arquivos": "30",
+      "tablespace_padrao": true,
+      "diretorio_guardado": true,
+      "tablespaces_externos": 0
+    },
+    "cofreIndependenteComprovado": false,
+    "limpeza": {
+      "containerNovoRemovido": true,
+      "preparadorNovoRemovido": true,
+      "volumeNovoRemovido": true
+    },
+    "arquivosOriginaisPreservados": true,
+    "originais34Preservados": true,
+    "pacote3GcmEIndicePreservados": true
+  },
+  "verificacaoFinal": {
+    "aclPastaE4ArquivosPrivados": true,
+    "containersRecoveryRestantes": 0,
+    "volumesRecoveryRestantes": 0,
+    "clientesCopiaRestantes": 0,
+    "cofreIndependentePronto": false,
+    "backupRecorrenteAtivado": false,
+    "destinoCloudCopiado": false,
+    "expurgoRealAtivado": false,
+    "fonteETestesAlteradosAposFull": false
+  }
+}

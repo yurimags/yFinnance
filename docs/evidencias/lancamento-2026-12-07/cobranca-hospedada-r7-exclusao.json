@@ -1,0 +1,1027 @@
+{
+  "registradoEm": "2026-12-07T21:27:38.383Z",
+  "conta": {
+    "id": "acct_1U5DPz2MjwEX0arv",
+    "livemode": false
+  },
+  "publicacaoInformada": {
+    "shaPrefixo": "68df4fa",
+    "netlifyBuildId": "6b17234a155639665f1c7dd3",
+    "published": "2026-12-07T21:21:39Z",
+    "origem": "coordenador"
+  },
+  "antes": {
+    "stripe": {
+      "consultadoEm": "2026-12-07T21:26:01.510Z",
+      "id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+      "customer": "cus_Vle7fenUZDqRdI",
+      "livemode": false,
+      "status": "active",
+      "cancel_at": 1805654394,
+      "cancel_at_period_end": false,
+      "canceled_at": 1803239984,
+      "ended_at": null
+    },
+    "neon": {
+      "instante": "2026-12-07T21:26:01.315Z",
+      "somenteLeitura": true,
+      "coordenacao": "Mesmo ciclo do tenant, sem DDL/provisionamento/mutações de negócio",
+      "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+      "schema": "tenant_t448c7c39f664e17ddf30d404ab5709ef",
+      "assinante": {
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "estado": "ativa",
+        "stripe_customer_id": "cus_Vle7fenUZDqRdI",
+        "stripe_subscription_id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+        "graca_ate": null,
+        "suspenso_em": null,
+        "retencao_ate": null,
+        "ultimo_evento_em": "2026-12-07T21:12:02.000Z"
+      },
+      "schemaExiste": true,
+      "contagens": {
+        "contas": 1,
+        "transacoes": 1,
+        "usuarios": 1,
+        "sessoes": 11,
+        "sessoes_nao_revogadas_nao_expiradas": 11
+      },
+      "ledger": [
+        {
+          "event_id": "evt_1Uk6pL2MjwEX0arv0wTBOsrz",
+          "tipo": "checkout.session.completed",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.226Z"
+        },
+        {
+          "event_id": "evt_1Uk6pL2MjwEX0arvMGPjavg8",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.379Z"
+        },
+        {
+          "event_id": "evt_1Uk6pM2MjwEX0arvFmvHXp2U",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.386Z"
+        },
+        {
+          "event_id": "evt_1Uk6pM2MjwEX0arvlK7otjdG",
+          "tipo": "customer.subscription.created",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.418Z"
+        },
+        {
+          "event_id": "evt_1Uk83r2MjwEX0arvVZ7vpM8t",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T19:58:59.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T19:59:00.384Z"
+        },
+        {
+          "event_id": "evt_1Uk8HC2MjwEX0arv4IxIIHwc",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:12:46.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:46.766Z"
+        },
+        {
+          "event_id": "evt_1Uk8HH2MjwEX0arv2bFGVnox",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:12:51.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:51.806Z"
+        },
+        {
+          "event_id": "evt_1Uk8HH2MjwEX0arvCOrMr7U8",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:12:51.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:52.108Z"
+        },
+        {
+          "event_id": "evt_1Uk8JA2MjwEX0arvJXXGkxFc",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:14:48.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:49.384Z"
+        },
+        {
+          "event_id": "evt_1Uk8JF2MjwEX0arvpCH6Gm0z",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:14:53.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:53.728Z"
+        },
+        {
+          "event_id": "evt_1Uk8JF2MjwEX0arv0xnNV0g9",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:14:53.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:53.945Z"
+        },
+        {
+          "event_id": "evt_1Uk8Kn2MjwEX0arvXA8qrPTW",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:16:29.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:16:29.666Z"
+        },
+        {
+          "event_id": "evt_1Uk8Nv2MjwEX0arvhGdB0lAp",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:19:42.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:43.502Z"
+        },
+        {
+          "event_id": "evt_1Uk8O02MjwEX0arvZHJGRa3E",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:19:48.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:49.571Z"
+        },
+        {
+          "event_id": "evt_1Uk8O32MjwEX0arvCQB0ACdW",
+          "tipo": "invoice.payment_failed",
+          "evento_em": "2026-12-07T20:19:49.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:52.783Z"
+        },
+        {
+          "event_id": "evt_1Uk8bt2MjwEX0arveJ0c5aMJ",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:10.208Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvjTf5CeYG",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.403Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvvlmLG4WE",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:34:10.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.403Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvujBulxPl",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.522Z"
+        },
+        {
+          "event_id": "evt_1Uk9CY2MjwEX0arvTTA9Y2tS",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T21:12:01.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T21:12:02.948Z"
+        },
+        {
+          "event_id": "evt_1Uk9CZ2MjwEX0arvabHwb9yY",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T21:12:02.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T21:12:04.996Z"
+        }
+      ],
+      "risco": [
+        {
+          "risco_id": 1,
+          "event_id": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+          "estado": "revisada",
+          "tenant": null,
+          "revisado_em": "2026-12-07T21:12:37.223Z",
+          "nota_presente": true
+        }
+      ]
+    }
+  },
+  "limites": [
+    "Somente leitura; nenhum DELETE ou reenvio por este agente.",
+    "11 são linhas da tabela sessoes, possivelmente rotações de refresh; não são11famílias/navegadores comprovados.",
+    "Não foram lidos valores de token/cookie/hash, senha, email ou texto de nota.",
+    "Contagem anterior e ausência de schema posterior demonstram remoção estrutural; recusa HTTP de token antigo exige prova própria de UI/API."
+  ],
+  "pendencias": [
+    "A permanece preservada para UI móvel e cleanup final somente com liberação do coordenador.",
+    "Não foi enviado token Beta antigo por este agente; sessões removidas são evidência estrutural do DROP e acesso público tardio404.",
+    "Avaliação global do lançamento e diagnóstico histórico do export502 permanecem com o coordenador; este snapshot não declara pronto."
+  ],
+  "atualizadoEm": "2026-12-07T21:37:02.058Z",
+  "depois": {
+    "stripe": {
+      "consultadoEm": "2026-12-07T21:30:28.979Z",
+      "id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+      "customer": "cus_Vle7fenUZDqRdI",
+      "livemode": false,
+      "status": "canceled",
+      "cancel_at": null,
+      "cancel_at_period_end": false,
+      "canceled_at": 1803239984,
+      "ended_at": 1803239984,
+      "latest_invoice": "in_1Uk8Nu2MjwEX0arvgAnD5i9y"
+    },
+    "neon": {
+      "instante": "2026-12-07T21:30:27.609Z",
+      "somenteLeitura": true,
+      "coordenacao": "Mesmo ciclo do tenant, sem DDL/provisionamento/mutações de negócio",
+      "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+      "schema": "tenant_t448c7c39f664e17ddf30d404ab5709ef",
+      "assinante": null,
+      "schemaExiste": false,
+      "contagens": null,
+      "ledger": [
+        {
+          "event_id": "evt_1Uk6pL2MjwEX0arv0wTBOsrz",
+          "tipo": "checkout.session.completed",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.226Z"
+        },
+        {
+          "event_id": "evt_1Uk6pL2MjwEX0arvMGPjavg8",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.379Z"
+        },
+        {
+          "event_id": "evt_1Uk6pM2MjwEX0arvFmvHXp2U",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.386Z"
+        },
+        {
+          "event_id": "evt_1Uk6pM2MjwEX0arvlK7otjdG",
+          "tipo": "customer.subscription.created",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.418Z"
+        },
+        {
+          "event_id": "evt_1Uk83r2MjwEX0arvVZ7vpM8t",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T19:58:59.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T19:59:00.384Z"
+        },
+        {
+          "event_id": "evt_1Uk8HC2MjwEX0arv4IxIIHwc",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:12:46.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:46.766Z"
+        },
+        {
+          "event_id": "evt_1Uk8HH2MjwEX0arv2bFGVnox",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:12:51.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:51.806Z"
+        },
+        {
+          "event_id": "evt_1Uk8HH2MjwEX0arvCOrMr7U8",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:12:51.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:52.108Z"
+        },
+        {
+          "event_id": "evt_1Uk8JA2MjwEX0arvJXXGkxFc",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:14:48.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:49.384Z"
+        },
+        {
+          "event_id": "evt_1Uk8JF2MjwEX0arvpCH6Gm0z",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:14:53.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:53.728Z"
+        },
+        {
+          "event_id": "evt_1Uk8JF2MjwEX0arv0xnNV0g9",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:14:53.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:53.945Z"
+        },
+        {
+          "event_id": "evt_1Uk8Kn2MjwEX0arvXA8qrPTW",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:16:29.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:16:29.666Z"
+        },
+        {
+          "event_id": "evt_1Uk8Nv2MjwEX0arvhGdB0lAp",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:19:42.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:43.502Z"
+        },
+        {
+          "event_id": "evt_1Uk8O02MjwEX0arvZHJGRa3E",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:19:48.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:49.571Z"
+        },
+        {
+          "event_id": "evt_1Uk8O32MjwEX0arvCQB0ACdW",
+          "tipo": "invoice.payment_failed",
+          "evento_em": "2026-12-07T20:19:49.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:52.783Z"
+        },
+        {
+          "event_id": "evt_1Uk8bt2MjwEX0arveJ0c5aMJ",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:10.208Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvjTf5CeYG",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.403Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvvlmLG4WE",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:34:10.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.403Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvujBulxPl",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.522Z"
+        },
+        {
+          "event_id": "evt_1Uk9CY2MjwEX0arvTTA9Y2tS",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T21:12:01.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T21:12:02.948Z"
+        },
+        {
+          "event_id": "evt_1Uk9CZ2MjwEX0arvabHwb9yY",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T21:12:02.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T21:12:04.996Z"
+        }
+      ],
+      "risco": [
+        {
+          "risco_id": 1,
+          "event_id": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+          "estado": "revisada",
+          "tenant": null,
+          "revisado_em": "2026-12-07T21:12:37.223Z",
+          "nota_presente": true
+        }
+      ]
+    },
+    "auditoriaPreservada": {
+      "instante": "2026-12-07T21:30:28.042Z",
+      "somenteLeitura": true,
+      "auditoria": [
+        {
+          "timestamp": "2026-12-07T21:12:37.350Z",
+          "admin_id": 2,
+          "acao": "revisar_risco_cobranca",
+          "alvo_tenant": null,
+          "risco_id": "1",
+          "evento_antes": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+          "estado_antes": "pendente",
+          "evento_depois": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+          "estado_depois": "revisada",
+          "nota_valida": true
+        }
+      ]
+    },
+    "faturas": {
+      "consultadoEm": "2026-12-07T21:35:37.649Z",
+      "has_more": false,
+      "faturas": [
+        {
+          "id": "in_1Uk8Nu2MjwEX0arvgAnD5i9y",
+          "customer": "cus_Vle7fenUZDqRdI",
+          "livemode": false,
+          "status": "paid",
+          "created": 1803235194,
+          "amount_due": 1990,
+          "amount_paid": 1990,
+          "currency": "brl",
+          "billing_reason": "subscription_cycle"
+        },
+        {
+          "id": "in_1Uk8JA2MjwEX0arvRAR5Qk3k",
+          "customer": "cus_Vle7fenUZDqRdI",
+          "livemode": false,
+          "status": "paid",
+          "created": 1800556794,
+          "amount_due": 1990,
+          "amount_paid": 1990,
+          "currency": "brl",
+          "billing_reason": "subscription_cycle"
+        },
+        {
+          "id": "in_1Uk8HB2MjwEX0arv0uQUnJlF",
+          "customer": "cus_Vle7fenUZDqRdI",
+          "livemode": false,
+          "status": "paid",
+          "created": 1797878394,
+          "amount_due": 1990,
+          "amount_paid": 1990,
+          "currency": "brl",
+          "billing_reason": "subscription_cycle"
+        },
+        {
+          "id": "in_1Uk6pL2MjwEX0arvs8AqJmrd",
+          "customer": "cus_Vle7fenUZDqRdI",
+          "livemode": false,
+          "status": "paid",
+          "created": 1796668794,
+          "amount_due": 0,
+          "amount_paid": 0,
+          "currency": "brl",
+          "billing_reason": "subscription_create"
+        }
+      ]
+    }
+  },
+  "replay": {
+    "observacaoCUACoordenador": {
+      "evento": "evt_1Uk8HH2MjwEX0arv2bFGVnox",
+      "endpoint": "we_1Uk80x2MjwEX0arvPPI1i9LQ",
+      "umaReentrega": true,
+      "instante": "2026-12-07T21:32:10Z",
+      "http": 200,
+      "resposta": {
+        "recebido": true
+      },
+      "indicadores": [
+        "Delivered",
+        "Recovered",
+        "Resent manually"
+      ]
+    },
+    "consultaPosterior": {
+      "instante": "2026-12-07T21:33:31.257Z",
+      "somenteLeitura": true,
+      "coordenacao": "Mesmo ciclo do tenant, sem DDL/provisionamento/mutações de negócio",
+      "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+      "schema": "tenant_t448c7c39f664e17ddf30d404ab5709ef",
+      "assinante": null,
+      "schemaExiste": false,
+      "contagens": null,
+      "ledger": [
+        {
+          "event_id": "evt_1Uk6pL2MjwEX0arv0wTBOsrz",
+          "tipo": "checkout.session.completed",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.226Z"
+        },
+        {
+          "event_id": "evt_1Uk6pL2MjwEX0arvMGPjavg8",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.379Z"
+        },
+        {
+          "event_id": "evt_1Uk6pM2MjwEX0arvFmvHXp2U",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.386Z"
+        },
+        {
+          "event_id": "evt_1Uk6pM2MjwEX0arvlK7otjdG",
+          "tipo": "customer.subscription.created",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.418Z"
+        },
+        {
+          "event_id": "evt_1Uk83r2MjwEX0arvVZ7vpM8t",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T19:58:59.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T19:59:00.384Z"
+        },
+        {
+          "event_id": "evt_1Uk8HC2MjwEX0arv4IxIIHwc",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:12:46.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:46.766Z"
+        },
+        {
+          "event_id": "evt_1Uk8HH2MjwEX0arv2bFGVnox",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:12:51.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:51.806Z"
+        },
+        {
+          "event_id": "evt_1Uk8HH2MjwEX0arvCOrMr7U8",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:12:51.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:52.108Z"
+        },
+        {
+          "event_id": "evt_1Uk8JA2MjwEX0arvJXXGkxFc",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:14:48.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:49.384Z"
+        },
+        {
+          "event_id": "evt_1Uk8JF2MjwEX0arvpCH6Gm0z",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:14:53.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:53.728Z"
+        },
+        {
+          "event_id": "evt_1Uk8JF2MjwEX0arv0xnNV0g9",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:14:53.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:53.945Z"
+        },
+        {
+          "event_id": "evt_1Uk8Kn2MjwEX0arvXA8qrPTW",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:16:29.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:16:29.666Z"
+        },
+        {
+          "event_id": "evt_1Uk8Nv2MjwEX0arvhGdB0lAp",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:19:42.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:43.502Z"
+        },
+        {
+          "event_id": "evt_1Uk8O02MjwEX0arvZHJGRa3E",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:19:48.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:49.571Z"
+        },
+        {
+          "event_id": "evt_1Uk8O32MjwEX0arvCQB0ACdW",
+          "tipo": "invoice.payment_failed",
+          "evento_em": "2026-12-07T20:19:49.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:52.783Z"
+        },
+        {
+          "event_id": "evt_1Uk8bt2MjwEX0arveJ0c5aMJ",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:10.208Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvjTf5CeYG",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.403Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvvlmLG4WE",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:34:10.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.403Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvujBulxPl",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.522Z"
+        },
+        {
+          "event_id": "evt_1Uk9CY2MjwEX0arvTTA9Y2tS",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T21:12:01.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T21:12:02.948Z"
+        },
+        {
+          "event_id": "evt_1Uk9CZ2MjwEX0arvabHwb9yY",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T21:12:02.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T21:12:04.996Z"
+        }
+      ],
+      "risco": [
+        {
+          "risco_id": 1,
+          "event_id": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+          "estado": "revisada",
+          "tenant": null,
+          "revisado_em": "2026-12-07T21:12:37.223Z",
+          "nota_presente": true
+        }
+      ]
+    },
+    "comparacaoEventoComBaseline": "igualdade completa: uma linha aplicada1, processamento original20:12:51.806Z",
+    "httpPosterior": {
+      "inicio": "2026-12-07T21:33:48.878Z",
+      "fim": "2026-12-07T21:33:50.530Z",
+      "ms": 1650,
+      "metodo": "GET",
+      "url": "https://yfinnance-homologacao-20261207.netlify.app/api/t/t448c7c39f664e17ddf30d404ab5709ef/auth/estado",
+      "status": 404,
+      "netlifyId": "01M996TRA39GF9EVCR5DRXAGZE",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1362.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"8dfbec59-5052-4e73-80ae-1b4357069d1a\"",
+      "resposta": {
+        "erro": "não existe assinante para este endereço"
+      },
+      "bytes": 90
+    },
+    "consultaAposHTTP": {
+      "instante": "2026-12-07T21:33:51.525Z",
+      "somenteLeitura": true,
+      "coordenacao": "Mesmo ciclo do tenant, sem DDL/provisionamento/mutações de negócio",
+      "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+      "schema": "tenant_t448c7c39f664e17ddf30d404ab5709ef",
+      "assinante": null,
+      "schemaExiste": false,
+      "contagens": null,
+      "ledger": [
+        {
+          "event_id": "evt_1Uk6pL2MjwEX0arv0wTBOsrz",
+          "tipo": "checkout.session.completed",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.226Z"
+        },
+        {
+          "event_id": "evt_1Uk6pL2MjwEX0arvMGPjavg8",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.379Z"
+        },
+        {
+          "event_id": "evt_1Uk6pM2MjwEX0arvFmvHXp2U",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.386Z"
+        },
+        {
+          "event_id": "evt_1Uk6pM2MjwEX0arvlK7otjdG",
+          "tipo": "customer.subscription.created",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.418Z"
+        },
+        {
+          "event_id": "evt_1Uk83r2MjwEX0arvVZ7vpM8t",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T19:58:59.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T19:59:00.384Z"
+        },
+        {
+          "event_id": "evt_1Uk8HC2MjwEX0arv4IxIIHwc",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:12:46.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:46.766Z"
+        },
+        {
+          "event_id": "evt_1Uk8HH2MjwEX0arv2bFGVnox",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:12:51.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:51.806Z"
+        },
+        {
+          "event_id": "evt_1Uk8HH2MjwEX0arvCOrMr7U8",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:12:51.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:52.108Z"
+        },
+        {
+          "event_id": "evt_1Uk8JA2MjwEX0arvJXXGkxFc",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:14:48.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:49.384Z"
+        },
+        {
+          "event_id": "evt_1Uk8JF2MjwEX0arvpCH6Gm0z",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:14:53.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:53.728Z"
+        },
+        {
+          "event_id": "evt_1Uk8JF2MjwEX0arv0xnNV0g9",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:14:53.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:53.945Z"
+        },
+        {
+          "event_id": "evt_1Uk8Kn2MjwEX0arvXA8qrPTW",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:16:29.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:16:29.666Z"
+        },
+        {
+          "event_id": "evt_1Uk8Nv2MjwEX0arvhGdB0lAp",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:19:42.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:43.502Z"
+        },
+        {
+          "event_id": "evt_1Uk8O02MjwEX0arvZHJGRa3E",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:19:48.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:49.571Z"
+        },
+        {
+          "event_id": "evt_1Uk8O32MjwEX0arvCQB0ACdW",
+          "tipo": "invoice.payment_failed",
+          "evento_em": "2026-12-07T20:19:49.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:52.783Z"
+        },
+        {
+          "event_id": "evt_1Uk8bt2MjwEX0arveJ0c5aMJ",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:10.208Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvjTf5CeYG",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.403Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvvlmLG4WE",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:34:10.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.403Z"
+        },
+        {
+          "event_id": "evt_1Uk8bu2MjwEX0arvujBulxPl",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:34:09.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:34:11.522Z"
+        },
+        {
+          "event_id": "evt_1Uk9CY2MjwEX0arvTTA9Y2tS",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T21:12:01.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T21:12:02.948Z"
+        },
+        {
+          "event_id": "evt_1Uk9CZ2MjwEX0arvabHwb9yY",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T21:12:02.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T21:12:04.996Z"
+        }
+      ],
+      "risco": [
+        {
+          "risco_id": 1,
+          "event_id": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+          "estado": "revisada",
+          "tenant": null,
+          "revisado_em": "2026-12-07T21:12:37.223Z",
+          "nota_presente": true
+        }
+      ]
+    }
+  },
+  "observacoesCUACoordenador": {
+    "delete": "Conta excluída / Seus dados foram apagados / Sua assinatura foi cancelada, URLroot",
+    "reabertura": "Não existe assinante; frontend rotulou503, APIreal consultada por este agente retornou404",
+    "exportacaoAntesDelete": {
+      "arquivo": "Downloads/yfinnance-meus-dados.json",
+      "bytes": 32197,
+      "sha256": "0f56113b58028ce54fb5c3085bfc09a51082fbfff3fe644168635fc9bdc64244",
+      "arquivoConfirmadoEm": "2026-12-07T21:26:37Z",
+      "tabelas": 19,
+      "contas": 1,
+      "saidas": 1,
+      "valorSaidaCentavos": -3590,
+      "semTabelasInternasRelatado": true,
+      "limite": "ObservaçãoCUA do coordenador; arquivo não lido por este agente. Observador de download expirou45s, mas arquivo persistido confirmou resultado; não prova duração total do request."
+    }
+  }
+}
