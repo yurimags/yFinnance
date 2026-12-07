@@ -12,7 +12,7 @@ import * as F from './formato.js';
 import { cartao, folha, vazio, botaoAcao } from './pecas.js';
 import { api, estado, atualizar } from './app.js';
 import { abasDeLancamentos } from './lancamentos.js';
-import { ROTA_WHATSAPP, ROTA_TELEGRAM } from './mais.js';
+import { linkDoWhatsApp, ROTA_TELEGRAM } from './mais.js';
 
 const CANAIS = { telegram: 'pelo Telegram', whatsapp: 'pelo WhatsApp', instagram: 'pelo Instagram', manual: 'pelo app' };
 
@@ -255,12 +255,14 @@ export async function renderConferir() {
       const r = await api('/api/entrada', { query: { situacao: 'pendente' } });
       if (minha !== versao) return;
       const mensagens = r.mensagens ?? [];
+      const assistente = mensagens.length ? null : await api('/api/assistente').catch(() => null);
+      if (minha !== versao) return;
       lista.replaceChildren(mensagens.length
         ? el('ul', { class: 'conferir__itens' }, mensagens.map(item))
         : cartao(vazio({
           titulo: 'Nada para conferir',
           texto: 'Quando o assistente tiver dúvida sobre uma mensagem sua, ela aparece aqui para você confirmar.',
-          acao: el('a', { class: 'acao acao--secundaria', href: ROTA_WHATSAPP, texto: 'Conectar o WhatsApp' }),
+          acao: linkDoWhatsApp(assistente, { class: 'acao acao--secundaria', texto: 'Conectar o WhatsApp' }),
         })));
     } catch (e) {
       if (minha !== versao) return;

@@ -6,6 +6,22 @@ export const CONVITE_WHATSAPP = 'Confira no Perfil se o WhatsApp está disponív
 export const ROTA_WHATSAPP = '#/whatsapp';
 export const ROTA_TELEGRAM = '#/telegram';
 
+/** Disponibilidade vem de /api/assistente; ausência/falha nunca é convite. */
+export function linkDoWhatsApp(assistente, atributos = {}, filhos = []) {
+  return assistente?.whatsapp?.disponivel === true
+    ? el('a', { ...atributos, href: ROTA_WHATSAPP }, filhos) : null;
+}
+
+export function conviteDoWhatsApp(assistente, { classe = 'resumo__convite' } = {}) {
+  const abrir = linkDoWhatsApp(assistente, { class: 'mais-link', texto: 'Ver disponibilidade do WhatsApp' });
+  if (!abrir) return null;
+  return cartao([
+    el('strong', { texto: 'Seu dinheiro, por mensagem' }),
+    el('p', { texto: CONVITE_WHATSAPP }),
+    abrir,
+  ], { classe });
+}
+
 export function textoDoAssistente(assistente) {
   if (typeof assistente?.ativo !== 'boolean') return 'Não foi possível consultar o assistente do Telegram.';
   if (!assistente.ativo) return 'O assistente do Telegram está desligado.';

@@ -12,7 +12,7 @@ import { TIPOS, periodoDe, anterior, proximo, rotulo as rotuloDoPeriodo } from '
 import { cartao, valorGrande, pilulas, selo, barraDeGasto, barrasDoPeriodo, linhaDeLista, vazio, botaoOlho, aplicarOcultos } from './pecas.js';
 import { criarLeitorResumo, lerTipoGuardado } from './resumo-dados.js';
 import { api, estado } from './app.js';
-import { CONVITE_WHATSAPP, ROTA_WHATSAPP, textoDoAssistente } from './mais.js';
+import { conviteDoWhatsApp, linkDoWhatsApp } from './mais.js';
 import { formularioTransacao, TELAS } from './telas.js';
 
 const CHAVE = 'financas.periodo';
@@ -41,16 +41,8 @@ function numeroPequeno(rotulo, centavos, classe = '') {
   ]);
 }
 
-function convite(assistente) {
-  return cartao([
-    el('strong', { texto: 'Seu dinheiro, por mensagem' }),
-    el('p', { texto: assistente?.ativo === true ? textoDoAssistente(assistente) : CONVITE_WHATSAPP }),
-    link('Ver disponibilidade do WhatsApp', ROTA_WHATSAPP, 'mais-link'),
-  ], { classe: 'resumo__convite' });
-}
-
 /** Topo azul da Início: saudação, o olho e o saldo em contas. */
-function topoInicio(eu) {
+function topoInicio(eu, assistente) {
   const nome = String(eu?.usuario?.nome ?? '').trim().split(/\s+/)[0] ?? '';
   const total = Number(estado.consolidado?.BRL?.total_centavos ?? estado.contas
     .filter((c) => !c.arquivada && c.tipo !== 'cartao_credito')
@@ -61,7 +53,7 @@ function topoInicio(eu) {
       el('a', { class: 'inicio-avatar tocavel', href: '#/mais', 'aria-label': 'Abrir o Perfil', texto: inicial }),
       el('div', { class: 'inicio-topo__acoes' }, [
         botaoOlho({ classe: 'inicio-topo__botao' }),
-        el('a', { class: 'inicio-topo__botao tocavel', href: ROTA_WHATSAPP, 'aria-label': 'Assistente por mensagem' }, [icone('sino', { tamanho: 22 })]),
+        linkDoWhatsApp(assistente, { class: 'inicio-topo__botao tocavel', 'aria-label': 'Assistente por mensagem' }, [icone('sino', { tamanho: 22 })]),
       ]),
     ]),
     el('h1', { class: 'resumo__saudacao inicio-ola', texto: nome ? `Olá, ${nome}` : 'Olá!' }),
@@ -174,30 +166,35 @@ function desenhar(d, hoje) {
 
   return [
     el('div', { class: 'resumo__coluna escalonar' }, [principal, numeros, cartaoDeDestaque(d, p, hoje), categorias]),
-    el('div', { class: 'resumo__coluna escalonar' }, [grafico, recentes, cartaoDosCartoes(), convite(d.assistente),
+    el('div', { class: 'resumo__coluna escalonar' }, [grafico, recentes, cartaoDosCartoes(), conviteDoWhatsApp(d.assistente),
       link('Ver mais análises', `#/relatorios/por_categoria/periodo/${p.tipo}/${intervalo}`, 'resumo__link resumo__analises')]),
   ];
 }
 
 function semContas(assistente, eu) {
   return el('div', { class: 'resumo' }, [
-    topoInicio(eu),
+    topoInicio(eu, assistente),
     cartao(vazio({
       titulo: 'Onde está o seu dinheiro?',
       texto: 'Cadastre a conta ou o cartão que você usa. Depois é só lançar um gasto e a tela Início mostra para onde ele foi.',
       acao: el('a', { class: 'acao', href: '#/contas', texto: estado.contas.length
         ? 'Criar uma conta' : 'Criar sua primeira conta' }),
     })),
-    convite(assistente),
+    conviteDoWhatsApp(assistente),
   ]);
 }
 
 export async function renderResumo() {
   aplicarOcultos();
-  const eu = await api('/api/auth/eu').catch(() => null);
-  if (!estado.contas.some((c) => !c.arquivada)) return semContas(await api('/api/assistente').catch(() => null), eu);
+  const [eu, assistente] = await Promise.all([
+    api('/api/auth/eu').catch(() => null), api('/api/assistente').catch(() => null),
+  ]);
+  if (!estado.contas.some((c) => !c.arquivada)) return semContas(assistente, eu);
   const hoje = F.hojeISO();
-  const leitor = criarLeitorResumo({ api, hojeISO: hoje });
+  // A mesma leitura de capacidade serve ao topo e ao cartão; não duplica rede.
+  const leitor = criarLeitorResumo({
+    api: (url) => url === '/api/assistente' ? Promise.resolve(assistente) : api(url), hojeISO: hoje,
+  });
   let periodo = periodoDe(lerGuardado(), hoje);
   let versao = 0;
 
@@ -215,7 +212,7 @@ export async function renderResumo() {
   }, { aria: 'Período' });
 
   raiz.append(
-    topoInicio(eu),
+    topoInicio(eu, assistente),
     atalhosInicio(),
     el('div', { class: 'resumo__topo' }, [
       el('div', { class: 'resumo__navegar' }, [seta('seta_esquerda', 'Período anterior', anterior), rotulo, seta('seta_direita', 'Próximo período', proximo)]),

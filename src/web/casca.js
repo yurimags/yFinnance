@@ -1,6 +1,5 @@
 import { el, icone, marcaY } from './componentes.js';
-import { cartao } from './pecas.js';
-import { CONVITE_WHATSAPP, ROTA_WHATSAPP, textoDoAssistente } from './mais.js';
+import { conviteDoWhatsApp } from './mais.js';
 export const AREAS = [
   { id: 'resumo', rotulo: 'Início' },
   { id: 'lancamentos', rotulo: 'Extrato' },
@@ -36,12 +35,7 @@ export function montarCasca({ aoNovoLancamento }) {
   const novo = el('button', {
     type: 'button', class: 'acao acao--larga', texto: '+ Novo lançamento', onclick: aoNovoLancamento,
   });
-  const convite = cartao([
-    el('strong', { texto: 'Seu dinheiro, por mensagem' }),
-    el('p', { class: 'convite-whatsapp__estado', texto: CONVITE_WHATSAPP }),
-    el('a', { class: 'mais-link', href: ROTA_WHATSAPP, texto: 'Ver disponibilidade do WhatsApp' }),
-  ], { classe: 'convite-whatsapp' });
-  document.getElementById('lateral-acoes')?.replaceChildren(novo, convite);
+  document.getElementById('lateral-acoes')?.replaceChildren(novo);
   const barra = document.querySelector('.barra-inferior');
   if (barra) {
     const itens = AREAS.map((a) => linkArea(a,'barra-inferior__area'));
@@ -53,8 +47,11 @@ export function montarCasca({ aoNovoLancamento }) {
   }
 }
 export function mostrarAssistenteNaLateral(assistente) {
-  const texto = document.querySelector('.convite-whatsapp__estado');
-  if (texto) texto.textContent = assistente?.ativo === true ? textoDoAssistente(assistente) : CONVITE_WHATSAPP;
+  const lateral = document.getElementById('lateral-acoes');
+  if (!lateral) return;
+  lateral.querySelector('.convite-whatsapp')?.remove();
+  const convite = conviteDoWhatsApp(assistente, { classe: 'convite-whatsapp' });
+  if (convite) lateral.append(convite);
 }
 
 export function marcarArea(id) {

@@ -63,10 +63,11 @@ país não foram promovidas a prazo contratual do yFinnance.
 | Gmail/Google | A [Ajuda do Gmail](https://support.google.com/mail/answer/7401?hl=pt-BR) descreve lixeira por até **30 dias após excluir**. A [política de retenção Google](https://policies.google.com/technologies/retention?hl=pt-BR) admite cópias técnicas criptografadas por até **6 meses**, com ressalvas de atrasos e outras retenções aplicáveis. | Não confundir lixeira com política de retenção do suporte. Enquanto o operador não excluir, o e-mail pode continuar guardado. Destino, prazo de atendimento e procedimento de eliminação ainda precisam ser adotados. |
 
 As políticas gerais de [Netlify](https://www.netlify.com/privacy/) e
-[Supabase](https://supabase.com/privacy) diferenciam dados próprios do serviço
-de Customer Data tratado por contrato/DPA. Não foram usadas como atalho para
-afirmar prazo de exclusão dos documentos da aplicação. Os contratos e o
-mecanismo de transferência aplicável precisam de validação específica.
+[Supabase](https://supabase.com/privacy) distinguem tratamento próprio e em nome
+de clientes, com alcances contratuais específicos. Não foram usadas como atalho
+para afirmar prazo de exclusão dos documentos ou cobertura automática de um DPA
+no plano Legacy Free. Contratos e mecanismo de transferência precisam de
+validação específica.
 
 ## Procedimento proposto de suporte e recuperação
 
@@ -156,3 +157,16 @@ qualificação do controlador e contratos devem ser conferidos antes da publica�
 Este documento não encerra os portões operacionais/jurídicos acima. Nenhuma
 retention policy foi aplicada, nenhum dado foi apagado e nenhum novo destinatário
 recebeu dados por esta frente.
+
+## Conferência da entrega
+
+Checagem estática do HTML: estrutura de tags balanceada, 11 IDs sem duplicação,
+âncoras válidas, nove referências a recursos locais existentes; zero scripts,
+estilos inline, handlers de evento, formulários, iframes ou recursos externos
+automáticos. O nome e o `mailto` foram conferidos literalmente. CSP sem
+`unsafe-inline`/`unsafe-eval`. `git diff --check` sem erros.
+
+Nenhuma suíte ou fonte de produção foi alterada; a versão final desta entrega
+é apenas HTML ignorado e este Markdown. A identificação foi reconfirmada pelo
+coordenador durante a execução. O contato está autorizado para publicação, sem
+simular que foi validado por mensagem ou que a rotina de atendimento já opera.

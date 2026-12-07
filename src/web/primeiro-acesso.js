@@ -1,7 +1,6 @@
 import { el, icone, marcaY } from './componentes.js';
 import { hojeISO, paraCentavos } from './formato.js';
 import { cartao } from './pecas.js';
-import { CONVITE_WHATSAPP } from './mais.js';
 
 const temContaAtiva = (contas) => contas.some((c) => !c.arquivada);
 
@@ -165,10 +164,10 @@ export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamen
     };
     const continuar = botao('Ir para o Início', terminar);
     const pular = botao('Pular', terminar, true);
-    apresentar(tela(3, 'Disponibilidade do WhatsApp', CONVITE_WHATSAPP, [
+    apresentar(tela(3, 'Sua conta está pronta', 'Organize seu dinheiro no seu ritmo.', [
       el('div', { class: 'primeiro-acesso__convite' }, [
-        icone('entrada', { tamanho: 36 }),
-        el('p', { texto: 'Você encontra este convite na tela Início e no Perfil.' }),
+        icone('reconciliacao', { tamanho: 36 }),
+        el('p', { texto: 'No Início você acompanha suas contas, seus gastos e os próximos passos.' }),
       ]),
       el('div', { class: 'primeiro-acesso__acoes' }, [continuar, pular]),
     ]));

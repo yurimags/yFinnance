@@ -1,0 +1,171 @@
+{
+  "geradoEm": "2026-12-07T18:38:35.322Z",
+  "conta": {
+    "stripe_context": "acct_1U5DPz2MjwEX0arv",
+    "livemode": false,
+    "nome": "yTech sandbox"
+  },
+  "estado": "cancelamento-clock-webhook-e-bloqueio-interface-confirmados",
+  "atualizadoEm": "2026-12-07T18:40:49.022Z",
+  "leitura": {
+    "operacao": "GetSubscriptionsSubscriptionExposedId",
+    "expand": [
+      "test_clock"
+    ],
+    "schema": "2026-09-30.preview",
+    "assinatura": {
+      "id": "sub_1Uk6PK2MjwEX0arvursFWCBj",
+      "customer": "cus_Vldggkw0C8xbWA",
+      "livemode": false,
+      "status": "trialing",
+      "test_clock": {
+        "id": "clock_1Uk6mY2MjwEX0arvh6MbyBqJ",
+        "object": "test_helpers.test_clock",
+        "created": 1796668622,
+        "deletes_after": 1799260622,
+        "frozen_time": 1796668710,
+        "livemode": false,
+        "name": "yFinnance r3 Alfa trial sem cartão",
+        "status": "ready",
+        "status_details": {}
+      },
+      "trial_start": 1796667182,
+      "trial_end": 1797876782,
+      "trial_settings": {
+        "end_behavior": {
+          "billing_cycle_anchor": "now",
+          "missing_payment_method": "cancel"
+        }
+      },
+      "default_payment_method": null,
+      "canceled_at": null
+    },
+    "cliente": {
+      "id": "cus_Vldggkw0C8xbWA",
+      "livemode": false,
+      "test_clock": "clock_1Uk6mY2MjwEX0arvh6MbyBqJ",
+      "default_source": null,
+      "invoice_settings": {
+        "default_payment_method": null
+      }
+    }
+  },
+  "neon": {
+    "instante": "2026-12-07T18:37:50.030Z",
+    "ambiente": "Neon homologacao",
+    "eventos": [
+      {
+        "event_id": "evt_1Uk6PL2MjwEX0arvml8QVrEo",
+        "tipo": "checkout.session.completed",
+        "evento_em": "2026-12-07T18:13:03.000Z",
+        "tenant": "t0657cc01b31fae988943e82e15518ebd",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:13:04.340Z"
+      }
+    ],
+    "assinante": {
+      "tenant": "t0657cc01b31fae988943e82e15518ebd",
+      "estado": "ativa",
+      "stripe_customer_id": "cus_Vldggkw0C8xbWA",
+      "stripe_subscription_id": "sub_1Uk6PK2MjwEX0arvursFWCBj",
+      "ultimo_evento_em": "2026-12-07T18:13:03.000Z"
+    }
+  },
+  "avancoProposto": {
+    "frozen_time": 1797876783,
+    "iso": "2026-12-21T18:13:03.000Z",
+    "condicao": "Um segundo após trial_end; nenhum avanço executado por este agente."
+  },
+  "limiteConector": {
+    "buscas": "retrieve/list/advance test helpers test clocks; advance test clock; POST advance endpoint",
+    "resultado": "Apenas PostTestHelpersTestClocks; operação de avanço não descoberta. Nenhum operationID inferido ou mutação executada."
+  },
+  "aposAvanco": {
+    "leituraEm": "2026-12-07T18:40:49.022Z",
+    "operacao": "GetSubscriptionsSubscriptionExposedId",
+    "assinatura": {
+      "id": "sub_1Uk6PK2MjwEX0arvursFWCBj",
+      "customer": "cus_Vldggkw0C8xbWA",
+      "livemode": false,
+      "status": "canceled",
+      "test_clock": {
+        "id": "clock_1Uk6mY2MjwEX0arvh6MbyBqJ",
+        "object": "test_helpers.test_clock",
+        "created": 1796668622,
+        "deletes_after": 1799260622,
+        "frozen_time": 1797878310,
+        "livemode": false,
+        "name": "yFinnance r3 Alfa trial sem cartão",
+        "status": "ready",
+        "status_details": {}
+      },
+      "trial_end": 1797876782,
+      "canceled_at": 1797876782,
+      "ended_at": 1797876782,
+      "cancellation_details": {
+        "comment": null,
+        "feedback": null,
+        "feedback_option": null,
+        "reason": "cancellation_requested"
+      }
+    },
+    "eventoStripe": {
+      "id": "evt_1Uk6pG2MjwEX0arvKZxyfIVE",
+      "type": "customer.subscription.deleted",
+      "livemode": false,
+      "api_version": "2026-07-29.dahlia",
+      "created": 1796668790,
+      "pending_webhooks": 1,
+      "data": {
+        "object": {
+          "id": "sub_1Uk6PK2MjwEX0arvursFWCBj",
+          "customer": "cus_Vldggkw0C8xbWA",
+          "status": "canceled",
+          "test_clock": "clock_1Uk6mY2MjwEX0arvh6MbyBqJ",
+          "trial_end": 1797876782,
+          "canceled_at": 1797876782,
+          "ended_at": 1797876782
+        }
+      }
+    },
+    "neon": {
+      "instante": "2026-12-07T18:40:17.574Z",
+      "ambiente": "Neon homologacao",
+      "eventos": [
+        {
+          "event_id": "evt_1Uk6PL2MjwEX0arvml8QVrEo",
+          "tipo": "checkout.session.completed",
+          "evento_em": "2026-12-07T18:13:03.000Z",
+          "tenant": "t0657cc01b31fae988943e82e15518ebd",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:13:04.340Z"
+        },
+        {
+          "event_id": "evt_1Uk6pG2MjwEX0arvKZxyfIVE",
+          "tipo": "customer.subscription.deleted",
+          "evento_em": "2026-12-07T18:39:50.000Z",
+          "tenant": "t0657cc01b31fae988943e82e15518ebd",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:51.323Z"
+        }
+      ],
+      "assinante": {
+        "tenant": "t0657cc01b31fae988943e82e15518ebd",
+        "estado": "cancelada",
+        "stripe_customer_id": "cus_Vldggkw0C8xbWA",
+        "stripe_subscription_id": "sub_1Uk6PK2MjwEX0arvursFWCBj",
+        "ultimo_evento_em": "2026-12-07T18:39:50.000Z"
+      }
+    },
+    "avanco": {
+      "executor": "coordenador via Dashboard legítimo",
+      "frozen_time": 1797878310,
+      "iso": "2026-12-21T18:38:30.000Z"
+    },
+    "http": "Coordenador confirmou via CUA após reload: Perfil com mensagem sua assinatura foi cancelada; somente direitos de dados, assinatura e sair, sem financeiro. Sem matriz adicional de status HTTP por este agente."
+  },
+  "restricoes": "Mesmo cliente, assinatura e tenant; nenhum segredo, cartão real, cobrança live, novo objeto ou delete."
+}

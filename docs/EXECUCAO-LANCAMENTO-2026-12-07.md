@@ -607,3 +607,49 @@ O retorno no mesmo navegador apresentou Finalize sua conta; envio real de
 nome/senha provisionou o tenant `t0657cc01b31fae988943e82e15518ebd` e abriu o
 primeiro acesso. Os demais cenários de cobrança e entrega do webhook continuam
 exigindo suas provas próprias; esta linha não declara o ciclo inteiro concluído.
+
+### Homologação pública e ciclo real — atualização r3
+
+Netlify Free Legacy publicou a revisão `0ca3c4e` no site de homologação separado
+`e8c6834e-5a66-4738-958b-e9a2ce9551c6`, deploy `6b16fad84272a2440c7ad12b`.
+O primeiro build recusou três valores públicos importados como Secret; somente
+a classificação dessas três variáveis foi corrigida, sem desativar scanner.
+URL: `https://yfinnance-homologacao-20261207.netlify.app`.
+Saúde200/8.528ms na primeira invocação; oferta200/354ms. Isso não comprova
+desempenho sob carga: o ensaio posterior de50mil encontrou falhas reais nos
+tetos HTTP, em investigação/correção, sem alteração dos limites para aprovar.
+
+Vercel homolog redeploy confirmado `dpl_9Rx5as3LRDryYPwkRmanotM6s1Ka`, READY,
+segredo de webhook aplicado. Checkout real gerou evento
+`evt_1Uk6PL2MjwEX0arvml8QVrEo`, aplicado uma vez ao tenant Alfa. Portal real
+abriu com mesmo cliente/plano/trial, sem cartão. Relógio sandbox anexado ao
+mesmo cliente avançou ao fim do trial; cancelamento real
+`evt_1Uk6pG2MjwEX0arvKZxyfIVE` aplicado uma vez e estado local `cancelada`.
+Recarga pelo navegador mostrou “sua assinatura foi cancelada”, mantendo só
+assinatura, direitos de dados e saída. Sem cobrança real. Provas:
+`homologacao-publica-r3.md` e `cobranca-hospedada-r3-clock.md/json`.
+
+Navegador Alfa também demonstrou primeira conta1.500,00 menos gasto25,90,
+saldo1.474,10 após recarga. Segundo Checkout pela Netlify retornou ao formulário
+final e o servidor provisionou o tenant Beta; a conclusão visual ficou
+interrompida por interface de outra extensão no Chrome. Não confundir a
+interrupção da ferramenta com falha do servidor ou concluir esse cenário sem
+a conferência restante.
+
+WhatsApp/Instagram permanecem adiados por decisão explícita do titular.
+Corrigidos cinco módulos frontend para que convites WhatsApp só apareçam com
+`/api/assistente.whatsapp.disponivel===true`; ausência/falha/false recusam.
+Etapa3 do primeiro acesso passou a “Sua conta está pronta”, preservando o
+progresso legado e as rotas/implementações dos canais. RED3 falhas reproduzidas;
+57/57 focados/integrados, zero pulos. Sem alteração de app.js ou backend.
+
+Suíte completa local com essa correção de interface:
+`suite-ui-2026-12-07T18-38-32-008Z.tap`, **1.304/1.304**, zero
+falhas/cancelamentos/pulos/TODOs,389.279ms, PG17.6 sintético local.
+Essa rodada antecede as próximas correções de desempenho; não vale como
+aprovação antecipada de código que ainda está em desenvolvimento.
+
+Nome público confirmado: **Yuri Magalhães de Souza**; contato
+**ytechyuri@gmail.com**. Rascunho da política descreve os tratamentos reais e
+pendências operacionais; ainda não foi promovido a política pública pronta.
+Produção anterior e main permanecem preservadas até cumprir os portões.
