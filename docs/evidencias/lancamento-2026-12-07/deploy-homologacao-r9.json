@@ -1,0 +1,205 @@
+{
+  "revisao": "275ed4ae2178fd7c7745fe115ede9a1d4497f91e",
+  "branch": "lancamento/validacao-2026-12-07",
+  "banco": "Neon rapid-water-94447087 para homologação sintética",
+  "netlify": {
+    "site": "e8c6834e-5a66-4738-958b-e9a2ce9551c6",
+    "conta": "yurimags",
+    "situacao": "Published",
+    "instante": "2026-12-07T23:55:25.671Z",
+    "provedor": "netlify",
+    "origem": "https://yfinnance-homologacao-20261207.netlify.app",
+    "deploy": "6b1746a2273f9f370cf2bbdf",
+    "revisao": "275ed4ae2178fd7c7745fe115ede9a1d4497f91e",
+    "cspConferida": true,
+    "saude": {
+      "status": 200,
+      "ok": true
+    },
+    "assets": [
+      {
+        "caminho": "/",
+        "status": 200,
+        "ms": 724,
+        "hash": "2094b01298ac2b3a53617cb2babaa6434aebf0169bca41be50ab78c88a61a334",
+        "candidato": "aa7db3a061b066697b3a3fa14c7c6b5a973604e9e61bf5b2eea4982003304d8f",
+        "igual": true,
+        "anotacao": "Única diferença: comentário HTML não executável com o UUID do site, conferido integralmente."
+      },
+      {
+        "caminho": "/app.js",
+        "status": 200,
+        "ms": 241,
+        "hash": "5302bd230fc416407b91f61cc89b0cd5ee750b6dd497640367de1f06fc395805",
+        "candidato": "5302bd230fc416407b91f61cc89b0cd5ee750b6dd497640367de1f06fc395805",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/casca.css",
+        "status": 200,
+        "ms": 202,
+        "hash": "d5dd12f3be42814a8c93324a7d270b9701f75a79b70361d5bf2d18aaad5777bb",
+        "candidato": "d5dd12f3be42814a8c93324a7d270b9701f75a79b70361d5bf2d18aaad5777bb",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/motion-slider.js",
+        "status": 200,
+        "ms": 382,
+        "hash": "85d769077128a47b2759698dc5fa4f479cdc1c92f53483be554de3d8628a7f17",
+        "candidato": "85d769077128a47b2759698dc5fa4f479cdc1c92f53483be554de3d8628a7f17",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/motion-interface.js",
+        "status": 200,
+        "ms": 253,
+        "hash": "a241baaf20bb236f6a59a07e6ff4e4418bd074f0677171218fac080415e73ff4",
+        "candidato": "a241baaf20bb236f6a59a07e6ff4e4418bd074f0677171218fac080415e73ff4",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/motion-interface.css",
+        "status": 200,
+        "ms": 191,
+        "hash": "64bbe00482b0b5c0689bcd01a3c4c93c35b5aa8c061760f94ae4e0a6762a1adf",
+        "candidato": "64bbe00482b0b5c0689bcd01a3c4c93c35b5aa8c061760f94ae4e0a6762a1adf",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/vendor/motion-15.0.1.js",
+        "status": 200,
+        "ms": 221,
+        "hash": "bbf8d020067141d25a1879cf5e8e666ed245ffc97a79887a3fefe536b9d362aa",
+        "candidato": "bbf8d020067141d25a1879cf5e8e666ed245ffc97a79887a3fefe536b9d362aa",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/fontes/bricolage-grotesque-variavel-latin.woff2",
+        "status": 200,
+        "ms": 192,
+        "hash": "a97804dc9fbe5fc972a08018c5eda4dab7ef2346f64c57e61419d05e6de4ea1c",
+        "candidato": "a97804dc9fbe5fc972a08018c5eda4dab7ef2346f64c57e61419d05e6de4ea1c",
+        "igual": true,
+        "anotacao": null
+      }
+    ],
+    "oferta": {
+      "status": 200,
+      "ms": 734,
+      "formato": true
+    }
+  },
+  "vercel": {
+    "projeto": "prj_4Mfix06xkS7aw97QWWzb1tSEXfXO",
+    "time": "team_6IPOMnOcIYYkEDVqLlKCfocX",
+    "situacao": "READY",
+    "pacoteArquivos": 182,
+    "pacoteSha256": "c0e1c5215d234993a5b309ecce116cae92fcf57d818fcd32ef4c2e1e4f783c8f",
+    "instante": "2026-12-07T23:55:39.170Z",
+    "provedor": "vercel",
+    "origem": "https://yfinnance-homologacao-20261207.vercel.app",
+    "deploy": "dpl_2ZrRvPwZG5aB3LXL7KUJGSDgqyRH",
+    "revisao": "275ed4ae2178fd7c7745fe115ede9a1d4497f91e",
+    "cspConferida": true,
+    "saude": {
+      "status": 200,
+      "ok": true
+    },
+    "assets": [
+      {
+        "caminho": "/",
+        "status": 200,
+        "ms": 355,
+        "hash": "aa7db3a061b066697b3a3fa14c7c6b5a973604e9e61bf5b2eea4982003304d8f",
+        "candidato": "aa7db3a061b066697b3a3fa14c7c6b5a973604e9e61bf5b2eea4982003304d8f",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/app.js",
+        "status": 200,
+        "ms": 82,
+        "hash": "5302bd230fc416407b91f61cc89b0cd5ee750b6dd497640367de1f06fc395805",
+        "candidato": "5302bd230fc416407b91f61cc89b0cd5ee750b6dd497640367de1f06fc395805",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/casca.css",
+        "status": 200,
+        "ms": 379,
+        "hash": "d5dd12f3be42814a8c93324a7d270b9701f75a79b70361d5bf2d18aaad5777bb",
+        "candidato": "d5dd12f3be42814a8c93324a7d270b9701f75a79b70361d5bf2d18aaad5777bb",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/motion-slider.js",
+        "status": 200,
+        "ms": 360,
+        "hash": "85d769077128a47b2759698dc5fa4f479cdc1c92f53483be554de3d8628a7f17",
+        "candidato": "85d769077128a47b2759698dc5fa4f479cdc1c92f53483be554de3d8628a7f17",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/motion-interface.js",
+        "status": 200,
+        "ms": 71,
+        "hash": "a241baaf20bb236f6a59a07e6ff4e4418bd074f0677171218fac080415e73ff4",
+        "candidato": "a241baaf20bb236f6a59a07e6ff4e4418bd074f0677171218fac080415e73ff4",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/motion-interface.css",
+        "status": 200,
+        "ms": 68,
+        "hash": "64bbe00482b0b5c0689bcd01a3c4c93c35b5aa8c061760f94ae4e0a6762a1adf",
+        "candidato": "64bbe00482b0b5c0689bcd01a3c4c93c35b5aa8c061760f94ae4e0a6762a1adf",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/vendor/motion-15.0.1.js",
+        "status": 200,
+        "ms": 97,
+        "hash": "bbf8d020067141d25a1879cf5e8e666ed245ffc97a79887a3fefe536b9d362aa",
+        "candidato": "bbf8d020067141d25a1879cf5e8e666ed245ffc97a79887a3fefe536b9d362aa",
+        "igual": true,
+        "anotacao": null
+      },
+      {
+        "caminho": "/fontes/bricolage-grotesque-variavel-latin.woff2",
+        "status": 200,
+        "ms": 241,
+        "hash": "a97804dc9fbe5fc972a08018c5eda4dab7ef2346f64c57e61419d05e6de4ea1c",
+        "candidato": "a97804dc9fbe5fc972a08018c5eda4dab7ef2346f64c57e61419d05e6de4ea1c",
+        "igual": true,
+        "anotacao": null
+      }
+    ],
+    "oferta": {
+      "status": 200,
+      "ms": 595,
+      "formato": true
+    }
+  },
+  "producao": {
+    "revisao": "5166078bbefa2409bc3f22e8684f7354ffcb0722",
+    "deploy": "dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2",
+    "main": "ec3b6c73557a5a9be750c5043a5db0f2d72fed71"
+  },
+  "compras": 0,
+  "planosContratados": 0,
+  "cobrancasReais": 0,
+  "dominioComprado": false,
+  "producaoAlterada": false
+}

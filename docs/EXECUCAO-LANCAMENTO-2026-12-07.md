@@ -1,8 +1,6 @@
 # Execução única de preparação e lançamento — 07/12/2026
 
-Estado atual: **R8 5b56684 (refino recuperado + slider) validada: 1.384/1.384;
-publicada e conferida na homologação. Produção ainda não cortada. Restam
-custódia/rotina operacional, Telegram real e decisões/instrumentos de privacidade.**
+Estado atual: **R9 `275ed4a` validada com 1.392/1.392 testes e publicada em homologação.** O 404 da conta indisponível, a orientação do Checkout e o feedback de navegação foram verificados com a aplicação real. O fechamento de produção depende de operação, Telegram e privacidade. A publicação desta rodada se limitou aos projetos de homologação.
 Os relatos e resultados anteriores permanecem como histórico. O adendo da
 retomada no fim deste registro substitui os estados antigos de WhatsApp/Instagram,
 D-7 e direitos de contas sem acesso financeiro.
@@ -1037,3 +1035,47 @@ da suíte. Scanner de46arquivos antes do commit encontrou zero segredos.
 Reconferidos alias/projeto da produção original e main: continuam5166078/
 dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2 e ec3b6c7, respectivamente. Este é um deploy
 de homologação, não um corte de produção. Impedimentos externos R7 permanecem.
+
+## R9 — estabilização funcional e verificação hospedada
+
+### Correções e revisão
+
+- O Chromium reproduziu na R8, nos dois provedores, GET de estado com HTTP 404 e tela rotulada como 503. A R9 propaga o status original e exibe **Conta indisponível**, com orientação neutra que vale para conta excluída e para endereço inexistente. Sessão expirada, assinatura sem acesso, permissão, falha de rede, timeout e indisponibilidade têm tratamento distinto.
+- A URL comercial de titular pendente agora indica a retomada pelo Checkout no navegador em que ele começou. O endpoint comercial continua exigindo o Checkout válido. O cadastro legado foi exercitado pela regressão.
+- O aviso de carregamento aparece durante a navegação, conserva o painel anterior durante a espera e desaparece ao concluir a navegação vigente. Em caso de falha, o botão repete a rota e preserva o foco pertinente, inclusive quando há um modal externo. A última seleção continua prevalecendo sobre respostas atrasadas.
+- As regressões operacionais comprovam expurgo em modo seco, alcance por tenant, preservação de lançamentos, reversão bem-sucedida após expurgo e recusa de restauração lógica de schema excluído. A revisão independente dos corretivos executou 30 casos focados de navegação e sessão.
+
+### Verificação
+
+**Revisão funcional `275ed4ae2178fd7c7745fe115ede9a1d4497f91e`**, na branch `lancamento/validacao-2026-12-07`. Para a última suíte, 381 arquivos foram conferidos por SHA-256 antes e depois. Node 22.23.5, PostgreSQL 17.6 TLS em loopback, concorrência 4, **1.392 aprovados**, zero falhas, pulos, cancelamentos ou TODOs, em 443,54 s. O TAP original foi preservado localmente, com comando/contagens/hash no [registro da suíte](evidencias/lancamento-2026-12-07/suite-local-r9.json).
+
+O Chromium local aprovou 21 verificações de sessão, primeiro acesso, operador e exclusão pela interface. O DELETE real confirmou HTTP 200, a API retornou 404 na reabertura e o navegador apresentou a mensagem correta, sem 5xx no ensaio final. A exclusão removeu a fixture local. Um piloto de desmontagem direta da fixture durante carregamentos pendentes produziu três 500 em leituras iniciadas antes da remoção do schema. O ensaio final usou a rota de exclusão do produto depois do carregamento. A correção do 404 e o ensaio final não cobrem toda corrida possível com remoção simultânea de schema. [Sessão e exclusão](evidencias/lancamento-2026-12-07/navegador-auth-local-r9.json)
+
+A campanha financeira dirigida aprovou 256 testes locais e 27 testes puros de PDF e CSV. Na revisão final, 59 verificações de importação, valores, reenvio e reversão passaram no Chromium com API e banco reais. Foram quatro ciclos sintéticos em desktop e celular, claro e escuro. A ferramenta do ensaio teve a proteção para a terceira URL de banco conferida separadamente após a suíte, sem alteração da fonte funcional entregue. [Matriz funcional](evidencias/lancamento-2026-12-07/matriz-funcional-r9.md) · [Importações e reprodução](evidencias/lancamento-2026-12-07/importacao-retomada.md) · [Prova de importação da revisão final](evidencias/lancamento-2026-12-07/navegador-importacao-r9.json)
+
+### Publicação e desempenho
+
+| Homologação | Deploy conferido | Saúde e oferta |
+| --- | --- | --- |
+| [Netlify](https://yfinnance-homologacao-20261207.netlify.app/) | `6b1746a2273f9f370cf2bbdf`, Published e associado a `275ed4a` no painel | 200 / 200 |
+| [Vercel](https://yfinnance-homologacao-20261207.vercel.app/) | `dpl_2ZrRvPwZG5aB3LXL7KUJGSDgqyRH`, READY no alias de homologação | 200 / 200 |
+
+Os oito assets de cada provedor conferiram com o commit, incluindo app, casca, slider, Motion e fonte. A Netlify acrescentou apenas o comentário HTML de hospedagem identificado pelo UUID do próprio site. A CSP original estava presente nos dois aliases públicos. O host temporário do Vercel respeitou a lista de hosts da API. A saúde foi confirmada no alias de homologação após apontar para a revisão verificada. [Manifesto dos deploys e dos assets](evidencias/lancamento-2026-12-07/deploy-homologacao-r9.json)
+
+No Chromium hospedado, os dois provedores retornaram 404 para a conta removida, renovaram a sessão em nova aba e responderam 200 ao logout. Houve 138 respostas observadas na campanha após o deploy, sem 5xx ou exceções JavaScript. Os dois 401 por provedor vieram de renovação sem sessão, na abertura anônima e no retorno após a saída. Teclado, foco, claro a 1280 px e escuro com movimento reduzido a 375 px foram conferidos. As telas encerraram sem overflow horizontal ou cópias do slider. [Captura de navegador e HTTP](evidencias/lancamento-2026-12-07/navegador-hospedado-r9.json)
+
+| Medida no Chromium | Netlify R8 → R9 | Vercel R8 → R9 |
+| --- | --- | --- |
+| Login até o primeiro Início com dados | 35,48 → 46,68 s | 1,56 → 3,17 s |
+| Dois retornos ao Início, clique até painel com dados | 18,88 / 11,68 → 17,62 / 10,95 s | 0,78 / 0,48 → 0,63 / 0,34 s |
+| Feedback observado no DOM após clique | Ausente → 2 a 9 ms | Ausente → 2 a 9 ms |
+
+Uma jornada de navegador por revisão e provedor, com a mesma fixture sintética e o fan-out normal do aplicativo. As duas voltas usam configurações diferentes de tela e movimento. A primeira jornada observa contextos novos quando o servidor informa `yf_reuso=0`, sem forçar o desligamento da função. Amostras insuficientes para estimar percentis ou atribuir mudança de velocidade à revisão. A animação do retorno ao Início somou cerca de 280 ms nas amostras de desktop. Na Netlify R9, a leitura de estado que levou 21,17 s incluiu 6,76 s de contexto e 13,02 s de rota. O campo de rota agrega conexão/requisições ao banco, validações, consultas e cifragem, sem medição individual desses custos nesta rodada. No R7, a repetição com ShareLocks concorrentes observou zero waiters. A espera maior continua fora do feedback visual. [Medições R7](evidencias/lancamento-2026-12-07/inicio-hospedado-r7.md)
+
+Com 50 mil lançamentos, as leituras locais passaram no foco e na suíte. Primeira página entre 0,86 e 1,41 s, última entre 0,89 e 1,53 s, totais entre 0,78 e 1,16 s, relatórios entre 1,78 e 2,53 s, fluxo entre 3,93 e 4,84 s. Os limites originais foram usados nas duas execuções. Cada número por operação e condição é uma amostra. [Medições de volume](evidencias/lancamento-2026-12-07/desempenho-local-r9.json)
+
+### Estado operacional
+
+A prova de entrada e ciclo Stripe da sandbox foi reaproveitada. A rodada local dedicada a Telegram e operação aprovou 116 testes e mais duas regressões de expurgo e recuperação. A entrega Telegram exige bot e chat separados com autorização de teste. Backup recorrente, expurgo real, retenção das cópias, custódia recuperável fora do perfil Windows, conciliação de exclusões após o snapshot e recebimento de alerta ainda exigem destino, acesso e decisões do titular. Permanecem pendentes o instrumento aplicável às transferências, o escopo documental do OCR e o procedimento humano de suporte e recuperação sem sessão. [Matriz e ações mínimas](evidencias/lancamento-2026-12-07/matriz-funcional-r9.md)
+
+O checkout original em `C:\financas` conservou a branch e o conjunto inicial de alterações. A pesquisa local de hospedagem conservou seu SHA-256. Main permaneceu em `ec3b6c7`, a produção antiga em `5166078` e seu deploy em `dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2`. Sem contratação, compra de domínio, cobrança real, mensagem externa ou corte de produção nesta execução.

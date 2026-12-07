@@ -1,0 +1,279 @@
+{
+  "alvo": "PostgreSQL 17 local sintético com HTTPS",
+  "apiReal": true,
+  "softwareInterceptado": false,
+  "checks": [
+    "Checkout incompleto orienta o retorno sem oferecer formulário inválido",
+    "titular provisionado entrou pelo formulário",
+    "estado inicial sem contas",
+    "as duas abas renovaram a sessão por HTTP",
+    "as duas abas mantiveram sessão titular",
+    "operador sintético entrou com sessão própria",
+    "painel operador 1280 claro",
+    "painel operador 1280 escuro",
+    "painel operador 375 claro",
+    "painel operador 375 escuro",
+    "logout de operador confirmado pelo servidor",
+    "logout de operador preservou sessão do titular",
+    "titular saiu mediante confirmação HTTP",
+    "outra aba pede login após saída",
+    "titular voltou a entrar",
+    "exclusão disparada pela interface confirmou HTTP 200",
+    "exclusão removeu registro e schema local",
+    "URL excluída retorna HTTP 404 na API",
+    "URL excluída oferece uma mensagem própria",
+    "nenhuma exceção JS de página",
+    "nenhuma indisponibilidade HTTP inesperada"
+  ],
+  "requests": [
+    {
+      "route": "/api/t/:conta/auth/estado",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/estado",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/refresh",
+      "status": 401,
+      "metodo": "POST"
+    },
+    {
+      "route": "/api/t/:conta/auth/login",
+      "status": 200,
+      "metodo": "POST"
+    },
+    {
+      "route": "/api/t/:conta/contas",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/contas",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/categorias",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/eu",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/assistente",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/estado",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/estado",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/refresh",
+      "status": 200,
+      "metodo": "POST"
+    },
+    {
+      "route": "/api/t/:conta/contas",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/refresh",
+      "status": 200,
+      "metodo": "POST"
+    },
+    {
+      "route": "/api/t/:conta/categorias",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/categorias",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/contas",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/eu",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/eu",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/estado",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/estado",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/entrada/resumo",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/assistente",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/entrada/resumo",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/assistente",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/admin/login",
+      "status": 200,
+      "metodo": "POST"
+    },
+    {
+      "route": "/api/admin/planos",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/admin/assinantes",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/admin/logout",
+      "status": 200,
+      "metodo": "POST"
+    },
+    {
+      "route": "/api/t/:conta/auth/eu",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/logout",
+      "status": 200,
+      "metodo": "POST"
+    },
+    {
+      "route": "/api/t/:conta/auth/estado",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/refresh",
+      "status": 401,
+      "metodo": "POST"
+    },
+    {
+      "route": "/api/t/:conta/auth/estado",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/refresh",
+      "status": 401,
+      "metodo": "POST"
+    },
+    {
+      "route": "/api/t/:conta/auth/login",
+      "status": 200,
+      "metodo": "POST"
+    },
+    {
+      "route": "/api/t/:conta/contas",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/categorias",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/estado",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/entrada/resumo",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/assistente",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/contas",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/categorias",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/estado",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/auth/eu",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/assistente",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/direitos",
+      "status": 200,
+      "metodo": "GET"
+    },
+    {
+      "route": "/api/t/:conta/assinante",
+      "status": 200,
+      "metodo": "DELETE"
+    },
+    {
+      "route": "/api/t/:conta/auth/estado",
+      "status": 404,
+      "metodo": "GET"
+    }
+  ],
+  "erros": [],
+  "excluida": "Conta indisponível\n\nConfira o endereço da sua conta.\n\nHTTP 404\n\nTentar novamente",
+  "ok": true,
+  "limpeza": true
+}

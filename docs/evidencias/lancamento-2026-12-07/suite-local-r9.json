@@ -1,0 +1,16 @@
+{
+  "execucao": "Node 22.23.5 · PostgreSQL 17.6 local com TLS · concorrência 4",
+  "comando": "node infra/executar-suite-local-isolada.mjs",
+  "resultado": {
+    "total": 1392,
+    "passou": 1392,
+    "falhou": 0,
+    "cancelou": 0,
+    "pulou": 0,
+    "todo": 0,
+    "duracaoMs": 443543.6578
+  },
+  "arquivosConferidos": 381,
+  "tapLocal": ".vercel/evidencias-brutas-r9/suite-2026-12-07T23-43-31-941Z.tap",
+  "tapSha256": "da62e424d32b6cae9e41ee081613c1e2241e498e304358c82aa51860648ec332"
+}

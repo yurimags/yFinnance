@@ -407,3 +407,11 @@ de preços/subdomínios está em pesquisa-dominios-2026-12-07.md.
 
 Evidências únicas na worktree de lançamento:docs/EXECUCAO-LANCAMENTO-2026-12-07.md
 e docs/evidencias/lancamento-2026-12-07/deploy-homologacao-r8.json.
+
+## Adendo R9 — estabilização e conferência funcional — 07/12/2026
+
+A revisão funcional `275ed4ae2178fd7c7745fe115ede9a1d4497f91e` corrigiu a tela 503 que escondia o 404 de conta indisponível, a orientação para conclusão de Checkout e a resposta de carregamento com recuperação de foco. A suíte integral aprovou **1.392/1.392** com Node 22.23.5 e PostgreSQL 17.6 local. Chromium com API e banco reais confirmou sessão, exclusão, operador e importações sintéticas. O registro integral, resultados por frente e limites de prova estão na [execução única](EXECUCAO-LANCAMENTO-2026-12-07.md#r9--estabilização-funcional-e-verificação-hospedada).
+
+Os ambientes de homologação publicaram a revisão com saúde e oferta 200, conteúdo estático conferido e renovação real de sessão. Netlify `6b1746a2273f9f370cf2bbdf` e Vercel `dpl_2ZrRvPwZG5aB3LXL7KUJGSDgqyRH`. O aviso de navegação apareceu em 2 a 9 ms. Na Netlify, a espera por dados ainda chegou a 46,68 s no primeiro Início após login, com 17,62 e 10,95 s em dois retornos. A Vercel registrou 3,17 s, 0,63 s e 0,34 s sob o mesmo procedimento. [Evidência vinculada à revisão](evidencias/lancamento-2026-12-07/deploy-homologacao-r9.json) · [Amostras HTTP e navegador](evidencias/lancamento-2026-12-07/navegador-hospedado-r9.json)
+
+Continuam em aberto a entrega real de Telegram em bot e chat isolados, o destino/agenda/alerta de backup, a custódia independente do DPAPI e os instrumentos e decisões de retenção e atendimento. Nenhum corte de produção, contratação, compra ou cobrança real ocorreu.

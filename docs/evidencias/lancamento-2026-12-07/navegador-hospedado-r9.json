@@ -1,0 +1,2567 @@
+{
+  "instrumento": "Chromium sem interceptação, dados sintéticos da mesma fixture e monitoração passiva do DOM/HTTP",
+  "netlify": {
+    "antes": {
+      "revisao": "5b566842500dd7ba5c09ac42c3afdcab7d17d627",
+      "fase": "antes",
+      "provedor": "netlify",
+      "base": "https://yfinnance-homologacao-20261207.netlify.app",
+      "instante": "2026-12-07T23:44:19.471Z",
+      "api": [
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 404,
+          "metodo": "GET",
+          "ms": 2129,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1947.8, yf_reuso;desc=\"1\"",
+          "id": "01M99E9RX0ESS71S3R3JE42502"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2046,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1885.5, yf_reuso;desc=\"1\"",
+          "id": "01M99E9WAWKJ7AXKHFXWWRMYPR"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 401,
+          "metodo": "POST",
+          "ms": 1399,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1241.3, yf_reuso;desc=\"1\"",
+          "id": "01M99E9YBCZ2YMDWJ9EGE4VPC2"
+        },
+        {
+          "rota": "/api/t/:conta/auth/login",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 3017,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2856.9, yf_reuso;desc=\"1\"",
+          "id": "01M99EA093A12MNM506PYRVGYT"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2691,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2521.3, yf_reuso;desc=\"1\"",
+          "id": "01M99EA37QE0ZAECTMF45Y043Q"
+        },
+        {
+          "rota": "/api/t/:conta/categorias",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3523,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3341.2, yf_reuso;desc=\"1\"",
+          "id": "01M99EA37WMJ4W0BFBYZ19P8B8"
+        },
+        {
+          "rota": "/api/t/:conta/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 10908,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=10683.5, yf_reuso;desc=\"1\"",
+          "id": "01M99EA37W13QR9RYNZVPMGKGE"
+        },
+        {
+          "rota": "/api/t/:conta/entrada/resumo",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2648,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2477.4, yf_reuso;desc=\"1\"",
+          "id": "01M99EADWTT82MJ15RHVVD36Z5"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2647,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2478.3, yf_reuso;desc=\"1\"",
+          "id": "01M99EADX08JY1DCT53NC3C1TZ"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3248,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3075.5, yf_reuso;desc=\"1\"",
+          "id": "01M99EADWVB82GBV5MY46JMHA6"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 6497,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3072.5, yf_reuso;desc=\"1\"",
+          "id": "01M99EADX1V7KHVV84NXGGE7NK"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2641,
+          "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=2474.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EAM8HC42BFBCMFWZE3MDB"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3241,
+          "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=3085.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EAM8H8J9W8ZZ2EJZ8Y2YR"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3485,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3308.7, yf_reuso;desc=\"1\"",
+          "id": "01M99EAM8HZSF5Z0B5QWTMB6DZ"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3639,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3479.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EAM8HW9K22YX1ABCJXAFP"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 13851,
+          "serverTiming": "yf_ctx;dur=6869.1, yf_rota;dur=5590.0, yf_reuso;desc=\"0\"",
+          "id": "01M99EAM8FCAAZXHYHPJ3Q15Y4"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 14738,
+          "serverTiming": "yf_ctx;dur=7171.5, yf_rota;dur=6134.1, yf_reuso;desc=\"0\"",
+          "id": "01M99EAM8H07P4A4YKA12XMPFB"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 14749,
+          "serverTiming": "yf_ctx;dur=6965.6, yf_rota;dur=6325.2, yf_reuso;desc=\"0\"",
+          "id": "01M99EAM8H01DYFXKZG6EXJJDC"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2667,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2489.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EB2YCPC4NZGNPZEX5SX9B"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3462,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3288.9, yf_reuso;desc=\"1\"",
+          "id": "01M99EB2YCXZ784NVWGPKH8EYG"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3459,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3283.9, yf_reuso;desc=\"1\"",
+          "id": "01M99EB31FGGVAN3ZPD3TPQ2E5"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3726,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3561.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EB2YC1QA5G510P8KKP5XJ"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3965,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3798.4, yf_reuso;desc=\"1\"",
+          "id": "01M99EB31GV28JW1A99P6NPMKD"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/2",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3261,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3105.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EB5HXSN3RA6SCK93KR1RX"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas/projecao",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2928,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2755.4, yf_reuso;desc=\"1\"",
+          "id": "01M99EB6ANP53BRM9STF5E5FGT"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2936,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2776.0, yf_reuso;desc=\"1\"",
+          "id": "01M99EB6ANX87JNK7BNSMXVAGK"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/1",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4011,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3844.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EB5HX1ZY6N184EQFED2FZ"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2717,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2548.0, yf_reuso;desc=\"1\"",
+          "id": "01M99EB6XHMEBSK3RS8DKQDJ5Z"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3229,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3063.5, yf_reuso;desc=\"1\"",
+          "id": "01M99EB6XT3Y5GW0FVGKHTAAP5"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3453,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3279.4, yf_reuso;desc=\"1\"",
+          "id": "01M99EB6XTZB9SJKK20FYAWXCH"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 5303,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2776.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EB6XTVGC7EG065Q6BG5EM"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 6452,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3054.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EB6XTKH6NW9BPB8FM8WNX"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 13721,
+          "serverTiming": "yf_ctx;dur=6866.9, yf_rota;dur=5649.9, yf_reuso;desc=\"0\"",
+          "id": "01M99EB6XTWWJBKX5S8KPVF3PK"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 14869,
+          "serverTiming": "yf_ctx;dur=6904.8, yf_rota;dur=6674.0, yf_reuso;desc=\"0\"",
+          "id": "01M99EB6XV6MFA4S2SFFM6QY71"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2631,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2452.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EBNW7NHWVV70HE8CGAZR8"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3312,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3134.0, yf_reuso;desc=\"1\"",
+          "id": "01M99EBNW74CGQ4GHYJVVXS5ME"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3329,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3159.2, yf_reuso;desc=\"1\"",
+          "id": "01M99EBNXD12VV5ZAGGZFWB0YW"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3695,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3532.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EBNW31G9DS4PQ7Z504TYE"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4123,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3955.7, yf_reuso;desc=\"1\"",
+          "id": "01M99EBNXDJ4MS6K8G68KCPP1N"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/1",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3209,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3049.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EBRECEYY1FGWA9SQW18ZW"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas/projecao",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2816,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2628.4, yf_reuso;desc=\"1\"",
+          "id": "01M99EBS3MMDDXME3EMZZZFBYG"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2844,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2674.7, yf_reuso;desc=\"1\"",
+          "id": "01M99EBS3N83MZAEYMZF666K9R"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/2",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4089,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3922.2, yf_reuso;desc=\"1\"",
+          "id": "01M99EBRED54E6SC31Y7QVJ44C"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2698,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2515.2, yf_reuso;desc=\"1\"",
+          "id": "01M99EBSYFP8M96VWJMDZV914K"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2709,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2548.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EBSYD5VM4PWM5VMA11VG9"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3526,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3352.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EBSYMGX6JKDKB8N65C2ZG"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4255,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=4073.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EBSYF848A06FR1WA8VZB2"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4346,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=4170.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EBSYMDT24Y68JRM2C4XKW"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4817,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2673.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EBSYM02Q9MKMHVZXZG1E5"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 7535,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3052.2, yf_reuso;desc=\"1\"",
+          "id": "01M99EBSYMQ6KCA9KTQ57KT3E5"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 1993,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1829.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EC2BG7G7KN1QMHTM2BCPS"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 3352,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3183.5, yf_reuso;desc=\"1\"",
+          "id": "01M99EC4A062BHNK5EVSF9H6NW"
+        },
+        {
+          "rota": "/api/t/:conta/categorias",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2695,
+          "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=2514.4, yf_reuso;desc=\"1\"",
+          "id": "01M99EC7K2Q0N5CK5JB47GVKEH"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2800,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2624.2, yf_reuso;desc=\"1\"",
+          "id": "01M99EC7K1QJY576FP2G7SXDHT"
+        },
+        {
+          "rota": "/api/t/:conta/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 9941,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=9768.7, yf_reuso;desc=\"1\"",
+          "id": "01M99EC7K243R45AMEMT1BAZYF"
+        },
+        {
+          "rota": "/api/t/:conta/entrada/resumo",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2628,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2426.5, yf_reuso;desc=\"1\"",
+          "id": "01M99ECHAVANV6HE7GJPYSG34E"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2812,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2621.1, yf_reuso;desc=\"1\"",
+          "id": "01M99ECHAVAFREETG0B1B4W9PW"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3252,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3056.6, yf_reuso;desc=\"1\"",
+          "id": "01M99ECHAVNNX08GNTQW8A0VSW"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 6505,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3048.3, yf_reuso;desc=\"1\"",
+          "id": "01M99ECHAV2CXDX06C62616DH0"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2598,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2432.1, yf_reuso;desc=\"1\"",
+          "id": "01M99ECQNWSYCEQ75BADS0Z0T1"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2859,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2691.7, yf_reuso;desc=\"1\"",
+          "id": "01M99ECQNWJ72X791JZ4AADHK7"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3387,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3208.4, yf_reuso;desc=\"1\"",
+          "id": "01M99ECQNP65EZ11CJF8MDYZQN"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3519,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3343.4, yf_reuso;desc=\"1\"",
+          "id": "01M99ECQNWA1SB93CJDR2HX48K"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3852,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3676.5, yf_reuso;desc=\"1\"",
+          "id": "01M99ECQNWVGHMBD868P3JNY7Z"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4076,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3903.6, yf_reuso;desc=\"1\"",
+          "id": "01M99ECQNWS8MVSZN6PWWKR8BP"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 7418,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3148.2, yf_reuso;desc=\"1\"",
+          "id": "01M99ECQNWSSFE4QP7TEFR9YXP"
+        },
+        {
+          "rota": "/api/t/:conta/auth/logout",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 2810,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2646.4, yf_reuso;desc=\"1\"",
+          "id": "01M99ECZHA03NXAZPT67B9E1FT"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2057,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1886.2, yf_reuso;desc=\"1\"",
+          "id": "01M99ED2VBTWXZJDWN1944MBG3"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 401,
+          "metodo": "POST",
+          "ms": 1426,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1258.6, yf_reuso;desc=\"1\"",
+          "id": "01M99ED4VSHD3NFT4YMSAM4NW4"
+        }
+      ],
+      "etapas": {
+        "excluida": 3657,
+        "formLogin": 5196,
+        "entrada": 35477,
+        "planejar0": 98,
+        "inicio0": 19172,
+        "planejar1": 85,
+        "inicio1": 12041,
+        "novaAbaRenovada": 30525
+      },
+      "excluida": {
+        "http": 404,
+        "interface": "Algo deu errado\nHTTP 503: O servidor de dados não respondeu. não existe assinante para este endereço\n\nSe o problema continuar, tente recarregar a página.\n\nTentar novamente"
+      },
+      "entrada": {
+        "largura": 1280,
+        "scroll": 1280,
+        "ghosts": 0,
+        "foco": "Pular para o conteúdo\n  \n    \n",
+        "tema": "claro",
+        "titulo": "Início"
+      },
+      "tela0": {
+        "largura": 1280,
+        "scroll": 1280,
+        "ghosts": 0,
+        "foco": "Início",
+        "tema": "claro",
+        "titulo": "Início"
+      },
+      "tela1": {
+        "largura": 375,
+        "scroll": 375,
+        "ghosts": 0,
+        "foco": "Início",
+        "tema": "escuro",
+        "titulo": "Início"
+      },
+      "navegacao": [
+        {
+          "rota": "#/planos",
+          "mantevePainel": null,
+          "feedbackMs": null,
+          "painelMs": 22,
+          "terminouAnimacaoMs": null,
+          "teveCopia": true,
+          "tituloInicial": "Início"
+        },
+        {
+          "rota": "#/resumo",
+          "mantevePainel": null,
+          "feedbackMs": null,
+          "painelMs": 18883,
+          "terminouAnimacaoMs": 19168,
+          "teveCopia": true,
+          "tituloInicial": "Planejar"
+        },
+        {
+          "rota": "#/planos",
+          "mantevePainel": null,
+          "feedbackMs": null,
+          "painelMs": 22,
+          "terminouAnimacaoMs": null,
+          "teveCopia": false,
+          "tituloInicial": "Início"
+        },
+        {
+          "rota": "#/resumo",
+          "mantevePainel": null,
+          "feedbackMs": null,
+          "painelMs": 11679,
+          "terminouAnimacaoMs": null,
+          "teveCopia": false,
+          "tituloInicial": "Planejar"
+        }
+      ],
+      "logout": 200,
+      "errosJs": [],
+      "ok": true
+    },
+    "depois": {
+      "revisao": "275ed4ae2178fd7c7745fe115ede9a1d4497f91e",
+      "fase": "depois",
+      "provedor": "netlify",
+      "base": "https://yfinnance-homologacao-20261207.netlify.app",
+      "instante": "2026-12-07T23:53:46.598Z",
+      "api": [
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 404,
+          "metodo": "GET",
+          "ms": 1631,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1442.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EV2BQNBBX1F3NJXCACFFX"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 5209,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5049.5, yf_reuso;desc=\"1\"",
+          "id": "01M99EV4DDKHV6D9ECTXB9W2PZ"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 401,
+          "metodo": "POST",
+          "ms": 1420,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1253.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EV9GG8EKC8RPQT0GHHKF2"
+        },
+        {
+          "rota": "/api/t/:conta/auth/login",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 3051,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2895.3, yf_reuso;desc=\"1\"",
+          "id": "01M99EVBAK370X7YFHPX81X53R"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2696,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2536.3, yf_reuso;desc=\"1\"",
+          "id": "01M99EVEA7Q7SNBXB58XZRRTWZ"
+        },
+        {
+          "rota": "/api/t/:conta/categorias",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 14140,
+          "serverTiming": "yf_ctx;dur=6879.6, yf_rota;dur=5828.7, yf_reuso;desc=\"0\"",
+          "id": "01M99EVEACA01WRX1E9RHA23NT"
+        },
+        {
+          "rota": "/api/t/:conta/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 21171,
+          "serverTiming": "yf_ctx;dur=6764.5, yf_rota;dur=13022.0, yf_reuso;desc=\"0\"",
+          "id": "01M99EVEACGFWGBV4A5A09FYT8"
+        },
+        {
+          "rota": "/api/t/:conta/entrada/resumo",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2639,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2476.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EW2ZY4PY8GNAHQ9MCG62P"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3370,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3165.4, yf_reuso;desc=\"1\"",
+          "id": "01M99EW300GKNFFXB12GH48GZP"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3462,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3295.3, yf_reuso;desc=\"1\"",
+          "id": "01M99EW304BDH9J8TPWQ2ZEYTN"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 6655,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3131.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EW305XXB76NMSFBKJFZNW"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2664,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2506.9, yf_reuso;desc=\"1\"",
+          "id": "01M99EW9GN1ARPVM3H30S5ZBDB"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2903,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2740.3, yf_reuso;desc=\"1\"",
+          "id": "01M99EW9GPWXP2VDAAZSXZ9S1X"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3709,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3541.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EW9GP95GX8AQQ6V3VKTN9"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 9439,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3156.3, yf_reuso;desc=\"1\"",
+          "id": "01M99EW9GPH78XXECR6GE6ABKN"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 13552,
+          "serverTiming": "yf_ctx;dur=6718.3, yf_rota;dur=5525.7, yf_reuso;desc=\"0\"",
+          "id": "01M99EW9GPNJWFK9XAYXHF9FX1"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 14438,
+          "serverTiming": "yf_ctx;dur=6836.5, yf_rota;dur=6242.1, yf_reuso;desc=\"0\"",
+          "id": "01M99EW9GP9FZT1K2EM6CYF9Q4"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 14975,
+          "serverTiming": "yf_ctx;dur=7527.0, yf_rota;dur=6194.4, yf_reuso;desc=\"0\"",
+          "id": "01M99EW9GPJ1KNW7MY0JH1YAM2"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2704,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2533.3, yf_reuso;desc=\"1\"",
+          "id": "01M99EWRXXFYX6QRRY5BC5ZE5D"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3249,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3076.0, yf_reuso;desc=\"1\"",
+          "id": "01M99EWRXXZTZDTG2S40Y6GSHA"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3307,
+          "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=3144.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EWS03GKG6EPBQPG2P8GVF"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3382,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3222.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EWS02CD53V0G9EN8R4MFZ"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4035,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3873.7, yf_reuso;desc=\"1\"",
+          "id": "01M99EWRXWDVTQS9Q2GSY4VT4D"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/1",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3287,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3119.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EWVJGRK5TVHY3NFRHTVF3"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas/projecao",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2748,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2573.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EWW3JT4FTAGNRKQBKQTRH"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2640,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2484.9, yf_reuso;desc=\"1\"",
+          "id": "01M99EWW9TASZT5VC5JWDCXJ4C"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2931,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2772.2, yf_reuso;desc=\"1\"",
+          "id": "01M99EWW3JWNFATGX6KSM6ADC9"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/2",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4222,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=4052.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EWVJHXM5FY9VAPMNCSB0N"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4632,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3870.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EWW9WBXFNFKA8PXT3J809"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 5783,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2780.3, yf_reuso;desc=\"1\"",
+          "id": "01M99EWW9WT5S6AKSKAR49RMQY"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 9405,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3147.7, yf_reuso;desc=\"1\"",
+          "id": "01M99EWW9VPF0APGX26SB5GQ9S"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 13495,
+          "serverTiming": "yf_ctx;dur=6766.3, yf_rota;dur=5567.1, yf_reuso;desc=\"0\"",
+          "id": "01M99EWW9WFG7P1V7QVX0PFJV8"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 13992,
+          "serverTiming": "yf_ctx;dur=7039.5, yf_rota;dur=5776.7, yf_reuso;desc=\"0\"",
+          "id": "01M99EWW9VGBYRWH2BHWNBB7EG"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 14217,
+          "serverTiming": "yf_ctx;dur=6804.0, yf_rota;dur=6229.1, yf_reuso;desc=\"0\"",
+          "id": "01M99EWW9VVSA8NKJ63R0XPYY3"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2653,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2482.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EXAK8M1V11VR9BN2M4NAG"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3298,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3133.5, yf_reuso;desc=\"1\"",
+          "id": "01M99EXAK8AHAQBPHY9R6DEGSC"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3305,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3145.5, yf_reuso;desc=\"1\"",
+          "id": "01M99EXAMJPF0PPXNH4EPQ2V1P"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3422,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3260.3, yf_reuso;desc=\"1\"",
+          "id": "01M99EXAMJT21GEWZXH84DTR6Y"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3793,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3622.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EXAK8CEFXPYZXK5G1RBFN"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/2",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3252,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3094.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EXD69RGW4CTT6SRXBEJZJ"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas/projecao",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2809,
+          "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=2635.5, yf_reuso;desc=\"1\"",
+          "id": "01M99EXDTCFE2W8YPP2T80RDB3"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2647,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2484.5, yf_reuso;desc=\"1\"",
+          "id": "01M99EXDZNS2H52AT8AV8H1CXH"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2938,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2778.0, yf_reuso;desc=\"1\"",
+          "id": "01M99EXDTHGXGN196ZW8G1PAA8"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/1",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4043,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3882.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EXD69G8D96EC58M5WPFD0"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3378,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3206.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EXDZMFMY6WH9DH9KVD3WX"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3577,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3409.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EXDZNK1RAZD6KASGXSVQJ"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4112,
+          "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=3953.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EXDZNHGV6S80PS9Y7W26D"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4172,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3619.4, yf_reuso;desc=\"1\"",
+          "id": "01M99EXDZN2DV2GXAG9BPE7ZK6"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 5710,
+          "serverTiming": "yf_ctx;dur=0.2, yf_rota;dur=2775.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EXDZN9FDVSN727BK1W59A"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 7513,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3229.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EXDZNG65N3Q8WVFQ5C1S5"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2101,
+          "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=1934.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EXNZMGQPGF2B9YH1DHFJH"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 3510,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3355.9, yf_reuso;desc=\"1\"",
+          "id": "01M99EXR1EA3NB2392BV8R4GD8"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2738,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2579.2, yf_reuso;desc=\"1\"",
+          "id": "01M99EXVFAAPZ76PXF1D3JX8HA"
+        },
+        {
+          "rota": "/api/t/:conta/categorias",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2774,
+          "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=2602.9, yf_reuso;desc=\"1\"",
+          "id": "01M99EXVFBNZVWFCBG15Q1VS3T"
+        },
+        {
+          "rota": "/api/t/:conta/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 10337,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=10166.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EXVFBCWW43WTMHNF25NF7"
+        },
+        {
+          "rota": "/api/t/:conta/entrada/resumo",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2682,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2515.4, yf_reuso;desc=\"1\"",
+          "id": "01M99EY5JJCZ4DTYC5KK2F3W6R"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2743,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2576.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EY5JMRJSSDKDR3GBDK3GY"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3331,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3173.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EY5JJJAYHCGS25KBK511T"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 6748,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3170.9, yf_reuso;desc=\"1\"",
+          "id": "01M99EY5JMB0W2XQ3NSN0NFV5Q"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2742,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2581.2, yf_reuso;desc=\"1\"",
+          "id": "01M99EYC5VX42VS5WM1245T479"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2934,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2772.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EYC5VQM306TX7B4JZVT5J"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3479,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3278.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EYC5V91MRD9CV1D3J7S5F"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3701,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3284.8, yf_reuso;desc=\"1\"",
+          "id": "01M99EYC5Q3CDANMMXKGC3XNQ1"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 3717,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3563.7, yf_reuso;desc=\"1\"",
+          "id": "01M99EYC5VDCYCWR85YVXPEXE4"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 4015,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3840.6, yf_reuso;desc=\"1\"",
+          "id": "01M99EYC5VK55PREHCPE9ZWCG3"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 7281,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3074.4, yf_reuso;desc=\"1\"",
+          "id": "01M99EYC5VP4VNGGEMCX8PBSQ2"
+        },
+        {
+          "rota": "/api/t/:conta/auth/logout",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 2762,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2597.7, yf_reuso;desc=\"1\"",
+          "id": "01M99EYKW769WF7DDYXY40ZD4V"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 2004,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1845.1, yf_reuso;desc=\"1\"",
+          "id": "01M99EYQ17Y19C0QW9J0Y3TYG1"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 401,
+          "metodo": "POST",
+          "ms": 1403,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1235.7, yf_reuso;desc=\"1\"",
+          "id": "01M99EYRZZ76MD840N463Z7XC1"
+        }
+      ],
+      "etapas": {
+        "excluida": 2772,
+        "formLogin": 7405,
+        "entrada": 46683,
+        "planejar0": 77,
+        "inicio0": 17827,
+        "planejar1": 65,
+        "inicio1": 11128,
+        "novaAbaRenovada": 31059
+      },
+      "excluida": {
+        "http": 404,
+        "interface": "Conta indisponível\n\nConfira o endereço da sua conta.\n\nHTTP 404\n\nTentar novamente"
+      },
+      "entrada": {
+        "largura": 1280,
+        "scroll": 1280,
+        "ghosts": 0,
+        "foco": "Pular para o conteúdo\n  \n    \n",
+        "tema": "claro",
+        "titulo": "Início"
+      },
+      "tela0": {
+        "largura": 1280,
+        "scroll": 1280,
+        "ghosts": 0,
+        "foco": "Início",
+        "tema": "claro",
+        "titulo": "Início"
+      },
+      "tela1": {
+        "largura": 375,
+        "scroll": 375,
+        "ghosts": 0,
+        "foco": "Início",
+        "tema": "escuro",
+        "titulo": "Início"
+      },
+      "navegacao": [
+        {
+          "rota": "#/planos",
+          "mantevePainel": true,
+          "feedbackMs": 9,
+          "painelMs": 18,
+          "terminouAnimacaoMs": null,
+          "teveCopia": true,
+          "tituloInicial": "Início"
+        },
+        {
+          "rota": "#/resumo",
+          "mantevePainel": true,
+          "feedbackMs": 5,
+          "painelMs": 17624,
+          "terminouAnimacaoMs": 17907,
+          "teveCopia": true,
+          "tituloInicial": "Planejar"
+        },
+        {
+          "rota": "#/planos",
+          "mantevePainel": true,
+          "feedbackMs": 3,
+          "painelMs": 10,
+          "terminouAnimacaoMs": null,
+          "teveCopia": false,
+          "tituloInicial": "Início"
+        },
+        {
+          "rota": "#/resumo",
+          "mantevePainel": true,
+          "feedbackMs": 2,
+          "painelMs": 10954,
+          "terminouAnimacaoMs": null,
+          "teveCopia": false,
+          "tituloInicial": "Planejar"
+        }
+      ],
+      "logout": 200,
+      "errosJs": [],
+      "ok": true
+    }
+  },
+  "vercel": {
+    "antes": {
+      "revisao": "5b566842500dd7ba5c09ac42c3afdcab7d17d627",
+      "fase": "antes",
+      "provedor": "vercel",
+      "base": "https://yfinnance-homologacao-20261207.vercel.app",
+      "instante": "2026-12-07T23:44:53.413Z",
+      "api": [
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 404,
+          "metodo": "GET",
+          "ms": 128,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=57.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::49fnl-1796687094699-b901fd906d16"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 104,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=60.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::k7wrf-1796687095201-ef8df8627ca5"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 401,
+          "metodo": "POST",
+          "ms": 84,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=50.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::k7wrf-1796687095311-593ebe09d512"
+        },
+        {
+          "rota": "/api/t/:conta/auth/login",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 197,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=160.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::ldxmx-1796687095502-56e9a3003b0c"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 156,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=104.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::b8xlv-1796687095705-593e773b5d5f"
+        },
+        {
+          "rota": "/api/t/:conta/categorias",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 225,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=163.8, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::nxd2h-1796687095707-f46fd523d1b5"
+        },
+        {
+          "rota": "/api/t/:conta/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 357,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=321.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::wv2wx-1796687095707-2e73377be6c7"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 82,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=48.7, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::49fnl-1796687096066-ef6b0b953df4"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 95,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=57.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::whpvv-1796687096069-a0a2076a9b85"
+        },
+        {
+          "rota": "/api/t/:conta/entrada/resumo",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 113,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=77.7, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::wv2wx-1796687096066-af79ac7fea02"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 134,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=70.7, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::k7wrf-1796687096069-9d2b751135dc"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 72,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=40.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::wv2wx-1796687096212-fc298e991753"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 99,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=62.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::b8xlv-1796687096215-ab316a9e109b"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 109,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=73.3, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::r95ht-1796687096215-c0fff112dcda"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 117,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=83.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::k7wrf-1796687096212-d44bdc8bbf51"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 157,
+          "serverTiming": "yf_ctx;dur=0.8, yf_rota;dur=71.8, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::vszrg-1796687096215-ff85f29fd54b"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 184,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=60.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::42qnf-1796687096215-7902ea1fe233"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 190,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=62.3, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::whpvv-1796687096215-22f4154dfae4"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 81,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=43.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::ldxmx-1796687097060-b718734b02c9"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 118,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=80.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::vszrg-1796687097060-18dc4c3600ee"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 130,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=74.8, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::b8xlv-1796687097060-f5a935183f61"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 102,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=80.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::42qnf-1796687097125-c45d340377a9"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 114,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=91.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::wv2wx-1796687097125-cc7b60c995eb"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 84,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=62.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::vszrg-1796687097179-86640e39e2e8"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas/projecao",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 88,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=65.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::b8xlv-1796687097179-8cf743291e3f"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/1",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 153,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=129.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::wv2wx-1796687097142-ef52faae2e5d"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/2",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 176,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=150.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::8z9gw-1796687097142-55b8d5ebd493"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 83,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=60.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::wv2wx-1796687097242-5f0b735292d7"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 96,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=74.0, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::42qnf-1796687097244-69a2da8f1baf"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 109,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=76.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::ldxmx-1796687097245-3cc22747a303"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 125,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=83.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::nc67c-1796687097244-302407ede1f3"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 140,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=101.8, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::rjcnw-1796687097244-9a93ff7a185f"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 484,
+          "serverTiming": "yf_ctx;dur=272.2, yf_rota;dur=167.8, yf_reuso;desc=\"0\"",
+          "id": "gru1::gru1::rv69s-1796687097245-709b12818e12"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 631,
+          "serverTiming": "yf_ctx;dur=336.6, yf_rota;dur=245.5, yf_reuso;desc=\"0\"",
+          "id": "gru1::gru1::8s8g2-1796687097245-d0f520d17b07"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 119,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=86.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::rjcnw-1796687098405-1e15b4b314b5"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 158,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=121.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::dm898-1796687098405-8173da813217"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 160,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=118.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::49fnl-1796687098403-5b5c92dda694"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 116,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=76.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::nc67c-1796687098449-c99aa1364a96"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 130,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=105.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::fbnnz-1796687098447-7de247af22fe"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/1",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 105,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=82.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::rjcnw-1796687098526-85056d42afc6"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/2",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 139,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=116.3, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::42qnf-1796687098527-9beff22e4c02"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 85,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=48.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::ldxmx-1796687098582-97e676d29ba1"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas/projecao",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 114,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=91.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::fbnnz-1796687098565-4ce83587d912"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 112,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=78.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::8z9gw-1796687098582-db6c79f147e7"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 126,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=89.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::49fnl-1796687098581-ea3fefd6d58c"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 131,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=101.0, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::k7wrf-1796687098582-b8fe4bd0ca73"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 146,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=114.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::dm898-1796687098581-d190a2dd6f28"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 166,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=119.0, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::wv2wx-1796687098565-7310182db069"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 152,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=49.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::nc67c-1796687098581-fb85841944a3"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 334,
+          "serverTiming": "yf_ctx;dur=178.0, yf_rota;dur=107.0, yf_reuso;desc=\"0\"",
+          "id": "gru1::gru1::tqth5-1796687098582-f7895a0df64d"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 67,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=27.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::dm898-1796687099583-cbeea6eb003b"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 89,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=49.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::dm898-1796687099660-3b3d52098ce1"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 94,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=37.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::dm898-1796687099749-caf8b45ff70d"
+        },
+        {
+          "rota": "/api/t/:conta/categorias",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 168,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=129.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::g5pms-1796687099750-aed35009251d"
+        },
+        {
+          "rota": "/api/t/:conta/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 382,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=346.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::kfq44-1796687099750-cc943094e8b6"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 85,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=48.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::dm898-1796687100138-56f46aa1eee6"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 89,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=42.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::mjpj9-1796687100139-cc39abe07388"
+        },
+        {
+          "rota": "/api/t/:conta/entrada/resumo",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 121,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=83.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::8z9gw-1796687100135-c54651978392"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 156,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=95.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::kfq44-1796687100137-fa799b93b46a"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 86,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=43.3, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::tqwrk-1796687100256-e280d230abec"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 99,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=58.8, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::tqth5-1796687100257-9748fdbb750a"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 104,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=65.3, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::sx9gj-1796687100258-af35db75433a"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 114,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=84.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::8z9gw-1796687100254-908ff1f71496"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 117,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=78.3, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::wv2wx-1796687100257-bec4252a20d3"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 123,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=82.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::rv5w5-1796687100258-ac9c945529c9"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 142,
+          "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=103.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::db44n-1796687100258-be2485e46936"
+        },
+        {
+          "rota": "/api/t/:conta/auth/logout",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 131,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=92.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::8s8g2-1796687100989-e486e46b86d2"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 97,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=61.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::nc67c-1796687101290-15a0ffd2de18"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 401,
+          "metodo": "POST",
+          "ms": 79,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=44.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::nc67c-1796687101390-dd12d175058e"
+        }
+      ],
+      "etapas": {
+        "excluida": 502,
+        "formLogin": 535,
+        "entrada": 1562,
+        "planejar0": 68,
+        "inicio0": 908,
+        "planejar1": 98,
+        "inicio1": 847,
+        "novaAbaRenovada": 1661
+      },
+      "excluida": {
+        "http": 404,
+        "interface": "Algo deu errado\nHTTP 503: O servidor de dados não respondeu. não existe assinante para este endereço\n\nSe o problema continuar, tente recarregar a página.\n\nTentar novamente"
+      },
+      "entrada": {
+        "largura": 1280,
+        "scroll": 1280,
+        "ghosts": 0,
+        "foco": "Pular para o conteúdo\n  \n    \n",
+        "tema": "claro",
+        "titulo": "Início"
+      },
+      "tela0": {
+        "largura": 1280,
+        "scroll": 1280,
+        "ghosts": 0,
+        "foco": "Início",
+        "tema": "claro",
+        "titulo": "Início"
+      },
+      "tela1": {
+        "largura": 375,
+        "scroll": 375,
+        "ghosts": 0,
+        "foco": "Início",
+        "tema": "escuro",
+        "titulo": "Início"
+      },
+      "navegacao": [
+        {
+          "rota": "#/planos",
+          "mantevePainel": null,
+          "feedbackMs": null,
+          "painelMs": 18,
+          "terminouAnimacaoMs": null,
+          "teveCopia": true,
+          "tituloInicial": "Início"
+        },
+        {
+          "rota": "#/resumo",
+          "mantevePainel": null,
+          "feedbackMs": null,
+          "painelMs": 775,
+          "terminouAnimacaoMs": 1056,
+          "teveCopia": true,
+          "tituloInicial": "Planejar"
+        },
+        {
+          "rota": "#/planos",
+          "mantevePainel": null,
+          "feedbackMs": null,
+          "painelMs": 14,
+          "terminouAnimacaoMs": null,
+          "teveCopia": false,
+          "tituloInicial": "Início"
+        },
+        {
+          "rota": "#/resumo",
+          "mantevePainel": null,
+          "feedbackMs": null,
+          "painelMs": 482,
+          "terminouAnimacaoMs": null,
+          "teveCopia": false,
+          "tituloInicial": "Planejar"
+        }
+      ],
+      "logout": 200,
+      "errosJs": [],
+      "ok": true
+    },
+    "depois": {
+      "revisao": "275ed4ae2178fd7c7745fe115ede9a1d4497f91e",
+      "fase": "depois",
+      "provedor": "vercel",
+      "base": "https://yfinnance-homologacao-20261207.vercel.app",
+      "instante": "2026-12-07T23:55:38.087Z",
+      "api": [
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 404,
+          "metodo": "GET",
+          "ms": 104,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=46.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::m2m6b-1796687739768-ae0ca52ea5c4"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 154,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=117.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::lgb6k-1796687740077-5ed139118be6"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 401,
+          "metodo": "POST",
+          "ms": 65,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=28.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::lgb6k-1796687740240-fd0429f45a58"
+        },
+        {
+          "rota": "/api/t/:conta/auth/login",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 206,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=142.8, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::n2cvh-1796687740469-6603ac5473ae"
+        },
+        {
+          "rota": "/api/t/:conta/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 259,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=223.7, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::r95ht-1796687740679-10aea712d448"
+        },
+        {
+          "rota": "/api/t/:conta/categorias",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 1247,
+          "serverTiming": "yf_ctx;dur=223.8, yf_rota;dur=262.4, yf_reuso;desc=\"0\"",
+          "id": "gru1::gru1::b2645-1796687740679-1a4fb4038a16"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 1305,
+          "serverTiming": "yf_ctx;dur=229.1, yf_rota;dur=147.7, yf_reuso;desc=\"0\"",
+          "id": "gru1::gru1::n2cvh-1796687740681-a6ea4da5c649"
+        },
+        {
+          "rota": "/api/t/:conta/entrada/resumo",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 91,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=58.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::nxd2h-1796687741987-43b53cfce3d4"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 104,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=67.7, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::n2cvh-1796687741990-5a1daef73270"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 115,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=76.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::lf68k-1796687741988-66d96be4d915"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 167,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=58.0, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::b2645-1796687741990-148a999bb4ab"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 103,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=66.3, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::n2cvh-1796687742168-659b5b0d9811"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 104,
+          "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=67.0, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::vt72v-1796687742168-f10e184f55a5"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 114,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=75.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::nxd2h-1796687742169-adc10da071e4"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 180,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=60.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::pvzlb-1796687742172-5d8838418da0"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 204,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=69.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::r95ht-1796687742169-977f89a344f8"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 214,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=101.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::trb8l-1796687742168-9ea04299f740"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 846,
+          "serverTiming": "yf_ctx;dur=206.4, yf_rota;dur=148.9, yf_reuso;desc=\"0\"",
+          "id": "gru1::gru1::b8xlv-1796687742169-e53373944ec3"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 94,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=61.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::qznhm-1796687743657-fc60366b9d81"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 110,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=75.8, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::m2m6b-1796687743657-0b7052dbd132"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 63,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=41.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::trb8l-1796687743722-7e747b0d010e"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 131,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=96.7, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::vszrg-1796687743655-3da65bcf1dc0"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas/projecao",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 47,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=23.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::b8xlv-1796687743768-46a372e2a4eb"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/2",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 66,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=40.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::m2m6b-1796687743753-76d28e078560"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 105,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=82.3, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::lf68k-1796687743723-c91b1340da2d"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/1",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 90,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=69.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::qznhm-1796687743753-0b9c4e61fdb9"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 97,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=63.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::n2cvh-1796687743769-0a658506d77c"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 103,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=68.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::vszrg-1796687743833-a53389bd9da9"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 103,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=71.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::b8xlv-1796687743833-30b4b756458f"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 127,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=95.8, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::vgp94-1796687743834-45623455ac51"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 129,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=109.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::m2m6b-1796687743833-3fab3b0df6fe"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 241,
+          "serverTiming": "yf_ctx;dur=129.0, yf_rota;dur=68.9, yf_reuso;desc=\"0\"",
+          "id": "gru1::gru1::trb8l-1796687743834-89d7010b173c"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 364,
+          "serverTiming": "yf_ctx;dur=173.4, yf_rota;dur=124.1, yf_reuso;desc=\"0\"",
+          "id": "gru1::gru1::nc67c-1796687743843-5b137943334e"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 500,
+          "serverTiming": "yf_ctx;dur=272.4, yf_rota;dur=189.0, yf_reuso;desc=\"0\"",
+          "id": "gru1::gru1::b8xlv-1796687743833-f460b8e15082"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 73,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=33.7, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::xgklv-1796687744824-3fe4c2a6e5c8"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 105,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=66.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::pvzlb-1796687744824-7dba0dd4a609"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 121,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=86.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::qznhm-1796687744824-f6fefb1257d7"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 84,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=59.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::vgp94-1796687744868-4025a74ac3b4"
+        },
+        {
+          "rota": "/api/t/:conta/assinaturas/projecao",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 114,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=80.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::c9hp8-1796687744901-6932b4e1cecd"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 182,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=163.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::lgb6k-1796687744865-cb952e8d1259"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/1",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 112,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=78.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::qznhm-1796687744961-8537635cd5d9"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 162,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=140.0, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::77585-1796687744901-d5c35d1e1a6c"
+        },
+        {
+          "rota": "/api/t/:conta/parcelamentos/2",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 153,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=133.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::m2m6b-1796687744949-93da3a46f03c"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 63,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=32.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::trb8l-1796687745052-d6de37954275"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 89,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=56.9, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::b8xlv-1796687745052-a47ac4c0eae7"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 104,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=61.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::77585-1796687745053-3e02652235c4"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 114,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=80.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::qznhm-1796687745052-221c5e1b663c"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 123,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=85.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::xgklv-1796687745051-bb32665b59d2"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 135,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=113.8, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::lgb6k-1796687745051-ecc8d0a2302a"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 136,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=100.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::rm7pw-1796687745052-53b82ced1b0a"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 133,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=61.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::nc67c-1796687746055-b5971bca0070"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 148,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=113.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::ktmr9-1796687746167-99b4fb42c0e5"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 98,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=61.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::srlq4-1796687746320-8cc910ad5aa0"
+        },
+        {
+          "rota": "/api/t/:conta/categorias",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 206,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=174.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::s5mx7-1796687746321-7275245a78bf"
+        },
+        {
+          "rota": "/api/t/:conta/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 282,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=249.7, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::kfq44-1796687746321-1e8a99ff1d4d"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 107,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=75.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::kfq44-1796687746606-30a8ad904000"
+        },
+        {
+          "rota": "/api/t/:conta/auth/eu",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 106,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=70.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::ktmr9-1796687746609-6ad6e5981f81"
+        },
+        {
+          "rota": "/api/t/:conta/assistente",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 108,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=74.2, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::pvzlb-1796687746609-8a9f52b3039b"
+        },
+        {
+          "rota": "/api/t/:conta/entrada/resumo",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 112,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=80.8, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::qznhm-1796687746606-0af0b11aae2b"
+        },
+        {
+          "rota": "/api/t/:conta/orcamentos",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 79,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=36.8, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::mjpj9-1796687746725-446ec46de80d"
+        },
+        {
+          "rota": "/api/t/:conta/contas",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 99,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=65.7, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::ktmr9-1796687746724-24ce7cf55c23"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/serie_temporal",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 102,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=70.5, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::pvzlb-1796687746724-6276f881ea13"
+        },
+        {
+          "rota": "/api/t/:conta/transacoes",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 111,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=77.7, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::mj6tt-1796687746724-7f71ea74fde3"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 122,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=77.0, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::zkbn7-1796687746724-4b4bb1312bf1"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/receita_para_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 124,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=89.3, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::qznhm-1796687746722-c6007dd696c1"
+        },
+        {
+          "rota": "/api/t/:conta/relatorios/por_categoria",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 131,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=99.6, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::kfq44-1796687746724-338ee8818807"
+        },
+        {
+          "rota": "/api/t/:conta/auth/logout",
+          "status": 200,
+          "metodo": "POST",
+          "ms": 139,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=79.3, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::lgb6k-1796687747419-33b74d28da9c"
+        },
+        {
+          "rota": "/api/t/:conta/auth/estado",
+          "status": 200,
+          "metodo": "GET",
+          "ms": 147,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=54.1, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::xgklv-1796687747801-e00a8d1a26a8"
+        },
+        {
+          "rota": "/api/t/:conta/auth/refresh",
+          "status": 401,
+          "metodo": "POST",
+          "ms": 73,
+          "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=36.4, yf_reuso;desc=\"1\"",
+          "id": "gru1::gru1::77585-1796687747942-6a8ea1e75020"
+        }
+      ],
+      "etapas": {
+        "excluida": 884,
+        "formLogin": 495,
+        "entrada": 3174,
+        "planejar0": 68,
+        "inicio0": 875,
+        "planejar1": 99,
+        "inicio1": 842,
+        "novaAbaRenovada": 1685
+      },
+      "excluida": {
+        "http": 404,
+        "interface": "Conta indisponível\n\nConfira o endereço da sua conta.\n\nHTTP 404\n\nTentar novamente"
+      },
+      "entrada": {
+        "largura": 1280,
+        "scroll": 1280,
+        "ghosts": 0,
+        "foco": "Pular para o conteúdo\n  \n    \n",
+        "tema": "claro",
+        "titulo": "Início"
+      },
+      "tela0": {
+        "largura": 1280,
+        "scroll": 1280,
+        "ghosts": 0,
+        "foco": "Início",
+        "tema": "claro",
+        "titulo": "Início"
+      },
+      "tela1": {
+        "largura": 375,
+        "scroll": 375,
+        "ghosts": 0,
+        "foco": "Início",
+        "tema": "escuro",
+        "titulo": "Início"
+      },
+      "navegacao": [
+        {
+          "rota": "#/planos",
+          "mantevePainel": true,
+          "feedbackMs": 9,
+          "painelMs": 19,
+          "terminouAnimacaoMs": null,
+          "teveCopia": true,
+          "tituloInicial": "Início"
+        },
+        {
+          "rota": "#/resumo",
+          "mantevePainel": true,
+          "feedbackMs": 5,
+          "painelMs": 631,
+          "terminouAnimacaoMs": 916,
+          "teveCopia": true,
+          "tituloInicial": "Planejar"
+        },
+        {
+          "rota": "#/planos",
+          "mantevePainel": true,
+          "feedbackMs": 8,
+          "painelMs": 15,
+          "terminouAnimacaoMs": null,
+          "teveCopia": false,
+          "tituloInicial": "Início"
+        },
+        {
+          "rota": "#/resumo",
+          "mantevePainel": true,
+          "feedbackMs": 2,
+          "painelMs": 335,
+          "terminouAnimacaoMs": null,
+          "teveCopia": false,
+          "tituloInicial": "Planejar"
+        }
+      ],
+      "logout": 200,
+      "errosJs": [],
+      "ok": true
+    }
+  }
+}
