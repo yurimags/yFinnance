@@ -365,6 +365,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `tls-pg.test.mjs` | URL não desliga TLS nem troca a CA; certificado incorreto é recusado no banco isolado |
 | `auditoria-privacidade.test.mjs` | trilha conserva ação e operador sem perpetuar email do assinante excluído |
 | `preparar-banco-protecao.test.mjs` | recriação conta tabelas físicas cifradas, falha fechado e bloqueia escritas entre contagem e decisão |
+| `monitoramento-publico.test.mjs` | saúde e oferta precisam responder; rede, redirecionamento, contrato e latência falham sem publicar corpos ou credenciais |
 
 Para subir o servidor sem abrir o navegador:
 

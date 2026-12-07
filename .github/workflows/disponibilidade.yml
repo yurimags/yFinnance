@@ -1,0 +1,32 @@
+name: Disponibilidade publica yFinnance
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [lancamento/validacao-2026-12-07]
+    paths:
+      - .github/workflows/disponibilidade.yml
+      - infra/operacao/monitorar-publico.mjs
+
+permissions: {}
+
+concurrency:
+  group: yfinnance-disponibilidade
+  cancel-in-progress: false
+
+jobs:
+  saude-e-cadastro:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Obter somente o commit publico deste workflow
+        env:
+          REVISAO: ${{ github.sha }}
+        run: |
+          git init --quiet fonte
+          git -C fonte fetch --quiet --depth=1 https://github.com/yurimags/yFinnance.git "$REVISAO"
+          git -C fonte checkout --quiet --detach FETCH_HEAD
+      - name: Conferir saude, oferta e latencia sem credenciais
+        run: node fonte/infra/operacao/monitorar-publico.mjs
