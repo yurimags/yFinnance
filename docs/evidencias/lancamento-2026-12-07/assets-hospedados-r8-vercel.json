@@ -1,0 +1,33 @@
+{
+  "revisao": "5b566842500dd7ba5c09ac42c3afdcab7d17d627",
+  "deploy": "dpl_5Pu4sXdnBXN3dUw7Y4u58ujeQKSy",
+  "url": "https://yfinnance-homologacao-20261207.vercel.app",
+  "project": "prj_4Mfix06xkS7aw97QWWzb1tSEXfXO",
+  "team": "team_6IPOMnOcIYYkEDVqLlKCfocX",
+  "stagingSha256": "3e5ee823d32adbc5471f39a9be0da2845f8fb66cab538786ec9825505508d085",
+  "arquivos": 182,
+  "health": {
+    "status": 200,
+    "ok": true
+  },
+  "results": [
+    {
+      "path": "/motion-slider.js",
+      "status": 200,
+      "igualCandidato": true,
+      "sha256": "85d769077128a47b2759698dc5fa4f479cdc1c92f53483be554de3d8628a7f17"
+    },
+    {
+      "path": "/motion-interface.js",
+      "status": 200,
+      "igualCandidato": true,
+      "sha256": "a241baaf20bb236f6a59a07e6ff4e4418bd074f0677171218fac080415e73ff4"
+    },
+    {
+      "path": "/motion-interface.css",
+      "status": 200,
+      "igualCandidato": true,
+      "sha256": "64bbe00482b0b5c0689bcd01a3c4c93c35b5aa8c061760f94ae4e0a6762a1adf"
+    }
+  ]
+}

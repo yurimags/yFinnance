@@ -1,0 +1,67 @@
+{
+  "revisao": "5b566842500dd7ba5c09ac42c3afdcab7d17d627",
+  "deploy": "6b17344d993e5560fcb4fcdb",
+  "url": "https://yfinnance-homologacao-20261207.netlify.app",
+  "instante": "2026-12-07T22:35:53.385Z",
+  "results": [
+    {
+      "path": "/",
+      "status": 200,
+      "ms": 148,
+      "bytes": 2424,
+      "sha256": "5ab965da596f0f248a776612d84fd99e081848d4ab66fa835d12dc89a1be31d8",
+      "diferencaPermitida": "Apenas comentário HTML não executável injetado pelo provedor, texto/ID conferidos exatamente",
+      "igualCandidato": true
+    },
+    {
+      "path": "/motion-slider.js",
+      "status": 200,
+      "ms": 87,
+      "bytes": 7683,
+      "sha256": "85d769077128a47b2759698dc5fa4f479cdc1c92f53483be554de3d8628a7f17",
+      "igualCandidato": true
+    },
+    {
+      "path": "/motion-interface.js",
+      "status": 200,
+      "ms": 222,
+      "bytes": 6551,
+      "sha256": "a241baaf20bb236f6a59a07e6ff4e4418bd074f0677171218fac080415e73ff4",
+      "igualCandidato": true
+    },
+    {
+      "path": "/motion-interface.css",
+      "status": 200,
+      "ms": 223,
+      "bytes": 4076,
+      "sha256": "64bbe00482b0b5c0689bcd01a3c4c93c35b5aa8c061760f94ae4e0a6762a1adf",
+      "igualCandidato": true
+    },
+    {
+      "path": "/vendor/motion-15.0.1.js",
+      "status": 200,
+      "ms": 254,
+      "bytes": 205036,
+      "sha256": "bbf8d020067141d25a1879cf5e8e666ed245ffc97a79887a3fefe536b9d362aa",
+      "igualCandidato": true
+    },
+    {
+      "path": "/fontes/bricolage-grotesque-variavel-latin.woff2",
+      "status": 200,
+      "ms": 280,
+      "bytes": 41344,
+      "sha256": "a97804dc9fbe5fc972a08018c5eda4dab7ef2346f64c57e61419d05e6de4ea1c",
+      "igualCandidato": true
+    },
+    {
+      "path": "/api/saude",
+      "status": 200,
+      "ms": 216,
+      "bytes": 16,
+      "sha256": "c3a4ad9c0f3106622e2e2075778e36d6a33b8bd1ef979fcd29aeacb6e6d28518",
+      "saude": {
+        "ok": true
+      }
+    }
+  ]
+}

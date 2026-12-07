@@ -1,7 +1,7 @@
 # Execução única de preparação e lançamento — 07/12/2026
 
-Estado atual: **R8 (refino recuperado + slider) validada localmente: 1.384/1.384;
-publicação da homologação em conferência. Produção ainda não cortada. Restam
+Estado atual: **R8 5b56684 (refino recuperado + slider) validada: 1.384/1.384;
+publicada e conferida na homologação. Produção ainda não cortada. Restam
 custódia/rotina operacional, Telegram real e decisões/instrumentos de privacidade.**
 Os relatos e resultados anteriores permanecem como histórico. O adendo da
 retomada no fim deste registro substitui os estados antigos de WhatsApp/Instagram,
@@ -1008,3 +1008,32 @@ pesquisa-dominios-2026-12-07.md. Disponibilidade do nome não foi presumida.
 Esta revisão não resolve os impedimentos externos de produção registrados em
 R7. WhatsApp/Instagram continuam explicitamente adiados; OpenFinance pausado;
 IA externa desligada. Publicação/checagem hospedada R8 será identificada abaixo.
+
+
+## R8 hospedada — conclusão desta atualização de frontend
+
+Revisão funcional 5b566842500dd7ba5c09ac42c3afdcab7d17d627; Netlify6b17344d993e5560fcb4fcdbPublished21s;
+Vercel dpl_5Pu4sXdnBXN3dUw7Y4u58ujeQKSyREADY e alias promovido somente no
+projeto de homologação. Manifesto182arquivos, SHA3e5ee823d32adbc5471f39a9be0da2845f8fb66cab538786ec9825505508d085.
+Ver deploy-homologacao-r8.json e assets-hospedados-r8-{netlify,vercel}.json.
+
+HTTP200 de saúde nos dois provedores. Arquivos do slider/adapter/CSS conferem
+exatamente com a fonte testada nos dois; Motion/fonte conferidos também na
+Netlify. Index da Netlify difere apenas pelo comentário HTML não executável do
+provedor, cujo texto/ID foram conferidos antes de comparar. Nenhum script extra
+ou relaxamento de CSP foi aceito para passar a conferência.
+
+Browser real da Netlify renovou a sessão sintética após reload e exibiu Início,
+Planejar, Orçamentos, Perfil e Aparência. Escuro393px/claro1280px, fonte
+Bricolage confirmada por estilo computado, dados concluídos, sem ghost final,
+sem overflow da página ou erros/avisos coletados. Viewport restaurado e aba da
+homologação preservada. Não se confundiu h1 visível com dados já carregados.
+
+A licença OFL da fonte foi preservada literalmente, inclusive um espaço ao fim
+da linha21; verificação de whitespace dos demais arquivos aprovada e da licença
+com exceção apenas de blank-at-eol. Nenhuma fonte executável foi alterada depois
+da suíte. Scanner de46arquivos antes do commit encontrou zero segredos.
+
+Reconferidos alias/projeto da produção original e main: continuam5166078/
+dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2 e ec3b6c7, respectivamente. Este é um deploy
+de homologação, não um corte de produção. Impedimentos externos R7 permanecem.

@@ -376,3 +376,34 @@ EXECUCAO-LANCAMENTO-2026-12-07.md no worktree de lançamento.
 - Main ec3b6c7 e produção5166078 não foram cortadas. Nenhum gasto, cobrança
   real, compra, plano, mensagem a terceiro ou exclusão de dado real.
   NÃO declarar produção pronta enquanto os portões restantes estiverem abertos.
+
+
+## Adendo R8 — refino recuperado e slider — 07/12/2026
+
+Revisão funcional 5b566842500dd7ba5c09ac42c3afdcab7d17d627, tag yf-lancamento-validado-local-2026-12-07-r8.
+Refino de UX/UI antes sem commit e restrito à galeria foi resguardado e integrado
+à aplicação.135 originais e135 cópias conferidos sem alteração. Motion15.0.1
+MIT local e Bricolage local; contadores, cartões e indicadores preservados.
+Slider vertical nas áreas principais e horizontal nas subabas, com regressões
+e revisão independente por subagentes conforme pedido expresso.
+
+Suíte completa final1.384/1.384, zero falhas/pulos/cancelamentos/TODO;Node22.23.5
+e PostgreSQL17.6 local isolado;442188,7269ms. Navegador/API reais sintéticos,
+claro/escuro, computador/celular, direções observadas, teclado, privacidade e
+limpeza sem overflow. Fixture local criada nesta rodada foi removida; dados
+reais e resguardos permanecem preservados.
+
+Homologação https://yfinnance-homologacao-20261207.netlify.app (Published
+6b17344d993e5560fcb4fcdb) e alias Vercel de homologação (READY
+dpl_5Pu4sXdnBXN3dUw7Y4u58ujeQKSy). Assets comparados ao candidato;saúde200
+nos dois. Conferência real pós-publicação na Netlify com sessão renovada,
+Início/Planejar/Orçamentos/Perfil/Aparência e dados concluídos.
+
+Produção original5166078 e main ec3b6c7 não receberam o candidato: permanecem
+os impedimentos externos de custódia/rotina operacional, Telegram e privacidade
+registrados no adendo R7. WhatsApp/Instagram adiados por decisão do titular.
+Nenhum gasto, contratação, cobrança real ou compra de domínio. Pesquisa oficial
+de preços/subdomínios está em pesquisa-dominios-2026-12-07.md.
+
+Evidências únicas na worktree de lançamento:docs/EXECUCAO-LANCAMENTO-2026-12-07.md
+e docs/evidencias/lancamento-2026-12-07/deploy-homologacao-r8.json.

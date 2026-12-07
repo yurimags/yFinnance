@@ -24,4 +24,4 @@ Cliques rápidos; perda de foco; movimento reduzido dinâmico; logout/ocultar va
 - [x] Subagente independente revisa contrato/risco e verifica direção, cancelamento e saída limpa com regressões próprias.
 - [x] Root conclui suíte baseline do refino, revisa/integrar drafts e registra RED/GREEN; adiciona mapa HTTP e testes ao arquivo tests/casca.test.mjs existente.
 - [x] Foco e suíte completa final no banco local isolado; não ampliar limites nem remover casos para passar.
-- [ ] Commit com arquivos nomeados, push e homologação identificada; conferir app/API reais e navegador desktop/móvel/temas. Atualizar execução e preservar pendências externas de produção.
+- [x] Commit com arquivos nomeados, push e homologação identificada; conferir app/API reais e navegador desktop/móvel/temas. Atualizar execução e preservar pendências externas de produção.

@@ -1,0 +1,70 @@
+{
+  "revisaoFuncional": "5b566842500dd7ba5c09ac42c3afdcab7d17d627",
+  "tag": "yf-lancamento-validado-local-2026-12-07-r8",
+  "branch": "lancamento/validacao-2026-12-07",
+  "suíte": {
+    "aprovados": 1384,
+    "total": 1384,
+    "fail": 0,
+    "skip": 0,
+    "cancel": 0,
+    "todo": 0,
+    "node": "22.23.5",
+    "banco": "127.0.0.1:55437/yf_lancamento_sintetico",
+    "durationMs": 442188.7269
+  },
+  "netlify": {
+    "site": "e8c6834e-5a66-4738-958b-e9a2ce9551c6",
+    "team": "yurimags",
+    "plano": "Free Legacy sem cartão; não alterado",
+    "deploy": "6b17344d993e5560fcb4fcdb",
+    "status": "Published",
+    "duracaoBuildSegundos": 21,
+    "url": "https://yfinnance-homologacao-20261207.netlify.app"
+  },
+  "vercel": {
+    "projeto": "prj_4Mfix06xkS7aw97QWWzb1tSEXfXO",
+    "team": "team_6IPOMnOcIYYkEDVqLlKCfocX",
+    "deploy": "dpl_5Pu4sXdnBXN3dUw7Y4u58ujeQKSy",
+    "status": "READY",
+    "url": "https://yfinnance-homologacao-20261207.vercel.app",
+    "stagingSha256": "3e5ee823d32adbc5471f39a9be0da2845f8fb66cab538786ec9825505508d085",
+    "arquivos": 182
+  },
+  "bancoHospedado": "Neon Free rapid-water-94447087, exclusivamente homologação sintética",
+  "producao": {
+    "alterada": false,
+    "revisao": "5166078bbefa2409bc3f22e8684f7354ffcb0722",
+    "deploy": "dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2",
+    "main": "ec3b6c73557a5a9be750c5043a5db0f2d72fed71"
+  },
+  "cuaHospedada": {
+    "sessaoSinteticaRenovadaAposReload": true,
+    "conta": "teste-http-r5-mxdq9yvm-950349-a",
+    "telas": [
+      "Início",
+      "Planejar",
+      "Orçamentos",
+      "Perfil",
+      "Aparência"
+    ],
+    "temas": [
+      "escuro 393x852",
+      "claro 1280x900"
+    ],
+    "fonteBricolageConfirmada": true,
+    "ghostFinal": 0,
+    "loadingFinal": 0,
+    "consoleErrosAvisos": 0,
+    "apiReal": true,
+    "interceptacoes": false,
+    "nota": "Aguardou dados reais e fim de animações. Latência hospedada segue material; não equivale a uma nova prova de SLO ou carga. Eixos e teclado medidos em detalhe na CUA local real."
+  },
+  "custos": {
+    "compras": 0,
+    "planosContratados": 0,
+    "cobrancasReais": 0,
+    "dominioComprado": false
+  },
+  "instante": "2026-12-07T22:39:37.720Z"
+}

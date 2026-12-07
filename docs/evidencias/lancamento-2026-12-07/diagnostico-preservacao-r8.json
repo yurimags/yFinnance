@@ -1,0 +1,18 @@
+[
+  {
+    "arquivo": "C:/financas/docs/DIAGNOSTICO-PRODUCAO-2026-12-06.md",
+    "bytesAntes": 24313,
+    "shaAntes": "0158d604b1c1993057b273c496240092af16f9465e9a2831052f0c5312485123",
+    "bytesDepois": 26145,
+    "shaDepois": "b54a3667bf3126a042c17433f5dbdadb00d9aab061d80c268963ddc39553c5f6",
+    "operacao": "append; todos os bytes anteriores preservados"
+  },
+  {
+    "arquivo": "docs/DIAGNOSTICO-PRODUCAO-2026-12-06.md",
+    "bytesAntes": 24311,
+    "shaAntes": "39baceb35ddc48d273db71357ebbd260ca219d6a8ae43a2547379a81d5b04f0b",
+    "bytesDepois": 26143,
+    "shaDepois": "9e55f36b8adef382286e4fb33cb1e06e5f8feea2581c558dee60b90c4804724d",
+    "operacao": "append; todos os bytes anteriores preservados"
+  }
+]
