@@ -135,9 +135,62 @@ export async function prepararBanco({
   aplicarMigrations = true,
   pendentesPermitidas = [],
   criarSeFaltar = false,
+  somenteLeitura = false,
   pool = null,
   silencioso = false,
 } = {}) {
+  const conferir = async (banco, resultadoMigracao, criado, registrarAbertura = true) => {
+    const integridade = await verificarIntegridade(banco, {
+      pendentes: (await migracoesPendentes(banco, dirMigrations)).filter((nome) => !pendentesPermitidas.includes(nome)),
+    });
+    if (!integridade.ok) {
+      throw new ErroDeIntegridade(integridade.problemas);
+    }
+
+    // `_saude` não existe no schema da plataforma; só no do assinante.
+    if (registrarAbertura) {
+      try {
+        await banco.executar('update _saude set ultima_abertura = $1 where id = 1', [new Date().toISOString()]);
+      } catch {
+        // Schema do registro, ou schema recém-criado por uma migration futura.
+      }
+    }
+
+    return {
+      db: banco,
+      schema: banco.schema,
+      criado,
+      dirImportar,
+      dirAnexos,
+      versaoSchema: await versaoDoSchema(banco),
+      migracoesAplicadas: resultadoMigracao.aplicadas,
+      backupPreMigracao: resultadoMigracao.backup,
+      /**
+       * ⛔ SEMPRE `null` até a O.7. O backup automático de 24 h era `VACUUM INTO`
+       * num arquivo; em Postgres é `pg_dump --schema`, que é processo externo e
+       * ainda não existe nesta máquina (P8). O campo fica para que a resposta de
+       * `/api/estado` não mude de forma, e `null` é a resposta honesta: não há
+       * backup automático hoje.
+       */
+      ultimoBackupAutomatico: null,
+    };
+  };
+
+  // A validação de handle existente não provisiona, migra nem registra abertura.
+  // READ ONLY pertence somente a esta transação; o handle devolvido segue normal.
+  if (somenteLeitura) {
+    if (criarSeFaltar) throw new ErroDeIntegridade(['validação somente leitura não pode criar schema']);
+    const banco = abrir(schema, { pool });
+    try {
+      return await transacao(banco, async () => {
+        if (!await banco.um('select 1 from pg_namespace where nspname = $1', [schema])) {
+          throw new ErroDeIntegridade(['o schema esperado não existe para validação']);
+        }
+        return conferir(banco, { aplicadas: [], backup: null }, false, false);
+      }, { somenteLeitura: true, repetivel: true });
+    } catch (e) { await fechar(banco);throw e; }
+  }
+
   /**
    * ⛔ O SCHEMA TEM DE EXISTIR ANTES DA PRIMEIRA CONSULTA. Não é zelo.
    *
@@ -186,39 +239,8 @@ export async function prepararBanco({
     })
     : { aplicadas: [], backup: null };
 
-  const integridade = await verificarIntegridade(banco, {
-    pendentes: (await migracoesPendentes(banco, dirMigrations)).filter((nome) => !pendentesPermitidas.includes(nome)),
-  });
-  if (!integridade.ok) {
-    await fechar(banco);
-    throw new ErroDeIntegridade(integridade.problemas);
-  }
-
-  // `_saude` não existe no schema da plataforma; só no do assinante.
-  try {
-    await banco.executar('update _saude set ultima_abertura = $1 where id = 1', [new Date().toISOString()]);
-  } catch {
-    // Schema do registro, ou schema recém-criado por uma migration futura.
-  }
-
-  return {
-    db: banco,
-    schema: banco.schema,
-    criado,
-    dirImportar,
-    dirAnexos,
-    versaoSchema: await versaoDoSchema(banco),
-    migracoesAplicadas: resultadoMigracao.aplicadas,
-    backupPreMigracao: resultadoMigracao.backup,
-    /**
-     * ⛔ SEMPRE `null` até a O.7. O backup automático de 24 h era `VACUUM INTO`
-     * num arquivo; em Postgres é `pg_dump --schema`, que é processo externo e
-     * ainda não existe nesta máquina (P8). O campo fica para que a resposta de
-     * `/api/estado` não mude de forma, e `null` é a resposta honesta: não há
-     * backup automático hoje.
-     */
-    ultimoBackupAutomatico: null,
-  };
+  try { return await conferir(banco, resultadoMigracao, criado); }
+  catch (e) { await fechar(banco);throw e; }
 }
 
 /**

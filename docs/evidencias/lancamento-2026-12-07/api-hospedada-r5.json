@@ -1,0 +1,3718 @@
+{
+  "inicio": "2026-12-07T20:33:42.611Z",
+  "projeto": "rapid-water-94447087",
+  "store": "store_VudXOn9Bhow5gb4G",
+  "base": "https://yfinnance-homologacao-20261207.netlify.app",
+  "shaCoordenador": "c4043be",
+  "shaLocal": "c4043bea66c77be32e3ddd133e02c54d008927dd",
+  "tenants": [
+    "teste-http-r5-mxdq9yvm-950349-a",
+    "teste-http-r5-mxdq9yvm-950349-b"
+  ],
+  "sintetico": true,
+  "semStripe": true,
+  "preparacao": [
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "registro": true,
+      "schema": true,
+      "usuarioUnico": true,
+      "plano": "essencial",
+      "cortesiaDias": 1,
+      "semStripe": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "registro": true,
+      "schema": true,
+      "usuarioUnico": true,
+      "plano": "essencial",
+      "cortesiaDias": 1,
+      "semStripe": true
+    }
+  ],
+  "casos": [
+    {
+      "nome": "Sessão isolada e Origin",
+      "sucesso": true,
+      "ms": 4204,
+      "fatos": {
+        "tokenECookieDoOutroTenantRecusados": true
+      }
+    },
+    {
+      "nome": "Contas e CRUD a",
+      "sucesso": true,
+      "ms": 27023,
+      "fatos": {
+        "contas": 2,
+        "crudCentavosExatos": true
+      }
+    },
+    {
+      "nome": "Contas e CRUD b",
+      "sucesso": true,
+      "ms": 27237,
+      "fatos": {
+        "contas": 2,
+        "crudCentavosExatos": true
+      }
+    },
+    {
+      "nome": "Parcelamento concorrente e replay após descarte da resposta",
+      "sucesso": true,
+      "ms": 28252,
+      "fatos": {
+        "concorrentesMesmoId": 1,
+        "parcelas": 3,
+        "somaCentavos": -10001,
+        "replaySemDuplicacao": true,
+        "simulacao": "resposta HTTP recebida e descartada pelo consumidor; sem alegar falha real da rede"
+      }
+    },
+    {
+      "nome": "Fatura: vínculo, pagamento e estorno do pagamento",
+      "sucesso": true,
+      "ms": 25104,
+      "fatos": {
+        "fatura": 1,
+        "pagamentoRevertido": true
+      }
+    },
+    {
+      "nome": "Orçamento, recorrência e relatórios",
+      "sucesso": false,
+      "ms": 11387,
+      "erro": "POST /orcamentos/copiar: HTTP200; sem JSON"
+    },
+    {
+      "nome": "Sessão isolada entre tenants",
+      "sucesso": true,
+      "ms": 4206,
+      "fatos": {
+        "tokenECookieDoOutroTenantRecusados": true
+      }
+    },
+    {
+      "nome": "Orçamento, recorrência e relatórios",
+      "sucesso": true,
+      "ms": 78810,
+      "fatos": {
+        "orcamentoCentavos": 50000,
+        "recorrenciaSemDuplicacao": 1,
+        "relatorios": [
+          "por_categoria",
+          "receita_para_categoria",
+          "serie_temporal",
+          "essencial_discricionario",
+          "comparativo",
+          "contrapartes",
+          "dia_da_semana"
+        ]
+      }
+    },
+    {
+      "nome": "D7 CSV: duas compras iguais, revisão, concorrência e reenvio",
+      "sucesso": true,
+      "ms": 83923,
+      "fatos": {
+        "revisaoObrigatoria": true,
+        "comprasPreservadas": 2,
+        "concorrencia": [
+          201,
+          409
+        ],
+        "reenvioDuplicadas": 2,
+        "reversaoCompleta": true,
+        "arquivoDoOutroInacessivel": true
+      }
+    },
+    {
+      "nome": "Formato sintético Bradesco extrato-pdf-texto",
+      "sucesso": true,
+      "ms": 60457,
+      "fatos": {
+        "dados": "inteiramente sintéticos; não exportação real de banco",
+        "sha256": "d1f85d5663525ad8cf7682f84b6ad4b3f4c604e4663f5799181656e5706421c9",
+        "bytes": 1168,
+        "valores": [
+          150000,
+          -2540,
+          -1060
+        ],
+        "leitura": "texto",
+        "ocrRevisado": false,
+        "gravadas": 3,
+        "reenvioDuplicadas": 3,
+        "reversao": true
+      }
+    },
+    {
+      "nome": "Formato sintético Bradesco extrato-pdf-ocr",
+      "sucesso": true,
+      "ms": 91995,
+      "fatos": {
+        "dados": "inteiramente sintéticos; não exportação real de banco",
+        "sha256": "8a6b2606c402e0adfef1e310b94b3112eaae7746d1e3af07ec58c30be0317949",
+        "bytes": 73711,
+        "valores": [
+          150000,
+          -2540,
+          -1060
+        ],
+        "leitura": "ocr",
+        "ocrRevisado": true,
+        "gravadas": 3,
+        "reenvioDuplicadas": 3,
+        "reversao": true
+      }
+    },
+    {
+      "nome": "Formato sintético Bradesco extrato-csv",
+      "sucesso": true,
+      "ms": 74210,
+      "fatos": {
+        "dados": "inteiramente sintéticos; não exportação real de banco",
+        "sha256": "162284d276390201097ba0413af49863c763feb834493610a4879685a75675fa",
+        "bytes": 179,
+        "valores": [
+          150000,
+          -2540,
+          -1060
+        ],
+        "leitura": "csv_conta",
+        "ocrRevisado": false,
+        "gravadas": 3,
+        "reenvioDuplicadas": 3,
+        "reversao": true
+      }
+    },
+    {
+      "nome": "Formato sintético Bradesco extrato-ofx",
+      "sucesso": true,
+      "ms": 63305,
+      "fatos": {
+        "dados": "inteiramente sintéticos; não exportação real de banco",
+        "sha256": "17a567a4af6165be20cf2e5cc5e6dd4def56707a8c2ab171f4bc4f42ee35249c",
+        "bytes": 660,
+        "valores": [
+          150000,
+          -2540,
+          -1060
+        ],
+        "leitura": "ofx",
+        "ocrRevisado": false,
+        "gravadas": 3,
+        "reenvioDuplicadas": 3,
+        "reversao": true
+      }
+    },
+    {
+      "nome": "Formato sintético Bradesco fatura-pdf-texto",
+      "sucesso": true,
+      "ms": 56564,
+      "fatos": {
+        "dados": "inteiramente sintéticos; não exportação real de banco",
+        "sha256": "7c65fe570e4f62b15b96e3d4bc3baa708fbfe35154d344a7f304d68ff2a6731a",
+        "bytes": 924,
+        "valores": [
+          -2540,
+          -1060,
+          500
+        ],
+        "leitura": "texto",
+        "ocrRevisado": false,
+        "gravadas": 3,
+        "reenvioDuplicadas": 3,
+        "reversao": true
+      }
+    },
+    {
+      "nome": "Formato sintético Bradesco fatura-pdf-ocr",
+      "sucesso": true,
+      "ms": 81456,
+      "fatos": {
+        "dados": "inteiramente sintéticos; não exportação real de banco",
+        "sha256": "056dcc118ab820be1b8231c095d1faf43dd24b5db47eca9005fdb80f4ca31d89",
+        "bytes": 47830,
+        "valores": [
+          -2540,
+          -1060,
+          500
+        ],
+        "leitura": "ocr",
+        "ocrRevisado": true,
+        "gravadas": 3,
+        "reenvioDuplicadas": 3,
+        "reversao": true
+      }
+    },
+    {
+      "nome": "Formato sintético Bradesco fatura-csv",
+      "sucesso": true,
+      "ms": 55520,
+      "fatos": {
+        "dados": "inteiramente sintéticos; não exportação real de banco",
+        "sha256": "f151b651d4b97d99b885af0ff18d38d3f989c3594f8d41a8c038fe8e5fa263b5",
+        "bytes": 154,
+        "valores": [
+          -2540,
+          -1060,
+          500
+        ],
+        "leitura": "csv_fatura",
+        "ocrRevisado": false,
+        "gravadas": 3,
+        "reenvioDuplicadas": 3,
+        "reversao": true
+      }
+    },
+    {
+      "nome": "Formato sintético Bradesco fatura-ofx",
+      "sucesso": true,
+      "ms": 69879,
+      "fatos": {
+        "dados": "inteiramente sintéticos; não exportação real de banco",
+        "sha256": "1171d99ff7ed9026df1033ae6dc913bcc077a5db318c5c1af6eb9e0815e3db2a",
+        "bytes": 641,
+        "valores": [
+          -2540,
+          -1060,
+          500
+        ],
+        "leitura": "ofx",
+        "ocrRevisado": false,
+        "gravadas": 3,
+        "reenvioDuplicadas": 3,
+        "reversao": true
+      }
+    },
+    {
+      "nome": "Exportações, direitos e sessão encerrada",
+      "sucesso": false,
+      "ms": 38618,
+      "erro": "POST /exportar: HTTP502; sem JSON"
+    },
+    {
+      "nome": "Exportação não inclui material de autenticação",
+      "sucesso": true,
+      "ms": 20444,
+      "fatos": {
+        "chavesInternasAusentes": true,
+        "somenteContasDaFixture": true
+      }
+    },
+    {
+      "nome": "Origin externo não autoriza mutação",
+      "sucesso": true,
+      "ms": 5730,
+      "fatos": {
+        "originExternoRecusado": true,
+        "semEfeito": true
+      }
+    },
+    {
+      "nome": "Transferência entre contas: pareamento e reversão",
+      "sucesso": true,
+      "ms": 63476,
+      "fatos": {
+        "pernas": 2,
+        "somaCentavos": 0,
+        "foraResultado": true,
+        "reversaoSoltaPar": true
+      }
+    },
+    {
+      "nome": "Sobreposição sem FITID: repetida e distinta explícitas",
+      "sucesso": true,
+      "ms": 103357,
+      "fatos": {
+        "confirmacaoAmbigua409": true,
+        "repetidaExcluidaNaPrevia": true,
+        "distintaPreservada": true,
+        "reenvio": 2
+      }
+    },
+    {
+      "nome": "Estorno importado vincula compra e desfazer preserva original",
+      "sucesso": true,
+      "ms": 32890,
+      "fatos": {
+        "estornoCentavos": 1790,
+        "compraOriginalPreservada": true
+      }
+    },
+    {
+      "nome": "Direitos: download direto, isolamento e protocolo não exigido na conta normal",
+      "sucesso": true,
+      "ms": 33075,
+      "fatos": {
+        "downloadSemProtocolo": true,
+        "somenteContasDaFixture": true,
+        "tokenDoOutroTenantRecusado": true,
+        "solicitacaoAdministrativaDesnecessaria400": true
+      }
+    },
+    {
+      "nome": "Logout revoga access e refresh da própria sessão",
+      "sucesso": true,
+      "ms": 16701,
+      "fatos": {
+        "accessRecusado401": true,
+        "refreshRecusado401": true,
+        "segundaFamiliaPermaneceuValida200": true
+      }
+    },
+    {
+      "nome": "Comparação estável: séries, categorias e contas sem escritas financeiras",
+      "sucesso": false,
+      "ms": 11440,
+      "erro": "Expected values to be strictly equal:\n+ actual - expected\n\n+ -0\n- 0\n"
+    },
+    {
+      "nome": "Comparação estável: séries, categorias e contas sem escritas financeiras",
+      "sucesso": true,
+      "ms": 74989,
+      "fatos": {
+        "antes": {
+          "transacoes": {
+            "n": 9,
+            "assinatura": "e56a5f1a0ac3163814e5acf8187cd80e"
+          },
+          "contas": {
+            "n": 3,
+            "assinatura": "77b533d4097841d52c2e326ab25d96a2"
+          },
+          "categorias": {
+            "n": 62,
+            "assinatura": "3730a7480ea2d51f48fac57b60c7dc70"
+          }
+        },
+        "depois": {
+          "transacoes": {
+            "n": 9,
+            "assinatura": "e56a5f1a0ac3163814e5acf8187cd80e"
+          },
+          "contas": {
+            "n": 3,
+            "assinatura": "77b533d4097841d52c2e326ab25d96a2"
+          },
+          "categorias": {
+            "n": 62,
+            "assinatura": "3730a7480ea2d51f48fac57b60c7dc70"
+          }
+        },
+        "rodadas": [
+          {
+            "rodada": 1,
+            "contas": [
+              {
+                "conta_id": 1,
+                "tipo": "conta_corrente",
+                "moeda": "BRL",
+                "saldo_centavos": 98500
+              },
+              {
+                "conta_id": 2,
+                "tipo": "cartao_credito",
+                "moeda": "BRL",
+                "saldo_centavos": -25992
+              },
+              {
+                "conta_id": 3,
+                "tipo": "conta_corrente",
+                "moeda": "BRL",
+                "saldo_centavos": 0
+              }
+            ],
+            "periodos": [
+              {
+                "tipo": "dia",
+                "de": "2026-12-07",
+                "ate": "2026-12-07",
+                "regime": "competencia",
+                "receitaGastoCentavos": 0,
+                "categoriasGastoCentavos": 0,
+                "serieGastoCentavos": 0,
+                "maiorCategoriaCentavos": 0,
+                "percentualMaior": null
+              },
+              {
+                "tipo": "semana",
+                "de": "2026-12-07",
+                "ate": "2026-12-13",
+                "regime": "competencia",
+                "receitaGastoCentavos": 0,
+                "categoriasGastoCentavos": 0,
+                "serieGastoCentavos": 0,
+                "maiorCategoriaCentavos": 0,
+                "percentualMaior": null
+              },
+              {
+                "tipo": "mes",
+                "de": "2026-12-01",
+                "ate": "2026-12-31",
+                "regime": "competencia",
+                "receitaGastoCentavos": 14156,
+                "categoriasGastoCentavos": 14156,
+                "serieGastoCentavos": 14156,
+                "maiorCategoriaCentavos": 14156,
+                "percentualMaior": 100
+              },
+              {
+                "tipo": "ano",
+                "de": "2026-01-01",
+                "ate": "2026-12-31",
+                "regime": "competencia",
+                "receitaGastoCentavos": 14156,
+                "categoriasGastoCentavos": 14156,
+                "serieGastoCentavos": 14156,
+                "maiorCategoriaCentavos": 14156,
+                "percentualMaior": 100
+              }
+            ]
+          },
+          {
+            "rodada": 2,
+            "contas": [
+              {
+                "conta_id": 1,
+                "tipo": "conta_corrente",
+                "moeda": "BRL",
+                "saldo_centavos": 98500
+              },
+              {
+                "conta_id": 2,
+                "tipo": "cartao_credito",
+                "moeda": "BRL",
+                "saldo_centavos": -25992
+              },
+              {
+                "conta_id": 3,
+                "tipo": "conta_corrente",
+                "moeda": "BRL",
+                "saldo_centavos": 0
+              }
+            ],
+            "periodos": [
+              {
+                "tipo": "dia",
+                "de": "2026-12-07",
+                "ate": "2026-12-07",
+                "regime": "competencia",
+                "receitaGastoCentavos": 0,
+                "categoriasGastoCentavos": 0,
+                "serieGastoCentavos": 0,
+                "maiorCategoriaCentavos": 0,
+                "percentualMaior": null
+              },
+              {
+                "tipo": "semana",
+                "de": "2026-12-07",
+                "ate": "2026-12-13",
+                "regime": "competencia",
+                "receitaGastoCentavos": 0,
+                "categoriasGastoCentavos": 0,
+                "serieGastoCentavos": 0,
+                "maiorCategoriaCentavos": 0,
+                "percentualMaior": null
+              },
+              {
+                "tipo": "mes",
+                "de": "2026-12-01",
+                "ate": "2026-12-31",
+                "regime": "competencia",
+                "receitaGastoCentavos": 14156,
+                "categoriasGastoCentavos": 14156,
+                "serieGastoCentavos": 14156,
+                "maiorCategoriaCentavos": 14156,
+                "percentualMaior": 100
+              },
+              {
+                "tipo": "ano",
+                "de": "2026-01-01",
+                "ate": "2026-12-31",
+                "regime": "competencia",
+                "receitaGastoCentavos": 14156,
+                "categoriasGastoCentavos": 14156,
+                "serieGastoCentavos": 14156,
+                "maiorCategoriaCentavos": 14156,
+                "percentualMaior": 100
+              }
+            ]
+          }
+        ],
+        "dadosFinanceirosEstaveisObservados": true,
+        "percentual114Reproduzido": false,
+        "limite": "Sem escritor conhecido durante a comparação, fingerprints antes/depois iguais; não explica causalmente a captura anterior durante escritas."
+      }
+    },
+    {
+      "nome": "Direitos sob suspensão: fila real, sem fabricar decisão de operador",
+      "sucesso": false,
+      "ms": 15926,
+      "erro": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'aberta'\n- 'pendente'\n"
+    },
+    {
+      "nome": "Direitos sob suspensão: fila real, sem fabricar decisão de operador",
+      "sucesso": true,
+      "ms": 36775,
+      "fatos": {
+        "financeiroBloqueado": true,
+        "exportSemDecisaoBloqueado": true,
+        "pedidoUnicoPendente": true,
+        "pedidoNaoHerdadoPorOutraFamilia": true,
+        "operador": "aprovação não exercitada; nenhum operador preexistente ou universal usado"
+      }
+    }
+  ],
+  "http": [
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 9758,
+      "bytes": 654,
+      "netlifyId": "01M993D59M30J0NAH0MWWXMC1A",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=9271.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 7939,
+      "bytes": 654,
+      "netlifyId": "01M993DEXCV30RWXK9C0Z0QVK4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=7765.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/contas",
+      "metodo": "GET",
+      "status": 401,
+      "ms": 1437,
+      "bytes": 27,
+      "netlifyId": "01M993DPNHDPPAPRY9MJ5NFB0T",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1260.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\"",
+      "erro": "sessão expirada"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/auth/refresh",
+      "metodo": "POST",
+      "status": 401,
+      "ms": 2694,
+      "bytes": 64,
+      "netlifyId": "01M993DR4Q47DW35XM3MCQAGX9",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2522.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\"",
+      "erro": "sessão inválida"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 3566,
+      "bytes": 431,
+      "netlifyId": "01M993DTV88032BMTJAASMSJZH",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3405.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 3585,
+      "bytes": 421,
+      "netlifyId": "01M993DYG46VZX177P4K835JV7",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3398.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 3701,
+      "bytes": 1154,
+      "netlifyId": "01M993E22FEMB5WT13DSWNQM0N",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3540.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes/1",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2988,
+      "bytes": 1154,
+      "netlifyId": "01M993E5Q51XZC73T3X0AM8MMB",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2646.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes/1",
+      "metodo": "PUT",
+      "status": 200,
+      "ms": 3578,
+      "bytes": 1158,
+      "netlifyId": "01M993E8NVPAYZPEM9QKXJY2H3",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3406.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes/1",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 3562,
+      "bytes": 1277,
+      "netlifyId": "01M993EC7ZKCKWHNK69NQXSFVP",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3404.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes/1",
+      "metodo": "GET",
+      "status": 404,
+      "ms": 2877,
+      "bytes": 66,
+      "netlifyId": "01M993EFRDQT5GSN16SM36PWN4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2523.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\"",
+      "erro": "lançamento não encontrado"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2691,
+      "bytes": 1507,
+      "netlifyId": "01M993EJHAHSJ1Z41WK3HCPST6",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2516.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/contas",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 3563,
+      "bytes": 431,
+      "netlifyId": "01M993EN7MEYFNRR78KHM6G01K",
+      "serverTiming": "yf_ctx;dur=0.7, yf_rota;dur=3398.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/contas",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 3892,
+      "bytes": 421,
+      "netlifyId": "01M993ERS8HHWZ0582RS352EGP",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3732.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 3694,
+      "bytes": 1154,
+      "netlifyId": "01M993EWNN3B55DBEQPFDJZ7VA",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3528.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes/1",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3187,
+      "bytes": 1154,
+      "netlifyId": "01M993F0A8SYHPC8DAE2FS2TZC",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2643.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes/1",
+      "metodo": "PUT",
+      "status": 200,
+      "ms": 3566,
+      "bytes": 1158,
+      "netlifyId": "01M993F3F29399MPNSVDPEMHMV",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3408.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes/1",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 3567,
+      "bytes": 1277,
+      "netlifyId": "01M993F70WRKGT2X37Q8P0EY6H",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3402.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes/1",
+      "metodo": "GET",
+      "status": 404,
+      "ms": 2707,
+      "bytes": 66,
+      "netlifyId": "01M993FAH8V4YCD62NF34RRQQA",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2516.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\"",
+      "erro": "lançamento não encontrado"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/contas",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2673,
+      "bytes": 1507,
+      "netlifyId": "01M993FD4Z89VS2ST1805VSJ7W",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2515.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/parcelamentos",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 5597,
+      "bytes": 4858,
+      "netlifyId": "01M993FFTX5PA9K9BJ5YDGFTAK",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5430.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/parcelamentos",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 9658,
+      "bytes": 4858,
+      "netlifyId": "01M993FFYVFRQBDQG6AECJFEBA",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=9486.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/parcelamentos/1",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3690,
+      "bytes": 4858,
+      "netlifyId": "01M993FSDKZ5WZTJD43NX1QB2A",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3155.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/parcelamentos",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 5251,
+      "bytes": 4831,
+      "netlifyId": "01M993FX525RP6XWH95XC9R6DW",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5065.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/parcelamentos",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 3192,
+      "bytes": 4831,
+      "netlifyId": "01M993G2BJ2WSKNNF5T0KS680M",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3027.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/parcelamentos",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2721,
+      "bytes": 1314,
+      "netlifyId": "01M993G5GAD908RDNNSWEJP3TS",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2527.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/parcelamentos",
+      "metodo": "POST",
+      "status": 409,
+      "ms": 3222,
+      "bytes": 148,
+      "netlifyId": "01M993G86PE799CC3SJVQZXCVA",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3025.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\"",
+      "erro": "esta chave de idempotência já foi usada em outro pedido; abra o formulário de novo"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 3700,
+      "bytes": 1162,
+      "netlifyId": "01M993GBDJ06SD9VQPQZSPHF4F",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3545.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/faturas/vincular",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 3829,
+      "bytes": 83,
+      "netlifyId": "01M993GF3JS4R51GFTW8WQVMBK",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3661.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/faturas?conta_id=2",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3446,
+      "bytes": 2007,
+      "netlifyId": "01M993GJV8KMQW72FR4PJPS6FE",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3281.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/faturas/1/pagamento",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 3953,
+      "bytes": 178,
+      "netlifyId": "01M993GP9A4AJKMBZ3899FATGB",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3791.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/faturas/1",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3107,
+      "bytes": 7025,
+      "netlifyId": "01M993GT5X8RCQSR5YK1VM24XP",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2906.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/faturas/1/pagamento",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 3816,
+      "bytes": 38,
+      "netlifyId": "01M993GX8DWTX134YG0H7Y34FS",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3661.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/faturas/1",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2948,
+      "bytes": 5444,
+      "netlifyId": "01M993H0ZSME38D70KK8XG287C",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2782.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/categorias",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3493,
+      "bytes": 50070,
+      "netlifyId": "01M993H3VWHSJF066MYR2YKND0",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3320.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/orcamentos",
+      "metodo": "PUT",
+      "status": 200,
+      "ms": 4069,
+      "bytes": 219,
+      "netlifyId": "01M993H7EEAZV8APVMAJDJQY89",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3909.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/orcamentos/copiar",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 3579,
+      "bytes": 37,
+      "netlifyId": "01M993HBFTHMNKRBCA1M08N1PM",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3403.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 8348,
+      "bytes": 353,
+      "netlifyId": "01M993HEZR8G16QGKKZH06KWR4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8183.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2696,
+      "bytes": 300,
+      "netlifyId": "01M993HQ9VN47N8SVMH28WA7X8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2523.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 8363,
+      "bytes": 4780,
+      "netlifyId": "01M993HT0A2MVRF8QR0MZMYVBR",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8202.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 409,
+      "ms": 8981,
+      "bytes": 117,
+      "netlifyId": "01M993J28CBXSSJQ8Q5XTPQR9G",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8821.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\"",
+      "erro": "confira se cada compra igual selecionada é distinta ou repetida"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 8348,
+      "bytes": 4741,
+      "netlifyId": "01M993JB390F64BXVENRZNZQ29",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8186.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"66dddc9d-8b59-469d-9b7a-d30a110143f4\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 3885,
+      "bytes": 676,
+      "netlifyId": "01M993PHE6468PYNJSVZYRV549",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3639.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 3048,
+      "bytes": 676,
+      "netlifyId": "01M993PNAK1GA3958GNTHFXXNX",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2875.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/contas",
+      "metodo": "GET",
+      "status": 401,
+      "ms": 1429,
+      "bytes": 27,
+      "netlifyId": "01M993PR9XC3Q8TRZZMP201R49",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1260.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\"",
+      "erro": "sessão expirada"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/auth/refresh",
+      "metodo": "POST",
+      "status": 401,
+      "ms": 2692,
+      "bytes": 64,
+      "netlifyId": "01M993PSS8DGTBX7ABVRMVR285",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2531.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\"",
+      "erro": "sessão inválida"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/categorias",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3523,
+      "bytes": 50070,
+      "netlifyId": "01M993PWE9Z3A6WGJ87D2NWCBD",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3319.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/orcamentos",
+      "metodo": "PUT",
+      "status": 200,
+      "ms": 4326,
+      "bytes": 219,
+      "netlifyId": "01M993PZXZC0483CPEEG5TY8J1",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=4164.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/orcamentos/copiar",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 3439,
+      "bytes": 37,
+      "netlifyId": "01M993Q47MRMHX4X2MF8FS3CV8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3277.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/orcamentos?mes=2027-01",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3696,
+      "bytes": 815,
+      "netlifyId": "01M993Q7K3YEFRSCHCKPQZHDCJ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3537.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/assinaturas",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 3572,
+      "bytes": 722,
+      "netlifyId": "01M993QB948P46MHPPN6J6K2Z2",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3410.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/assinaturas/provisionar",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 3964,
+      "bytes": 1506,
+      "netlifyId": "01M993QEV5Y1HC719VXVRN2SFS",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3806.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/assinaturas/provisionar",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 2962,
+      "bytes": 39,
+      "netlifyId": "01M993QJTEN0B33H1VB1G1KP6B",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2774.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2944,
+      "bytes": 11490,
+      "netlifyId": "01M993QNPEM5VQKAVYMQSC4VWF",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2780.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2051,
+      "bytes": 189,
+      "netlifyId": "01M993QRJD1D13A2KNV61K60P4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1892.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/por_categoria?de=2026-12-01&ate=2026-12-31",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3322,
+      "bytes": 409,
+      "netlifyId": "01M993QTJJ5233BQCGV4ADTVZ9",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3162.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/receita_para_categoria?de=2026-12-01&ate=2026-12-31",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2693,
+      "bytes": 566,
+      "netlifyId": "01M993QXTD9XK21D9DGAYK03J8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2530.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/serie_temporal?de=2026-12-01&ate=2026-12-31",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2701,
+      "bytes": 349,
+      "netlifyId": "01M993R0EMWH61S2QA8T7SE0Y8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2531.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/essencial_discricionario?de=2026-12-01&ate=2026-12-31",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2684,
+      "bytes": 557,
+      "netlifyId": "01M993R3326E2442801C2DJE1J",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2521.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/comparativo?de=2026-12-01&ate=2026-12-31",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 4588,
+      "bytes": 561,
+      "netlifyId": "01M993R5PXKA9Q5B7R2WBV98D0",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=4414.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/contrapartes?de=2026-12-01&ate=2026-12-31",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2688,
+      "bytes": 1131,
+      "netlifyId": "01M993RA6B38Z5GRJZHN876SG9",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2522.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/dia_da_semana?de=2026-12-01&ate=2026-12-31",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2684,
+      "bytes": 1656,
+      "netlifyId": "01M993RCTDYQK8PY53G762JWP4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2527.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/fluxo?meses=3",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3712,
+      "bytes": 1708,
+      "netlifyId": "01M993RFEA1MDJ5Q3W8ZSN64CJ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3544.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/integridade",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 22840,
+      "bytes": 743,
+      "netlifyId": "01M993RK2B7Y286FRTDKY9MTM4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=22682.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/lotes",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2682,
+      "bytes": 605,
+      "netlifyId": "01M993S9C7Q0WTRCCEQ8HF1BRP",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2520.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/lotes/1",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 4072,
+      "bytes": 124,
+      "netlifyId": "01M993SC5HEYR0SQJ0HS1HJ8ZE",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3918.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2721,
+      "bytes": 353,
+      "netlifyId": "01M993SG5YVMADKPQM28GYKYZ4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2522.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2694,
+      "bytes": 300,
+      "netlifyId": "01M993SJWDTDBXYFPSKW05Y8Q2",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2524.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 8361,
+      "bytes": 4780,
+      "netlifyId": "01M993SNJY3FYXM6ECDQAQ7BER",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8201.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 409,
+      "ms": 8982,
+      "bytes": 117,
+      "netlifyId": "01M993SXTHR9K867ZF6Q195HHE",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8830.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\"",
+      "erro": "confira se cada compra igual selecionada é distinta ou repetida"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 8362,
+      "bytes": 4741,
+      "netlifyId": "01M993T6NM1KP5JBRCJZVK1ER1",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8204.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 12517,
+      "bytes": 428,
+      "netlifyId": "01M993TEX7N83Q9ZMRFMXXQZC2",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=12359.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 409,
+      "ms": 19145,
+      "bytes": 128,
+      "netlifyId": "01M993TF1N4BX7552MAR2W6FJF",
+      "serverTiming": "yf_ctx;dur=6687.3, yf_rota;dur=11014.5, yf_reuso;desc=\"0\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\"",
+      "erro": "uma linha marcada mudou ou já foi importada. Gere a prévia de novo."
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2893,
+      "bytes": 3087,
+      "netlifyId": "01M993V1QPM1ZE7QSHZYAKMKJQ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2687.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2601,
+      "bytes": 308,
+      "netlifyId": "01M993V4PP1S0Z2HJRFW01KHZG",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2438.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 5656,
+      "bytes": 5396,
+      "netlifyId": "01M993V7A9KAGY9RQKHV0GK2XM",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5478.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/inspecionar",
+      "metodo": "POST",
+      "status": 404,
+      "ms": 8114,
+      "bytes": 86,
+      "netlifyId": "01M993VCXCT2JM5ENERTDB1T4S",
+      "serverTiming": "yf_ctx;dur=0.2, yf_rota;dur=7950.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\"",
+      "erro": "arquivo enviado não encontrado"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/lotes/2",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 3943,
+      "bytes": 124,
+      "netlifyId": "01M993VMX4YZSM8GQ14VC7K0Q9",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3785.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2633,
+      "bytes": 353,
+      "netlifyId": "01M993VRSEZWT94PRNZ2FRXNJJ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2435.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2614,
+      "bytes": 353,
+      "netlifyId": "01M993VVH75FS1PWVEZPH51NRQ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2441.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2605,
+      "bytes": 309,
+      "netlifyId": "01M993VY530S6WZQEVB2TXP3RX",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2441.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 15388,
+      "bytes": 6551,
+      "netlifyId": "01M993W0RRP1WE5RAFZPRX00SF",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=15232.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2589,
+      "bytes": 353,
+      "netlifyId": "01M993WFSMDEZZJFE25Y0P15TF",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2433.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 18906,
+      "bytes": 444,
+      "netlifyId": "01M993WJG2RSWDDZ9F83QT0XWX",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=18749.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2890,
+      "bytes": 4441,
+      "netlifyId": "01M993X4ZVR8N5FNA0D50T1MK6",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2687.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2602,
+      "bytes": 309,
+      "netlifyId": "01M993X7YBT4AKR0VEXP5MMWXW",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2439.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 5655,
+      "bytes": 7212,
+      "netlifyId": "01M993XAHYJBHZDVYCXD2ED2J3",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5485.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/lotes/3",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 3944,
+      "bytes": 124,
+      "netlifyId": "01M993XG50TDJ1VD522WW6J6ME",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3777.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2629,
+      "bytes": 353,
+      "netlifyId": "01M993XM1ENGF1BPXC9EXEPGVY",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2434.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2603,
+      "bytes": 353,
+      "netlifyId": "01M993XPJGHA550PY0CZPB9J9J",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2438.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2915,
+      "bytes": 308,
+      "netlifyId": "01M993XS6139VV1ZTG7MJ7GV00",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2675.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 19294,
+      "bytes": 6657,
+      "netlifyId": "01M993XW4XS5F6TT4789W2J9MR",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=19129.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2598,
+      "bytes": 353,
+      "netlifyId": "01M993YEZW76M5FTE7FVS5JPY2",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2434.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 409,
+      "ms": 18757,
+      "bytes": 118,
+      "netlifyId": "01M993YHPCM9NJYRJT2R9XMR3E",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=18597.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\"",
+      "erro": "revise os campos ilegíveis e as divergências antes de confirmar"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 22936,
+      "bytes": 440,
+      "netlifyId": "01M993Z46C2HD8522FGPBDTCKH",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=22776.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2902,
+      "bytes": 4443,
+      "netlifyId": "01M993ZTN1E4FN2BXDZXRC35EK",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2681.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2885,
+      "bytes": 308,
+      "netlifyId": "01M993ZXMB79PQ064RWTJSM0SQ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2677.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 9655,
+      "bytes": 7320,
+      "netlifyId": "01M99400GPSSTBSAAZREANC4B6",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=9481.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/lotes/4",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 3929,
+      "bytes": 124,
+      "netlifyId": "01M9940A0PQW539F4HFVDN1SND",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3775.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2618,
+      "bytes": 353,
+      "netlifyId": "01M9940DWJQW7PK9S4T444KYWH",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2433.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2593,
+      "bytes": 353,
+      "netlifyId": "01M9940GDC5NPZZQK66F2JYQ27",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2433.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2597,
+      "bytes": 306,
+      "netlifyId": "01M9940K0MQV6JG5QFA5K5KSR4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2437.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 14783,
+      "bytes": 6144,
+      "netlifyId": "01M9940NM5GVVK7PEWWXEVKVBY",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=14613.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2592,
+      "bytes": 353,
+      "netlifyId": "01M9941420EY677WXPQHM7YKZN",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2435.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 18892,
+      "bytes": 440,
+      "netlifyId": "01M99416RCZ1XZ031MS8XYQW58",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=18736.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2878,
+      "bytes": 4453,
+      "netlifyId": "01M9941S7X2QWPPT7G1KS7V2AH",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2680.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2643,
+      "bytes": 306,
+      "netlifyId": "01M9941W5YJ3W2H0B3QM1JP8CR",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2463.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 5649,
+      "bytes": 6733,
+      "netlifyId": "01M9941YTWP7XH2QCHN5PKM1EV",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5476.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/lotes/5",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 3932,
+      "bytes": 124,
+      "netlifyId": "01M99424DK33SJTX5BJKBFZF8X",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3772.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"2f7ef907-79d0-46ed-9a01-af752e9630d0\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 17020,
+      "bytes": 353,
+      "netlifyId": "01M99428AW81P72EG7SSF5WKYJ",
+      "serverTiming": "yf_ctx;dur=6867.1, yf_rota;dur=8568.3, yf_reuso;desc=\"0\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3015,
+      "bytes": 353,
+      "netlifyId": "01M9942RXGM930YYPK8CZDCV94",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2513.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2673,
+      "bytes": 297,
+      "netlifyId": "01M9942VZYGVTSC6NTQKE11AAR",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2511.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 15313,
+      "bytes": 6239,
+      "netlifyId": "01M9942YNMG0MDGMJVK8ZY4KS9",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=15095.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2685,
+      "bytes": 353,
+      "netlifyId": "01M9943DM6KM2Z6M2X1RVFSPPK",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2511.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 19495,
+      "bytes": 432,
+      "netlifyId": "01M9943GDAMRGN2WPWTRAZDYDT",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=19325.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3448,
+      "bytes": 4488,
+      "netlifyId": "01M99443FY9VDBVBPHNF59KDZ1",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2765.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2675,
+      "bytes": 297,
+      "netlifyId": "01M99446ZD049Q24Z1SRCN5M52",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2510.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 5805,
+      "bytes": 6873,
+      "netlifyId": "01M99449N8N80FP94FFEHX3YEZ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5645.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/lotes/6",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 4058,
+      "bytes": 124,
+      "netlifyId": "01M9944FCVD9FXZSSFQW2TS0NZ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3893.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3426,
+      "bytes": 353,
+      "netlifyId": "01M9944KCPW5QQ47Y4RRB9JY3B",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2510.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2678,
+      "bytes": 353,
+      "netlifyId": "01M9944PPWDP1A53VG3Z8S44N1",
+      "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=2515.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2666,
+      "bytes": 309,
+      "netlifyId": "01M9944SFTKKNE7AYQ1F46W8Q0",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2509.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 12706,
+      "bytes": 5774,
+      "netlifyId": "01M9944W5FEAQ0JSF6TXDEFBJ6",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=12543.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2677,
+      "bytes": 353,
+      "netlifyId": "01M99458JMDFT2QS1KXWB5YN05",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2511.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 16727,
+      "bytes": 441,
+      "netlifyId": "01M9945BBH46NKDV4CMTS09YS4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=16561.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2968,
+      "bytes": 4440,
+      "netlifyId": "01M9945VQ9NRQ9CC4KWZKTQX07",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2776.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2677,
+      "bytes": 309,
+      "netlifyId": "01M9945YVB0YK23VK3M0R0QFHJ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2513.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 5807,
+      "bytes": 6592,
+      "netlifyId": "01M99461KPCGY5GREKE7P0DXC6",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5648.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/lotes/7",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 4052,
+      "bytes": 124,
+      "netlifyId": "01M99467BHJ82RN59A4A9HEPE1",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3893.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2696,
+      "bytes": 353,
+      "netlifyId": "01M9946BB3Q5FBFNEE5STWHW66",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2510.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2670,
+      "bytes": 353,
+      "netlifyId": "01M9946DYHR4TF6FT9WMT84SCG",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2509.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2962,
+      "bytes": 309,
+      "netlifyId": "01M9946GM9TX450TPDVPZFWG5G",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2769.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 15806,
+      "bytes": 5882,
+      "netlifyId": "01M9946KK7FZBJAM470HV1HKMH",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=15629.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2686,
+      "bytes": 353,
+      "netlifyId": "01M994731B2GJF2VRN1PDCQG72",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2514.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 409,
+      "ms": 15190,
+      "bytes": 118,
+      "netlifyId": "01M99475TJHGNRYRFTC1J46583",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=15036.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\"",
+      "erro": "revise os campos ilegíveis e as divergências antes de confirmar"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 19721,
+      "bytes": 437,
+      "netlifyId": "01M9947MTGZGDM67PHHGMPR0CN",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=19558.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3005,
+      "bytes": 4440,
+      "netlifyId": "01M994884CXC15MWNN7NSTW21J",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2788.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2958,
+      "bytes": 309,
+      "netlifyId": "01M9948B61VBCBXF5PR5FXN7NK",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2758.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 8879,
+      "bytes": 6700,
+      "netlifyId": "01M9948E4RH7N8HTSKEHT7NCZ9",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8720.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/lotes/8",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 4059,
+      "bytes": 124,
+      "netlifyId": "01M9948PWFRTZVRNS9E9JF7SVP",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3894.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2708,
+      "bytes": 353,
+      "netlifyId": "01M9948TWDKZE0DW6PWH5VY5D4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2515.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2676,
+      "bytes": 353,
+      "netlifyId": "01M9948XG26VV5Y10ZB38MH0C2",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2509.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2662,
+      "bytes": 307,
+      "netlifyId": "01M99490619P6H9MFAYVFSN939",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2507.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 12075,
+      "bytes": 5933,
+      "netlifyId": "01M99492VHM5P01NYMDABW8WYJ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=11910.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2673,
+      "bytes": 353,
+      "netlifyId": "01M9949EMWS22SVYQDQDD33P8V",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2508.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 16579,
+      "bytes": 439,
+      "netlifyId": "01M9949HEWK28SRZJHB17P88FK",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=16421.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2971,
+      "bytes": 4434,
+      "netlifyId": "01M994A1NSYCE2V3K8NZSKXTD4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2778.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2671,
+      "bytes": 307,
+      "netlifyId": "01M994A4Q5W5F8VMVXRNY33ZM6",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2507.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 5794,
+      "bytes": 6676,
+      "netlifyId": "01M994A7CVSVPDVX582CNNP9HK",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5638.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/lotes/9",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 4048,
+      "bytes": 124,
+      "netlifyId": "01M994AD440G2S0S4AD4F2J3KV",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3889.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2699,
+      "bytes": 353,
+      "netlifyId": "01M994AH3HHY8SZJNBZBEY80DN",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2509.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2752,
+      "bytes": 353,
+      "netlifyId": "01M994AKQ2CGVW87DF1TSENJJ6",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2507.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 2668,
+      "bytes": 296,
+      "netlifyId": "01M994APFBEZ09NXDH7Y8EY87N",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2507.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 12071,
+      "bytes": 6042,
+      "netlifyId": "01M994AS50K3YTEF9BRMNM8MTP",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=11915.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2664,
+      "bytes": 353,
+      "netlifyId": "01M994B4Y7QB9SHYF15T0KVSZD",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2506.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 16578,
+      "bytes": 431,
+      "netlifyId": "01M994B7Q035916KD2V7ZGBZ88",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=16424.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 2973,
+      "bytes": 4466,
+      "netlifyId": "01M994BQY1MCEZWZAFPH9GRWYA",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2779.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "status": 201,
+      "ms": 16087,
+      "bytes": 296,
+      "netlifyId": "01M994BTZA2XABF8HJ6B7N78GZ",
+      "serverTiming": "yf_ctx;dur=6917.3, yf_rota;dur=8149.4, yf_reuso;desc=\"0\", yf_instancia;desc=\"51e91d45-9ae4-4edd-97ed-6291469a8b56\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "status": 200,
+      "ms": 5834,
+      "bytes": 6829,
+      "netlifyId": "01M994CAVQ23VQ3HJ4QZMG7JK4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5666.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"51e91d45-9ae4-4edd-97ed-6291469a8b56\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/importar/lotes/10",
+      "metodo": "DELETE",
+      "status": 200,
+      "ms": 4061,
+      "bytes": 125,
+      "netlifyId": "01M994CGMNNNQ48YVHAM280F23",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3899.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"51e91d45-9ae4-4edd-97ed-6291469a8b56\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 3431,
+      "bytes": 353,
+      "netlifyId": "01M994CMMKXWR2AZ0GPW7TK5JQ",
+      "serverTiming": "yf_ctx;dur=16.2, yf_rota;dur=2507.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"51e91d45-9ae4-4edd-97ed-6291469a8b56\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos",
+      "metodo": "GET",
+      "status": 200,
+      "ms": 8285,
+      "bytes": 92,
+      "netlifyId": "01M994CQYWHCRNEATWQRTEZ1FZ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8126.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"51e91d45-9ae4-4edd-97ed-6291469a8b56\""
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/exportar",
+      "metodo": "POST",
+      "status": 502,
+      "ms": 30158,
+      "bytes": 68,
+      "netlifyId": "01M994D07512YBYQ0MC3QMNJZ3",
+      "serverTiming": null,
+      "erro": "Resposta não JSON"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:53:49.870Z",
+      "concluidoEm": "2026-12-07T20:53:53.793Z",
+      "status": 200,
+      "ms": 3923,
+      "bytes": 676,
+      "netlifyId": "01M994HHF78D994590T0M778KR",
+      "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=3666.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:53:53.796Z",
+      "concluidoEm": "2026-12-07T20:53:56.491Z",
+      "status": 200,
+      "ms": 2696,
+      "bytes": 1514,
+      "netlifyId": "01M994HN7Z9MDJZF8HVBZ7GETV",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2516.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/exportar",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:53:56.564Z",
+      "concluidoEm": "2026-12-07T20:54:14.237Z",
+      "status": 201,
+      "ms": 17673,
+      "bytes": 66182,
+      "netlifyId": "01M994HQYEY03QFQXJXEW437WN",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=17478.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:54:14.242Z",
+      "concluidoEm": "2026-12-07T20:54:16.953Z",
+      "status": 200,
+      "ms": 2711,
+      "bytes": 1514,
+      "netlifyId": "01M994J97VAJRSDGJB16SR4QT0",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2514.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:54:17.123Z",
+      "concluidoEm": "2026-12-07T20:54:17.290Z",
+      "status": 403,
+      "ms": 167,
+      "bytes": 64,
+      "netlifyId": "01M994JC0XHW9W7X1AGKRVWSTQ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=0.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": false,
+      "erro": "Origin não permitido: https://ataque.example.invalid"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:54:17.292Z",
+      "concluidoEm": "2026-12-07T20:54:19.970Z",
+      "status": 200,
+      "ms": 2678,
+      "bytes": 1514,
+      "netlifyId": "01M994JC66B4WQCV1F7SDTPQJE",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2515.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:54:20.049Z",
+      "concluidoEm": "2026-12-07T20:54:23.611Z",
+      "status": 201,
+      "ms": 3561,
+      "bytes": 425,
+      "netlifyId": "01M994JEWA26BSBC4HHFB0NHQ3",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3401.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:54:23.685Z",
+      "concluidoEm": "2026-12-07T20:54:26.367Z",
+      "status": 201,
+      "ms": 2682,
+      "bytes": 296,
+      "netlifyId": "01M994JJDZ6ZGMNJW1E71N3B62",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2519.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:54:26.441Z",
+      "concluidoEm": "2026-12-07T20:54:35.415Z",
+      "status": 200,
+      "ms": 8974,
+      "bytes": 3560,
+      "netlifyId": "01M994JN424QAFYH0WV4AXQB96",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8813.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:54:35.488Z",
+      "concluidoEm": "2026-12-07T20:54:48.601Z",
+      "status": 201,
+      "ms": 13113,
+      "bytes": 421,
+      "netlifyId": "01M994JXYTD7AMJ21W7JTEXTYH",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=12955.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:54:48.811Z",
+      "concluidoEm": "2026-12-07T20:54:51.482Z",
+      "status": 201,
+      "ms": 2671,
+      "bytes": 294,
+      "netlifyId": "01M994KAZ4TTATF3ZQX3PEQ9X7",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2515.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:54:51.562Z",
+      "concluidoEm": "2026-12-07T20:54:58.007Z",
+      "status": 200,
+      "ms": 6445,
+      "bytes": 3803,
+      "netlifyId": "01M994KDN31V1PYTM0GYBHQPS7",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=6284.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:54:58.081Z",
+      "concluidoEm": "2026-12-07T20:55:08.939Z",
+      "status": 201,
+      "ms": 10858,
+      "bytes": 418,
+      "netlifyId": "01M994KM0V4T6F8MHD90FYZ2X6",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=10699.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:55:08.941Z",
+      "concluidoEm": "2026-12-07T20:55:11.929Z",
+      "status": 200,
+      "ms": 2988,
+      "bytes": 14222,
+      "netlifyId": "01M994KYNARBH39YMZET57QTB5",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2787.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/lotes/2",
+      "metodo": "DELETE",
+      "iniciadoEm": "2026-12-07T20:55:12.130Z",
+      "concluidoEm": "2026-12-07T20:55:16.334Z",
+      "status": 200,
+      "ms": 4204,
+      "bytes": 124,
+      "netlifyId": "01M994M1QV5V2ZEHHX16Y4NK9E",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=4030.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:55:16.335Z",
+      "concluidoEm": "2026-12-07T20:55:19.303Z",
+      "status": 200,
+      "ms": 2969,
+      "bytes": 12854,
+      "netlifyId": "01M994M5W8GRZF69QE2DDJC7W2",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2771.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/lotes/1",
+      "metodo": "DELETE",
+      "iniciadoEm": "2026-12-07T20:55:19.380Z",
+      "concluidoEm": "2026-12-07T20:55:23.447Z",
+      "status": 200,
+      "ms": 4067,
+      "bytes": 124,
+      "netlifyId": "01M994M8TDD744J6NR3978VRC0",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3903.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:55:23.524Z",
+      "concluidoEm": "2026-12-07T20:55:26.205Z",
+      "status": 201,
+      "ms": 2681,
+      "bytes": 298,
+      "netlifyId": "01M994MCVYJ5G3ABBS799ZHASM",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2517.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:55:26.279Z",
+      "concluidoEm": "2026-12-07T20:55:34.622Z",
+      "status": 200,
+      "ms": 8343,
+      "bytes": 3566,
+      "netlifyId": "01M994MFJ0A95W832T1CGT2W8S",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8179.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:55:34.703Z",
+      "concluidoEm": "2026-12-07T20:55:47.106Z",
+      "status": 201,
+      "ms": 12404,
+      "bytes": 426,
+      "netlifyId": "01M994MQSCWXY1A001RXTYRRVA",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=12240.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:55:47.291Z",
+      "concluidoEm": "2026-12-07T20:55:49.971Z",
+      "status": 201,
+      "ms": 2680,
+      "bytes": 299,
+      "netlifyId": "01M994N42MXN8E973X7DTCVWV2",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2521.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:55:50.052Z",
+      "concluidoEm": "2026-12-07T20:56:01.555Z",
+      "status": 200,
+      "ms": 11503,
+      "bytes": 5130,
+      "netlifyId": "01M994N6RW33KYM6JQ8M3ZAEKN",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=11341.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:56:01.724Z",
+      "concluidoEm": "2026-12-07T20:56:13.869Z",
+      "status": 409,
+      "ms": 12145,
+      "bytes": 117,
+      "netlifyId": "01M994NJ5M08CVDXJJR8ZYAHGP",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=11974.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "confira se cada compra igual selecionada é distinta ou repetida"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:56:14.051Z",
+      "concluidoEm": "2026-12-07T20:56:22.407Z",
+      "status": 200,
+      "ms": 8357,
+      "bytes": 4898,
+      "netlifyId": "01M994NY6VQ42SNH058DVCGSME",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8196.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:56:22.488Z",
+      "concluidoEm": "2026-12-07T20:56:33.989Z",
+      "status": 200,
+      "ms": 11501,
+      "bytes": 5093,
+      "netlifyId": "01M994P6EGJ7YDKSA6NA5YKAYR",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=11342.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:56:34.176Z",
+      "concluidoEm": "2026-12-07T20:56:49.791Z",
+      "status": 201,
+      "ms": 15615,
+      "bytes": 426,
+      "netlifyId": "01M994PHVR353WK28RGKQYXMBF",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=15460.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:56:49.972Z",
+      "concluidoEm": "2026-12-07T20:56:52.652Z",
+      "status": 201,
+      "ms": 2679,
+      "bytes": 307,
+      "netlifyId": "01M994Q19C4AK6ZCRGNPEZSHYS",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2516.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:56:52.724Z",
+      "concluidoEm": "2026-12-07T20:56:58.541Z",
+      "status": 200,
+      "ms": 5816,
+      "bytes": 5449,
+      "netlifyId": "01M994Q3ZCEB5PAWV6R48VNZCN",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5654.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/lotes/4",
+      "metodo": "DELETE",
+      "iniciadoEm": "2026-12-07T20:56:58.616Z",
+      "concluidoEm": "2026-12-07T20:57:02.675Z",
+      "status": 200,
+      "ms": 4059,
+      "bytes": 124,
+      "netlifyId": "01M994Q9QMTFCG9VPXYFCGEZY1",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3900.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/lotes/3",
+      "metodo": "DELETE",
+      "iniciadoEm": "2026-12-07T20:57:02.750Z",
+      "concluidoEm": "2026-12-07T20:57:06.805Z",
+      "status": 200,
+      "ms": 4055,
+      "bytes": 124,
+      "netlifyId": "01M994QDRNKBHNHS59ABGJ4A2S",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3902.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:57:06.884Z",
+      "concluidoEm": "2026-12-07T20:57:10.565Z",
+      "status": 201,
+      "ms": 3681,
+      "bytes": 1152,
+      "netlifyId": "01M994QHSW4PF1TGDZSZ7YVPSZ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3524.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/upload",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:57:10.637Z",
+      "concluidoEm": "2026-12-07T20:57:13.313Z",
+      "status": 201,
+      "ms": 2676,
+      "bytes": 292,
+      "netlifyId": "01M994QNFA714XTK1Q1Q9GCE48",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2515.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/previa",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:57:13.387Z",
+      "concluidoEm": "2026-12-07T20:57:19.196Z",
+      "status": 200,
+      "ms": 5810,
+      "bytes": 3710,
+      "netlifyId": "01M994QR52T1Y1QBPS80MW01ER",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5656.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/confirmar",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:57:19.276Z",
+      "concluidoEm": "2026-12-07T20:57:29.490Z",
+      "status": 201,
+      "ms": 10214,
+      "bytes": 413,
+      "netlifyId": "01M994QXX5MBX6BFEYCVKV2WP8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=10059.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes?limite=400",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:57:29.491Z",
+      "concluidoEm": "2026-12-07T20:57:32.592Z",
+      "status": 200,
+      "ms": 3102,
+      "bytes": 14227,
+      "netlifyId": "01M994R7Y4KYGP3KZ8Z37EZ52C",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2771.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/importar/lotes/5",
+      "metodo": "DELETE",
+      "iniciadoEm": "2026-12-07T20:57:32.786Z",
+      "concluidoEm": "2026-12-07T20:57:36.846Z",
+      "status": 200,
+      "ms": 4060,
+      "bytes": 124,
+      "netlifyId": "01M994RB3AAQG617ZP20RX4WQG",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3901.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/transacoes/17",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:57:36.847Z",
+      "concluidoEm": "2026-12-07T20:57:39.696Z",
+      "status": 200,
+      "ms": 2849,
+      "bytes": 1152,
+      "netlifyId": "01M994RF3CJAR5RJAZ5CAMHMA2",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2640.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/logout",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:57:39.781Z",
+      "concluidoEm": "2026-12-07T20:57:42.588Z",
+      "status": 200,
+      "ms": 2808,
+      "bytes": 21,
+      "netlifyId": "01M994RHXXAKTZJ2QXXJMTJNJB",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2639.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:57:52.577Z",
+      "concluidoEm": "2026-12-07T20:57:56.415Z",
+      "status": 200,
+      "ms": 3838,
+      "bytes": 676,
+      "netlifyId": "01M994RYF5FCKF6J9BF9SWA3XK",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3633.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:57:56.418Z",
+      "concluidoEm": "2026-12-07T20:57:59.091Z",
+      "status": 200,
+      "ms": 2672,
+      "bytes": 2099,
+      "netlifyId": "01M994S25XKW3R3KE0ZDRX1DNV",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2508.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:57:59.092Z",
+      "concluidoEm": "2026-12-07T20:58:01.772Z",
+      "status": 200,
+      "ms": 2680,
+      "bytes": 92,
+      "netlifyId": "01M994S4SEM5AY8JHD40T0PG9A",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2516.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos/exportar",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:58:01.773Z",
+      "concluidoEm": "2026-12-07T20:58:19.571Z",
+      "status": 200,
+      "ms": 17798,
+      "bytes": 80174,
+      "netlifyId": "01M994S7D7C2NQ6CK8BWBEVXP4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=17616.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-b",
+      "path": "/direitos/exportar",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:58:19.573Z",
+      "concluidoEm": "2026-12-07T20:58:25.894Z",
+      "status": 401,
+      "ms": 6321,
+      "bytes": 27,
+      "netlifyId": "01M994SRSNWEJ94GNFX4GEAVNF",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=6134.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "sessão expirada"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos/solicitacoes",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:58:26.070Z",
+      "concluidoEm": "2026-12-07T20:58:29.492Z",
+      "status": 400,
+      "ms": 3422,
+      "bytes": 97,
+      "netlifyId": "01M994SZ4HTVHK2149DY0BV7BH",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3264.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "Você pode exercer este direito diretamente em Meus dados."
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:58:29.572Z",
+      "concluidoEm": "2026-12-07T20:58:32.582Z",
+      "status": 200,
+      "ms": 3010,
+      "bytes": 676,
+      "netlifyId": "01M994T2HYRGVKGG42QVVRY1BQ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2852.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/logout",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:58:32.655Z",
+      "concluidoEm": "2026-12-07T20:58:35.450Z",
+      "status": 200,
+      "ms": 2795,
+      "bytes": 21,
+      "netlifyId": "01M994T5J9G2HV5034D15X3Y8Z",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2635.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:58:35.452Z",
+      "concluidoEm": "2026-12-07T20:58:37.496Z",
+      "status": 401,
+      "ms": 2044,
+      "bytes": 43,
+      "netlifyId": "01M994T89PEEX81E61JKB36Y20",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=1880.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "sessão encerrada; entre de novo"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/refresh",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:58:37.576Z",
+      "concluidoEm": "2026-12-07T20:58:40.621Z",
+      "status": 401,
+      "ms": 3045,
+      "bytes": 94,
+      "netlifyId": "01M994TAC2D2Y008255JWTB2W3",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2887.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "sessão encerrada por segurança; entre de novo"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T20:58:40.622Z",
+      "concluidoEm": "2026-12-07T20:58:43.325Z",
+      "status": 200,
+      "ms": 2703,
+      "bytes": 2099,
+      "netlifyId": "01M994TDC54KF8ZHRSKGQ2V8CD",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2513.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/logout",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T20:58:43.398Z",
+      "concluidoEm": "2026-12-07T20:58:46.195Z",
+      "status": 200,
+      "ms": 2796,
+      "bytes": 21,
+      "netlifyId": "01M994TG20QWEERN0H8PA8B6QE",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2636.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:11:31.729Z",
+      "concluidoEm": "2026-12-07T21:11:35.748Z",
+      "status": 200,
+      "ms": 4019,
+      "bytes": 676,
+      "netlifyId": "01M995HYEJJ39FVG8M0ZY300GQ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3555.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:11:36.111Z",
+      "concluidoEm": "2026-12-07T21:11:38.725Z",
+      "status": 200,
+      "ms": 2614,
+      "bytes": 2099,
+      "netlifyId": "01M995J2N83A84NQNZJX2R82MK",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2446.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/receita_para_categoria?de=2026-12-07&ate=2026-12-07&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:11:38.728Z",
+      "concluidoEm": "2026-12-07T21:11:41.341Z",
+      "status": 200,
+      "ms": 2613,
+      "bytes": 392,
+      "netlifyId": "01M995J5704HB8M76AVR42V9KQ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2443.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/por_categoria?de=2026-12-07&ate=2026-12-07&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:11:41.344Z",
+      "concluidoEm": "2026-12-07T21:11:44.572Z",
+      "status": 200,
+      "ms": 3228,
+      "bytes": 177,
+      "netlifyId": "01M995J7RRJC7VW3FA41EJDTH6",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3064.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/serie_temporal?de=2026-12-07&ate=2026-12-07&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:11:44.574Z",
+      "concluidoEm": "2026-12-07T21:11:47.187Z",
+      "status": 200,
+      "ms": 2614,
+      "bytes": 176,
+      "netlifyId": "01M995JAXP61H9YX9K7PAPVQ9P",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2449.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/logout",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:11:47.375Z",
+      "concluidoEm": "2026-12-07T21:11:50.109Z",
+      "status": 200,
+      "ms": 2734,
+      "bytes": 21,
+      "netlifyId": "01M995JDN8KQA4EBN9C8MY5F45",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2566.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:12:42.064Z",
+      "concluidoEm": "2026-12-07T21:12:50.977Z",
+      "status": 200,
+      "ms": 8913,
+      "bytes": 676,
+      "netlifyId": "01M995M33R6VP7F7GE35ZGQVVS",
+      "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=8521.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:12:51.278Z",
+      "concluidoEm": "2026-12-07T21:12:53.946Z",
+      "status": 200,
+      "ms": 2668,
+      "bytes": 2099,
+      "netlifyId": "01M995MC29F4R9EZ1N930N0FNE",
+      "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=2504.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/receita_para_categoria?de=2026-12-07&ate=2026-12-07&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:12:53.948Z",
+      "concluidoEm": "2026-12-07T21:12:56.616Z",
+      "status": 200,
+      "ms": 2668,
+      "bytes": 392,
+      "netlifyId": "01M995MENPZG6BBVZ7HJH95RKC",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2500.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/por_categoria?de=2026-12-07&ate=2026-12-07&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:12:56.619Z",
+      "concluidoEm": "2026-12-07T21:12:59.917Z",
+      "status": 200,
+      "ms": 3298,
+      "bytes": 177,
+      "netlifyId": "01M995MH97TD3HPJJAGE8JYC4T",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3127.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/serie_temporal?de=2026-12-07&ate=2026-12-07&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:12:59.920Z",
+      "concluidoEm": "2026-12-07T21:13:02.587Z",
+      "status": 200,
+      "ms": 2668,
+      "bytes": 176,
+      "netlifyId": "01M995MMGB5EBRX16DPS4NR5EB",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2500.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/receita_para_categoria?de=2026-12-07&ate=2026-12-13&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:02.591Z",
+      "concluidoEm": "2026-12-07T21:13:05.256Z",
+      "status": 200,
+      "ms": 2665,
+      "bytes": 392,
+      "netlifyId": "01M995MQ3T0PSM88CWF4FT0P2V",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2505.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/por_categoria?de=2026-12-07&ate=2026-12-13&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:05.258Z",
+      "concluidoEm": "2026-12-07T21:13:08.548Z",
+      "status": 200,
+      "ms": 3290,
+      "bytes": 177,
+      "netlifyId": "01M995MSQ5Z12WDN9Q4BX9A6B4",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3130.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/serie_temporal?de=2026-12-07&ate=2026-12-13&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:08.551Z",
+      "concluidoEm": "2026-12-07T21:13:11.219Z",
+      "status": 200,
+      "ms": 2668,
+      "bytes": 176,
+      "netlifyId": "01M995MWY1PMNQ0KG0BKZ1W5H7",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2500.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/receita_para_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:11.221Z",
+      "concluidoEm": "2026-12-07T21:13:13.884Z",
+      "status": 200,
+      "ms": 2663,
+      "bytes": 566,
+      "netlifyId": "01M995MZHF607GEF5BAQEFJBV0",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2504.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/por_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:13.885Z",
+      "concluidoEm": "2026-12-07T21:13:17.191Z",
+      "status": 200,
+      "ms": 3306,
+      "bytes": 409,
+      "netlifyId": "01M995N24QF32AW0CCZTA0M7DY",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3129.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/serie_temporal?de=2026-12-01&ate=2026-12-31&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:17.193Z",
+      "concluidoEm": "2026-12-07T21:13:19.853Z",
+      "status": 200,
+      "ms": 2661,
+      "bytes": 691,
+      "netlifyId": "01M995N5C3VPTKRX6WK1CF8PV8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2507.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/receita_para_categoria?de=2026-01-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:19.855Z",
+      "concluidoEm": "2026-12-07T21:13:22.517Z",
+      "status": 200,
+      "ms": 2662,
+      "bytes": 566,
+      "netlifyId": "01M995N7Z9N3E979VGV3FT08QF",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2502.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/por_categoria?de=2026-01-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:22.519Z",
+      "concluidoEm": "2026-12-07T21:13:25.824Z",
+      "status": 200,
+      "ms": 3305,
+      "bytes": 409,
+      "netlifyId": "01M995NAJJYQ37JDDNRGJH85GW",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3128.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/serie_temporal?de=2026-01-01&ate=2026-12-31&regime=competencia&granularidade=mes",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:25.825Z",
+      "concluidoEm": "2026-12-07T21:13:28.491Z",
+      "status": 200,
+      "ms": 2666,
+      "bytes": 349,
+      "netlifyId": "01M995NDSWQ30214177T1TT8Q9",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2501.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:28.493Z",
+      "concluidoEm": "2026-12-07T21:13:31.147Z",
+      "status": 200,
+      "ms": 2654,
+      "bytes": 2099,
+      "netlifyId": "01M995NGD7X1RCJ2Q194JJY9T6",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2499.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/receita_para_categoria?de=2026-12-07&ate=2026-12-07&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:31.148Z",
+      "concluidoEm": "2026-12-07T21:13:33.811Z",
+      "status": 200,
+      "ms": 2662,
+      "bytes": 392,
+      "netlifyId": "01M995NK06QPHJG98VSBGZ20ZX",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2500.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/por_categoria?de=2026-12-07&ate=2026-12-07&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:33.812Z",
+      "concluidoEm": "2026-12-07T21:13:37.097Z",
+      "status": 200,
+      "ms": 3284,
+      "bytes": 177,
+      "netlifyId": "01M995NNKE0NJ8HM3QSV6M97F1",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3127.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/serie_temporal?de=2026-12-07&ate=2026-12-07&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:37.098Z",
+      "concluidoEm": "2026-12-07T21:13:39.760Z",
+      "status": 200,
+      "ms": 2662,
+      "bytes": 176,
+      "netlifyId": "01M995NRT5C294SCWW7SN32N99",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2503.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/receita_para_categoria?de=2026-12-07&ate=2026-12-13&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:39.763Z",
+      "concluidoEm": "2026-12-07T21:13:42.423Z",
+      "status": 200,
+      "ms": 2660,
+      "bytes": 392,
+      "netlifyId": "01M995NVDD9V8ZSJZCNC41QP99",
+      "serverTiming": "yf_ctx;dur=0.1, yf_rota;dur=2500.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/por_categoria?de=2026-12-07&ate=2026-12-13&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:42.425Z",
+      "concluidoEm": "2026-12-07T21:13:45.722Z",
+      "status": 200,
+      "ms": 3297,
+      "bytes": 177,
+      "netlifyId": "01M995NY0K5HPRDP0QW79XET2F",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3128.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/serie_temporal?de=2026-12-07&ate=2026-12-13&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:45.724Z",
+      "concluidoEm": "2026-12-07T21:13:48.391Z",
+      "status": 200,
+      "ms": 2667,
+      "bytes": 176,
+      "netlifyId": "01M995P17P6MXTAZE0FN3VMB7Y",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2499.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/receita_para_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:48.392Z",
+      "concluidoEm": "2026-12-07T21:13:51.054Z",
+      "status": 200,
+      "ms": 2662,
+      "bytes": 566,
+      "netlifyId": "01M995P3V2VBXKQ90DXMR3BDGT",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2500.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/por_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:51.057Z",
+      "concluidoEm": "2026-12-07T21:13:54.340Z",
+      "status": 200,
+      "ms": 3284,
+      "bytes": 409,
+      "netlifyId": "01M995P6EBTF89YBK4JNYK3NEC",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3127.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/serie_temporal?de=2026-12-01&ate=2026-12-31&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:54.342Z",
+      "concluidoEm": "2026-12-07T21:13:57.013Z",
+      "status": 200,
+      "ms": 2670,
+      "bytes": 691,
+      "netlifyId": "01M995P9N0PH81DG3WX1Z08B91",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2504.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/receita_para_categoria?de=2026-01-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:57.015Z",
+      "concluidoEm": "2026-12-07T21:13:59.682Z",
+      "status": 200,
+      "ms": 2667,
+      "bytes": 566,
+      "netlifyId": "01M995PC8J7ZDR9XSXWX7XHZB8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2500.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/por_categoria?de=2026-01-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:13:59.684Z",
+      "concluidoEm": "2026-12-07T21:14:02.975Z",
+      "status": 200,
+      "ms": 3291,
+      "bytes": 409,
+      "netlifyId": "01M995PEVXHBVF9EDFE7NCNSCF",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3130.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/relatorios/serie_temporal?de=2026-01-01&ate=2026-12-31&regime=competencia&granularidade=mes",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:14:02.977Z",
+      "concluidoEm": "2026-12-07T21:14:05.640Z",
+      "status": 200,
+      "ms": 2663,
+      "bytes": 349,
+      "netlifyId": "01M995PJ2V8314HBV2CK6AKWEK",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2502.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/logout",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:14:06.043Z",
+      "concluidoEm": "2026-12-07T21:14:08.831Z",
+      "status": 200,
+      "ms": 2788,
+      "bytes": 21,
+      "netlifyId": "01M995PN2N0NBQ66APRHNAGDY3",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2625.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"933434d9-2c4d-4331-adf9-f2d8635a95bc\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:14:31.879Z",
+      "concluidoEm": "2026-12-07T21:14:36.204Z",
+      "status": 200,
+      "ms": 4325,
+      "bytes": 676,
+      "netlifyId": "01M995QECBTA06C8ZB6KXWY839",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3576.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:14:36.436Z",
+      "concluidoEm": "2026-12-07T21:14:37.232Z",
+      "status": 402,
+      "ms": 797,
+      "bytes": 75,
+      "netlifyId": "01M995QJRCTDDANGX5KBEJJF7P",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=625.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "sua assinatura ainda não foi confirmada"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/exportar",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:14:37.309Z",
+      "concluidoEm": "2026-12-07T21:14:38.093Z",
+      "status": 402,
+      "ms": 785,
+      "bytes": 75,
+      "netlifyId": "01M995QKKPAPEBRTEETJC192NR",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=618.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "sua assinatura ainda não foi confirmada"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos/exportar",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:14:38.095Z",
+      "concluidoEm": "2026-12-07T21:14:41.898Z",
+      "status": 403,
+      "ms": 3803,
+      "bytes": 121,
+      "netlifyId": "01M995QMDCBJB96PP871KYGQKY",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3591.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "Esta conta está sob revisão de segurança. Abra uma solicitação em Meus dados."
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos/solicitacoes",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:14:41.976Z",
+      "concluidoEm": "2026-12-07T21:14:45.617Z",
+      "status": 200,
+      "ms": 3641,
+      "bytes": 168,
+      "netlifyId": "01M995QR5J25G71YEB6071BMBT",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3473.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos/solicitacoes",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:14:45.694Z",
+      "concluidoEm": "2026-12-07T21:14:49.196Z",
+      "status": 200,
+      "ms": 3502,
+      "bytes": 168,
+      "netlifyId": "01M995QVSPK0CD23KDXZ0270X2",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3339.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:14:49.490Z",
+      "concluidoEm": "2026-12-07T21:14:52.133Z",
+      "status": 200,
+      "ms": 2643,
+      "bytes": 2099,
+      "netlifyId": "01M995QZGB1G2JRNX21MKHRT9A",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2476.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/logout",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:14:52.209Z",
+      "concluidoEm": "2026-12-07T21:14:54.973Z",
+      "status": 200,
+      "ms": 2764,
+      "bytes": 21,
+      "netlifyId": "01M995R258E0EEYS9V0A1PD89P",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2603.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:15:26.477Z",
+      "concluidoEm": "2026-12-07T21:15:30.343Z",
+      "status": 200,
+      "ms": 3866,
+      "bytes": 676,
+      "netlifyId": "01M995S3P1SC4E4M8FZ8CVZZBJ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3608.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:15:30.572Z",
+      "concluidoEm": "2026-12-07T21:15:31.361Z",
+      "status": 402,
+      "ms": 789,
+      "bytes": 75,
+      "netlifyId": "01M995S7M91XF5FX29AZM3WPKC",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=625.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "sua assinatura ainda não foi confirmada"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/exportar",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:15:31.435Z",
+      "concluidoEm": "2026-12-07T21:15:32.224Z",
+      "status": 402,
+      "ms": 789,
+      "bytes": 75,
+      "netlifyId": "01M995S8F925P6AMZY6W304DJE",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=626.0, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "sua assinatura ainda não foi confirmada"
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos/exportar",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:15:32.226Z",
+      "concluidoEm": "2026-12-07T21:15:36.032Z",
+      "status": 403,
+      "ms": 3806,
+      "bytes": 121,
+      "netlifyId": "01M995S98SWS2CARWATVRQAAA0",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3614.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "Esta conta está sob revisão de segurança. Abra uma solicitação em Meus dados."
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos/solicitacoes",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:15:36.110Z",
+      "concluidoEm": "2026-12-07T21:15:39.781Z",
+      "status": 200,
+      "ms": 3671,
+      "bytes": 168,
+      "netlifyId": "01M995SD1E25QRFSSK69T5SJ07",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3503.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos/solicitacoes",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:15:39.853Z",
+      "concluidoEm": "2026-12-07T21:15:43.387Z",
+      "status": 200,
+      "ms": 3534,
+      "bytes": 168,
+      "netlifyId": "01M995SGPBVJ7DQBD77M6NP7TW",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3377.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:15:43.390Z",
+      "concluidoEm": "2026-12-07T21:15:46.705Z",
+      "status": 200,
+      "ms": 3315,
+      "bytes": 291,
+      "netlifyId": "01M995SM55G0QN8WDG740K6GSD",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3127.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos/exportar?protocolo=YFD-ee819ec12b3888d1a9e6287d5844354f",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:15:46.707Z",
+      "concluidoEm": "2026-12-07T21:15:51.131Z",
+      "status": 403,
+      "ms": 4424,
+      "bytes": 95,
+      "netlifyId": "01M995SQCGVRGYPVC7X4206DFY",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=4267.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "A solicitação não está autorizada para esta sessão."
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/login",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:15:51.322Z",
+      "concluidoEm": "2026-12-07T21:15:54.328Z",
+      "status": 200,
+      "ms": 3006,
+      "bytes": 676,
+      "netlifyId": "01M995SVWSK16XVYGKTHMXCY86",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2846.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:15:54.330Z",
+      "concluidoEm": "2026-12-07T21:15:57.618Z",
+      "status": 200,
+      "ms": 3287,
+      "bytes": 91,
+      "netlifyId": "01M995SYTQCWDS71EHXVAHKHKY",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3126.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/direitos/exportar?protocolo=YFD-ee819ec12b3888d1a9e6287d5844354f",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:15:57.620Z",
+      "concluidoEm": "2026-12-07T21:16:01.290Z",
+      "status": 403,
+      "ms": 3671,
+      "bytes": 95,
+      "netlifyId": "01M995T21FVEBQFS73NB96QB2T",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3502.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true,
+      "erro": "A solicitação não está autorizada para esta sessão."
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/logout",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:16:01.368Z",
+      "concluidoEm": "2026-12-07T21:16:04.158Z",
+      "status": 200,
+      "ms": 2790,
+      "bytes": 21,
+      "netlifyId": "01M995T5PM8C1AQ6T3PPCZKXQR",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2631.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/contas",
+      "metodo": "GET",
+      "iniciadoEm": "2026-12-07T21:16:04.455Z",
+      "concluidoEm": "2026-12-07T21:16:07.121Z",
+      "status": 200,
+      "ms": 2666,
+      "bytes": 2099,
+      "netlifyId": "01M995T8Q3GFZ2K5Q7WF4PBANQ",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2505.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    },
+    {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "path": "/auth/logout",
+      "metodo": "POST",
+      "iniciadoEm": "2026-12-07T21:16:07.196Z",
+      "concluidoEm": "2026-12-07T21:16:09.985Z",
+      "status": 200,
+      "ms": 2788,
+      "bytes": 21,
+      "netlifyId": "01M995TBCTJR9YVEX06AK02S6X",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2628.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "originEsperado": true
+    }
+  ],
+  "limpeza": [],
+  "limites": [
+    "Prova API, sem navegador ou interceptação.",
+    "Amostras bancárias inteiramente sintéticas, sem afirmar compatibilidade de documentos reais.",
+    "Não usa credenciais de operador real: aprovação administrativa de direitos não é fabricada.",
+    "Descarte deliberado de resposta pelo consumidor prova replay; não comprova perda real na rede."
+  ],
+  "etapas": [
+    {
+      "etapa": "preparar",
+      "instante": "2026-12-07T20:33:49.215Z",
+      "sucesso": true
+    },
+    {
+      "etapa": "http",
+      "instante": "2026-12-07T20:51:51.358Z",
+      "sucesso": true
+    },
+    {
+      "etapa": "extras",
+      "instante": "2026-12-07T20:57:42.591Z",
+      "sucesso": true
+    },
+    {
+      "etapa": "portas",
+      "instante": "2026-12-07T20:58:46.198Z",
+      "sucesso": true
+    },
+    {
+      "etapa": "estavel",
+      "instante": "2026-12-07T21:11:50.113Z",
+      "concluida": true,
+      "sucesso": false
+    },
+    {
+      "etapa": "estavel",
+      "instante": "2026-12-07T21:14:08.835Z",
+      "concluida": true,
+      "sucesso": true
+    },
+    {
+      "etapa": "extras",
+      "instante": "2026-12-07T21:14:54.976Z",
+      "concluida": true,
+      "sucesso": false
+    },
+    {
+      "etapa": "extras",
+      "instante": "2026-12-07T21:16:09.990Z",
+      "concluida": true,
+      "sucesso": true
+    }
+  ],
+  "retomadas": [
+    {
+      "instante": "2026-12-07T20:40:42.147Z",
+      "motivo": "Execução anterior interrompida para preservar fixtures de UI antes da exclusão. Estado de confirmação não inferido: lotes desta amostra explicitamente consultados e desfeitos antes da nova prova.",
+      "lotesDaAmostraDesfeitos": [
+        1
+      ]
+    }
+  ],
+  "consolidado": {
+    "registradoEm": "2026-12-07T21:00:22.470Z",
+    "requisicoes": 269,
+    "execucoesCenarios": 29,
+    "aprovacoesHistoricas": 25,
+    "falhasHistoricas": 4,
+    "cenariosAtuais": 25,
+    "cenariosAtuaisAprovados": 24,
+    "cenariosAtuaisComFalha": [
+      {
+        "nome": "Exportações, direitos e sessão encerrada",
+        "erro": "POST /exportar: HTTP502; sem JSON"
+      }
+    ],
+    "erroHarnessCorrigido": "Copiar orçamento: esperado201 indevidamente; contrato200 corrigido e cenário repetido com sucesso, primeiro resultado preservado.",
+    "falhasServidor": [
+      {
+        "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+        "path": "/exportar",
+        "metodo": "POST",
+        "status": 502,
+        "ms": 30158,
+        "bytes": 68,
+        "netlifyId": "01M994D07512YBYQ0MC3QMNJZ3",
+        "serverTiming": null,
+        "erro": "Resposta não JSON"
+      }
+    ],
+    "nenhum503": true,
+    "fixturesPreservadasPorPedidoCoordenador": true,
+    "pendencias": [
+      "Diagnosticar502 de exportação observado uma vez; reensaio aguardaR7.",
+      "Exclusão HTTPdeB/DELETEBeta/cleanup aguardam liberação do coordenador.",
+      "Atribuição de builds por requestID permanece separada; coordenador atribuiu502aoR6."
+    ],
+    "observacaoEtapas": "Nas primeiras versões, etapas.sucesso indicava que a função terminou, mesmo quando caso individual falhou. O campo casos é a autoridade; exit1 cumulativo foi preservado. Harness atual corrige a semântica para novas etapas.",
+    "atualizadoEm": "2026-12-07T21:19:28.507Z",
+    "comparacaoEstavelEDireitos": "api-hospedada-estavel-direitos.json"
+  },
+  "publicacaoDuranteExecucao": {
+    "origemMutavel": true,
+    "inicialInformado": "c4043be",
+    "pushR6Informado": "6933768d8d15dcc11c024a553b9e45c7f40b9750",
+    "publicacaoR6AindaNaoConfirmadaNestaFrente": true,
+    "nenhumaAtribuicaoDeTodasChamadasAR5OuR6": true,
+    "observacaoLocal": "api-hospedada-r5-observacao.jsonl",
+    "metodo": "Primeiro snapshot111 respostas sem timestamp individual; observação local posterior acompanha novas respostas. Metadados exatos início/fim entraram na etapaextras. Observação de gravação não é timestamp do servidor.",
+    "coordenadorAtribuiuFalha502AR6": true
+  }
+}

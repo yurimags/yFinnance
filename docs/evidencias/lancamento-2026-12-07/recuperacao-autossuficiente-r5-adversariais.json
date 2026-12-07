@@ -1,0 +1,43 @@
+{
+  "node": "v22.23.5",
+  "ok": true,
+  "casos": {
+    "reordenacaoIndice": {
+      "recusado": true,
+      "recursosCriados": 0
+    },
+    "tagGcmComIndiceForjado": {
+      "recusado": true,
+      "recursosCriados": 0
+    },
+    "misturaComIndiceForjado": {
+      "recusado": true,
+      "recursosCriados": 0
+    },
+    "versaoDeChaveAusente": {
+      "recusado": true,
+      "recursosCriados": 0
+    },
+    "dockerHostTcp": {
+      "recusado": true,
+      "recursosCriados": 0
+    },
+    "contextoRemotoReal": {
+      "recusado": true,
+      "recursosCriados": 0
+    },
+    "transportesConexoesObservadas": 0,
+    "preparadorFalhou17CleanupUuid": {
+      "containerNovoRemovido": true,
+      "preparadorNovoRemovido": true,
+      "volumeNovoRemovido": true,
+      "uuidAlheioRecusadoSemExcluir": true
+    },
+    "bindRealNuncaExecutado": {
+      "recusado": true,
+      "processoExecutado": false,
+      "cleanupAutomaticoRecusouPlanoDivergente": true
+    }
+  },
+  "recursosRestantes": 0
+}

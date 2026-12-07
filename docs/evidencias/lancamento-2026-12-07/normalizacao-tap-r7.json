@@ -1,0 +1,8 @@
+{
+  "docs/evidencias/lancamento-2026-12-07/ciclo-compartilhado-r7-red.tap": {
+    "sha256_bruto": "6ca57a1638103cbb3c3b87127e2667f0c939d31c49a1bc35c209a37e0ce63b31",
+    "sha256_versionado": "5f20b3d6f47a5b01794d3d8f182fe9b3ffd0749106f1d4e1734b85066f822851",
+    "operacao": "somente espaços/tabs ao fim da linha",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r7/ciclo-compartilhado-r7-red.tap.6ca57a1638103cbb3c3b87127e2667f0c939d31c49a1bc35c209a37e0ce63b31"
+  }
+}

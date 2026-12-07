@@ -5,16 +5,20 @@ import { validarTenant } from './tenant.mjs';
 
 const CONTEXTO = new AsyncLocalStorage();
 
-export async function comCicloTenant(tenant, executar) {
+export async function comCicloTenant(tenant, executar, { compartilhado = false } = {}) {
   validarTenant(tenant);
   const atual = CONTEXTO.getStore();
-  if (atual?.ativo && atual.tenant === tenant) return executar();
+  if (atual?.ativo && atual.tenant === tenant) {
+    if (atual.compartilhado && !compartilhado) throw new Error('ciclo compartilhado não pode promover para exclusivo');
+    return executar();
+  }
   if (atual?.ativo) throw new Error('ciclos de titulares diferentes não podem ser aninhados');
   const cliente = await poolCoordenacao().connect();
-  const estado = { tenant, ativo: true };
+  const estado = { tenant, compartilhado, ativo: true };
   try {
     await cliente.query('begin');
-    await cliente.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', ['ciclo-tenant:' + tenant]);
+    const trava = compartilhado ? 'pg_advisory_xact_lock_shared' : 'pg_advisory_xact_lock';
+    await cliente.query(`select ${trava}(hashtextextended($1, 0))`, ['ciclo-tenant:' + tenant]);
     let resultado;
     try { resultado = await CONTEXTO.run(estado, executar); }
     finally { estado.ativo = false; }

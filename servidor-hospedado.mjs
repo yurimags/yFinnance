@@ -175,6 +175,7 @@ async function principal() {
       // que ainda não tem schema resolve em `util` pelo `search_path` e passa a
       // dividir o banco com todos os outros (achado B-4 da Fase Q).
       preparar: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso, criarSeFaltar: true }),
+      verificarExistente: ({ tenant, silencioso }) => prepararTenant(tenant, { silencioso, somenteLeitura: true }),
     });
     log.info('app', 'MULTI-ASSINANTE ligado');
     preparado = registroPreparado;

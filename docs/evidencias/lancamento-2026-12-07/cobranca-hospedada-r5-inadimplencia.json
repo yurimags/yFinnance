@@ -1,0 +1,595 @@
+{
+  "registradoEm": "2026-12-07T20:24:17.795Z",
+  "somenteLeitura": true,
+  "conta": {
+    "stripe_context": "acct_1U5DPz2MjwEX0arv",
+    "livemode": false
+  },
+  "publicacao": {
+    "shaInformadoPeloCoordenador": "c4043be",
+    "hostsR5InformadosPeloCoordenador": true,
+    "diagflag1SomenteHomolog": true,
+    "naoReverificadoPeloAgente": true
+  },
+  "alvo": {
+    "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+    "customer": "cus_Vle7fenUZDqRdI",
+    "subscription": "sub_1Uk6pL2MjwEX0arvSYyu6B8k"
+  },
+  "assinatura": {
+    "id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+    "customer": "cus_Vle7fenUZDqRdI",
+    "livemode": false,
+    "status": "past_due",
+    "test_clock": {
+      "id": "clock_1Uk84Y2MjwEX0arv4t3bozkS",
+      "object": "test_helpers.test_clock",
+      "created": 1796673583,
+      "deletes_after": 1799265583,
+      "frozen_time": 1803239984,
+      "livemode": false,
+      "name": "yFinnance Beta r4 - somente sandbox",
+      "status": "ready",
+      "status_details": {}
+    },
+    "default_payment_method": null,
+    "latest_invoice": "in_1Uk8Nu2MjwEX0arvgAnD5i9y",
+    "items": [
+      {
+        "price": "price_1UiS1k2MjwEX0arv3LJ3q8TT",
+        "current_period_start": 1803235194,
+        "current_period_end": 1805654394
+      }
+    ]
+  },
+  "cliente": {
+    "id": "cus_Vle7fenUZDqRdI",
+    "livemode": false,
+    "test_clock": "clock_1Uk84Y2MjwEX0arv4t3bozkS",
+    "default_payment_method": "pm_1Uk8Kl2MjwEX0arvjFCEsYJ5"
+  },
+  "faturaAberta": {
+    "has_more": false,
+    "data": [
+      {
+        "id": "in_1Uk8Nu2MjwEX0arvgAnD5i9y",
+        "livemode": false,
+        "customer": "cus_Vle7fenUZDqRdI",
+        "subscription": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+        "status": "open",
+        "billing_reason": "subscription_cycle",
+        "amount_due": 1990,
+        "amount_paid": 0,
+        "currency": "brl",
+        "attempt_count": 1,
+        "next_payment_attempt": 1803403780,
+        "status_transitions": {
+          "finalized_at": 1803238794,
+          "marked_uncollectible_at": null,
+          "paid_at": null,
+          "voided_at": null
+        }
+      }
+    ]
+  },
+  "pagamento": {
+    "has_more": false,
+    "data": [
+      {
+        "id": "inpay_1Uk8Nx2MjwEX0arveMivDkyV",
+        "invoice": "in_1Uk8Nu2MjwEX0arvgAnD5i9y",
+        "status": "open",
+        "amount_paid": null,
+        "amount_requested": 1990,
+        "currency": "brl",
+        "payment_type": "payment_intent",
+        "payment_intent": "pi_3Uk8Nw2MjwEX0arv1FiH4Won",
+        "payment_intent_livemode": false,
+        "payment_intent_status": "requires_payment_method",
+        "charge": "ch_3Uk8Nw2MjwEX0arv1zpjQZwg",
+        "last_payment_error": {
+          "code": "card_declined",
+          "decline_code": "generic_decline",
+          "type": "card_error",
+          "payment_method": "pm_1Uk8Kl2MjwEX0arvjFCEsYJ5",
+          "last4": "0341"
+        }
+      }
+    ]
+  },
+  "eventosStripe": {
+    "entradaPastDue": {
+      "id": "evt_1Uk8O02MjwEX0arvZHJGRa3E",
+      "type": "customer.subscription.updated",
+      "livemode": false,
+      "created": 1796674788,
+      "pending_webhooks": 1,
+      "subscription": {
+        "id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+        "customer": "cus_Vle7fenUZDqRdI",
+        "status": "past_due"
+      }
+    },
+    "falhaFatura": {
+      "id": "evt_1Uk8O32MjwEX0arvCQB0ACdW",
+      "type": "invoice.payment_failed",
+      "livemode": false,
+      "created": 1796674789,
+      "api_version": "2026-07-29.dahlia",
+      "pending_webhooks": 1,
+      "invoice": {
+        "id": "in_1Uk8Nu2MjwEX0arvgAnD5i9y",
+        "customer": "cus_Vle7fenUZDqRdI",
+        "subscription": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+        "status": "open",
+        "billing_reason": "subscription_cycle",
+        "amount_due": 1990,
+        "amount_paid": 0,
+        "currency": "brl",
+        "attempt_count": 1,
+        "next_payment_attempt": 1803403780
+      }
+    }
+  },
+  "ledger": {
+    "instante": "2026-12-07T20:22:50.819Z",
+    "ambiente": "Neon homologacao sintética",
+    "somenteLeitura": true,
+    "assinante": {
+      "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+      "estado": "inadimplente",
+      "stripe_customer_id": "cus_Vle7fenUZDqRdI",
+      "stripe_subscription_id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+      "ultimo_evento_em": "2026-12-07T20:19:49.000Z",
+      "graca_ate": "2026-12-10T20:19:49.571Z",
+      "retencao_ate": null,
+      "suspenso_em": null,
+      "licenca_fim": null,
+      "cortesia_ate": null
+    },
+    "eventos": [
+      {
+        "event_id": "evt_1Uk6pL2MjwEX0arv0wTBOsrz",
+        "tipo": "checkout.session.completed",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.226Z"
+      },
+      {
+        "event_id": "evt_1Uk6pL2MjwEX0arvMGPjavg8",
+        "tipo": "invoice.paid",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.379Z"
+      },
+      {
+        "event_id": "evt_1Uk6pM2MjwEX0arvFmvHXp2U",
+        "tipo": "invoice.payment_succeeded",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.386Z"
+      },
+      {
+        "event_id": "evt_1Uk6pM2MjwEX0arvlK7otjdG",
+        "tipo": "customer.subscription.created",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.418Z"
+      },
+      {
+        "event_id": "evt_1Uk83r2MjwEX0arvVZ7vpM8t",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T19:58:59.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T19:59:00.384Z"
+      },
+      {
+        "event_id": "evt_1Uk8HC2MjwEX0arv4IxIIHwc",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:12:46.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:12:46.766Z"
+      },
+      {
+        "event_id": "evt_1Uk8HH2MjwEX0arv2bFGVnox",
+        "tipo": "invoice.paid",
+        "evento_em": "2026-12-07T20:12:51.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:12:51.806Z"
+      },
+      {
+        "event_id": "evt_1Uk8HH2MjwEX0arvCOrMr7U8",
+        "tipo": "invoice.payment_succeeded",
+        "evento_em": "2026-12-07T20:12:51.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:12:52.108Z"
+      },
+      {
+        "event_id": "evt_1Uk8JA2MjwEX0arvJXXGkxFc",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:14:48.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:14:49.384Z"
+      },
+      {
+        "event_id": "evt_1Uk8JF2MjwEX0arvpCH6Gm0z",
+        "tipo": "invoice.paid",
+        "evento_em": "2026-12-07T20:14:53.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:14:53.728Z"
+      },
+      {
+        "event_id": "evt_1Uk8JF2MjwEX0arv0xnNV0g9",
+        "tipo": "invoice.payment_succeeded",
+        "evento_em": "2026-12-07T20:14:53.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:14:53.945Z"
+      },
+      {
+        "event_id": "evt_1Uk8Kn2MjwEX0arvXA8qrPTW",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:16:29.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:16:29.666Z"
+      },
+      {
+        "event_id": "evt_1Uk8Nv2MjwEX0arvhGdB0lAp",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:19:42.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:19:43.502Z"
+      },
+      {
+        "event_id": "evt_1Uk8O02MjwEX0arvZHJGRa3E",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:19:48.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:19:49.571Z"
+      },
+      {
+        "event_id": "evt_1Uk8O32MjwEX0arvCQB0ACdW",
+        "tipo": "invoice.payment_failed",
+        "evento_em": "2026-12-07T20:19:49.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:19:52.783Z"
+      }
+    ],
+    "duplicados": [],
+    "limites": {
+      "metodo": "função pura temAcesso sobre o snapshot real, sem alterar banco ou relógio; não equivale a teste HTTP autenticado",
+      "consultaAtual": {
+        "agora": "2026-12-07T20:22:50.800Z",
+        "acesso": true
+      },
+      "antesDoFim": {
+        "agora": "2026-12-10T20:19:49.570Z",
+        "acesso": true
+      },
+      "noFim": {
+        "agora": "2026-12-10T20:19:49.571Z",
+        "acesso": false
+      },
+      "depoisDoFim": {
+        "agora": "2026-12-10T20:19:49.572Z",
+        "acesso": false
+      }
+    }
+  },
+  "graça": {
+    "prazo": "2026-12-10T20:19:49.571Z",
+    "limitesFuncaoPura": {
+      "metodo": "função pura temAcesso sobre o snapshot real, sem alterar banco ou relógio; não equivale a teste HTTP autenticado",
+      "consultaAtual": {
+        "agora": "2026-12-07T20:22:50.800Z",
+        "acesso": true
+      },
+      "antesDoFim": {
+        "agora": "2026-12-10T20:19:49.570Z",
+        "acesso": true
+      },
+      "noFim": {
+        "agora": "2026-12-10T20:19:49.571Z",
+        "acesso": false
+      },
+      "depoisDoFim": {
+        "agora": "2026-12-10T20:19:49.572Z",
+        "acesso": false
+      }
+    },
+    "inicioDerivadoDoLedger": "2026-12-07T20:19:49.571Z",
+    "janelaMs": 259200000,
+    "naoTesteHTTP": true
+  },
+  "proximoRetryStripe": {
+    "unix": 1803403780,
+    "iso": "2027-02-23T17:29:40.000Z",
+    "observadoNaoExecutado": true
+  },
+  "pendencias": [
+    "Bloqueio HTTP/UI autenticados após fim real da graça pendente; uso financeiro dentro da graça comprovado pelo coordenador.",
+    "Tentativa automática seguinte e eventual esgotamento não executados neste snapshot.",
+    "Recuperação por método válido/pagamento e limpeza da graça ainda pendentes.",
+    "Entrega e reentrega Netlify HTTP200 comprovadas pelo coordenador; pending_webhooks=1 preservado como snapshot anterior, sem atribuição a outro destino.",
+    "Exclusão integral Beta com cancelamento remoto e resistência a evento atrasado ainda pendente."
+  ],
+  "seguranca": "Sem escrita Stripe/Neon, fonte, testes, CUA, login, reset, token ou client_secret/URLs privadas impressos.",
+  "aposReplay": {
+    "ledger": {
+      "instante": "2026-12-07T20:28:41.267Z",
+      "ambiente": "Neon homologacao sintética",
+      "somenteLeitura": true,
+      "assinante": {
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "estado": "inadimplente",
+        "stripe_customer_id": "cus_Vle7fenUZDqRdI",
+        "stripe_subscription_id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+        "ultimo_evento_em": "2026-12-07T20:19:49.000Z",
+        "graca_ate": "2026-12-10T20:19:49.571Z",
+        "retencao_ate": null,
+        "suspenso_em": null,
+        "licenca_fim": null,
+        "cortesia_ate": null
+      },
+      "eventos": [
+        {
+          "event_id": "evt_1Uk6pL2MjwEX0arv0wTBOsrz",
+          "tipo": "checkout.session.completed",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.226Z"
+        },
+        {
+          "event_id": "evt_1Uk6pL2MjwEX0arvMGPjavg8",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.379Z"
+        },
+        {
+          "event_id": "evt_1Uk6pM2MjwEX0arvFmvHXp2U",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.386Z"
+        },
+        {
+          "event_id": "evt_1Uk6pM2MjwEX0arvlK7otjdG",
+          "tipo": "customer.subscription.created",
+          "evento_em": "2026-12-07T18:39:55.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T18:39:56.418Z"
+        },
+        {
+          "event_id": "evt_1Uk83r2MjwEX0arvVZ7vpM8t",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T19:58:59.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T19:59:00.384Z"
+        },
+        {
+          "event_id": "evt_1Uk8HC2MjwEX0arv4IxIIHwc",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:12:46.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:46.766Z"
+        },
+        {
+          "event_id": "evt_1Uk8HH2MjwEX0arv2bFGVnox",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:12:51.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:51.806Z"
+        },
+        {
+          "event_id": "evt_1Uk8HH2MjwEX0arvCOrMr7U8",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:12:51.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:12:52.108Z"
+        },
+        {
+          "event_id": "evt_1Uk8JA2MjwEX0arvJXXGkxFc",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:14:48.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:49.384Z"
+        },
+        {
+          "event_id": "evt_1Uk8JF2MjwEX0arvpCH6Gm0z",
+          "tipo": "invoice.paid",
+          "evento_em": "2026-12-07T20:14:53.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:53.728Z"
+        },
+        {
+          "event_id": "evt_1Uk8JF2MjwEX0arv0xnNV0g9",
+          "tipo": "invoice.payment_succeeded",
+          "evento_em": "2026-12-07T20:14:53.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:14:53.945Z"
+        },
+        {
+          "event_id": "evt_1Uk8Kn2MjwEX0arvXA8qrPTW",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:16:29.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:16:29.666Z"
+        },
+        {
+          "event_id": "evt_1Uk8Nv2MjwEX0arvhGdB0lAp",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:19:42.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:43.502Z"
+        },
+        {
+          "event_id": "evt_1Uk8O02MjwEX0arvZHJGRa3E",
+          "tipo": "customer.subscription.updated",
+          "evento_em": "2026-12-07T20:19:48.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:49.571Z"
+        },
+        {
+          "event_id": "evt_1Uk8O32MjwEX0arvCQB0ACdW",
+          "tipo": "invoice.payment_failed",
+          "evento_em": "2026-12-07T20:19:49.000Z",
+          "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+          "aplicado": 1,
+          "motivo": null,
+          "processado_em": "2026-12-07T20:19:52.783Z"
+        }
+      ],
+      "duplicados": [],
+      "limites": {
+        "metodo": "função pura temAcesso sobre o snapshot real, sem alterar banco ou relógio; não equivale a teste HTTP autenticado",
+        "consultaAtual": {
+          "agora": "2026-12-07T20:28:41.251Z",
+          "acesso": true
+        },
+        "antesDoFim": {
+          "agora": "2026-12-10T20:19:49.570Z",
+          "acesso": true
+        },
+        "noFim": {
+          "agora": "2026-12-10T20:19:49.571Z",
+          "acesso": false
+        },
+        "depoisDoFim": {
+          "agora": "2026-12-10T20:19:49.572Z",
+          "acesso": false
+        }
+      }
+    },
+    "comparacao": {
+      "eventoUnico": true,
+      "registroEventoInalterado": true,
+      "gracaInalterada": true,
+      "semDuplicados": true
+    },
+    "observacaoCUACoordenador": {
+      "endpoint": "we_1Uk80x2MjwEX0arvPPI1i9LQ",
+      "estado": "Active",
+      "tiposEventos": 13,
+      "event_id": "evt_1Uk8O32MjwEX0arvCQB0ACdW",
+      "entrega": {
+        "instante": "2026-12-07T20:19:54Z",
+        "http": 200,
+        "resposta": {
+          "recebido": true
+        }
+      },
+      "reentregaManualUnica": {
+        "instante": "2026-12-07T20:24:06Z",
+        "http": 200,
+        "indicadores": [
+          "Delivered",
+          "Recovered",
+          "Resent manually"
+        ]
+      },
+      "invoicePaidListaSemIDIndividual": [
+        {
+          "instante": "2026-12-07T20:12:53Z",
+          "http": 200
+        },
+        {
+          "instante": "2026-12-07T20:14:55Z",
+          "http": 200
+        }
+      ],
+      "falhasIniciaisAntesSegredoValido": [
+        {
+          "instante": "2026-12-07T19:59:00Z",
+          "http": 400
+        },
+        {
+          "instante": "2026-12-07T19:59:16Z",
+          "http": 400
+        }
+      ]
+    },
+    "uiRealCoordenador": {
+      "acessoFinanceiroDuranteGraca": true,
+      "contaSinteticaPersistida": {
+        "nome": "Conta Beta r5",
+        "saldoCentavos": 100000
+      },
+      "despesaSubmetidaSemRetornoConfirmado": {
+        "nome": "Mercado Beta",
+        "valorCentavos": 2590,
+        "persistenciaConfirmada": false
+      },
+      "confirmacaoPosterior": {
+        "conta": "Conta Beta r5 sintética",
+        "despesa": "Mercado Beta r5 sintético",
+        "valorCentavos": 2590,
+        "modalFechado": true,
+        "lancamentos": 1,
+        "saldoAnteriorCentavos": 100000,
+        "saldoAtualCentavos": 97410,
+        "persistenciaAposNavegarInicio": true,
+        "saidaCentavos": 2590,
+        "categoria": "Mercado",
+        "percentualCategoria": 100
+      }
+    }
+  }
+}

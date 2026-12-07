@@ -1,0 +1,253 @@
+{
+  "ok": true,
+  "verificadoEm": "2026-12-07T20:32:41.359Z",
+  "duracaoMs": 234777,
+  "finalidade": "restauração operacional REAL, nunca QA/homolog/aplicação",
+  "origem": {
+    "projeto": "qogpfhaeqlgznkrwanjl",
+    "snapshotOriginalEncerrado": true,
+    "baselinePosteriorSomenteLeitura": "2026-12-07T20:29:09.904Z",
+    "snapshotBaselineRepetivel": true,
+    "tlsCaVerificada": true
+  },
+  "backup": {
+    "arquivos": [
+      {
+        "sha256": "ff2dcbf0cad645b8609461a5a825fd524f59e5c12b7d8db68b88a7950d8e125d",
+        "bytes": 78852061
+      },
+      {
+        "sha256": "829789df592aa6cad579aa446ef75435bee1b821917fd07793a3e86997b0a4d4",
+        "bytes": 11740
+      }
+    ],
+    "gcmAutenticado": true,
+    "tocDados": 485,
+    "originaisPreservados": 32
+  },
+  "destino": {
+    "postgres": "17.6",
+    "imagem": "postgres@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929",
+    "rede": "none",
+    "portasPublicadas": 0,
+    "escutaTcp": false,
+    "bindsHost": 0,
+    "logsDocker": "none",
+    "volumeNovo": true,
+    "volumeInicializadoSemDadosCapSomenteChown": true,
+    "aplicacaoConectada": false,
+    "materialClaroEmArquivoHost": false
+  },
+  "verificacoes": {
+    "tabelas": 485,
+    "linhasFisicas": 52015,
+    "viewsCifradasAutenticadas": 395,
+    "linhasLogicasAutenticadas": 51838,
+    "tenantsVerificados": 25,
+    "saldos": 25,
+    "faturas": 12,
+    "tenantsComRlsCruzadoNegado": 26,
+    "estruturaRolesViewsRlsGrantsIgual": true,
+    "aclDatabaseReconstituidaApenasDestino": true,
+    "tabelasComHmacDivergente": 0,
+    "tenantsFinanceirosDivergentes": 0,
+    "totaisFinanceirosSomenteHmac": true,
+    "resumoHmac": "95d8a5f029128e3787158f0790e2f07d8897177b4d6aeb2432aa1ae41a40635f",
+    "extensoes": [
+      {
+        "nome": "pgcrypto",
+        "versao": "1.3"
+      },
+      {
+        "nome": "unaccent",
+        "versao": "1.1"
+      }
+    ],
+    "integridade": {
+      "fts": true,
+      "unaccent": true,
+      "indices_invalidos": 0
+    }
+  },
+  "limites": {
+    "baselineNaoEhInstanteOriginalDoDump": true,
+    "divergenciaTemporalNuncaOcultada": true,
+    "cofreRealIndependenteComprovado": false
+  },
+  "preservacaoAposExecucao": {
+    "gcmOriginaisMesmoSha": true,
+    "historicosMesmoSha": 32,
+    "aclFonteProtegida": true
+  },
+  "limpeza": {
+    "containerExclusivoRemovido": true,
+    "volumeExclusivoRemovido": true
+  },
+  "complementoVerificado": {
+    "schemasTenantSemViewsFinanceirasJaNaOrigem": 4,
+    "schemasTenantComViewsFinanceiras": 21,
+    "rlsTabelasTestadasComEscopoInvalido": 485,
+    "rlsEscoposTestados": 26,
+    "bootstrapOriginalPreservado": "supabase_admin, oid10, SUPER/LOGIN confirmados RO",
+    "rolesEMembrosComparadosPorNomesEFlags": true,
+    "temporariosArquivos": 30,
+    "temporariosBytes": 9773056,
+    "temporariosForaTablespacePadrao": 0,
+    "dataDirectoryDentroVolumeUuid": true,
+    "tempTablespacesPadrao": true,
+    "tempFileLimitPgRestoreKiB": 262144,
+    "tempFileLimitConsultasDecifradasKiB": 0,
+    "workMemPgRestoreMiB": 128,
+    "maintenanceWorkMemPgRestoreMiB": 128,
+    "limiteMemoriaContainerMiB": 1536,
+    "nenhumRecursoDockerRecoveryRestante": true,
+    "aclArquivosGcmNovos": {
+      "arquivos": 2,
+      "somenteTitularESystem": true,
+      "fullControl": true,
+      "alterada": false
+    },
+    "aclArquivosHistoricos": {
+      "arquivos": 32,
+      "principais": [
+        "titular",
+        "SYSTEM",
+        "Administradores locais"
+      ],
+      "regrasPorArquivo": 3,
+      "herdadas": true,
+      "fullControl": true,
+      "alterada": false
+    }
+  },
+  "tentativasRecusadasPreservadas": [
+    {
+      "ok": false,
+      "verificadoEm": "2026-12-07T20:11:33.298Z",
+      "etapa": "baseline origem somente leitura",
+      "sqlstate": "42P01",
+      "erro": "Etapa recusada; erro cru, dados e segredos não foram registrados.",
+      "preservacaoAposExecucao": {
+        "gcmOriginaisMesmoSha": true,
+        "historicosMesmoSha": 32,
+        "aclFonteProtegida": true
+      },
+      "limpeza": {
+        "containerExclusivoRemovido": true,
+        "volumeExclusivoRemovido": true
+      }
+    },
+    {
+      "ok": false,
+      "verificadoEm": "2026-12-07T20:12:49.453Z",
+      "etapa": "baseline saldos ordinal 9",
+      "sqlstate": "42P01",
+      "erro": "Etapa recusada; erro cru, dados e segredos não foram registrados.",
+      "preservacaoAposExecucao": {
+        "gcmOriginaisMesmoSha": true,
+        "historicosMesmoSha": 32,
+        "aclFonteProtegida": true
+      },
+      "limpeza": {
+        "containerExclusivoRemovido": true,
+        "volumeExclusivoRemovido": true
+      }
+    },
+    {
+      "ok": false,
+      "verificadoEm": "2026-12-07T20:17:11.783Z",
+      "etapa": "isolamento",
+      "erro": "Etapa recusada; erro cru, dados e segredos não foram registrados.",
+      "preservacaoAposExecucao": {
+        "gcmOriginaisMesmoSha": true,
+        "historicosMesmoSha": 32,
+        "aclFonteProtegida": true
+      },
+      "limpeza": {
+        "containerExclusivoRemovido": true,
+        "volumeExclusivoRemovido": true
+      }
+    },
+    {
+      "ok": false,
+      "verificadoEm": "2026-12-07T20:18:45.821Z",
+      "etapa": "restauração papéis",
+      "erro": "Etapa recusada; erro cru, dados e segredos não foram registrados.",
+      "preservacaoAposExecucao": {
+        "gcmOriginaisMesmoSha": true,
+        "historicosMesmoSha": 32,
+        "aclFonteProtegida": true
+      },
+      "limpeza": {
+        "containerExclusivoRemovido": true,
+        "volumeExclusivoRemovido": true
+      }
+    },
+    {
+      "ok": false,
+      "verificadoEm": "2026-12-07T20:20:14.94Z",
+      "etapa": "restauração papéis",
+      "sqlstate": "42501",
+      "linhaSql": 118,
+      "erro": "Etapa recusada; erro cru, dados e segredos não foram registrados.",
+      "preservacaoAposExecucao": {
+        "gcmOriginaisMesmoSha": true,
+        "historicosMesmoSha": 32,
+        "aclFonteProtegida": true
+      },
+      "limpeza": {
+        "containerExclusivoRemovido": true,
+        "volumeExclusivoRemovido": true
+      }
+    },
+    {
+      "ok": false,
+      "verificadoEm": "2026-12-07T20:23:25.158Z",
+      "etapa": "restauração nativa",
+      "erro": "Etapa recusada; erro cru, dados e segredos não foram registrados.",
+      "preservacaoAposExecucao": {
+        "gcmOriginaisMesmoSha": true,
+        "historicosMesmoSha": 32,
+        "aclFonteProtegida": true
+      },
+      "limpeza": {
+        "containerExclusivoRemovido": true,
+        "volumeExclusivoRemovido": true
+      }
+    },
+    {
+      "ok": false,
+      "verificadoEm": "2026-12-07T20:25:18.677Z",
+      "etapa": "restauração nativa",
+      "comandoTipo": "ALTER TABLE",
+      "classe": "temporario-limitado",
+      "erro": "Etapa recusada; erro cru, dados e segredos não foram registrados.",
+      "preservacaoAposExecucao": {
+        "gcmOriginaisMesmoSha": true,
+        "historicosMesmoSha": 32,
+        "aclFonteProtegida": true
+      },
+      "limpeza": {
+        "containerExclusivoRemovido": true,
+        "volumeExclusivoRemovido": true
+      }
+    },
+    {
+      "ok": false,
+      "verificadoEm": "2026-12-07T20:27:22.003Z",
+      "etapa": "restauração nativa",
+      "comandoTipo": "ALTER TABLE",
+      "classe": "temporario-limitado",
+      "erro": "Etapa recusada; erro cru, dados e segredos não foram registrados.",
+      "preservacaoAposExecucao": {
+        "gcmOriginaisMesmoSha": true,
+        "historicosMesmoSha": 32,
+        "aclFonteProtegida": true
+      },
+      "limpeza": {
+        "containerExclusivoRemovido": true,
+        "volumeExclusivoRemovido": true
+      }
+    }
+  ]
+}

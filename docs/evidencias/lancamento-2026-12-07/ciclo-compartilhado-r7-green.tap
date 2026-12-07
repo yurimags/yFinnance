@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: R7: validação é READ ONLY somente na transação e handle financeiro permanece gravável e isolado
+ok 1 - R7: validação é READ ONLY somente na transação e handle financeiro permanece gravável e isolado
+  ---
+  duration_ms: 1875.3395
+  type: 'test'
+  ...
+# Subtest: R7: verificação readonly recusa schema ausente, checksum alterado e migration pendente
+ok 2 - R7: verificação readonly recusa schema ausente, checksum alterado e migration pendente
+  ---
+  duration_ms: 798.7166
+  type: 'test'
+  ...
+# Subtest: R7: compartilhado reentra sob exclusivo, mas nunca promove shared para exclusive
+ok 3 - R7: compartilhado reentra sob exclusivo, mas nunca promove shared para exclusive
+  ---
+  duration_ms: 23.729
+  type: 'test'
+  ...
+# Subtest: R7: sete resolvedores Node independentes validam juntos e exclusão aguarda TODOS os leitores
+ok 4 - R7: sete resolvedores Node independentes validam juntos e exclusão aguarda TODOS os leitores
+  ---
+  duration_ms: 1775.4075
+  type: 'test'
+  ...
+# Subtest: R7: fanout de schema ausente provisiona e semeia uma única vez sob exclusivo
+ok 5 - R7: fanout de schema ausente provisiona e semeia uma única vez sob exclusivo
+  ---
+  duration_ms: 1956.5882
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16851.452

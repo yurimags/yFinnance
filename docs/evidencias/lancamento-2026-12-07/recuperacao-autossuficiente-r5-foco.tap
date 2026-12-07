@@ -1,0 +1,430 @@
+TAP version 13
+# Subtest: DoD — nenhuma Promise usada como se fosse o valor em src/ (armadilha 58)
+ok 1 - DoD — nenhuma Promise usada como se fosse o valor em src/ (armadilha 58)
+  ---
+  duration_ms: 1987.8043
+  type: 'test'
+  ...
+# Subtest: DoD — nenhuma Promise usada como se fosse o valor em tests/ (armadilha 58)
+ok 2 - DoD — nenhuma Promise usada como se fosse o valor em tests/ (armadilha 58)
+  ---
+  duration_ms: 1938.3143
+  type: 'test'
+  ...
+# Subtest: DoD — nenhuma Promise usada como se fosse o valor em infra/ (armadilha 58)
+ok 3 - DoD — nenhuma Promise usada como se fosse o valor em infra/ (armadilha 58)
+  ---
+  duration_ms: 204.5652
+  type: 'test'
+  ...
+# Subtest: o portão reprova de verdade — os cinco motivos, um a um
+ok 4 - o portão reprova de verdade — os cinco motivos, um a um
+  ---
+  duration_ms: 1.3282
+  type: 'test'
+  ...
+# Subtest: o portão NÃO reprova o que é legítimo — e é isso que o mantém ligado
+ok 5 - o portão NÃO reprova o que é legítimo — e é isso que o mantém ligado
+  ---
+  duration_ms: 2.3197
+  type: 'test'
+  ...
+# Subtest: declaradosAsync — as quatro formas de declarar, e nenhuma síncrona junto
+ok 6 - declaradosAsync — as quatro formas de declarar, e nenhuma síncrona junto
+  ---
+  duration_ms: 0.4491
+  type: 'test'
+  ...
+# Subtest: a resolução é por IMPORT — o mesmo nome, síncrono num módulo e async noutro
+ok 7 - a resolução é por IMPORT — o mesmo nome, síncrono num módulo e async noutro
+  ---
+  duration_ms: 0.8907
+  type: 'test'
+  ...
+# Subtest: wrapper sem async que retorna transacao é vigiado no import de namespace
+ok 8 - wrapper sem async que retorna transacao é vigiado no import de namespace
+  ---
+  duration_ms: 0.4621
+  type: 'test'
+  ...
+# Subtest: DoD — a Pluggy não voltou: nenhum identificador dela em código (ADR-0054)
+ok 9 - DoD — a Pluggy não voltou: nenhum identificador dela em código (ADR-0054)
+  ---
+  duration_ms: 67.8768
+  type: 'test'
+  ...
+# Subtest: DoD — nenhuma URL externa no código, fora das saídas declaradas
+ok 10 - DoD — nenhuma URL externa no código, fora das saídas declaradas
+  ---
+  duration_ms: 17.6108
+  type: 'test'
+  ...
+# Subtest: DoD — só os módulos de integração chamam a rede
+ok 11 - DoD — só os módulos de integração chamam a rede
+  ---
+  duration_ms: 25.984
+  type: 'test'
+  ...
+# Subtest: DoD — cada cliente do frontend só fala com a própria origem, por caminho relativo
+ok 12 - DoD — cada cliente do frontend só fala com a própria origem, por caminho relativo
+  ---
+  duration_ms: 1.2553
+  type: 'test'
+  ...
+# Subtest: DoD — o endereço de escuta: ENDERECO é loopback, ENDERECO_HOSPEDADO é a única literal aberta
+ok 13 - DoD — o endereço de escuta: ENDERECO é loopback, ENDERECO_HOSPEDADO é a única literal aberta
+  ---
+  duration_ms: 23.6629
+  type: 'test'
+  ...
+# Subtest: MODO — o modo hospedado RECUSA subir sem cada variável que o protege
+ok 14 - MODO — o modo hospedado RECUSA subir sem cada variável que o protege
+  ---
+  duration_ms: 5.6869
+  type: 'test'
+  ...
+# Subtest: VERCEL — os cabeçalhos servidos pelo Vercel são os mesmos que o Node serve
+ok 15 - VERCEL — os cabeçalhos servidos pelo Vercel são os mesmos que o Node serve
+  ---
+  duration_ms: 1.4489
+  type: 'test'
+  ...
+# Subtest: MODO — hospedado só aceita origem HTTPS em mutação
+ok 16 - MODO — hospedado só aceita origem HTTPS em mutação
+  ---
+  duration_ms: 0.3276
+  type: 'test'
+  ...
+# Subtest: MODO — a exceção de dev aceita http só em loopback da lista, e só ligada
+ok 17 - MODO — a exceção de dev aceita http só em loopback da lista, e só ligada
+  ---
+  duration_ms: 0.8536
+  type: 'test'
+  ...
+# Subtest: MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel
+ok 18 - MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel
+  ---
+  duration_ms: 0.8253
+  type: 'test'
+  ...
+# Subtest: DoD — dependências fixas de Postgres e OCR local
+ok 19 - DoD — dependências fixas de Postgres e OCR local
+  ---
+  duration_ms: 21.457
+  type: 'test'
+  ...
+# Subtest: SEGREDOS — o `.env.example` documenta as chaves do Stripe e NÃO traz valor real
+ok 20 - SEGREDOS — o `.env.example` documenta as chaves do Stripe e NÃO traz valor real
+  ---
+  duration_ms: 1.8074
+  type: 'test'
+  ...
+# Subtest: VENDOR — nenhuma biblioteca de terceiro em JavaScript
+ok 21 - VENDOR — nenhuma biblioteca de terceiro em JavaScript
+  ---
+  duration_ms: 1.5726
+  type: 'test'
+  ...
+# Subtest: VENDOR — o app e o painel só carregam os próprios módulos
+ok 22 - VENDOR — o app e o painel só carregam os próprios módulos
+  ---
+  duration_ms: 5.5895
+  type: 'test'
+  ...
+# Subtest: CASCA — o tema antigo saiu
+ok 23 - CASCA — o tema antigo saiu
+  ---
+  duration_ms: 5.1187
+  type: 'test'
+  ...
+# Subtest: FONTES — a voz da identidade é servida por este processo
+ok 24 - FONTES — a voz da identidade é servida por este processo
+  ---
+  duration_ms: 7.7393
+  type: 'test'
+  ...
+# Subtest: MARCA — favicon e marcaY desenham o mesmo y
+ok 25 - MARCA — favicon e marcaY desenham o mesmo y
+  ---
+  duration_ms: 0.776
+  type: 'test'
+  ...
+# Subtest: MARCA — o favicon é SVG válido
+ok 26 - MARCA — o favicon é SVG válido
+  ---
+  duration_ms: 0.4809
+  type: 'test'
+  ...
+# Subtest: MARCA — y branco no quadrado azul meia-noite, sem gradiente
+ok 27 - MARCA — y branco no quadrado azul meia-noite, sem gradiente
+  ---
+  duration_ms: 1.0148
+  type: 'test'
+  ...
+# Subtest: MARCA — sem escolha de cor da marca
+ok 28 - MARCA — sem escolha de cor da marca
+  ---
+  duration_ms: 5.2499
+  type: 'test'
+  ...
+# Subtest: DoD — nenhum segredo versionado, e o .env está ignorado
+ok 29 - DoD — nenhum segredo versionado, e o .env está ignorado
+  ---
+  duration_ms: 19.3021
+  type: 'test'
+  ...
+# Subtest: DoD — a CSP continua sem unsafe-inline e sem origem externa
+ok 30 - DoD — a CSP continua sem unsafe-inline e sem origem externa
+  ---
+  duration_ms: 1.0787
+  type: 'test'
+  ...
+# Subtest: DoD — todo arquivo servido está no mapa explícito de estáticos
+ok 31 - DoD — todo arquivo servido está no mapa explícito de estáticos
+  ---
+  duration_ms: 2.6766
+  type: 'test'
+  ...
+# Subtest: DoD — todo arquivo de src/web analisa como ES module
+ok 32 - DoD — todo arquivo de src/web analisa como ES module
+  ---
+  duration_ms: 1935.9181
+  type: 'test'
+  ...
+# Subtest: DoD — cada migration no disco está documentada em docs/schema.md
+ok 33 - DoD — cada migration no disco está documentada em docs/schema.md
+  ---
+  duration_ms: 2.7182
+  type: 'test'
+  ...
+# Subtest: DoD — os ADRs são numerados sem lacuna e sem repetição
+ok 34 - DoD — os ADRs são numerados sem lacuna e sem repetição
+  ---
+  duration_ms: 4.1546
+  type: 'test'
+  ...
+# Subtest: README — todo `TODO(validar)` de src/ tem linha na tabela de pendências
+ok 35 - README — todo `TODO(validar)` de src/ tem linha na tabela de pendências
+  ---
+  duration_ms: 26.3219
+  type: 'test'
+  ...
+# Subtest: README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs
+ok 36 - README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs
+  ---
+  duration_ms: 1.2542
+  type: 'test'
+  ...
+# Subtest: ENTRADA — a tela de login não fala mais do app local
+ok 37 - ENTRADA — a tela de login não fala mais do app local
+  ---
+  duration_ms: 0.8877
+  type: 'test'
+  ...
+# Subtest: CLI de backup recusa ausência das chaves antes de abrir conexão ou escrever cópia
+ok 38 - CLI de backup recusa ausência das chaves antes de abrir conexão ou escrever cópia
+  ---
+  duration_ms: 587.637
+  type: 'test'
+  ...
+# Subtest: recuperação portátil reabre sem DPAPI e recusa senha incorreta ou adulteração
+ok 39 - recuperação portátil reabre sem DPAPI e recusa senha incorreta ou adulteração
+  ---
+  duration_ms: 1276.0161
+  type: 'test'
+  ...
+# Subtest: rotação de um assinante preserva o único resguardo do outro e o legado
+ok 40 - rotação de um assinante preserva o único resguardo do outro e o legado
+  ---
+  duration_ms: 14.8107
+  type: 'test'
+  ...
+# Subtest: portabilidade entrega financeiro e identidade sem sessão nem verificadores de senha
+ok 41 - portabilidade entrega financeiro e identidade sem sessão nem verificadores de senha
+  ---
+  duration_ms: 4.29
+  type: 'test'
+  ...
+# Subtest: rotina recusa alvo diferente antes do cliente nativo e nunca usa URL implícita
+ok 42 - rotina recusa alvo diferente antes do cliente nativo e nunca usa URL implícita
+  ---
+  duration_ms: 17.7273
+  type: 'test'
+  ...
+# Subtest: duas cópias cifradas nativas são autenticadas e monitoradas só com chave pública
+ok 43 - duas cópias cifradas nativas são autenticadas e monitoradas só com chave pública
+  ---
+  duration_ms: 38.0174
+  type: 'test'
+  ...
+# Subtest: falha parcial não declara cópia íntegra nem publica erro nativo e sentinela detecta
+ok 44 - falha parcial não declara cópia íntegra nem publica erro nativo e sentinela detecta
+  ---
+  duration_ms: 21.7556
+  type: 'test'
+  ...
+# Subtest: sentinela separa ausência, atraso, relógio, corrupção e chave verificadora errada
+ok 45 - sentinela separa ausência, atraso, relógio, corrupção e chave verificadora errada
+  ---
+  duration_ms: 23.9319
+  type: 'test'
+  ...
+# Subtest: monitor verifica arquivos e assinatura; corrupção é recusada antes de retornar bytes restauráveis
+ok 46 - monitor verifica arquivos e assinatura; corrupção é recusada antes de retornar bytes restauráveis
+  ---
+  duration_ms: 17.3966
+  type: 'test'
+  ...
+# Subtest: lock concorrente não inicia outro dump nem sobrescreve o estado; papéis com senha são recusados
+ok 47 - lock concorrente não inicia outro dump nem sobrescreve o estado; papéis com senha são recusados
+  ---
+  duration_ms: 18.76
+  type: 'test'
+  ...
+# Subtest: rotina não grava na CDN nem converte falta de segredo em backup legado
+ok 48 - rotina não grava na CDN nem converte falta de segredo em backup legado
+  ---
+  duration_ms: 6.5747
+  type: 'test'
+  ...
+# Subtest: sentinela Actions recusa repo público/errado sem consultar nem baixar nada
+ok 49 - sentinela Actions recusa repo público/errado sem consultar nem baixar nada
+  ---
+  duration_ms: 7.7318
+  type: 'test'
+  ...
+# Subtest: sentinela Actions exige execução agendada recente na main e artifact privado íntegro em metadados
+ok 50 - sentinela Actions exige execução agendada recente na main e artifact privado íntegro em metadados
+  ---
+  duration_ms: 1.5945
+  type: 'test'
+  ...
+# Subtest: sentinela Actions detecta execução ausente e artifact faltante, vencido ou sem digest sem expor resposta
+ok 51 - sentinela Actions detecta execução ausente e artifact faltante, vencido ou sem digest sem expor resposta
+  ---
+  duration_ms: 1.5783
+  type: 'test'
+  ...
+# Subtest: rotação preserva leitura e recibo antigo quando o monitor conserva os verificadores públicos
+ok 52 - rotação preserva leitura e recibo antigo quando o monitor conserva os verificadores públicos
+  ---
+  duration_ms: 33.0319
+  type: 'test'
+  ...
+# Subtest: junction/symlink para a árvore publicada não permite vazar um backup cifrado na CDN
+ok 53 - junction/symlink para a árvore publicada não permite vazar um backup cifrado na CDN
+  ---
+  duration_ms: 4.814
+  type: 'test'
+  ...
+# Subtest: preparação real aceita somente postgres no projeto exato e sessão5432, sem retornar senha
+ok 54 - preparação real aceita somente postgres no projeto exato e sessão5432, sem retornar senha
+  ---
+  duration_ms: 8.5217
+  type: 'test'
+  ...
+# Subtest: preflight real falha se faltar bypass, TLS, leitura integral, RLS ou armazenamento físico cifrado
+ok 55 - preflight real falha se faltar bypass, TLS, leitura integral, RLS ou armazenamento físico cifrado
+  ---
+  duration_ms: 0.6013
+  type: 'test'
+  ...
+# Subtest: TOC real exige DDL pgcrypto/unaccent e cada tabela física exatamente uma vez, sem copiar conteúdo
+ok 56 - TOC real exige DDL pgcrypto/unaccent e cada tabela física exatamente uma vez, sem copiar conteúdo
+  ---
+  duration_ms: 1.1515
+  type: 'test'
+  ...
+# Subtest: R5 manifesto cifrado liga os dois arquivos e recusa mistura/adulteração antes de cliente
+ok 57 - R5 manifesto cifrado liga os dois arquivos e recusa mistura/adulteração antes de cliente
+  ---
+  duration_ms: 28.0697
+  type: 'test'
+  ...
+# Subtest: R5 material explicito versionado preserva rotação e não herda chave do ambiente
+ok 58 - R5 material explicito versionado preserva rotação e não herda chave do ambiente
+  ---
+  duration_ms: 1.0261
+  type: 'test'
+  ...
+# Subtest: R5 manifesto rejeita alvo, bootstrap, ACL e segredos fora de contrato
+ok 59 - R5 manifesto rejeita alvo, bootstrap, ACL e segredos fora de contrato
+  ---
+  duration_ms: 0.7738
+  type: 'test'
+  ...
+# Subtest: R5 chave de HMAC é derivada por pacote/versão e resumo nunca contém valor financeiro
+ok 60 - R5 chave de HMAC é derivada por pacote/versão e resumo nunca contém valor financeiro
+  ---
+  duration_ms: 1.0211
+  type: 'test'
+  ...
+# Subtest: R5 pacote parcial, roles com senha e sobrescrita nunca viram pacote recuperável
+ok 61 - R5 pacote parcial, roles com senha e sobrescrita nunca viram pacote recuperável
+  ---
+  duration_ms: 16.0382
+  type: 'test'
+  ...
+# Subtest: R5 restaurador não importa cliente PG/HTTP nem lê env, DPAPI ou origem
+ok 62 - R5 restaurador não importa cliente PG/HTTP nem lê env, DPAPI ou origem
+  ---
+  duration_ms: 1.402
+  type: 'test'
+  ...
+# Subtest: R5 mistura de arquivo com índice recalculado continua recusada pelo manifesto GCM
+ok 63 - R5 mistura de arquivo com índice recalculado continua recusada pelo manifesto GCM
+  ---
+  duration_ms: 33.3171
+  type: 'test'
+  ...
+# Subtest: R5 rotação conserva o HMAC original pelo número da chave no manifesto
+ok 64 - R5 rotação conserva o HMAC original pelo número da chave no manifesto
+  ---
+  duration_ms: 16.7826
+  type: 'test'
+  ...
+# Subtest: R5 arquivo e diretório por symlink/junction não fornecem pacote recuperável
+ok 65 - R5 arquivo e diretório por symlink/junction não fornecem pacote recuperável
+  ---
+  duration_ms: 2.2687
+  type: 'test'
+  ...
+# Subtest: R5 Docker aceita só volume próprio + tmpfs exatos e nega bind/caps/rede/portas
+ok 66 - R5 Docker aceita só volume próprio + tmpfs exatos e nega bind/caps/rede/portas
+  ---
+  duration_ms: 3.6318
+  type: 'test'
+  ...
+# Subtest: R5 bootstrap17 preserva grantor e ALTER, remove somente CREATE duplicado e recusa bootstrap contraditório
+ok 67 - R5 bootstrap17 preserva grantor e ALTER, remove somente CREATE duplicado e recusa bootstrap contraditório
+  ---
+  duration_ms: 19.1891
+  type: 'test'
+  ...
+# Subtest: R5 reordenação do índice e tag GCM com SHA externo recalculado não abrem pacote
+ok 68 - R5 reordenação do índice e tag GCM com SHA externo recalculado não abrem pacote
+  ---
+  duration_ms: 25.0559
+  type: 'test'
+  ...
+# Subtest: R5 transporte remoto falha antes de consultar contexto; contexto remoto só é inspecionado como metadado
+ok 69 - R5 transporte remoto falha antes de consultar contexto; contexto remoto só é inspecionado como metadado
+  ---
+  duration_ms: 1.0705
+  type: 'test'
+  ...
+# Subtest: R5 preparador root aceita só CHOWN e volume UUID próprio, sem bind/rede/log
+ok 70 - R5 preparador root aceita só CHOWN e volume UUID próprio, sem bind/rede/log
+  ---
+  duration_ms: 1.1383
+  type: 'test'
+  ...
+1..70
+# tests 70
+# suites 0
+# pass 70
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9278.7204

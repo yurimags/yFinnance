@@ -855,3 +855,43 @@ não teve efeito no Chrome e foi resetada; a oferta pública393×852 foi
 efetivamente conferida no navegador integrado, sem overflow. Login móvel
 autenticado e demais fluxos continuam em andamento. Não extrapolar essa
 oferta para uma matriz móvel completa já aprovada.
+
+## R7 — concorrência de inicialização e recuperação autossuficiente
+
+A revisão R6 foi publicada somente na homologação: Netlify
+`6b171ad1ac51723152a764b3`, Vercel `dpl_J5M8tiaXVWjokfDPZuGP8rheL1bs`.
+O Início real de uma fixture pequena reproduziu HTTP504 com fila na trava
+exclusiva de inicialização; uma exportação também retornou502 em30s.
+IDs, tempos, corpo e limites da correlação estão em `inicio-hospedado-r6.md`.
+Não se atribuiu genericamente o erro à infraestrutura nem se ampliaram limites.
+
+O resolvedor agora verifica schemas existentes sob ciclo compartilhado e
+transação REPEATABLE READ READ ONLY, preservando checksum, migrations,
+integridade, cifra e isolamento. Provisionamento/exclusão continuam exclusivos,
+com releitura do registro e sem promoção implícita de lock. O handle financeiro
+volta a aceitar escrita normal após a validação. `_saude.ultima_abertura` só é
+gravado no preparo mutável. Regressões multiprocesso e negativas:113/113.
+Ver `ciclo-compartilhado-r7.md`. A correção hospedada ainda exige novo deploy
+e repetição do mesmo leitor/exportação; reload bem-sucedido não fecha o defeito.
+
+A recuperação ganhou pacote v2 com manifesto cifrado, owner/ACL, bootstrap
+PG17 e HMACs do mesmo snapshot do dump. O verificador offline não precisa da
+origem nem descobre DPAPI automaticamente. Ensaio exclusivamente sintético
+removeu a origem antes da recuperação e conferiu7saldos/1fatura,47tabelas/RLS,
+39views; adversariais recusaram misturas, adulteração, Docker remoto e binds.
+Não equivale a cofre independente ou rotina real ativa. Um novo resguardo real
+e seu ensaio offline foram liberados após a suíte; resultados serão registrados
+separadamente, sem modificar as fontes já validadas.
+
+Após revisão e congelamento, suíte COMPLETA Node22.23.5 no banco local
+exclusivamente sintético: **1.372/1.372**, fail/cancel/skip/todo0,
+429438,908ms, exit0, `suite-2026-12-07T21-12-48-581Z.tap`.
+
+Portal Stripe sandbox Beta confirmou cancelamento programado para21/03/2027;
+nenhuma cobrança real. Workbench comprovou entrega200 do estorno sintético;
+operador revisou o evento na aplicação e saiu, preservando a sessão do titular.
+Conferência live somente leitura encontrou conta/produto/preço ativos, sem
+alteração live. Evidências em `conferencia-browser-r7.md` e
+`stripe-live-somente-leitura-r7.md`. Exclusão final e cancelamento efetivo ainda
+serão ensaiados. Fonte e estado das integrações não são promovidos a prontos
+com esses itens pendentes.

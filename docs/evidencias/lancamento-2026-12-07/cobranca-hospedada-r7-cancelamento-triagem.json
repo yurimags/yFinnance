@@ -1,0 +1,339 @@
+{
+  "registradoEm": "2026-12-07T21:17:46.140Z",
+  "somenteLeitura": true,
+  "conta": {
+    "id": "acct_1U5DPz2MjwEX0arv",
+    "livemode": false
+  },
+  "assinatura": {
+    "consultadoEm": "2026-12-07T21:14:04.866Z",
+    "id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+    "customer": "cus_Vle7fenUZDqRdI",
+    "livemode": false,
+    "status": "active",
+    "cancel_at_period_end": false,
+    "cancel_at": 1805654394,
+    "canceled_at": 1803239984,
+    "ended_at": null,
+    "currentPeriods": [
+      {
+        "inicio": 1803235194,
+        "fim": 1805654394
+      }
+    ],
+    "test_clock": "clock_1Uk84Y2MjwEX0arv4t3bozkS"
+  },
+  "eventosStripe": [
+    {
+      "id": "evt_1Uk9CY2MjwEX0arvTTA9Y2tS",
+      "type": "customer.subscription.updated",
+      "created": 1796677921,
+      "livemode": false,
+      "pending_webhooks": 1,
+      "objeto": {
+        "id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+        "customer": "cus_Vle7fenUZDqRdI",
+        "status": "active",
+        "cancel_at": 1805654394,
+        "cancel_at_period_end": false,
+        "ended_at": null
+      }
+    },
+    {
+      "id": "evt_1Uk9CZ2MjwEX0arvabHwb9yY",
+      "type": "customer.subscription.updated",
+      "created": 1796677922,
+      "livemode": false,
+      "pending_webhooks": 1,
+      "objeto": {
+        "id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+        "customer": "cus_Vle7fenUZDqRdI",
+        "status": "active",
+        "cancel_at": 1805654394,
+        "cancel_at_period_end": false,
+        "ended_at": null
+      }
+    }
+  ],
+  "cancelamentoLedger": {
+    "instante": "2026-12-07T21:14:03.055Z",
+    "ambiente": "Neon homologacao sintética",
+    "somenteLeitura": true,
+    "assinante": {
+      "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+      "estado": "ativa",
+      "stripe_customer_id": "cus_Vle7fenUZDqRdI",
+      "stripe_subscription_id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+      "ultimo_evento_em": "2026-12-07T21:12:02.000Z",
+      "graca_ate": null,
+      "retencao_ate": null,
+      "suspenso_em": null,
+      "licenca_fim": null,
+      "cortesia_ate": null
+    },
+    "eventos": [
+      {
+        "event_id": "evt_1Uk6pL2MjwEX0arv0wTBOsrz",
+        "tipo": "checkout.session.completed",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.226Z"
+      },
+      {
+        "event_id": "evt_1Uk6pL2MjwEX0arvMGPjavg8",
+        "tipo": "invoice.paid",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.379Z"
+      },
+      {
+        "event_id": "evt_1Uk6pM2MjwEX0arvFmvHXp2U",
+        "tipo": "invoice.payment_succeeded",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.386Z"
+      },
+      {
+        "event_id": "evt_1Uk6pM2MjwEX0arvlK7otjdG",
+        "tipo": "customer.subscription.created",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.418Z"
+      },
+      {
+        "event_id": "evt_1Uk83r2MjwEX0arvVZ7vpM8t",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T19:58:59.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T19:59:00.384Z"
+      },
+      {
+        "event_id": "evt_1Uk8HC2MjwEX0arv4IxIIHwc",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:12:46.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:12:46.766Z"
+      },
+      {
+        "event_id": "evt_1Uk8HH2MjwEX0arv2bFGVnox",
+        "tipo": "invoice.paid",
+        "evento_em": "2026-12-07T20:12:51.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:12:51.806Z"
+      },
+      {
+        "event_id": "evt_1Uk8HH2MjwEX0arvCOrMr7U8",
+        "tipo": "invoice.payment_succeeded",
+        "evento_em": "2026-12-07T20:12:51.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:12:52.108Z"
+      },
+      {
+        "event_id": "evt_1Uk8JA2MjwEX0arvJXXGkxFc",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:14:48.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:14:49.384Z"
+      },
+      {
+        "event_id": "evt_1Uk8JF2MjwEX0arvpCH6Gm0z",
+        "tipo": "invoice.paid",
+        "evento_em": "2026-12-07T20:14:53.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:14:53.728Z"
+      },
+      {
+        "event_id": "evt_1Uk8JF2MjwEX0arv0xnNV0g9",
+        "tipo": "invoice.payment_succeeded",
+        "evento_em": "2026-12-07T20:14:53.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:14:53.945Z"
+      },
+      {
+        "event_id": "evt_1Uk8Kn2MjwEX0arvXA8qrPTW",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:16:29.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:16:29.666Z"
+      },
+      {
+        "event_id": "evt_1Uk8Nv2MjwEX0arvhGdB0lAp",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:19:42.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:19:43.502Z"
+      },
+      {
+        "event_id": "evt_1Uk8O02MjwEX0arvZHJGRa3E",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:19:48.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:19:49.571Z"
+      },
+      {
+        "event_id": "evt_1Uk8O32MjwEX0arvCQB0ACdW",
+        "tipo": "invoice.payment_failed",
+        "evento_em": "2026-12-07T20:19:49.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:19:52.783Z"
+      },
+      {
+        "event_id": "evt_1Uk8bt2MjwEX0arveJ0c5aMJ",
+        "tipo": "invoice.paid",
+        "evento_em": "2026-12-07T20:34:09.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:34:10.208Z"
+      },
+      {
+        "event_id": "evt_1Uk8bu2MjwEX0arvjTf5CeYG",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:34:09.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:34:11.403Z"
+      },
+      {
+        "event_id": "evt_1Uk8bu2MjwEX0arvvlmLG4WE",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T20:34:10.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:34:11.403Z"
+      },
+      {
+        "event_id": "evt_1Uk8bu2MjwEX0arvujBulxPl",
+        "tipo": "invoice.payment_succeeded",
+        "evento_em": "2026-12-07T20:34:09.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T20:34:11.522Z"
+      },
+      {
+        "event_id": "evt_1Uk9CY2MjwEX0arvTTA9Y2tS",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T21:12:01.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T21:12:02.948Z"
+      },
+      {
+        "event_id": "evt_1Uk9CZ2MjwEX0arvabHwb9yY",
+        "tipo": "customer.subscription.updated",
+        "evento_em": "2026-12-07T21:12:02.000Z",
+        "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T21:12:04.996Z"
+      }
+    ],
+    "duplicados": [],
+    "limites": null
+  },
+  "revisaoPersistida": {
+    "instante": "2026-12-07T21:14:03.418Z",
+    "somenteLeitura": true,
+    "riscos": [
+      {
+        "risco_id": 1,
+        "event_id": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+        "tipo": "charge.refunded",
+        "objeto_id": "ch_3Uk8HE2MjwEX0arv04LLCDNC",
+        "charge_id": null,
+        "customer_id": null,
+        "subscription_id": null,
+        "tenant": null,
+        "associacao": "Consulta Stripe 403; conferir objeto no Workbench antes de revisar",
+        "estado": "revisada",
+        "recebido_em": "2026-12-07T20:40:02.067Z",
+        "revisado_em": "2026-12-07T21:12:37.223Z",
+        "admin_id": 2,
+        "nota_presente": true
+      }
+    ],
+    "ledger": [
+      {
+        "event_id": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+        "tipo": "charge.refunded",
+        "evento_em": "2026-12-07T20:40:00.000Z",
+        "tenant": null,
+        "aplicado": 0,
+        "motivo": "risco registrado para revisão operacional",
+        "processado_em": "2026-12-07T20:40:02.067Z"
+      }
+    ],
+    "assinante": {
+      "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+      "estado": "ativa",
+      "stripe_customer_id": "cus_Vle7fenUZDqRdI",
+      "stripe_subscription_id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+      "graca_ate": null,
+      "suspenso_em": null,
+      "retencao_ate": null
+    }
+  },
+  "auditoria": {
+    "instante": "2026-12-07T21:15:09.416Z",
+    "somenteLeitura": true,
+    "auditoria": [
+      {
+        "timestamp": "2026-12-07T21:12:37.350Z",
+        "admin_id": 2,
+        "acao": "revisar_risco_cobranca",
+        "alvo_tenant": null,
+        "risco_id": "1",
+        "evento_antes": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+        "estado_antes": "pendente",
+        "evento_depois": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+        "estado_depois": "revisada",
+        "nota_valida": true
+      }
+    ]
+  },
+  "observacoesCUACoordenador": {
+    "portal": "Cancels Mar21,2027; Your service will end Mar21; Dont cancel subscription",
+    "risco": "Workbench confirmou entrega20020:40:02UTC do evento exato; operador conferiu objeto, marcou checkbox e enviou nota; risco1 passou a Revisada",
+    "logoutOperador": "Tela sessão encerrada; mesmo Chrome manteve Beta autenticada no Extrato com uma linha35,90",
+    "limiteLogout": "Não foi exercida invalidação de token de operador via API por esta frente"
+  },
+  "pendencias": [
+    "Cancelamento efetivo futuro ainda não observado: status active e ended_atNULL neste snapshot.",
+    "Não executamos DELETEBeta/A/B.",
+    "pending_webhooks1 nos eventos de agendamento é snapshot global, sem atribuição a um destino específico."
+  ]
+}

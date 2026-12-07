@@ -1,0 +1,237 @@
+{
+  "registradoEm": "2026-12-07T21:19:28.505Z",
+  "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+  "origem": "https://yfinnance-homologacao-20261207.netlify.app",
+  "comparacao": {
+    "nome": "Comparação estável: séries, categorias e contas sem escritas financeiras",
+    "sucesso": true,
+    "ms": 74989,
+    "fatos": {
+      "antes": {
+        "transacoes": {
+          "n": 9,
+          "assinatura": "e56a5f1a0ac3163814e5acf8187cd80e"
+        },
+        "contas": {
+          "n": 3,
+          "assinatura": "77b533d4097841d52c2e326ab25d96a2"
+        },
+        "categorias": {
+          "n": 62,
+          "assinatura": "3730a7480ea2d51f48fac57b60c7dc70"
+        }
+      },
+      "depois": {
+        "transacoes": {
+          "n": 9,
+          "assinatura": "e56a5f1a0ac3163814e5acf8187cd80e"
+        },
+        "contas": {
+          "n": 3,
+          "assinatura": "77b533d4097841d52c2e326ab25d96a2"
+        },
+        "categorias": {
+          "n": 62,
+          "assinatura": "3730a7480ea2d51f48fac57b60c7dc70"
+        }
+      },
+      "rodadas": [
+        {
+          "rodada": 1,
+          "contas": [
+            {
+              "conta_id": 1,
+              "tipo": "conta_corrente",
+              "moeda": "BRL",
+              "saldo_centavos": 98500
+            },
+            {
+              "conta_id": 2,
+              "tipo": "cartao_credito",
+              "moeda": "BRL",
+              "saldo_centavos": -25992
+            },
+            {
+              "conta_id": 3,
+              "tipo": "conta_corrente",
+              "moeda": "BRL",
+              "saldo_centavos": 0
+            }
+          ],
+          "periodos": [
+            {
+              "tipo": "dia",
+              "de": "2026-12-07",
+              "ate": "2026-12-07",
+              "regime": "competencia",
+              "receitaGastoCentavos": 0,
+              "categoriasGastoCentavos": 0,
+              "serieGastoCentavos": 0,
+              "maiorCategoriaCentavos": 0,
+              "percentualMaior": null
+            },
+            {
+              "tipo": "semana",
+              "de": "2026-12-07",
+              "ate": "2026-12-13",
+              "regime": "competencia",
+              "receitaGastoCentavos": 0,
+              "categoriasGastoCentavos": 0,
+              "serieGastoCentavos": 0,
+              "maiorCategoriaCentavos": 0,
+              "percentualMaior": null
+            },
+            {
+              "tipo": "mes",
+              "de": "2026-12-01",
+              "ate": "2026-12-31",
+              "regime": "competencia",
+              "receitaGastoCentavos": 14156,
+              "categoriasGastoCentavos": 14156,
+              "serieGastoCentavos": 14156,
+              "maiorCategoriaCentavos": 14156,
+              "percentualMaior": 100
+            },
+            {
+              "tipo": "ano",
+              "de": "2026-01-01",
+              "ate": "2026-12-31",
+              "regime": "competencia",
+              "receitaGastoCentavos": 14156,
+              "categoriasGastoCentavos": 14156,
+              "serieGastoCentavos": 14156,
+              "maiorCategoriaCentavos": 14156,
+              "percentualMaior": 100
+            }
+          ]
+        },
+        {
+          "rodada": 2,
+          "contas": [
+            {
+              "conta_id": 1,
+              "tipo": "conta_corrente",
+              "moeda": "BRL",
+              "saldo_centavos": 98500
+            },
+            {
+              "conta_id": 2,
+              "tipo": "cartao_credito",
+              "moeda": "BRL",
+              "saldo_centavos": -25992
+            },
+            {
+              "conta_id": 3,
+              "tipo": "conta_corrente",
+              "moeda": "BRL",
+              "saldo_centavos": 0
+            }
+          ],
+          "periodos": [
+            {
+              "tipo": "dia",
+              "de": "2026-12-07",
+              "ate": "2026-12-07",
+              "regime": "competencia",
+              "receitaGastoCentavos": 0,
+              "categoriasGastoCentavos": 0,
+              "serieGastoCentavos": 0,
+              "maiorCategoriaCentavos": 0,
+              "percentualMaior": null
+            },
+            {
+              "tipo": "semana",
+              "de": "2026-12-07",
+              "ate": "2026-12-13",
+              "regime": "competencia",
+              "receitaGastoCentavos": 0,
+              "categoriasGastoCentavos": 0,
+              "serieGastoCentavos": 0,
+              "maiorCategoriaCentavos": 0,
+              "percentualMaior": null
+            },
+            {
+              "tipo": "mes",
+              "de": "2026-12-01",
+              "ate": "2026-12-31",
+              "regime": "competencia",
+              "receitaGastoCentavos": 14156,
+              "categoriasGastoCentavos": 14156,
+              "serieGastoCentavos": 14156,
+              "maiorCategoriaCentavos": 14156,
+              "percentualMaior": 100
+            },
+            {
+              "tipo": "ano",
+              "de": "2026-01-01",
+              "ate": "2026-12-31",
+              "regime": "competencia",
+              "receitaGastoCentavos": 14156,
+              "categoriasGastoCentavos": 14156,
+              "serieGastoCentavos": 14156,
+              "maiorCategoriaCentavos": 14156,
+              "percentualMaior": 100
+            }
+          ]
+        }
+      ],
+      "dadosFinanceirosEstaveisObservados": true,
+      "percentual114Reproduzido": false,
+      "limite": "Sem escritor conhecido durante a comparação, fingerprints antes/depois iguais; não explica causalmente a captura anterior durante escritas."
+    }
+  },
+  "direitos": {
+    "nome": "Direitos sob suspensão: fila real, sem fabricar decisão de operador",
+    "sucesso": true,
+    "ms": 36775,
+    "fatos": {
+      "financeiroBloqueado": true,
+      "exportSemDecisaoBloqueado": true,
+      "pedidoUnicoPendente": true,
+      "pedidoNaoHerdadoPorOutraFamilia": true,
+      "operador": "aprovação não exercitada; nenhum operador preexistente ou universal usado"
+    }
+  },
+  "retorno": {
+    "instante": "2026-12-07T21:18:17.593Z",
+    "somenteLeitura": true,
+    "assinante": {
+      "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+      "estado": "pendente",
+      "suspenso_em": null,
+      "cortesia_ate": "2026-12-08T20:33:43.120Z",
+      "licenca_fim": null,
+      "stripe_customer_id": null,
+      "stripe_subscription_id": null
+    },
+    "pedidos": [
+      {
+        "tipo": "exportar",
+        "estado": "aberta",
+        "quantidade": 2
+      }
+    ]
+  },
+  "errosHarnessPreservados": [
+    {
+      "nome": "Comparação estável: séries, categorias e contas sem escritas financeiras",
+      "sucesso": false,
+      "ms": 11440,
+      "erro": "Expected values to be strictly equal:\n+ actual - expected\n\n+ -0\n- 0\n"
+    },
+    {
+      "nome": "Direitos sob suspensão: fila real, sem fabricar decisão de operador",
+      "sucesso": false,
+      "ms": 15926,
+      "erro": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'aberta'\n- 'pendente'\n"
+    }
+  ],
+  "limites": [
+    "114% não reproduzido em dados estáveis; causa da captura durante escritas não estabelecida.",
+    "Nenhuma decisão de operador de direitos foi fabricada.",
+    "Somente famílias criadas pelo harness foram encerradas; cookie da UI não lido ou usado.",
+    "Duas solicitações sintéticas abertas pertencem às duas suspensões desta frente; serão removidas na futura exclusão da fixture autorizada.",
+    "Nenhuma exclusão de A/B/Beta, nenhuma execução de exportação com payload após pedido de aguardarR7. A chamada de exportação durante suspensão foi recusada402 antes da entrega.",
+    "Fonte de aplicação e testes não alterados; sem suíte integral."
+  ]
+}

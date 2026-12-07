@@ -285,9 +285,12 @@ export function schemaDoTenant(slug) {
  *
  * ⛔ O cliente é devolvido DEPOIS do `COMMIT`, nunca antes (armadilha 60).
  */
-export async function transacao(banco, fn, { repetivel = false } = {}) {
+export async function transacao(banco, fn, { repetivel = false, somenteLeitura = false } = {}) {
   const i = interno(banco);
   const estado = estadoDe(banco);
+  if (estado && somenteLeitura && !estado.somenteLeitura) {
+    throw new Error('não é possível iniciar validação somente leitura dentro de transação de escrita');
+  }
 
   if (!estado) {
     const cliente = await i.pool.connect();
@@ -308,9 +311,9 @@ export async function transacao(banco, fn, { repetivel = false } = {}) {
      */
     const soltarEmprestimo = cliente.release;
     // O estado desta transação. Só quem roda DENTRO de `fn` o enxerga (N-8).
-    const proprio = { cliente, profundidade: 1, encerrado: false };
+    const proprio = { cliente, profundidade: 1, encerrado: false, somenteLeitura };
     try {
-      await cliente.query(repetivel ? 'begin isolation level repeatable read' : 'begin');
+      await cliente.query((repetivel ? 'begin isolation level repeatable read' : 'begin') + (somenteLeitura ? ' read only' : ''));
       await configurarTransacao(cliente, i.schema);
       // O mapa é COPIADO: uma transação em outro handle, aberta mais acima na
       // mesma requisição, continua visível aqui dentro.

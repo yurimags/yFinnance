@@ -1,0 +1,772 @@
+{
+  "inicio": "2026-12-07T19:46:47.590Z",
+  "commit": "1ae68f08a13a5b58586e2e68c503e95c8814b11c",
+  "deployment": "dpl_8jtVdgMUeHu9sB86nhgKqSVtEaDy",
+  "baselineSha256": "7ef6b37dde901cd3f9b93e1f2306df6c7d68eeea3b6c1ea0da0d91948b876210",
+  "nPorTenant": 50000,
+  "tenants": [
+    "teste-perf-r3-mxdm1zm7-a",
+    "teste-perf-r3-mxdm1zm7-b"
+  ],
+  "http": [
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:login",
+      "ms": 275.13,
+      "teto": null,
+      "dentroTeto": null,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:login",
+      "ms": 356.64,
+      "teto": null,
+      "dentroTeto": null,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:contas",
+      "ms": 2490.14,
+      "teto": null,
+      "dentroTeto": null,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:contas",
+      "ms": 2581.26,
+      "teto": null,
+      "dentroTeto": null,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:primeiraPagina",
+      "ms": 2668.04,
+      "teto": 1600,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:primeiraPagina",
+      "ms": 2737.67,
+      "teto": 1600,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:ultimaPagina",
+      "ms": 1484.51,
+      "teto": 2000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:ultimaPagina",
+      "ms": 2742.77,
+      "teto": 2000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:busca",
+      "ms": 3461.35,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:busca",
+      "ms": 3480.98,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:totais",
+      "ms": 2497.19,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:totais",
+      "ms": 2613.46,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:relatorio:por_categoria",
+      "ms": 4787.95,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:relatorio:por_categoria",
+      "ms": 4815.76,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:relatorio:receita_para_categoria",
+      "ms": 4769.95,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:relatorio:receita_para_categoria",
+      "ms": 4778.51,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:relatorio:serie_temporal",
+      "ms": 4781.08,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:relatorio:serie_temporal",
+      "ms": 4789.19,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:relatorio:essencial_discricionario",
+      "ms": 4803.31,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:relatorio:essencial_discricionario",
+      "ms": 4809.35,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:relatorio:comparativo",
+      "ms": 7192.57,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:relatorio:comparativo",
+      "ms": 7222.13,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:relatorio:contrapartes",
+      "ms": 4707.85,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:relatorio:contrapartes",
+      "ms": 4715.81,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "vercel:concorrente:relatorio:dia_da_semana",
+      "ms": 4743.97,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "vercel:concorrente:relatorio:dia_da_semana",
+      "ms": 4753.93,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    }
+  ],
+  "metadados": [
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "contas",
+      "metadados": {
+        "status": 200,
+        "bytes": 1532,
+        "redeMs": 2490,
+        "vercelId": "gru1::gru1::snppz-1796672925627-6dbb477e4706",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "contas",
+      "metadados": {
+        "status": 200,
+        "bytes": 1532,
+        "redeMs": 2581,
+        "vercelId": "gru1::gru1::lk5wq-1796672925665-0d733fe95c8d",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "primeiraPagina",
+      "metadados": {
+        "status": 200,
+        "bytes": 532978,
+        "redeMs": 2668,
+        "vercelId": "gru1::gru1::pw56s-1796672928214-9497af1fccbf",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "primeiraPagina",
+      "metadados": {
+        "status": 200,
+        "bytes": 532978,
+        "redeMs": 2738,
+        "vercelId": "gru1::gru1::tl7cm-1796672928215-63b382dcee2a",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "ultimaPagina",
+      "metadados": {
+        "status": 200,
+        "bytes": 532912,
+        "redeMs": 1484,
+        "vercelId": "gru1::gru1::c6rx9-1796672930959-aa2b4114c1aa",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "ultimaPagina",
+      "metadados": {
+        "status": 200,
+        "bytes": 532912,
+        "redeMs": 2743,
+        "vercelId": "gru1::gru1::x5c9g-1796672930960-aeb40de40981",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "busca",
+      "metadados": {
+        "status": 200,
+        "bytes": 534570,
+        "redeMs": 3461,
+        "vercelId": "gru1::gru1::ln5k4-1796672933716-a1071f31fc56",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "busca",
+      "metadados": {
+        "status": 200,
+        "bytes": 534570,
+        "redeMs": 3481,
+        "vercelId": "gru1::gru1::x5c9g-1796672933710-015b4cb09906",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "totais",
+      "metadados": {
+        "status": 200,
+        "bytes": 303,
+        "redeMs": 2497,
+        "vercelId": "gru1::gru1::rlm64-1796672937207-5a95d75ed35f",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "totais",
+      "metadados": {
+        "status": 200,
+        "bytes": 303,
+        "redeMs": 2613,
+        "vercelId": "gru1::gru1::r4v2k-1796672937220-939765bf6271",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:por_categoria",
+      "metadados": {
+        "status": 200,
+        "bytes": 11254,
+        "redeMs": 4788,
+        "vercelId": "gru1::gru1::lk5wq-1796672939829-fe0ef249a0c1",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:por_categoria",
+      "metadados": {
+        "status": 200,
+        "bytes": 11254,
+        "redeMs": 4816,
+        "vercelId": "gru1::gru1::2sptp-1796672939829-ff1dea24dab0",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:receita_para_categoria",
+      "metadados": {
+        "status": 200,
+        "bytes": 14835,
+        "redeMs": 4770,
+        "vercelId": "gru1::gru1::p25q4-1796672944652-389ec50bc2eb",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:receita_para_categoria",
+      "metadados": {
+        "status": 200,
+        "bytes": 14835,
+        "redeMs": 4778,
+        "vercelId": "gru1::gru1::wlwbj-1796672944649-7f39521f039b",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:serie_temporal",
+      "metadados": {
+        "status": 200,
+        "bytes": 11243,
+        "redeMs": 4781,
+        "vercelId": "gru1::gru1::p5tfs-1796672949432-388ae3570498",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:serie_temporal",
+      "metadados": {
+        "status": 200,
+        "bytes": 11243,
+        "redeMs": 4789,
+        "vercelId": "gru1::gru1::v4mtg-1796672949432-f71a97d9e4f2",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:essencial_discricionario",
+      "metadados": {
+        "status": 200,
+        "bytes": 8028,
+        "redeMs": 4803,
+        "vercelId": "gru1::gru1::v4mtg-1796672954228-485429fb055e",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:essencial_discricionario",
+      "metadados": {
+        "status": 200,
+        "bytes": 8028,
+        "redeMs": 4809,
+        "vercelId": "gru1::gru1::p5tfs-1796672954228-9c59a5ec3df6",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:comparativo",
+      "metadados": {
+        "status": 200,
+        "bytes": 2724,
+        "redeMs": 7193,
+        "vercelId": "gru1::gru1::ln5k4-1796672959043-4f1200a33c38",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:comparativo",
+      "metadados": {
+        "status": 200,
+        "bytes": 2724,
+        "redeMs": 7222,
+        "vercelId": "gru1::gru1::x5c9b-1796672959044-29bb18a503b8",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:contrapartes",
+      "metadados": {
+        "status": 200,
+        "bytes": 2008,
+        "redeMs": 4708,
+        "vercelId": "gru1::gru1::x5c9b-1796672966272-e91baaba5a7f",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:contrapartes",
+      "metadados": {
+        "status": 200,
+        "bytes": 2008,
+        "redeMs": 4716,
+        "vercelId": "gru1::gru1::vj5tm-1796672966272-17e74bfd5545",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:dia_da_semana",
+      "metadados": {
+        "status": 200,
+        "bytes": 1778,
+        "redeMs": 4744,
+        "vercelId": "gru1::gru1::p5tfs-1796672970995-cf73e9f957be",
+        "netlifyId": null
+      }
+    },
+    {
+      "provedor": "vercel",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:dia_da_semana",
+      "metadados": {
+        "status": 200,
+        "bytes": 1778,
+        "redeMs": 4754,
+        "vercelId": "gru1::gru1::qknwz-1796672970995-ab10d1358d98",
+        "netlifyId": null
+      }
+    }
+  ],
+  "sql": [
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "primeiraPagina",
+      "ms": 1386.96,
+      "teto": 1600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "ultimaPagina",
+      "ms": 1395.52,
+      "teto": 2000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "busca",
+      "ms": 1796.94,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "buscaAcento",
+      "ms": 1743.68,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "filtro",
+      "ms": 1391,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "totais",
+      "ms": 1341.31,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:por_categoria",
+      "ms": 2487.1,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:receita_para_categoria",
+      "ms": 2422.91,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:serie_temporal",
+      "ms": 2407.69,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:essencial_discricionario",
+      "ms": 2437.95,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:comparativo",
+      "ms": 3831.51,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:contrapartes",
+      "ms": 2373.27,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:dia_da_semana",
+      "ms": 2452.89,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "fluxo",
+      "ms": 2183.36,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "invariantes",
+      "ms": 4462.38,
+      "teto": 12000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "primeiraPagina",
+      "ms": 1558.2,
+      "teto": 1600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "ultimaPagina",
+      "ms": 1411.09,
+      "teto": 2000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "busca",
+      "ms": 1832.33,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "buscaAcento",
+      "ms": 1743.01,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "filtro",
+      "ms": 1397.75,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "totais",
+      "ms": 1358.54,
+      "teto": 3600,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:por_categoria",
+      "ms": 2496.46,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:receita_para_categoria",
+      "ms": 2403.49,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:serie_temporal",
+      "ms": 2411.05,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:essencial_discricionario",
+      "ms": 2436.81,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:comparativo",
+      "ms": 3827.47,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:contrapartes",
+      "ms": 2374.79,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:dia_da_semana",
+      "ms": 2436.27,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "fluxo",
+      "ms": 2178.49,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "invariantes",
+      "ms": 4639.69,
+      "teto": 12000,
+      "dentroTeto": true,
+      "sucesso": true
+    }
+  ],
+  "exclusoes": {
+    "netlifyVersaoAnterior": [
+      {
+        "tenant": "teste-perf-r3-mxdm1zm7-a",
+        "cenario": "netlify:login",
+        "ms": 3940.42,
+        "teto": null,
+        "dentroTeto": null,
+        "sucesso": true
+      }
+    ],
+    "nota": "Processo interrompido ao descobrir que health não identificava versão publicada. Somente as 26 medições Vercel completas pertencem ao pós-deploy confirmado."
+  },
+  "metodologia": {
+    "contas": "Não existe teto de contas na suíte original. O valor 1600 nos primeiros registros brutos foi uma referência emprestada da primeira página, não um SLO; desconsiderar sua classificação como contrato. Novas execuções usam teto null.",
+    "http": "Inclui admissão/autenticação, transporte e corpo completo; transações também inclui totais. A comparação com tetos SQL é informativa e não mede o mesmo trabalho.",
+    "sql": "Tetos vigentes extraídos sem alteração de tests/desempenho.test.mjs; históricos SQLite registrados separadamente.",
+    "carga": "Fixture SQL canônica, 50k por tenant; plano Essencial permanece 20k para criação/importação via produto. Não certifica importação universal ou liberação de limite."
+  }
+}

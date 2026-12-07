@@ -1,0 +1,87 @@
+{
+  "conta": {
+    "id": "acct_1U5DPz2MjwEX0arv",
+    "livemode": false
+  },
+  "evento": {
+    "id": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+    "type": "charge.refunded",
+    "created": 1796676000,
+    "livemode": false,
+    "pending_webhooks": 0,
+    "charge": {
+      "id": "ch_3Uk8HE2MjwEX0arv04LLCDNC",
+      "customer": "cus_Vle7fenUZDqRdI",
+      "amount": 1990,
+      "amount_refunded": 1990,
+      "currency": "brl",
+      "refunded": true
+    }
+  },
+  "assinatura": {
+    "id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+    "status": "active",
+    "livemode": false,
+    "customer": "cus_Vle7fenUZDqRdI",
+    "cancel_at_period_end": false
+  },
+  "ledger": {
+    "instante": "2026-12-07T20:52:44.578Z",
+    "somenteLeitura": true,
+    "riscos": [
+      {
+        "risco_id": 1,
+        "event_id": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+        "tipo": "charge.refunded",
+        "objeto_id": "ch_3Uk8HE2MjwEX0arv04LLCDNC",
+        "charge_id": null,
+        "customer_id": null,
+        "subscription_id": null,
+        "tenant": null,
+        "associacao": "Consulta Stripe 403; conferir objeto no Workbench antes de revisar",
+        "estado": "pendente",
+        "recebido_em": "2026-12-07T20:40:02.067Z",
+        "revisado_em": null,
+        "admin_id": null,
+        "nota_presente": false
+      }
+    ],
+    "ledger": [
+      {
+        "event_id": "evt_3Uk8HE2MjwEX0arv0h1vaGUG",
+        "tipo": "charge.refunded",
+        "evento_em": "2026-12-07T20:40:00.000Z",
+        "tenant": null,
+        "aplicado": 0,
+        "motivo": "risco registrado para revisão operacional",
+        "processado_em": "2026-12-07T20:40:02.067Z"
+      }
+    ],
+    "assinante": {
+      "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+      "estado": "ativa",
+      "stripe_customer_id": "cus_Vle7fenUZDqRdI",
+      "stripe_subscription_id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+      "graca_ate": null,
+      "suspenso_em": null,
+      "retencao_ate": null
+    }
+  },
+  "operacaoCoordenador": {
+    "refund": "re_3Uk8HE2MjwEX0arv08MAF1Mh",
+    "status": "succeeded",
+    "amount": 1990,
+    "currency": "brl",
+    "charge": "ch_3Uk8HE2MjwEX0arv04LLCDNC",
+    "tipo": "Estorno oficial de teste pelo conector, primeira fatura Beta; esta frente somente leu"
+  },
+  "limites": [
+    "Fila operacional retém alerta assinado apesar de consulta de associação403.",
+    "Não inventa associação; IDs de customer/sub/tenant/charge não confirmados permanecem nulos.",
+    "aplicado0 no ledger representa ausência de mutação de entitlement; ocorrência foi registrada para revisão.",
+    "Não houve revisão/resolução da fila por este agente.",
+    "Sem email, segredo, token, URL privada ou conteúdo de nota no artefato."
+  ],
+  "registradoEm": "2026-12-07T20:54:36.121Z",
+  "horarioIndividualConsultaStripeNaoRegistrado": true
+}

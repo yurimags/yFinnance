@@ -30,3 +30,23 @@ Se Actions parar como um todo ou ficar sem franquia, os dois cron jobs do mesmo 
 OneDrive Personal foi identificado nesta execução como candidato já existente, mas seu cliente estava parado e quota/cópia remota não foram verificadas. Não se usou conta do empregador, não se copiou material para nuvem e não se inventou cofre. Kit real fora do perfil Windows continua exigindo o titular colocar frase/material em destino seguro separado; a prova Linux foi exclusivamente sintética. O contato público confirmado do controlador é diferente de uma caixa de alerta com recebimento comprovado.
 
 Nenhuma rotina ou expurgo real foi ativado. Nenhum backup, chave ou dado pessoal foi publicado no repositório público. Sem contratação ou serviço pago. Procedimento e ações concretas restantes: [OPERACAO-RECUPERACAO.md](../../OPERACAO-RECUPERACAO.md).
+
+
+## Adendo após preparo do resguardo real
+
+O arquivo de testes ganhou três guardas do resguardo real e terminou em19/19;
+o foco conjunto ops+await+local passou56/56. A execução real posterior é separada
+em [resguardo-producao-local.md](resguardo-producao-local.md). Ela não foi usada
+nas restaurações de laboratório e não ativou a rotina ou destino externo.
+O tamanho real de78.852.061bytes revelou que o modelo40MiB ainda preparado deve
+recusar produção; esse bloqueio ficou registrado e o modelo permaneceu inativo.
+
+A documentação atual do GitHub informa500MB de armazenamento no plano Free,
+compartilhado com Packages; a franquia efetivamente livre da conta ainda precisa
+ser conferida. Sete cópias do tamanho real somam mais de551MB antes de considerar
+papéis/metadados. Logo, o orçamentoUS$0 bloqueado e o espaço de outros projetos
+precisam entrar no dimensionamento; não basta trocar o teto do script. Fontes:
+[uso incluído por plano](https://docs.github.com/en/billing/reference/product-usage-included)
+e [armazenamento compartilhado](https://docs.github.com/en/billing/concepts/product-billing/github-packages).
+Nenhum serviço, preço, destino cloud, quota ou política de retenção real foi
+alterado por essa constatação.

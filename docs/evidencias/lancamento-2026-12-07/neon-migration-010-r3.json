@@ -1,0 +1,16 @@
+{
+  "instante": "2026-12-07T19:43:21.623Z",
+  "projeto": "rapid-water-94447087",
+  "ambiente": "homologacao",
+  "aplicadas": [
+    "010-cobranca-riscos.sql"
+  ],
+  "checksumArquivo": "73b4bafd7b8f5e55e9e42a25b88141845e3422868810f754b4a9c5f2dcdb391d",
+  "seguranca": {
+    "tabelas": 12,
+    "forçadas": 12
+  },
+  "escritasGuardadas": 5,
+  "backupSha256": "8b3ba1553b659780424b4209b3dfbc0aad96774fb60119e99901328872c0af61",
+  "retorno": "preferir pacote compatível com todas as dez migrations; histórico anterior preservado no resguardo, não reescrito"
+}

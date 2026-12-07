@@ -236,3 +236,24 @@ próprio e quota compartilhada comprovada sob custoUS$0 bloqueado; a existência
 pasta OneDrive ou repositórios privados não prova espaço/sincronização. A cópia
 única local não substitui rotina recorrente, alerta recebido, monitor independente
 ou kit real fora do perfil Windows. Nenhuma dessas condições foi marcada pronta.
+
+## Pacote v2 e verificador sem origem (R5)
+
+O produtor agora prepara três conteúdos GCM (`frota`, `papeis`, `manifesto`) e
+um índice mínimo gravado por último. O manifesto vincula os arquivos e contém
+bootstrap/owner/ACL, versões, inventário e HMACs do mesmo snapshot do dump;
+o restaurador não precisa consultar a origem para obter esses metadados.
+O código e o ensaio sintético estão comprovados em
+[recuperacao-autossuficiente-r5.md](evidencias/lancamento-2026-12-07/recuperacao-autossuficiente-r5.md).
+Uma cópia real v2 ainda aguarda a rodada integral e liberação coordenadas.
+
+Com pacote privado explícito e material versionado vindo de prompt protegido
+ou mecanismo de custódia para **stdin**, execute
+`node infra/operacao/restaurar-producao-offline.mjs <pasta-absoluta-do-pacote>`.
+Não colocar material no argumento, variável persistente, histórico ou chat.
+O wrapper opcional Windows recebe `-Diretorio <pasta>` e `-MaterialDpapi
+<arquivo-CurrentUser-explícito>`; a CLI Node funciona sem esse wrapper/perfil.
+Exige daemon local, imagem oficial 17.6 já cacheada e pasta privada. O modo
+entregue verifica em destino offline novo e remove somente seus recursos
+após o ensaio; não publica uma aplicação nem reaproveita QA/homologação.
+Isso não declara cofre real, custódia independente ou rotina ativa.

@@ -1,0 +1,22 @@
+[
+  {
+    "instante": "2026-12-07T19:53:18.517Z",
+    "provedor": "vercel",
+    "origem": "https://yfinnance-homologacao-20261207.vercel.app",
+    "node": "v22.23.5",
+    "plataforma": "linux x64",
+    "fuso": "America/Sao_Paulo",
+    "tenantSchema": 9,
+    "tenantMigrations": [
+      "001-inicial.sql",
+      "002-semear.sql",
+      "003-arquivos-importados.sql",
+      "004-telegram-updates.sql",
+      "005-rls.sql",
+      "006-dados-cifrados.sql",
+      "007-canal-instagram.sql",
+      "008-extrato-pdf.sql",
+      "009-idempotencia-parcelamentos.sql"
+    ]
+  }
+]

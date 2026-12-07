@@ -1,0 +1,72 @@
+[
+  {
+    "instante": "2026-12-07T20:03:39.476Z",
+    "provedor": "netlify",
+    "tenant": "teste-perf-r3-mxdm1zm7-a",
+    "medidas": [
+      {
+        "rota": "/auth/login",
+        "metodo": "POST",
+        "status": 200,
+        "ms": 3950,
+        "serverTiming": null
+      },
+      {
+        "rota": "/auth/eu",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 2723,
+        "serverTiming": null
+      },
+      {
+        "rota": "/auth/refresh",
+        "metodo": "POST",
+        "status": 200,
+        "ms": 3488,
+        "serverTiming": null
+      },
+      {
+        "rota": "/auth/eu",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 2717,
+        "serverTiming": null
+      },
+      {
+        "rota": "/contas",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 3983,
+        "serverTiming": null
+      },
+      {
+        "rota": "/categorias",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 13085,
+        "serverTiming": null
+      },
+      {
+        "rota": "/estado",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 13086,
+        "serverTiming": null
+      },
+      {
+        "rota": "recarregarBase:paralelo",
+        "ms": 13089,
+        "node": "v22.23.5",
+        "plataforma": "linux x64",
+        "tenantSchema": 9
+      },
+      {
+        "rota": "/auth/logout",
+        "metodo": "POST",
+        "status": 200,
+        "ms": 2872,
+        "serverTiming": null
+      }
+    ]
+  }
+]

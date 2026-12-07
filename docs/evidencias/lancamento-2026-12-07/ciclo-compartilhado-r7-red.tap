@@ -1,0 +1,115 @@
+TAP version 13
+# Subtest: R7: validação é READ ONLY somente na transação e handle financeiro permanece gravável e isolado
+not ok 1 - R7: validação é READ ONLY somente na transação e handle financeiro permanece gravável e isolado
+  ---
+  duration_ms: 3889.0815
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\ciclo-tenant.test.mjs:62:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+
+      Comparison {
+    +   code: '23502'
+    -   code: '25006'
+      }
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    code: '25006'
+  actual:
+  error: 'campo obrigatório ausente'
+  stack: |-
+    C:\Users\yuri_\.codex\worktrees\yfinnance-lancamento\financas\node_modules\pg\lib\client.js:694:17
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Banco.executar (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/core/banco.mjs:228:15)
+    async transacao (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/core/banco.mjs:319:25)
+    async waitForActual (node:assert:644:5)
+    async Function.rejects (node:assert:767:25)
+    async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/ciclo-tenant.test.mjs:65:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  operator: 'rejects'
+  stack: |-
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/ciclo-tenant.test.mjs:65:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: R7: compartilhado reentra sob exclusivo, mas nunca promove shared para exclusive
+not ok 2 - R7: compartilhado reentra sob exclusivo, mas nunca promove shared para exclusive
+  ---
+  duration_ms: 44.2344
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\ciclo-tenant.test.mjs:77:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected rejection.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'rejects'
+  stack: |-
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async comCicloTenant.compartilhado (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/ciclo-tenant.test.mjs:82:5)
+    async comCicloTenant (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/core/ciclo-tenant.mjs:19:23)
+    async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/ciclo-tenant.test.mjs:80:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R7: sete resolvedores Node independentes validam juntos e exclusão aguarda TODOS os leitores
+not ok 3 - R7: sete resolvedores Node independentes validam juntos e exclusão aguarda TODOS os leitores
+  ---
+  duration_ms: 2936.1855
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\ciclo-tenant.test.mjs:86:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    todos os sete precisam entrar antes de qualquer liberação
+
+    0 !== 7
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 7
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/ciclo-tenant.test.mjs:92:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R7: fanout de schema ausente provisiona e semeia uma única vez sob exclusivo
+not ok 4 - R7: fanout de schema ausente provisiona e semeia uma única vez sob exclusivo
+  ---
+  duration_ms: 2395.3979
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\ciclo-tenant.test.mjs:105:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+
+    7 !== 1
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 7
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/ciclo-tenant.test.mjs:113:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 0
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 19494.8421

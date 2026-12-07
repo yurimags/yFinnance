@@ -194,6 +194,9 @@ async function montarContexto() {
       preparar: ({ tenant, silencioso }) => prepararTenant(tenant, {
         silencioso, criarSeFaltar: true, pendentesPermitidas: pendentesTenant,
       }),
+      verificarExistente: ({ tenant, silencioso }) => prepararTenant(tenant, {
+        silencioso, somenteLeitura: true, pendentesPermitidas: pendentesTenant,
+      }),
     });
     log.info('app', 'MULTI-ASSINANTE ligado');
     // No modo multi-assinante o banco base não é de ninguém: quem responde por

@@ -4,9 +4,10 @@ import path from 'node:path';
 import readline from 'node:readline';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {spawn,execFileSync} from 'node:child_process';
-import {createHash,X509Certificate} from 'node:crypto';
+import {createHash,X509Certificate,randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {cifrarBackup,abrirBackup,configuracaoDeChaves} from '../../src/core/chaves-dados.mjs';
+import {gravarPacote,coletarResumos,chaveResumos,SQL_DATABASE,SQL_PAPEIS as SQL_PAPEIS_MANIFESTO,identificador} from './pacote-producao.mjs';
 const REF='qogpfhaeqlgznkrwanjl';
 const IMAGEM='postgres@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929';
 const CA_FP='80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA';
@@ -131,6 +132,13 @@ async function main(){
     material.dados=null;material.indice=null;
     const snapshot=(await c.query('select pg_export_snapshot() snapshot')).rows[0].snapshot;
     if(!/^[a-f0-9-]{1,128}$/i.test(snapshot))recusar();
+    const bootstrap=(await c.query("select rolname as nome,oid::int as oid,rolsuper as super,rolcanlogin as login from pg_roles where oid=10")).rows[0];
+    if(!bootstrap||!['supabase_admin','postgres'].includes(bootstrap.nome)||!bootstrap.super||!bootstrap.login)recusar();
+    const database=(await c.query(SQL_DATABASE)).rows[0];
+    const globaisNormalizados=(await c.query(SQL_PAPEIS_MANIFESTO)).rows;
+    const manifesto={formato:'yf-prod-manifesto-1',id:randomUUID(),ref:REF,regiao:'sa-east-1',banco:'postgres',
+      servidorVersao:identidade.versao,versaoDados:chaves.atual,criadoEm:new Date().toISOString(),snapshotSha256:sha(snapshot),
+      bootstrap,database,extensoes,inventario:{schemas:meta.schemas,tabelas:meta.tabelas,cifradas:meta.cifradas}};
     const globaisAntes=sha(JSON.stringify((await c.query(SQL_PAPEIS)).rows));
     const env={PGHOST:u.hostname,PGPORT:'5432',PGDATABASE:'postgres',PGUSER:decodeURIComponent(u.username),PGPASSWORD:decodeURIComponent(u.password),
       PGOPTIONS:'-c default_transaction_read_only=on -c lock_timeout=15000 -c statement_timeout=600000'};
@@ -143,21 +151,28 @@ async function main(){
     // não poderia detectar alterações de papéis/membros durante a cópia.
     const fresco=conectar();
     try{await fresco.connect();await fresco.query('begin read only');
-      if(globaisAntes!==sha(JSON.stringify((await fresco.query(SQL_PAPEIS)).rows)))recusar();
+      if(globaisAntes!==sha(JSON.stringify((await fresco.query(SQL_PAPEIS)).rows))
+        ||JSON.stringify(database)!==JSON.stringify((await fresco.query(SQL_DATABASE)).rows[0])
+        ||JSON.stringify(globaisNormalizados)!==JSON.stringify((await fresco.query(SQL_PAPEIS_MANIFESTO)).rows))recusar();
     }finally{await fresco.query('rollback').catch(()=>{});await fresco.end().catch(()=>{});}
     const toc=(await nativo('pg_restore',['--list'],{entrada:banco,offline:true})).toString('utf8');
     const itensDadosToc=conferirTocReal(toc,tabelas);
-    const saidas=[];
-    for(const [nome,bytes,escopo] of [['frota',banco,REF],['papeis',papeis,REF+':papeis']]){
-      const cifrado=cifrarBackup(bytes.toString('base64'),escopo,chaves);
-      const parcial=path.join(dir,nome+'.incompleto.yfbackup');fs.writeFileSync(parcial,cifrado,{flag:'wx',mode:0o600});
-      const fd=fs.openSync(parcial,'r+');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
-      if(!Buffer.from(abrirBackup(fs.readFileSync(parcial,'utf8'),escopo,chaves),'base64').equals(bytes))recusar();
-      saidas.push({nome,parcial,final:path.join(dir,nome+'.yfbackup'),bytes:fs.statSync(parcial).size,sha256:sha(fs.readFileSync(parcial))});
-    }
+    // Same repeatable snapshot used by pg_dump --snapshot; no later baseline.
+    await c.query("set local search_path=pg_catalog;set local timezone='UTC';set local bytea_output='hex'");
+    const consultar=async sql=>(await c.query(sql)).rows;
+    const noEscopo=async(schema,sql)=>{await c.query('savepoint resumo_financeiro');try{
+      await c.query("select set_config('search_path',$1,true),set_config('yf.escopo',$2,true),set_config('yf.chaves_dados',$3,true),set_config('yf.versao_chave_dados',$4,true),set_config('yf.chave_indices',$5,true)",
+        [identificador(schema)+',util,extensions,pg_temp',schema,JSON.stringify(chaves.chaves),chaves.atual,chaves.indice]);
+      return(await c.query(sql)).rows;
+    }finally{await c.query('rollback to savepoint resumo_financeiro');}};
+    const key=chaveResumos(chaves,manifesto);try{
+      manifesto.resumos=await coletarResumos({consultar,noEscopo,tabelas,key});
+    }finally{key.fill(0);}
+    manifesto.tocSha256=sha(toc);
+    const pacote=gravarPacote({diretorio:dir,banco,papeis,manifesto,chaves});
     await c.query('rollback');
-    for(const s of saidas){if(fs.existsSync(s.final))recusar();fs.renameSync(s.parcial,s.final);}
-    const resultado={...contagens,itensDadosToc,arquivos:saidas.map(s=>({bytes:s.bytes,sha256:s.sha256}))};
+    const resultado={...contagens,itensDadosToc,pacote:pacote.id,formato:pacote.formato,manifestoCifrado:true,
+      resumosDoMesmoSnapshot:true,arquivos:pacote.arquivos};
     fs.writeFileSync(path.join(dir,'resultado.json'),JSON.stringify(resultado,null,2),{flag:'wx',mode:0o600});console.log(JSON.stringify(resultado));
   }finally{
     banco?.fill(0);papeis?.fill(0);await c.query('rollback').catch(()=>{});await c.end().catch(()=>{});

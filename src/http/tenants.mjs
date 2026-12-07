@@ -42,6 +42,7 @@ import { validarTenant, FORMA_TENANT, ErroDeTenant } from '../core/tenant.mjs';
 import { fechar } from '../core/banco.mjs';
 import * as assinantes from '../core/assinantes.mjs';
 import { comCicloTenant } from '../core/ciclo-tenant.mjs';
+import { schemaExiste } from '../core/esquemas.mjs';
 
 export class ErroDeAssinante extends Error {
   constructor(mensagem, { status = 404 } = {}) {
@@ -145,10 +146,11 @@ export function aceitaHost(host, { hosts = [], dominio = null, permitidos = null
  * (ADR-0045 §4) fica sem motivo para existir, e o item da §7 do checklist de
  * promoção sai com ela.
  */
-export function criarResolvedor({ dominio = null, origemCadastro = null, registro, preparar }) {
+export function criarResolvedor({ dominio = null, origemCadastro = null, registro, preparar, verificarExistente = null }) {
   if (!dominio && !origemCadastro) throw new ErroDeAssinante('o resolvedor exige o domínio dos assinantes', { status: 500 });
   if (!registro) throw new ErroDeAssinante('o resolvedor exige o registro de assinantes', { status: 500 });
   if (typeof preparar !== 'function') throw new ErroDeAssinante('o resolvedor exige `preparar`', { status: 500 });
+  if (verificarExistente !== null && typeof verificarExistente !== 'function') throw new ErroDeAssinante('verificação de tenant inválida', { status: 500 });
 
   const abertos = new Map();
 
@@ -209,13 +211,33 @@ export function criarResolvedor({ dominio = null, origemCadastro = null, registr
          * ⚠️ E se `preparar` falhar, a promessa sai do cache: um erro
          * transitório não pode fixar o assinante em erro até a instância morrer.
          */
-        preparado = comCicloTenant(tenant, async () => { // await-ok: o cache guarda a Promise compartilhada; resolver a aguarda no retorno.
+        const reler = async () => {
           // A primeira leitura pode anteceder uma exclusão que aguardou o lock.
           // Sem esta releitura, criarSeFaltar ressuscitaria o schema apagado.
           assinante = await assinantes.porTenant(registro, tenant);
           if (!assinante) throw new ErroDeAssinante('não existe assinante para este endereço');
-          return preparar({ tenant, silencioso: true });
-        });
+        };
+        const abrirNoCiclo = async () => {
+          for (;;) {
+            if (verificarExistente) {
+              const existente = await comCicloTenant(tenant, async () => {
+                await reler();
+                if (!await schemaExiste(tenant)) return { ausente: true };
+                return { preparado: await verificarExistente({ tenant, silencioso: true }) };
+              }, { compartilhado: true });
+              if (!existente.ausente) return existente.preparado;
+            }
+            const novo = await comCicloTenant(tenant, async () => {
+              await reler();
+              // Outra instância pode ter provisionado enquanto esta aguardava.
+              // Não valida sob exclusivo nem promove uma trava compartilhada.
+              if (verificarExistente && await schemaExiste(tenant)) return { repetir: true };
+              return { preparado: await preparar({ tenant, silencioso: true }) };
+            });
+            if (!novo.repetir) return novo.preparado;
+          }
+        };
+        preparado = abrirNoCiclo(); // await-ok: promessa compartilhada no cache, aguardada ao retornar e retirada em falha.
         abertos.set(tenant, preparado);
         preparado.catch?.(() => { if (abertos.get(tenant) === preparado) abertos.delete(tenant); });
       }

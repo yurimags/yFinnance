@@ -1,0 +1,513 @@
+{
+  "inicio": "2026-12-07T19:56:55.102Z",
+  "commit": "1ae68f08a13a5b58586e2e68c503e95c8814b11c",
+  "deployment": "6b170efe530f86d8289afd9a",
+  "inicioHttp": 79,
+  "inicioMetadados": 72,
+  "assetSha256": "6d163477eb886e8e6fd49111c0e19987f9688ee49e6a264476db05a400793329",
+  "fim": "2026-12-07T20:03:09.787Z",
+  "nPorTenant": 50000,
+  "clienteNode": "v22.23.5",
+  "baselineSha256": "7ef6b37dde901cd3f9b93e1f2306df6c7d68eeea3b6c1ea0da0d91948b876210",
+  "http": [
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:login",
+      "ms": 9464.12,
+      "teto": null,
+      "dentroTeto": null,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:login",
+      "ms": 7922.22,
+      "teto": null,
+      "dentroTeto": null,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:contas",
+      "ms": 3927.47,
+      "teto": null,
+      "dentroTeto": null,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:contas",
+      "ms": 17789.05,
+      "teto": null,
+      "dentroTeto": null,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:primeiraPagina",
+      "ms": 5999.59,
+      "teto": 1600,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:primeiraPagina",
+      "ms": 6044.79,
+      "teto": 1600,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:ultimaPagina",
+      "ms": 6117.68,
+      "teto": 2000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:ultimaPagina",
+      "ms": 6282.26,
+      "teto": 2000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:busca",
+      "ms": 5344.18,
+      "teto": 3600,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:busca",
+      "ms": 10793.08,
+      "teto": 3600,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:totais",
+      "ms": 3934.39,
+      "teto": 3600,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:totais",
+      "ms": 9571.1,
+      "teto": 3600,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:relatorio:por_categoria",
+      "ms": 12628.47,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:relatorio:por_categoria",
+      "ms": 13038.09,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:relatorio:receita_para_categoria",
+      "ms": 5171.85,
+      "teto": 6000,
+      "dentroTeto": true,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:relatorio:receita_para_categoria",
+      "ms": 9940.12,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:relatorio:serie_temporal",
+      "ms": 7388.6,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:relatorio:serie_temporal",
+      "ms": 7478.18,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:relatorio:essencial_discricionario",
+      "ms": 7424.43,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:relatorio:essencial_discricionario",
+      "ms": 7454.84,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:relatorio:comparativo",
+      "ms": 11763.92,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:relatorio:comparativo",
+      "ms": 11822.94,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:relatorio:contrapartes",
+      "ms": 7405.36,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:relatorio:contrapartes",
+      "ms": 7431.87,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "netlify:concorrente:relatorio:dia_da_semana",
+      "ms": 7383.85,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    },
+    {
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "netlify:concorrente:relatorio:dia_da_semana",
+      "ms": 7412.24,
+      "teto": 6000,
+      "dentroTeto": false,
+      "sucesso": true
+    }
+  ],
+  "httpMetadados": [
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "contas",
+      "metadados": {
+        "status": 200,
+        "bytes": 1532,
+        "redeMs": 3927,
+        "vercelId": null,
+        "netlifyId": "01M9919X715DJMVM4SREX5YPRY"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "contas",
+      "metadados": {
+        "status": 200,
+        "bytes": 1532,
+        "redeMs": 17789,
+        "vercelId": null,
+        "netlifyId": "01M9919X7XVP6R26VP7JDPDJ0N"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "primeiraPagina",
+      "metadados": {
+        "status": 200,
+        "bytes": 532978,
+        "redeMs": 5999,
+        "vercelId": null,
+        "netlifyId": "01M991AEK4KBGJG8CRCKZCXW3E"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "primeiraPagina",
+      "metadados": {
+        "status": 200,
+        "bytes": 532978,
+        "redeMs": 6045,
+        "vercelId": null,
+        "netlifyId": "01M991AEMPP19SWMN7GE52XV4R"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "ultimaPagina",
+      "metadados": {
+        "status": 200,
+        "bytes": 532912,
+        "redeMs": 6118,
+        "vercelId": null,
+        "netlifyId": "01M991AMG6CZE6MNEJYD8SBRNF"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "ultimaPagina",
+      "metadados": {
+        "status": 200,
+        "bytes": 532912,
+        "redeMs": 6282,
+        "vercelId": null,
+        "netlifyId": "01M991AMGFJG30X2RJ9MH55QW6"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "busca",
+      "metadados": {
+        "status": 200,
+        "bytes": 534570,
+        "redeMs": 5344,
+        "vercelId": null,
+        "netlifyId": "01M991ATMM628YWNE9JMGENHGM"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "busca",
+      "metadados": {
+        "status": 200,
+        "bytes": 534570,
+        "redeMs": 10793,
+        "vercelId": null,
+        "netlifyId": "01M991ATMK7HER5CKM6G2YXPTR"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "totais",
+      "metadados": {
+        "status": 200,
+        "bytes": 303,
+        "redeMs": 3934,
+        "vercelId": null,
+        "netlifyId": "01M991B561EP0N99820YP4GEF4"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "totais",
+      "metadados": {
+        "status": 200,
+        "bytes": 303,
+        "redeMs": 9571,
+        "vercelId": null,
+        "netlifyId": "01M991B56XMQAWYK103FH513SB"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:por_categoria",
+      "metadados": {
+        "status": 200,
+        "bytes": 11254,
+        "redeMs": 12628,
+        "vercelId": null,
+        "netlifyId": "01M991BEH9YPV4PRETE30HP6VZ"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:por_categoria",
+      "metadados": {
+        "status": 200,
+        "bytes": 11254,
+        "redeMs": 13038,
+        "vercelId": null,
+        "netlifyId": "01M991BEJ7HNBNHB3D7YGHEK6Q"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:receita_para_categoria",
+      "metadados": {
+        "status": 200,
+        "bytes": 14835,
+        "redeMs": 5172,
+        "vercelId": null,
+        "netlifyId": "01M991BV8W9KT1R7S09X5NW4AH"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:receita_para_categoria",
+      "metadados": {
+        "status": 200,
+        "bytes": 14835,
+        "redeMs": 9940,
+        "vercelId": null,
+        "netlifyId": "01M991BV8WSYS09EBN404RVKDG"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:serie_temporal",
+      "metadados": {
+        "status": 200,
+        "bytes": 11243,
+        "redeMs": 7389,
+        "vercelId": null,
+        "netlifyId": "01M991C4ZMSG7KGHM75234RT86"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:serie_temporal",
+      "metadados": {
+        "status": 200,
+        "bytes": 11243,
+        "redeMs": 7478,
+        "vercelId": null,
+        "netlifyId": "01M991C50QGDHG9HGHSV11KG6K"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:essencial_discricionario",
+      "metadados": {
+        "status": 200,
+        "bytes": 8028,
+        "redeMs": 7424,
+        "vercelId": null,
+        "netlifyId": "01M991CC9FCHDZ5M1H2CSQPHZJ"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:essencial_discricionario",
+      "metadados": {
+        "status": 200,
+        "bytes": 8028,
+        "redeMs": 7455,
+        "vercelId": null,
+        "netlifyId": "01M991CC9MTN3AFASP6GRVN1JY"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:comparativo",
+      "metadados": {
+        "status": 200,
+        "bytes": 2724,
+        "redeMs": 11764,
+        "vercelId": null,
+        "netlifyId": "01M991CKJSE0STMYP3M2QSYDH7"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:comparativo",
+      "metadados": {
+        "status": 200,
+        "bytes": 2724,
+        "redeMs": 11823,
+        "vercelId": null,
+        "netlifyId": "01M991CKJMHTK0GVJVM65XXK6G"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:contrapartes",
+      "metadados": {
+        "status": 200,
+        "bytes": 2008,
+        "redeMs": 7405,
+        "vercelId": null,
+        "netlifyId": "01M991CZ483H51566FGQJZKGF1"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:contrapartes",
+      "metadados": {
+        "status": 200,
+        "bytes": 2008,
+        "redeMs": 7432,
+        "vercelId": null,
+        "netlifyId": "01M991CZ4DFXBVMK6NNYGEN398"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-a",
+      "cenario": "relatorio:dia_da_semana",
+      "metadados": {
+        "status": 200,
+        "bytes": 1778,
+        "redeMs": 7384,
+        "vercelId": null,
+        "netlifyId": "01M991D6CN8SRK00DNY5FZNEWT"
+      }
+    },
+    {
+      "provedor": "netlify",
+      "tenant": "teste-perf-r3-mxdm1zm7-b",
+      "cenario": "relatorio:dia_da_semana",
+      "metadados": {
+        "status": 200,
+        "bytes": 1778,
+        "redeMs": 7412,
+        "vercelId": null,
+        "netlifyId": "01M991D6CTKNGQZ2JFKJ28N2DD"
+      }
+    }
+  ],
+  "nota": "HTTP inclui autenticação, admissão, rede e totais; tetos de operações SQL apresentados apenas como referência distinta. Contas não tem teto HTTP preexistente. Fixtures preservadas."
+}

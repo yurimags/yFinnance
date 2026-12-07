@@ -1,0 +1,218 @@
+TAP version 13
+# Subtest: CLI de backup recusa ausência das chaves antes de abrir conexão ou escrever cópia
+ok 1 - CLI de backup recusa ausência das chaves antes de abrir conexão ou escrever cópia
+  ---
+  duration_ms: 237.7403
+  type: 'test'
+  ...
+# Subtest: recuperação portátil reabre sem DPAPI e recusa senha incorreta ou adulteração
+ok 2 - recuperação portátil reabre sem DPAPI e recusa senha incorreta ou adulteração
+  ---
+  duration_ms: 850.6778
+  type: 'test'
+  ...
+# Subtest: rotação de um assinante preserva o único resguardo do outro e o legado
+ok 3 - rotação de um assinante preserva o único resguardo do outro e o legado
+  ---
+  duration_ms: 8.4746
+  type: 'test'
+  ...
+# Subtest: portabilidade entrega financeiro e identidade sem sessão nem verificadores de senha
+ok 4 - portabilidade entrega financeiro e identidade sem sessão nem verificadores de senha
+  ---
+  duration_ms: 6.2166
+  type: 'test'
+  ...
+# Subtest: rotina recusa alvo diferente antes do cliente nativo e nunca usa URL implícita
+ok 5 - rotina recusa alvo diferente antes do cliente nativo e nunca usa URL implícita
+  ---
+  duration_ms: 9.5548
+  type: 'test'
+  ...
+# Subtest: duas cópias cifradas nativas são autenticadas e monitoradas só com chave pública
+ok 6 - duas cópias cifradas nativas são autenticadas e monitoradas só com chave pública
+  ---
+  duration_ms: 20.2096
+  type: 'test'
+  ...
+# Subtest: falha parcial não declara cópia íntegra nem publica erro nativo e sentinela detecta
+ok 7 - falha parcial não declara cópia íntegra nem publica erro nativo e sentinela detecta
+  ---
+  duration_ms: 12.0728
+  type: 'test'
+  ...
+# Subtest: sentinela separa ausência, atraso, relógio, corrupção e chave verificadora errada
+ok 8 - sentinela separa ausência, atraso, relógio, corrupção e chave verificadora errada
+  ---
+  duration_ms: 12.2912
+  type: 'test'
+  ...
+# Subtest: monitor verifica arquivos e assinatura; corrupção é recusada antes de retornar bytes restauráveis
+ok 9 - monitor verifica arquivos e assinatura; corrupção é recusada antes de retornar bytes restauráveis
+  ---
+  duration_ms: 10.8067
+  type: 'test'
+  ...
+# Subtest: lock concorrente não inicia outro dump nem sobrescreve o estado; papéis com senha são recusados
+ok 10 - lock concorrente não inicia outro dump nem sobrescreve o estado; papéis com senha são recusados
+  ---
+  duration_ms: 8.6061
+  type: 'test'
+  ...
+# Subtest: rotina não grava na CDN nem converte falta de segredo em backup legado
+ok 11 - rotina não grava na CDN nem converte falta de segredo em backup legado
+  ---
+  duration_ms: 2.6485
+  type: 'test'
+  ...
+# Subtest: sentinela Actions recusa repo público/errado sem consultar nem baixar nada
+ok 12 - sentinela Actions recusa repo público/errado sem consultar nem baixar nada
+  ---
+  duration_ms: 1.4391
+  type: 'test'
+  ...
+# Subtest: sentinela Actions exige execução agendada recente na main e artifact privado íntegro em metadados
+ok 13 - sentinela Actions exige execução agendada recente na main e artifact privado íntegro em metadados
+  ---
+  duration_ms: 0.5161
+  type: 'test'
+  ...
+# Subtest: sentinela Actions detecta execução ausente e artifact faltante, vencido ou sem digest sem expor resposta
+ok 14 - sentinela Actions detecta execução ausente e artifact faltante, vencido ou sem digest sem expor resposta
+  ---
+  duration_ms: 0.5861
+  type: 'test'
+  ...
+# Subtest: rotação preserva leitura e recibo antigo quando o monitor conserva os verificadores públicos
+ok 15 - rotação preserva leitura e recibo antigo quando o monitor conserva os verificadores públicos
+  ---
+  duration_ms: 12.8178
+  type: 'test'
+  ...
+# Subtest: junction/symlink para a árvore publicada não permite vazar um backup cifrado na CDN
+ok 16 - junction/symlink para a árvore publicada não permite vazar um backup cifrado na CDN
+  ---
+  duration_ms: 1.9349
+  type: 'test'
+  ...
+# Subtest: preparação real aceita somente postgres no projeto exato e sessão5432, sem retornar senha
+ok 17 - preparação real aceita somente postgres no projeto exato e sessão5432, sem retornar senha
+  ---
+  duration_ms: 4.398
+  type: 'test'
+  ...
+# Subtest: preflight real falha se faltar bypass, TLS, leitura integral, RLS ou armazenamento físico cifrado
+ok 18 - preflight real falha se faltar bypass, TLS, leitura integral, RLS ou armazenamento físico cifrado
+  ---
+  duration_ms: 0.3591
+  type: 'test'
+  ...
+# Subtest: TOC real exige DDL pgcrypto/unaccent e cada tabela física exatamente uma vez, sem copiar conteúdo
+ok 19 - TOC real exige DDL pgcrypto/unaccent e cada tabela física exatamente uma vez, sem copiar conteúdo
+  ---
+  duration_ms: 0.6808
+  type: 'test'
+  ...
+# Subtest: R5 manifesto cifrado liga os dois arquivos e recusa mistura/adulteração antes de cliente
+ok 20 - R5 manifesto cifrado liga os dois arquivos e recusa mistura/adulteração antes de cliente
+  ---
+  duration_ms: 13.9075
+  type: 'test'
+  ...
+# Subtest: R5 material explicito versionado preserva rotação e não herda chave do ambiente
+ok 21 - R5 material explicito versionado preserva rotação e não herda chave do ambiente
+  ---
+  duration_ms: 0.3915
+  type: 'test'
+  ...
+# Subtest: R5 manifesto rejeita alvo, bootstrap, ACL e segredos fora de contrato
+ok 22 - R5 manifesto rejeita alvo, bootstrap, ACL e segredos fora de contrato
+  ---
+  duration_ms: 0.3664
+  type: 'test'
+  ...
+# Subtest: R5 chave de HMAC é derivada por pacote/versão e resumo nunca contém valor financeiro
+ok 23 - R5 chave de HMAC é derivada por pacote/versão e resumo nunca contém valor financeiro
+  ---
+  duration_ms: 0.6128
+  type: 'test'
+  ...
+# Subtest: R5 pacote parcial, roles com senha e sobrescrita nunca viram pacote recuperável
+ok 24 - R5 pacote parcial, roles com senha e sobrescrita nunca viram pacote recuperável
+  ---
+  duration_ms: 11.0303
+  type: 'test'
+  ...
+# Subtest: R5 restaurador não importa cliente PG/HTTP nem lê env, DPAPI ou origem
+ok 25 - R5 restaurador não importa cliente PG/HTTP nem lê env, DPAPI ou origem
+  ---
+  duration_ms: 0.4746
+  type: 'test'
+  ...
+# Subtest: R5 mistura de arquivo com índice recalculado continua recusada pelo manifesto GCM
+ok 26 - R5 mistura de arquivo com índice recalculado continua recusada pelo manifesto GCM
+  ---
+  duration_ms: 21.1746
+  type: 'test'
+  ...
+# Subtest: R5 rotação conserva o HMAC original pelo número da chave no manifesto
+ok 27 - R5 rotação conserva o HMAC original pelo número da chave no manifesto
+  ---
+  duration_ms: 11.6399
+  type: 'test'
+  ...
+# Subtest: R5 arquivo e diretório por symlink/junction não fornecem pacote recuperável
+ok 28 - R5 arquivo e diretório por symlink/junction não fornecem pacote recuperável
+  ---
+  duration_ms: 1.5308
+  type: 'test'
+  ...
+# Subtest: R5 Docker aceita só volume próprio + tmpfs exatos e nega bind/caps/rede/portas
+ok 29 - R5 Docker aceita só volume próprio + tmpfs exatos e nega bind/caps/rede/portas
+  ---
+  duration_ms: 2.4365
+  type: 'test'
+  ...
+# Subtest: R5 bootstrap17 preserva grantor e ALTER, remove somente CREATE duplicado e recusa bootstrap contraditório
+ok 30 - R5 bootstrap17 preserva grantor e ALTER, remove somente CREATE duplicado e recusa bootstrap contraditório
+  ---
+  duration_ms: 9.8208
+  type: 'test'
+  ...
+# Subtest: R5 reordenação do índice e tag GCM com SHA externo recalculado não abrem pacote
+ok 31 - R5 reordenação do índice e tag GCM com SHA externo recalculado não abrem pacote
+  ---
+  duration_ms: 10.7845
+  type: 'test'
+  ...
+# Subtest: R5 transporte remoto falha antes de consultar contexto; contexto remoto só é inspecionado como metadado
+ok 32 - R5 transporte remoto falha antes de consultar contexto; contexto remoto só é inspecionado como metadado
+  ---
+  duration_ms: 0.4462
+  type: 'test'
+  ...
+# Subtest: R5 preparador root aceita só CHOWN e volume UUID próprio, sem bind/rede/log
+not ok 33 - R5 preparador root aceita só CHOWN e volume UUID próprio, sem bind/rede/log
+  ---
+  duration_ms: 0.4214
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs:315:1'
+  failureType: 'testCodeFailure'
+  error: 'Recuperação offline recusada.'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    fail (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/infra/operacao/restaurar-producao-offline.mjs:8:23)
+    validarPreparador (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/infra/operacao/restaurar-producao-offline.mjs:18:639)
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/operacao-portatil.test.mjs:315:714)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..33
+# tests 33
+# suites 0
+# pass 32
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1446.5193

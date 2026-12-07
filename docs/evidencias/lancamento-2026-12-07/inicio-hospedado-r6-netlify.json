@@ -1,0 +1,1973 @@
+{
+  "instante": "2026-12-07T20:52:00.927Z",
+  "release": "6b171ad1ac51723152a764b3",
+  "provedor": "netlify",
+  "tenant": "teste-http-r5-mxdq9yvm-950349-a",
+  "medidas": [
+    {
+      "rota": "/auth/login",
+      "metodo": "POST",
+      "inicio": "2026-12-07T20:50:33.259Z",
+      "status": 200,
+      "ms": 9408,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=9162.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"bc25efcb-6dc4-409d-9267-2d75cffe783c\"",
+      "netlifyId": "01M994BHEX6D2C0MXR4NN5TPMR",
+      "vercelId": null,
+      "bytes": 676,
+      "sha256": "146840d58da451f084419b33728b6c3cf6cab33812451b29cc4476365bf81d91"
+    },
+    {
+      "rota": "/contas?arquivadas=1",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:50:42.668Z",
+      "status": 200,
+      "ms": 2645,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2478.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"bc25efcb-6dc4-409d-9267-2d75cffe783c\"",
+      "netlifyId": "01M994BTK751SWB9Q0WPBQF2P6",
+      "vercelId": null,
+      "bytes": 1514,
+      "sha256": "7c29668d722bca59c2cb8d70150146473ee86deed7a7abb96fae3d28a37856ed"
+    },
+    {
+      "rota": "/categorias?arquivadas=1",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:50:42.669Z",
+      "status": 200,
+      "ms": 8487,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=8251.8, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\"",
+      "netlifyId": "01M994BTM5XFAEW7SABKF76JQX",
+      "vercelId": null,
+      "bytes": 50070,
+      "sha256": "9f0348283bfdf1bb495eb920348a02b8bb4648ef09f341c02fca7d7c42fb174b"
+    },
+    {
+      "rota": "/estado",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:50:42.671Z",
+      "status": 200,
+      "ms": 23637,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=6792.5, yf_rota;dur=15496.0, yf_reuso;desc=\"0\", yf_instancia;desc=\"8d1ad262-cbaf-4b78-9ad5-77f660d747c7\"",
+      "netlifyId": "01M994BTMA39K2MPDCCB071R6D",
+      "vercelId": null,
+      "bytes": 3079,
+      "sha256": "b77f9ca3fde3e9b9bd06b979ce4f08f2df7749a125a007801be2feebf86754ba"
+    },
+    {
+      "rota": "/auth/eu",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:06.308Z",
+      "status": 200,
+      "ms": 2711,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2493.4, yf_reuso;desc=\"1\", yf_instancia;desc=\"8d1ad262-cbaf-4b78-9ad5-77f660d747c7\"",
+      "netlifyId": "01M994CHQGCHGXTNBJ5QZPX0JQ",
+      "vercelId": null,
+      "bytes": 296,
+      "sha256": "d1c1ce2d29b022ea77f3e0b26e9164dcdb8ee3e1e77fe3808250f7c11948a56e"
+    },
+    {
+      "rota": "/assistente",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:06.310Z",
+      "status": 200,
+      "ms": 4391,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3844.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\"",
+      "netlifyId": "01M994CHQH3FS95S88TPMBZGC4",
+      "vercelId": null,
+      "bytes": 498,
+      "sha256": "38e103f91587d9e6c748c06b23a93b8856b8f7a5a81d5b1e5cdda35b34c54cbc"
+    },
+    {
+      "rota": "/relatorios/receita_para_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:10.702Z",
+      "status": 200,
+      "ms": 2646,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2477.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\"",
+      "netlifyId": "01M994CNZEJTRVT1GDC6ANJH1N",
+      "vercelId": null,
+      "bytes": 566,
+      "sha256": "81960eb63f235aac7634a205a7a5bc60630606565dcf26dd38f857f47baed51c"
+    },
+    {
+      "rota": "/relatorios/serie_temporal?de=2026-12-01&ate=2026-12-31&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:10.703Z",
+      "status": 200,
+      "ms": 2646,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2472.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"8d1ad262-cbaf-4b78-9ad5-77f660d747c7\"",
+      "netlifyId": "01M994CNZEYSPS1NKS0RMWQ3B9",
+      "vercelId": null,
+      "bytes": 691,
+      "sha256": "eb4d27d331154ffb4b2dbb0f7eaa2633da996ac73c158c82b6ce167a97cc2739"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:10.703Z",
+      "status": 200,
+      "ms": 4053,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3850.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"bc25efcb-6dc4-409d-9267-2d75cffe783c\"",
+      "netlifyId": "01M994CP0DDPRTN9DZV9ZJXJY9",
+      "vercelId": null,
+      "bytes": 409,
+      "sha256": "32293cafedfdb14a2947bd647e304fb698ebb676da0862270ba6291cd55fe023"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-11-01&ate=2026-11-30&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:10.704Z",
+      "status": 200,
+      "ms": 16797,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=6770.1, yf_rota;dur=8679.2, yf_reuso;desc=\"0\", yf_instancia;desc=\"26ff2825-9cf4-4c14-84bf-8d3b0a46e8fc\"",
+      "netlifyId": "01M994CP0CEK5X1C57PJDJQRY7",
+      "vercelId": null,
+      "bytes": 177,
+      "sha256": "1e3cfe91033db4d71bb22d320a89a1943710d8da3d969e9cd94b82f3bd878ee7"
+    },
+    {
+      "rota": "/orcamentos?mes=2026-12&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:10.708Z",
+      "status": 200,
+      "ms": 21871,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=6881.3, yf_rota;dur=13673.9, yf_reuso;desc=\"0\", yf_instancia;desc=\"c102fffc-0bdf-4b57-b1da-b88726c4a4b3\"",
+      "netlifyId": "01M994CP0SE25YREMS03SKRADY",
+      "vercelId": null,
+      "bytes": 820,
+      "sha256": "4b0c1c2380de053530d12211f69e8a3e8f982971ffe3613216fe620b80135ab5"
+    },
+    {
+      "rota": "/transacoes?de=2026-12-01&ate=2026-12-31&regime=competencia&limite=3&ordem=desc",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:10.706Z",
+      "status": 200,
+      "ms": 26453,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=6938.7, yf_rota;dur=18143.6, yf_reuso;desc=\"0\", yf_instancia;desc=\"d0a5d853-69ae-417a-9a07-86f1af14dbde\"",
+      "netlifyId": "01M994CP0KXVEAKS99XSVS8YRD",
+      "vercelId": null,
+      "bytes": 4502,
+      "sha256": "06ce0bdbb4b9a69111e93f5fc6719af9fc711d7af9db3f2cd4e6abcb3bb30956"
+    },
+    {
+      "rota": "/contas",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:10.707Z",
+      "status": 504,
+      "ms": 30406,
+      "tipo": "text/html",
+      "serverTiming": null,
+      "netlifyId": "01M994CP0KPKN8J9KS4NMRS5RY",
+      "vercelId": null,
+      "bytes": 265,
+      "sha256": "7fe38dcad8016218afa981e6f3c439dda23849ab82d51fcd23820de5faa44b2a",
+      "corpoErro": "<HTML>\n<HEAD>\n<TITLE>Inactivity Timeout</TITLE>\n</HEAD>\n\n<BODY BGCOLOR=\"white\" FGCOLOR=\"black\">\n<H1>Inactivity Timeout</H1>\n<HR>\n\n<FONT FACE=\"Helvetica,Arial\"><B>\nDescription: Too much time has passed without sending any data for document.\n</B></FONT>\n<HR>\n</BODY>\n",
+      "erro": "HTTP 504 /contas"
+    },
+    {
+      "rota": "Inicio-DEZ2026:rodada1",
+      "sucesso": false,
+      "ms": 30413,
+      "erro": "HTTP 504 /contas"
+    },
+    {
+      "rota": "/transacoes?de=2026-12-01&ate=2026-12-31&regime=competencia&limite=3&ordem=desc",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:41.118Z",
+      "status": 200,
+      "ms": 2922,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2739.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"d0a5d853-69ae-417a-9a07-86f1af14dbde\"",
+      "netlifyId": "01M994DKNNQJHZR3Z37735SHWR",
+      "vercelId": null,
+      "bytes": 4502,
+      "sha256": "06ce0bdbb4b9a69111e93f5fc6719af9fc711d7af9db3f2cd4e6abcb3bb30956"
+    },
+    {
+      "rota": "/contas",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:41.118Z",
+      "status": 200,
+      "ms": 3411,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3215.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"bc25efcb-6dc4-409d-9267-2d75cffe783c\"",
+      "netlifyId": "01M994DKPTYY8QEP0JGDMQKHC1",
+      "vercelId": null,
+      "bytes": 1514,
+      "sha256": "7c29668d722bca59c2cb8d70150146473ee86deed7a7abb96fae3d28a37856ed"
+    },
+    {
+      "rota": "/relatorios/serie_temporal?de=2026-12-01&ate=2026-12-31&regime=competencia&granularidade=dia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:41.116Z",
+      "status": 200,
+      "ms": 3481,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3277.1, yf_reuso;desc=\"1\", yf_instancia;desc=\"26ff2825-9cf4-4c14-84bf-8d3b0a46e8fc\"",
+      "netlifyId": "01M994DKPQVAK8REJGYY5GVZP0",
+      "vercelId": null,
+      "bytes": 691,
+      "sha256": "eb4d27d331154ffb4b2dbb0f7eaa2633da996ac73c158c82b6ce167a97cc2739"
+    },
+    {
+      "rota": "/orcamentos?mes=2026-12&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:41.118Z",
+      "status": 200,
+      "ms": 3724,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3532.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"c102fffc-0bdf-4b57-b1da-b88726c4a4b3\"",
+      "netlifyId": "01M994DKPM84D8K80NP9C2N1XV",
+      "vercelId": null,
+      "bytes": 820,
+      "sha256": "4b0c1c2380de053530d12211f69e8a3e8f982971ffe3613216fe620b80135ab5"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:41.117Z",
+      "status": 200,
+      "ms": 4092,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3881.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"8d1ad262-cbaf-4b78-9ad5-77f660d747c7\"",
+      "netlifyId": "01M994DKPTQ61XHH8XE2PB8YY1",
+      "vercelId": null,
+      "bytes": 409,
+      "sha256": "32293cafedfdb14a2947bd647e304fb698ebb676da0862270ba6291cd55fe023"
+    },
+    {
+      "rota": "/relatorios/por_categoria?de=2026-11-01&ate=2026-11-30&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:41.117Z",
+      "status": 200,
+      "ms": 4347,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=4033.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"5b758e0f-3015-41a1-a3a7-a4688769ef2a\"",
+      "netlifyId": "01M994DKPR6831SKNS1NYCDBRH",
+      "vercelId": null,
+      "bytes": 177,
+      "sha256": "1e3cfe91033db4d71bb22d320a89a1943710d8da3d969e9cd94b82f3bd878ee7"
+    },
+    {
+      "rota": "/relatorios/receita_para_categoria?de=2026-12-01&ate=2026-12-31&regime=competencia",
+      "metodo": "GET",
+      "inicio": "2026-12-07T20:51:41.115Z",
+      "status": 200,
+      "ms": 16723,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=6701.3, yf_rota;dur=8554.9, yf_reuso;desc=\"0\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "netlifyId": "01M994DKPQCT3Z3KZ8Y413ESXZ",
+      "vercelId": null,
+      "bytes": 566,
+      "sha256": "81960eb63f235aac7634a205a7a5bc60630606565dcf26dd38f857f47baed51c"
+    },
+    {
+      "rota": "Inicio-DEZ2026:rodada2",
+      "sucesso": true,
+      "ms": 16725,
+      "contrato": {
+        "periodo": {
+          "tipo": "mes",
+          "de": "2026-12-01",
+          "ate": "2026-12-31"
+        },
+        "possuiSerie": true,
+        "possuiCategorias": true,
+        "recentes": 3
+      }
+    },
+    {
+      "rota": "/auth/logout",
+      "metodo": "POST",
+      "inicio": "2026-12-07T20:51:58.176Z",
+      "status": 200,
+      "ms": 2750,
+      "tipo": "application/json; charset=utf-8",
+      "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2576.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"e4958e55-4931-4cfd-844c-f11e8bdbce37\"",
+      "netlifyId": "01M994E4APP2YG3WJT7TSVW6QG",
+      "vercelId": null,
+      "bytes": 21,
+      "sha256": "216b81564f5077bf1ded1d44a2577a09fce43213fde58c432e3540e6add8e3f1"
+    }
+  ],
+  "locks": [
+    {
+      "instante": "2026-12-07T20:50:36.235Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 482
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:36.811Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1060
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:37.392Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1641
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:37.969Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2210
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:38.553Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2801
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:39.133Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3380
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:39.709Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3957
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:40.290Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 4536
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:44.924Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 491
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:45.504Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1065
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:46.098Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1662
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:46.678Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2244
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:47.257Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2823
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:47.829Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3394
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:48.406Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3972
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:48.986Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 4548
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:52.485Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 143
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:53.069Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 727
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:53.643Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1301
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:54.224Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1882
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:54.797Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2454
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:55.377Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3035
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:55.951Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3609
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:50:56.525Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 4184
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:14.552Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 150
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:15.129Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 726
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:15.706Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1304
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:16.295Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1888
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:16.882Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2477
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:17.455Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3053
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:18.031Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3625
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:18.604Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 4199
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:20.345Z",
+      "linhas": [
+        {
+          "pid": 10015,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 14
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:20.922Z",
+      "linhas": [
+        {
+          "pid": 10015,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 590
+        },
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 382
+        },
+        {
+          "pid": 11385,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 507
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 220
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:21.490Z",
+      "linhas": [
+        {
+          "pid": 10015,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1159
+        },
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 951
+        },
+        {
+          "pid": 11385,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 1076
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 789
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:22.080Z",
+      "linhas": [
+        {
+          "pid": 10015,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1735
+        },
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 1528
+        },
+        {
+          "pid": 11385,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 1652
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 1366
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:22.653Z",
+      "linhas": [
+        {
+          "pid": 10015,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2321
+        },
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 2114
+        },
+        {
+          "pid": 11385,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 2238
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 1952
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:23.223Z",
+      "linhas": [
+        {
+          "pid": 10015,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2891
+        },
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 2684
+        },
+        {
+          "pid": 11385,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 2808
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 2522
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:23.799Z",
+      "linhas": [
+        {
+          "pid": 10015,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3467
+        },
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 3259
+        },
+        {
+          "pid": 11385,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 3383
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 3097
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 436
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:24.375Z",
+      "linhas": [
+        {
+          "pid": 10015,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 4043
+        },
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 3835
+        },
+        {
+          "pid": 11385,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 3959
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 3673
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 1012
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:24.958Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 4417
+        },
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 4541
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 4255
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 1593
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:25.530Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 4991
+        },
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 5115
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 4829
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 2168
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:26.111Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 5571
+        },
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 5696
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 5409
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 2748
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:26.697Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 6156
+        },
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 6281
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 5994
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 3333
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:27.279Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 6736
+        },
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 6860
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 6573
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 3912
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:27.866Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 7326
+        },
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 7451
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 7164
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 4503
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:28.454Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 7914
+        },
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 8039
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 7752
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 5091
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:29.036Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 8497
+        },
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 8621
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 8335
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 5674
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:29.610Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 9070
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 8908
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 6247
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:30.187Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 9644
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 9482
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 6821
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:30.764Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 10223
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 10061
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 7400
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:31.340Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 10800
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 10638
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 7977
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:31.916Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 11376
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 11214
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 8553
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:32.587Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 12009
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 11847
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 9186
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:33.169Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 12628
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 12466
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 9804
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:33.741Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 13201
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 13039
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 10378
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:34.312Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 13772
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 13610
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 10949
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:34.891Z",
+      "linhas": [
+        {
+          "pid": 11365,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 14350
+        },
+        {
+          "pid": 12091,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 14188
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 11527
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:35.466Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 14764
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 12102
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:36.053Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 15340
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 12679
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:36.643Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 15940
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 13279
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:37.219Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 16515
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 13854
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:37.802Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 17098
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 14436
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:38.388Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 17682
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 15020
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:38.972Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 18270
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 15608
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:39.552Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 18850
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 16188
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:40.125Z",
+      "linhas": [
+        {
+          "pid": 12091,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 19423
+        },
+        {
+          "pid": 12095,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 16762
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:40.720Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 17355
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:41.298Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 17935
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:41.871Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 18507
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:42.454Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 19091
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:43.039Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 19676
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:43.628Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 20261
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:44.209Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 20846
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:44.799Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 21435
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:45.377Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 22010
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:45.946Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 22583
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:46.529Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 23164
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:47.114Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 23750
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:47.697Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 24334
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:48.278Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 24912
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:48.854Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 25491
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:49.426Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 26062
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:50.003Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 26639
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:50.579Z",
+      "linhas": [
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 27217
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:51.151Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": false,
+          "wait_event_type": "Lock",
+          "wait_event": "advisory",
+          "consulta_ms": 373
+        },
+        {
+          "pid": 12095,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 27787
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:51.732Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 954
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:52.306Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 1525
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:52.893Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2114
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:53.472Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 2694
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:54.044Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3267
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:54.626Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 3848
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:55.205Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 4427
+        }
+      ]
+    },
+    {
+      "instante": "2026-12-07T20:51:55.781Z",
+      "linhas": [
+        {
+          "pid": 11385,
+          "granted": true,
+          "wait_event_type": "Client",
+          "wait_event": "ClientRead",
+          "consulta_ms": 5002
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "ok": true,
+  "node": "v22.23.5",
+  "dados": "exclusivamente sintéticos, origem e destino novos offline",
+  "sourceRemovidaAntesDaRecuperacao": true,
+  "snapshotCompartilhadoComDump": true,
+  "alteracaoConcorrenteForaSnapshotPreservada": true,
+  "baselineFinanceiraExataValidadaSemEmitirValores": true,
+  "pacote": {
+    "formato": "yf-prod-pacote-2",
+    "id": "186336c4-198a-4382-bb30-2cc69b185703",
+    "arquivos": [
+      {
+        "nome": "frota.yfbackup",
+        "bytes": 1112205,
+        "sha256": "d72dbd50f82f4bf7d3ca2c702081d7118b3205f8b57398ff7cf60ebbccc3fdc7"
+      },
+      {
+        "nome": "papeis.yfbackup",
+        "bytes": 2608,
+        "sha256": "ceb3615cc9348bdc52490202da704f9e8c93c6f7cf1a3fb05dc9af1b84aa65fc"
+      },
+      {
+        "nome": "manifesto.yfbackup",
+        "bytes": 13293,
+        "sha256": "9c3d4f300dd48b4e55b1bd04dac2aff8de707485e944d550f422904ed70b86c3"
+      }
+    ]
+  },
+  "recuperacao": {
+    "ok": true,
+    "instante": "2026-12-07T21:12:24.964Z",
+    "duracaoMs": 37131,
+    "pacote": "186336c4-198a-4382-bb30-2cc69b185703",
+    "origemConsultada": false,
+    "materialObtidoAutomaticamente": false,
+    "snapshotOriginalConferido": true,
+    "tabelas": 47,
+    "linhasFisicas": 167,
+    "viewsCifradas": 39,
+    "linhasAutenticadas": 165,
+    "saldos": 7,
+    "faturas": 1,
+    "viewsFinanceirasAusentes": 0,
+    "rlsTabelas": 47,
+    "tocSha256": "1711c4e1e92449c6743b999766f5c08c1b3184dc9c839fa5b1ea49f686c61793",
+    "manifestoAutenticado": true,
+    "temporarios": {
+      "bytes": "0",
+      "arquivos": "0",
+      "tablespace_padrao": true,
+      "diretorio_guardado": true,
+      "tablespaces_externos": 0
+    },
+    "cofreIndependenteComprovado": false,
+    "limpeza": {
+      "containerNovoRemovido": true,
+      "preparadorNovoRemovido": true,
+      "volumeNovoRemovido": true
+    },
+    "arquivosOriginaisPreservados": true
+  }
+}
