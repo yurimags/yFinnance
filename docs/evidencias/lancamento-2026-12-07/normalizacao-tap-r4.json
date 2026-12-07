@@ -1,0 +1,20 @@
+{
+  "docs/evidencias/lancamento-2026-12-07/performance-hospedada-r3-auth-red.tap": {
+    "sha256_bruto": "2e346863524b54b4a23ec361ba6c44d2a2f2ab76717b5d88a49e480617c1c07f",
+    "sha256_versionado": "2bc350d40674058d3e3d63c9edaaa32310e554f73606ca088935b25ad0763983",
+    "operacao": "somente espaços/tabs ao fim da linha",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r4/performance-hospedada-r3-auth-red.tap.2e346863524b54b4a23ec361ba6c44d2a2f2ab76717b5d88a49e480617c1c07f"
+  },
+  "docs/evidencias/lancamento-2026-12-07/performance-hospedada-r3-extras-red.tap": {
+    "sha256_bruto": "5a174465149c6815eed30951fb59f554241bf173c582d06e52f76aa07ff543a7",
+    "sha256_versionado": "da9f6f14d94ed4efba43d07efa4a841cd7f445d77fd96eaa49fe76fc200c9abb",
+    "operacao": "somente espaços/tabs ao fim da linha",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r4/performance-hospedada-r3-extras-red.tap.5a174465149c6815eed30951fb59f554241bf173c582d06e52f76aa07ff543a7"
+  },
+  "docs/evidencias/lancamento-2026-12-07/suite-2026-12-07T19-04-41-175Z.tap": {
+    "sha256_bruto": "f10724d1ff52083a98501b37ea9872f9d010cf2e2cbdbcfa8346eebbd62cb10c",
+    "sha256_versionado": "55ae41934342825745ae52c5b5cf4ef8bf8842b0f8e6dc0dbf1c8113a8242afa",
+    "operacao": "somente espaços/tabs ao fim da linha",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r4/suite-2026-12-07T19-04-41-175Z.tap.f10724d1ff52083a98501b37ea9872f9d010cf2e2cbdbcfa8346eebbd62cb10c"
+  }
+}

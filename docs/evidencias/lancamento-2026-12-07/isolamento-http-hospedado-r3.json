@@ -1,0 +1,310 @@
+{
+  "inicio": "2026-12-07T18:57:31.716Z",
+  "projetoNeon": "rapid-water-94447087",
+  "dados": "sintéticos",
+  "interceptacoes": 0,
+  "verificacoes": [
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "saúde do alvo de homologação",
+      "status": 200,
+      "ms": 131
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "oferta test do alvo de homologação",
+      "status": 200,
+      "ms": 524
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "login sintético a",
+      "status": 200,
+      "ms": 174
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "login sintético b",
+      "status": 200,
+      "ms": 142
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "estado público não entrega usuário",
+      "status": 200,
+      "ms": 68
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "sem sessão não entrega financeiro",
+      "status": 401,
+      "ms": 67
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "A própria",
+      "status": 200,
+      "ms": 98
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "B própria",
+      "status": 200,
+      "ms": 142
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "token não cruza assinante",
+      "status": 401,
+      "ms": 71
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "token não cruza assinante",
+      "status": 401,
+      "ms": 79
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "titular não acessa operador",
+      "status": 401,
+      "ms": 73
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "origem externa recusada no refresh",
+      "status": 403,
+      "ms": 52
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "renovação real com cookie HttpOnly",
+      "status": 200,
+      "ms": 107
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "entrada operador sintético",
+      "status": 200,
+      "ms": 160
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "operador não vira titular",
+      "status": 401,
+      "ms": 73
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "operador autenticado",
+      "status": 200,
+      "ms": 62
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "logout titular espera revogação",
+      "status": 200,
+      "ms": 91
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "access titular revogado imediatamente",
+      "status": 401,
+      "ms": 75
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "refresh titular revogado",
+      "status": 401,
+      "ms": 95
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "outra conta mantém sessão",
+      "status": 200,
+      "ms": 81
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "operador mantém sessão após logout titular",
+      "status": 200,
+      "ms": 92
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "logout operador espera revogação",
+      "status": 200,
+      "ms": 80
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "operador revogado imediatamente",
+      "status": 401,
+      "ms": 53
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "titular B mantém sessão após logout operador",
+      "status": 200,
+      "ms": 95
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "limpeza da sessão criada neste ensaio",
+      "status": 200,
+      "ms": 102
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "saúde do alvo de homologação",
+      "status": 200,
+      "ms": 456
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "oferta test do alvo de homologação",
+      "status": 200,
+      "ms": 250
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "login sintético a",
+      "status": 200,
+      "ms": 3773
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "login sintético b",
+      "status": 200,
+      "ms": 3000
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "estado público não entrega usuário",
+      "status": 200,
+      "ms": 1446
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "sem sessão não entrega financeiro",
+      "status": 401,
+      "ms": 1429
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "A própria",
+      "status": 200,
+      "ms": 2707
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "B própria",
+      "status": 200,
+      "ms": 3477
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "token não cruza assinante",
+      "status": 401,
+      "ms": 1414
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "token não cruza assinante",
+      "status": 401,
+      "ms": 1423
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "titular não acessa operador",
+      "status": 401,
+      "ms": 782
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "origem externa recusada no refresh",
+      "status": 403,
+      "ms": 157
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "renovação real com cookie HttpOnly",
+      "status": 200,
+      "ms": 3396
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "entrada operador sintético",
+      "status": 200,
+      "ms": 2377
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "operador não vira titular",
+      "status": 401,
+      "ms": 1415
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "operador autenticado",
+      "status": 200,
+      "ms": 1432
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "logout titular espera revogação",
+      "status": 200,
+      "ms": 2773
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "access titular revogado imediatamente",
+      "status": 401,
+      "ms": 2021
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "refresh titular revogado",
+      "status": 401,
+      "ms": 3050
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "outra conta mantém sessão",
+      "status": 200,
+      "ms": 2653
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "operador mantém sessão após logout titular",
+      "status": 200,
+      "ms": 1413
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "logout operador espera revogação",
+      "status": 200,
+      "ms": 2033
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "operador revogado imediatamente",
+      "status": 401,
+      "ms": 787
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "titular B mantém sessão após logout operador",
+      "status": 200,
+      "ms": 2672
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "limpeza da sessão criada neste ensaio",
+      "status": 200,
+      "ms": 2765
+    }
+  ],
+  "falhas": [],
+  "fim": "2026-12-07T18:58:20.845Z"
+}

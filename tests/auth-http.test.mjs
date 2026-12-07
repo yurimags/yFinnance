@@ -375,3 +375,21 @@ test('HTTP: corpo que não é JSON vira 400, não 500', async () => {
   });
   assert.equal(r.status, 400);
 });
+
+
+test('HTTP auth/estado usa uma única contagem própria e preserva os booleanos complementares', async () => {
+  const db = preparado.db;
+  const original = db.um;
+  let contagens = 0;
+  db.um = async function (sql, params) {
+    if (/select count\(\*\)::int as n from usuarios/i.test(sql)) contagens++;
+    return original.call(this, sql, params);
+  };
+  let r;
+  try { r = await pedir({ caminho: '/api/auth/estado' }); }
+  finally { db.um = original; }
+  assert.equal(r.status, 200);
+  assert.equal(r.json.precisa_criar_conta, !r.json.exige_login);
+  // Uma conferência obrigatória do router e uma leitura da resposta.
+  assert.equal(contagens, 2, 'a resposta pública não precisa repetir a contagem');
+});

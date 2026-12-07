@@ -370,7 +370,8 @@ test('ANOMALIA: evento de um cliente desconhecido é registrado, não aplicado',
 
 test('IGNORADO: tipo não tratado fica registrado com `aplicado = 0`', async () => {
   const { db, fim } = await abrir();
-  const r = await aplicarEvento(db, eventoDeAssinatura('radar.early_fraud_warning.created'), { agora: T0 });
+  // Avisos de fraude agora entram em triagem; preserva a prova de tipo desconhecido.
+  const r = await aplicarEvento(db, eventoDeAssinatura('payment_intent.created'), { agora: T0 });
   assert.equal(r.aplicado, false);
   assert.equal((await eventoProcessado(db, r.id)).aplicado, 0);
   fim();

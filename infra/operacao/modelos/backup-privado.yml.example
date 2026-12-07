@@ -1,0 +1,76 @@
+# Modelo INATIVO. Copiar só ao repositório PRIVADO dedicado, após portões do runbook.
+name: Backup privado yFinnance
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: yf-backup-privado
+  cancel-in-progress: false
+jobs:
+  copiar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Recusar público, outro repositório ou custo zero não conferido
+        env:
+          PRIVADO: ${{ github.event.repository.private }}
+          CUSTO_ZERO: ${{ vars.YF_ACTIONS_EXCEDENTE_BLOQUEADO }}
+        run: |
+          test "$GITHUB_REPOSITORY" = yurimags/yFinnance-operacao
+          test "$PRIVADO" = true
+          test "$CUSTO_ZERO" = true
+      - name: Obter código público por SHA imutável e cliente PostgreSQL oficial
+        env:
+          REVISAO: ${{ vars.YF_BACKUP_CODE_REF }}
+          YF_BACKUP_CLIENT_IMAGE: ${{ vars.YF_BACKUP_CLIENT_IMAGE }}
+        run: |
+          [[ "$REVISAO" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$YF_BACKUP_CLIENT_IMAGE" =~ ^postgres@sha256:[a-f0-9]{64}$ ]]
+          git init --quiet fonte
+          git -C fonte fetch --quiet --depth=1 https://github.com/yurimags/yFinnance.git "$REVISAO"
+          git -C fonte checkout --quiet --detach FETCH_HEAD
+          docker pull "$YF_BACKUP_CLIENT_IMAGE" > /dev/null
+          mkdir -p "$RUNNER_TEMP/yf-cliente"
+          cp fonte/infra/operacao/cliente-pg-docker.sh "$RUNNER_TEMP/yf-cliente/pg_dump"
+          cp fonte/infra/operacao/cliente-pg-docker.sh "$RUNNER_TEMP/yf-cliente/pg_dumpall"
+          chmod 700 "$RUNNER_TEMP/yf-cliente/pg_dump" "$RUNNER_TEMP/yf-cliente/pg_dumpall"
+      - name: Criar configuração pública restrita ao armazenamento efêmero
+        env:
+          CONFIGURACAO: ${{ vars.YF_BACKUP_CONFIG_JSON }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';import path from 'node:path';
+          const c=JSON.parse(process.env.CONFIGURACAO);
+          if(c.formato!=='yf-rotina-backup-1'||c.maxIdadeHoras!==24)throw Error('configuração');
+          const t=process.env.RUNNER_TEMP;
+          fs.writeFileSync(path.join(t,'yf-config.json'),JSON.stringify({formato:c.formato,alvo:c.alvo,
+            maxIdadeHoras:24,verificadores:c.verificadores,diretorio:path.join(t,'yf-copias'),
+            cliente:{modo:'binario',pgDump:path.join(t,'yf-cliente/pg_dump'),pgDumpall:path.join(t,'yf-cliente/pg_dumpall')}}),{mode:0o600});
+          NODE
+      - name: Copiar e autenticar banco completo e papéis sem senhas
+        env:
+          YF_BACKUP_DATABASE_URL: ${{ secrets.YF_BACKUP_DATABASE_URL }}
+          YF_PG_CA: ${{ secrets.YF_PG_CA }}
+          YF_CHAVES_DADOS: ${{ secrets.YF_CHAVES_DADOS }}
+          YF_VERSAO_CHAVE_DADOS: ${{ secrets.YF_VERSAO_CHAVE_DADOS }}
+          YF_CHAVE_INDICES: ${{ secrets.YF_CHAVE_INDICES }}
+          YF_BACKUP_CLIENT_IMAGE: ${{ vars.YF_BACKUP_CLIENT_IMAGE }}
+        run: node fonte/infra/operacao/rotina-backup.mjs copiar "$RUNNER_TEMP/yf-config.json"
+      - name: Conferir pacote e teto local antes de subir
+        run: |
+          node fonte/infra/operacao/rotina-backup.mjs conferir "$RUNNER_TEMP/yf-config.json"
+          bytes=$(du -sb "$RUNNER_TEMP/yf-copias" | cut -f1)
+          test "$bytes" -le 41943040
+      - name: Preservar somente cópia cifrada e recibo privado por sete dias
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 conferido em 07/12/2026
+        with:
+          name: yf-backup-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/yf-copias/estado-assinado.json
+            ${{ runner.temp }}/yf-copias/*/*.yfnativo
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

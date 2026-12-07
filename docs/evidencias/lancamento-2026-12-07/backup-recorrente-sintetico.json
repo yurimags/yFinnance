@@ -1,0 +1,149 @@
+{
+  "escopo": "somente dados sintéticos; nenhum backup de produção",
+  "agendamento": {
+    "intervalo": "PT1M",
+    "execucoesRecorrentes": [
+      {
+        "instante": "2026-12-07T18:49:22.875Z",
+        "modo": "copiar",
+        "ok": true,
+        "estado": "ok",
+        "execucao": "6993593a-30bf-4499-870f-07658a759d18"
+      },
+      {
+        "instante": "2026-12-07T18:50:23.733Z",
+        "modo": "copiar",
+        "ok": true,
+        "estado": "ok",
+        "execucao": "9c0f3b7e-e67b-4449-8bf8-226c913aa416"
+      }
+    ],
+    "tarefas": [
+      {
+        "Nome": "yFinnance-QA-backup-1796669345",
+        "Estado": "Disabled",
+        "UltimaExecucao": "2026-12-07T18:50:22.0000000Z",
+        "UltimoCodigo": 0,
+        "Logon": "Interactive",
+        "Nivel": "Limited",
+        "Intervalo": "PT1M",
+        "Duracao": "PT5M"
+      },
+      {
+        "Nome": "yFinnance-QA-monitor-1796669345",
+        "Estado": "Ready",
+        "UltimaExecucao": "2026-12-07T18:53:42.0000000Z",
+        "UltimoCodigo": 1,
+        "Logon": "Interactive",
+        "Nivel": "Limited",
+        "Intervalo": "PT1M",
+        "Duracao": "PT5M"
+      }
+    ],
+    "temporariosRemovidos": true
+  },
+  "alertas": {
+    "destino": "arquivo local sintético em processo separado; nenhum e-mail/mensagem externa",
+    "recebidos": [
+      {
+        "instante": "2026-12-07T18:51:05.447Z",
+        "ok": false,
+        "motivo": "falha"
+      },
+      {
+        "instante": "2026-12-07T18:52:44.163Z",
+        "ok": false,
+        "motivo": "atrasado"
+      },
+      {
+        "instante": "2026-12-07T18:53:44.420Z",
+        "ok": false,
+        "motivo": "atrasado"
+      }
+    ],
+    "limiteIdadeQaSegundos": 60,
+    "relogioSimulado": false
+  },
+  "linux": {
+    "ok": true,
+    "instante": "2026-12-07T19:07:47.114Z",
+    "duracaoMs": 17084,
+    "origem": "somente laboratório sintético 127.0.0.1:55437/yf_lancamento_sintetico",
+    "execucao": "b3b67e46-cb2b-47dd-be64-ffa58ef514b9",
+    "portabilidade": {
+      "node": "node@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+      "sistema": "Linux",
+      "rede": "none",
+      "semDPAPI": true,
+      "semEnvWindows": true,
+      "monitorSemChavesDeDados": true
+    },
+    "nativo": {
+      "bytes": 2644274,
+      "sha256": "d6f23b458232cb471a47ce2c70c692230251efef59edd95b09ff5a26e6987a7a",
+      "papeisSemSenhas": true
+    },
+    "restauracao": {
+      "servidor": "PostgreSQL17.6 novo, sem rede ou portas",
+      "ddl": true,
+      "papeis": [
+        {
+          "rolname": "yf_provisionador",
+          "rolsuper": false,
+          "rolbypassrls": false
+        },
+        {
+          "rolname": "yf_runtime",
+          "rolsuper": false,
+          "rolbypassrls": false
+        }
+      ],
+      "tenants": {
+        "teste-qa-alfa": {
+          "saldos": 7,
+          "faturas": 1,
+          "sha256Valores": "4d2f8e0c5cc2299dbdd242a7ffad0e23dfe8436976311e9d68d9a1d9aec3f6f7"
+        },
+        "teste-qa-beta": {
+          "saldos": 0,
+          "faturas": 0,
+          "sha256Valores": "670f644d1c98b8e3b739c1d1870cadff42f10ea5061a90182463b082a8e5599a"
+        }
+      }
+    },
+    "residuos": {
+      "containerDestinoRemovidoAoFinal": true,
+      "copiasCifradasPreservadas": true
+    }
+  },
+  "expurgo": {
+    "ok": true,
+    "verificadoEm": "2026-12-07T19:02:00.421Z",
+    "dados": "somente sintéticos em schema teste-expurgo próprio",
+    "antes": 2,
+    "seco": {
+      "vencidos": 1,
+      "apagados": 0,
+      "codigo": 2
+    },
+    "agendado": {
+      "vencidos": 1,
+      "apagados": 1,
+      "codigo": 0
+    },
+    "apos": {
+      "vigentesPreservados": 1,
+      "schemaProprioRemovido": true
+    },
+    "contasReaisAlteradas": 0
+  },
+  "github": {
+    "conta": "yurimags",
+    "repositorioAplicacao": "publico",
+    "repositoriosPrivadosPropriosAcessiveisMetadados": 7,
+    "repositorioDedicado": "yurimags/yFinnance-operacao",
+    "criado": false,
+    "pipelineAtivo": false,
+    "credencialGcmExtraida": false
+  }
+}

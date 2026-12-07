@@ -1,0 +1,134 @@
+[
+  {
+    "instante": "2026-12-07T18:58:29.636Z",
+    "provedor": "vercel",
+    "caminho": "/api/saude",
+    "rodada": 1,
+    "status": 200,
+    "ms": 172,
+    "serverTiming": null,
+    "vercelId": "gru1::gru1::q4f7q-1796669910329-fc75eb84cb7c",
+    "netlifyId": null
+  },
+  {
+    "instante": "2026-12-07T18:58:29.773Z",
+    "provedor": "vercel",
+    "caminho": "/api/t/teste-perf-r3-mxdm1zm7-a/auth/estado",
+    "rodada": 1,
+    "status": 200,
+    "ms": 135,
+    "serverTiming": null,
+    "vercelId": "gru1::gru1::wwkpg-1796669910408-1349f72b8825",
+    "netlifyId": null
+  },
+  {
+    "instante": "2026-12-07T18:58:29.818Z",
+    "provedor": "vercel",
+    "caminho": "/api/saude",
+    "rodada": 2,
+    "status": 200,
+    "ms": 44,
+    "serverTiming": null,
+    "vercelId": "gru1::gru1::ph7lf-1796669910527-27e3756e01e7",
+    "netlifyId": null
+  },
+  {
+    "instante": "2026-12-07T18:58:29.908Z",
+    "provedor": "vercel",
+    "caminho": "/api/t/teste-perf-r3-mxdm1zm7-a/auth/estado",
+    "rodada": 2,
+    "status": 200,
+    "ms": 90,
+    "serverTiming": null,
+    "vercelId": "gru1::gru1::ph7lf-1796669910578-f5607e4d20e4",
+    "netlifyId": null
+  },
+  {
+    "instante": "2026-12-07T18:58:29.948Z",
+    "provedor": "vercel",
+    "caminho": "/api/saude",
+    "rodada": 3,
+    "status": 200,
+    "ms": 39,
+    "serverTiming": null,
+    "vercelId": "gru1::gru1::wwkpg-1796669910663-e7ae99f1adf8",
+    "netlifyId": null
+  },
+  {
+    "instante": "2026-12-07T18:58:30.022Z",
+    "provedor": "vercel",
+    "caminho": "/api/t/teste-perf-r3-mxdm1zm7-a/auth/estado",
+    "rodada": 3,
+    "status": 200,
+    "ms": 73,
+    "serverTiming": null,
+    "vercelId": "gru1::gru1::wwkpg-1796669910706-e8921db38d47",
+    "netlifyId": null
+  },
+  {
+    "instante": "2026-12-07T18:58:30.214Z",
+    "provedor": "netlify",
+    "caminho": "/api/saude",
+    "rodada": 1,
+    "status": 200,
+    "ms": 191,
+    "serverTiming": null,
+    "vercelId": null,
+    "netlifyId": "01M98XYBRQXR29F2MXAJG52KV8"
+  },
+  {
+    "instante": "2026-12-07T18:58:32.871Z",
+    "provedor": "netlify",
+    "caminho": "/api/t/teste-perf-r3-mxdm1zm7-a/auth/estado",
+    "rodada": 1,
+    "status": 200,
+    "ms": 2656,
+    "serverTiming": null,
+    "vercelId": null,
+    "netlifyId": "01M98XYBY44P2NYW5P47C3J5SA"
+  },
+  {
+    "instante": "2026-12-07T18:58:33.048Z",
+    "provedor": "netlify",
+    "caminho": "/api/saude",
+    "rodada": 2,
+    "status": 200,
+    "ms": 177,
+    "serverTiming": null,
+    "vercelId": null,
+    "netlifyId": "01M98XYEHC7ZQS1HVPFXTA7X86"
+  },
+  {
+    "instante": "2026-12-07T18:58:35.700Z",
+    "provedor": "netlify",
+    "caminho": "/api/t/teste-perf-r3-mxdm1zm7-a/auth/estado",
+    "rodada": 2,
+    "status": 200,
+    "ms": 2651,
+    "serverTiming": null,
+    "vercelId": null,
+    "netlifyId": "01M98XYEPE13Z9KPQZ4ZFB70PS"
+  },
+  {
+    "instante": "2026-12-07T18:58:35.865Z",
+    "provedor": "netlify",
+    "caminho": "/api/saude",
+    "rodada": 3,
+    "status": 200,
+    "ms": 164,
+    "serverTiming": null,
+    "vercelId": null,
+    "netlifyId": "01M98XYH9DHTENYNSB8DZE0RTP"
+  },
+  {
+    "instante": "2026-12-07T18:58:38.534Z",
+    "provedor": "netlify",
+    "caminho": "/api/t/teste-perf-r3-mxdm1zm7-a/auth/estado",
+    "rodada": 3,
+    "status": 200,
+    "ms": 2669,
+    "serverTiming": null,
+    "vercelId": null,
+    "netlifyId": "01M98XYHERNEQJZTESR4E705G3"
+  }
+]

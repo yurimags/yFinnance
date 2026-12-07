@@ -653,3 +653,89 @@ Nome público confirmado: **Yuri Magalhães de Souza**; contato
 **ytechyuri@gmail.com**. Rascunho da política descreve os tratamentos reais e
 pendências operacionais; ainda não foi promovido a política pública pronta.
 Produção anterior e main permanecem preservadas até cumprir os portões.
+
+### Revisão4 — fonte congelada e verificação integral Node22
+
+Congeladas as fontes após integração das três frentes e revisão independente.
+As consultas de contas, página+totais e três relatórios compartilham a leitura
+cifrada em SQL; saldos continuam calculados, sem cache persistente ou mudança
+de cifra/RLS. `/auth/estado` não repete a mesma contagem. Permanecem os tetos
+dos testes; `/contas` não tinha SLO HTTP próprio e não recebeu um inventado.
+Medições HTTP anteriores são distintas das operações de domínio/SQL e o pós-
+deploy continua obrigatório. Fixtures remotas: duas contas próprias,50mil cada.
+
+Riscos de cobrança agora têm fila cifrada administrativa, reserva transacional,
+associação por IDs Stripe confirmados, nota e conferência explícita do operador.
+Nenhuma ação financeira ou mudança de acesso automática. 403/404 de leitura
+conservam ocorrência sem vínculo para Workbench; erro transitório preserva retry.
+Exclusão e replay não recriam titular. Migration010 aditiva e ambas as raízes de
+entrada/camadas mantidas; o módulo ficou em `src/dominio`, sem ampliar allowlist.
+
+Rodadas completas Node22, preservadas:
+
+- `suite-2026-12-07T19-04-41-175Z.tap`:1.331/1.335; duas violações de camada do
+  módulo novo e duas recusas de startup por registro local ainda na9. Módulo
+  movido ao domínio; lab migrado com resguardo, sem remover guardas. Startup5/5.
+- `suite-2026-12-07T19-14-17-163Z.tap`:1.335/1.337; a coordenação iniciou a
+  rodada enquanto dois testes novos de backup ainda aguardavam seu módulo de
+  apoio. Não eram falhas da aplicação nem motivo para suprimir esses testes.
+- **`suite-2026-12-07T19-32-52-875Z.tap`:1.338/1.338**, zero falhas,
+  cancelamentos, pulos ou TODOs,392.960ms; comando/parede393.043ms. Node22.23.5
+  portátil e PG17.6 sintético fixo127.0.0.1:55437. Esta é a rodada congelada.
+
+`engines`/lock limitam a série22, mantendo piso22. O executável padrão local
+era24.19.0; a consulta real de `/estado` constatou Vercel26.13.1 e
+Netlify22.23.5 antes desse corte. O piso aberto anterior permitia upgrade major
+automático, como avisava o build. Não atribuir às rodadas anteriores prova22.
+
+Pacote Netlify reconstruído Linux/Node22:768 arquivos,50.354.412bytes,
+109.313.792bytes extraídos; SHA256
+`fffe748e82bd28b0ef49bb12b0f7b3867c6747c7ced6f03574a4b70ab08bb16a`.
+169 hashes de fontes;9tenant/10registro/4bootstrap. OCR PNG855ms e PDF
+digitalizado1.313ms, rede desativada. Novo stage Vercel separado,169 fontes,
+SHA256 `360cbc8de775df866c96f2ff1a56fcaf966507bdc6baca4fb778acbd5b853c8f`.
+Deploy `dpl_8jtVdgMUeHu9sB86nhgKqSVtEaDy` READY com `--skip-domain`;
+nenhum alias trocado. Consulta autenticada ao novo artefato recusou503 pela
+migration010 ainda pendente na homologação; guarda permaneceu ativa. O registro
+Neon9 recebeu resguardo lógico cifrado/autenticado11.001bytes, SHA256
+`8b3ba1553b659780424b4209b3dfbc0aad96774fb60119e99901328872c0af61`,
+sem DDL remoto nessa preparação. Aplicação010/corte da homologação serão
+registrados depois, sem confundir esse503 previsto com deploy saudável.
+
+O navegador foi reconectado à mesma instância física Chrome após reinício do
+kernel/numeração dos IDs. Nova aba no mesmo perfil recuperou o cookie Beta e
+abriu primeiro acesso; não foi preciso pedir senha ou nova autorização ao
+titular. A navegação vazia continua em conferência; métricas mostram latência
+material no host anterior e não se promete fluidez sem a repetição pós-correção.
+
+Operação sintética comprovou duas execuções realmente agendadas, falha e
+ausência pelo monitor separado, expurgo só de fixture e restauração Linux
+sem rede/DPAPI:7saldos e1fatura idênticos, outro tenant vazio. Alertas chegaram
+somente ao sink local sintético, não ao email. Os modelos privados continuam
+inativos; nunca foram apresentados como rotina de produção.
+
+Resguardo REAL one-shot autorizado, apenas leitura/local cifrado: operador
+postgres, Supabase qogpfhaeqlgznkrwanjl, TLS/CA estritos,26schemas/485tabelas
+físicas/395cifradas. TOC485 exato, papéis semPASSWORD e membros estáveis;
+`pgcrypto` e `unaccent` explicitamente incluídas depois de demonstrar sua
+omissão no dump filtrado. Ambos GCM autenticados antes de finalizar.
+Frota78.852.061bytes SHA256
+`ff2dcbf0cad645b8609461a5a825fd524f59e5c12b7d8db68b88a7950d8e125d`;
+papéis11.740bytes SHA256
+`829789df592aa6cad579aa446ef75435bee1b821917fd07793a3e86997b0a4d4`.
+Somente LocalAppData, ACL usuário+SYSTEM. Não houve restore real para testes,
+nuvem, migration/expurgo/tarefa de produção. O tamanho real excede o modelo
+inativo de40MiB; não aumentar quota nem ativá-lo fingindo que cabe. Ainda é
+necessário destino privado/cadência com custo zero comprovado, alerta recebido
+e kit real recuperável fora do perfil Windows.
+
+A conferência contratual gerou `privacidade-dpa-r3.md` e HTML proposto ignorado,
+sem novo aceite ou mensagem a fornecedores. DPAs padrão têm incorporação,
+mas isso não comprova automaticamente cada mecanismo de transferência Brasil→
+EUA, o contrato Legacy ou autorização de conteúdo sensível. Nenhuma conclusão
+de ilegalidade ou exigência de serviço/advogado pago foi inventada. Essas
+questões, políticas e rotinas pendentes não foram marcadas como prontas.
+
+Até aqui produção5166078 e main ec3b6c7 permanecem intocadas. WhatsApp/Instagram
+adiados; Telegram, ciclo pago sandbox/renovação/inadimplência, configuração live,
+operação e conferência final do candidato continuam exigindo prova própria.

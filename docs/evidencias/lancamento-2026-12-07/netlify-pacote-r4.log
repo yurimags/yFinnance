@@ -1,0 +1,25 @@
+sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+
+added 31 packages in 8s
+npm notice
+npm notice New major version of npm available! 10.9.9 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+up to date in 1s
+{"funcoes":[{"nome":"yfinnance","bundler":"none","motivo":"none-override","runtime":"nodejs22.x","api":2,"rotas":[{"pattern":"/api","literal":"/api","methods":[]},{"pattern":"/api/*","expression":"^\\/api(?:\\/(.*))\\/?$","methods":[]}]}],"zip":{"bytes":50354412,"sha256":"fffe748e82bd28b0ef49bb12b0f7b3867c6747c7ced6f03574a4b70ab08bb16a","arquivos":768,"bytesExtraidos":109313792,"segredos":[]},"publicos":44}
+16:22:41  app           ERRO: configuração incompleta: o app exige variáveis que não estão definidas:
+
+  · YF_HOSTS (domínios que podem aparecer no header Host, separados por vírgula)
+  · DATABASE_URL (a conexão com o Postgres — sem ela a função sobe e não fala com banco nenhum)
+  · YF_SEGREDO_PROVISIONAMENTO (mínimo 32 caracteres — libera a criação da PRIMEIRA conta)
+  · YF_SEGREDO_ACCESS (mínimo 32 caracteres; assina o access token e precisa ser igual em todas as instâncias da função, ou a segunda recusa o login da primeira)
+  · STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)
+  · STRIPE_SECRET_KEY (a chave secreta — sem ela não há como abrir checkout nem portal)
+  · STRIPE_PRICE_ID (o preço da assinatura, criado no Dashboard — nunca no código)
+  · YF_DATABASE_URL_PROVISIONAMENTO é obrigatória na Netlify
+  · Configuração inválida em YF_CHAVES_DADOS
+  · STRIPE_SECRET_KEY precisa pertencer ao ambiente Stripe definido por YF_AMBIENTE ou pelo contexto do deploy
+  · YF_ASSINANTE (o assinante único servido por esta instância) ou YF_DOMINIO_ASSINANTES (o domínio do modo multi-assinante) — sem uma das duas o app sobe e responde 500 em toda rota de dados, porque não sabe de quem é o banco
+{"rede":"docker --network none","handler":{"status":503,"corpo":"{\"erro\":\"serviço temporariamente indisponível\"}"},"modulosOriginais":true,"migrations":{"tenant":9,"registro":10,"bootstrap":4},"pdfSemTexto":true,"ocr":{"sintetico.png":{"texto":"COMPROVANTE SINTETICO\nPADARIA TESTE\nDATA 07/12/2026\nTOTAL R$ 28,70\n","ms":855.1074779999999},"digitalizado.pdf":{"texto":"COMPROVANTE SINTETICO\nPADARIA TESTE\nDATA 07/12/2026\nTOTAL R$ 28,70\n","ms":1313.375031}}}

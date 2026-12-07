@@ -14,7 +14,7 @@ import * as auditoria from '../src/dominio/auditoria.mjs';
 import * as importacao from '../src/dominio/importacao.mjs';
 import { ErroDeDominio } from '../src/dominio/contas.mjs';
 import { paraCentavos } from '../src/core/money.mjs';
-import { abrir as abrirBanco } from '../src/core/banco.mjs';
+import { abrir as abrirBanco, transacao } from '../src/core/banco.mjs';
 
 // ---------------------------------------------------------------------------
 // Contas
@@ -186,6 +186,19 @@ test('REGRA 4.5 — saldo é calculado, nunca guardado', async (t) => {
   assert.ok(colunas.includes('saldo_inicial_centavos'), 'a consulta tem de estar olhando a tabela certa');
   assert.ok(!colunas.includes('saldo_centavos'), 'saldo NÃO pode ser coluna');
   assert.ok(!colunas.includes('saldo_atual'), 'saldo NÃO pode ser coluna');
+});
+
+test('consolidado reaproveita saldos carregados sem reler o extrato', async () => {
+  const db = { todos: async () => { throw new Error('não deveria reler v_saldos'); } };
+  const lista = [
+    { moeda: 'BRL', tipo: 'conta_corrente', saldo_centavos: 1500 },
+    { moeda: 'BRL', tipo: 'cartao_credito', saldo_centavos: -400 },
+    { moeda: 'USD', tipo: 'outro', saldo_centavos: 300 },
+  ];
+  assert.deepEqual(await contas.consolidado(db, {}, lista), {
+    BRL: { total_centavos: 1100, contas: 2, por_tipo: { conta_corrente: 1500, cartao_credito: -400 } },
+    USD: { total_centavos: 300, contas: 1, por_tipo: { outro: 300 } },
+  });
 });
 
 test('consolidado separa por moeda em vez de inventar câmbio', async (t) => {
@@ -825,4 +838,34 @@ test('AUD-007: chave fora da forma é recusada antes de gravar', async () => {
     );
   }
   await fecharBanco(db);
+});
+
+
+test('saldo materializa uma única agregação e conserva todos os campos da view canônica', async t => {
+  const db = await bancoMigrado(); t.after(() => fecharBanco(db));
+  const cc = await contaCorrente(db, 'Arquivada', { saldo_inicial_centavos: 1000 });
+  const credito = await cartao(db, 'Cartão com limite', { saldo_inicial_centavos: -2000, limite_total_centavos: 5000 });
+  await cartao(db, 'Cartão sem limite', { limite_total_centavos: null });
+  await lancar(db, cc.conta_id, '2026-01-15', 'Compra sintética', '-3,00');
+  await lancar(db, credito.conta_id, '2026-01-15', 'Compra no cartão', '-4,00');
+  await contas.atualizar(db, cc.conta_id, { arquivada: true });
+  const esperado = await db.todos('select * from v_saldos order by arquivada,tipo,nome');
+  const original = db.todos; let consulta;
+  db.todos = async function (sql, params) { consulta = { sql, params }; return original.call(this, sql, params); };
+  let lista;
+  try { lista = await contas.listar(db, { incluirArquivadas: true }); }
+  finally { db.todos = original; }
+  assert.deepEqual(lista, esperado);
+  assert.ok(!(await contas.listar(db)).some(c => c.conta_id === cc.conta_id));
+  const plano = (await db.todos('explain(analyze,format json) ' + consulta.sql, consulta.params))[0]['QUERY PLAN'][0].Plan;
+  const leituras = [];
+  const visitar = no => { if (no['Relation Name'] === '_yf_transacoes') leituras.push(no); for (const filho of no.Plans ?? []) visitar(filho); };
+  visitar(plano);
+  assert.equal(leituras.length, 1, 'saldo, contagem e uso de limite precisam compartilhar a mesma leitura');
+  await transacao(db, async b => {
+    await b.executar('set local role yf_runtime');
+    assert.deepEqual(await contas.listar(b, { incluirArquivadas: true }), esperado);
+    await b.um("select set_config('yf.escopo','tenant_teste-escopo-incompativel',true)");
+    assert.deepEqual(await contas.listar(b, { incluirArquivadas: true }), []);
+  });
 });

@@ -268,7 +268,7 @@ const ORDENS = {
   criado_em: 'criado_em',
 };
 
-export async function listar(db, filtro = {}) {
+export async function listar(db, filtro = {}, { incluirTotais = false } = {}) {
   const { where, params } = montarFiltro(filtro);
   const colunaOrdem = ORDENS[filtro.ordenar_por] ?? 'data';
   const direcao = String(filtro.ordem ?? 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
@@ -281,8 +281,31 @@ export async function listar(db, filtro = {}) {
   const origemPagina = !where && ordenaPeloLancamento ? 'transacoes' : 'v_transacoes';
 
   return numaIdaSo(db, async () => {
-    let linhas, total;
-    if (where) {
+    let linhas, total, totaisDaPagina;
+    if (incluirTotais) {
+      // A resposta HTTP precisa da página e de todos os totais do recorte.
+      // Decifra/filtra uma vez e agrega no banco; nunca envia o conjunto ao JS.
+      const registros = await db.todos(
+        `with filtradas as materialized (
+           select transacao_id, ${colunaOrdem} as ordem, valor_centavos,
+                  conta_no_resultado, categoria_tipo, categoria_essencial, categoria_id, conciliado
+             from v_transacoes ${where}
+         ), pagina as (
+           select transacao_id, ordem from filtradas
+            order by ordem ${direcao}, transacao_id ${direcao}
+            limit ${parametroLimite} offset ${parametroDeslocamento}
+         ), totais as (select ${PROJECAO_TOTAIS} from filtradas)
+         select v.*, to_jsonb(totais) as __yf_totais from totais
+           left join pagina p on true left join v_transacoes v using (transacao_id)
+          order by p.ordem ${direcao}, v.transacao_id ${direcao}`,
+        [...params, limite, deslocamento],
+      );
+      totaisDaPagina = registros[0].__yf_totais;
+      for (const campo of CAMPOS_DE_TOTAL) totaisDaPagina[campo] = paraInteiro(totaisDaPagina[campo], campo);
+      total = totaisDaPagina.quantidade;
+      linhas = registros.filter(l => l.transacao_id !== null)
+        .map(({ __yf_totais, ...linha }) => normalizar(linha));
+    } else if (where) {
       // Na view cifrada o predicado pode precisar decifrar todo o extrato.
       // Materializa só IDs/ordem uma vez: página e total leem o mesmo conjunto,
       // em vez de pagar a busca (inclusive FTS) novamente no count separado.
@@ -319,7 +342,8 @@ export async function listar(db, filtro = {}) {
       total = (await db.um(`select count(*)::int as n from ${tabela}`)).n;
     }
     await anexarTags(db, linhas);
-    return { linhas: await anexarCanal(db, linhas), total, limite, deslocamento };
+    return { linhas: await anexarCanal(db, linhas), total, limite, deslocamento,
+      ...(incluirTotais ? { totais: totaisDaPagina } : {}) };
   });
 }
 
@@ -402,17 +426,7 @@ const CAMPOS_DE_TOTAL = [
   'quantidade', 'sem_categoria', 'nao_conciliadas',
 ];
 
-/**
- * Totais do conjunto filtrado.
- *
- * Regra 6.9: cada número sai de uma agregação sobre `transacoes`, e nenhum é
- * derivado de outro. `resultado` é somado independentemente, e o teste de
- * propriedade confere que `receitas + despesas === resultado`.
- */
-export async function totais(db, filtro = {}) {
-  const { where, params } = montarFiltro(filtro);
-  const r = await db.um(
-    `select
+const PROJECAO_TOTAIS = `
        coalesce(sum(case when conta_no_resultado = 1 and valor_centavos > 0 then valor_centavos end), 0)::bigint as entradas,
        coalesce(sum(case when conta_no_resultado = 1 and valor_centavos < 0 then valor_centavos end), 0)::bigint as saidas,
        coalesce(sum(case when conta_no_resultado = 1 then valor_centavos end), 0)::bigint                        as resultado,
@@ -423,7 +437,19 @@ export async function totais(db, filtro = {}) {
        coalesce(sum(case when conta_no_resultado = 1 and coalesce(categoria_essencial, 0) = 0 and valor_centavos < 0 then valor_centavos end), 0)::bigint as discricionarios,
        count(*)::int as quantidade,
        coalesce(sum(case when categoria_id is null then 1 end), 0)::int as sem_categoria,
-       coalesce(sum(case when conciliado = 0 then 1 end), 0)::int       as nao_conciliadas
+       coalesce(sum(case when conciliado = 0 then 1 end), 0)::int       as nao_conciliadas`;
+
+/**
+ * Totais do conjunto filtrado.
+ *
+ * Regra 6.9: cada número sai de uma agregação sobre `transacoes`, e nenhum é
+ * derivado de outro. `resultado` é somado independentemente, e o teste de
+ * propriedade confere que `receitas + despesas === resultado`.
+ */
+export async function totais(db, filtro = {}) {
+  const { where, params } = montarFiltro(filtro);
+  const r = await db.um(
+    `select ${PROJECAO_TOTAIS}
      from v_transacoes ${where}`,
     params,
   );

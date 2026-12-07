@@ -1,0 +1,160 @@
+TAP version 13
+# Subtest: CLI de backup recusa ausência das chaves antes de abrir conexão ou escrever cópia
+ok 1 - CLI de backup recusa ausência das chaves antes de abrir conexão ou escrever cópia
+  ---
+  duration_ms: 232.7088
+  type: 'test'
+  ...
+# Subtest: recuperação portátil reabre sem DPAPI e recusa senha incorreta ou adulteração
+ok 2 - recuperação portátil reabre sem DPAPI e recusa senha incorreta ou adulteração
+  ---
+  duration_ms: 684.906
+  type: 'test'
+  ...
+# Subtest: rotação de um assinante preserva o único resguardo do outro e o legado
+ok 3 - rotação de um assinante preserva o único resguardo do outro e o legado
+  ---
+  duration_ms: 9.8113
+  type: 'test'
+  ...
+# Subtest: portabilidade entrega financeiro e identidade sem sessão nem verificadores de senha
+ok 4 - portabilidade entrega financeiro e identidade sem sessão nem verificadores de senha
+  ---
+  duration_ms: 2.3453
+  type: 'test'
+  ...
+# Subtest: rotina recusa alvo diferente antes do cliente nativo e nunca usa URL implícita
+not ok 5 - rotina recusa alvo diferente antes do cliente nativo e nunca usa URL implícita
+  ---
+  duration_ms: 1.5206
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs:93:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\infra\\operacao\\rotina-backup.mjs' imported from C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:271:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:992:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:701:20)
+    #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:721:38)
+    ModuleLoader.resolveSync (node:internal/modules/esm/loader:759:56)
+    #resolve (node:internal/modules/esm/loader:683:17)
+    ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:603:35)
+    node:internal/modules/esm/loader:632:32
+    TracingChannel.tracePromise (node:diagnostics_channel:362:14)
+  ...
+# Subtest: duas cópias cifradas nativas são autenticadas e monitoradas só com chave pública
+not ok 6 - duas cópias cifradas nativas são autenticadas e monitoradas só com chave pública
+  ---
+  duration_ms: 1.0133
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs:104:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\infra\\operacao\\rotina-backup.mjs' imported from C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:271:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:992:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:701:20)
+    #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:721:38)
+    ModuleLoader.resolveSync (node:internal/modules/esm/loader:759:56)
+    #resolve (node:internal/modules/esm/loader:683:17)
+    ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:603:35)
+    node:internal/modules/esm/loader:632:32
+    TracingChannel.tracePromise (node:diagnostics_channel:362:14)
+  ...
+# Subtest: falha parcial não declara cópia íntegra nem publica erro nativo e sentinela detecta
+not ok 7 - falha parcial não declara cópia íntegra nem publica erro nativo e sentinela detecta
+  ---
+  duration_ms: 0.8852
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs:127:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\infra\\operacao\\rotina-backup.mjs' imported from C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:271:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:992:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:701:20)
+    #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:721:38)
+    ModuleLoader.resolveSync (node:internal/modules/esm/loader:759:56)
+    #resolve (node:internal/modules/esm/loader:683:17)
+    ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:603:35)
+    node:internal/modules/esm/loader:632:32
+    TracingChannel.tracePromise (node:diagnostics_channel:362:14)
+  ...
+# Subtest: sentinela separa ausência, atraso, relógio, corrupção e chave verificadora errada
+not ok 8 - sentinela separa ausência, atraso, relógio, corrupção e chave verificadora errada
+  ---
+  duration_ms: 0.7186
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs:137:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\infra\\operacao\\rotina-backup.mjs' imported from C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:271:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:992:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:701:20)
+    #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:721:38)
+    ModuleLoader.resolveSync (node:internal/modules/esm/loader:759:56)
+    #resolve (node:internal/modules/esm/loader:683:17)
+    ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:603:35)
+    node:internal/modules/esm/loader:632:32
+    TracingChannel.tracePromise (node:diagnostics_channel:362:14)
+  ...
+# Subtest: monitor verifica arquivos e assinatura; corrupção é recusada antes de retornar bytes restauráveis
+not ok 9 - monitor verifica arquivos e assinatura; corrupção é recusada antes de retornar bytes restauráveis
+  ---
+  duration_ms: 0.7606
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs:152:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\infra\\operacao\\rotina-backup.mjs' imported from C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:271:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:992:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:701:20)
+    #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:721:38)
+    ModuleLoader.resolveSync (node:internal/modules/esm/loader:759:56)
+    #resolve (node:internal/modules/esm/loader:683:17)
+    ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:603:35)
+    node:internal/modules/esm/loader:632:32
+    TracingChannel.tracePromise (node:diagnostics_channel:362:14)
+  ...
+# Subtest: lock concorrente não inicia outro dump nem sobrescreve o estado; papéis com senha são recusados
+not ok 10 - lock concorrente não inicia outro dump nem sobrescreve o estado; papéis com senha são recusados
+  ---
+  duration_ms: 1.1196
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs:165:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\infra\\operacao\\rotina-backup.mjs' imported from C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:271:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:992:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:701:20)
+    #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:721:38)
+    ModuleLoader.resolveSync (node:internal/modules/esm/loader:759:56)
+    #resolve (node:internal/modules/esm/loader:683:17)
+    ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:603:35)
+    node:internal/modules/esm/loader:632:32
+    TracingChannel.tracePromise (node:diagnostics_channel:362:14)
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 4
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1120.6985

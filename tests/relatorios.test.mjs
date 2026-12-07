@@ -439,3 +439,24 @@ test('detalhe de "receita para categoria": exata, porque a linha NÃO soma as fi
   assert.equal(paiExato.linhas.length, 0, 'nada é lançado no pai diretamente nesta fixture');
   assert.equal(paiLargo.linhas.length, 4, 'sem categoria_exata, o pai puxa as 4 das filhas');
 });
+
+
+test('relatórios compartilham uma leitura cifrada entre resumo e detalhes', async t => {
+  for (const nome of ['receita_para_categoria', 'essencial_discricionario', 'contrapartes']) await t.test(nome, async st => {
+    const { db } = await cenario(); st.after(() => fecharBanco(db));
+    const consultas = [];
+    const originais = { todos: db.todos, um: db.um };
+    for (const metodo of ['todos', 'um']) db[metodo] = async function (sql, params) {
+      const r = await originais[metodo].call(this, sql, params);
+      if (/from v_transacoes/i.test(sql)) consultas.push(sql);
+      return r;
+    };
+    let r;
+    try { r = await relatorios.gerar(db, nome, JANEIRO); }
+    finally { Object.assign(db, originais); }
+    assert.equal(r.total_gasto_centavos, 148000);
+    if (nome === 'essencial_discricionario') assert.equal(r.receita_centavos, 700000);
+    if (nome === 'receita_para_categoria') assert.equal(r.total_receita_centavos, 700000);
+    assert.equal(consultas.length, 1, 'o mesmo recorte não pode ser decifrado de novo para o detalhe');
+  });
+});

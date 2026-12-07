@@ -1,7 +1,7 @@
 /**
  * contas.mjs — CRUD de contas e saldos.
  *
- * Regra 4.5: saldo NUNCA é coluna. Vem sempre da view `v_saldos`, que soma
+ * Regra 4.5: saldo NUNCA é coluna. Segue a expressão SQL de `v_saldos`, que soma
  * `transacoes`. Um saldo denormalizado é um número que pode divergir, e
  * divergir em silêncio é o que este app recusa.
  */
@@ -360,14 +360,33 @@ export async function porId(db, id) {
 }
 
 export async function listar(db, { incluirArquivadas = false } = {}) {
-  const filtro = incluirArquivadas ? '' : 'where arquivada = 0';
-  const linhas = await db.todos(`select * from v_saldos ${filtro} order by arquivada, tipo, nome`);
+  const filtro = incluirArquivadas ? '' : 'where c.arquivada = 0';
+  // Mesma projeção de v_saldos, com uma agregação compartilhada em vez de
+  // repetir SUM/COUNT por conta. Não guarda saldo nem traz o extrato para JS.
+  const linhas = await db.todos(
+    `with contas_de_saida as materialized (
+       select c.* from contas c ${filtro}
+     ), agregados as materialized (
+       select t.conta_id, sum(t.valor_centavos) as soma, count(*) as quantidade
+         from transacoes t join contas_de_saida c on c.conta_id = t.conta_id
+        group by t.conta_id
+     )
+     select c.*,
+            (c.saldo_inicial_centavos + coalesce(a.soma, 0))::bigint as saldo_centavos,
+            coalesce(a.quantidade, 0)::bigint as qtd_transacoes,
+            case when c.tipo = 'cartao_credito' and coalesce(c.limite_total_centavos, 0) > 0
+              then abs(c.saldo_inicial_centavos + coalesce(a.soma, 0))::bigint
+              else null end as usado_do_limite_centavos
+       from contas_de_saida c left join agregados a using (conta_id)
+      order by c.arquivada, c.tipo, c.nome`,
+  );
   return linhas.map(normalizar);
 }
 
 /** Saldo consolidado por moeda. Somar moedas diferentes seria inventar câmbio. */
-export async function consolidado(db, { incluirArquivadas = false } = {}) {
-  const contas = await listar(db, { incluirArquivadas });
+export async function consolidado(db, { incluirArquivadas = false } = {}, contasCarregadas = null) {
+  // A mesma resposta pode já ter lido v_saldos; não recalcular o extrato.
+  const contas = contasCarregadas ?? await listar(db, { incluirArquivadas });
   const porMoeda = {};
   for (const c of contas) {
     porMoeda[c.moeda] ??= { total_centavos: 0, contas: 0, por_tipo: {} };

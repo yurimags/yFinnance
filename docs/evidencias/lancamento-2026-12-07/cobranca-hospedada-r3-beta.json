@@ -1,0 +1,201 @@
+{
+  "geradoEm": "2026-12-07T18:46:00.888Z",
+  "contaStripe": {
+    "stripe_context": "acct_1U5DPz2MjwEX0arv",
+    "livemode": false
+  },
+  "alvo": "Beta sintético r3; somente consultas",
+  "cliente": [
+    {
+      "id": "cus_Vle7fenUZDqRdI",
+      "livemode": false,
+      "created": 1796668794,
+      "test_clock": null,
+      "metadata": {},
+      "default_source": null,
+      "default_payment_method": null
+    }
+  ],
+  "checkout": {
+    "has_more": false,
+    "data": [
+      {
+        "id": "cs_test_a06PuQ5vJr3LD5hWdBtdlEGFOoc6VqS3C4uPAhSTDLLyfvuetbh1Y4vlsH",
+        "livemode": false,
+        "created": 1796668765,
+        "status": "complete",
+        "payment_status": "paid",
+        "mode": "subscription",
+        "customer": "cus_Vle7fenUZDqRdI",
+        "subscription": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+        "client_reference_id_present": true,
+        "metadata": {},
+        "success_origin": "https://yfinnance-homologacao-20261207.netlify.app",
+        "cancel_origin": "https://yfinnance-homologacao-20261207.netlify.app",
+        "amount_total": 0,
+        "currency": "brl"
+      }
+    ]
+  },
+  "assinatura": {
+    "id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+    "livemode": false,
+    "customer": "cus_Vle7fenUZDqRdI",
+    "status": "trialing",
+    "created": 1796668794,
+    "trial_end": 1797878394,
+    "test_clock": null,
+    "default_payment_method": null,
+    "metadata": {},
+    "latest_invoice": {
+      "id": "in_1Uk6pL2MjwEX0arvs8AqJmrd",
+      "status": "paid",
+      "amount_due": 0,
+      "amount_paid": 0,
+      "billing_reason": "subscription_create"
+    }
+  },
+  "neon": {
+    "instante": "2026-12-07T18:45:37.157Z",
+    "ambiente": "Neon homologacao",
+    "conta": {
+      "tenant": "t448c7c39f664e17ddf30d404ab5709ef",
+      "estado": "ativa",
+      "stripe_customer_id": "cus_Vle7fenUZDqRdI",
+      "stripe_subscription_id": "sub_1Uk6pL2MjwEX0arvSYyu6B8k",
+      "criado_em": "2026-12-07T18:39:56.911Z",
+      "atualizado_em": "2026-12-07T18:39:56.418Z",
+      "ultimo_evento_em": "2026-12-07T18:39:55.000Z",
+      "suspenso_em": null,
+      "licenca_fim": null
+    },
+    "catalogo": {
+      "schema_existe": true,
+      "usuarios": "tenant_t448c7c39f664e17ddf30d404ab5709ef.usuarios",
+      "sessoes": "tenant_t448c7c39f664e17ddf30d404ab5709ef.sessoes",
+      "migrations": "tenant_t448c7c39f664e17ddf30d404ab5709ef._migrations"
+    },
+    "eventos": [
+      {
+        "event_id": "evt_1Uk6pL2MjwEX0arv0wTBOsrz",
+        "tipo": "checkout.session.completed",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.226Z"
+      },
+      {
+        "event_id": "evt_1Uk6pL2MjwEX0arvMGPjavg8",
+        "tipo": "invoice.paid",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.379Z"
+      },
+      {
+        "event_id": "evt_1Uk6pM2MjwEX0arvFmvHXp2U",
+        "tipo": "invoice.payment_succeeded",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.386Z"
+      },
+      {
+        "event_id": "evt_1Uk6pM2MjwEX0arvlK7otjdG",
+        "tipo": "customer.subscription.created",
+        "evento_em": "2026-12-07T18:39:55.000Z",
+        "aplicado": 1,
+        "motivo": null,
+        "processado_em": "2026-12-07T18:39:56.418Z"
+      }
+    ],
+    "tenant": {
+      "usuarios": [
+        {
+          "usuario_id": 1,
+          "papel": "dono",
+          "ativo": 1,
+          "falhas_seguidas": 0,
+          "bloqueado_ate": null,
+          "ultimo_acesso_em": null,
+          "criado_em": "2026-12-07T18:42:38.189Z",
+          "atualizado_em": "2026-12-07T18:42:38.189Z"
+        }
+      ],
+      "sessoes": {
+        "total": 2,
+        "nao_revogadas": 2,
+        "primeira_criada_em": "2026-12-07T18:42:38.800Z",
+        "ultima_criada_em": "2026-12-07T18:42:45.693Z"
+      },
+      "migracoes": [
+        {
+          "numero": 1,
+          "nome": "001-inicial.sql",
+          "aplicada_em": "2026-12-07T18:42:27.765Z",
+          "duracao_ms": 661
+        },
+        {
+          "numero": 2,
+          "nome": "002-semear.sql",
+          "aplicada_em": "2026-12-07T18:42:28.385Z",
+          "duracao_ms": 495
+        },
+        {
+          "numero": 3,
+          "nome": "003-arquivos-importados.sql",
+          "aplicada_em": "2026-12-07T18:42:29.004Z",
+          "duracao_ms": 495
+        },
+        {
+          "numero": 4,
+          "nome": "004-telegram-updates.sql",
+          "aplicada_em": "2026-12-07T18:42:29.623Z",
+          "duracao_ms": 495
+        },
+        {
+          "numero": 5,
+          "nome": "005-rls.sql",
+          "aplicada_em": "2026-12-07T18:42:30.368Z",
+          "duracao_ms": 621
+        },
+        {
+          "numero": 6,
+          "nome": "006-dados-cifrados.sql",
+          "aplicada_em": "2026-12-07T18:42:31.138Z",
+          "duracao_ms": 646
+        },
+        {
+          "numero": 7,
+          "nome": "007-canal-instagram.sql",
+          "aplicada_em": "2026-12-07T18:42:31.757Z",
+          "duracao_ms": 494
+        },
+        {
+          "numero": 8,
+          "nome": "008-extrato-pdf.sql",
+          "aplicada_em": "2026-12-07T18:42:32.375Z",
+          "duracao_ms": 495
+        },
+        {
+          "numero": 9,
+          "nome": "009-idempotencia-parcelamentos.sql",
+          "aplicada_em": "2026-12-07T18:42:33.025Z",
+          "duracao_ms": 525
+        }
+      ]
+    },
+    "atividade": [],
+    "duracaoConsultaMs": 537
+  },
+  "conclusao": {
+    "provisionamento": "Concluído: schema, nove migrations, usuário dono ativo e sessões persistidos.",
+    "interface": "Coordenador observou Criando sua conta… sem retorno e interferência da extensão 1Password. Causa não determinada por estas consultas.",
+    "naoComprovado": [
+      "Status/duração/resposta HTTP da requisição de concluir",
+      "Recepção do cookie no navegador",
+      "Execução de location.assign",
+      "Causa em extensão, app, rede ou Netlify"
+    ]
+  }
+}

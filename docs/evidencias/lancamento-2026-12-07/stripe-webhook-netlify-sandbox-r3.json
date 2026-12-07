@@ -1,0 +1,34 @@
+{
+  "estado": "preparado; não criado",
+  "stripe_context": "acct_1U5DPz2MjwEX0arv",
+  "livemode": false,
+  "stripe_api_operation_id": "PostWebhookEndpoints",
+  "parameters": {
+    "url": "https://yfinnance-homologacao-20261207.netlify.app/api/stripe/webhook",
+    "api_version": "2025-02-24.acacia",
+    "connect": false,
+    "description": "yFinnance r3 homologação Netlify — ciclo e triagem de risco",
+    "enabled_events": [
+      "checkout.session.completed",
+      "checkout.session.async_payment_succeeded",
+      "customer.subscription.created",
+      "customer.subscription.updated",
+      "customer.subscription.deleted",
+      "customer.subscription.paused",
+      "customer.subscription.resumed",
+      "invoice.paid",
+      "invoice.payment_failed",
+      "invoice.payment_succeeded",
+      "charge.refunded",
+      "charge.dispute.created",
+      "radar.early_fraud_warning.created"
+    ]
+  },
+  "precondicoes": [
+    "Migration010 aplicada no registro de homologação após backup e preflight autorizado pelo responsável.",
+    "Código de triagem e fila implantado e saudável; testes locais e revisão concluídos.",
+    "Acesso seguro para instalar segredo retornado somente na criação como STRIPE_WEBHOOK_SECRET(S); nunca registrar o valor em evidência.",
+    "Conta sandbox e alvo reafirmados antes da criação; preservar destinos existentes, sem live ou nova cobrança."
+  ],
+  "versao": "Acacia mantida por autorização explícita do coordenador; não atualizar versão global. Metadata do conector suporta esta versão. Skill atual cita Endive mais recente, mas a própria descrição da skill admite versão especificada pelo usuário."
+}

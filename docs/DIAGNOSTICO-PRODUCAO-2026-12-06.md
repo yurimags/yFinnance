@@ -294,3 +294,57 @@ fts-paginacao-cifrada.md e direitos-assinante.md contêm provas reproduzíveis.
 Não está pronto para declaração de lançamento concluído.
 
 Código da retomada enviado e conferido: cd4d888dc681bf5390703aa583fe897e47dc983e, tag yf-lancamento-validado-local-2026-12-07-r2. Main ec3b6c7 preservada; zero deploys do candidato; produção 5166078 READY e saúde200, oferta401, reconferidas às13h38 de Brasília. Detalhes no registro único e git-e-producao-r2.json.
+
+
+## Atualização da execução contínua — 07/12/2026, r3 hospedada
+
+As conclusões históricas acima permanecem preservadas. O registro corrente é
+[EXECUCAO-LANCAMENTO-2026-12-07.md](EXECUCAO-LANCAMENTO-2026-12-07.md).
+
+- Candidato resguardado/enviado até41cce8a12aad6054cfd06f1f519a285cdbc99946.
+  Main remota ec3b6c7 e produção5166078 permaneceram intactas.
+- Homologação separada Neon Free rapid-water-94447087/PG18.7, São Paulo,
+  chaves próprias, sem cópia pessoal de produção. Produção Supabase continua
+  PG17.6. Papéis e CA estritos, sem enfraquecer RLS/cifra para servir preview.
+- Netlify Free Legacy: site e8c6834e-5a66-4738-958b-e9a2ce9551c6, deploy
+  6b16fad84272a2440c7ad12b da revisão0ca3c4e, saúde/oferta200. URL:
+  https://yfinnance-homologacao-20261207.netlify.app. É homologação, não corte.
+  O primeiro build recusou três valores públicos classificados como Secret;
+  apenas essas classificações foram corrigidas. Scanner permaneceu ativo.
+- Homolog Vercel dpl_9Rx5as3LRDryYPwkRmanotM6s1Ka READY, projeto próprio,
+  YF_AMBIENTE=homologacao/Stripe test, sem alterar a configuração da produção.
+- Cadastro/Checkout sandbox/nome-senha/primeiro uso reais pelo navegador:
+  saldo1.500,00 menos despesa25,90 =1.474,10, preservado após recarga. Portal
+  Stripe real aberto; webhook genuíno aplicado uma vez. Clock no mesmo cliente
+  provou fim do trial sem cartão→cancelada→financeiro bloqueado no navegador.
+  Beta concluiu provisionamento/autenticação no servidor após Checkout Netlify;
+  conferência visual foi interrompida por outra extensão do Chrome. Não inferir
+  erro de produto nem declarar o ciclo Beta inteiro concluído.
+- Prova API real nos dois provedores:50 verificações de sessão/cookies/
+  renovação/logout/revogação imediata/isolamento entre contas e operador, sem
+  falhas. Só sessões sintéticas deste ensaio foram encerradas.
+- Suíte completa com correção de convites de canais:1.304/1.304, zero pulos.
+  Rodada nova em Node22 após alterações de desempenho/risco:1.331/1.335,
+  quatro falhas preservadas (camadas do módulo novo e registro local antigo).
+  Módulo movido à camada correta, sem ampliar allowlist; laboratório migrado
+  com resguardo. Nova rodada integral em andamento, sem aprovação antecipada.
+- Ensaio hospedado de50mil lançamentos por conta encontrou latência material
+  em rotas reais. Causa parcial comprovada: leituras/decifrações e contagens
+  repetidas. Correções sem DDL/caches de saldo/relaxamento de segurança passam
+  por regressões e exigem medição posterior hospedada. Tetos não aumentados.
+- Fila cifrada de risco de cobrança implementada no candidato, sem ação
+  financeira automática. Migration010 só aplicada no lab, ainda não em
+  produção nem Neon neste registro. Novos13eventos não foram habilitados.
+- Backup/monitor/expurgo recorrentes comprovados apenas com dados sintéticos;
+  pacote abriu/restaurou em Linux sem perfil Windows. Agenda/destino externo
+  de produção, alerta recebido e kit real fora do perfil ainda são portões.
+- Nome público confirmado pelo titular: Yuri Magalhães de Souza; contato
+  ytechyuri@gmail.com. Não confundir identificação confirmada com política
+  pública e atendimento já operacionais.
+- Decisão expressa: WhatsApp e Instagram ficam para depois; permanecem
+  indisponíveis neste lançamento. Telegram segue no escopo e exige prova
+  real do candidato; Open Finance pausado e IA externa desligada.
+
+Nenhuma cobrança real, compra ou plano pago foi executado. Não há declaração
+ de aplicativo pronto nem publicação final nesta atualização. Evidências estão
+ em docs/evidencias/lancamento-2026-12-07 no worktree de lançamento.

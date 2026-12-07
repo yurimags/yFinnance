@@ -1,0 +1,139 @@
+TAP version 13
+# Subtest: CLI de backup recusa ausência das chaves antes de abrir conexão ou escrever cópia
+ok 1 - CLI de backup recusa ausência das chaves antes de abrir conexão ou escrever cópia
+  ---
+  duration_ms: 342.8053
+  type: 'test'
+  ...
+# Subtest: recuperação portátil reabre sem DPAPI e recusa senha incorreta ou adulteração
+ok 2 - recuperação portátil reabre sem DPAPI e recusa senha incorreta ou adulteração
+  ---
+  duration_ms: 797.283
+  type: 'test'
+  ...
+# Subtest: rotação de um assinante preserva o único resguardo do outro e o legado
+ok 3 - rotação de um assinante preserva o único resguardo do outro e o legado
+  ---
+  duration_ms: 9.3223
+  type: 'test'
+  ...
+# Subtest: portabilidade entrega financeiro e identidade sem sessão nem verificadores de senha
+ok 4 - portabilidade entrega financeiro e identidade sem sessão nem verificadores de senha
+  ---
+  duration_ms: 3.3665
+  type: 'test'
+  ...
+# Subtest: rotina recusa alvo diferente antes do cliente nativo e nunca usa URL implícita
+ok 5 - rotina recusa alvo diferente antes do cliente nativo e nunca usa URL implícita
+  ---
+  duration_ms: 13.6986
+  type: 'test'
+  ...
+# Subtest: duas cópias cifradas nativas são autenticadas e monitoradas só com chave pública
+ok 6 - duas cópias cifradas nativas são autenticadas e monitoradas só com chave pública
+  ---
+  duration_ms: 82.4977
+  type: 'test'
+  ...
+# Subtest: falha parcial não declara cópia íntegra nem publica erro nativo e sentinela detecta
+ok 7 - falha parcial não declara cópia íntegra nem publica erro nativo e sentinela detecta
+  ---
+  duration_ms: 23.9237
+  type: 'test'
+  ...
+# Subtest: sentinela separa ausência, atraso, relógio, corrupção e chave verificadora errada
+ok 8 - sentinela separa ausência, atraso, relógio, corrupção e chave verificadora errada
+  ---
+  duration_ms: 19.4537
+  type: 'test'
+  ...
+# Subtest: monitor verifica arquivos e assinatura; corrupção é recusada antes de retornar bytes restauráveis
+ok 9 - monitor verifica arquivos e assinatura; corrupção é recusada antes de retornar bytes restauráveis
+  ---
+  duration_ms: 17.898
+  type: 'test'
+  ...
+# Subtest: lock concorrente não inicia outro dump nem sobrescreve o estado; papéis com senha são recusados
+ok 10 - lock concorrente não inicia outro dump nem sobrescreve o estado; papéis com senha são recusados
+  ---
+  duration_ms: 15.4643
+  type: 'test'
+  ...
+# Subtest: rotina não grava na CDN nem converte falta de segredo em backup legado
+ok 11 - rotina não grava na CDN nem converte falta de segredo em backup legado
+  ---
+  duration_ms: 3.0705
+  type: 'test'
+  ...
+# Subtest: sentinela Actions recusa repo público/errado sem consultar nem baixar nada
+not ok 12 - sentinela Actions recusa repo público/errado sem consultar nem baixar nada
+  ---
+  duration_ms: 1.4085
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs:197:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\infra\\operacao\\sentinela-actions.mjs' imported from C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:271:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:992:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:701:20)
+    #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:721:38)
+    ModuleLoader.resolveSync (node:internal/modules/esm/loader:759:56)
+    #resolve (node:internal/modules/esm/loader:683:17)
+    ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:603:35)
+    node:internal/modules/esm/loader:632:32
+    TracingChannel.tracePromise (node:diagnostics_channel:362:14)
+  ...
+# Subtest: sentinela Actions exige execução agendada recente na main e artifact privado íntegro em metadados
+not ok 13 - sentinela Actions exige execução agendada recente na main e artifact privado íntegro em metadados
+  ---
+  duration_ms: 1.5405
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs:205:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\infra\\operacao\\sentinela-actions.mjs' imported from C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:271:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:992:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:701:20)
+    #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:721:38)
+    ModuleLoader.resolveSync (node:internal/modules/esm/loader:759:56)
+    #resolve (node:internal/modules/esm/loader:683:17)
+    ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:603:35)
+    node:internal/modules/esm/loader:632:32
+    TracingChannel.tracePromise (node:diagnostics_channel:362:14)
+  ...
+# Subtest: sentinela Actions detecta execução ausente e artifact faltante, vencido ou sem digest sem expor resposta
+not ok 14 - sentinela Actions detecta execução ausente e artifact faltante, vencido ou sem digest sem expor resposta
+  ---
+  duration_ms: 1.1933
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs:217:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\infra\\operacao\\sentinela-actions.mjs' imported from C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:271:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:992:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:701:20)
+    #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:721:38)
+    ModuleLoader.resolveSync (node:internal/modules/esm/loader:759:56)
+    #resolve (node:internal/modules/esm/loader:683:17)
+    ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:603:35)
+    node:internal/modules/esm/loader:632:32
+    TracingChannel.tracePromise (node:diagnostics_channel:362:14)
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 11
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1582.6797

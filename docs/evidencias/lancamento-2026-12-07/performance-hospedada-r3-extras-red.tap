@@ -1,0 +1,94 @@
+✖ saldo materializa uma única agregação e conserva todos os campos da view canônica (1226.7255ms)
+▶ relatórios compartilham uma leitura cifrada entre resumo e detalhes
+  ✖ receita_para_categoria (1377.9071ms)
+  ✖ essencial_discricionario (1175.791ms)
+  ✖ contrapartes (1003.6893ms)
+✖ relatórios compartilham uma leitura cifrada entre resumo e detalhes (3559.9704ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13898.2802
+
+✖ failing tests:
+
+test at tests\dominio.test.mjs:844:1
+✖ saldo materializa uma única agregação e conserva todos os campos da view canônica (1226.7255ms)
+  AssertionError [ERR_ASSERTION]: saldo, contagem e uso de limite precisam compartilhar a mesma leitura
+
+  3 !== 1
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:864:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\relatorios.test.mjs:445:102
+✖ receita_para_categoria (1377.9071ms)
+  AssertionError [ERR_ASSERTION]: o mesmo recorte não pode ser decifrado de novo para o detalhe
+
+  2 !== 1
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/relatorios.test.mjs:460:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/relatorios.test.mjs:445:94)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\relatorios.test.mjs:445:102
+✖ essencial_discricionario (1175.791ms)
+  AssertionError [ERR_ASSERTION]: o mesmo recorte não pode ser decifrado de novo para o detalhe
+
+  2 !== 1
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/relatorios.test.mjs:460:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/relatorios.test.mjs:445:94)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\relatorios.test.mjs:445:102
+✖ contrapartes (1003.6893ms)
+  AssertionError [ERR_ASSERTION]: o mesmo recorte não pode ser decifrado de novo para o detalhe
+
+  2 !== 1
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/relatorios.test.mjs:460:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/relatorios.test.mjs:445:94)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

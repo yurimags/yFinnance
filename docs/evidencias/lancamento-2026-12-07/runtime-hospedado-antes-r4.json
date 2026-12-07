@@ -1,0 +1,16 @@
+[
+  {
+    "instante": "2026-12-07T19:19:29.419Z",
+    "host": "yfinnance-homologacao-20261207.vercel.app",
+    "node": "v26.13.1",
+    "plataforma": "linux x64",
+    "fuso": "America/Sao_Paulo"
+  },
+  {
+    "instante": "2026-12-07T19:19:58.553Z",
+    "host": "yfinnance-homologacao-20261207.netlify.app",
+    "node": "v22.23.5",
+    "plataforma": "linux x64",
+    "fuso": "America/Sao_Paulo"
+  }
+]

@@ -1,0 +1,18 @@
+✔ REGRA 4.5 — saldo é calculado, nunca guardado (925.1803ms)
+✔ consolidado reaproveita saldos carregados sem reler o extrato (1.6898ms)
+✔ consolidado separa por moeda em vez de inventar câmbio (938.4622ms)
+✔ saldo materializa uma única agregação e conserva todos os campos da view canônica (1075.4835ms)
+▶ relatórios compartilham uma leitura cifrada entre resumo e detalhes
+  ✔ receita_para_categoria (1175.8409ms)
+  ✔ essencial_discricionario (1205.8649ms)
+  ✔ contrapartes (1086.7426ms)
+✔ relatórios compartilham uma leitura cifrada entre resumo e detalhes (3470.4827ms)
+✔ página e totais HTTP usam um único recorte SQL, inclusive vazio e OFFSET além do fim (1026.7452ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 24571.0049

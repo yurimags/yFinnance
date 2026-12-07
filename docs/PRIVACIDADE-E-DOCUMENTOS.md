@@ -1,8 +1,9 @@
 # Privacidade e tratamento de documentos — conferência técnica de 07/12/2026
 
 Este texto descreve o candidato e os ambientes observados. Antes da oferta pública,
-faltam a identificação jurídica e o contato do controlador, os prazos das cópias
-históricas e dos logs nos fornecedores e o procedimento comprovado de atendimento.
+faltam os prazos das cópias históricas e dos logs nos fornecedores e o
+procedimento comprovado de atendimento. O titular confirmou como controlador
+**Yuri Magalhães de Souza** e contato público **ytechyuri@gmail.com**.
 Não é uma declaração de conformidade jurídica nem uma política pública aprovada.
 
 ## Dados e finalidade
@@ -19,20 +20,36 @@ O app não recebe o número completo do cartão digitado no Checkout. O lançame
 live não está liberado: falta comprovar integralmente o ciclo hospedado em sandbox
 e configurar o webhook live correto, sem fazer cobranças reais nesta execução.
 
+O candidato também mantém triagem cifrada de reembolsos, disputas e avisos de
+fraude do Stripe, com identificadores do evento/objetos, vínculo confirmado
+quando disponível, situação e nota do operador. Essa fila não reembolsa nem
+modifica o acesso automaticamente. Ocorrências sem vínculo podem chegar após
+excluir a conta e não recriam o titular; registros/notas operacionais não são
+automaticamente apagados pela exclusão. Sua retenção e o tratamento nas cópias
+devem entrar na política operacional pendente, sem inventar um prazo de expurgo.
+
 ## Serviços utilizados e canais
 
-- **Vercel:** aplicação e processamento no servidor. Documentos enviados para OCR
-  passam pela infraestrutura da aplicação; “OCR local” significa sem envio a um
-  modelo externo de IA, não processamento exclusivo no aparelho do titular.
+- **Vercel:** produção anterior preservada e uma homologação separada. O plano
+  Hobby não foi convertido em hospedagem comercial paga nesta execução.
+- **Netlify:** destino comercial gratuito preparado, com site de homologação
+  real publicado no Free Legacy, função na região padrão Ohio/EUA. Isso ainda
+  não significa corte da produção. Documentos enviados para OCR passam pelo
+  servidor; “OCR local” significa sem envio a um modelo externo de IA, não
+  processamento exclusivo no aparelho do titular.
 - **Supabase/PostgreSQL:** armazenamento por schema, RLS forçada e conteúdo
   financeiro cifrado na aplicação/banco, conforme as migrations de proteção.
+- **Neon/PostgreSQL:** homologação Free separada, com dados exclusivamente
+  sintéticos e chaves próprias. Não recebeu cópias pessoais da produção.
 - **Stripe:** Checkout, gestão da assinatura, portal e eventos de cobrança.
 - **Telegram:** quando vinculado e habilitado, recebe as mensagens e anexos
   enviados ao bot; o servidor baixa o arquivo para preparar uma prévia. Desvincular
   no app não apaga automaticamente o histórico mantido no Telegram.
 - **Meta/WhatsApp/Instagram:** integrações implementadas, ainda sem liberação de
   lançamento e prova completa de entrega nesta execução. Não anunciar funcionamento
-  público enquanto essas condições e a decisão de escopo permanecerem abertas.
+  público. A decisão de adiamento está registrada abaixo.
+- **Gmail/Google:** recebe pedidos de suporte no contato público fornecido pelo
+  controlador. O envio não autentica o remetente nem autoriza redefinir acesso.
 
 Atualização de escopo em 07/12/2026: o titular decidiu expressamente deixar
 WhatsApp e Instagram para depois. Ambos ficam desabilitados no lançamento,
@@ -62,9 +79,10 @@ vencida e inadimplência, sem reabrir o financeiro. Sob suspensão de segurança
 o titular solicita protocolo cifrado, que o operador pode autorizar ou recusar;
 a autorização fica restrita à sessão e à suspensão correspondentes. A exclusão
 continua dependendo de cancelamento confirmado no Stripe. Esse circuito foi
-ensaiado com dados sintéticos; a identificação do controlador, a operação da
-fila e o procedimento de verificação de legitimidade ainda precisam ser
-publicados. Consulte [Direitos do titular](DIREITOS-DO-TITULAR.md).
+ensaiado com dados sintéticos; a operação da fila e o procedimento de
+verificação de legitimidade ainda precisam ser comprovados. A identificação
+e o contato acima foram confirmados, sem simular atendimento ou recuperação.
+Consulte [Direitos do titular](DIREITOS-DO-TITULAR.md).
 
 Excluir a conta não elimina automaticamente backups, WAL/PITR, logs e históricos
 nos canais. É obrigatório inventariar seus prazos e impedir que um restore

@@ -216,26 +216,25 @@ export async function porCategoria(db, opcoes) {
  */
 export async function receitaParaCategoria(db, opcoes) {
   const r = recorte(opcoes);
-  const colunas = ['categoria_id', 'total_centavos'];
-
-  const receitas = (await db.todos(
-    // `categoria_id` vai junto porque a tela detalha a linha: sem ele, o
-    // único jeito de achar os lançamentos seria casar pelo NOME da
-    // categoria, e nome não é chave.
-    `select categoria_id, coalesce(categoria_nome, 'Outras entradas') as categoria,
-            sum(valor_centavos)::bigint as total_centavos, count(*)::int as quantidade
-       from v_transacoes ${r.where} and valor_centavos > 0
-      group by categoria_id, categoria_nome order by total_centavos desc`,
+  // Os dois sentidos compartilham a leitura cifrada e mantêm suas próprias
+  // somas/contagens. Só os grupos agregados chegam ao JavaScript.
+  const grupos = (await db.todos(
+    `select categoria_id, categoria_nome,
+            coalesce(sum(case when valor_centavos > 0 then valor_centavos end), 0)::bigint as receita_centavos,
+            coalesce(-sum(case when valor_centavos < 0 then valor_centavos end), 0)::bigint as gasto_centavos,
+            count(*) filter (where valor_centavos > 0)::int as quantidade_receitas,
+            count(*) filter (where valor_centavos < 0)::int as quantidade_gastos
+       from v_transacoes ${r.where} group by categoria_id, categoria_nome`,
     r.params,
-  )).map((l) => normalizar(l, colunas));
-
-  const gastos = (await db.todos(
-    `select categoria_id, coalesce(categoria_nome, 'Sem categoria') as categoria,
-            (-sum(valor_centavos))::bigint as total_centavos, count(*)::int as quantidade
-       from v_transacoes ${r.where} and valor_centavos < 0
-      group by categoria_id, categoria_nome order by total_centavos desc`,
-    r.params,
-  )).map((l) => normalizar(l, colunas));
+  )).map(l => normalizar(l, ['categoria_id', 'receita_centavos', 'gasto_centavos']));
+  const receitas = grupos.filter(l => l.quantidade_receitas > 0).map(l => ({
+    categoria_id: l.categoria_id, categoria: l.categoria_nome ?? 'Outras entradas',
+    total_centavos: l.receita_centavos, quantidade: l.quantidade_receitas,
+  })).sort((a, b) => b.total_centavos - a.total_centavos);
+  const gastos = grupos.filter(l => l.quantidade_gastos > 0).map(l => ({
+    categoria_id: l.categoria_id, categoria: l.categoria_nome ?? 'Sem categoria',
+    total_centavos: l.gasto_centavos, quantidade: l.quantidade_gastos,
+  })).sort((a, b) => b.total_centavos - a.total_centavos);
 
   const totalReceita = receitas.reduce((s, x) => s + x.total_centavos, 0);
   const totalGasto = gastos.reduce((s, x) => s + x.total_centavos, 0);
@@ -301,29 +300,31 @@ export async function essencialDiscricionario(db, opcoes) {
 
   const linha = normalizar(
     await db.um(
-      `select
-         coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 1 then -valor_centavos end), 0)::bigint as essencial,
-         coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 0 then -valor_centavos end), 0)::bigint as discricionario,
-         coalesce(sum(case when valor_centavos < 0 and categoria_id is null then -valor_centavos end), 0)::bigint    as nao_classificado,
-         coalesce(sum(case when valor_centavos > 0 then valor_centavos end), 0)::bigint as receita
-       from v_transacoes ${r.where}`,
+      `with recorte as materialized (
+         select left(${r.coluna}, 7) as mes, valor_centavos, categoria_id, categoria_essencial
+           from v_transacoes ${r.where}
+       ), geral as (
+         select coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 1 then -valor_centavos end), 0)::bigint as essencial,
+                coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 0 then -valor_centavos end), 0)::bigint as discricionario,
+                coalesce(sum(case when valor_centavos < 0 and categoria_id is null then -valor_centavos end), 0)::bigint as nao_classificado,
+                coalesce(sum(case when valor_centavos > 0 then valor_centavos end), 0)::bigint as receita
+           from recorte
+       ), mensal as (
+         select mes,
+                coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 1 then -valor_centavos end), 0)::bigint as essencial,
+                coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 0 then -valor_centavos end), 0)::bigint as discricionario,
+                coalesce(sum(case when valor_centavos < 0 and categoria_id is null then -valor_centavos end), 0)::bigint as nao_classificado
+           from recorte group by mes
+       )
+       select geral.*, (select coalesce(jsonb_agg(to_jsonb(m) order by m.mes), '[]'::jsonb) from mensal m) as __yf_por_mes
+         from geral`,
       r.params,
     ),
     [...fatias, 'receita'],
   );
-
   const totalGasto = linha.essencial + linha.discricionario + linha.nao_classificado;
   const fracao = (v) => (totalGasto > 0 ? Math.round((v / totalGasto) * 1000) / 1000 : 0);
-
-  const porMes = (await db.todos(
-    `select left(${r.coluna}, 7) as mes,
-            coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 1 then -valor_centavos end), 0)::bigint as essencial,
-            coalesce(sum(case when valor_centavos < 0 and categoria_essencial = 0 then -valor_centavos end), 0)::bigint as discricionario,
-            coalesce(sum(case when valor_centavos < 0 and categoria_id is null then -valor_centavos end), 0)::bigint    as nao_classificado
-       from v_transacoes ${r.where}
-      group by left(${r.coluna}, 7) order by left(${r.coluna}, 7)`,
-    r.params,
-  )).map((l) => normalizar(l, fatias));
+  const porMes = linha.__yf_por_mes.map(l => normalizar(l, fatias));
 
   return cabecalho('essencial_discricionario', r, {
     essencial_centavos: linha.essencial,
@@ -431,28 +432,23 @@ export async function contrapartes(db, opcoes) {
   const limite = Math.min(Math.max(Number(opcoes.limite ?? 25), 1), 200);
   const params = [...r.params, limite];
 
-  const itens = (await db.todos(
-    `select min(${QUEM}) as quem,
-            (-sum(valor_centavos))::bigint as total_centavos,
-            count(*)::int as quantidade,
-            min(${r.coluna}) as primeira,
-            max(${r.coluna}) as ultima,
-            (-round(avg(valor_centavos)))::bigint as media_centavos
-       from v_transacoes ${r.where} and valor_centavos < 0
-      group by lower(${QUEM})
-      order by total_centavos desc
-      limit $${params.length}`,
+  const linha = await db.um(
+    `with recorte as materialized (
+       select ${QUEM} as quem_original, ${r.coluna} as dia, valor_centavos
+         from v_transacoes ${r.where} and valor_centavos < 0
+     ), grupos as (
+       select min(quem_original) as quem, (-sum(valor_centavos))::bigint as total_centavos,
+              count(*)::int as quantidade, min(dia) as primeira, max(dia) as ultima,
+              (-round(avg(valor_centavos)))::bigint as media_centavos
+         from recorte group by lower(quem_original)
+         order by total_centavos desc limit $${params.length}
+     ), geral as (select coalesce((-sum(valor_centavos))::bigint, 0) as total from recorte)
+     select geral.total, (select coalesce(jsonb_agg(to_jsonb(g) order by g.total_centavos desc), '[]'::jsonb) from grupos g) as itens
+       from geral`,
     params,
-  )).map((i) => normalizar(i, ['total_centavos', 'media_centavos']));
-
-  const total = paraInteiro(
-    (await db.um(
-      `select coalesce((-sum(valor_centavos))::bigint, 0) as t
-         from v_transacoes ${r.where} and valor_centavos < 0`,
-      r.params,
-    )).t,
-    'total_gasto_centavos',
   );
+  const itens = linha.itens.map(i => normalizar(i, ['total_centavos', 'media_centavos']));
+  const total = paraInteiro(linha.total, 'total_gasto_centavos');
 
   return cabecalho('contrapartes', r, {
     total_gasto_centavos: total,

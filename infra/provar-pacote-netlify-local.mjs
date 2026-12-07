@@ -109,6 +109,7 @@ async function empacotarLinux() {
   const nomes = entradas.map(e => e.nome);
   assert.deepEqual(nomes.filter(proibido), []);
   for (const esperado of ['src/migrations-pg/registro/009-solicitacoes-direitos.sql',
+    'src/migrations-pg/registro/010-cobranca-riscos.sql',
     'src/migrations-pg/tenant/001-inicial.sql', 'src/migrations-pg/bootstrap/004-armazenamento-cifrado-v1.sql',
     'node_modules/tesseract.js/src/worker-script/node/index.js', 'node_modules/tesseract.js-core/tesseract-core.wasm',
     'node_modules/@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz',
@@ -183,6 +184,7 @@ async function usarOffline({ somenteImportar = false } = {}) {
     assert.ok(migrations[tipo] > 0);
   }
   assert.ok(fs.existsSync(path.join(dirs.DIR_MIGRATIONS_REGISTRO, '009-solicitacoes-direitos.sql')));
+  assert.ok(fs.existsSync(path.join(dirs.DIR_MIGRATIONS_REGISTRO, '010-cobranca-riscos.sql')));
   const semTexto = await probe.lerTextoPdf(fs.readFileSync(path.join(PROVA, 'amostras', 'digitalizado.pdf')));
   assert.ok(semTexto.paginas.length > 0 && semTexto.paginas.every(p => p.linhas.length === 0), 'PDF de OCR não deve conter texto embutido');
   const ocr = {};

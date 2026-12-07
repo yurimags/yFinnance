@@ -1,0 +1,75 @@
+{
+  "data": "2026-12-07T19:05:16.991Z",
+  "estado": "fonte congelada; suite integral e prova humana pendentes coordenador",
+  "autorizacao": "Fila operador sem ação financeira/entitlement automática; laboratório somente",
+  "alteracoes": [
+    "src/integracoes/stripe-risco.mjs",
+    "src/dominio/cobranca-risco.mjs",
+    "src/cobranca.mjs",
+    "src/migrations-pg/registro/010-cobranca-riscos.sql",
+    "src/http/api.mjs (somente import + duas rotas de risco)",
+    "src/web/admin.js",
+    "tests/cobranca-risco.test.mjs",
+    "tests/cobranca.test.mjs (fixture evento desconhecido)",
+    "tests/exclusao.test.mjs (exclusão com risco e replay)",
+    "docs/schema.md",
+    "README.md (somente linha nova suíte)"
+  ],
+  "verificacao": {
+    "ajusteArquiteturalFinalNode22": {
+      "mudanca": "Módulo movido da raiz para src/dominio; nenhuma allowlist ampliada",
+      "camadas": {"tests":6,"pass":6,"fail":0,"skip":0},
+      "await": {"tests":8,"pass":8,"fail":0,"skip":0},
+      "riscoExclusaoLocal": {"tests":51,"pass":51,"fail":0,"skip":0,"duracaoMs":46936.1025},
+      "startup": "Guarda de resguardo preservada; coordenador aplica010 no registro permanente após backup"
+    },
+    "redInicial": "GET fila404 após webhook assinado200; sem feature",
+    "redFallback": "lookup403 devolveu502; regressão exigiu retenção200 sem associação",
+    "focalFinalNode22": {
+      "node": "22.23.5",
+      "tests": 22,
+      "pass": 22,
+      "fail": 0,
+      "skip": 0,
+      "arquivos": [
+        "cobranca-risco.test.mjs",
+        "exclusao.test.mjs"
+      ]
+    },
+    "localFinalNode22": {
+      "tests": 29,
+      "pass": 29,
+      "fail": 0,
+      "skip": 0
+    },
+    "regressaoAmpliadaAntesFallbackNodeHost": {
+      "tests": 77,
+      "pass": 77,
+      "fail": 0,
+      "skip": 0
+    },
+    "purosAntesFallbackNodeHost": {
+      "tests": 35,
+      "pass": 35,
+      "fail": 0,
+      "skip": 0
+    }
+  },
+  "semEfeitosExternos": {
+    "stripeWrites": false,
+    "migracaoRemota": false,
+    "refund": false,
+    "cancelamentoReal": false,
+    "mensagens": false,
+    "push": false,
+    "deploy": false,
+    "permissoesRAKAlteradas": false
+  },
+  "limites": [
+    "Código não prova alerta entregue/consumido pelo operador; fila precisa ser aberta e revisada.",
+    "Sem Charge.invoice, grafo permanece sem vínculo; contrato Acacia conservado, sem upgrade global.",
+    "Retenção de riscos e notas após exclusão não tem expurgo/prazo inventado.",
+    "Migration010 não aplicada remotamente por este agente.",
+    "Conector live ausente; endpoint Netlify somente preparado."
+  ]
+}

@@ -34,7 +34,7 @@ antes da execução. Para ensaios, use banco isolado e dados sintéticos; o `.en
 antigo deste projeto aponta para produção. O executor
 `node infra/executar-suite-local-isolada.mjs` verifica o alvo local antes da suíte.
 
-**Pré-requisito:** Node 22 ou superior, e um Postgres alcançável em
+**Pré-requisito:** Node 22 LTS (runtime fixado na série22 pelo `engines`), e um Postgres alcançável em
 `DATABASE_URL`. Tudo o que precisa ser declarado está em **`.env.example`**, com
 a razão de cada variável escrita ao lado.
 
@@ -278,6 +278,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `camadas.test.mjs` | nenhum módulo de camada importa a raiz de `src/` (ADR-0048 §2) |
 | `cartao.test.mjs` | **regras 3, 4, 5 e 10**, projeção, invariantes |
 | `cobranca.test.mjs` | idempotência do evento e entitlement **derivado** |
+| `cobranca-risco.test.mjs` | webhook de risco assinado, fila cifrada, replay, associação por IDs, revisão auditada e autorização do operador |
 | `banco-emprestimo.test.mjs` | de quem é o cliente emprestado do pool: `fechar()` no meio de uma transação não cruza o schema de dois assinantes |
 | `banco.test.mjs` | `search_path` por transação, `RETURNING`, `int8` na borda, isolamento entre schemas |
 | `conexao.test.mjs` | a quarta saída (Postgres): host só por variável de ambiente, smoke test |

@@ -1,0 +1,91 @@
+{
+  "inicio": "2026-12-07T18:54:31.669Z",
+  "projetoNeon": "rapid-water-94447087",
+  "dados": "sintéticos",
+  "interceptacoes": 0,
+  "verificacoes": [
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "saúde do alvo de homologação",
+      "status": 200,
+      "ms": 1315
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "oferta test do alvo de homologação",
+      "status": 200,
+      "ms": 524
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "login sintético a",
+      "status": 200,
+      "ms": 348
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "login sintético b",
+      "status": 200,
+      "ms": 249
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "limpeza da sessão criada neste ensaio",
+      "status": 200,
+      "ms": 107
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "cenario": "limpeza da sessão criada neste ensaio",
+      "status": 200,
+      "ms": 103
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "saúde do alvo de homologação",
+      "status": 200,
+      "ms": 8760
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "oferta test do alvo de homologação",
+      "status": 200,
+      "ms": 323
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "login sintético a",
+      "status": 200,
+      "ms": 8701
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "login sintético b",
+      "status": 200,
+      "ms": 7922
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "limpeza da sessão criada neste ensaio",
+      "status": 200,
+      "ms": 2805
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "cenario": "limpeza da sessão criada neste ensaio",
+      "status": 200,
+      "ms": 2800
+    }
+  ],
+  "falhas": [
+    {
+      "host": "yfinnance-homologacao-20261207.vercel.app",
+      "erro": "yfinnance-homologacao-20261207.vercel.app: sem sessão não entrega usuário, HTTP200, esperado401\n\n200 !== 401\n"
+    },
+    {
+      "host": "yfinnance-homologacao-20261207.netlify.app",
+      "erro": "yfinnance-homologacao-20261207.netlify.app: sem sessão não entrega usuário, HTTP200, esperado401\n\n200 !== 401\n"
+    }
+  ],
+  "fim": "2026-12-07T18:55:07.172Z"
+}

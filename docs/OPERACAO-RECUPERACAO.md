@@ -107,9 +107,11 @@ operador perdido está em [admin.md](admin.md), incluindo criação de substitut
 desativação do antigo. Não alterar ADMIN_SENHA_HASH esperando substituir um
 operador existente: o bootstrap preserva contas existentes por desenho.
 
-Faltam responsável e canal de suporte publicados, critério de verificação do
-titular e prova do circuito de recuperação. Sem esses elementos não declarar
-suporte/recuperação de acesso em produção prontos.
+O titular confirmou Yuri Magalhães de Souza como controlador e
+ytechyuri@gmail.com como contato público de suporte. Essa identificação não
+comprova atendimento, recuperação de acesso ou recebimento de alertas. O
+critério de verificação do titular e a prova do circuito continuam necessários
+antes de declarar suporte/recuperação de acesso em produção prontos.
 
 ## Entrega dos canais
 
@@ -123,4 +125,114 @@ Telegram requer `getMe`, `getWebhookInfo` atual (URL, fila e erro), assinatura/s
 
 WhatsApp requer credencial válida no mesmo sandbox do ensaio, permissões da WABA e número correto, respostas `delivered` e visíveis ao testador, inclusive TXT e link para WAV incompatível, com link aberto pelo chat. O aceite da Graph API sozinho não basta: a etapa 4 registrou `failed/130497` depois do aceite. Consulte o [chamado 29508307565502431](https://business.facebook.com/direct-support/case-detail/29508307565502431/) em leitura, sem novo envio ao suporte.
 
-Instagram permanece no escopo: conta profissional de teste, papel de testador, configuração de login compatível, permissões e token precisam existir antes do Direct e do teste entre canais. Depois, provar vínculo, texto, imagem/documentos, revisão, confirmação, duplicação, revogação e separação de titular/canal. Não habilitar nenhum canal apenas por testes simulados. Sem acesso ao painel ou à conta de teste, registre o bloqueio concreto e preserve os webhooks desabilitados no destino público.
+Para a retomada futura do Instagram, após o lançamento adiado pelo titular: conta profissional de teste, papel de testador, configuração de login compatível, permissões e token precisam existir antes do Direct e do teste entre canais. Depois, provar vínculo, texto, imagem/documentos, revisão, confirmação, duplicação, revogação e separação de titular/canal. Não habilitar nenhum canal apenas por testes simulados. Sem acesso ao painel ou à conta de teste, registre o bloqueio concreto e preserve os webhooks desabilitados no destino público.
+
+
+## Executor portátil e agenda privada preparados nesta retomada
+
+A prova dos novos cenários e das execuções reais sintéticas está em
+[backup-recorrente.md](evidencias/lancamento-2026-12-07/backup-recorrente.md).
+O teste existente inteiro tem16casos aprovados. A implementação não ativa agenda.
+
+`infra/operacao/rotina-backup.mjs copiar <config.json>` exige uma configuração
+`yf-rotina-backup-1` com `alvo:{host,porta,banco}`, diretório absoluto privado,
+`maxIdadeHoras:24` e `verificadores` públicos por versão. Segredos entram só no
+processo: `YF_BACKUP_DATABASE_URL` (credencial operacional própria), `YF_PG_CA`,
+`YF_CHAVES_DADOS`, `YF_VERSAO_CHAVE_DADOS`, `YF_CHAVE_INDICES`. Nenhuma URL
+é inferida do `.env` do app. O cliente binário recebe senha por ambiente, CA
+em arquivo temporário e `verify-full`; o passfile padrão do perfil é desativado.
+Use pg_dump compatível com a versão do servidor. A configuração pode apontar
+`cliente.pgDump`/`cliente.pgDumpall` para os executáveis instalados. O wrapper
+`cliente-pg-docker.sh` usa imagem oficial PostgreSQL por digest, sem portas ou
+senha em argumentos. O driver `docker-laboratorio` só aceita o laboratório
+sintético exato com label/imagem/bind conferidos; nunca é fallback para produção.
+
+A cópia nativa completa inclui DDL, sequências e dados físicos. Papéis são
+copiados sem senhas; credenciais operacionais e versões de chaves continuam no
+cofre separado. O executor só oferece sucesso após abrir os dois envelopes GCM;
+faz lock, assinatura do recibo e gravação atômica do estado. Não apaga cópias
+anteriores nem migra/expurga o banco. O teto é128MiB de saída nativa por arquivo;
+se ultrapassado, falha e exige revisar capacidade/destino, sem guardar cópia
+parcial como sucesso. O formato traz bytes nativos em base64 dentro do envelope;
+considere essa expansão no armazenamento. `abrirArquivoNativo` só devolve bytes
+depois da autenticação final; nunca entregar fluxo não autenticado ao restaurador.
+
+`node infra/operacao/rotina-backup.mjs conferir <config.json>` é a sentinela local.
+Não carrega segredo nem conecta banco; exige recibo assinado, alvo, prazo e
+arquivos. Pode rodar em Linux ou outro computador. Os verificadores públicos
+vêm de `publicasDeMonitoramento(configuracaoDeChaves(...))` no ambiente seguro do
+operador; gravá-los na configuração sem imprimir material privado. Conservar
+verificadores e chaves de todas as versões ainda presentes nas cópias.
+
+O destino privado dedicado `yurimags/yFinnance-operacao` está alinhado com a
+coordenação. A criação e a ativação ainda não ocorreram. Não reutilizar os
+outros repositórios particulares nem conceder acesso desse repositório à
+Netlify, que só foi autorizada para yFinnance. Modelos revisáveis e inativos:
+`infra/operacao/modelos/backup-privado.yml.example` e
+`infra/operacao/modelos/sentinela-privada.yml.example`.
+
+Para ativá-los sem contratação:
+
+1. A coordenação cria o repositório privado dedicado na conta própria e confere
+   novamente plano, franquia compartilhada e excedente **US$0 bloqueado**, incluindo
+   armazenamento. Nenhum token deve ser extraído do GCM para contornar acesso.
+2. Configure somente nesse repo: variáveis `YF_BACKUP_CODE_REF` (SHA40imutável do
+   código conferido), `YF_BACKUP_CLIENT_IMAGE` (imagem oficial por digest com
+   cliente compatível), `YF_BACKUP_CONFIG_JSON` (somente alvo e verificadores,
+   sem URL/senha/chaves), `YF_ACTIONS_EXCEDENTE_BLOQUEADO=true` após conferência
+   efetiva do painel. A declaração não substitui o limite do provedor.
+3. O produtor recebe os cinco secrets operacionais descritos acima. Use alvo
+   explicitamente autorizado e identidade capaz de copiar todos os schemas
+   físicos, utilitários, registro e papéis. Não ampliar permissões ou aceitar
+   dump parcial silenciosamente. A sentinela recebe apenas o token efêmero
+   padrão `github.token` com actions:read e verificadores públicos.
+4. Copie os modelos aos nomes `.github/workflows/backup-privado.yml` e
+   `sentinela-privada.yml` na branch padrão privada, após revisão. O produtor
+   propõe05:17UTCdiário; a sentinela roda a cada hora no minuto47. O modelo
+   limita artifact a40MiB e sete dias, sem cache ou fallback pago. Considere
+   uso dos demais repositórios da conta; se não couber, falhe e use destino
+   próprio já disponível, sem contratar ou publicar o conteúdo no yFinnance.
+5. Prove duas ocorrências agendadas, falha e ausência controladas sem PII,
+   recuperação isolada e recebimento do alerta pessoal. Um workflow configurado
+   para notificar ou um contato de suporte publicado não provam recebimento.
+   Os dois cron jobs Actions compartilham provedor/quota; confirme um monitor
+   de ausência independente, pois indisponibilidade comum pode impedir ambos.
+6. O titular ainda precisa preservar o kit real fora do perfil Windows e sua
+   frase em cofre separado, sem segredo no chat. A abertura/restauração Linux
+   sintética não elimina essa ação. Registre acesso ao destino privado, chave
+   correta e versões antes de depender da rotina contra perda da máquina.
+
+O ensaio de expurgo agendado operou exclusivamente em schema teste-expurgo
+próprio. Nenhum modelo novo aplica expurgo de produção. Manter o modo seco
+até existir regra de retenção e autorização específica para exclusão real;
+não usar esta preparação para apagar legados, anexos ou contas reais.
+
+
+## Resguardo real local executado após o freeze
+
+A cópia única real autorizada do projeto Supabase qogpfhaeqlgznkrwanjl foi concluída
+com guardas estritas e sem mutações no banco. Evidência e digests:
+[resguardo-producao-local.md](evidencias/lancamento-2026-12-07/resguardo-producao-local.md).
+Os32arquivos anteriores permanecem intactos por tamanho/SHA-256. A nova frota
+cifrada tem78.852.061bytes e papéis sem PASSWORD11.740bytes, em pasta nova de
+LocalAppData com ACL usuário atual+SYSTEM. Não foi copiada para Git, laboratório
+ou nuvem. O backup preserva tabelas físicas e os DDLs explícitos pgcrypto1.3 e
+unaccent1.1; o restore exclusivamente sintético confirmou ambas e FTS com acentos.
+
+Entrypoint seguro para futuras execuções expressamente autorizadas:
+`infra/operacao/resguardar-producao.ps1`, modos Preparar, Preflight ou Copiar.
+Preparar não conecta; Preflight não lê chaves DPAPI; Copiar usa somente os campos
+dados/indice da chave já protegida. A credencial do operador vem somente dos
+campos DATABASE_URL/DATABASE_URL_SESSAO do arquivo original autorizado e passa
+pelas guardas de projeto, host, porta e papel. Não tratar senha de provisionador
+como operador com leitura física integral, nem usar enable-row-security para
+aceitar cópia parcial. A seleção de sessão no pooler é explícita e mantém ref
+exata, CA e verify-full. O comando não agenda nem expurga.
+
+O tamanho real demonstrou um bloqueio concreto do modelo preparado:40MiB por
+artifact com sete dias não comportam78,8MB por cópia. O modelo ficou inativo e
+não foi relaxado durante a validação. Será necessário dimensionar destino privado
+próprio e quota compartilhada comprovada sob custoUS$0 bloqueado; a existência de
+pasta OneDrive ou repositórios privados não prova espaço/sincronização. A cópia
+única local não substitui rotina recorrente, alerta recebido, monitor independente
+ou kit real fora do perfil Windows. Nenhuma dessas condições foi marcada pronta.

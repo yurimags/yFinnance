@@ -32,6 +32,7 @@ import { ROTAS } from '../src/http/api.mjs';
 import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
 import { schemaExiste } from '../src/core/esquemas.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { aplicarEvento } from '../src/cobranca.mjs';
 import {
   registroMigrado, fecharBanco, prepararDeTeste, resolvedorDeTeste, fecharResolvedor,
 } from './ajuda.mjs';
@@ -46,6 +47,7 @@ let porta;
 let base;
 let registro;
 let resolvedor;
+let contexto;
 
 /**
  * ⛔ Os tenants que esta suíte fez nascer, para o `after` derrubar.
@@ -76,6 +78,7 @@ before(async () => {
   servidor = criado.servidor;
   porta = await escutar(servidor, 0);
   criado.ctx.porta = porta;
+  contexto = criado.ctx;
 });
 
 after(async () => {
@@ -147,6 +150,31 @@ async function assinanteAtivo(email, nomeDaConta) {
 }
 
 const confirmacaoDe = (tenant) => ({ confirmacao: CONFIRMACAO_EXCLUSAO, tenant });
+
+test('EXCLUSÃO: risco associado não impede delete e eventos de risco não ressuscitam conta', async () => {
+ const {assinante:a,access}=await assinanteAtivo('risco-exclusao@example.invalid','Conta Sintética Risco');
+ const anterior=contexto.buscarStripe;const modoAnterior=contexto.stripe.livemode;
+ const config={chaveSecreta:'rk_test_ficticia',livemode:false,priceId:'price_x'};
+ await registro.executar('update assinantes set stripe_customer_id=$1,stripe_subscription_id=$2 where tenant=$3',['cus_excluirrisco','sub_excluirrisco',a.tenant]);
+ const buscar=async(url,opts)=>{
+  if(url.includes('/charges/'))return Response.json({id:'ch_excluirrisco',livemode:false,customer:'cus_excluirrisco',invoice:'in_excluirrisco'});
+  if(url.includes('/invoices/'))return Response.json({id:'in_excluirrisco',livemode:false,customer:'cus_excluirrisco',subscription:'sub_excluirrisco'});
+  return Response.json({id:'sub_excluirrisco',livemode:false,customer:'cus_excluirrisco',status:opts.method==='DELETE'?'canceled':'active'});
+ };
+ const e={id:'evt_excluirrisco',type:'charge.refunded',created:Math.floor(Date.now()/1000),livemode:false,data:{object:{id:'ch_excluirrisco'}}};
+ try {
+  contexto.buscarStripe=buscar;contexto.stripe.livemode=false;
+  await aplicarEvento(registro,e,{stripe:config,buscarStripe:buscar});
+  assert.equal((await registro.um('select tenant from cobranca_riscos where event_id=$1',[e.id])).tenant,a.tenant);
+  const r=await pedir({host:hostDe(a.tenant),access,corpo:confirmacaoDe(a.tenant)});assert.equal(r.status,200,r.corpo);
+  assert.equal(await existeOSchema(a.tenant),false);assert.equal(await assinantes.porTenant(registro,a.tenant),null);
+  assert.equal((await aplicarEvento(registro,e,{stripe:config,buscarStripe:buscar})).novo,false);
+  await aplicarEvento(registro,{...e,id:'evt_excluirrisco_depois'},{stripe:config,buscarStripe:buscar});
+  assert.equal((await registro.um('select tenant from cobranca_riscos where event_id=$1',['evt_excluirrisco_depois'])).tenant,null);
+  assert.equal(await existeOSchema(a.tenant),false);assert.equal(await assinantes.porTenant(registro,a.tenant),null);
+  assert.notEqual((await pedir({caminho:'/api/contas',metodo:'GET',host:hostDe(a.tenant),access})).status,200);
+ }finally{contexto.buscarStripe=anterior;contexto.stripe.livemode=modoAnterior;}
+});
 
 // ---------------------------------------------------------------------------
 // 1. O que o titular pediu, acontecendo

@@ -19,6 +19,7 @@ import * as categorias from '../dominio/categorias.mjs';
 import * as transacoes from '../dominio/transacoes.mjs';
 import * as auditoria from '../dominio/auditoria.mjs';
 import * as direitos from '../dominio/direitos.mjs';
+import * as riscoCobranca from '../dominio/cobranca-risco.mjs';
 import * as importacao from '../dominio/importacao.mjs';
 import * as faturas from '../dominio/faturas.mjs';
 import * as parcelamentos from '../dominio/parcelamentos.mjs';
@@ -259,11 +260,11 @@ rota('PUT', '/api/configuracoes/:chave', async ({ db, params, corpo }) => {
 // Contas
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/contas', async ({ db, query }) => ({
-  contas: await contas.listar(db, { incluirArquivadas: query.arquivadas === '1' }),
-  consolidado: await contas.consolidado(db, { incluirArquivadas: query.arquivadas === '1' }),
-  tipos: contas.TIPOS,
-}), { status: 200 });
+rota('GET', '/api/contas', async ({ db, query }) => {
+  const opcoes = { incluirArquivadas: query.arquivadas === '1' };
+  const lista = await contas.listar(db, opcoes);
+  return { contas: lista, consolidado: await contas.consolidado(db, opcoes, lista), tipos: contas.TIPOS };
+}, { status: 200 });
 
 rota('POST', '/api/contas', ({ db, corpo }) => contas.criar(db, corpo));
 /**
@@ -326,10 +327,8 @@ rota('DELETE', '/api/categorias/:id', ({ db, params }) => categorias.excluir(db,
 // Transações
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/transacoes', async ({ db, query }) => {
-  const r = await transacoes.listar(db, query);
-  return { ...r, totais: await transacoes.totais(db, query) };
-}, { status: 200 });
+rota('GET', '/api/transacoes', ({ db, query }) =>
+  transacoes.listar(db, query, { incluirTotais: true }), { status: 200 });
 
 rota('GET', '/api/transacoes/totais', ({ db, query }) => transacoes.totais(db, query), { status: 200 });
 rota('GET', '/api/transacoes/meses', async ({ db, query }) => ({ meses: await transacoes.mesesComMovimento(db, query.regime) }), { status: 200 });
@@ -1619,13 +1618,16 @@ const deOnde = (req, ctx) => ({
   ip: req.socket?.remoteAddress ?? '',
 });
 
+rota('GET', '/api/admin/cobranca/riscos', ({ctx,query}) => riscoCobranca.listarRiscos(exigirRegistro(ctx),query));
+rota('POST', '/api/admin/cobranca/riscos/:id/resolver', ({ctx,params,corpo,admin}) => riscoCobranca.revisarRisco(exigirRegistro(ctx),params.id,corpo,admin), {status:200});
+
 // Diz ao cliente o que ele deve mostrar: tela de criar conta, tela de login,
 // ou nada (app local sem conta). É pública de propósito — não revela e-mail,
 // nome, nem quantas contas existem além de "zero ou não".
-rota('GET', '/api/auth/estado', async ({ db }) => ({
-  precisa_criar_conta: await auth.quantosUsuarios(db) === 0,
-  exige_login: await auth.quantosUsuarios(db) > 0,
-}), { status: 200 });
+rota('GET', '/api/auth/estado', async ({ db }) => {
+  const quantidade = await auth.quantosUsuarios(db);
+  return { precisa_criar_conta: quantidade === 0, exige_login: quantidade > 0 };
+}, { status: 200 });
 
 rota('POST', '/api/auth/registrar', async ({ ctx, db, corpo, req }) => {
   if (ctx.resolvedor?.origemCadastro) {

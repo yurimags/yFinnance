@@ -1,0 +1,83 @@
+{
+  "verificadoEm": "2026-12-07T19:38:46.173Z",
+  "projeto": "qogpfhaeqlgznkrwanjl",
+  "operacao": "cópia única local cifrada, sem rotina de produção",
+  "credencial": "somente DATABASE_URL autorizado do env original; nenhum DSN/senha emitido",
+  "conexao": "pooler identificado, sessão5432, ref/papel/CA fixados",
+  "nodeOperador": "v24.19.0",
+  "clientePostgres": "17.6 por digest00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929",
+  "preflight": {
+    "schemas": 26,
+    "tabelas": 485,
+    "cifradas": 395,
+    "sha256Inventario": "370ad2d05b0decdf355581559963f4ebef25a57936670a2f7be8cef738b036e9",
+    "identidade": {
+      "papel": "postgres",
+      "sessao": "postgres",
+      "banco": "postgres",
+      "versao": 170006,
+      "super": false,
+      "bypass": true,
+      "somente_leitura": true
+    },
+    "tls": true,
+    "extensoes": [
+      {
+        "nome": "pgcrypto",
+        "versao": "1.3",
+        "schema": "extensions"
+      },
+      {
+        "nome": "unaccent",
+        "versao": "1.1",
+        "schema": "extensions"
+      }
+    ]
+  },
+  "resultado": {
+    "schemas": 26,
+    "tabelas": 485,
+    "cifradas": 395,
+    "sha256Inventario": "370ad2d05b0decdf355581559963f4ebef25a57936670a2f7be8cef738b036e9",
+    "itensDadosToc": 485,
+    "arquivos": [
+      {
+        "bytes": 78852061,
+        "sha256": "ff2dcbf0cad645b8609461a5a825fd524f59e5c12b7d8db68b88a7950d8e125d"
+      },
+      {
+        "bytes": 11740,
+        "sha256": "829789df592aa6cad579aa446ef75435bee1b821917fd07793a3e86997b0a4d4"
+      }
+    ]
+  },
+  "protecao": {
+    "destino": "LocalAppData/yFinnance/execucao-2026-12-07, fora do Git",
+    "aclPastaProtegida": true,
+    "aclArquivosSomenteUsuarioESystem": true,
+    "autenticacaoGcmDoisArquivos": true,
+    "comparacaoBytesAposGcm": true,
+    "pgcryptoEUnaccentDdlNoToc": true,
+    "papeisSemPassword": true,
+    "catalogoPapeisEMembrosConferidoForaSnapshot": true,
+    "readOnly": true,
+    "originaisVerificadosPorSha256": 32
+  },
+  "limites": {
+    "backupRecorrenteProduçãoAtivado": false,
+    "restauracaoDadosReais": false,
+    "copiaNuvem": false,
+    "dadosProducaoEmTestes": false,
+    "migrations": false,
+    "expurgoReal": false,
+    "grantsAlterados": false,
+    "cofrePortatilRealComprovado": false,
+    "alertaExternoRecebido": false
+  },
+  "capacidade": {
+    "frotaCifradaBytes": 78852061,
+    "modeloAtualCapBytes": 41943040,
+    "modeloAtualComportaProducao": false,
+    "alteracaoModeloDuranteFull": false
+  }
+}

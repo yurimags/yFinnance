@@ -30,6 +30,8 @@ import * as assinantes from './core/assinantes.mjs';
 import { interpretarEvento, reconciliarEvento } from './integracoes/stripe.mjs';
 import { agoraISO } from './core/datas.mjs';
 import * as log from './core/log.mjs';
+import {TIPOS_RISCO} from './integracoes/stripe-risco.mjs';
+import {aplicarRisco} from './dominio/cobranca-risco.mjs';
 
 /**
  * `unique_violation` do Postgres. O CÓDIGO SQLSTATE, e não a mensagem.
@@ -150,6 +152,7 @@ export function comClienteStripeBloqueado(db, customerId, executar) {
  * reprocessa. Responder erro aqui faria o Stripe reenviar para sempre.
  */
 export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVerificado = false, stripe = null, buscarStripe = undefined } = {}) {
+  if (TIPOS_RISCO.includes(evento?.type)) return aplicarRisco(db, evento, {stripe,buscarStripe});
   let intencao = interpretarEvento(evento);
   const checkout = intencao.tipo === 'checkout.session.completed' || intencao.tipo === 'checkout.session.async_payment_succeeded';
   const processadoEm = agoraISO();

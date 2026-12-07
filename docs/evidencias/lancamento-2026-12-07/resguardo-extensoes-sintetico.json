@@ -1,0 +1,66 @@
+{
+  "ok": true,
+  "instante": "2026-12-07T19:30:00.876Z",
+  "duracaoMs": 7553,
+  "origem": "somente laboratório sintético 127.0.0.1:55437/yf_lancamento_sintetico",
+  "execucao": "4d8bc635-a2ca-436c-a134-3dafff0407a9",
+  "portabilidade": {
+    "node": "node@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "sistema": "Linux",
+    "rede": "none",
+    "semDPAPI": true,
+    "semEnvWindows": true,
+    "monitorSemChavesDeDados": true
+  },
+  "nativo": {
+    "bytes": 2654609,
+    "sha256": "0ac6172af0f4adb626863f297534d2b8c9523ed33c643b660b8ca919df982e00",
+    "papeisSemSenhas": true
+  },
+  "restauracao": {
+    "servidor": "PostgreSQL17.6 novo, sem rede ou portas",
+    "ddl": true,
+    "papeis": [
+      {
+        "rolname": "yf_provisionador",
+        "rolsuper": false,
+        "rolbypassrls": false
+      },
+      {
+        "rolname": "yf_runtime",
+        "rolsuper": false,
+        "rolbypassrls": false
+      }
+    ],
+    "tenants": {
+      "teste-qa-alfa": {
+        "saldos": 7,
+        "faturas": 1,
+        "sha256Valores": "4d2f8e0c5cc2299dbdd242a7ffad0e23dfe8436976311e9d68d9a1d9aec3f6f7"
+      },
+      "teste-qa-beta": {
+        "saldos": 0,
+        "faturas": 0,
+        "sha256Valores": "670f644d1c98b8e3b739c1d1870cadff42f10ea5061a90182463b082a8e5599a"
+      }
+    },
+    "extensoes": [
+      {
+        "nome": "pgcrypto",
+        "versao": "1.3"
+      },
+      {
+        "nome": "unaccent",
+        "versao": "1.1"
+      }
+    ],
+    "fts": {
+      "semAcento": "acao",
+      "busca": true
+    }
+  },
+  "residuos": {
+    "containerDestinoRemovidoAoFinal": true,
+    "copiasCifradasPreservadas": true
+  }
+}

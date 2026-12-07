@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v9**
+`registro`. Versão atual: **v10** (candidato; a aplicação remota exige backup e autorização operacional).
 
 | arquivo | o que traz |
 |---|---|
@@ -74,6 +74,7 @@ schema de assinante. Versão atual: **v4**
 | `007-exclusao-atomica.sql` | grants mínimos de USAGE e SELECT/DELETE ao provisionador na view/base de assinantes para DROP e cadastro no mesmo commit; RLS preservada |
 | `008-pedidos-operador.sql` | ledger de criação de operador por autor/operação/chave, fingerprint e resposta com senha inicial cifrada; reivindicação e efeito na mesma transação e RLS forçada |
 | `009-solicitacoes-direitos.sql` | protocolos cifrados de exportação/exclusão para conta suspensa, vinculados ao titular, sessão e suspensão; RLS forçada, resolução administrativa auditada |
+| `010-cobranca-riscos.sql` | fila cifrada de reembolsos, disputas e avisos de fraude, idempotência por evento, associação por IDs Stripe, RLS forçada e revisão do operador auditada; sem ação financeira automática |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A
@@ -185,12 +186,13 @@ lado só.
 
 ## `registro` — o schema da plataforma
 
-6 tabelas, 7 índices.
+Base da migration001: 6 tabelas e 7 índices; migrations posteriores ampliam o registro.
 
 | tabela | o que guarda |
 |---|---|
 | `assinantes` | quem contratou, em que `estado`, em que `plano`, e até quando |
 | `stripe_eventos` | a idempotência do webhook. A PK **é** o `event_id` do Stripe |
+| `cobranca_riscos` | ocorrências cifradas de risco Stripe e revisão do operador, sem FK ao assinante; conserva triagem após exclusão e não recria o titular |
 | `admins` | os operadores da plataforma (ADR-0057) |
 | `admin_sessoes` | a sessão do console de operação — `token_hash`, nunca o token |
 | `admin_auditoria` | append-only: o que um operador fez com a conta de quem |

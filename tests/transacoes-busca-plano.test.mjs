@@ -98,3 +98,47 @@ test('FTS: materialização preserva RLS sob yf_runtime e não devolve total de 
     assert.deepEqual(r.linhas, []);
   });
 });
+
+
+test('página e totais HTTP usam um único recorte SQL, inclusive vazio e OFFSET além do fim', async t => {
+  const { db } = await cenario(t);
+  for (const [filtro, quantidade, resultado] of [
+    [{ limite: 2 }, 4, -1000],
+    [{ busca: 'padaria', limite: 2 }, 3, -700],
+    [{ busca: 'inexistente', limite: 2 }, 0, 0],
+    [{ deslocamento: 99, limite: 2 }, 4, -1000],
+  ]) {
+    const esperados = await transacoes.totais(db, filtro);
+    const consultas = [];
+    const original = db.todos;
+    db.todos = async function (sql, params) {
+      const linhas = await original.call(this, sql, params);
+      if (linhas.some(l => 'descricao_original' in l)) assert.ok(linhas.length <= filtro.limite);
+      consultas.push({ sql, params });
+      return linhas;
+    };
+    let pagina;
+    try { pagina = await transacoes.listar(db, filtro, { incluirTotais: true }); }
+    finally { db.todos = original; }
+    assert.equal(pagina.total, quantidade);
+    assert.equal(pagina.totais.resultado, resultado);
+    assert.deepEqual(pagina.totais, esperados);
+    assert.ok(pagina.linhas.every(l => !Object.keys(l).some(k => k.startsWith('__yf_'))));
+    const principais = consultas.filter(q => /from v_transacoes/i.test(q.sql));
+    assert.equal(principais.length, 1, 'a resposta não pode reler o conjunto para somar');
+    if (filtro.busca) {
+      const q = principais[0];
+      const plano = (await db.todos('explain (analyze, format json) ' + q.sql, q.params))[0]['QUERY PLAN'][0].Plan;
+      assert.equal(filtrosFts(plano).length, 1, 'FTS não pode se repetir entre página e totais');
+    }
+  }
+  await transacao(db, async b => {
+    await b.executar('set local role yf_runtime');
+    await b.um("select set_config('yf.escopo','tenant_teste-escopo-incompativel',true)");
+    const r = await transacoes.listar(b, { busca: 'padaria' }, { incluirTotais: true });
+    assert.equal(r.total, 0);
+    assert.equal(r.totais.quantidade, 0);
+    assert.equal(r.totais.resultado, 0);
+    assert.deepEqual(r.linhas, []);
+  });
+});

@@ -24,7 +24,7 @@
  */
 import {
   el, secao, tabela, botao, campo, texto, selecao, aviso, modal, fecharModal,
-  confirmar, marcaY, pill, linha, pauta, kpi, kpis,
+  confirmar, marcaY, pill, linha, pauta, kpi, kpis, caixa,
 } from './componentes.js';
 import { podeDesativar, mensagemDesativar, textoSessoesEncerradas } from './admin-dados.js';
 import { criarEnvioIdempotente } from './envio-idempotente.js';
@@ -205,6 +205,7 @@ function desenharTopo() {
     botao('Assinantes', () => abrirLista(), { classe: 'botao--fantasma' }),
     botao('Operadores', () => abrirOperadores(), { classe: 'botao--fantasma' }),
     botao('Direitos dos titulares', () => abrirDireitos(), { classe: 'botao--fantasma' }),
+    botao('Riscos de cobrança', () => abrirRiscosCobranca(), { classe: 'botao--fantasma' }),
     botao('Trilha', () => abrirTrilha(), { classe: 'botao--fantasma' }),
     botao('Sair', async () => {
       await pedir('/api/admin/logout', { metodo: 'POST', corpo: {} });
@@ -340,6 +341,50 @@ async function abrirDireitos() {
       ], r.solicitacoes) : el('p', { texto: 'Não há solicitações registradas.' }),
     ]));
   } catch (e) { if (navegacao === navegacaoAtual && eu) aviso(e.message, 'erro'); }
+}
+
+async function abrirRiscosCobranca({estado='pendente',antes=null}={}) {
+  const navegacao=++navegacaoAtual;
+  try {
+    const r=await pedir('/api/admin/cobranca/riscos',{query:{estado,antes,limite:50}});
+    if(navegacao!==navegacaoAtual||!eu)return;
+    const revisar=risco=>{
+      const nota=el('textarea',{name:'nota',class:'entrada',rows:3,minlength:10,maxlength:500,required:''});
+      const conferido=caixa('conferido_no_stripe',false,'Conferi este evento no Dashboard ou Workbench da conta Stripe configurada.');
+      const checkbox=conferido.querySelector('input');checkbox.required=true;
+      const confirmarRevisao=botao('Registrar revisão',async()=>{
+        if(!nota.reportValidity()||!checkbox.reportValidity())return;
+        confirmarRevisao.disabled=true;
+        try {
+          await pedir(`/api/admin/cobranca/riscos/${encodeURIComponent(risco.risco_id)}/resolver`,{metodo:'POST',corpo:{nota:nota.value.trim(),conferido_no_stripe:checkbox.checked}});
+          fecharModal();await abrirRiscosCobranca({estado});aviso('Revisão registrada. Nenhuma ação financeira foi executada.');
+        }catch(e){aviso(e.message,'erro');}finally{confirmarRevisao.disabled=false;}
+      });
+      modal('Revisar risco de cobrança',[
+        el('p',{texto:`Evento: ${risco.event_id}. Confira os detalhes no Dashboard da conta Stripe configurada. Registrar a revisão não reembolsa, cancela assinatura ou altera o acesso do titular.`}),
+        campo('Nota da revisão',nota,{dica:'De 10 a 500 caracteres. Registre a análise e ação realizada; evite dados pessoais, cartões, senhas ou cópias de documentos.'}),
+        conferido,
+      ],{acoes:[botao('Voltar',fecharModal,{classe:'botao--fantasma'}),confirmarRevisao]});
+    };
+    desenhar(secao('Riscos de cobrança',[
+      el('p',{texto:'Estornos, disputas e avisos de possível fraude exigem análise do operador. Esta fila não toma decisões financeiras nem muda acesso automaticamente. Itens sem vínculo também precisam de conferência no Stripe.'}),
+      el('div',{class:'acoes'},[
+        botao('Pendentes',()=>abrirRiscosCobranca()),
+        botao('Revisados',()=>abrirRiscosCobranca({estado:'revisada'}),{classe:'botao--fantasma'}),
+        botao('Todos',()=>abrirRiscosCobranca({estado:'todas'}),{classe:'botao--fantasma'}),
+      ]),
+      r.riscos.length?tabela([
+        {chave:'event_id',titulo:'Evento'},
+        {titulo:'Tipo',render:p=>({'charge.refunded':'Reembolso total ou parcial','charge.dispute.created':'Disputa','radar.early_fraud_warning.created':'Aviso de fraude'}[p.tipo]??p.tipo)},
+        {titulo:'Conta',render:p=>p.tenant??'Sem vínculo local'},
+        {chave:'associacao',titulo:'Associação'},
+        {titulo:'Recebido',render:p=>quando(p.recebido_em)},
+        {titulo:'Situação',render:p=>p.estado==='revisada'?'Revisada':'Pendente'},
+        {titulo:'Revisão',render:p=>p.estado==='pendente'?botao('Revisar',()=>revisar(p)):el('span',{texto:p.nota})},
+      ],r.riscos):el('p',{texto:'Nenhum risco nesta seleção.'}),
+      ...(r.proxima_pagina?[botao('Próxima página',()=>abrirRiscosCobranca({estado,antes:r.proxima_pagina}),{classe:'botao--fantasma'})]:[]),
+    ]));
+  }catch(e){if(navegacao===navegacaoAtual&&eu)aviso(e.message,'erro');}
 }
 
 async function abrirOperadores() {

@@ -1,0 +1,134 @@
+TAP version 13
+# Subtest: CLI de backup recusa ausência das chaves antes de abrir conexão ou escrever cópia
+ok 1 - CLI de backup recusa ausência das chaves antes de abrir conexão ou escrever cópia
+  ---
+  duration_ms: 214.4455
+  type: 'test'
+  ...
+# Subtest: recuperação portátil reabre sem DPAPI e recusa senha incorreta ou adulteração
+ok 2 - recuperação portátil reabre sem DPAPI e recusa senha incorreta ou adulteração
+  ---
+  duration_ms: 541.5337
+  type: 'test'
+  ...
+# Subtest: rotação de um assinante preserva o único resguardo do outro e o legado
+ok 3 - rotação de um assinante preserva o único resguardo do outro e o legado
+  ---
+  duration_ms: 6.0927
+  type: 'test'
+  ...
+# Subtest: portabilidade entrega financeiro e identidade sem sessão nem verificadores de senha
+ok 4 - portabilidade entrega financeiro e identidade sem sessão nem verificadores de senha
+  ---
+  duration_ms: 1.2829
+  type: 'test'
+  ...
+# Subtest: rotina recusa alvo diferente antes do cliente nativo e nunca usa URL implícita
+ok 5 - rotina recusa alvo diferente antes do cliente nativo e nunca usa URL implícita
+  ---
+  duration_ms: 7.1309
+  type: 'test'
+  ...
+# Subtest: duas cópias cifradas nativas são autenticadas e monitoradas só com chave pública
+ok 6 - duas cópias cifradas nativas são autenticadas e monitoradas só com chave pública
+  ---
+  duration_ms: 19.3671
+  type: 'test'
+  ...
+# Subtest: falha parcial não declara cópia íntegra nem publica erro nativo e sentinela detecta
+ok 7 - falha parcial não declara cópia íntegra nem publica erro nativo e sentinela detecta
+  ---
+  duration_ms: 10.7666
+  type: 'test'
+  ...
+# Subtest: sentinela separa ausência, atraso, relógio, corrupção e chave verificadora errada
+ok 8 - sentinela separa ausência, atraso, relógio, corrupção e chave verificadora errada
+  ---
+  duration_ms: 10.5375
+  type: 'test'
+  ...
+# Subtest: monitor verifica arquivos e assinatura; corrupção é recusada antes de retornar bytes restauráveis
+ok 9 - monitor verifica arquivos e assinatura; corrupção é recusada antes de retornar bytes restauráveis
+  ---
+  duration_ms: 7.8203
+  type: 'test'
+  ...
+# Subtest: lock concorrente não inicia outro dump nem sobrescreve o estado; papéis com senha são recusados
+ok 10 - lock concorrente não inicia outro dump nem sobrescreve o estado; papéis com senha são recusados
+  ---
+  duration_ms: 7.7584
+  type: 'test'
+  ...
+# Subtest: rotina não grava na CDN nem converte falta de segredo em backup legado
+ok 11 - rotina não grava na CDN nem converte falta de segredo em backup legado
+  ---
+  duration_ms: 2.424
+  type: 'test'
+  ...
+# Subtest: sentinela Actions recusa repo público/errado sem consultar nem baixar nada
+ok 12 - sentinela Actions recusa repo público/errado sem consultar nem baixar nada
+  ---
+  duration_ms: 1.0757
+  type: 'test'
+  ...
+# Subtest: sentinela Actions exige execução agendada recente na main e artifact privado íntegro em metadados
+ok 13 - sentinela Actions exige execução agendada recente na main e artifact privado íntegro em metadados
+  ---
+  duration_ms: 0.7613
+  type: 'test'
+  ...
+# Subtest: sentinela Actions detecta execução ausente e artifact faltante, vencido ou sem digest sem expor resposta
+ok 14 - sentinela Actions detecta execução ausente e artifact faltante, vencido ou sem digest sem expor resposta
+  ---
+  duration_ms: 0.831
+  type: 'test'
+  ...
+# Subtest: rotação preserva leitura e recibo antigo quando o monitor conserva os verificadores públicos
+ok 15 - rotação preserva leitura e recibo antigo quando o monitor conserva os verificadores públicos
+  ---
+  duration_ms: 21.1401
+  type: 'test'
+  ...
+# Subtest: junction/symlink para a árvore publicada não permite vazar um backup cifrado na CDN
+ok 16 - junction/symlink para a árvore publicada não permite vazar um backup cifrado na CDN
+  ---
+  duration_ms: 2.9871
+  type: 'test'
+  ...
+# Subtest: preparação real aceita somente postgres no projeto exato e sessão5432, sem retornar senha
+ok 17 - preparação real aceita somente postgres no projeto exato e sessão5432, sem retornar senha
+  ---
+  duration_ms: 4.2013
+  type: 'test'
+  ...
+# Subtest: preflight real falha se faltar bypass, TLS, leitura integral, RLS ou armazenamento físico cifrado
+ok 18 - preflight real falha se faltar bypass, TLS, leitura integral, RLS ou armazenamento físico cifrado
+  ---
+  duration_ms: 0.4436
+  type: 'test'
+  ...
+# Subtest: TOC real exige DDL pgcrypto/unaccent e cada tabela física exatamente uma vez, sem copiar conteúdo
+not ok 19 - TOC real exige DDL pgcrypto/unaccent e cada tabela física exatamente uma vez, sem copiar conteúdo
+  ---
+  duration_ms: 2.162
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\operacao-portatil.test.mjs:283:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/operacao-portatil.test.mjs:291:56)
+    async Test.run (node:internal/test_runner/test:1389:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:960:7)
+  ...
+1..19
+# tests 19
+# suites 0
+# pass 18
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1024.2867

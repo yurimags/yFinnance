@@ -1,0 +1,30 @@
+16:02:17  http          GET /api/auth/estado -> 200 (19ms)
+✖ HTTP auth/estado usa uma única contagem própria e preserva os booleanos complementares (684.7923ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 21109.1204
+
+✖ failing tests:
+
+test at tests\auth-http.test.mjs:380:1
+✖ HTTP auth/estado usa uma única contagem própria e preserva os booleanos complementares (684.7923ms)
+  AssertionError [ERR_ASSERTION]: a resposta pública não precisa repetir a contagem
+
+  3 !== 2
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/auth-http.test.mjs:394:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
