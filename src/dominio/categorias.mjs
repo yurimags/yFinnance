@@ -80,8 +80,8 @@ export async function listar(db, { incluirArquivadas = false } = {}) {
 }
 
 /** Árvore pai → filhas, para a tela. */
-export async function arvore(db, opcoes = {}) {
-  const todas = await listar(db, opcoes);
+export async function arvore(db, opcoes = {}, lista = null) {
+  const todas = lista ?? await listar(db, opcoes);
   const raizes = todas.filter((c) => c.categoria_pai_id === null);
   return raizes.map((r) => ({ ...r, filhas: todas.filter((c) => c.categoria_pai_id === r.categoria_id) }));
 }

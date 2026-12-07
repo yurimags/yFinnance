@@ -1,0 +1,14 @@
+{
+  "docs/evidencias/lancamento-2026-12-07/performance-hospedada-r5-categorias-red.tap": {
+    "sha256_bruto": "6c51237ea948248c38d0934e0a2dbee859586072192a95e1cf361332a1064331",
+    "sha256_versionado": "eb56eb324b74ec471edcd165e5bb40c7b5803ebdeca08372340cd620bbe8df89",
+    "operacao": "somente espaços/tabs ao fim da linha",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r6/performance-hospedada-r5-categorias-red.tap.6c51237ea948248c38d0934e0a2dbee859586072192a95e1cf361332a1064331"
+  },
+  "docs/evidencias/lancamento-2026-12-07/performance-hospedada-r5-comparativo-red.tap": {
+    "sha256_bruto": "d70da97a8e2d1558b215ded30b13c330b58bdd355af6236ed456ddf69fb46d39",
+    "sha256_versionado": "f77d38689516c50215a3f320c0067c7b4a70340c6ed598dcd883a94c1fb980f5",
+    "operacao": "somente espaços/tabs ao fim da linha",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r6/performance-hospedada-r5-comparativo-red.tap.d70da97a8e2d1558b215ded30b13c330b58bdd355af6236ed456ddf69fb46d39"
+  }
+}

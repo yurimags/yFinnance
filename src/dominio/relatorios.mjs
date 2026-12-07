@@ -148,12 +148,18 @@ export async function porCategoria(db, opcoes) {
      having ${GASTO} > 0 or ${ENTRADA} > 0`,
     r.params,
   );
+  const categorias = await db.todos('select categoria_id, nome, categoria_pai_id from categorias');
+  return cabecalho('por_categoria', r, organizarPorCategoria(brutas, categorias));
+}
+
+/** A hierarquia e as participações partem somente dos grupos SQL agregados. */
+function organizarPorCategoria(brutas, categorias) {
   const linhas = brutas.map((l) => ({
     ...normalizar(l, ['categoria_id', 'gasto_centavos', 'entrada_centavos']),
   }));
 
   const info = new Map(
-    (await db.todos('select categoria_id, nome, categoria_pai_id from categorias'))
+    categorias
       .map((c) => [Number(c.categoria_id), {
         ...c,
         categoria_id: Number(c.categoria_id),
@@ -198,7 +204,7 @@ export async function porCategoria(db, opcoes) {
   const total = itens.reduce((s, x) => s + x.gasto_centavos, 0);
   for (const i of itens) i.participacao = total > 0 ? Math.round((i.gasto_centavos / total) * 1000) / 1000 : 0;
 
-  return cabecalho('por_categoria', r, { total_gasto_centavos: total, itens });
+  return { total_gasto_centavos: total, itens };
 }
 
 // ---------------------------------------------------------------------------
@@ -351,12 +357,38 @@ export async function essencialDiscricionario(db, opcoes) {
  * período anterior foi zero: crescer a partir de zero não tem percentual, e
  * imprimir `Infinity` ou `100%` ali seria inventar.
  *
- * ⛔ São DUAS agregações completas, e não uma somada de subtotais (regra 9).
- * Derivar o período anterior do atual seria mais rápido e daria outro número.
+ * ⛔ São DUAS agregações independentes sobre a mesma base cifrada (regra 9).
+ * A base é decifrada uma vez; derivar o anterior do atual daria outro número.
  */
 export async function comparativo(db, { de, ate, deAnterior, ateAnterior, regime = 'competencia', contaId = null }) {
-  const atual = await porCategoria(db, { de, ate, regime, contaId });
-  const anterior = await porCategoria(db, { de: deAnterior, ate: ateAnterior, regime, contaId });
+  const a = recorte({ de, ate, regime, contaId });
+  const b = recorte({ de: deAnterior, ate: ateAnterior, regime, contaId });
+  const params = [a.params[0], a.params[1], b.params[0], b.params[1]];
+  if (contaId) params.push(Number(contaId));
+  // UNION ALL mantém inclusive períodos sobrepostos ou idênticos: cada um
+  // soma a própria seleção, sem subtrair um total do outro. Só grupos saem SQL.
+  const agregar = (periodo, inicio, fim) => `
+    select '${periodo}' as periodo, categoria_id,
+           coalesce(categoria_nome, 'Sem categoria') as categoria,
+           ${GASTO}::bigint as gasto_centavos, ${ENTRADA}::bigint as entrada_centavos,
+           count(*)::int as quantidade, coalesce(max(categoria_essencial), 0)::int as essencial
+      from base where data_periodo >= $${inicio} and data_periodo <= $${fim}
+     group by categoria_id, categoria_nome
+    having ${GASTO} > 0 or ${ENTRADA} > 0`;
+  const grupos = await db.todos(`
+    with base as materialized (
+      select ${a.coluna} as data_periodo, categoria_id, categoria_nome,
+             categoria_essencial, valor_centavos
+        from v_transacoes
+       where conta_no_resultado = 1
+         and ((${a.coluna} >= $1 and ${a.coluna} <= $2)
+           or (${a.coluna} >= $3 and ${a.coluna} <= $4))
+         ${contaId ? 'and conta_id = $5' : ''}
+    )
+    ${agregar('atual', 1, 2)} union all ${agregar('anterior', 3, 4)}`, params);
+  const categorias = await db.todos('select categoria_id, nome, categoria_pai_id from categorias');
+  const atual = organizarPorCategoria(grupos.filter(g => g.periodo === 'atual'), categorias);
+  const anterior = organizarPorCategoria(grupos.filter(g => g.periodo === 'anterior'), categorias);
 
   const mapaAnterior = new Map(anterior.itens.map((i) => [i.categoria, i]));
   const nomes = new Set([...atual.itens.map((i) => i.categoria), ...anterior.itens.map((i) => i.categoria)]);

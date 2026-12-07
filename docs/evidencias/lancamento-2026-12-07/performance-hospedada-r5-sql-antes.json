@@ -1,0 +1,55 @@
+{
+  "instante": "2026-12-07T20:27:43.561Z",
+  "etapa": "antes",
+  "clienteNode": "v22.23.5",
+  "projeto": "rapid-water-94447087",
+  "tenant": "teste-perf-r3-mxdm1zm7-a",
+  "linhas": 50000,
+  "medidas": [
+    {
+      "cenario": "categoriasHTTP",
+      "ms": 2832,
+      "sha256": "0b7af3256e44863a680b940c187d073648afb4bf4423e1e499092c4639cee4b4",
+      "consultas": [
+        {
+          "ms": 1396,
+          "linhas": 62,
+          "fonte": "categorias"
+        },
+        {
+          "ms": 1435,
+          "linhas": 62,
+          "fonte": "categorias"
+        }
+      ]
+    },
+    {
+      "cenario": "comparativo",
+      "ms": 3837,
+      "sha256": "5a4583c1ba8652e00cd2bd78701a64d167be718d5fa1107dc989d2983f662c43",
+      "consultas": [
+        {
+          "ms": 2419,
+          "linhas": 49,
+          "fonte": "v_transacoes"
+        },
+        {
+          "ms": 73,
+          "linhas": 62,
+          "fonte": "categorias"
+        },
+        {
+          "ms": 1271,
+          "linhas": 0,
+          "fonte": "v_transacoes"
+        },
+        {
+          "ms": 70,
+          "linhas": 62,
+          "fonte": "categorias"
+        }
+      ]
+    }
+  ],
+  "nota": "Operações SQL domínio sequenciais, distintas do custo HTTP concorrente. Categorias: corpo equivalente à rota, com lista pré-carregada somente após o fix. Sem novos tetos."
+}

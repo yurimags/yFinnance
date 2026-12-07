@@ -798,3 +798,60 @@ posterior ao dump, não o snapshot original. Nenhuma conclusão de recuperação
 real aprovada foi antecipada. Cofre independente, rotina recorrente real,
 alerta recebido, política/contratos e demais portões continuam pendentes até
 prova e decisões aplicáveis. Main e produção antigas permanecem preservadas.
+
+## R6 — consultas repetidas removidas com contrato preservado
+
+R5 foi identificada pelo commit `c4043bea66c77be32e3ddd133e02c54d008927dd`,
+tag `yf-lancamento-validado-local-2026-12-07-r5`. Netlify publicou
+`6b1714a673c5ef64644c93ac` em18s; app.js e renovacao-sessao.js servidos
+conferiram byte a byte. Vercel isolada publicou
+`dpl_687P1H3EQoF8Yhn2yQdKN6uuFXKn`,169arquivos/hash de manifesto
+`12e46cecbf7e2ba6d4c31104c3faf6f7cc6d5156b507dfa07e80607c20c995a8`,
+promovida somente ao alias da homologação. Após propagação do alias, fonte
+e Server-Timing conferiram; a primeira leitura imediatamente após promover
+ainda vinha do alias anterior. Nada alterou o projeto financeiro de produção.
+
+Server-Timing separou a montagem inicial (Netlify ctx6766ms) das rotas quentes
+com banco (auth/estado rota1849ms, mesmo UUID e ctx0). Pares financeiros também
+demonstraram custo dentro da rota, sem espera pela promessa de contexto.
+As52respostas financeiras R5 foram corretas. Os relatórios preservam a
+diferença entre SQL direto, HTTP completo e carregamento visual; não imputar
+todo pico a cold start ou rede sem essa distinção.
+
+Dois trabalhos repetidos foram reproduzidos e corrigidos: GETcategorias fazia
+duas consultas idênticas para lista/árvore; comparativo fazia duas varreduras
+decifradas e duas leituras da hierarquia. Agora a árvore reutiliza a lista
+da resposta; comparativo usa uma base MATERIALIZED e dois agregados
+independentes, inclusive em períodos sobrepostos/idênticos, regime caixa e
+filtro de conta. Só grupos agregados chegam ao Node, sem cache entre requests.
+Com50mil registros, SQL sequencial categorias2832→1379ms e comparativo
+3837→2630ms, corpos SHA256 idênticos. Não são percentis nem prova pós-deploy.
+
+Após revisão e congelamento da fonte, suíte COMPLETA Node22.23.5 no banco
+local exclusivamente sintético: **1.353/1.353**, fail/cancel/skip/todo0,
+387200,8358ms, exit0. Evidência `suite-2026-12-07T20-36-44-841Z.tap`.
+Resta publicar a fonte R6 e medir especificamente as rotas afetadas.
+
+A recuperação OPERACIONAL real concluiu às20:32:41UTC, exit0:485tabelas,
+395views cifradas autenticadas,25saldos/12faturas,0divergênciasHMAC.
+Destino sem rede/app/QA removido;2GCM+32históricos preservados. A baseline
+era posterior ao dump; quatro schemas já eram parciais na origem; DBACL
+precisou de metadados da origem. Não declarar esse ensaio como prova de
+cofre independente nem backup autossuficiente para perda total da origem.
+Ver `recuperacao-real-offline-r4.md` e suas oito recusas preservadas.
+
+Stripe sandbox Beta passou a inadimplente com cartão oficial0341, graça
+real de3dias sem extensão pelo evento repetido. Workbench do endpoint Netlify
+comprovou entrega200 do `evt_1Uk8O32MjwEX0arvCQB0ACdW` às20:19:54UTC e
+reenvio manual200 às20:24:06UTC; ledger permaneceu aplicado1 e prazo inalterado.
+Pelo portal, selecionar4242 recuperou a mesma fatura; readonly confirmou
+active/paga1990BRLTEST, graçaNULL. Um estorno de teste foi criado sobre a
+primeira fatura (`re_3Uk8HE2MjwEX0arv08MAF1Mh`); a fila administrativa e a
+exclusão final ainda exigem conferência. Nenhuma cobrança real foi feita.
+
+CUA comprovou Beta1000,00→974,10 com um gasto25,90 e recarga entre telas;
+tema escuro, focoTab/Return e ausência de overflow desktop. A emulação393px
+não teve efeito no Chrome e foi resetada; a oferta pública393×852 foi
+efetivamente conferida no navegador integrado, sem overflow. Login móvel
+autenticado e demais fluxos continuam em andamento. Não extrapolar essa
+oferta para uma matriz móvel completa já aprovada.

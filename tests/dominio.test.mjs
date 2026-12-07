@@ -219,6 +219,25 @@ test('consolidado separa por moeda em vez de inventar câmbio', async (t) => {
 // Categorias
 // ---------------------------------------------------------------------------
 
+test('categorias HTTP reutiliza a lista na árvore sem repetir contagens', async () => {
+  const { ROTAS } = await import('../src/http/api.mjs');
+  const rota = ROTAS.find(r => r.metodo === 'GET' && r.caminho === '/api/categorias');
+  const linhas = [
+    { categoria_id: 1, categoria_pai_id: null, nome: 'Alimentação', arquivada: 0, qtd_transacoes: 0 },
+    { categoria_id: 2, categoria_pai_id: 1, nome: 'Mercado', arquivada: 0, qtd_transacoes: 3 },
+    { categoria_id: 3, categoria_pai_id: null, nome: 'Antiga', arquivada: 1, qtd_transacoes: 2 },
+  ].map(Object.freeze);
+  for (const arquivadas of ['0', '1']) {
+    let consultas = 0;
+    const db = { todos: async sql => { consultas++;return linhas.filter(l => !sql.includes('where c.arquivada = 0') || l.arquivada === 0); } };
+    const r = await rota.manipular({ db, query: { arquivadas } });
+    assert.deepEqual(r.categorias, linhas.filter(l => arquivadas === '1' || l.arquivada === 0));
+    assert.deepEqual(r.arvore, r.categorias.filter(l => l.categoria_pai_id === null).map(l => ({ ...l, filhas: r.categorias.filter(f => f.categoria_pai_id === l.categoria_id) })));
+    assert.deepEqual(r.tipos, categorias.TIPOS);
+    assert.equal(consultas, 1, 'lista e árvore da mesma resposta não podem repetir a consulta com contagens');
+  }
+});
+
 test('plano de contas inicial existe e tem categorias de sistema', async (t) => {
   const db = await bancoMigrado();
   t.after(() => fecharBanco(db));

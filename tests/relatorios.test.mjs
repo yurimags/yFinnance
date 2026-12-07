@@ -245,6 +245,35 @@ test('comparativo: mês cheio compara com o mês cheio anterior', () => {
   assert.deepEqual(relatorios.periodoAnterior('2026-03-01', '2026-03-31'), { de: '2026-02-01', ate: '2026-02-28' });
 });
 
+test('comparativo compartilha a decifragem e mantém períodos independentes, sobreposição e filtros', async t => {
+  const { db, cc, cartao: c, cat } = await cenario();t.after(() => fecharBanco(db));
+  await lancar(db, cc.conta_id, '2026-02-04', 'Mercado fevereiro', '-90,00', { categoria_id: await cat('Mercado') });
+  await lancar(db, c.conta_id, '2026-02-05', 'Outra conta', '-22,00', { categoria_id: await cat('Restaurante') });
+  const cenarios = [
+    { de: '2026-02-01', ate: '2026-02-28', deAnterior: '2026-01-01', ateAnterior: '2026-01-31' },
+    { de: '2026-01-10', ate: '2026-02-10', deAnterior: '2026-01-01', ateAnterior: '2026-01-20' },
+    { de: '2026-01-01', ate: '2026-01-31', deAnterior: '2026-01-01', ateAnterior: '2026-01-31' },
+    { de: '2025-01-01', ate: '2025-01-31', deAnterior: '2025-02-01', ateAnterior: '2025-02-28' },
+    { de: '2026-02-01', ate: '2026-02-28', deAnterior: '2026-01-01', ateAnterior: '2026-01-31', regime: 'caixa', contaId: cc.conta_id },
+    { de: '2026-01-20', ate: '2026-01-10', deAnterior: '2026-01-01', ateAnterior: '2026-01-31' },
+  ];
+  for (const op of cenarios) {
+    const a = await relatorios.porCategoria(db, op);
+    const b = await relatorios.porCategoria(db, { ...op, de: op.deAnterior, ate: op.ateAnterior });
+    const consultas = [];const original = db.todos;
+    db.todos = async function(sql, params) { const linhas = await original.call(this, sql, params);if (/from v_transacoes/i.test(sql)) consultas.push({ sql, linhas: linhas.length });return linhas; };
+    let r;try { r = await relatorios.comparativo(db, op); } finally { db.todos = original; }
+    assert.equal(r.total_atual_centavos, a.total_gasto_centavos);assert.equal(r.total_anterior_centavos, b.total_gasto_centavos);
+    const nomes = new Set([...a.itens.map(i => i.categoria), ...b.itens.map(i => i.categoria)]);
+    assert.deepEqual(new Set(r.itens.map(i => i.categoria)), nomes);
+    for (const i of r.itens) { assert.equal(i.atual_centavos, a.itens.find(x => x.categoria === i.categoria)?.gasto_centavos ?? 0);assert.equal(i.anterior_centavos, b.itens.find(x => x.categoria === i.categoria)?.gasto_centavos ?? 0); }
+    assert.equal(consultas.length, 1, 'os períodos precisam compartilhar uma base cifrada, mantendo agregados independentes');
+    assert.match(consultas[0].sql, /materialized/i);
+    assert.equal(consultas[0].sql.match(/from v_transacoes/gi).length, 1, 'a consulta não pode esconder uma segunda varredura da view');
+    assert.ok(consultas[0].linhas <= 124, 'a consulta deve devolver grupos, nunca o extrato bruto');
+  }
+});
+
 test('comparativo: variação, categoria nova e categoria que sumiu', async () => {
   const { db, cc, cat } = await cenario();
   // Fevereiro: aluguel sobe, restaurante some, aparece uma categoria nova.

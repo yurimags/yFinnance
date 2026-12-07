@@ -1,0 +1,505 @@
+TAP version 13
+# Subtest: conta: criar, ler, atualizar
+ok 1 - conta: criar, ler, atualizar
+  ---
+  duration_ms: 678.4254
+  type: 'test'
+  ...
+# Subtest: conta: nome duplicado dá 409
+ok 2 - conta: nome duplicado dá 409
+  ---
+  duration_ms: 623.8971
+  type: 'test'
+  ...
+# Subtest: conta: cartão SEM dia de fechamento é recusado
+ok 3 - conta: cartão SEM dia de fechamento é recusado
+  ---
+  duration_ms: 556.6348
+  type: 'test'
+  ...
+# Subtest: conta: tipo não-cartão não guarda campo de cartão
+ok 4 - conta: tipo não-cartão não guarda campo de cartão
+  ---
+  duration_ms: 655.0062
+  type: 'test'
+  ...
+# Subtest: REGRA 4.2 — conta com lançamento NÃO pode ser excluída
+ok 5 - REGRA 4.2 — conta com lançamento NÃO pode ser excluída
+  ---
+  duration_ms: 613.6055
+  type: 'test'
+  ...
+# 17:34:12  auth          conta criada: usuario \#1 (assinante teste-5935888053a63cc1)
+# 17:34:12  http          POST /api/auth/registrar -> 201 (217ms)
+# 17:34:12  http          AVISO: DELETE /api/contas/1 -> 409 (requisição recusada)
+# 17:34:12  http          DELETE /api/contas/1 -> 409 (31ms)
+# 17:34:12  http          PUT /api/contas/1 -> 200 (25ms)
+# Subtest: conta: lote desfeito exige 409 e arquivamento preserva o histórico pela API
+ok 6 - conta: lote desfeito exige 409 e arquivamento preserva o histórico pela API
+  ---
+  duration_ms: 1143.0254
+  type: 'test'
+  ...
+# Subtest: conta: referências sem lançamentos preservam fatura, parcelamento, recorrência e reconciliação
+    # Subtest: faturas
+    ok 1 - faturas
+      ---
+      duration_ms: 61.0774
+      type: 'test'
+      ...
+    # Subtest: parcelamentos
+    ok 2 - parcelamentos
+      ---
+      duration_ms: 62.8762
+      type: 'test'
+      ...
+    # Subtest: assinaturas
+    ok 3 - assinaturas
+      ---
+      duration_ms: 67.9733
+      type: 'test'
+      ...
+    # Subtest: reconciliacoes
+    ok 4 - reconciliacoes
+      ---
+      duration_ms: 67.2468
+      type: 'test'
+      ...
+    1..4
+ok 7 - conta: referências sem lançamentos preservam fatura, parcelamento, recorrência e reconciliação
+  ---
+  duration_ms: 923.2021
+  type: 'test'
+  ...
+# Subtest: conta: referência gravada após a contagem ainda impede excluir sem perder o histórico
+ok 8 - conta: referência gravada após a contagem ainda impede excluir sem perder o histórico
+  ---
+  duration_ms: 629.3016
+  type: 'test'
+  ...
+# Subtest: conta: sem histórico ainda pode ser excluída
+ok 9 - conta: sem histórico ainda pode ser excluída
+  ---
+  duration_ms: 720.5853
+  type: 'test'
+  ...
+# Subtest: REGRA 4.5 — saldo é calculado, nunca guardado
+ok 10 - REGRA 4.5 — saldo é calculado, nunca guardado
+  ---
+  duration_ms: 651.2281
+  type: 'test'
+  ...
+# Subtest: consolidado reaproveita saldos carregados sem reler o extrato
+ok 11 - consolidado reaproveita saldos carregados sem reler o extrato
+  ---
+  duration_ms: 0.5474
+  type: 'test'
+  ...
+# Subtest: consolidado separa por moeda em vez de inventar câmbio
+ok 12 - consolidado separa por moeda em vez de inventar câmbio
+  ---
+  duration_ms: 641.867
+  type: 'test'
+  ...
+# Subtest: categorias HTTP reutiliza a lista na árvore sem repetir contagens
+ok 13 - categorias HTTP reutiliza a lista na árvore sem repetir contagens
+  ---
+  duration_ms: 1.4744
+  type: 'test'
+  ...
+# Subtest: plano de contas inicial existe e tem categorias de sistema
+ok 14 - plano de contas inicial existe e tem categorias de sistema
+  ---
+  duration_ms: 621.9452
+  type: 'test'
+  ...
+# Subtest: categoria de sistema não pode ser excluída nem mudar de tipo
+ok 15 - categoria de sistema não pode ser excluída nem mudar de tipo
+  ---
+  duration_ms: 713.2947
+  type: 'test'
+  ...
+# Subtest: hierarquia tem no máximo dois níveis
+ok 16 - hierarquia tem no máximo dois níveis
+  ---
+  duration_ms: 632.3587
+  type: 'test'
+  ...
+# Subtest: categoria em uso não pode ser excluída
+ok 17 - categoria em uso não pode ser excluída
+  ---
+  duration_ms: 686.0075
+  type: 'test'
+  ...
+# Subtest: transação: criar e ler com sinal correto
+ok 18 - transação: criar e ler com sinal correto
+  ---
+  duration_ms: 623.3563
+  type: 'test'
+  ...
+# Subtest: descricao_original é IMUTÁVEL — o trigger recusa
+ok 19 - descricao_original é IMUTÁVEL — o trigger recusa
+  ---
+  duration_ms: 656.7698
+  type: 'test'
+  ...
+# Subtest: valor zero é recusado
+ok 20 - valor zero é recusado
+  ---
+  duration_ms: 672.1516
+  type: 'test'
+  ...
+# Subtest: dois lançamentos manuais idênticos no mesmo dia SÃO permitidos
+ok 21 - dois lançamentos manuais idênticos no mesmo dia SÃO permitidos
+  ---
+  duration_ms: 628.4523
+  type: 'test'
+  ...
+# Subtest: mesmo hash de importação na mesma conta é recusado pelo BANCO
+ok 22 - mesmo hash de importação na mesma conta é recusado pelo BANCO
+  ---
+  duration_ms: 830.468
+  type: 'test'
+  ...
+# Subtest: categorização manual marca categoria_manual
+ok 23 - categorização manual marca categoria_manual
+  ---
+  duration_ms: 658.9035
+  type: 'test'
+  ...
+# Subtest: PROPRIEDADE — receitas + despesas === resultado, sempre
+ok 24 - PROPRIEDADE — receitas + despesas === resultado, sempre
+  ---
+  duration_ms: 830.8258
+  type: 'test'
+  ...
+# Subtest: PROPRIEDADE vale para qualquer recorte de filtro
+ok 25 - PROPRIEDADE vale para qualquer recorte de filtro
+  ---
+  duration_ms: 3372.5008
+  type: 'test'
+  ...
+# Subtest: REGRA 6.2 — transferência interna fica FORA do resultado
+ok 26 - REGRA 6.2 — transferência interna fica FORA do resultado
+  ---
+  duration_ms: 756.8945
+  type: 'test'
+  ...
+# Subtest: REGRA 6.7 — estorno REDUZ a despesa, não vira receita
+ok 27 - REGRA 6.7 — estorno REDUZ a despesa, não vira receita
+  ---
+  duration_ms: 819.9977
+  type: 'test'
+  ...
+# Subtest: REGRA 6.2 — transferência interna NÃO entra no resultado (as 4 formas)
+ok 28 - REGRA 6.2 — transferência interna NÃO entra no resultado (as 4 formas)
+  ---
+  duration_ms: 948.3174
+  type: 'test'
+  ...
+# Subtest: REGRA 6.2 — categoria do tipo `transferencia` também sai do resultado
+ok 29 - REGRA 6.2 — categoria do tipo `transferencia` também sai do resultado
+  ---
+  duration_ms: 935.4203
+  type: 'test'
+  ...
+# Subtest: essencial vs. discricionário separa corretamente
+ok 30 - essencial vs. discricionário separa corretamente
+  ---
+  duration_ms: 1002.6893
+  type: 'test'
+  ...
+# Subtest: filtro por categoria pai inclui as filhas
+ok 31 - filtro por categoria pai inclui as filhas
+  ---
+  duration_ms: 937.955
+  type: 'test'
+  ...
+# Subtest: busca full-text acha sem acento e por prefixo
+ok 32 - busca full-text acha sem acento e por prefixo
+  ---
+  duration_ms: 1050.4578
+  type: 'test'
+  ...
+# Subtest: FTS acompanha edição e exclusão, e ainda acha pelo texto do banco
+ok 33 - FTS acompanha edição e exclusão, e ainda acha pelo texto do banco
+  ---
+  duration_ms: 1512.205
+  type: 'test'
+  ...
+# Subtest: FTS remove o termo antigo quando a descrição muda e não há original igual
+ok 34 - FTS remove o termo antigo quando a descrição muda e não há original igual
+  ---
+  duration_ms: 1495.9061
+  type: 'test'
+  ...
+# Subtest: paginação acontece no banco e é estável
+ok 35 - paginação acontece no banco e é estável
+  ---
+  duration_ms: 2991.3259
+  type: 'test'
+  ...
+# Subtest: ordenação por qualquer coluna
+ok 36 - ordenação por qualquer coluna
+  ---
+  duration_ms: 1720.1069
+  type: 'test'
+  ...
+# Subtest: regime caixa usa data_caixa quando existe
+ok 37 - regime caixa usa data_caixa quando existe
+  ---
+  duration_ms: 2878.6617
+  type: 'test'
+  ...
+# Subtest: tags são criadas sob demanda e reaproveitadas
+ok 38 - tags são criadas sob demanda e reaproveitadas
+  ---
+  duration_ms: 2422.8664
+  type: 'test'
+  ...
+# Subtest: ação em lote é atômica: se uma falha, nenhuma passa
+ok 39 - ação em lote é atômica: se uma falha, nenhuma passa
+  ---
+  duration_ms: 2315.1346
+  type: 'test'
+  ...
+# Subtest: audit_log é append-only e registra o que mudou
+ok 40 - audit_log é append-only e registra o que mudou
+  ---
+  duration_ms: 1315.6581
+  type: 'test'
+  ...
+# Subtest: excluir transação não deixa par de transferência órfão
+ok 41 - excluir transação não deixa par de transferência órfão
+  ---
+  duration_ms: 1101.0243
+  type: 'test'
+  ...
+# Subtest: AUD-007: a MESMA chave de idempotência reenviada devolve o lançamento que já existe, e não grava outro
+ok 42 - AUD-007: a MESMA chave de idempotência reenviada devolve o lançamento que já existe, e não grava outro
+  ---
+  duration_ms: 1102.1247
+  type: 'test'
+  ...
+# Subtest: AUD-007: dois reenvios SIMULTÂNEOS com a mesma chave gravam um lançamento só
+ok 43 - AUD-007: dois reenvios SIMULTÂNEOS com a mesma chave gravam um lançamento só
+  ---
+  duration_ms: 1185.009
+  type: 'test'
+  ...
+# Subtest: AUD-007: a mesma chave com OUTRO valor é recusada com 409, em vez de devolver o lançamento errado
+ok 44 - AUD-007: a mesma chave com OUTRO valor é recusada com 409, em vez de devolver o lançamento errado
+  ---
+  duration_ms: 1312.3266
+  type: 'test'
+  ...
+# Subtest: AUD-007: sem chave, dois cafés iguais no mesmo dia continuam sendo DOIS lançamentos
+ok 45 - AUD-007: sem chave, dois cafés iguais no mesmo dia continuam sendo DOIS lançamentos
+  ---
+  duration_ms: 1017.8267
+  type: 'test'
+  ...
+# Subtest: AUD-007: chave fora da forma é recusada antes de gravar
+ok 46 - AUD-007: chave fora da forma é recusada antes de gravar
+  ---
+  duration_ms: 995.8895
+  type: 'test'
+  ...
+# Subtest: saldo materializa uma única agregação e conserva todos os campos da view canônica
+ok 47 - saldo materializa uma única agregação e conserva todos os campos da view canônica
+  ---
+  duration_ms: 996.1864
+  type: 'test'
+  ...
+# Subtest: relatórios: todos declaram o regime e o período que usaram
+ok 48 - relatórios: todos declaram o regime e o período que usaram
+  ---
+  duration_ms: 948.7868
+  type: 'test'
+  ...
+# Subtest: relatório desconhecido é recusado com o campo nomeado
+ok 49 - relatório desconhecido é recusado com o campo nomeado
+  ---
+  duration_ms: 780.0132
+  type: 'test'
+  ...
+# Subtest: REGRA 6.3 nos relatórios — pagar a fatura não vira a maior despesa do mês
+ok 50 - REGRA 6.3 nos relatórios — pagar a fatura não vira a maior despesa do mês
+  ---
+  duration_ms: 958.3858
+  type: 'test'
+  ...
+# Subtest: por categoria: as filhas somam no pai, e as participações fecham 100%
+ok 51 - por categoria: as filhas somam no pai, e as participações fecham 100%
+  ---
+  duration_ms: 735.052
+  type: 'test'
+  ...
+# Subtest: por categoria: categoria de RECEITA não aparece no relatório de gasto
+ok 52 - por categoria: categoria de RECEITA não aparece no relatório de gasto
+  ---
+  duration_ms: 936.7138
+  type: 'test'
+  ...
+# Subtest: por categoria: "Sem categoria" é linha própria, não é escondida
+ok 53 - por categoria: "Sem categoria" é linha própria, não é escondida
+  ---
+  duration_ms: 870.7559
+  type: 'test'
+  ...
+# Subtest: por categoria: o regime muda o número, e os dois estão certos
+ok 54 - por categoria: o regime muda o número, e os dois estão certos
+  ---
+  duration_ms: 857.3573
+  type: 'test'
+  ...
+# Subtest: receita para categoria: taxa de poupança e a ressalva de que é proporção
+ok 55 - receita para categoria: taxa de poupança e a ressalva de que é proporção
+  ---
+  duration_ms: 835.7332
+  type: 'test'
+  ...
+# Subtest: receita para categoria: sem receita no período, a taxa é null e não Infinity
+ok 56 - receita para categoria: sem receita no período, a taxa é null e não Infinity
+  ---
+  duration_ms: 610.78
+  type: 'test'
+  ...
+# Subtest: série temporal: agrupa por mês e traz média móvel de 3 pontos
+ok 57 - série temporal: agrupa por mês e traz média móvel de 3 pontos
+  ---
+  duration_ms: 865.9424
+  type: 'test'
+  ...
+# Subtest: série temporal: granularidade diária agrupa por data
+ok 58 - série temporal: granularidade diária agrupa por data
+  ---
+  duration_ms: 900.502
+  type: 'test'
+  ...
+# Subtest: essencial vs discricionário: sem categoria não é nem um nem outro
+ok 59 - essencial vs discricionário: sem categoria não é nem um nem outro
+  ---
+  duration_ms: 834.3518
+  type: 'test'
+  ...
+# Subtest: essencial vs discricionário: cobertura do essencial pela receita
+ok 60 - essencial vs discricionário: cobertura do essencial pela receita
+  ---
+  duration_ms: 827.5829
+  type: 'test'
+  ...
+# Subtest: comparativo: mês cheio compara com o mês cheio anterior
+ok 61 - comparativo: mês cheio compara com o mês cheio anterior
+  ---
+  duration_ms: 0.4371
+  type: 'test'
+  ...
+# Subtest: comparativo compartilha a decifragem e mantém períodos independentes, sobreposição e filtros
+ok 62 - comparativo compartilha a decifragem e mantém períodos independentes, sobreposição e filtros
+  ---
+  duration_ms: 1137.2667
+  type: 'test'
+  ...
+# Subtest: comparativo: variação, categoria nova e categoria que sumiu
+ok 63 - comparativo: variação, categoria nova e categoria que sumiu
+  ---
+  duration_ms: 870.2587
+  type: 'test'
+  ...
+# Subtest: contrapartes: agrupa o mesmo lugar e ordena pelo maior total
+ok 64 - contrapartes: agrupa o mesmo lugar e ordena pelo maior total
+  ---
+  duration_ms: 972.9177
+  type: 'test'
+  ...
+# Subtest: dia da semana: a semana começa no domingo e a média é por ocorrência
+ok 65 - dia da semana: a semana começa no domingo e a média é por ocorrência
+  ---
+  duration_ms: 810.4867
+  type: 'test'
+  ...
+# Subtest: dia da semana: o dia sai de datas.mjs, não de strftime — sem armadilha de fuso
+ok 66 - dia da semana: o dia sai de datas.mjs, não de strftime — sem armadilha de fuso
+  ---
+  duration_ms: 755.7084
+  type: 'test'
+  ...
+# 17:34:24  auth          conta criada: usuario \#1 (assinante teste-3fd82eed1330f69d)
+# 17:34:24  http          POST /api/auth/registrar -> 201 (156ms)
+# 17:34:24  http          GET /api/relatorios -> 200 (10ms)
+# 17:34:24  http          POST /api/contas -> 201 (18ms)
+# 17:34:24  http          POST /api/transacoes -> 201 (30ms)
+# 17:34:24  http          GET /api/relatorios/por_categoria -> 200 (22ms)
+# 17:34:24  http          GET /api/relatorios/receita_para_categoria -> 200 (15ms)
+# 17:34:24  http          GET /api/relatorios/serie_temporal -> 200 (15ms)
+# 17:34:24  http          GET /api/relatorios/essencial_discricionario -> 200 (15ms)
+# 17:34:24  http          GET /api/relatorios/comparativo -> 200 (22ms)
+# 17:34:24  http          GET /api/relatorios/contrapartes -> 200 (15ms)
+# 17:34:24  http          GET /api/relatorios/dia_da_semana -> 200 (15ms)
+# 17:34:24  http          AVISO: GET /api/relatorios/inventado -> 400 (requisição recusada)
+# 17:34:24  http          GET /api/relatorios/inventado -> 400 (9ms)
+# Subtest: API: os sete relatórios respondem e declaram o regime
+ok 67 - API: os sete relatórios respondem e declaram o regime
+  ---
+  duration_ms: 1099.3639
+  type: 'test'
+  ...
+# Subtest: detalhe de "por categoria": o filtro do pai soma exatamente o total do pai
+ok 68 - detalhe de "por categoria": o filtro do pai soma exatamente o total do pai
+  ---
+  duration_ms: 781.8153
+  type: 'test'
+  ...
+# Subtest: detalhe de "por categoria": a linha-filha usa categoria_exata e não puxa as irmãs
+ok 69 - detalhe de "por categoria": a linha-filha usa categoria_exata e não puxa as irmãs
+  ---
+  duration_ms: 784.9067
+  type: 'test'
+  ...
+# Subtest: receita para categoria devolve categoria_id — nome não é chave
+ok 70 - receita para categoria devolve categoria_id — nome não é chave
+  ---
+  duration_ms: 868.1818
+  type: 'test'
+  ...
+# Subtest: detalhe de "receita para categoria": exata, porque a linha NÃO soma as filhas
+ok 71 - detalhe de "receita para categoria": exata, porque a linha NÃO soma as filhas
+  ---
+  duration_ms: 925.4005
+  type: 'test'
+  ...
+# Subtest: relatórios compartilham uma leitura cifrada entre resumo e detalhes
+    # Subtest: receita_para_categoria
+    ok 1 - receita_para_categoria
+      ---
+      duration_ms: 1100.7406
+      type: 'test'
+      ...
+    # Subtest: essencial_discricionario
+    ok 2 - essencial_discricionario
+      ---
+      duration_ms: 1157.2128
+      type: 'test'
+      ...
+    # Subtest: contrapartes
+    ok 3 - contrapartes
+      ---
+      duration_ms: 1158.4879
+      type: 'test'
+      ...
+    1..3
+ok 72 - relatórios compartilham uma leitura cifrada entre resumo e detalhes
+  ---
+  duration_ms: 3418.1612
+  type: 'test'
+  ...
+1..72
+# tests 79
+# suites 0
+# pass 79
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 59803.0668

@@ -295,11 +295,11 @@ rota('DELETE', '/api/contas/:id', ({ db, params }) => contas.excluir(db, idDe(pa
 // Categorias
 // ---------------------------------------------------------------------------
 
-rota('GET', '/api/categorias', async ({ db, query }) => ({
-  categorias: await categorias.listar(db, { incluirArquivadas: query.arquivadas === '1' }),
-  arvore: await categorias.arvore(db, { incluirArquivadas: query.arquivadas === '1' }),
-  tipos: categorias.TIPOS,
-}), { status: 200 });
+rota('GET', '/api/categorias', async ({ db, query }) => {
+  const opcoes = { incluirArquivadas: query.arquivadas === '1' };
+  const lista = await categorias.listar(db, opcoes);
+  return { categorias: lista, arvore: await categorias.arvore(db, opcoes, lista), tipos: categorias.TIPOS };
+}, { status: 200 });
 
 rota('POST', '/api/categorias', ({ db, corpo }) => categorias.criar(db, corpo));
 

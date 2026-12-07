@@ -1,0 +1,142 @@
+[
+  {
+    "instante": "2026-12-07T20:22:17.558Z",
+    "provedor": "vercel",
+    "tenant": "teste-perf-r3-mxdm1zm7-a",
+    "medidas": [
+      {
+        "rota": "/auth/login",
+        "metodo": "POST",
+        "status": 200,
+        "ms": 396,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=129.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"20a0fa25-d357-441f-b809-26eada582200\""
+      },
+      {
+        "rota": "/auth/eu",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 59,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=20.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"20a0fa25-d357-441f-b809-26eada582200\""
+      },
+      {
+        "rota": "/auth/refresh",
+        "metodo": "POST",
+        "status": 200,
+        "ms": 77,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=27.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"20a0fa25-d357-441f-b809-26eada582200\""
+      },
+      {
+        "rota": "/auth/eu",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 57,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=19.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"20a0fa25-d357-441f-b809-26eada582200\""
+      },
+      {
+        "rota": "/contas",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 3098,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3049.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"20a0fa25-d357-441f-b809-26eada582200\""
+      },
+      {
+        "rota": "/estado",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 4407,
+        "serverTiming": "yf_ctx;dur=188.0, yf_rota;dur=3223.0, yf_reuso;desc=\"0\", yf_instancia;desc=\"bb1dae75-019b-4a3e-8740-0dd69d14f18b\""
+      },
+      {
+        "rota": "/categorias",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 5196,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=5127.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"20a0fa25-d357-441f-b809-26eada582200\""
+      },
+      {
+        "rota": "recarregarBase:paralelo",
+        "ms": 5196,
+        "node": "v22.23.5",
+        "plataforma": "linux x64",
+        "tenantSchema": 9
+      },
+      {
+        "rota": "/auth/logout",
+        "metodo": "POST",
+        "status": 200,
+        "ms": 98,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=61.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"20a0fa25-d357-441f-b809-26eada582200\""
+      }
+    ]
+  },
+  {
+    "instante": "2026-12-07T20:26:12.400Z",
+    "provedor": "netlify",
+    "tenant": "teste-perf-r3-mxdm1zm7-a",
+    "medidas": [
+      {
+        "rota": "/auth/login",
+        "metodo": "POST",
+        "status": 200,
+        "ms": 3140,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2875.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+      },
+      {
+        "rota": "/auth/eu",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 2721,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2548.3, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+      },
+      {
+        "rota": "/auth/refresh",
+        "metodo": "POST",
+        "status": 200,
+        "ms": 3453,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3288.6, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+      },
+      {
+        "rota": "/auth/eu",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 2686,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2527.2, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+      },
+      {
+        "rota": "/contas",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 3954,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=3784.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"8817ec0e-e184-4e30-84ba-2d2ae5a97e75\""
+      },
+      {
+        "rota": "/estado",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 12099,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=11891.7, yf_reuso;desc=\"1\", yf_instancia;desc=\"038bb43a-d685-43af-9a39-730db764f971\""
+      },
+      {
+        "rota": "/categorias",
+        "metodo": "GET",
+        "status": 200,
+        "ms": 12181,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=11977.5, yf_reuso;desc=\"1\", yf_instancia;desc=\"cd660fc6-cbd4-4488-a1f0-fa96485e90f4\""
+      },
+      {
+        "rota": "recarregarBase:paralelo",
+        "ms": 12182,
+        "node": "v22.23.5",
+        "plataforma": "linux x64",
+        "tenantSchema": 9
+      },
+      {
+        "rota": "/auth/logout",
+        "metodo": "POST",
+        "status": 200,
+        "ms": 2787,
+        "serverTiming": "yf_ctx;dur=0.0, yf_rota;dur=2586.9, yf_reuso;desc=\"1\", yf_instancia;desc=\"cd660fc6-cbd4-4488-a1f0-fa96485e90f4\""
+      }
+    ]
+  }
+]

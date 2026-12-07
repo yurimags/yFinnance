@@ -1,0 +1,33 @@
+TAP version 13
+# Subtest: comparativo compartilha a decifragem e mantém períodos independentes, sobreposição e filtros
+not ok 1 - comparativo compartilha a decifragem e mantém períodos independentes, sobreposição e filtros
+  ---
+  duration_ms: 1189.4259
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\.vercel\\relatorios-r5-red.test.mjs:248:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    os períodos precisam compartilhar uma base cifrada, mantendo agregados independentes
+
+    2 !== 1
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 2
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/.vercel/relatorios-r5-red.test.mjs:270:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11423.7604
