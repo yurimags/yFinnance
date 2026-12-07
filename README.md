@@ -286,6 +286,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `datas.test.mjs` | fuso, virada de mês/ano, bissexto, ida e volta pt-BR |
 | `deploy.test.mjs` | `Dockerfile` e volume; `migrar:frota` **fora** do entrypoint |
 | `desempenho.test.mjs` | **50.000 lançamentos** |
+| `expurgo-anexos.test.mjs` | CLI de expurgo, modo seco, isolamento e reversão do lote importado |
 | `erro-do-cliente-http.test.mjs` | as 5 classes de erro do CLIENTE que respondiam 500 |
 | `dominio.test.mjs` | contas, categorias, lançamentos, totais, audit log, FTS5 |
 | `entrypoint-hospedado.test.mjs` | o `servidor-hospedado.mjs` DE VERDADE sobe, como processo |

@@ -44,7 +44,9 @@ import { migrarTenants, restaurarTenant } from '../src/manutencao.mjs';
 import { provisionarAssinante } from '../src/provisionar.mjs';
 import { DIR_MIGRATIONS } from '../src/app.mjs';
 import { abrir, fechar, verificarIntegridade } from '../src/core/banco.mjs';
-import { dropSchema } from '../src/core/esquemas.mjs';
+import { dropSchema, schemaExiste } from '../src/core/esquemas.mjs';
+import { excluirAssinante } from '../src/core/exclusao.mjs';
+import { porTenant } from '../src/core/assinantes.mjs';
 import { abrirBackup } from '../src/core/chaves-dados.mjs';
 import { criarBackup, listarBackups } from '../src/core/backup.mjs';
 import { tempDir, fecharBanco, registroMigrado } from './ajuda.mjs';
@@ -384,6 +386,31 @@ test('RESTAURAR: backup de OUTRO assinante é recusado pelo CONTEÚDO, não pelo
   }
 
   await assert.rejects(() => restaurarTenant(a, doOutro, { dirBackups: dirDeA }), /assinante|tenant/i);
+});
+
+test('RESTAURAR: um backup lógico anterior à exclusão não recria o assinante', async (t) => {
+  const { assinante: { tenant } } = await provisionarAssinante({
+    email: 'restauracao-apos-exclusao@example.test', senha: SENHA, nome: 'Titular sintético', registro,
+  });
+  t.after(async () => {
+    if (await schemaExiste(tenant)) await dropSchema(tenant);
+  });
+
+  const db = abrirTenant(tenant);
+  const dirBackups = backupsDe(tenant);
+  let backup;
+  try {
+    await inserirConta(db, 'Conta antes da exclusão');
+    backup = await criarBackup(db, dirBackups, { prefixo: 'financas' });
+  } finally {
+    await fechar(db);
+  }
+
+  await excluirAssinante(tenant, { forcar: true, registro });
+  await assert.rejects(() => restaurarTenant(tenant, backup, { dirBackups }), /schema .* não existe/i);
+  assert.equal(await schemaExiste(tenant), false);
+  assert.equal(await porTenant(registro, tenant), null);
+  assert.ok(fs.existsSync(backup));
 });
 
 test('RESTAURAR: a rotação por assinante conta só os arquivos DELE', () => {

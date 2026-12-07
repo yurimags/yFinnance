@@ -37,17 +37,6 @@ function capturarToken() {
 export const token = capturarToken();
 
 /**
- * A API respondeu na abertura? Só `iniciarApp` lê, e só para escolher a
- * mensagem de erro. Vive no módulo porque a montagem e `iniciarApp` são duas
- * funções, e passar isto por argumento obrigaria a mudar a assinatura de uma
- * função que já é chamada de outros dois lugares.
- */
-let servidorOk = true;
-let falhaDoServidor = null;
-const definirServidorRespondeu = (v) => { servidorOk = v; };
-const servidorRespondeuAoIniciar = () => servidorOk;
-
-/**
  * Access token da sessão.
  *
  * Vive em MEMÓRIA — nem `localStorage`, nem `sessionStorage`. Os dois são
@@ -139,16 +128,19 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null,
 
   const limite = setTimeout(() => controle.abort(), 45_000);
   try {
-  const resp = await fetch(url, opcoes);
+  const resp = await fetch(url, opcoes).catch((e) => {
+    if (controle.signal.aborted) throw e;
+    throw Object.assign(new Error('Não foi possível conectar ao servidor.', { cause: e }), { status: 0, codigo: 'rede' });
+  });
   const dados = await resp.json().catch((e) => {
     if (controle.signal.aborted) throw e;
     return { erro: `resposta ilegível (HTTP ${resp.status})` };
   });
   if (!resp.ok && resp.status !== 409) {
-    const e = new Error(dados.erro ?? `HTTP ${resp.status}`);
+    const e = new Error(dados?.erro ?? `HTTP ${resp.status}`);
     e.status = resp.status;
-    e.campo = dados.campo ?? null;
-    e.assinatura = dados.assinatura ?? null;
+    e.campo = dados?.campo ?? null;
+    e.assinatura = dados?.assinatura ?? null;
     throw e;
   }
   if (resp.status === 409 && dados.erro) {
@@ -259,6 +251,11 @@ export function opcoesConta({ incluirVazio = false, apenasAtivas = true, tipos =
 
 const conteudo = () => document.getElementById('conteudo');
 
+function anunciarNavegacao(texto) {
+  const status = document.getElementById('navegacao-status');
+  if (status) status.textContent = texto;
+}
+
 export function rotaAtual() {
   const bruto = location.hash.replace(/^#\/?/, '');
   const [nome, ...resto] = bruto.split('/');
@@ -287,13 +284,16 @@ export async function navegar(rota, { preservarModal = false } = {}) {
   marcarArea(destino.area);
   const area = conteudo();
   area.setAttribute('aria-busy', 'true');
+  anunciarNavegacao(`${preservarModal ? 'Atualizando' : 'Carregando'} ${tela.titulo}…`);
 
   try {
     resetarIndice();
     const no = await tela.render(alvo.args);
     if (sequencia !== navegacaoAtual) return;
     const atalhos = atalhosDaArea(destino.area, destino.tela);
+    const focoNoBotaoDeRecuperacao = area.querySelector('[data-repetir-navegacao]:focus');
     area.replaceChildren(...(atalhos ? [atalhos, no] : [no]));
+    if (focoNoBotaoDeRecuperacao) area.focus({ preventScroll: true });
     // O número de pendências pode ter chegado enquanto a tela era montada.
     atualizarAbas(estado.pendentesConferir);
     if (!preservarModal && focarBusca && destino.area === 'lancamentos') { area.querySelector('[name="busca"]')?.focus(); focarBusca = false; }
@@ -316,9 +316,16 @@ export async function navegar(rota, { preservarModal = false } = {}) {
       window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
     }
   } catch (e) {
-    if (sequencia === navegacaoAtual) area.replaceChildren(telaDeErro(e));
+    if (sequencia === navegacaoAtual) {
+      const recuperarFoco = area.contains(document.activeElement);
+      area.replaceChildren(telaDeErro(e, { repetir: () => navegar(alvo, { preservarModal }) }));
+      if (recuperarFoco) area.querySelector('button')?.focus({ preventScroll: true });
+    }
   } finally {
-    if (sequencia === navegacaoAtual) area.removeAttribute('aria-busy');
+    if (sequencia === navegacaoAtual) {
+      area.removeAttribute('aria-busy');
+      anunciarNavegacao('');
+    }
   }
 }
 
@@ -337,19 +344,32 @@ export async function atualizar() {
   await navegar(rotaAtual(), { preservarModal: true });
 }
 
-function telaDeErro(e) {
-  const dica = e.status === 401
-    ? 'Sua sessão expirou ou é inválida. Faça login novamente.'
-    : 'Se o problema continuar, tente recarregar a página.';
-  return el('div', { class: 'secao' }, [
-    el('div', { class: 'secao__indice', texto: '!!' }),
+const ERROS_DE_ACESSO = {
+  401: ['Sessão expirada', 'Entre na sua conta para continuar.'],
+  402: ['Assinatura sem acesso', 'Consulte o estado da sua assinatura.'],
+  403: ['Acesso negado', 'Você não tem permissão para abrir esta página.'],
+  404: ['Página indisponível', 'Não foi possível encontrar a página solicitada.'],
+};
+
+function telaDeErro(e, { abertura = false, repetir } = {}) {
+  let texto = ERROS_DE_ACESSO[e.status];
+  if (abertura && e.status === 404) texto = ['Conta indisponível', 'Confira o endereço da sua conta.'];
+  if (e.status >= 500) texto = ['Serviço indisponível', 'Tente novamente em instantes.'];
+  if (e.codigo === 'rede') texto = ['Sem conexão com o servidor', 'Verifique sua conexão e tente novamente.'];
+  const [titulo, mensagem] = texto ?? ['Não foi possível carregar a tela', e.message];
+  const entrar = e.status === 401;
+  return el('section', { class: 'secao tela-erro' }, [
     el('div', { class: 'secao__corpo' }, [
-      el('h2', { class: 'secao__titulo', texto: 'Algo deu errado' }),
-      el('div', { class: 'aviso aviso--erro' }, [
-        el('strong', { texto: `${e.status ? `HTTP ${e.status}: ` : ''}${e.message}` }),
+      el('div', { role: 'alert' }, [
+        el('h1', { class: 'secao__titulo', texto: titulo }),
+        el('p', { class: 'aviso aviso--erro', texto: mensagem }),
+        e.status ? el('p', { class: 'secao__nota', texto: `HTTP ${e.status}` }) : null,
       ]),
-      el('p', { class: 'secao__nota', texto: dica }),
-      el('button', { type: 'button', class: 'botao', texto: 'Tentar novamente', onclick: () => location.reload() }),
+      el('button', {
+        type: 'button', class: 'botao', texto: entrar ? 'Entrar novamente' : 'Tentar novamente',
+        'data-repetir-navegacao': !entrar && repetir ? '' : null,
+        onclick: !entrar && repetir ? repetir : () => location.reload(),
+      }),
     ]),
   ]);
 }
@@ -395,6 +415,7 @@ export function finalizarExclusao(tela) {
   document.body.classList.add('sem-casca');
   const area = conteudo();
   area.removeAttribute('aria-busy');
+  anunciarNavegacao('');
   area.replaceChildren(tela);
   history.replaceState(null, '', location.pathname);
   document.title = 'Conta excluída · yFinnance';
@@ -762,32 +783,39 @@ async function iniciar() {
       return;
     }
   }
-  let estadoAuth = { precisa_criar_conta: false, exige_login: false };
-  try { estadoAuth = await requisitar('/api/auth/estado'); }
-  catch (e) { definirServidorRespondeu(false); falhaDoServidor = e; }
+  const estadoAuth = await requisitar('/api/auth/estado');
   definirExigeLogin(estadoAuth.exige_login);
+  if (prefixoDaConta && estadoAuth.precisa_criar_conta) {
+    document.body.classList.add('sem-casca');
+    conteudo().replaceChildren(el('section', { class: 'secao tela-erro' }, [
+      el('div', { class: 'secao__corpo' }, [
+        el('h1', { class: 'secao__titulo', texto: 'Conclua o cadastro pelo Checkout' }),
+        el('p', { class: 'secao__nota', texto: 'Abra o link de conclusão do Checkout no mesmo navegador em que iniciou a assinatura.' }),
+      ]),
+    ]));
+    return;
+  }
   if (estadoAuth.precisa_criar_conta || estadoAuth.exige_login) {
     document.body.classList.add('sem-casca');
-    if (estadoAuth.exige_login && await garantirAcesso()) return iniciarApp();
+    if (estadoAuth.exige_login && await garantirAcesso()) return await iniciarApp();
     conteudo().replaceChildren(telaDeEntrada({ criar: estadoAuth.precisa_criar_conta }));
     document.querySelector('[name="email"]')?.focus();
     return;
   }
-  return iniciarApp();
+  return await iniciarApp();
   } catch (e) {
     document.body.classList.add('sem-casca');
-    conteudo().replaceChildren(telaDeErro(e));
+    conteudo().replaceChildren(telaDeErro(e, { abertura: true }));
   }
 }
 let eventosInstalados = false;
 async function iniciarApp() {
-  document.body.classList.remove('sem-casca');
   if (!token && !estaLogado()) {
-    conteudo().replaceChildren(telaDeErro(servidorRespondeuAoIniciar()
-      ? Object.assign(new Error('Sua sessão não está disponível. Entre novamente.'), { status: 401 })
-      : Object.assign(new Error(`O servidor de dados não respondeu. ${falhaDoServidor?.message ?? ''}`), { status: 503 })));
+    document.body.classList.add('sem-casca');
+    conteudo().replaceChildren(telaDeErro({ status: 401 }));
     return;
   }
+  document.body.classList.remove('sem-casca');
   montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.() });
   if (!eventosInstalados) {
     atalhos();
@@ -805,7 +833,10 @@ async function iniciarApp() {
       estado.assinaturaBloqueada = { estado: e.assinatura, mensagem: e.message };
       document.body.classList.add('sem-casca');
       await navegar(rotaAtual());
-    } else conteudo().replaceChildren(telaDeErro(e));
+    } else {
+      document.body.classList.add('sem-casca');
+      conteudo().replaceChildren(telaDeErro(e, { abertura: true }));
+    }
     return;
   }
   atualizarPendencias();

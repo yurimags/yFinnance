@@ -13,25 +13,40 @@ function locksControlados() {
  return {fila,get maxAtivos(){return maxAtivos;},liberar(){ocupada=false;proximo();},request(nome,opcoes,fn){if(typeof opcoes==='function'){fn=opcoes;opcoes={};}return new Promise((resolve,reject)=>{const p={nome,signal:opcoes.signal,fn,resolve,reject};p.abortar=()=>{const i=fila.indexOf(p);if(i>=0)fila.splice(i,1);reject(p.signal.reason??new DOMException('aborted','AbortError'));};fila.push(p);if(p.signal?.aborted)p.abortar();else p.signal?.addEventListener('abort',p.abortar,{once:true});proximo();});}};
 }
 
-function appReal({buscar,locks,tenant='teste-a'}={}) {
+function appReal({buscar,locks,tenant='teste-a',telas={},agendar,cancelarAgenda=clearTimeout}={}) {
  const original=fs.readFileSync(new URL('../src/web/app.js',import.meta.url),'utf8');
  assert.match(original,/\niniciar\(\);\s*$/);
  const codigo=original.replace(/^import\b[\s\S]*?;\r?\n/gm,'').replace(/^export /gm,'').replace(/\niniciar\(\);\s*$/,'');
- const area={filhos:[],replaceChildren(...x){this.filhos=x;},classList:{add(){},remove(){}},removeAttribute(){},focus(){}};
+ let foco=null;
+ const descendentes=nos=>nos.filter(Boolean).flatMap(no=>[no,...descendentes(no.filhos??[])]);
+ const area={filhos:[],atributos:new Map(),classList:{add(){},remove(){}},
+  replaceChildren(...nos){if(foco!==this&&this.contains(foco))foco=null;this.filhos=nos;},
+  setAttribute(k,v){this.atributos.set(k,v);},removeAttribute(k){this.atributos.delete(k);},
+  contains(no){return no===this||descendentes(this.filhos).includes(no);},
+  querySelector(seletor){
+   if(seletor==='[data-repetir-navegacao]:focus')return this.contains(foco)&&foco?.attrs?.['data-repetir-navegacao']===''?foco:null;
+   return descendentes(this.filhos).find(no=>no.tag===seletor)??null;
+  },
+  focus(){foco=this;}};
+ const estadoDaNavegacao={textContent:''};
  let recargas=0;const armazenado=new Map();
+ const el=(tag,attrs={},filhos=[])=>({tag,attrs,filhos,setAttribute(k,v){this.attrs[k]=v;},focus(){foco=this;}});
  const contexto={URLSearchParams,Date,AbortController,AbortSignal,DOMException,Promise,JSON,console,
-  setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,25)),clearTimeout,
+  setTimeout:agendar??((fn,ms)=>setTimeout(fn,Math.min(ms,25))),clearTimeout:cancelarAgenda,
   criarRenovacao:(fn,opcoes)=>criarRenovacao(fn,{...opcoes,esperaMs:20}),
   fetch:buscar,navigator:{locks},ROTA_PADRAO:'resumo',
-  location:{search:'?conta='+tenant,hash:'',pathname:'/',origin:'https://exemplo.test',reload(){recargas++;}},
+  location:{search:tenant===null?'':'?conta='+tenant,hash:'',pathname:'/',origin:'https://exemplo.test',reload(){recargas++;}},
   history:{replaceState(){}},sessionStorage:{getItem:k=>armazenado.get(k)??null,setItem:(k,v)=>armazenado.set(k,v),removeItem:k=>armazenado.delete(k)},localStorage:{getItem(){return null;}},
-  document:{body:{classList:{add(){},remove(){}}},getElementById(){return area;},querySelector(){return area;}},
+  document:{body:{classList:{add(){},remove(){},contains(){return false;}}},get activeElement(){return foco;},
+   getElementById:id=>id==='navegacao-status'?estadoDaNavegacao:area,querySelector(){return area;}},
+  window:{scrollTo(){}},TELAS:telas,resolverRota:nome=>({area:nome,tela:nome}),
+  fecharModal(){},marcarArea(){},resetarIndice(){},atalhosDaArea(){return null;},atualizarAbas(){},
   aplicar(){},aviso(){},lerPreferencia(){return 'claro';},CHAVE:'tema',
-  el:(tag,attrs={},filhos=[])=>({tag,attrs,filhos}),
+  el,botaoAcao:texto=>el('button',{texto}),cartao:filho=>el('div',{},[filho]),marcaY:()=>el('svg'),
  };
  vm.createContext(contexto);
- vm.runInContext(codigo+'\nglobalThis.appEmTeste={api,definirAcesso,estaLogado,definirExigeLogin,renovarAcesso,requisitar,iniciar};',contexto);
- return {app:contexto.appEmTeste,area,armazenado,get recargas(){return recargas;}};
+ vm.runInContext(codigo+'\nglobalThis.appEmTeste={api,definirAcesso,estaLogado,definirExigeLogin,renovarAcesso,requisitar,iniciar,navegar};',contexto);
+ return {app:contexto.appEmTeste,area,armazenado,estadoDaNavegacao,el,get foco(){return foco;},get recargas(){return recargas;}};
 }
 
 async function resultadoLimitado(p) {
@@ -87,19 +102,69 @@ test('resposta inválida de refresh não apaga acesso nem libera POST sem creden
  assert.equal(app.estaLogado(),true);assert.deepEqual(chamadas,['/api/t/teste-a/auth/refresh']);
 });
 
-test('fetch e corpo HTTP sem fim são abortados uma vez, sem reentrega automática de POST',async()=>{
- let chamadas=0,abortos=0;
- const server=http.createServer((req,res)=>{chamadas++;req.resume();if(!req.url.endsWith('/espera')){res.writeHead(200,{'Content-Type':'application/json'});res.write('{');}req.socket.on('close',()=>abortos++);});
- await new Promise(r=>server.listen(0,'127.0.0.1',r));
- try {
-  const {app}=appReal({buscar:(url,opcoes)=>fetch('http://127.0.0.1:'+server.address().port+url,opcoes)});
-  const p=app.requisitar('/api/transacoes',{metodo:'POST',corpo:{descricao:'sintetica'}});
-  const r=await resultadoLimitado(p);assert.ok(r.erro,'corpo de resposta manteve espera sem prazo');assert.match(r.erro.message,/tempo|respondeu|demor/i);assert.equal(r.erro.resultadoIncerto,true);assert.equal(chamadas,1);
-  await pausa(10);assert.equal(abortos,1);
-  const espera=await resultadoLimitado(app.requisitar('/api/espera'));
-  assert.ok(espera.erro,'fetch sem cabeçalhos manteve espera sem prazo');assert.equal(espera.erro.resultadoIncerto,false);assert.equal(chamadas,2);
-  await pausa(10);assert.equal(abortos,2);
- }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+test('fetch e corpo HTTP sem fim são abortados uma vez, sem reentrega automática de POST', { timeout: 5000 }, async (t) => {
+  const postLendoCorpo = Promise.withResolvers();
+  const postFechado = Promise.withResolvers();
+  const getSemCabecalhos = Promise.withResolvers();
+  const getFechado = Promise.withResolvers();
+  const chamadas = [];
+  const server = http.createServer((req, res) => {
+    chamadas.push(req.method);
+    req.resume();
+    if (req.method === 'POST') {
+      req.socket.once('close', postFechado.resolve);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.write('{');
+    } else {
+      req.socket.once('close', getFechado.resolve);
+      getSemCabecalhos.resolve();
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  });
+
+  const prazos = new Map();
+  const { app } = appReal({
+    async buscar(url, opcoes) {
+      const resposta = await fetch('http://127.0.0.1:' + server.address().port + url, opcoes);
+      const ler = resposta.json.bind(resposta);
+      resposta.json = () => {
+        const leitura = ler();
+        postLendoCorpo.resolve();
+        return leitura;
+      };
+      return resposta;
+    },
+    agendar(disparar, ms) {
+      const id = Symbol();
+      prazos.set(id, { disparar, ms });
+      return id;
+    },
+    cancelarAgenda: id => prazos.delete(id),
+  });
+  function vencerPrazo() {
+    assert.equal(prazos.size, 1);
+    const [{ disparar, ms }] = prazos.values();
+    assert.equal(ms, 45_000);
+    disparar();
+  }
+
+  const post = app.requisitar('/api/transacoes', { metodo: 'POST', corpo: { descricao: 'sintetica' } });
+  await postLendoCorpo.promise;
+  vencerPrazo();
+  await assert.rejects(post, erro => erro.codigo === 'tempo_requisicao' && erro.resultadoIncerto === true);
+  await postFechado.promise;
+
+  const get = app.requisitar('/api/espera');
+  await getSemCabecalhos.promise;
+  vencerPrazo();
+  await assert.rejects(get, erro => erro.codigo === 'tempo_requisicao' && erro.resultadoIncerto === false);
+  await getFechado.promise;
+  assert.deepEqual(chamadas, ['POST', 'GET']);
+  assert.equal(prazos.size, 0);
 });
 
 test('uma renovação concedida mantém exclusividade até terminar, sem steal ou execução paralela',async()=>{
@@ -129,4 +194,149 @@ test('início com refresh pendente apresenta erro e retry sem mostrar login fals
  const p=app.iniciar();const r=await resultadoLimitado(p);
  try {assert.equal(r.pendente,undefined,'iniciar ficou preso no lock');assert.equal(r.erro,undefined);const texto=JSON.stringify(area.filhos);assert.match(texto,/outra aba|sessão/i);assert.match(texto,/Tentar novamente/);assert.doesNotMatch(texto,/Entre na sua conta/);}
  finally{locks.liberar();await p.catch(()=>{});}
+});
+
+test('endereço de conta excluída exibe o 404 da abertura com mensagem neutra (R7)', async () => {
+  const pedidos = [];
+  const { app, area } = appReal({ buscar: async (url) => {
+    pedidos.push(url);
+    return Response.json({ erro: 'detalhe interno da conta' }, { status: 404 });
+  } });
+
+  await app.iniciar();
+
+  assert.deepEqual(pedidos, ['/api/t/teste-a/auth/estado']);
+  const exibido = JSON.stringify(area.filhos);
+  assert.match(exibido, /Conta indisponível/);
+  assert.match(exibido, /HTTP 404/);
+  assert.doesNotMatch(exibido, /503|detalhe interno|excluída/);
+});
+
+test('a abertura distingue falta de permissão, assinatura, rede e indisponibilidade', async () => {
+  const cenarios = [
+    [401, /Sessão expirada/, /HTTP 401/],
+    [403, /Acesso negado/, /HTTP 403/],
+    [402, /Assinatura sem acesso/, /HTTP 402/],
+    [null, /Sem conexão com o servidor/, /Verifique sua conexão/],
+    [503, /Serviço indisponível/, /HTTP 503/],
+  ];
+  for (const [status, titulo, detalhe] of cenarios) {
+    const { app, area } = appReal({ buscar: async () => {
+      if (status === null) throw new TypeError('Failed to fetch');
+      return Response.json({ erro: 'resposta do servidor' }, { status });
+    } });
+
+    await app.iniciar();
+
+    const exibido = JSON.stringify(area.filhos);
+    assert.match(exibido, titulo, `status ${status ?? 'rede'}`);
+    assert.match(exibido, detalhe, `status ${status ?? 'rede'}`);
+  }
+});
+
+test('endereço comercial sem titular orienta a conclusão pelo Checkout e preserva cadastro legado', async () => {
+  for (const tenant of ['teste-a', null]) {
+    const pedidos = [];
+    const { app, area } = appReal({ tenant, buscar: async (url) => {
+      pedidos.push(url);
+      if (url === '/api/cadastro/oferta') return Response.json({ erro: 'indisponível neste endereço' }, { status: 404 });
+      return Response.json({ precisa_criar_conta: true, exige_login: false });
+    } });
+
+    await app.iniciar();
+
+    const exibido = JSON.stringify(area.filhos);
+    if (tenant) {
+      assert.match(exibido, /Conclua o cadastro pelo Checkout/);
+      assert.doesNotMatch(exibido, /Crie a sua conta|new-password/);
+      assert.deepEqual(pedidos, ['/api/t/teste-a/auth/estado']);
+    } else {
+      assert.match(exibido, /Crie a sua conta/);
+      assert.deepEqual(pedidos, ['/api/cadastro/oferta', '/api/auth/estado']);
+    }
+  }
+});
+
+test('navegação pendente avisa imediatamente e mantém os dados até o último destino', async () => {
+  const antiga = Promise.withResolvers();
+  const recente = Promise.withResolvers();
+  const { app, area, estadoDaNavegacao } = appReal({ telas: {
+    planos: { titulo: 'Planejar', render: () => antiga.promise },
+    contas: { titulo: 'Contas', render: () => recente.promise },
+  } });
+  const painelAnterior = { texto: 'Saldo atual' };
+  area.replaceChildren(painelAnterior);
+
+  const primeira = app.navegar('planos');
+  assert.match(estadoDaNavegacao.textContent, /Carregando Planejar/);
+  assert.equal(area.atributos.get('aria-busy'), 'true');
+  assert.equal(area.filhos[0], painelAnterior);
+
+  const segunda = app.navegar('contas');
+  antiga.reject(new Error('falha da navegação antiga'));
+  await primeira;
+  assert.match(estadoDaNavegacao.textContent, /Carregando Contas/);
+  assert.equal(area.atributos.get('aria-busy'), 'true');
+  assert.equal(area.filhos[0], painelAnterior);
+
+  const painelAtual = { texto: 'Contas carregadas' };
+  recente.resolve(painelAtual);
+  await segunda;
+  assert.equal(area.filhos[0], painelAtual);
+  assert.equal(estadoDaNavegacao.textContent, '');
+  assert.equal(area.atributos.has('aria-busy'), false);
+});
+
+test('falha de rede ao navegar pode repetir o destino sem recarregar a aplicação', async () => {
+  const painel = { texto: 'Contas carregadas' };
+  let falhar = true;
+  const cenario = appReal({ telas: {
+    contas: { titulo: 'Contas', async render(args) {
+      assert.equal(args[0], 'detalhe');
+      if (falhar) throw Object.assign(new Error('Não foi possível conectar ao servidor.'), { codigo: 'rede' });
+      return painel;
+    } },
+  } });
+  const { app, area } = cenario;
+
+  await app.navegar({ nome: 'contas', args: ['detalhe'] });
+  assert.match(JSON.stringify(area.filhos), /Sem conexão com o servidor/);
+  const botao = area.filhos[0].filhos.flatMap(no=>no.filhos).find(no=>no.tag==='button');
+  assert.ok(botao);
+
+  falhar = false;
+  await botao.attrs.onclick();
+  assert.equal(area.filhos[0], painel);
+  assert.equal(cenario.recargas, 0);
+});
+
+test('tentar novamente após atualização transfere foco do botão removido e preserva foco em modal externo', async () => {
+  let falhar = true;
+  const cenario = appReal({ telas: {
+    contas: { titulo: 'Contas', async render() {
+      if (falhar) throw Object.assign(new Error('Não foi possível conectar ao servidor.'), { codigo: 'rede' });
+      return { texto: 'Contas carregadas' };
+    } },
+  } });
+  const { app, area, el } = cenario;
+  const campoDoModal = el('input');
+  campoDoModal.focus();
+
+  await app.navegar('contas', { preservarModal: true });
+  assert.equal(cenario.foco, campoDoModal);
+
+  const botao = area.querySelector('button');
+  botao.focus();
+  await botao.attrs.onclick();
+  const novoBotao = area.querySelector('button');
+  assert.notEqual(novoBotao, botao);
+  assert.equal(cenario.foco, novoBotao, 'um novo erro deve manter o foco na ação de recuperação');
+
+  falhar = false;
+  await novoBotao.attrs.onclick();
+  assert.equal(cenario.foco, area, 'a tela carregada deve receber o foco do botão removido');
+
+  campoDoModal.focus();
+  await app.navegar('contas', { preservarModal: true });
+  assert.equal(cenario.foco, campoDoModal);
 });
