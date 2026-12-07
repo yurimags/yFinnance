@@ -240,16 +240,17 @@ provedores e autorização continua em [Etapa 2](ETAPA-2-IA-TELEGRAM.md).
 
 `Validado` indica que a amostra sintética passou pela prévia, confirmação,
 reenvio e reversão. `Pendente` indica que o formato ainda aguarda uma amostra
-representativa. A tabela registra validação do leiaute e não a
-disponibilidade de exportação no banco.
+representativa. A tabela registra os leiautes sintéticos ensaiados, não a
+homologação de todas as exportações oficiais nem a disponibilidade de cada
+formato no banco. A cobertura desta retomada é local; não foi publicada.
 
 | Banco | Extrato PDF texto | Extrato PDF OCR | Extrato CSV | Extrato OFX | Fatura PDF texto | Fatura PDF OCR | Fatura CSV | Fatura OFX |
 |---|---|---|---|---|---|---|---|---|
 | Nubank | Validado | Validado | Validado | Validado | Validado | Validado | Validado | Pendente |
-| Bradesco | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente |
-| Caixa | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente |
-| C6 Bank | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente |
-| Santander | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente |
+| Bradesco | Validado | Validado | Validado | Validado | Validado | Validado | Validado | Validado |
+| Caixa | Validado | Validado | Validado | Validado | Validado | Validado | Validado | Validado |
+| C6 Bank | Validado | Validado | Validado | Validado | Validado | Validado | Validado | Validado |
+| Santander | Validado | Validado | Validado | Validado | Validado | Validado | Validado | Validado |
 
 Os testes cobrem o CSV de fatura com nome genérico, o identificador
 reutilizado com valores diferentes, a confirmação concorrente de OFX e
@@ -257,8 +258,9 @@ CSV, a linha ausente, o saldo divergente, a correção da prévia e as respostas
 inválidas da leitura assistida. O ensaio usa somente anexos sintéticos.
 As 11 suítes focadas passaram nos 117 casos no PostgreSQL isolado, incluindo
 proteção, restauração, migrations e regressões do assistente. A conferência
-visual desta versão ficou pendente porque a extensão do Chrome não tinha
-abas acessíveis e não conseguiu abrir uma janela.
+visual desta versão ficou pendente naquela execução porque a extensão do
+Chrome não tinha abas acessíveis e não conseguiu abrir uma janela. Foi
+concluída na retomada de 06/12/2026, descrita abaixo.
 
 A migration de tenant `008-extrato-pdf.sql` permite registrar
 `pdf_conta` nos lotes e lançamentos, nas funções que validam os dados antes
@@ -270,3 +272,129 @@ os dois webhooks da Meta retornaram 404. O registro tinha quatro assinantes
 com e-mails cifrados, 485 tabelas com RLS forçada e 479 views com
 `security_invoker`. O papel `yf_runtime` seguia sem `BYPASSRLS` e os 26
 resguardos do corte estavam presentes e com conteúdo.
+
+## Retomada de 06/12/2026 na main
+
+Base verificada: `ec3b6c7`, checkout
+`C:/Users/yuri_/.codex/worktrees/yfinnance-main/financas`, sem alterações
+iniciais. O diretório `C:/financas` continua em outra branch; não foi usado
+para desenvolvimento nem modificado nesta retomada.
+
+### Bancos e formatos
+
+`infra/amostras-bancarias-sinteticas.mjs` gera 32 documentos inteiramente
+inventados: oito por banco. Os PDFs exercitam texto embutido e páginas
+rasterizadas; CSV exercita crédito/débito separados com mapeamento explícito,
+tabulação, BOM/ISO e latin1/data com ano curto; OFX exercita SGML e XML,
+`STMTRS` e `CCSTMTRS`, identificadores próprios e horário com fuso. Não foram
+usados anexos reais nem consultas a provedores de IA. Os PDFs usam o contrato
+textual comum do leitor, sem reproduzir o visual oficial de cada banco.
+
+Em `tests/importacao-bancos.test.mjs`, cada um dos 32 documentos passou por:
+
+1. upload e prévia, com datas, valores em centavos, moeda, tipo e referência
+   de origem; prévia sem gravação;
+2. confirmação de três movimentos; OCR recusado sem aceite de revisão;
+3. reenvio com três duplicatas, nova confirmação recusada com 409 e contagem
+   de lançamentos preservada;
+4. reversão com três remoções, integridade íntegra e nova prévia novamente
+   com três linhas novas.
+
+Há ainda oito casos de deduplicação sucessiva: extrato e fatura, para cada
+banco, de PDF para CSV e OFX. Extratos têm entrada de R$ 1.500,00, saídas de
+R$ 36,00 e saldo declarado de R$ 1.564,00 a partir de R$ 100,00. Faturas têm
+duas compras (uma parcela 1/3), estorno de R$ 5,00 e total de R$ 31,00.
+
+O primeiro ensaio revelou que OFX descartava a parcela descrita no
+`NAME`/`MEMO`: o reenvio da fatura em outro formato reconhecia apenas duas
+das três duplicatas. `src/importadores/ofx.mjs` agora reaproveita
+`lerParcela`, conservando número e total tanto nos movimentos normalizados
+quanto nos lançamentos. O teste específico de `1/3` e `Parcela 2 de 3`
+falhou antes da correção e passou depois. Os oito casos entre formatos
+também passaram após a correção. Não há migration nova.
+
+### Conferência visual pela extensão do Chrome
+
+Aplicação real servida em `http://127.0.0.1:8763`, sobre PostgreSQL 17.12
+isolado em loopback, com usuário, contas e arquivos sintéticos. As ações
+passaram pelos controles da tela, sem simular respostas da API:
+
+- Bradesco: destino de conta e formato de extrato sugeridos, saldos e totais
+  reconciliados; confirmação, reenvio com três duplicatas e reversão.
+- Caixa: fatura com total de R$ 31,00, parcela e estorno visíveis;
+  confirmação e reversão.
+- C6 Bank: fatura por OCR com aviso e aceite explícito; confirmação e
+  reversão. Em 390 × 844, largura da página de 390 px e modal de 343 px,
+  sem transbordamento horizontal.
+- Santander: extrato por OCR com referência de página/linha e edição de
+  valor. Alterar −R$ 25,40 para −R$ 26,40 mostrou diferenças de R$ 1,00 nas
+  saídas e −R$ 1,00 no saldo final. Restaurar o valor reconciliou a prévia;
+  confirmação e reversão concluídas.
+- Dois PDFs do C6 (texto e OCR): três novas e três repetidas no lote;
+  avisos por arquivo expandidos e mantidos abertos após desmarcar as linhas.
+  Essa prévia foi cancelada. Os quatro lotes confirmados pela tela ficaram
+  desfeitos ao final.
+
+Capturas somente sintéticas: [reenvio Bradesco](evidencias/etapa3-2026-12-06/bradesco-reenvio.png),
+[fatura Caixa](evidencias/etapa3-2026-12-06/caixa-fatura.png),
+[OCR no celular](evidencias/etapa3-2026-12-06/c6-ocr-celular.png) e
+[avisos expandidos](evidencias/etapa3-2026-12-06/multiplos-avisos.png).
+
+### Testes e limites da verificação
+
+As nove suítes de importação, proteção/restauração, migrations, Telegram e
+galeria passaram em **133/133** casos. Cinco suítes complementares de PDF,
+casca, identidade e pacote/deploy passaram em **42/42**. Os dois portões do
+README passaram em **2/2**. Total: **177 verificações**, sem falhas ou pulos
+nessas rodadas finais. A suíte inteira do projeto não foi executada.
+Após acrescentar as asserções de encoding, dialeto e parcela nas amostras,
+a suíte dos quatro bancos foi repetida e passou em **44/44** casos.
+
+Com o `.env` apontando exclusivamente para o PostgreSQL local e com chaves
+sintéticas de dados/índices, os comandos usados foram:
+
+```powershell
+node --disable-warning=ExperimentalWarning --import=./tests/setup.mjs --test --test-concurrency=4 tests/importacao-bancos.test.mjs tests/importacao-normalizada.test.mjs tests/importacao-historica.test.mjs tests/importacao-upload.test.mjs tests/importadores.test.mjs tests/protecao-pg.test.mjs tests/telegram-vinculo.test.mjs tests/migracoes.test.mjs tests/galeria.test.mjs
+node --disable-warning=ExperimentalWarning --import=./tests/setup.mjs --test --test-concurrency=4 tests/pdf-fatura.test.mjs tests/casca.test.mjs tests/identidade.test.mjs tests/vercel-pacote.test.mjs tests/deploy.test.mjs
+node --disable-warning=ExperimentalWarning --import=./tests/setup.mjs --test --test-name-pattern=README tests/local.test.mjs
+```
+
+Os registros locais ficam em `.vercel/etapa3-foco.log`,
+`.vercel/etapa3-complementares.log`, `.vercel/etapa3-readme.log` e
+`.vercel/etapa3-bancos-final.log`, fora do Git.
+A matriz mantém fatura OFX do Nubank pendente; não foi incluída nesta rodada.
+Layouts oficiais distintos dos sintéticos, PDFs degradados e documentos
+reais continuam exigindo validação própria. As duas pendências de domínio
+anteriores (linha sobreposta pertencendo a um lote e transferência ambígua
+sem escolha da outra perna) permanecem.
+
+### Produção e resguardos preservados
+
+A Vercel confirmou o domínio público no mesmo deploy
+`dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2`, em estado `READY`. A consulta ao banco
+foi executada com `yf_runtime`, CA validada e `BEGIN READ ONLY`, sem chaves
+de decifragem nem leitura de anexos:
+
+| Verificação | Resultado |
+|---|---|
+| Assinantes no registro | 4 |
+| E-mails legíveis nas linhas físicas | 0 |
+| Tabelas com RLS habilitada e forçada | 485/485 |
+| Views com `security_invoker` | 479/479 |
+| `yf_runtime` | sem `BYPASSRLS` e sem superusuário |
+| `/api/saude` | 200 |
+| Webhooks WhatsApp e Instagram | 404 em ambos |
+| Resguardos do corte `etapa4-corte-*` | 26, não vazios; SHA-256 e tamanhos iguais antes/depois |
+
+Sem deploy, promoção, push, migration em produção, mudança de credenciais
+ou contratação. Open Finance segue em pausa e canais Meta desligados.
+A política da etapa 2 permanece: OCR local como padrão, nenhuma IA externa
+habilitada; custo e uso externo de documentos reais exigem autorização
+prévia do titular. Nenhum anexo real entrou no Git, nos testes ou em
+provedores externos nesta retomada.
+
+O servidor visual local foi encerrado e o seu único schema sintético
+remanescente foi removido; a consulta final encontrou zero schemas de
+tenant no cluster de teste. O PostgreSQL local foi parado. As evidências
+brutas do Chrome foram transferidas para `.vercel/chrome-etapa3`; o checkout
+`escala_app` ficou apenas com a alteração pré-existente em `AGENTS.md`.
