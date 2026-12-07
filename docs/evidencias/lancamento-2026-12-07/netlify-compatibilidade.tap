@@ -1,0 +1,12 @@
+✔ PORTÃO: cada chave de configHospedado chega ao destino real nos entrypoints (10.3784ms)
+✔ DoD — o endereço de escuta: ENDERECO é loopback, ENDERECO_HOSPEDADO é a única literal aberta (87.949ms)
+✔ MODO — a exceção de dev aceita http só em loopback da lista, e só ligada (0.6562ms)
+✔ URL não desliga TLS nem substitui a CA; conexão remota verifica certificado em todos os ambientes (3.7082ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 350.5487

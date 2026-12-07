@@ -1,0 +1,107 @@
+✖ Netlify exige ambiente explícito e recusa contexto indefinido ou plataformas conflitantes (2.1706ms)
+✖ Netlify aceita sites separados no contexto production, mas confere modo Stripe também fora do cadastro (0.4565ms)
+✖ Netlify exige segredo compartilhado, CA, chaves e conexão de provisionamento em todos os contextos (0.2874ms)
+✖ Netlify nunca admite exceção de HTTP loopback nem TLS sem CA (0.2204ms)
+✖ Netlify verifica ambos os papéis reais e permissões sem abrir rede neste teste (6.6657ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 195.4856
+
+✖ failing tests:
+
+test at tests\netlify-seguranca.test.mjs:18:1
+✖ Netlify exige ambiente explícito e recusa contexto indefinido ou plataformas conflitantes (2.1706ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: {"YF_AMBIENTE":""}
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/netlify-seguranca.test.mjs:21:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.start (node:internal/test_runner/test:1242:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /Netlify|NETLIFY|CONTEXT|YF_AMBIENTE|plataforma/i,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests\netlify-seguranca.test.mjs:25:1
+✖ Netlify aceita sites separados no contexto production, mas confere modo Stripe também fora do cadastro (0.4565ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/netlify-seguranca.test.mjs:32:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /Stripe|STRIPE/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests\netlify-seguranca.test.mjs:39:1
+✖ Netlify exige segredo compartilhado, CA, chaves e conexão de provisionamento em todos os contextos (0.2874ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: production: YF_SEGREDO_ACCESS
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/netlify-seguranca.test.mjs:42:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests\netlify-seguranca.test.mjs:46:1
+✖ Netlify nunca admite exceção de HTTP loopback nem TLS sem CA (0.2204ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/netlify-seguranca.test.mjs:47:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /YF_DEV_LOOPBACK_HTTP/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests\netlify-seguranca.test.mjs:54:1
+✖ Netlify verifica ambos os papéis reais e permissões sem abrir rede neste teste (6.6657ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + []
+  - [
+  -   'yf_provisionador',
+  -   'yf_runtime'
+  - ]
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/netlify-seguranca.test.mjs:76:12)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'yf_provisionador', 'yf_runtime' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

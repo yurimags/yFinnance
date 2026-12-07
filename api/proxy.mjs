@@ -57,6 +57,7 @@ import { SCHEMA_REGISTRO, nomeDeSchemaExiste } from '../src/core/esquemas.mjs';
 import { schemaDoTenant } from '../src/core/banco.mjs';
 import { criarManipulador } from '../src/http/rotas.mjs';
 import { carregarEnv } from '../src/core/env.mjs';
+import { protecaoHospedadaObrigatoria } from '../src/core/ambiente-hospedado.mjs';
 import { verificarPapeisDeProducao } from '../src/core/conexao.mjs';
 import { configuracaoDeChaves } from '../src/core/chaves-dados.mjs';
 import { configHospedado, ErroDeConfiguracao } from '../src/core/modo.mjs';
@@ -88,7 +89,7 @@ async function montarContexto() {
   const metaAtiva = CANAIS_META.some((canal) => configMeta(canal));
   const pendentesRegistro = metaAtiva ? [] : ['006-canais-meta.sql'];
   const pendentesTenant = configMeta('instagram') ? [] : ['007-canal-instagram.sql'];
-  if (process.env.VERCEL_ENV === 'production') {
+  if (protecaoHospedadaObrigatoria()) {
     configuracaoDeChaves({ obrigatoria: true });
     await verificarPapeisDeProducao();
   }

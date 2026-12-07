@@ -1,0 +1,16 @@
+14:42:59  app           ERRO: configuração incompleta: o app exige variáveis que não estão definidas:
+
+  · YF_HOSTS (domínios que podem aparecer no header Host, separados por vírgula)
+  · STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)
+  · STRIPE_SECRET_KEY não tem a forma de chave secreta ou restrita do Stripe
+  · STRIPE_PRICE_ID (o preço da assinatura, criado no Dashboard — nunca no código)
+  · YF_ASSINANTE (o assinante único servido por esta instância) ou YF_DOMINIO_ASSINANTES (o domínio do modo multi-assinante) — sem uma das duas o app sobe e responde 500 em toda rota de dados, porque não sabe de quem é o banco
+✔ Netlify: contexto da plataforma nunca é interpretado como ServerResponse Node (322.0018ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 469.5264

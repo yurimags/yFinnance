@@ -1,0 +1,28 @@
+✖ Netlify: contexto da plataforma nunca é interpretado como ServerResponse Node (3.2255ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 126.5918
+
+✖ failing tests:
+
+test at tests\netlify-adaptador.test.mjs:6:1
+✖ Netlify: contexto da plataforma nunca é interpretado como ServerResponse Node (3.2255ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\yuri_\.codex\worktrees\yfinnance-lancamento\financas\netlify\functions\yfinnance.mjs' imported from C:\Users\yuri_\.codex\worktrees\yfinnance-lancamento\financas\tests\netlify-adaptador.test.mjs
+      at finalizeResolution (node:internal/modules/esm/resolve:271:11)
+      at moduleResolve (node:internal/modules/esm/resolve:865:10)
+      at defaultResolve (node:internal/modules/esm/resolve:992:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:701:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:721:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:759:56)
+      at #resolve (node:internal/modules/esm/loader:683:17)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:603:35)
+      at node:internal/modules/esm/loader:632:32
+      at TracingChannel.tracePromise (node:diagnostics_channel:362:14) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/netlify/functions/yfinnance.mjs'
+  }

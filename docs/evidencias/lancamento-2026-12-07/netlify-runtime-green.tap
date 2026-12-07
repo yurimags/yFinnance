@@ -1,0 +1,72 @@
+TAP version 13
+# 14:59:00  app           ERRO: configuração incompleta: o app exige variáveis que não estão definidas:
+#   · YF_HOSTS (domínios que podem aparecer no header Host, separados por vírgula)
+#   · STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)
+#   · STRIPE_SECRET_KEY não tem a forma de chave secreta ou restrita do Stripe
+#   · STRIPE_PRICE_ID (o preço da assinatura, criado no Dashboard — nunca no código)
+#   · YF_DATABASE_URL_PROVISIONAMENTO é obrigatória na Netlify
+#   · STRIPE_SECRET_KEY precisa pertencer ao ambiente Stripe definido por YF_AMBIENTE
+#   · YF_ASSINANTE (o assinante único servido por esta instância) ou YF_DOMINIO_ASSINANTES (o domínio do modo multi-assinante) — sem uma das duas o app sobe e responde 500 em toda rota de dados, porque não sabe de quem é o banco
+# Subtest: Netlify: contexto da plataforma nunca é interpretado como ServerResponse Node
+ok 1 - Netlify: contexto da plataforma nunca é interpretado como ServerResponse Node
+  ---
+  duration_ms: 223.4536
+  type: 'test'
+  ...
+# Subtest: Netlify: contexto confiável do runtime inicializa marcadores ausentes no processo
+ok 2 - Netlify: contexto confiável do runtime inicializa marcadores ausentes no processo
+  ---
+  duration_ms: 0.3892
+  type: 'test'
+  ...
+# Subtest: Netlify: contexto ausente, conflitante ou produção em preview não vira modo local
+ok 3 - Netlify: contexto ausente, conflitante ou produção em preview não vira modo local
+  ---
+  duration_ms: 0.5015
+  type: 'test'
+  ...
+# Subtest: Netlify exige ambiente explícito e recusa contexto indefinido ou plataformas conflitantes
+ok 4 - Netlify exige ambiente explícito e recusa contexto indefinido ou plataformas conflitantes
+  ---
+  duration_ms: 3.1404
+  type: 'test'
+  ...
+# Subtest: Netlify aceita sites separados no contexto production, mas confere modo Stripe também fora do cadastro
+ok 5 - Netlify aceita sites separados no contexto production, mas confere modo Stripe também fora do cadastro
+  ---
+  duration_ms: 2.8987
+  type: 'test'
+  ...
+# Subtest: Netlify exige segredo compartilhado, CA, chaves e conexão de provisionamento em todos os contextos
+ok 6 - Netlify exige segredo compartilhado, CA, chaves e conexão de provisionamento em todos os contextos
+  ---
+  duration_ms: 2.4124
+  type: 'test'
+  ...
+# Subtest: Netlify nunca admite exceção de HTTP loopback nem TLS sem CA
+ok 7 - Netlify nunca admite exceção de HTTP loopback nem TLS sem CA
+  ---
+  duration_ms: 2.2702
+  type: 'test'
+  ...
+# Subtest: Netlify verifica ambos os papéis reais e permissões sem abrir rede neste teste
+ok 8 - Netlify verifica ambos os papéis reais e permissões sem abrir rede neste teste
+  ---
+  duration_ms: 10.8146
+  type: 'test'
+  ...
+# Subtest: Netlify: webhook legado sem vínculo recusa antes de abrir qualquer tenant
+ok 9 - Netlify: webhook legado sem vínculo recusa antes de abrir qualquer tenant
+  ---
+  duration_ms: 1.6459
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 362.5053

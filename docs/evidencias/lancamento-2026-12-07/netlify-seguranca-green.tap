@@ -1,0 +1,22 @@
+✔ Netlify exige ambiente explícito e recusa contexto indefinido ou plataformas conflitantes (3.2068ms)
+✔ Netlify aceita sites separados no contexto production, mas confere modo Stripe também fora do cadastro (4.3169ms)
+✔ Netlify exige segredo compartilhado, CA, chaves e conexão de provisionamento em todos os contextos (1.7281ms)
+✔ Netlify nunca admite exceção de HTTP loopback nem TLS sem CA (1.9397ms)
+✔ Netlify verifica ambos os papéis reais e permissões sem abrir rede neste teste (13.4985ms)
+✔ ACCESS: sem segredo definido, a segunda instância recusa o token da primeira (89.0108ms)
+✔ ACCESS: com o mesmo segredo, a segunda instância aceita o token da primeira (7.779ms)
+✔ ACCESS: segredo diferente continua recusando (7.3852ms)
+✔ ACCESS: segredo curto ou vazio é recusado (4.6837ms)
+✔ MODO: no Vercel, YF_SEGREDO_ACCESS é obrigatória (2.2181ms)
+✔ MODO: YF_SEGREDO_ACCESS curta ou igual ao segredo de provisionamento é recusada (0.4782ms)
+✔ MODO: fora do Vercel, sem YF_SEGREDO_ACCESS, o processo único sorteia o próprio (0.3668ms)
+✔ PORTÃO: os dois entrypoints entregam o segredo ao módulo de autenticação (2.3765ms)
+✔ PORTÃO: .env.example documenta YF_SEGREDO_ACCESS (1.9239ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 308.5751

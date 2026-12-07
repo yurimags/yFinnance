@@ -40,6 +40,7 @@ desktop.ini
 .idea/
 
 .vercel
+.netlify/
 .env*
 
 # ⛔ A negação PRECISA vir depois do `.env*` acima, que o `vercel link`

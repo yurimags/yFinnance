@@ -1,0 +1,61 @@
+TAP version 13
+# 14:58:59  app           ERRO: configuração incompleta: o app exige variáveis que não estão definidas:
+#   · YF_HOSTS (domínios que podem aparecer no header Host, separados por vírgula)
+#   · STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)
+#   · STRIPE_SECRET_KEY não tem a forma de chave secreta ou restrita do Stripe
+#   · STRIPE_PRICE_ID (o preço da assinatura, criado no Dashboard — nunca no código)
+#   · YF_ASSINANTE (o assinante único servido por esta instância) ou YF_DOMINIO_ASSINANTES (o domínio do modo multi-assinante) — sem uma das duas o app sobe e responde 500 em toda rota de dados, porque não sabe de quem é o banco
+# Subtest: Netlify: contexto da plataforma nunca é interpretado como ServerResponse Node
+ok 1 - Netlify: contexto da plataforma nunca é interpretado como ServerResponse Node
+  ---
+  duration_ms: 188.278
+  type: 'test'
+  ...
+# Subtest: Netlify: contexto confiável do runtime inicializa marcadores ausentes no processo
+not ok 2 - Netlify: contexto confiável do runtime inicializa marcadores ausentes no processo
+  ---
+  duration_ms: 0.517
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\netlify-adaptador.test.mjs:34:1'
+  failureType: 'testCodeFailure'
+  error: 'configurarAmbienteNetlify is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/netlify-adaptador.test.mjs:37:3)
+    async Test.run (node:internal/test_runner/test:1389:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:960:7)
+  ...
+# Subtest: Netlify: contexto ausente, conflitante ou produção em preview não vira modo local
+not ok 3 - Netlify: contexto ausente, conflitante ou produção em preview não vira modo local
+  ---
+  duration_ms: 1.0306
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\netlify-adaptador.test.mjs:47:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+
+    + 'undefined'
+    - 'function'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'function'
+  actual: 'undefined'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/netlify-adaptador.test.mjs:49:10)
+    async Test.run (node:internal/test_runner/test:1389:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:960:7)
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 1
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 312.9585

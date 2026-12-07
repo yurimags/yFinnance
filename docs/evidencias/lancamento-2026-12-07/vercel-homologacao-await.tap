@@ -1,0 +1,16 @@
+✔ DoD — nenhuma Promise usada como se fosse o valor em src/ (armadilha 58) (999.8596ms)
+✔ DoD — nenhuma Promise usada como se fosse o valor em tests/ (armadilha 58) (1284.5525ms)
+✔ DoD — nenhuma Promise usada como se fosse o valor em infra/ (armadilha 58) (109.8713ms)
+✔ o portão reprova de verdade — os cinco motivos, um a um (0.8124ms)
+✔ o portão NÃO reprova o que é legítimo — e é isso que o mantém ligado (0.4957ms)
+✔ declaradosAsync — as quatro formas de declarar, e nenhuma síncrona junto (0.2754ms)
+✔ a resolução é por IMPORT — o mesmo nome, síncrono num módulo e async noutro (0.318ms)
+✔ wrapper sem async que retorna transacao é vigiado no import de namespace (0.2778ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2496.7934

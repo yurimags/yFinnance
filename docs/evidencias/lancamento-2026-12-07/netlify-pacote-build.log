@@ -1,0 +1,2 @@
+sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+{"funcoes":[{"nome":"yfinnance","bundler":"none","motivo":"none-override","runtime":"nodejs22.x","api":2,"rotas":[{"pattern":"/api","literal":"/api","methods":[]},{"pattern":"/api/*","expression":"^\\/api(?:\\/(.*))\\/?$","methods":[]}]}],"zip":{"bytes":50347368,"sha256":"4c38ee68f8cdb1896836b52c3ed15d06f596d2bb34f4d94d84a14723adf3a511","arquivos":765,"bytesExtraidos":109297294,"segredos":[]},"publicos":44}

@@ -1,0 +1,38 @@
+15:04:20  app           ERRO: configuração incompleta: o app exige variáveis que não estão definidas:
+
+  · YF_HOSTS (domínios que podem aparecer no header Host, separados por vírgula)
+  · STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)
+  · STRIPE_SECRET_KEY não tem a forma de chave secreta ou restrita do Stripe
+  · STRIPE_PRICE_ID (o preço da assinatura, criado no Dashboard — nunca no código)
+  · YF_DATABASE_URL_PROVISIONAMENTO é obrigatória na Netlify
+  · STRIPE_SECRET_KEY precisa pertencer ao ambiente Stripe definido por YF_AMBIENTE ou pelo contexto do deploy
+  · YF_ASSINANTE (o assinante único servido por esta instância) ou YF_DOMINIO_ASSINANTES (o domínio do modo multi-assinante) — sem uma das duas o app sobe e responde 500 em toda rota de dados, porque não sabe de quem é o banco
+✔ Netlify: contexto da plataforma nunca é interpretado como ServerResponse Node (192.079ms)
+✔ Netlify: contexto confiável do runtime inicializa marcadores ausentes no processo (0.3079ms)
+✔ Netlify: contexto ausente, conflitante ou produção em preview não vira modo local (0.4217ms)
+✔ Netlify exige ambiente explícito e recusa contexto indefinido ou plataformas conflitantes (1.9094ms)
+✔ Netlify aceita sites separados no contexto production, mas confere modo Stripe também fora do cadastro (1.8541ms)
+✔ Netlify exige segredo compartilhado, CA, chaves e conexão de provisionamento em todos os contextos (1.0663ms)
+✔ Netlify nunca admite exceção de HTTP loopback nem TLS sem CA (1.0527ms)
+✔ Netlify e Vercel homologação verificam papéis e permissões sem abrir rede neste teste (10.5045ms)
+✔ Vercel production pode ser homologação explícita, com Stripe test nos dois modos de cadastro (0.6158ms)
+✔ Vercel preserva defaults production/live e preview/test sem YF_AMBIENTE, inclusive fora do cadastro (0.716ms)
+✔ Vercel recusa ambiente explícito inválido e produção financeira fora do contexto production (0.7255ms)
+✔ Vercel production homologação conserva guarda obrigatória de CA e cifra (0.5522ms)
+✔ ACCESS: sem segredo definido, a segunda instância recusa o token da primeira (52.2415ms)
+✔ ACCESS: com o mesmo segredo, a segunda instância aceita o token da primeira (4.2484ms)
+✔ ACCESS: segredo diferente continua recusando (3.6153ms)
+✔ ACCESS: segredo curto ou vazio é recusado (1.6606ms)
+✔ MODO: no Vercel, YF_SEGREDO_ACCESS é obrigatória (0.777ms)
+✔ MODO: YF_SEGREDO_ACCESS curta ou igual ao segredo de provisionamento é recusada (0.2072ms)
+✔ MODO: fora do Vercel, sem YF_SEGREDO_ACCESS, o processo único sorteia o próprio (0.12ms)
+✔ PORTÃO: os dois entrypoints entregam o segredo ao módulo de autenticação (0.6156ms)
+✔ PORTÃO: .env.example documenta YF_SEGREDO_ACCESS (0.2784ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 282.1611

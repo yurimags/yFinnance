@@ -1,0 +1,3 @@
+sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+14:54:40  app           ERRO: configuração incompleta: CONTEXT Netlify precisa ser production, deploy-preview ou branch-deploy
+{"rede":"docker --network none","status":503,"corpo":"{\"erro\":\"serviço temporariamente indisponível\"}"}

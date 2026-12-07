@@ -1,0 +1,1690 @@
+{
+  "criado_em": "2026-12-07T17:49:15.306Z",
+  "imagem": "node@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+  "node": "v22.23.5",
+  "ferramentas": {
+    "config": "25.8.1",
+    "zipItAndShipIt": "16.7.0"
+  },
+  "configuracao": {
+    "publish": "/prova/app/src/web",
+    "functions": {
+      "*": {
+        "included_files": [
+          "package.json",
+          "src/migrations-pg/**",
+          "node_modules/@tesseract.js-data/por/4.0.0_best_int/**",
+          "node_modules/tesseract.js/src/**",
+          "node_modules/tesseract.js-core/**",
+          "node_modules/pdfjs-dist/legacy/build/**",
+          "node_modules/@napi-rs/canvas/**",
+          "node_modules/@napi-rs/canvas-linux-x64-gnu/**"
+        ],
+        "node_bundler": "zisi"
+      }
+    },
+    "headers": [
+      {
+        "for": "/*",
+        "values": {
+          "Content-Security-Policy": "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "no-referrer",
+          "X-Frame-Options": "DENY",
+          "Cross-Origin-Resource-Policy": "same-origin",
+          "Cross-Origin-Opener-Policy": "same-origin",
+          "Cache-Control": "no-store",
+          "Strict-Transport-Security": "max-age=63072000; includeSubDomains"
+        }
+      }
+    ]
+  },
+  "funcoes": [
+    {
+      "bootstrapVersion": "2.24.0",
+      "bundler": "nft",
+      "bundlerReason": "v2-nft",
+      "config": {
+        "nodeBundler": "zisi",
+        "includedFiles": [
+          "package.json",
+          "src/migrations-pg/**",
+          "node_modules/@tesseract.js-data/por/4.0.0_best_int/**",
+          "node_modules/tesseract.js/src/**",
+          "node_modules/tesseract.js-core/**",
+          "node_modules/pdfjs-dist/legacy/build/**",
+          "node_modules/@napi-rs/canvas/**",
+          "node_modules/@napi-rs/canvas-linux-x64-gnu/**"
+        ],
+        "nodeVersion": "22",
+        "path": [
+          "/api",
+          "/api/*"
+        ]
+      },
+      "entryFilename": "___netlify-entry-point.mjs",
+      "inputs": [
+        "/prova/app/netlify/functions/yfinnance.mjs",
+        "/prova/app/src/migrations-pg/tenant/007-canal-instagram.sql",
+        "/prova/app/src/migrations-pg/tenant/006-dados-cifrados.sql",
+        "/prova/app/src/migrations-pg/tenant/009-idempotencia-parcelamentos.sql",
+        "/prova/app/src/migrations-pg/tenant/008-extrato-pdf.sql",
+        "/prova/app/src/migrations-pg/tenant/005-rls.sql",
+        "/prova/app/src/migrations-pg/tenant/004-telegram-updates.sql",
+        "/prova/app/src/migrations-pg/tenant/002-semear.sql",
+        "/prova/app/src/migrations-pg/tenant/003-arquivos-importados.sql",
+        "/prova/app/src/migrations-pg/tenant/001-inicial.sql",
+        "/prova/app/src/migrations-pg/bootstrap/002-papeis-e-rls.sql",
+        "/prova/app/src/migrations-pg/bootstrap/001-extensoes-e-util.sql",
+        "/prova/app/src/migrations-pg/bootstrap/004-armazenamento-cifrado-v1.sql",
+        "/prova/app/src/migrations-pg/bootstrap/003-cifra-dados.sql",
+        "/prova/app/src/migrations-pg/registro/007-exclusao-atomica.sql",
+        "/prova/app/src/migrations-pg/registro/008-pedidos-operador.sql",
+        "/prova/app/src/migrations-pg/registro/009-solicitacoes-direitos.sql",
+        "/prova/app/src/migrations-pg/registro/006-canais-meta.sql",
+        "/prova/app/src/migrations-pg/registro/005-telegram-vinculos.sql",
+        "/prova/app/src/migrations-pg/registro/004-dados-cifrados.sql",
+        "/prova/app/src/migrations-pg/registro/003-rls.sql",
+        "/prova/app/src/migrations-pg/registro/002-cortesia-de-licenca.sql",
+        "/prova/app/src/migrations-pg/registro/001-inicial.sql",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+        "/prova/app/node_modules/tesseract.js/package.json",
+        "/prova/app/node_modules/tesseract.js/src/index.js",
+        "/prova/app/node_modules/@tesseract.js-data/por/package.json",
+        "/prova/app/node_modules/@tesseract.js-data/por/index.js",
+        "/prova/app/node_modules/pg/package.json",
+        "/prova/app/node_modules/pg/esm/index.mjs",
+        "/prova/app/node_modules/tesseract.js/src/createWorker.js",
+        "/prova/app/node_modules/tesseract.js/src/createScheduler.js",
+        "/prova/app/node_modules/tesseract.js/src/Tesseract.js",
+        "/prova/app/node_modules/tesseract.js/src/constants/languages.js",
+        "/prova/app/node_modules/tesseract.js/src/constants/PSM.js",
+        "/prova/app/node_modules/tesseract.js/src/constants/OEM.js",
+        "/prova/app/node_modules/tesseract.js/src/utils/log.js",
+        "/prova/app/node_modules/pg/lib/index.js",
+        "/prova/app/node_modules/@tesseract.js-data/por/4.0.0/por.traineddata.gz",
+        "/prova/app/node_modules/tesseract.js/src/utils/getId.js",
+        "/prova/app/node_modules/tesseract.js/src/utils/resolvePaths.js",
+        "/prova/app/node_modules/tesseract.js/src/createJob.js",
+        "/prova/app/node_modules/regenerator-runtime/runtime.js",
+        "/prova/app/node_modules/regenerator-runtime/package.json",
+        "/prova/app/node_modules/pg/lib/client.js",
+        "/prova/app/node_modules/pg/lib/defaults.js",
+        "/prova/app/node_modules/pg/lib/result.js",
+        "/prova/app/node_modules/pg/lib/connection.js",
+        "/prova/app/node_modules/pg/lib/utils.js",
+        "/prova/app/node_modules/pg/lib/type-overrides.js",
+        "/prova/app/node_modules/tesseract.js/src/utils/getEnvironment.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/index.js",
+        "/prova/app/node_modules/pg/lib/native/index.js",
+        "/prova/app/node_modules/pg/lib/connection-parameters.js",
+        "/prova/app/node_modules/pg/lib/query.js",
+        "/prova/app/node_modules/pg/lib/stream.js",
+        "/prova/app/node_modules/pg/lib/crypto/utils.js",
+        "/prova/app/node_modules/pg/lib/crypto/sasl.js",
+        "/prova/app/node_modules/pg-pool/package.json",
+        "/prova/app/node_modules/pg-pool/index.js",
+        "/prova/app/node_modules/pg-types/package.json",
+        "/prova/app/node_modules/pg-types/index.js",
+        "/prova/app/node_modules/pg-protocol/package.json",
+        "/prova/app/node_modules/pg-protocol/dist/index.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/onMessage.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/spawnWorker.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/defaultOptions.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/terminateWorker.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/send.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/loadImage.js",
+        "/prova/app/node_modules/pg/lib/native/client.js",
+        "/prova/app/node_modules/pgpass/package.json",
+        "/prova/app/node_modules/pg/lib/crypto/cert-signatures.js",
+        "/prova/app/node_modules/pgpass/lib/index.js",
+        "/prova/app/node_modules/pg-types/lib/binaryParsers.js",
+        "/prova/app/node_modules/pg-types/lib/textParsers.js",
+        "/prova/app/node_modules/pg-types/lib/builtins.js",
+        "/prova/app/node_modules/pg-types/lib/arrayParser.js",
+        "/prova/app/node_modules/pg-protocol/dist/messages.js",
+        "/prova/app/node_modules/pg-protocol/dist/serializer.js",
+        "/prova/app/node_modules/pg-connection-string/package.json",
+        "/prova/app/node_modules/pg-connection-string/index.js",
+        "/prova/app/node_modules/pg-protocol/dist/parser.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/node/index.js",
+        "/prova/app/node_modules/pg-cloudflare/package.json",
+        "/prova/app/node_modules/tesseract.js/src/constants/defaultOptions.js",
+        "/prova/app/node_modules/pg/lib/native/query.js",
+        "/prova/app/node_modules/pg-cloudflare/dist/empty.js",
+        "/prova/app/node_modules/pgpass/lib/helper.js",
+        "/prova/app/node_modules/pg-protocol/dist/buffer-reader.js",
+        "/prova/app/node_modules/pg-protocol/dist/buffer-writer.js",
+        "/prova/app/node_modules/pg-cloudflare/dist/index.js",
+        "/prova/app/node_modules/is-url/index.js",
+        "/prova/app/node_modules/node-fetch/package.json",
+        "/prova/app/node_modules/node-fetch/lib/index.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/node/getCore.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/node/cache.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/node/gunzip.js",
+        "/prova/app/node_modules/is-url/package.json",
+        "/prova/app/node_modules/postgres-date/package.json",
+        "/prova/app/node_modules/postgres-date/index.js",
+        "/prova/app/node_modules/postgres-array/package.json",
+        "/prova/app/node_modules/postgres-array/index.js",
+        "/prova/app/node_modules/postgres-interval/package.json",
+        "/prova/app/node_modules/postgres-interval/index.js",
+        "/prova/app/node_modules/postgres-bytea/package.json",
+        "/prova/app/node_modules/postgres-bytea/index.js",
+        "/prova/app/node_modules/pg-int8/index.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/index.js",
+        "/prova/app/node_modules/pg-int8/package.json",
+        "/prova/app/node_modules/split2/package.json",
+        "/prova/app/node_modules/split2/index.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-relaxedsimd.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-simd.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-lstm.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-simd-lstm.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core.js",
+        "/prova/app/node_modules/tesseract.js-core/package.json",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/utils/setImage.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/utils/dump.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/constants/defaultOutput.js",
+        "/prova/app/node_modules/wasm-feature-detect/package.json",
+        "/prova/app/node_modules/wasm-feature-detect/dist/cjs/index.cjs",
+        "/prova/app/node_modules/xtend/mutable.js",
+        "/prova/app/node_modules/xtend/package.json",
+        "/prova/app/node_modules/whatwg-url/package.json",
+        "/prova/app/node_modules/whatwg-url/lib/public-api.js",
+        "/prova/app/node_modules/tesseract.js/src/constants/imageType.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/utils/arrayBufferToBase64.js",
+        "/prova/app/node_modules/whatwg-url/lib/URL.js",
+        "/prova/app/node_modules/whatwg-url/lib/url-state-machine.js",
+        "/prova/app/node_modules/bmp-js/package.json",
+        "/prova/app/node_modules/bmp-js/index.js",
+        "/prova/app/node_modules/whatwg-url/lib/utils.js",
+        "/prova/app/node_modules/whatwg-url/lib/URL-impl.js",
+        "/prova/app/node_modules/bmp-js/lib/decoder.js",
+        "/prova/app/node_modules/bmp-js/lib/encoder.js",
+        "/prova/app/node_modules/tr46/package.json",
+        "/prova/app/node_modules/tr46/index.js",
+        "/prova/app/node_modules/webidl-conversions/package.json",
+        "/prova/app/node_modules/webidl-conversions/lib/index.js",
+        "/prova/app/node_modules/tr46/lib/mappingTable.json",
+        "/prova/app/src/core/datas.mjs",
+        "/prova/app/src/core/log.mjs",
+        "/prova/app/src/core/ambiente-hospedado.mjs",
+        "/prova/app/src/core/tls-pg.mjs",
+        "/prova/app/src/core/conexao.mjs",
+        "/prova/app/src/core/chaves-dados.mjs",
+        "/prova/app/src/core/banco.mjs",
+        "/prova/app/src/core/migracoes.mjs",
+        "/prova/app/src/core/modo.mjs",
+        "/prova/app/src/core/tenant.mjs",
+        "/prova/app/src/core/esquemas.mjs",
+        "/prova/app/src/core/assinantes.mjs",
+        "/prova/app/src/core/ciclo-tenant.mjs",
+        "/prova/app/src/http/tenants.mjs",
+        "/prova/app/src/http/seguranca.mjs",
+        "/prova/app/src/core/backup.mjs",
+        "/prova/app/src/core/money.mjs",
+        "/prova/app/src/dominio/auditoria.mjs",
+        "/prova/app/src/dominio/contas.mjs",
+        "/prova/app/src/dominio/auth.mjs",
+        "/prova/app/src/dominio/direitos.mjs",
+        "/prova/app/src/dominio/exportacao-protegida.mjs",
+        "/prova/app/src/http/multipart.mjs",
+        "/prova/app/src/dominio/categorias.mjs",
+        "/prova/app/src/importadores/dedupe.mjs",
+        "/prova/app/src/dominio/transacoes.mjs",
+        "/prova/app/src/importadores/documento.mjs",
+        "/prova/app/src/importadores/csv.mjs",
+        "/prova/app/src/importadores/ofx.mjs",
+        "/prova/app/src/importadores/pdf-fatura.mjs",
+        "/prova/app/src/integracoes/ocr.mjs",
+        "/prova/app/src/importadores/pdf-documento.mjs",
+        "/prova/app/src/importadores/natureza.mjs",
+        "/prova/app/src/dominio/interpretar.mjs",
+        "/prova/app/src/dominio/categorizar.mjs",
+        "/prova/app/src/dominio/assinaturas.mjs",
+        "/prova/app/src/dominio/faturas.mjs",
+        "/prova/app/src/dominio/importacao.mjs",
+        "/prova/app/src/dominio/parcelamentos.mjs",
+        "/prova/app/src/dominio/reconciliacao.mjs",
+        "/prova/app/src/dominio/orcamentos.mjs",
+        "/prova/app/src/dominio/fluxo.mjs",
+        "/prova/app/src/dominio/relatorios.mjs",
+        "/prova/app/src/integracoes/ia-comprovantes.mjs",
+        "/prova/app/src/dominio/comprovantes.mjs",
+        "/prova/app/src/dominio/entrada.mjs",
+        "/prova/app/src/integracoes/telegram.mjs",
+        "/prova/app/src/integracoes/ia.mjs",
+        "/prova/app/src/dominio/assistente.mjs",
+        "/prova/app/src/dominio/vinculo-chat.mjs",
+        "/prova/app/src/dominio/telegram-vinculo.mjs",
+        "/prova/app/src/integracoes/meta-mensagens.mjs",
+        "/prova/app/src/dominio/meta-vinculo.mjs",
+        "/prova/app/src/core/exclusao.mjs",
+        "/prova/app/src/dominio/admin.mjs",
+        "/prova/app/src/integracoes/stripe.mjs",
+        "/prova/app/src/cobranca.mjs",
+        "/prova/app/src/http/cadastro.mjs",
+        "/prova/app/src/http/api.mjs",
+        "/prova/app/src/http/rotas.mjs",
+        "/prova/app/src/dominio/invariantes.mjs",
+        "/prova/app/src/app.mjs",
+        "/prova/app/src/core/env.mjs",
+        "/prova/app/api/proxy.mjs"
+      ],
+      "includedFiles": [
+        "/prova/app/package.json",
+        "/prova/app/src/migrations-pg/bootstrap/001-extensoes-e-util.sql",
+        "/prova/app/src/migrations-pg/bootstrap/002-papeis-e-rls.sql",
+        "/prova/app/src/migrations-pg/bootstrap/003-cifra-dados.sql",
+        "/prova/app/src/migrations-pg/bootstrap/004-armazenamento-cifrado-v1.sql",
+        "/prova/app/src/migrations-pg/registro/001-inicial.sql",
+        "/prova/app/src/migrations-pg/registro/002-cortesia-de-licenca.sql",
+        "/prova/app/src/migrations-pg/registro/003-rls.sql",
+        "/prova/app/src/migrations-pg/registro/004-dados-cifrados.sql",
+        "/prova/app/src/migrations-pg/registro/005-telegram-vinculos.sql",
+        "/prova/app/src/migrations-pg/registro/006-canais-meta.sql",
+        "/prova/app/src/migrations-pg/registro/007-exclusao-atomica.sql",
+        "/prova/app/src/migrations-pg/registro/008-pedidos-operador.sql",
+        "/prova/app/src/migrations-pg/registro/009-solicitacoes-direitos.sql",
+        "/prova/app/src/migrations-pg/tenant/001-inicial.sql",
+        "/prova/app/src/migrations-pg/tenant/002-semear.sql",
+        "/prova/app/src/migrations-pg/tenant/003-arquivos-importados.sql",
+        "/prova/app/src/migrations-pg/tenant/004-telegram-updates.sql",
+        "/prova/app/src/migrations-pg/tenant/005-rls.sql",
+        "/prova/app/src/migrations-pg/tenant/006-dados-cifrados.sql",
+        "/prova/app/src/migrations-pg/tenant/007-canal-instagram.sql",
+        "/prova/app/src/migrations-pg/tenant/008-extrato-pdf.sql",
+        "/prova/app/src/migrations-pg/tenant/009-idempotencia-parcelamentos.sql",
+        "/prova/app/node_modules/@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz",
+        "/prova/app/node_modules/tesseract.js/src/Tesseract.js",
+        "/prova/app/node_modules/tesseract.js/src/createJob.js",
+        "/prova/app/node_modules/tesseract.js/src/createScheduler.js",
+        "/prova/app/node_modules/tesseract.js/src/createWorker.js",
+        "/prova/app/node_modules/tesseract.js/src/index.d.ts",
+        "/prova/app/node_modules/tesseract.js/src/index.js",
+        "/prova/app/node_modules/tesseract.js/src/utils/getEnvironment.js",
+        "/prova/app/node_modules/tesseract.js/src/utils/getId.js",
+        "/prova/app/node_modules/tesseract.js/src/utils/log.js",
+        "/prova/app/node_modules/tesseract.js/src/utils/resolvePaths.js",
+        "/prova/app/node_modules/tesseract.js/src/constants/OEM.js",
+        "/prova/app/node_modules/tesseract.js/src/constants/PSM.js",
+        "/prova/app/node_modules/tesseract.js/src/constants/defaultOptions.js",
+        "/prova/app/node_modules/tesseract.js/src/constants/imageType.js",
+        "/prova/app/node_modules/tesseract.js/src/constants/languages.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/index.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/browser/cache.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/browser/getCore.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/browser/gunzip.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/browser/index.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/browser/defaultOptions.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/browser/index.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/browser/loadImage.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/browser/onMessage.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/browser/send.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/browser/spawnWorker.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/browser/terminateWorker.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/defaultOptions.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/index.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/loadImage.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/onMessage.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/send.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/spawnWorker.js",
+        "/prova/app/node_modules/tesseract.js/src/worker/node/terminateWorker.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/constants/defaultOutput.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/node/cache.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/node/getCore.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/node/gunzip.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/node/index.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/utils/arrayBufferToBase64.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/utils/dump.js",
+        "/prova/app/node_modules/tesseract.js/src/worker-script/utils/setImage.js",
+        "/prova/app/node_modules/tesseract.js-core/LICENSE",
+        "/prova/app/node_modules/tesseract.js-core/README.md",
+        "/prova/app/node_modules/tesseract.js-core/index.js",
+        "/prova/app/node_modules/tesseract.js-core/package.json",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-lstm.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-lstm.wasm",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-relaxedsimd.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-simd-lstm.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-simd.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-simd.wasm",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core-simd.wasm.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core.js",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core.wasm",
+        "/prova/app/node_modules/tesseract.js-core/tesseract-core.wasm.js",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.d.mts",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.min.mjs",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.mjs.map",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.renderer.min.mjs",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.renderer.mjs",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.renderer.mjs.map",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.sandbox.min.mjs",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.sandbox.mjs",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.sandbox.mjs.map",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+        "/prova/app/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs.map",
+        "/prova/app/node_modules/@napi-rs/canvas/LICENSE",
+        "/prova/app/node_modules/@napi-rs/canvas/README.md",
+        "/prova/app/node_modules/@napi-rs/canvas/geometry.js",
+        "/prova/app/node_modules/@napi-rs/canvas/index.d.ts",
+        "/prova/app/node_modules/@napi-rs/canvas/index.js",
+        "/prova/app/node_modules/@napi-rs/canvas/js-binding.js",
+        "/prova/app/node_modules/@napi-rs/canvas/load-image.js",
+        "/prova/app/node_modules/@napi-rs/canvas/node-canvas.d.ts",
+        "/prova/app/node_modules/@napi-rs/canvas/node-canvas.js",
+        "/prova/app/node_modules/@napi-rs/canvas/package.json",
+        "/prova/app/node_modules/@napi-rs/canvas-linux-x64-gnu/README.md",
+        "/prova/app/node_modules/@napi-rs/canvas-linux-x64-gnu/package.json",
+        "/prova/app/node_modules/@napi-rs/canvas-linux-x64-gnu/sbom.cdx.json",
+        "/prova/app/node_modules/@napi-rs/canvas-linux-x64-gnu/skia.linux-x64-gnu.node"
+      ],
+      "invocationMode": "stream",
+      "outputModuleFormat": "esm",
+      "path": "/prova/dist/yfinnance.zip",
+      "priority": 10,
+      "runtimeVersion": "nodejs22.x",
+      "mainFile": "/prova/app/netlify/functions/yfinnance.mjs",
+      "name": "yfinnance",
+      "runtime": "js",
+      "size": 47561492,
+      "routes": [
+        {
+          "pattern": "/api",
+          "literal": "/api",
+          "methods": []
+        },
+        {
+          "pattern": "/api/*",
+          "expression": "^\\/api(?:\\/(.*))\\/?$",
+          "methods": []
+        }
+      ],
+      "excludedRoutes": [],
+      "runtimeAPIVersion": 2,
+      "buildData": {
+        "bootstrapVersion": "2.24.0",
+        "runtimeAPIVersion": 2
+      }
+    }
+  ],
+  "manifest": {
+    "functions": [
+      {
+        "bundler": "nft",
+        "invocationMode": "stream",
+        "buildData": {
+          "bootstrapVersion": "2.24.0",
+          "runtimeAPIVersion": 2
+        },
+        "mainFile": "/prova/app/netlify/functions/yfinnance.mjs",
+        "name": "yfinnance",
+        "priority": 10,
+        "runtimeVersion": "nodejs22.x",
+        "path": "/prova/dist/yfinnance.zip",
+        "runtime": "js",
+        "routes": [
+          {
+            "pattern": "/api",
+            "literal": "/api",
+            "methods": []
+          },
+          {
+            "pattern": "/api/*",
+            "expression": "^\\/api(?:\\/(.*))\\/?$",
+            "methods": []
+          }
+        ]
+      }
+    ],
+    "system": {
+      "arch": "x64",
+      "platform": "linux"
+    },
+    "timestamp": 1796665748978,
+    "version": 1
+  },
+  "zip": {
+    "bytes": 47561492,
+    "sha256": "2202544102e5796dd21ea4058d9c3532fc4b4aa2fbac92f9454b1a7b6a75f3f8",
+    "arquivos": 202,
+    "bytesExtraidos": 107406059,
+    "segredos": []
+  },
+  "snapshot": {
+    "src/app.mjs": "adcac5ae51509791812364f627bfcad2d25044da602908c33d94f154e4f57d59",
+    "src/cobranca.mjs": "c8805d3744a600fae440733e23200c823395714689cd16ce8ba5bdb095a6b2c0",
+    "src/core/ambiente-hospedado.mjs": "887f86cc7aa897cf5f2444e00fb8ac77805916c01875efc1c31a34e031be88fb",
+    "src/core/assinantes.mjs": "d3158d586150a8e1322488bb697a9ab9a32ab9b0d72337e5c3b6b7a5ce0ce444",
+    "src/core/backup.mjs": "df1f90183d8240c3eca1054ed08b827c45f1f0295a628ad6e75ab535d4086082",
+    "src/core/banco.mjs": "2c82a44b968368f374626fad3d7c58edaeb2db6b66f794c842236f9a5ec0d90c",
+    "src/core/chaves-dados.mjs": "619b94c788b66c362407c58c76abe7a0cb89fffe7eecb574da6b2b37d1c348fc",
+    "src/core/ciclo-tenant.mjs": "f2a0c4982ae82a4f58b7fd19b24ef3ed1eed75f3691c40b7f2b973b761d7e6f5",
+    "src/core/conexao.mjs": "b355c77a1c90cc086cc68130dfa0ad393c9d86335c39c2b0170cc452e73d5c4e",
+    "src/core/datas.mjs": "4ee7d3a44993a125c208766de0151a96059e0bc3f0bffaf2cfbd26d73a77b4c4",
+    "src/core/diretorio-backup.mjs": "5af186ff4ca9101a36c4d91f424031b7fb942a8e6e77a2472017e496016d48ec",
+    "src/core/env.mjs": "ba40e2bfe7fd7f875bb73d5c9052f4d482335a8d03d56cddd556eda6ac79842c",
+    "src/core/esquemas.mjs": "d934289d77534bdaec783afb6424456f42206a8ae9ed7471e6d0534e8f0585a4",
+    "src/core/exclusao.mjs": "75d283cf992b87925f30e65cd87ee0c52e4e1e1acc36e47374e751ecc263a35e",
+    "src/core/log.mjs": "3886808b4ea1099811dbceae62e86b013ac0b3e1970a3157044c5590d97766f6",
+    "src/core/migracoes.mjs": "9d08e3d92a245a2f509262fb5c1ce434258c19b058f9349d38ab71487ba1b3a6",
+    "src/core/modo.mjs": "5b69134fed67753baa5bc41aee8469f6e80d31750f646917e582196bf314ce12",
+    "src/core/money.mjs": "a1daec3b6cad0ef8fa08ed178809e06f29d1087319d777ac8238168b958054d5",
+    "src/core/tenant.mjs": "d50719c1c40082778edb458d9bfad2857ee969ab3f2af2219dfacd36eeefe19b",
+    "src/core/tls-pg.mjs": "3d50a6af2a1ff8fcac063f9c35caae143bf91b990ded0cb13301aee273b61f57",
+    "src/dominio/admin.mjs": "ec6cc55922eb2a7a424edb9ddd983502346c6c536dc2adeaa3ce7b755a570729",
+    "src/dominio/assinaturas.mjs": "ee710c02ddb2aa16c9a5bfd3198123e5935cd53f7770931ae10a9a7e30fbc999",
+    "src/dominio/assistente.mjs": "e535d7ec895a1f6e40dae5aeeca34f06ab9ed77f5b438f3b379d5f3abf548ae0",
+    "src/dominio/auditoria.mjs": "1ffae2b6e32de7f0f5a5ab18c239873d9cb5f54a1d1d57ffb781ae52706922ab",
+    "src/dominio/auth.mjs": "93a783b0c7c5a79dbd711ab507c1a6a07fbddf9456633e26913e21489fc501cd",
+    "src/dominio/categorias.mjs": "591b00ed0ff5e1c9cf90c338ec485730faffe27d23ad6d2eb7294d8e6d341b44",
+    "src/dominio/categorizar.mjs": "16e88c244df51e1da7c32b0e8d8c5a76aebdbcf631bc562fbed91a3fdc880abf",
+    "src/dominio/comprovantes.mjs": "f34b2a3891adf6b8205cd4f1ab6f305ce1e80c8efb768b9ead67d1090d78ea97",
+    "src/dominio/contas.mjs": "28c29e26b18a338362a0ee27bd7930a64fcef683d884f1f63b8a102f3fd0d59e",
+    "src/dominio/direitos.mjs": "cbd96011bea5f9b7b0c733d09483ae483300177ff7b820b5f983ffb717760a5f",
+    "src/dominio/entrada.mjs": "99e7de3612ef39713b5a6636f06862524318acbef4759134cd302cd71b2b77ac",
+    "src/dominio/exportacao-protegida.mjs": "59762061ed29a2a24cdb59a3c3e34999d7ce88e0fd5814ee580cb7778fb1ae30",
+    "src/dominio/faturas.mjs": "c1a5fdeeb5a9c7012d7d7d42d24c466175a53fe4aa5d1dfa507e727dca81369e",
+    "src/dominio/fluxo.mjs": "2f8495e5db20adfe4de9765732d0e4af26bea71fa4e766f7bd1b96b198ee0e5d",
+    "src/dominio/importacao.mjs": "49c418900891e17ff9fbeb6a71ff2ce514aa69d511c08abdcd886e4e4e33a227",
+    "src/dominio/interpretar.mjs": "f8670eae290345701887b0647502b0935b7fde9891060e9c625887a0583aeddd",
+    "src/dominio/invariantes.mjs": "bbbb5ab12357cfa2d475116e12335f3e4f988f439b01c9a6226f22a83493eeef",
+    "src/dominio/meta-vinculo.mjs": "0ec5ddda9a3cc01fa98b36909bd5d5565f91b7c69bab6dfa304e89f8d7ade371",
+    "src/dominio/orcamentos.mjs": "d84e9a1b7d8bb4a9421123320f56f3e8b79ee3d20eb7bce3da530ae47b4f1f76",
+    "src/dominio/parcelamentos.mjs": "1b50c2079aa94e711bb87f16d3b1201e097f40f7eaf99f6aebdc85159f308d0e",
+    "src/dominio/reconciliacao.mjs": "c4685966bc43a6281aeac09482e93c3a124c8e7d7eafda48b867695dc26557b7",
+    "src/dominio/relatorios.mjs": "56ddff84f8ba623eb5af06948ce811d7ea26440e22d6319c89870bc8e79921d7",
+    "src/dominio/telegram-vinculo.mjs": "7d9ac5fdf6d8c727400d993562ae8d2162e92b73a6dc5977522f055bb8e5f4af",
+    "src/dominio/transacoes.mjs": "ca83b9173f307b239b97b6e26d6f62c69cf011d0d3392ad54c1c0d94474dff5a",
+    "src/dominio/vinculo-chat.mjs": "7c8efd3d0efc22d436bd6541a88209edccc2a850f3eb6aa9008304d892c8ca78",
+    "src/ferramentas/backup-agora.mjs": "6de3b114811322b651e800567778680389304be965689071a4300dd16f0f9e4c",
+    "src/ferramentas/contar-assinantes.mjs": "9c73b7226859181ce214d46c8b95ad2463162da1567ffe0f6c5d7b0e665db104",
+    "src/ferramentas/excluir-assinante.mjs": "28feb8975e5ecf696150ca60525877a8e663b15204ea9733fc91649d41180d1e",
+    "src/ferramentas/expurgar-anexos.mjs": "4fe2429f24694c643815eb8ace4c9cfd2aab2f8e03910b1a56b527b06207b414",
+    "src/ferramentas/limpar-schemas-de-teste.mjs": "b94fa09509059473eb322cef8de23b72ec30d64b8dbf84ac1a16542a00b10766",
+    "src/ferramentas/limpar.mjs": "e64819d8fb2a1c2569c770ca5a9717ea69146ef63d34a4389d0d202b7dbdcf82",
+    "src/ferramentas/migrar-frota.mjs": "dce7716f4c33e910b6060f6e2c16cce8603acad5cf041025c5459f974edbb230",
+    "src/ferramentas/preparar-banco.mjs": "5289abbadf1742604c61ae5baf4805fcfd17a5b4eb59b3b82a1d43117e08c6ec",
+    "src/ferramentas/proteger-frota.mjs": "ecfa4b13fa34b4b432592638cf94af8565d039ee30c189eacbf9ebbf44cfec07",
+    "src/ferramentas/restaurar-tenant.mjs": "de515dd2f62ea978a15fda725583b28df91ac0d62bee27ec9c63b30d02613e42",
+    "src/ferramentas/senha-admin.mjs": "0905b80f4c89ec5e213702b81fdf70a859ce84c6f740a3a72e8acd2eed21c903",
+    "src/ferramentas/varrer-retencao.mjs": "c3d10ed81ef3d0f7940f4247fc82550f5d24bc1468fda808ad3fabd9e12419f2",
+    "src/http/api.mjs": "59db222364caf1f68e60f8a1e4ccbe1e676c35d83fc98a4c0f487ddfe97a3bae",
+    "src/http/cadastro.mjs": "93f92f2bbd7a8c47d8f0387d171eb27ce43a41bed5e3862be16b98dcf591c84d",
+    "src/http/multipart.mjs": "3ebec3ab1101d606b0519a43990ec3ad8edd811adb0c96d9ed2a6556902547b3",
+    "src/http/rotas.mjs": "c108d937532ab5d14d042b771eb802605b90657f0dff29a8fd50641a313972c2",
+    "src/http/seguranca.mjs": "6b58a06ba7828815cb67e7492aea27825981e66870f182d52220528943dba076",
+    "src/http/tenants.mjs": "df2fded66c2e77a06053b365575a8c9648bbbba350243614a145196f5663b5bb",
+    "src/importadores/csv.mjs": "08d20096c7a53bd2e0fd437c98df15567a977135f455eecaf6a8a4c2a5c1d9b9",
+    "src/importadores/dedupe.mjs": "56cc140cced97756499c976ebf18fe7fca8b12c95d42c589552a4ca4b3d76624",
+    "src/importadores/documento.mjs": "0ca2b015f4505b8ef5a405be7eb1c07c88aa19f5192997f8ffac7ce13e689f29",
+    "src/importadores/natureza.mjs": "c24ad082edf9cad4f64eb73142aeed732c29c325752165350a76ae7520b959b7",
+    "src/importadores/ofx.mjs": "f0756fa4028f2b5940cac55490dc9093c391cfc710fa3eeea2c2df27064447e0",
+    "src/importadores/pdf-documento.mjs": "16d02a75bdbf08c2eab61567062a5d3f65b3ff221fc0b2986e101ab2056ff355",
+    "src/importadores/pdf-fatura.mjs": "1882c1b2ec1cd17955fb16e29ab7daab5d7e80b9d6323dbc8f1e8a5f5ac8b285",
+    "src/integracoes/ia-comprovantes.mjs": "beb2006eaa931a023dfd810e6cb4dfc179f45e5e9380a5d120ef766194f7d31d",
+    "src/integracoes/ia.mjs": "062d0151bf946b76200565e4aeb535fdb797d17d3b3dc6041610f14a5695ce4f",
+    "src/integracoes/meta-mensagens.mjs": "ec1fa7b24de4488094944ce353170e85c6b2272818f63b01d3a053c543afbd85",
+    "src/integracoes/ocr.mjs": "7e22c0dc9a5d72d17be6d4798bbb65fc431a1861e65c411cc91369a84df34157",
+    "src/integracoes/stripe.mjs": "56c9a64c0dd9896b434919ba02b716ea77322ca8852d47750d13d7017a314174",
+    "src/integracoes/telegram.mjs": "83dfd29e7a3e70f42ad5a661608e724341abb9e7a7b7a3dda22e8500096f2827",
+    "src/manutencao.mjs": "e5504e4e2013e4d4b8b11fd3a14cdc49c2af6b31817c85d33ba996c5fdea021f",
+    "src/migrations/001-inicial.sql": "f25c768955197f2a5a8a64729de998ff6df2cfad50fcef265dbb7774a6ab38d5",
+    "src/migrations/002-configuracoes-padrao.sql": "907e125eed4388f4389b57d3afc785bfd1dd9f7e8001398739c7843d12cd4891",
+    "src/migrations/003-nucleo.sql": "fb4a5c0e27f4c09e9cd214db4b9d5beab40d90c73e04bccb3c3d85eb5562209b",
+    "src/migrations/004-plano-de-contas.sql": "8321116deaa3184030066756439b8829280a72a68db370e2009669eca3a59a5f",
+    "src/migrations/005-importacao.sql": "c61d0711551706c92f7c0bf171be3e1a8ede0aa79a13e6bf27e6d2cf0d3ca3a3",
+    "src/migrations/006-cartao.sql": "c97c2a88534a02972158185694f541ab5ff4c8238e74e4b9df8cf5847bfe3765",
+    "src/migrations/007-saldos-completos.sql": "fb853ee108f49ea58381f8e6550294682690f221686c757e7f00474f161863b1",
+    "src/migrations/008-recorrencia.sql": "07d85611dd6c287d874cc2f2245038225ac0b5a15220ec0a6081c591db44294a",
+    "src/migrations/009-pluggy.sql": "42607605443d1978f49dbef354d3031e7165c6872e988352b9120d208fcdc8fa",
+    "src/migrations/010-assistente.sql": "e91a4a25bbfa14f88d885dd440cc6449eaf0e108bc4c1c7be48c51d1ff972f7b",
+    "src/migrations/011-entrada-lancamento-excluivel.sql": "f6e02948d19c824b8841577861af990812400ad7340e80b8295ff3bbd7df0f8b",
+    "src/migrations/012-autenticacao.sql": "7af55f86a209750cb072038cf81e0511c2243beb436cad9aaf7fa3be8873dcb1",
+    "src/migrations/013-renda-recorrente.sql": "797090c1e51c7d4a8acd743e9690f3d7a6123b946f8a45d7a52a295f6a270e6f",
+    "src/migrations/014-remover-pluggy.sql": "82ef49e55d8b7bbc6baaf85757989f1b7d73e22b483911402651d021d57c721a",
+    "src/migrations-assinantes/001-assinantes.sql": "40165dd1bdf5974763aeef6068f13a42fb0e3091cb27111ac5a70fc299506a76",
+    "src/migrations-assinantes/002-stripe-eventos.sql": "eb92146d465c2ff4d914b22e827298de016d3885648839a8142468ad53cb15cf",
+    "src/migrations-assinantes/003-admin.sql": "6cdb74a495e9cd86b48b0a5c733062a8bbe0821dee5c0d46d36f25083db06819",
+    "src/migrations-pg/bootstrap/001-extensoes-e-util.sql": "44648a4ee3963f27bce663c8f2f573e81263d0ae3c10c1b6ce5da98907348059",
+    "src/migrations-pg/bootstrap/002-papeis-e-rls.sql": "04540215605cd77ad1cfdc94b45b8b1c6d90418ecd9fb40cfa03cd412ed9992c",
+    "src/migrations-pg/bootstrap/003-cifra-dados.sql": "f14acfb68c529d9ab5546c376943735f546d706644348ee4141e9d826c23d4b4",
+    "src/migrations-pg/bootstrap/004-armazenamento-cifrado-v1.sql": "5e51042ba6dbd75f59359b7d36b4186bff06443fa2b841651d05fe1c5583dfd7",
+    "src/migrations-pg/registro/001-inicial.sql": "f3e81db30992435b55f03b759070b6a6d63cc79b2f3b00ee96a3adc5fa2d17d4",
+    "src/migrations-pg/registro/002-cortesia-de-licenca.sql": "e1da36881e31d8ceaf3e3d722aa239a5ae4061ac26103f9fd87e20a6848d3afe",
+    "src/migrations-pg/registro/003-rls.sql": "29b81feb5d15d5f28477182f2c38902960e61274d1fddb7f421425973a6a3071",
+    "src/migrations-pg/registro/004-dados-cifrados.sql": "0f84bf2493553ad6eb9afe0818cd94d36ba867fae02677d90d3c3887b8840223",
+    "src/migrations-pg/registro/005-telegram-vinculos.sql": "4eef2d09efbe4cb66bf980d2ff7b90f743fbe15ccb6dd7bc54b8addf5bde7aa9",
+    "src/migrations-pg/registro/006-canais-meta.sql": "feebf4eee65cf54f17e5aa5104de054462406bbb8f3ebb13ca3d824e6d2b6c02",
+    "src/migrations-pg/registro/007-exclusao-atomica.sql": "e53a621404b7e7f04f177ee73c30fbe836d8108ed946a41f1537c0da882ca16a",
+    "src/migrations-pg/registro/008-pedidos-operador.sql": "29e08d6b6de5469633947e31edb3b13329d58d5a0f2dc6d3393393f9dd2f4283",
+    "src/migrations-pg/registro/009-solicitacoes-direitos.sql": "05c6906d4571dac1393ecd9988f4cc100ba8114e2c03476c156d6667e4c831a1",
+    "src/migrations-pg/tenant/001-inicial.sql": "e3069e4bc8e688e782412da61b47165c93a75471947b3b3fec4fc03e525ecc8d",
+    "src/migrations-pg/tenant/002-semear.sql": "f6b7be2afdfe5d2f6ed373e4b1ae9322fd139659844dcedccf3bfbabaf4d4e60",
+    "src/migrations-pg/tenant/003-arquivos-importados.sql": "bad62b5c85c4598a8a102957d972ece5d601c18630fea923e8583a94ddfba5bb",
+    "src/migrations-pg/tenant/004-telegram-updates.sql": "ab4204e06b0bb692dbd6b3817945fc96d26b1b85cdbfcdd2d19e975bee0e6f29",
+    "src/migrations-pg/tenant/005-rls.sql": "29b81feb5d15d5f28477182f2c38902960e61274d1fddb7f421425973a6a3071",
+    "src/migrations-pg/tenant/006-dados-cifrados.sql": "4035ef93a11cafda4d8f6326d0b07200e73f6695732c1e2526e214bb1fa4a164",
+    "src/migrations-pg/tenant/007-canal-instagram.sql": "1ff39bc5f441bbc5356852d07bdeed0d9b59a93ad7d324abbb7c9627bda01546",
+    "src/migrations-pg/tenant/008-extrato-pdf.sql": "c2d877a38cdc06abda07825bf631863cee24e28d7a88f31026fca4c17512cddd",
+    "src/migrations-pg/tenant/009-idempotencia-parcelamentos.sql": "5e64c71f4f0810783e87127f83f64f88d9a8e3c71ea58a423871f350cb42d25a",
+    "src/provisionar.mjs": "b1707f54b7dd5d8dd6c1c51c32ca3c4ff4ebbc06c770149e3e28085348161b4b",
+    "src/web/admin-dados.js": "6d7b137b988834ffaaf0b20d4c4819907990536c6433791bec75f81e140dfc0a",
+    "src/web/admin.css": "fea1bd428a57c5cbc960a1612651b85756090bc80c1f1e46eca7356611864849",
+    "src/web/admin.html": "ed1989746d6d971f3c7c098e592ef08ddc797dbfda91ef5047fc4e7b20a5b2c4",
+    "src/web/admin.js": "7d18a8f07e730ce74f9cca78ddfabda52d2ab59818c22359df620a10aea30e79",
+    "src/web/agregar.js": "96d5b7df603e5d4558ab986756d7bf00ea52015d0c71bbe11352fcf6a3babfad",
+    "src/web/app.js": "80c729b0ed19e3a2826a45526f3e8d23f4a3e368a943a7c0c1267793fa10b8e0",
+    "src/web/base.css": "4f4b714066f5bb459a5e6941da799b826bb5ad2e60c1d6b153d0bc77685ee11c",
+    "src/web/casca.css": "d7c0339c1a52255123da50f061ffa12eabf799733df8d839be790ed67a03a16d",
+    "src/web/casca.js": "f7f7e7175ccdc894f2cc6910084f99f75ab729b5b412a1018ec891367fd4eb30",
+    "src/web/componentes.js": "3e8cbd0eb7ee611e809050cff1e39f60d8f67ecda7d5522fe9551694fafd8490",
+    "src/web/conferir.js": "278bddae0dc64f2a246e7e0973185bb0543d2da3b8933ee105e7271d36abb75f",
+    "src/web/envio-idempotente.js": "52a11992cb0444cc94ff3b5e880b00a2a3a54482c8b3c3762a3b3714c61a1fb2",
+    "src/web/estilo.css": "62ea09fe9bd3321f17138e0044651c05b28d906f6819c31a8d47bc4f027fef3b",
+    "src/web/favicon.png": "7f9575b62f5033f8289230b05a592db6e1e2fa24df371ded4b49d2f1b21027bb",
+    "src/web/favicon.svg": "661192e7b6dc5c7ab2f1a384137f7a5e6a67d4131d6cf6d98113199c3348191c",
+    "src/web/fontes/plus-jakarta-sans-variavel-latin-ext.woff2": "38e3b8fd8045048eb311d90170a4429ed2c8f405852dc3d91b5af8452758703f",
+    "src/web/fontes/plus-jakarta-sans-variavel-latin.woff2": "153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79",
+    "src/web/fontes.css": "eeab550b215b381460bb90974e6d267f450f3114d668d8360648a61ebc5b6306",
+    "src/web/formato.js": "72fe078781794a769c3b6e7b861e06673d42cb1bf134e210f89eb3f750ca35b4",
+    "src/web/index.html": "5bd7fd61f1acf424024ee02478adcf7920d890e20e20e741824816379e3963a0",
+    "src/web/lancamento-estado.js": "ebea7496c9c9a5fef063c359f75c60777ee47e18af168e7503833833faa6c75d",
+    "src/web/lancamento.css": "cfd7c9e41b1c093a4a0fddf40139bb73167548838a9dc1a187a353c7b0f1f348",
+    "src/web/lancamento.js": "acdc77bf6709232ab3ea27e0971d9fc1a58de514d8e913b42e27c693ae2dd0a0",
+    "src/web/lancamentos-dados.js": "40d6a9859ccbbaea6fa921590e55c14b718ac7b6386f892514eec14598f6c5d0",
+    "src/web/lancamentos.css": "f750bbf2238f236088d2e007e9e16a578b14019c8ad24e98daaddcbdea5d90d3",
+    "src/web/lancamentos.js": "7f1ecb4bb40bae65ebe0b295f7db3e537e81ad6a01bd433a79054227730bd6ac",
+    "src/web/mais.css": "5f9686658ceeb4d744c7abc63cdf014bc87a1bf2e9172ec5516b7321fa11825d",
+    "src/web/mais.js": "6250ed5449ca890b8d30ec75a3c6187c503016e3347a98a7ca2466e602a1551e",
+    "src/web/pecas.css": "88b8343fd17ea82d055ab5786f60073f651ab4418e5582d73c7b79d59f080418",
+    "src/web/pecas.js": "37ca3db1622d8ebeb6a93fe4e6a67a9efd69170d7deb0b07def76cc1fc8eebfe",
+    "src/web/periodo.js": "ab1599e1e60b2aedbaaa6dd688756af965298f4cec3a57b0a71c4317eaa8b4d4",
+    "src/web/planos-dados.js": "91f40ef68b687c79ded609fa619de10e3da4586dba115d91ec1ad11f28af5a19",
+    "src/web/planos.css": "36e51d9fd7c07c4bf2b69bf6a799b79c50041f90182de819f6a68f43ca429876",
+    "src/web/planos.js": "c2bc4d16ffceeee5c92aacc7638b7bbc952b00a5cb21540fd890d6cbe3de9687",
+    "src/web/ponte.css": "6f5509a1f1ce842a8b9add55ce092e9ece48aa44b7e30c829f173d0c2aae0c50",
+    "src/web/primeiro-acesso.css": "57a980ffe2065a8a2596af1f923637dabbff72bc36c2396faee53db978be18f9",
+    "src/web/primeiro-acesso.js": "0f3829955622478733826dfdbd10e86ddf911751ea5d34e98370eac8f4d09759",
+    "src/web/renovacao-sessao.js": "0da426751cbea4ec0b3e4245d64ef6dc950a50184838d389201a1ba85579a981",
+    "src/web/resumo-dados.js": "6f59f8338b2033550ecc2091db567583ec7649d2f9c25a39325a85a16f7e64cc",
+    "src/web/resumo.css": "f00057b18537406661fcdbc9dfef589f87afaddf5a53971eba574ba99e9ccc21",
+    "src/web/resumo.js": "0dbf8bd203e08b6ab2f86906cc1ede21e3ce312209e8da1059a2f5f6698cd52b",
+    "src/web/telas.js": "f313337c311fe1b2e8c93cc1bd5c9c130218664c17c9006eba7f6be0d372e5dc",
+    "src/web/tema.js": "59ad9921be642ae9e5ad01f7f73cb8c20bac731d654eada34e55b32f5a6c9943",
+    "src/web/vendor/LICENCAS.md": "c0c27426c61be460ba2f6a366f2a9606f7642f3cc4b135dc91a47f0066e6827d",
+    "api/proxy.mjs": "7d0bf826bb9342913119d978703f305ce8dc35610afa8d0507e10eb487bac94f",
+    "netlify/functions/yfinnance.mjs": "8c675945a9d4ec7f4f46962a6584290f5a33d174bfa3ba2bd90d113464a86cb6",
+    "package.json": "e3a0f4d7b70a30fb2d09886f2cd8b8e6de104639c1e9459ca94cd49c77e5794f",
+    "package-lock.json": "b25b32ca22121260e3de2c6dcb691560fed0840b3e2f1cc4fbc0fd17a27705e7",
+    "netlify.toml": "3f5cf5ee19e82b6f1bd66c67f72aceeca620effb439066fc171ca47a1e14566a"
+  },
+  "publicos": [
+    "admin-dados.js",
+    "admin.css",
+    "admin.html",
+    "admin.js",
+    "agregar.js",
+    "app.js",
+    "base.css",
+    "casca.css",
+    "casca.js",
+    "componentes.js",
+    "conferir.js",
+    "envio-idempotente.js",
+    "estilo.css",
+    "favicon.png",
+    "favicon.svg",
+    "fontes/plus-jakarta-sans-variavel-latin-ext.woff2",
+    "fontes/plus-jakarta-sans-variavel-latin.woff2",
+    "fontes.css",
+    "formato.js",
+    "index.html",
+    "lancamento-estado.js",
+    "lancamento.css",
+    "lancamento.js",
+    "lancamentos-dados.js",
+    "lancamentos.css",
+    "lancamentos.js",
+    "mais.css",
+    "mais.js",
+    "pecas.css",
+    "pecas.js",
+    "periodo.js",
+    "planos-dados.js",
+    "planos.css",
+    "planos.js",
+    "ponte.css",
+    "primeiro-acesso.css",
+    "primeiro-acesso.js",
+    "renovacao-sessao.js",
+    "resumo-dados.js",
+    "resumo.css",
+    "resumo.js",
+    "telas.js",
+    "tema.js",
+    "vendor/LICENCAS.md"
+  ],
+  "entradas": [
+    {
+      "nome": "___netlify-entry-point.mjs",
+      "bytes": 142,
+      "sha256": "f228bfd3db871e083ba2a54d1c80ed3a825bdc219f1daf09e0a85fe04a9015b8"
+    },
+    {
+      "nome": "___netlify-telemetry.mjs",
+      "bytes": 956427,
+      "sha256": "2b2738932833db8ed4370cb7e9125fb61c5bcad3f2922da8a3b8665b94e7b2ba"
+    },
+    {
+      "nome": "___netlify-metadata.json",
+      "bytes": 42,
+      "sha256": "53095c239803ae1f5f0a9d8d431d93aadcfb45a0a9b3b99381c3130ef7165b3e"
+    },
+    {
+      "nome": "netlify/functions/yfinnance.mjs",
+      "bytes": 588577,
+      "sha256": "8c7802a6145671b756d469e8bb81b25ac9ebccd09b583606dcf94a6df1bc90da"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas-linux-x64-gnu/README.md",
+      "bytes": 105,
+      "sha256": "4183a65ac5cbd8df6d3ee4f21dd26d0ae64686cf952fea98a695ef3cbbb863a1"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas-linux-x64-gnu/package.json",
+      "bytes": 840,
+      "sha256": "858b18b5010ceabf0a17b3947c46af5d99f76980b2b548a17974819ffc21c8ac"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas-linux-x64-gnu/sbom.cdx.json",
+      "bytes": 94146,
+      "sha256": "192efa8a5cfb8e3a0e5da5dd202357ef3e13e986712ebd15a823406353e3b39e"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas-linux-x64-gnu/skia.linux-x64-gnu.node",
+      "bytes": 35780512,
+      "sha256": "65caadd0e26522d3672ad3c1d8fbdc1f30bd117f1ac97086740b01f6bc695188"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas/LICENSE",
+      "bytes": 2705,
+      "sha256": "0b8e3b4f0042f33677406344854c1dcce3a2878eb3a3f6baee58c6f5752655ce"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas/README.md",
+      "bytes": 28320,
+      "sha256": "ba993ca8b1ad8363579671bb7ae3028fc0079790cef1e5d126e3c81150709d2d"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas/geometry.js",
+      "bytes": 25102,
+      "sha256": "03bbea0d0b5647032169e72c7d17d18a805ecc087f2eb4094252dcc81ead89f8"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas/index.d.ts",
+      "bytes": 50679,
+      "sha256": "33836b25045fb9cc9126c129947a5170a70c5557abb565cf77b1b3c39d3132a5"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas/index.js",
+      "bytes": 29361,
+      "sha256": "b112d02d0475f17959b4746512872dcd883b75f75ea1defbb4d8c677eef52693"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas/js-binding.js",
+      "bytes": 12925,
+      "sha256": "f4cbf254a53245d251aed3f773b80a6c9b8a2efeb898f99a141e078748a2b50b"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas/load-image.js",
+      "bytes": 6180,
+      "sha256": "3c60508c387c93504cd5bee7b6cd09e7b76c5f20e75d1e1dd7cac18abacab28e"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas/node-canvas.d.ts",
+      "bytes": 10951,
+      "sha256": "8724559ff9f69c2441b997b537b5d2c5e3ba849db834f8570f3f353c434153e7"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas/node-canvas.js",
+      "bytes": 15577,
+      "sha256": "913208e9f856766b98e5e3aed3c4129277f5ec82041df09c2c02c6c141e03368"
+    },
+    {
+      "nome": "node_modules/@napi-rs/canvas/package.json",
+      "bytes": 4785,
+      "sha256": "f091f9ce3b65ec42f1e413811ff554828fd14f03a51a4e7061b53bb13894d06d"
+    },
+    {
+      "nome": "node_modules/@tesseract.js-data/por/4.0.0/por.traineddata.gz",
+      "bytes": 6755162,
+      "sha256": "3f5feea9dfc39106c92348089097a39bec66e9d6d09ca49befebb0bb60947374"
+    },
+    {
+      "nome": "node_modules/@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz",
+      "bytes": 1392239,
+      "sha256": "dacebc1386ddaaf8389f81094236cca0d690897cde693d48cbdaa881c86e2b4c"
+    },
+    {
+      "nome": "node_modules/@tesseract.js-data/por/index.js",
+      "bytes": 123,
+      "sha256": "d789c3489cb749c2e330d0c60c69d59337dacac7fdf93510ae6111668e962037"
+    },
+    {
+      "nome": "node_modules/@tesseract.js-data/por/package.json",
+      "bytes": 530,
+      "sha256": "34d1877aa059f6243fa87c6a9a6f0b29cf19363a49bb687a0ae7fff10498a846"
+    },
+    {
+      "nome": "node_modules/bmp-js/index.js",
+      "bytes": 233,
+      "sha256": "77ab01e2cb073a3a5d60d3f2ef1ed9ffd67d27985f03e528767dfb80dcf95aa8"
+    },
+    {
+      "nome": "node_modules/bmp-js/lib/decoder.js",
+      "bytes": 14445,
+      "sha256": "4e941bb5d1b3ce9c67165fc98adc3dfe1850b0dc92b541c4e50862b6015d7ea5"
+    },
+    {
+      "nome": "node_modules/bmp-js/lib/encoder.js",
+      "bytes": 2429,
+      "sha256": "54c54b0043868c436048ee5405d87956370acc0a9356811f50a123812735bef5"
+    },
+    {
+      "nome": "node_modules/bmp-js/package.json",
+      "bytes": 546,
+      "sha256": "78f3eefd21ab427f9085270917585c39f3b110c321b3ddbb5a210abfab0c9bdb"
+    },
+    {
+      "nome": "node_modules/is-url/index.js",
+      "bytes": 856,
+      "sha256": "c7cb9f56300321d104c9772c054144d75e3bf280d184d547fab525f9fbf16e5c"
+    },
+    {
+      "nome": "node_modules/is-url/package.json",
+      "bytes": 274,
+      "sha256": "215ed6a491b1ac845b556de17f46075897e084c7c9f6018bde7150017da34817"
+    },
+    {
+      "nome": "node_modules/node-fetch/lib/index.js",
+      "bytes": 45775,
+      "sha256": "79541f01338e70f4ff6f8a1d12f5c2914d4c6ab2ba96b7ddf48d2add01c13813"
+    },
+    {
+      "nome": "node_modules/node-fetch/package.json",
+      "bytes": 2668,
+      "sha256": "000a0b3b037d4e3e211e7b7ca559a5a62a39b96ca2c6bcdaed3aba0a545eedba"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.d.mts",
+      "bytes": 28,
+      "sha256": "dc11ac5030092409dd3183dbb24174beaf35739b9b5c90f268b3cf82b9453708"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.min.mjs",
+      "bytes": 537769,
+      "sha256": "522ad2c83bc8a0010e7f0cc60d0892b77c8d2bf2c9702dc12288311d94270f42"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+      "bytes": 1098939,
+      "sha256": "2792b7c390ad6d5f4245d326b70deebbc990fa4bcac691412f6df886abb9e867"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.mjs.map",
+      "bytes": 2478716,
+      "sha256": "288b4582c8c5f3ba06f6b3d1ba3f80efafb944eb5699795a78a85c4596ed41a4"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.renderer.min.mjs",
+      "bytes": 175127,
+      "sha256": "6b44d83e7eecb7dc671e1aa2a98e826b85dd7ffcbf1138198e626a5e0bcd447d"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.renderer.mjs",
+      "bytes": 424215,
+      "sha256": "f475bc6ae3a14f33c19142bc4320c0ead37843a49d7abd0c7d18be1fd04dc089"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.renderer.mjs.map",
+      "bytes": 847102,
+      "sha256": "4228340f14dcb1e72c9a5c41e5ef072c56d14de93cb1ede1765e8e85d1de1ce5"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.sandbox.min.mjs",
+      "bytes": 124617,
+      "sha256": "0cebda1beef7d575d342ab93d43198cdd1258b2cbd4ac2e609809df4f4970c95"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.sandbox.mjs",
+      "bytes": 341016,
+      "sha256": "7071389fd74fd3c493de1c796b45095f54aa4d10fac9006e40c721c6b7f44221"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.sandbox.mjs.map",
+      "bytes": 98151,
+      "sha256": "9f23d9b47b0278654cddfdc80b81347c29456553d764e58626538f2d1351cef3"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs",
+      "bytes": 1327591,
+      "sha256": "b4c8353ded0d88d2e2009574a29eb4e0c3ff7e942ecdf51ef5f71566a9667f31"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+      "bytes": 2436164,
+      "sha256": "8336aabf764cb08c818555a2fd2545e4fed10837146de927564875c93b3c4f83"
+    },
+    {
+      "nome": "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs.map",
+      "bytes": 5531143,
+      "sha256": "4481e8e1f93ad9de2b913f66e307ce75cfbd33d02669ea13dc02fbdadcc4edc0"
+    },
+    {
+      "nome": "node_modules/pg-cloudflare/dist/empty.js",
+      "bytes": 258,
+      "sha256": "3f83d105df21adbeeffb03450deb422644c30023ece93b2d6191fac3c620a316"
+    },
+    {
+      "nome": "node_modules/pg-cloudflare/dist/index.js",
+      "bytes": 5044,
+      "sha256": "f55f0e164976d5172e85537b1382c0d2e622c99a1adefa24c3d37e333a1af6b8"
+    },
+    {
+      "nome": "node_modules/pg-cloudflare/package.json",
+      "bytes": 944,
+      "sha256": "26a5017fe5fa14bb2eaa90fb87a2c54becc2666516ef79ee591694bcb9533531"
+    },
+    {
+      "nome": "node_modules/pg-connection-string/index.js",
+      "bytes": 7467,
+      "sha256": "6523b5d5ad961775b9befa691edccf8080a79da52b91142834f9e6f6d75eb5e3"
+    },
+    {
+      "nome": "node_modules/pg-connection-string/package.json",
+      "bytes": 1375,
+      "sha256": "5e07e70c64af1e8695a91f9371b713106eeed3b52a1d6b7f7238a33f01dd3f20"
+    },
+    {
+      "nome": "node_modules/pg-int8/index.js",
+      "bytes": 1572,
+      "sha256": "f991b0a41119bce0efbb471275dbd02de31a79fe6f87f8f5e5678e373a0f1627"
+    },
+    {
+      "nome": "node_modules/pg-int8/package.json",
+      "bytes": 475,
+      "sha256": "147155887a41bb6f69ff98b3dde827b7e6a8214c3a71938da4babf8e12adff2e"
+    },
+    {
+      "nome": "node_modules/pg-pool/index.js",
+      "bytes": 14460,
+      "sha256": "6f304776edaabde2954cbf8c4366fa6d9512bfba0e408e78cc56b3c46c69d058"
+    },
+    {
+      "nome": "node_modules/pg-pool/package.json",
+      "bytes": 1083,
+      "sha256": "0a9924def9e06f791b09a44eaefb227f323a39199887f6ce17b44cb5a9193134"
+    },
+    {
+      "nome": "node_modules/pg-protocol/dist/buffer-reader.js",
+      "bytes": 1600,
+      "sha256": "fdae5fd80c1ad1015f91a92da667467752eabdf531f19558897e205559e6b714"
+    },
+    {
+      "nome": "node_modules/pg-protocol/dist/buffer-writer.js",
+      "bytes": 3814,
+      "sha256": "618b3b9be3ad19e873d19494b34be41ea1ee91ddee66e4b065b5d416981c7859"
+    },
+    {
+      "nome": "node_modules/pg-protocol/dist/index.js",
+      "bytes": 775,
+      "sha256": "e7a99ac02633393d8c3ef16cd6385b8246100d28c838b02420844068429a46c9"
+    },
+    {
+      "nome": "node_modules/pg-protocol/dist/messages.js",
+      "bytes": 4973,
+      "sha256": "dfd22ad639f3030b41617ff0ee201ece7cdbce4adb7e1aae7978541b1384cd31"
+    },
+    {
+      "nome": "node_modules/pg-protocol/dist/parser.js",
+      "bytes": 13515,
+      "sha256": "6f841aabda7240df44e1b08bbe8e202502ead969576c1ecc17311af48f57f2ef"
+    },
+    {
+      "nome": "node_modules/pg-protocol/dist/serializer.js",
+      "bytes": 7059,
+      "sha256": "342f298021498cbf35ccc8c06fd7ec36d215a3616549f6c87f286844b24f5578"
+    },
+    {
+      "nome": "node_modules/pg-protocol/package.json",
+      "bytes": 1073,
+      "sha256": "4ee6a91e60a002e828e64dfab04c232bba566db233a905a1a15e475a0336c73d"
+    },
+    {
+      "nome": "node_modules/pg-types/index.js",
+      "bytes": 1214,
+      "sha256": "ece6d549270ba55d08126b10c9997324d808ee828ef00dad236e84e54d9d556d"
+    },
+    {
+      "nome": "node_modules/pg-types/lib/arrayParser.js",
+      "bytes": 208,
+      "sha256": "cad20b20e6312125b45f74480eba3ef46b456997da4f53bbec56356d66edd730"
+    },
+    {
+      "nome": "node_modules/pg-types/lib/binaryParsers.js",
+      "bytes": 6063,
+      "sha256": "4b0105414068ea96450ef0d420db9449c00c565c5894683955af15bf94075fb9"
+    },
+    {
+      "nome": "node_modules/pg-types/lib/builtins.js",
+      "bytes": 1564,
+      "sha256": "09213197e4b44012e4c83669aa80884a189e90c777ddfef1f44c90c412167354"
+    },
+    {
+      "nome": "node_modules/pg-types/lib/textParsers.js",
+      "bytes": 5367,
+      "sha256": "bd811a530000508b6b90c1db462078e122f0404769d73f57ad41fe90aca159bd"
+    },
+    {
+      "nome": "node_modules/pg-types/package.json",
+      "bytes": 973,
+      "sha256": "3ec0293cb38cc8d9475e3eb32ac5f19d195bf9fccc8b19a0714e6ecd6e7c2cf0"
+    },
+    {
+      "nome": "node_modules/pg/esm/index.mjs",
+      "bytes": 579,
+      "sha256": "5ef4d06556eeb775987759c2c09229dca2139421ee40e819b566612db2b4a8dc"
+    },
+    {
+      "nome": "node_modules/pg/lib/client.js",
+      "bytes": 24930,
+      "sha256": "992c12d10cd42ece06b0b224601fa783a02ed08f3ace8bd8089cc441b6308abf"
+    },
+    {
+      "nome": "node_modules/pg/lib/connection-parameters.js",
+      "bytes": 5957,
+      "sha256": "6b6548f99acba3502663a17a180582ba8e1f1725aa9d94b5f47cac19dcb6211b"
+    },
+    {
+      "nome": "node_modules/pg/lib/connection.js",
+      "bytes": 5900,
+      "sha256": "836b6abbfbc68744769ba499e2a79062dba5fd281af31fc5e83431514bdefd4a"
+    },
+    {
+      "nome": "node_modules/pg/lib/crypto/cert-signatures.js",
+      "bytes": 4096,
+      "sha256": "206ec95c51012b73fe15d549b24db2acab969271e971940a0b79cfdcf830755b"
+    },
+    {
+      "nome": "node_modules/pg/lib/crypto/sasl.js",
+      "bytes": 9900,
+      "sha256": "99f1a2607fe2a29f1c4dd1aaf43dec0fc2b5de8755de72b39d3aa8c575bd6a71"
+    },
+    {
+      "nome": "node_modules/pg/lib/crypto/utils.js",
+      "bytes": 2649,
+      "sha256": "a849cfe22d7590d79ddee76c8d7a058e2b67360a0d76683275d34133e5637117"
+    },
+    {
+      "nome": "node_modules/pg/lib/defaults.js",
+      "bytes": 2612,
+      "sha256": "d91c22d082ec974f9f878a71e8d9d56a7e5fa9a711cc63f32522b43f5e9169d4"
+    },
+    {
+      "nome": "node_modules/pg/lib/index.js",
+      "bytes": 1810,
+      "sha256": "3fad6e6d3d976edbabe0cbc9e1d39f4340bcb719bbbb186a0d3a24f3dbd4a94c"
+    },
+    {
+      "nome": "node_modules/pg/lib/native/client.js",
+      "bytes": 11086,
+      "sha256": "9fe2f45918152531b1e76ff4cf54ff754fcd9651d85cfb997efd450a97d55917"
+    },
+    {
+      "nome": "node_modules/pg/lib/native/index.js",
+      "bytes": 50,
+      "sha256": "99fb61cb78a6d78b7a5fc0b9ac264ad58272af48be4bc50bfdb948b1342e3292"
+    },
+    {
+      "nome": "node_modules/pg/lib/native/query.js",
+      "bytes": 4772,
+      "sha256": "4f7849f59591d4ad165196d809228fb192b4fb7b13ffc2dcb6731bd249da56c2"
+    },
+    {
+      "nome": "node_modules/pg/lib/query.js",
+      "bytes": 7654,
+      "sha256": "a13377272ad4f842f6f6616d187ef3123cfed90e764cae9a663058ab41a769a0"
+    },
+    {
+      "nome": "node_modules/pg/lib/result.js",
+      "bytes": 2829,
+      "sha256": "6d7193da53f8557600a065e4356626026e8c5baf12c477dc19e439d8f204225c"
+    },
+    {
+      "nome": "node_modules/pg/lib/stream.js",
+      "bytes": 2132,
+      "sha256": "0bd4001775301604ddf7c94152e05f6f30a9354876717bdae2ab636d00eb12ba"
+    },
+    {
+      "nome": "node_modules/pg/lib/type-overrides.js",
+      "bytes": 770,
+      "sha256": "47cb7f7bc6a6e1b1d4dc7c92bacacb436f12e99242b77da8391fd5b71991d2a5"
+    },
+    {
+      "nome": "node_modules/pg/lib/utils.js",
+      "bytes": 5121,
+      "sha256": "97fb5d56e301d00412e85ce91d796a61c79493dc03ae5adc05995ed8a0ed7936"
+    },
+    {
+      "nome": "node_modules/pg/package.json",
+      "bytes": 1668,
+      "sha256": "e42dd36cba6e9dd8dbb6f773a2f7be8a8c3c273e18b155e42e75961a4cb8bc28"
+    },
+    {
+      "nome": "node_modules/pgpass/lib/helper.js",
+      "bytes": 5488,
+      "sha256": "28d823dcde115f31848ba93d9cb55ba20089ac701b6a38b228d185d96df4f1b5"
+    },
+    {
+      "nome": "node_modules/pgpass/lib/index.js",
+      "bytes": 467,
+      "sha256": "cc95b8ef6c32a9afdc48b85a5e7128d5e29567f8ded02d9bf7acd27c3d870c39"
+    },
+    {
+      "nome": "node_modules/pgpass/package.json",
+      "bytes": 1074,
+      "sha256": "d75240eb4fe759c10db9f903838275348676a8bdc1f329e20a833713cd7c99bd"
+    },
+    {
+      "nome": "node_modules/postgres-array/index.js",
+      "bytes": 2320,
+      "sha256": "807ba580ed423e518672c27b4022a56acb693be04349733ffc1fe6f324fbcee2"
+    },
+    {
+      "nome": "node_modules/postgres-array/package.json",
+      "bytes": 649,
+      "sha256": "dcd6a505fcbc032b409ee2838ab2c776dea3a9cfe02b736364b6cb82a946665f"
+    },
+    {
+      "nome": "node_modules/postgres-bytea/index.js",
+      "bytes": 863,
+      "sha256": "c078b99e1009c4bcf6e3ab59d9fe808b12caee3461204ae599cdd9cccd990801"
+    },
+    {
+      "nome": "node_modules/postgres-bytea/package.json",
+      "bytes": 617,
+      "sha256": "9125568c5fb51a65b8f11adb0080c2775b99ee82822d73bff8b56b2a9d47d7aa"
+    },
+    {
+      "nome": "node_modules/postgres-date/index.js",
+      "bytes": 2676,
+      "sha256": "9a09e3ec0775237576b1f6ff0fba0ed6171235aeded635a42c174b517e34cb1a"
+    },
+    {
+      "nome": "node_modules/postgres-date/package.json",
+      "bytes": 607,
+      "sha256": "03f9edefa96697072075e02df045cc61ed4ca2f8dfffb1ff87f4070bc3404151"
+    },
+    {
+      "nome": "node_modules/postgres-interval/index.js",
+      "bytes": 3413,
+      "sha256": "836fe0a39e52f051d62583d8375d3b270b4cb93dd026b125438a89e5a0258c41"
+    },
+    {
+      "nome": "node_modules/postgres-interval/package.json",
+      "bytes": 666,
+      "sha256": "cc3056db105e66c9128cb8a387cda782d5f1ae9281be90de0b8d26a90af89c57"
+    },
+    {
+      "nome": "node_modules/regenerator-runtime/package.json",
+      "bytes": 464,
+      "sha256": "438ba14ad7859f5e16914e174e425afa8f5d9c21cf5ab208699a28454c4618ee"
+    },
+    {
+      "nome": "node_modules/regenerator-runtime/runtime.js",
+      "bytes": 25202,
+      "sha256": "e4fa2bcc7507e23fb226bad104bd3c526149ebc9891afbc4bb3a4a0c88afded3"
+    },
+    {
+      "nome": "node_modules/split2/index.js",
+      "bytes": 3764,
+      "sha256": "842471719e0e901e01ae1a1d3a6a4d1ff3e36747a7f50d5644f09d1d595c1857"
+    },
+    {
+      "nome": "node_modules/split2/package.json",
+      "bytes": 1113,
+      "sha256": "87b734c3087c8d9ed5d76d1bff00db30f960831ba8705dd18d73b180d08d2140"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/LICENSE",
+      "bytes": 11358,
+      "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/README.md",
+      "bytes": 4562,
+      "sha256": "8b24e92f90bac34a54935305b1d99d5b007898d29b03992f605453232468c6fa"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/index.js",
+      "bytes": 118,
+      "sha256": "cc5d319080bc2ef3c288128690ea598c8cbc1d1f2f13a6a750c0ba344ff5a162"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/package.json",
+      "bytes": 1784,
+      "sha256": "554b867684677c81aa3ffab61f31e83618445fa09adee99e8fff3515cee6ca54"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-lstm.js",
+      "bytes": 89261,
+      "sha256": "6510efc4e8b45c5465df30679b9911ffe0071cd2ee982fa064e6f5136ef2de85"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-lstm.wasm",
+      "bytes": 2855361,
+      "sha256": "66b17df6e20c5329a17ffa9c202a47eaa3e32500b253d4c7f38e7f2bc01457c3"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js",
+      "bytes": 3896484,
+      "sha256": "eef5f8b2f8e20e150680b20adaec4a60babafee3adbe8a94583c81fee46e8680"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.js",
+      "bytes": 89360,
+      "sha256": "a37ac78b707e8d5d3d2e532cc3c4e69b04d127ea44a608f1e7de17640402aa5c"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm",
+      "bytes": 2862266,
+      "sha256": "7985c92d4c64e7267d24cadffe1b2a1da6bf8aa55fdcaf953fe94fe122a24545"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js",
+      "bytes": 3905767,
+      "sha256": "861a536cf9ef8e63cb644d57bab39c388f37f7d6b6f60024b741c5f6b39a59b3"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-relaxedsimd.js",
+      "bytes": 89066,
+      "sha256": "716be037611f21b568347421f582f1e1a6456b6d5c3a7c2406c8a2a6c0136427"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm",
+      "bytes": 3456075,
+      "sha256": "45f8c9b516df326b6ae6b493ed3a6289df5cbd10490e7b6ff8bf5b12ea42d1da"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm.js",
+      "bytes": 4697227,
+      "sha256": "843074aa5bad1cc6421b74a86201768ced9f244795e4d81435435a61a40ce535"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-simd-lstm.js",
+      "bytes": 89271,
+      "sha256": "e48e2f02ddae3716c8dd24bf41cd290d4efa96892d689cdc4013c2545d63f469"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm",
+      "bytes": 2857601,
+      "sha256": "34e8d50cac216427d86bf397d610fdd9f49492539bbcdfbfccc4eda20c810bea"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js",
+      "bytes": 3899472,
+      "sha256": "c58b46a4c796c0b8afccf77591d5b875b6896b45d402bbce8caa6f5362447b38"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-simd.js",
+      "bytes": 88977,
+      "sha256": "da428fd7989ba749855ea16718a83b23e7ce04016fe31866ad2735813efc7133"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-simd.wasm",
+      "bytes": 3451410,
+      "sha256": "7d237a13edfeb0fa2f104744fccde0a00e0c076c3e23b7a8fc7af75ec9af2c3e"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core-simd.wasm.js",
+      "bytes": 4690932,
+      "sha256": "6b61ef4e911b5cf57e656bbfe983d6e2b3711a02dd164154ddda064566e8e09d"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core.js",
+      "bytes": 88967,
+      "sha256": "a824c1b99a19e122d87e4467fe16aabb56c495d6cc9a08bc58cb8a7342636b43"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core.wasm",
+      "bytes": 3449168,
+      "sha256": "c7f5ace62ac0ad065e71e9c6725f1d7cdf82e7eda8fba532cbb9563964da7098"
+    },
+    {
+      "nome": "node_modules/tesseract.js-core/tesseract-core.wasm.js",
+      "bytes": 4687944,
+      "sha256": "0bc6ce3e5fbbd0cd89706cf2fd70960e3372f4f01ee24265b26990808aaeb286"
+    },
+    {
+      "nome": "node_modules/tesseract.js/package.json",
+      "bytes": 2914,
+      "sha256": "fa342f37afd665595eca66ee867197c47c9ac35a7967123d1132c39a40b3dfbd"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/Tesseract.js",
+      "bytes": 522,
+      "sha256": "5eddc3f16fb0643f9cd4b7f1f8fd71316c262a0d2c29a5ac2ff9d6f5f2c03f7b"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/constants/OEM.js",
+      "bytes": 237,
+      "sha256": "01235a54415543fddf2c8c114328500fe6027e5ff5c084fe9d9a491c7895a442"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/constants/PSM.js",
+      "bytes": 360,
+      "sha256": "3780ffd6bcd377d943546d42d3b00221d2d62f9a1c1f1df2bc8aed98ed48c3f3"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/constants/defaultOptions.js",
+      "bytes": 172,
+      "sha256": "c133a00e603dde9ae7aa2b5a59fa3ded7cdd5c1846af1c36940bd866c7f09d1b"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/constants/imageType.js",
+      "bytes": 73,
+      "sha256": "64df6196df12df3b9cd2009556d21c9da421cf6f8d6960f05ece04cf6963280f"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/constants/languages.js",
+      "bytes": 5559,
+      "sha256": "c1de5ac399d8dd62e6763ee7936b2e6241a05abac11e8925414386b1cc0bc4f8"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/createJob.js",
+      "bytes": 306,
+      "sha256": "e96d0edb2d5fe1011f31f135518f0e79d934c6c3a512e66e87c4a3c4cfc601a1"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/createScheduler.js",
+      "bytes": 1986,
+      "sha256": "2f456f3ec13e5c89f32b52f5cef69ad3aa5bcb7af6e4a3d72997f57f054c7532"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/createWorker.js",
+      "bytes": 6672,
+      "sha256": "730c82036c801416256cdbf4bf36df934b0f25f2dcb3913454bccd9e2cfdb857"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/index.d.ts",
+      "bytes": 5906,
+      "sha256": "d09a2a53da56d20aeac85e4f0b69f2ef799d73f1186b3abf93d32388ab431fe1"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/index.js",
+      "bytes": 754,
+      "sha256": "882360f8435a9f2b80265fffc5df2a7c849c39afd05c36ffd89db9d1024979d0"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/utils/getEnvironment.js",
+      "bytes": 395,
+      "sha256": "90867901571990b7b8665567a81e10c827da9a1d2642328a619f9704f0a7eaef"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/utils/getId.js",
+      "bytes": 117,
+      "sha256": "f27f8c6c0bbe48cb49dcd73afa4c3797c9701fce0d1e63a09185b3c1267cfe55"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/utils/log.js",
+      "bytes": 205,
+      "sha256": "979b83c424ee6440894c51b0b0a41629f67e130d721fc33d2c703e60203fc3ad"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/utils/resolvePaths.js",
+      "bytes": 413,
+      "sha256": "55333a374178c5c4ba30200a5f0471fb3523575062436cb9ca215fc19e7a7686"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/browser/cache.js",
+      "bytes": 227,
+      "sha256": "7d6355676f282e48ba6c95242880ec6131570e21258f2cb7b8d23a1406b8247b"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/browser/getCore.js",
+      "bytes": 2682,
+      "sha256": "1b02ae0477af3201147c7ba4ac8f19248940b8e185a38f1f1e9f97a017280412"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/browser/gunzip.js",
+      "bytes": 62,
+      "sha256": "91228afc0954f53c64e4428017dd0764ae51435164c17dcf4098e2b077431789"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/browser/index.js",
+      "bytes": 676,
+      "sha256": "ed824cc16d15782a2764cb6264fb5f677c60d5bde92d03f7ab0537b3d818027c"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/constants/defaultOutput.js",
+      "bytes": 307,
+      "sha256": "0bbce30ab5af59468849e19fa3ec01caf93e7a0760cb69b2a8955ee6d17d3909"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/index.js",
+      "bytes": 18777,
+      "sha256": "a5759d6d3d8beda31134dd041e2d3482b3adf26b6da4a3e7da9b1c5379114268"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/node/cache.js",
+      "bytes": 410,
+      "sha256": "815947619b583b3bbe91cab4aa9825db0987e26f8dc762e14a11c592eb70dbbd"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/node/getCore.js",
+      "bytes": 1334,
+      "sha256": "139e22c350e002fd3794d32a850fc45f5593ee66f9160d70df5fd492bcbec4cb"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/node/gunzip.js",
+      "bytes": 60,
+      "sha256": "aa725afcefa41fd181f6ddf9e1d228c5174e1e40c87c2c359b0b35b3d4b58f98"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/node/index.js",
+      "bytes": 771,
+      "sha256": "a973c23ce067bc752c0bf602297eac843098e531ac03f3ea34cdf694326a6d02"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/utils/arrayBufferToBase64.js",
+      "bytes": 1857,
+      "sha256": "b8ef005b926588a88dbe3d7f61a2d00c817842578131c180ee1e9c5ada8d4ae1"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/utils/dump.js",
+      "bytes": 2972,
+      "sha256": "09a7e2585627056d48e5ae0facf77cd21a97fcd8219f0ca6abd21065d157ad9f"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker-script/utils/setImage.js",
+      "bytes": 1188,
+      "sha256": "608f928a37d0c456ef60ec3a6b1e9b17acc14ce3363fb39fed138aba7208490c"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/browser/defaultOptions.js",
+      "bytes": 318,
+      "sha256": "66a296b99446fdf1bc80004f601e17c2d1f77861874091923eb3d92c079c082f"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/browser/index.js",
+      "bytes": 633,
+      "sha256": "0886ce2448b0634a83eb15fbf2feb9db9d140ab1c68c5c87f5ecf4b82c40cec6"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/browser/loadImage.js",
+      "bytes": 1844,
+      "sha256": "7c4a6b296aa741c6a4425b56570774c73125726ed7ffb5bba9645837fc814157"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/browser/onMessage.js",
+      "bytes": 142,
+      "sha256": "ac93c361f5b181668e49b2270f37f03a6b84cd43a76289e8c69223b1ced69634"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/browser/send.js",
+      "bytes": 196,
+      "sha256": "d07042e9f38faff1cf37dd3e51ec7cd24e7fcf27b244184320949254608cbc34"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/browser/spawnWorker.js",
+      "bytes": 466,
+      "sha256": "39a3b5dcb28a649111974ba97d14c6651ab4a48696034727cb8cc2706501b84f"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/browser/terminateWorker.js",
+      "bytes": 174,
+      "sha256": "2924d34de86a287933d54e4494248e2caa16277d0d5b53630dae0d2b06be03fb"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/node/defaultOptions.js",
+      "bytes": 282,
+      "sha256": "da02fc10c3545154ae143d0cc762b2493cde4207272ee0f5ab5da6bea67249e7"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/node/index.js",
+      "bytes": 645,
+      "sha256": "edc9de52fb13bba841158741c883a68f8adea9d2505869dfc63266a623ee38bd"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/node/loadImage.js",
+      "bytes": 1028,
+      "sha256": "fe47eb386a2a802b2621abec973e191fb9a0d9609dcf633dce085f82621d287f"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/node/onMessage.js",
+      "bytes": 91,
+      "sha256": "f6a148f1ec9c175fcdee8565b82b8c5edc3058c69df644dedda7b422a9112b64"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/node/send.js",
+      "bytes": 196,
+      "sha256": "d07042e9f38faff1cf37dd3e51ec7cd24e7fcf27b244184320949254608cbc34"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/node/spawnWorker.js",
+      "bytes": 228,
+      "sha256": "0f1dc3715aa3abeb3ec28865a64c526d1cf5436c836aae53098201064f54c929"
+    },
+    {
+      "nome": "node_modules/tesseract.js/src/worker/node/terminateWorker.js",
+      "bytes": 169,
+      "sha256": "264591091b8ab0bf015fc015e5e2d514917f3ead561668a0932efadc3508f4aa"
+    },
+    {
+      "nome": "node_modules/tr46/index.js",
+      "bytes": 7567,
+      "sha256": "8194f9425ce9ab06ea9aebcd64a85ec064d95d61bb349f8f1c98762ad256638e"
+    },
+    {
+      "nome": "node_modules/tr46/lib/mappingTable.json",
+      "bytes": 260049,
+      "sha256": "b6b39724dca9011113a08d9d6910204062b58169e98952acdfbd19bf2c31bbff"
+    },
+    {
+      "nome": "node_modules/tr46/package.json",
+      "bytes": 732,
+      "sha256": "615087f58ee138fd35c2b414c355b72e36e5919725b8aecc1c34f6a5585b9779"
+    },
+    {
+      "nome": "node_modules/wasm-feature-detect/dist/cjs/index.cjs",
+      "bytes": 3682,
+      "sha256": "3ca428f1447688fbdee661e4ae499209f85afa07ddcf2b89436ab005c4519c2f"
+    },
+    {
+      "nome": "node_modules/wasm-feature-detect/package.json",
+      "bytes": 1858,
+      "sha256": "97cb57c6ac39e8918fe07d06a6096cb95fa07b4914be590ecc2e16c37902cf97"
+    },
+    {
+      "nome": "node_modules/webidl-conversions/lib/index.js",
+      "bytes": 5056,
+      "sha256": "0b29621626c38ddda2a8e20787c32d09db10dd031ea743c5e270b59d46754a84"
+    },
+    {
+      "nome": "node_modules/webidl-conversions/package.json",
+      "bytes": 511,
+      "sha256": "e26568c06b82596d754c7490fd568b4b3f970b3b97c55020d42f65990d0c86af"
+    },
+    {
+      "nome": "node_modules/whatwg-url/lib/URL-impl.js",
+      "bytes": 3804,
+      "sha256": "e60103ff74b8bfc4001f5c05eea482f554de610cb5fc4e7ccbfc5aef9e443706"
+    },
+    {
+      "nome": "node_modules/whatwg-url/lib/URL.js",
+      "bytes": 4212,
+      "sha256": "3bd67335fc72b50924fa35523c2b0b73dce9cb814f6bae82644ccb1f22560706"
+    },
+    {
+      "nome": "node_modules/whatwg-url/lib/public-api.js",
+      "bytes": 625,
+      "sha256": "0cbda6401c6179c4fb2ef0cebeccfb127485fee6f0ed5c129a8a539d4cd29018"
+    },
+    {
+      "nome": "node_modules/whatwg-url/lib/url-state-machine.js",
+      "bytes": 33573,
+      "sha256": "e038db71d8a2313d7d20ad6dd1116a2fcb34b41e39f7a2364c70ff1aff548850"
+    },
+    {
+      "nome": "node_modules/whatwg-url/lib/utils.js",
+      "bytes": 562,
+      "sha256": "96b941934b9050815f9397bc6796ea8611bfa00c5886587d81da64a23841e3b9"
+    },
+    {
+      "nome": "node_modules/whatwg-url/package.json",
+      "bytes": 886,
+      "sha256": "05a015c4176246f051bbaa3a543ed82480a4a4d85360283e049f159ba014b008"
+    },
+    {
+      "nome": "node_modules/xtend/mutable.js",
+      "bytes": 369,
+      "sha256": "71a38649c77408217483f81f55daee1d6646d6c670e3d034a4482cb3453886e9"
+    },
+    {
+      "nome": "node_modules/xtend/package.json",
+      "bytes": 1056,
+      "sha256": "b02ffef8cda96c5c3ee00a00390e63f608362c2ddfb3ed754e181d013a45d48a"
+    },
+    {
+      "nome": "package.json",
+      "bytes": 1756,
+      "sha256": "e3a0f4d7b70a30fb2d09886f2cd8b8e6de104639c1e9459ca94cd49c77e5794f"
+    },
+    {
+      "nome": "src/migrations-pg/bootstrap/001-extensoes-e-util.sql",
+      "bytes": 9398,
+      "sha256": "44648a4ee3963f27bce663c8f2f573e81263d0ae3c10c1b6ce5da98907348059"
+    },
+    {
+      "nome": "src/migrations-pg/bootstrap/002-papeis-e-rls.sql",
+      "bytes": 4199,
+      "sha256": "04540215605cd77ad1cfdc94b45b8b1c6d90418ecd9fb40cfa03cd412ed9992c"
+    },
+    {
+      "nome": "src/migrations-pg/bootstrap/003-cifra-dados.sql",
+      "bytes": 4444,
+      "sha256": "f14acfb68c529d9ab5546c376943735f546d706644348ee4141e9d826c23d4b4"
+    },
+    {
+      "nome": "src/migrations-pg/bootstrap/004-armazenamento-cifrado-v1.sql",
+      "bytes": 12872,
+      "sha256": "5e51042ba6dbd75f59359b7d36b4186bff06443fa2b841651d05fe1c5583dfd7"
+    },
+    {
+      "nome": "src/migrations-pg/registro/001-inicial.sql",
+      "bytes": 13250,
+      "sha256": "f3e81db30992435b55f03b759070b6a6d63cc79b2f3b00ee96a3adc5fa2d17d4"
+    },
+    {
+      "nome": "src/migrations-pg/registro/002-cortesia-de-licenca.sql",
+      "bytes": 135,
+      "sha256": "e1da36881e31d8ceaf3e3d722aa239a5ae4061ac26103f9fd87e20a6848d3afe"
+    },
+    {
+      "nome": "src/migrations-pg/registro/003-rls.sql",
+      "bytes": 47,
+      "sha256": "29b81feb5d15d5f28477182f2c38902960e61274d1fddb7f421425973a6a3071"
+    },
+    {
+      "nome": "src/migrations-pg/registro/004-dados-cifrados.sql",
+      "bytes": 1058,
+      "sha256": "0f84bf2493553ad6eb9afe0818cd94d36ba867fae02677d90d3c3887b8840223"
+    },
+    {
+      "nome": "src/migrations-pg/registro/005-telegram-vinculos.sql",
+      "bytes": 546,
+      "sha256": "4eef2d09efbe4cb66bf980d2ff7b90f743fbe15ccb6dd7bc54b8addf5bde7aa9"
+    },
+    {
+      "nome": "src/migrations-pg/registro/006-canais-meta.sql",
+      "bytes": 1234,
+      "sha256": "feebf4eee65cf54f17e5aa5104de054462406bbb8f3ebb13ca3d824e6d2b6c02"
+    },
+    {
+      "nome": "src/migrations-pg/registro/007-exclusao-atomica.sql",
+      "bytes": 490,
+      "sha256": "e53a621404b7e7f04f177ee73c30fbe836d8108ed946a41f1537c0da882ca16a"
+    },
+    {
+      "nome": "src/migrations-pg/registro/008-pedidos-operador.sql",
+      "bytes": 585,
+      "sha256": "29e08d6b6de5469633947e31edb3b13329d58d5a0f2dc6d3393393f9dd2f4283"
+    },
+    {
+      "nome": "src/migrations-pg/registro/009-solicitacoes-direitos.sql",
+      "bytes": 950,
+      "sha256": "05c6906d4571dac1393ecd9988f4cc100ba8114e2c03476c156d6667e4c831a1"
+    },
+    {
+      "nome": "src/migrations-pg/tenant/001-inicial.sql",
+      "bytes": 37033,
+      "sha256": "e3069e4bc8e688e782412da61b47165c93a75471947b3b3fec4fc03e525ecc8d"
+    },
+    {
+      "nome": "src/migrations-pg/tenant/002-semear.sql",
+      "bytes": 8503,
+      "sha256": "f6b7be2afdfe5d2f6ed373e4b1ae9322fd139659844dcedccf3bfbabaf4d4e60"
+    },
+    {
+      "nome": "src/migrations-pg/tenant/003-arquivos-importados.sql",
+      "bytes": 6042,
+      "sha256": "bad62b5c85c4598a8a102957d972ece5d601c18630fea923e8583a94ddfba5bb"
+    },
+    {
+      "nome": "src/migrations-pg/tenant/004-telegram-updates.sql",
+      "bytes": 4268,
+      "sha256": "ab4204e06b0bb692dbd6b3817945fc96d26b1b85cdbfcdd2d19e975bee0e6f29"
+    },
+    {
+      "nome": "src/migrations-pg/tenant/005-rls.sql",
+      "bytes": 47,
+      "sha256": "29b81feb5d15d5f28477182f2c38902960e61274d1fddb7f421425973a6a3071"
+    },
+    {
+      "nome": "src/migrations-pg/tenant/006-dados-cifrados.sql",
+      "bytes": 4245,
+      "sha256": "4035ef93a11cafda4d8f6326d0b07200e73f6695732c1e2526e214bb1fa4a164"
+    },
+    {
+      "nome": "src/migrations-pg/tenant/007-canal-instagram.sql",
+      "bytes": 693,
+      "sha256": "1ff39bc5f441bbc5356852d07bdeed0d9b59a93ad7d324abbb7c9627bda01546"
+    },
+    {
+      "nome": "src/migrations-pg/tenant/008-extrato-pdf.sql",
+      "bytes": 713,
+      "sha256": "c2d877a38cdc06abda07825bf631863cee24e28d7a88f31026fca4c17512cddd"
+    },
+    {
+      "nome": "src/migrations-pg/tenant/009-idempotencia-parcelamentos.sql",
+      "bytes": 413,
+      "sha256": "5e64c71f4f0810783e87127f83f64f88d9a8e3c71ea58a423871f350cb42d25a"
+    },
+    {
+      "nome": "___netlify-bootstrap.mjs",
+      "bytes": 173831,
+      "sha256": "d0a7166bbc0a4c664dccb3446e4c0358de247ced3214c1e7b944f34f467a4894"
+    }
+  ]
+}

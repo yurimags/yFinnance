@@ -502,3 +502,108 @@ comercial e do banco isolado; ainda será necessário comprovar os demais portõ
 externos listados acima. Não se solicita nova aprovação de código, push ou
 publicação: essa autorização já existe. O pedido integral de lançamento permanece
 pendente das condições efetivas, e não é substituído por um prompt de próxima fase.
+
+## Retomada r3 — acesso Netlify e homologação isolada
+
+O titular autenticou a Netlify e reafirmou custo zero e execução contínua.
+Conta pessoal/time `yurimags`, plano **Free Legacy**, sem cartão cadastrado:
+100 GB de banda e 300 minutos de build com teto gratuito. O projeto antigo
+`yuyuskins` permanece intacto. O banco integrado Netlify exige plano por créditos;
+a troca de Legacy é irreversível e não foi feita. Também não se tentou fixar
+região `gru`: a documentação limita essa configuração a Pro/Enterprise. O
+default gratuito `cmh` exige medir latência com o banco em São Paulo.
+
+O titular autorizou expressamente o OAuth de identidade/email e a instalação
+Netlify **somente em `yurimags/yFinnance`**, com leitura de código e escrita de
+checks/status/issues/PRs. A tela está selecionada para um repositório; o GitHub
+exigiu reautenticação (sudo) antes de concluir. Não houve acesso concedido aos
+outros repositórios ou organizações. Nenhuma senha foi solicitada no chat.
+
+Após autorização específica, aceite Neon/adendo Vercel concluído no escopo
+`yurimags21`, usuário `ymsou25-5413`, team `team_6IPOMnOcIYYkEDVqLlKCfocX`.
+Instalação `icfg_9iDOnaAcINFuImKa2XBAZqUk`, cotação confirmada `free_v3`,
+Free, sem cartão. Criado **somente** o recurso de homologação
+`store_VudXOn9Bhow5gb4G`, projeto Neon `rapid-water-94447087`, região `gru1`,
+auth/realtime desligados. Sem vínculo a produção ou cópia de dados pessoais.
+O CLI não resolveu o recurso pelo ID interno, mas o resolveu pelo nome;
+consultas confirmaram recurso único antes de conectar. Não se repetiu criação.
+
+Projeto Vercel novo `yfinnance-homologacao-20261207`,
+`prj_4Mfix06xkS7aw97QWWzb1tSEXfXO`, sem Git/deploy inicial, Node22, usado
+exclusivamente para homologação não comercial. Neon vinculado somente ao
+Development desse projeto novo para obtenção segura da configuração. A conexão
+runtime/provisionador foi criada à parte; credenciais administrativas da Neon
+ficam fora do ambiente da função. Supabase e projeto Vercel originais preservados.
+Ver `neon-homologacao-r3.md/json`: CA pública ISRG RootX1 verificada, PostgreSQL18.7,
+registro009, papéis sem SUPER/BYPASS/CREATEROLE/CREATEDB/INHERIT, testes reais de
+cifra/escopo e tenant009 com rollback. O laboratório local continua PG17.6;
+essa diferença de versões é registrada, sem alegar equivalência pelo nome.
+
+Adaptação Netlify implementada com guardas de ambiente explícito e pacote privado
+separado da CDN. O primeiro bundle NFT quebrou caminhos baseados em import.meta;
+a falha foi reproduzida e o empacotamento `none` preservou módulos e caminhos.
+Modelo/worker/WASM e Canvas Linux foram executados em Docker sem rede.
+Outro detalhe documentado: `NETLIFY`/`CONTEXT` pertencem ao build e não são
+garantidos no runtime. O adaptador deriva os marcadores somente do
+`Context.deploy.context` confiável da plataforma e recusa ausência/conflito;
+nenhum header ou domínio do visitante escolhe ambiente. Provas vermelhas/verdes
+em `netlify-runtime-*.tap`, além do pacote em `netlify-pacote.md/json`.
+
+Rodada integral `suite-2026-12-07T17-44-31-349Z.tap`: **1.294/1.295**,
+única falha na bijeção README/novas suítes, zero pulos. README corrigido;
+contratos locais29/29 aprovados. A segunda rodada será executada após congelar
+os últimos ajustes de ambiente. Não apresentar a primeira como aprovação total.
+
+Contato público fornecido pelo titular nesta retomada: `ytechyuri@gmail.com`.
+Não usar outros emails pessoais observados em painéis como contato de suporte.
+Oferta, Checkout, operação, kit de recuperação e corte permanecem portões até
+suas provas reais. WhatsApp/Instagram continuam adiados pela decisão anterior.
+
+Atualização comprovada da r3: o titular confirmou **Yuri Magalhães de Souza**
+como controlador público. Reautenticação GitHub foi concluída pelo titular;
+Netlify passou a listar somente o repositório autorizado. O formulário do site
+`yfinnance-homologacao-20261207` está preparado na branch candidata, sem tocar
+o site antigo ou alterar plano. A criação aguarda resguardo desta revisão.
+
+Suíte completa congelada `suite-2026-12-07T18-07-07-475Z.tap`:
+**1.301/1.301**, zero falhas/cancelamentos/pulos/TODOs, 405.051 ms,
+concorrência4, PG17.6 sintético local. Revisão independente r3 somente leitura:
+nenhum achado bloqueador concreto. Tag da validação:
+`yf-lancamento-validado-local-2026-12-07-r3` (não é release de produção).
+
+Pacote Netlify final: 50.347.368 bytes, 109.297.294 bytes extraídos, 765 arquivos,
+SHA-256 `4c38ee68f8cdb1896836b52c3ed15d06f596d2bb34f4d94d84a14723adf3a511`.
+166 hashes de fontes coincidem com o workspace; CDN contém somente44 arquivos
+frontend. Handler original importado intacto; contextos derivados da plataforma,
+sem semear NETLIFY/CONTEXT no ensaio; OCR PNG868ms e PDF digitalizado1.441ms,
+ambos com texto sintético esperado, Docker sem rede. Isso ainda não substitui
+execução no provedor. Não se fixou região paga nem alterou limite para passar.
+
+Homologação isolada provisória saudável em
+`https://yfinnance-homologacao-20261207.vercel.app`, projeto novo já identificado,
+contexto técnico production **com YF_AMBIENTE=homologacao**, Stripe test e
+proteções completas. Não é a produção comercial nem corte da aplicação antiga.
+Snapshot de166 arquivos SHA-256
+`2f48c88777a4f8297d4805569eb5ccbcef190a809be9a4491336261ba4074ddb`.
+Primeiro deploy `dpl_8oqXZyjCtHEHGBkbbnjmQ3cbFu8a`; redeploy posterior só para
+aplicar o segredo do webhook correto. Saúde200/710ms e oferta200/629ms em
+consultas públicas reais, plano test BRL1.990/mês e14dias. Nenhuma proteção de
+autenticação do provedor foi desativada: usou-se o domínio principal do projeto
+de ensaio separado. O banco de produção não participou.
+
+Criado endpoint sandbox novo `we_1Uk6Nl2MjwEX0arvh1pIfSoY` (conta test confirmada
+antes da escrita), dez eventos, API2025-02-24.acacia, destino somente à homologação.
+Segredo aplicado como Secret no projeto novo, sem impressão em logs/chat.
+A chave restrita sandbox já existente foi conferida no Dashboard e configurada
+privadamente; não se criou chave com permissões mais amplas. O conector/CLI não
+permitiu ler os Secrets antigos, e seus placeholders não foram usados como chave.
+
+Checkout real iniciado pela interface pública, em navegador sem interceptação:
+`cs_test_a0ttRtyjlPXXSQhq88yuZasXlEvGVMU35mxu7ltdzNl1JPIBIxhP2qnpwz`,
+status complete, payment_status paid (trial de valor zero), customer
+`cus_Vldggkw0C8xbWA`, subscription `sub_1Uk6PK2MjwEX0arvursFWCBj`, trialing,
+livemodefalse. Nome/email inteiramente sintéticos; sem cartão e sem cobrança real.
+O retorno no mesmo navegador apresentou Finalize sua conta; envio real de
+nome/senha provisionou o tenant `t0657cc01b31fae988943e82e15518ebd` e abriu o
+primeiro acesso. Os demais cenários de cobrança e entrega do webhook continuam
+exigindo suas provas próprias; esta linha não declara o ciclo inteiro concluído.

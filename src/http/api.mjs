@@ -57,6 +57,7 @@ import * as cobranca from '../cobranca.mjs';
 import * as cadastro from './cadastro.mjs';
 import * as log from '../core/log.mjs';
 import { comCicloTenant } from '../core/ciclo-tenant.mjs';
+import { ambienteHospedado } from '../core/ambiente-hospedado.mjs';
 
 export const ROTAS = [];
 
@@ -978,7 +979,8 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
 // identifica o assinante no registro, antes de abrir seu schema.
 rota('POST', '/api/telegram/webhook', async ({ ctx, db, corpo, req }) => {
   const vinculado = telegramVinculo.habilitado(ctx);
-  if (!ctx.telegram?.segredoWebhook || (!vinculado && (ctx.resolvedor || process.env.VERCEL === '1'))) {
+  if (!ctx.telegram?.segredoWebhook || (!vinculado && (ctx.resolvedor || process.env.VERCEL === '1'
+    || ambienteHospedado().plataforma === 'netlify'))) {
     const e = new Error('rota não encontrada');
     e.status = 404;
     throw e;

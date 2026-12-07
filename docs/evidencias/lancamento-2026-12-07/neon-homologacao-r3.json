@@ -1,0 +1,163 @@
+{
+  "inspecao": {
+    "instante": "2026-12-07T17:55:14.389Z",
+    "store": "store_VudXOn9Bhow5gb4G",
+    "projeto": "rapid-water-94447087",
+    "host": "ep-square-firefly-b6ramjn4.c-2.sa-east-1.aws.neon.tech",
+    "banco": "neondb",
+    "versao": "PostgreSQL 18.7 (1a43115) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+    "guardaProjeto": true,
+    "tabelasIniciais": [],
+    "tls": {
+      "autorizado": true,
+      "servidor": {
+        "CN": "*.c-2.sa-east-1.aws.neon.tech"
+      },
+      "emissor": {
+        "C": "US",
+        "O": "Let's Encrypt",
+        "CN": "YR2"
+      },
+      "raiz": "C=US\nO=Internet Security Research Group\nCN=ISRG Root X1",
+      "fingerprint": "96:BC:EC:06:26:49:76:F3:74:60:77:9A:CF:28:C5:A7:CF:E8:A3:C0:AA:E1:1A:8F:FC:EE:05:C0:BD:DF:08:C6"
+    },
+    "extensoes": [
+      {
+        "extname": "plpgsql",
+        "extversion": "1.0"
+      }
+    ],
+    "papeis": [
+      {
+        "rolname": "neondb_owner",
+        "rolsuper": false,
+        "rolcreaterole": true,
+        "rolcreatedb": true,
+        "rolbypassrls": true
+      }
+    ]
+  },
+  "registro": {
+    "versao": 9,
+    "aplicadas": [
+      "001-inicial.sql",
+      "002-cortesia-de-licenca.sql",
+      "003-rls.sql",
+      "004-dados-cifrados.sql",
+      "005-telegram-vinculos.sql",
+      "006-canais-meta.sql",
+      "007-exclusao-atomica.sql",
+      "008-pedidos-operador.sql",
+      "009-solicitacoes-direitos.sql"
+    ]
+  },
+  "preparo": {
+    "instante": "2026-12-07T17:57:38.635Z",
+    "fases": [
+      "schema extensions",
+      "bootstrap/001-extensoes-e-util.sql",
+      "bootstrap/002-papeis-e-rls.sql",
+      "bootstrap/003-cifra-dados.sql",
+      "bootstrap/004-armazenamento-cifrado-v1.sql",
+      "registro/001-inicial.sql",
+      "registro/002-cortesia-de-licenca.sql",
+      "registro/003-rls.sql",
+      "registro/004-dados-cifrados.sql",
+      "registro/005-telegram-vinculos.sql",
+      "registro/006-canais-meta.sql",
+      "registro/007-exclusao-atomica.sql",
+      "registro/008-pedidos-operador.sql",
+      "registro/009-solicitacoes-direitos.sql",
+      "login yf_runtime",
+      "login yf_provisionador"
+    ],
+    "escritasGuardadas": 36,
+    "semDadosNegocio": true,
+    "bootstrapChecksums": {
+      "001-extensoes-e-util.sql": "44648a4ee3963f27bce663c8f2f573e81263d0ae3c10c1b6ce5da98907348059",
+      "002-papeis-e-rls.sql": "04540215605cd77ad1cfdc94b45b8b1c6d90418ecd9fb40cfa03cd412ed9992c",
+      "003-cifra-dados.sql": "f14acfb68c529d9ab5546c376943735f546d706644348ee4141e9d826c23d4b4",
+      "004-armazenamento-cifrado-v1.sql": "5e51042ba6dbd75f59359b7d36b4186bff06443fa2b841651d05fe1c5583dfd7"
+    },
+    "runtimePath": ".vercel/neon-homologacao-runtime.env",
+    "operadorPath": ".vercel/neon-homologacao-operador.env",
+    "caSha256": "130c01d72c50929daf5983570bfa583c4c8f3df7454f905625d31c0f1e824396"
+  },
+  "verificacao": {
+    "instante": "2026-12-07T18:00:33.064Z",
+    "preflightAplicacao": true,
+    "papeis": [
+      {
+        "rolname": "yf_provisionador",
+        "rolsuper": false,
+        "rolcreaterole": false,
+        "rolcreatedb": false,
+        "rolbypassrls": false,
+        "rolinherit": false,
+        "rolcanlogin": true,
+        "neon_superuser": false
+      },
+      {
+        "rolname": "yf_runtime",
+        "rolsuper": false,
+        "rolcreaterole": false,
+        "rolcreatedb": false,
+        "rolbypassrls": false,
+        "rolinherit": false,
+        "rolcanlogin": true,
+        "neon_superuser": false
+      }
+    ],
+    "permissoesProvisionador": {
+      "ler": true,
+      "apagar": true,
+      "inserir": false,
+      "atualizar": false,
+      "ler_admins": false
+    },
+    "rlsRegistro": {
+      "total": 11,
+      "protegidas": 11
+    },
+    "cifraRoundtripRuntime": true,
+    "isolamentoRlsReal": true,
+    "fixtureRegistroRollback": true,
+    "tenantDdlCompativel": [
+      "001-inicial.sql",
+      "002-semear.sql",
+      "003-arquivos-importados.sql",
+      "004-telegram-updates.sql",
+      "005-rls.sql",
+      "006-dados-cifrados.sql",
+      "007-canal-instagram.sql",
+      "008-extrato-pdf.sql",
+      "009-idempotencia-parcelamentos.sql"
+    ],
+    "tenantDdlRollback": true,
+    "semDadosNegocioFinal": true
+  },
+  "recurso": {
+    "teamId": "team_6IPOMnOcIYYkEDVqLlKCfocX",
+    "storeId": "store_VudXOn9Bhow5gb4G",
+    "externalProjectId": "rapid-water-94447087",
+    "nome": "yfinnance-homologacao-20261207",
+    "regiao": "gru1",
+    "plano": "free_v3",
+    "paymentMethodRequired": false,
+    "auth": false,
+    "projetoVercel": "prj_4Mfix06xkS7aw97QWWzb1tSEXfXO",
+    "ambientesVinculados": [
+      "development"
+    ],
+    "totalProjetosVinculados": 1,
+    "fonte": "Vercel get_storage_stores_by_id em 07/12/2026"
+  },
+  "arquivosPrivados": {
+    "runtime": ".vercel/neon-homologacao-runtime.env",
+    "operador": ".vercel/neon-homologacao-operador.env",
+    "ca": ".vercel/neon-homologacao-ca.pem",
+    "ignoradosGit": true,
+    "acl": "herança removida; acesso completo somente ao usuário atual e SYSTEM",
+    "segredos": "gerados por crypto.randomBytes; sem reutilização e sem valores na evidência"
+  }
+}

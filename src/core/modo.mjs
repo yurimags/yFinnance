@@ -11,6 +11,10 @@
  * ainda rotulam a config com o nome do modo (ex.: `ctx.modo` em testes).
  */
 
+import { ambienteHospedado } from './ambiente-hospedado.mjs';
+import { configuracaoDeChaves } from './chaves-dados.mjs';
+import { opcoesTlsPg } from './tls-pg.mjs';
+
 export const HOSPEDADO = 'hospedado';
 
 export class ErroDeConfiguracao extends Error {
@@ -35,6 +39,10 @@ export const SEGREDO_MINIMO = 32;
  */
 export function configHospedado(env = process.env) {
   const faltando = [];
+  let ambiente;
+  try { ambiente = ambienteHospedado(env); }
+  catch (e) { throw new ErroDeConfiguracao(e.message); }
+  const netlify = ambiente.plataforma === 'netlify';
 
   const hosts = String(env.YF_HOSTS ?? '')
     .split(',')
@@ -84,7 +92,7 @@ export function configHospedado(env = process.env) {
    */
   const segredoAccess = String(env.YF_SEGREDO_ACCESS ?? '').trim();
   if (!segredoAccess) {
-    if (env.VERCEL) {
+    if (env.VERCEL || netlify) {
       faltando.push(
         `YF_SEGREDO_ACCESS (mínimo ${SEGREDO_MINIMO} caracteres; assina o access token e precisa ser `
         + 'igual em todas as instâncias da função, ou a segunda recusa o login da primeira)',
@@ -277,6 +285,25 @@ export function configHospedado(env = process.env) {
     );
   }
 
+  if (netlify) {
+    if (!String(env.YF_DATABASE_URL_PROVISIONAMENTO ?? '').trim()) {
+      faltando.push('YF_DATABASE_URL_PROVISIONAMENTO é obrigatória na Netlify');
+    }
+    try { configuracaoDeChaves({ obrigatoria: true, ambiente: env }); }
+    catch (e) { faltando.push(e.message); }
+    for (const url of [bancoUrl, env.YF_DATABASE_URL_PROVISIONAMENTO].filter(Boolean)) {
+      try { opcoesTlsPg(url, { ambiente: env }); }
+      catch (e) { faltando.push(e.message); }
+    }
+  }
+  if (ambiente.ambiente) {
+    const live = ambiente.ambiente === 'producao';
+    if ((live && !/^(?:sk|rk)_live_/.test(stripe.chaveSecreta))
+        || (!live && !/^(?:sk|rk)_test_/.test(stripe.chaveSecreta))) {
+      faltando.push('STRIPE_SECRET_KEY precisa pertencer ao ambiente Stripe definido por YF_AMBIENTE ou pelo contexto do deploy');
+    }
+  }
+
   const urlCadastro = String(env.YF_URL_CADASTRO ?? '').trim();
   let origemCadastro = null;
   if (urlCadastro) {
@@ -289,11 +316,6 @@ export function configHospedado(env = process.env) {
       faltando.push('YF_URL_CADASTRO precisa ser uma origem HTTPS sem porta, caminho ou credenciais');
     }
     if (dominioAssinantes) faltando.push('YF_URL_CADASTRO e YF_DOMINIO_ASSINANTES são mutuamente exclusivos');
-    const alvo = env.VERCEL_ENV;
-    if ((alvo === 'production' && !stripe.chaveSecreta.includes('_live_'))
-      || (alvo === 'preview' && !stripe.chaveSecreta.includes('_test_'))) {
-      faltando.push('STRIPE_SECRET_KEY precisa pertencer ao ambiente Stripe correspondente ao deploy');
-    }
   }
   stripe.livemode = stripe.chaveSecreta.includes('_live_');
   stripe.diasDeTeste = 14;
@@ -325,8 +347,8 @@ export function configHospedado(env = process.env) {
    * declarada por engano seria texto claro aceito num deploy.
    */
   const loopbackHttp = String(env.YF_DEV_LOOPBACK_HTTP ?? '').trim() === '1';
-  if (loopbackHttp && env.VERCEL) {
-    faltando.push('YF_DEV_LOOPBACK_HTTP é só para desenvolvimento local e não pode ser declarada num deploy do Vercel');
+  if (loopbackHttp && (env.VERCEL || netlify)) {
+    faltando.push('YF_DEV_LOOPBACK_HTTP é só para desenvolvimento local e não pode ser declarada num deploy do Vercel ou Netlify');
   }
 
   if (faltando.length > 0) {

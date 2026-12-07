@@ -1,0 +1,32 @@
+{
+  "docs/evidencias/lancamento-2026-12-07/netlify-runtime-red.tap": {
+    "sha256_bruto": "f81005e05e7f2347621b275eb2753fbfebe4480e4e830f85d11deaa9326b6f7e",
+    "sha256_versionado": "73dd92a0bdd167634d79503865fbaee2f7dbd0c12fa97016ec59f76d634b0556",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r3/netlify-runtime-red.tap.f81005e05e7f2347621b275eb2753fbfebe4480e4e830f85d11deaa9326b6f7e"
+  },
+  "docs/evidencias/lancamento-2026-12-07/netlify-seguranca-red.tap": {
+    "sha256_bruto": "5a7b4795e4f6a87e6d4857d8728b17a1e009825ebc7ba177ed2dde09a3b2a19e",
+    "sha256_versionado": "0853f93864934f8522206596b8450adefa76a8a65267e0ad4f67aeb765991b10",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r3/netlify-seguranca-red.tap.5a7b4795e4f6a87e6d4857d8728b17a1e009825ebc7ba177ed2dde09a3b2a19e"
+  },
+  "docs/evidencias/lancamento-2026-12-07/netlify-telegram-red.tap": {
+    "sha256_bruto": "fd2dea01e7e1d80853edcc10ffa7dfca83e6839442f9ace56cb2106e89d918fa",
+    "sha256_versionado": "514f36c85c75d5ddb413afc6f0d664e76c8b9983dc2efd161eafca8c49bb2c8d",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r3/netlify-telegram-red.tap.fd2dea01e7e1d80853edcc10ffa7dfca83e6839442f9ace56cb2106e89d918fa"
+  },
+  "docs/evidencias/lancamento-2026-12-07/suite-2026-12-07T17-44-31-349Z.tap": {
+    "sha256_bruto": "a6584cd4f1b893f9e9bf2c4fc87c2e28e0490140daa006ffc5d11f1dc7cccb29",
+    "sha256_versionado": "7fef8f8237c44bff57823e95beedb5c70bb13477eeb264a0683b1a5705ccce43",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r3/suite-2026-12-07T17-44-31-349Z.tap.a6584cd4f1b893f9e9bf2c4fc87c2e28e0490140daa006ffc5d11f1dc7cccb29"
+  },
+  "docs/evidencias/lancamento-2026-12-07/vercel-homologacao-red.tap": {
+    "sha256_bruto": "92596fad6c68bb033073dc0caaf6fad4964869e61ff8caa25e0e3014cbb9d109",
+    "sha256_versionado": "c62e7c4209cfb4eeeb3178dfafe47656e287b5fb8a2ce800f522dc59f1f04d97",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r3/vercel-homologacao-red.tap.92596fad6c68bb033073dc0caaf6fad4964869e61ff8caa25e0e3014cbb9d109"
+  }
+}

@@ -1,0 +1,184 @@
+TAP version 13
+# Subtest: DoD — a Pluggy não voltou: nenhum identificador dela em código (ADR-0054)
+ok 1 - DoD — a Pluggy não voltou: nenhum identificador dela em código (ADR-0054)
+  ---
+  duration_ms: 72.9181
+  type: 'test'
+  ...
+# Subtest: DoD — nenhuma URL externa no código, fora das saídas declaradas
+ok 2 - DoD — nenhuma URL externa no código, fora das saídas declaradas
+  ---
+  duration_ms: 28.747
+  type: 'test'
+  ...
+# Subtest: DoD — só os módulos de integração chamam a rede
+ok 3 - DoD — só os módulos de integração chamam a rede
+  ---
+  duration_ms: 40.4064
+  type: 'test'
+  ...
+# Subtest: DoD — cada cliente do frontend só fala com a própria origem, por caminho relativo
+ok 4 - DoD — cada cliente do frontend só fala com a própria origem, por caminho relativo
+  ---
+  duration_ms: 1.1619
+  type: 'test'
+  ...
+# Subtest: DoD — o endereço de escuta: ENDERECO é loopback, ENDERECO_HOSPEDADO é a única literal aberta
+ok 5 - DoD — o endereço de escuta: ENDERECO é loopback, ENDERECO_HOSPEDADO é a única literal aberta
+  ---
+  duration_ms: 36.6209
+  type: 'test'
+  ...
+# Subtest: MODO — o modo hospedado RECUSA subir sem cada variável que o protege
+ok 6 - MODO — o modo hospedado RECUSA subir sem cada variável que o protege
+  ---
+  duration_ms: 3.717
+  type: 'test'
+  ...
+# Subtest: VERCEL — os cabeçalhos servidos pelo Vercel são os mesmos que o Node serve
+ok 7 - VERCEL — os cabeçalhos servidos pelo Vercel são os mesmos que o Node serve
+  ---
+  duration_ms: 0.9917
+  type: 'test'
+  ...
+# Subtest: MODO — hospedado só aceita origem HTTPS em mutação
+ok 8 - MODO — hospedado só aceita origem HTTPS em mutação
+  ---
+  duration_ms: 0.3233
+  type: 'test'
+  ...
+# Subtest: MODO — a exceção de dev aceita http só em loopback da lista, e só ligada
+ok 9 - MODO — a exceção de dev aceita http só em loopback da lista, e só ligada
+  ---
+  duration_ms: 0.5492
+  type: 'test'
+  ...
+# Subtest: MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel
+ok 10 - MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel
+  ---
+  duration_ms: 0.5591
+  type: 'test'
+  ...
+# Subtest: DoD — dependências fixas de Postgres e OCR local
+ok 11 - DoD — dependências fixas de Postgres e OCR local
+  ---
+  duration_ms: 26.9215
+  type: 'test'
+  ...
+# Subtest: SEGREDOS — o `.env.example` documenta as chaves do Stripe e NÃO traz valor real
+ok 12 - SEGREDOS — o `.env.example` documenta as chaves do Stripe e NÃO traz valor real
+  ---
+  duration_ms: 1.0318
+  type: 'test'
+  ...
+# Subtest: VENDOR — nenhuma biblioteca de terceiro em JavaScript
+ok 13 - VENDOR — nenhuma biblioteca de terceiro em JavaScript
+  ---
+  duration_ms: 1.7246
+  type: 'test'
+  ...
+# Subtest: VENDOR — o app e o painel só carregam os próprios módulos
+ok 14 - VENDOR — o app e o painel só carregam os próprios módulos
+  ---
+  duration_ms: 5.3393
+  type: 'test'
+  ...
+# Subtest: CASCA — o tema antigo saiu
+ok 15 - CASCA — o tema antigo saiu
+  ---
+  duration_ms: 5.5819
+  type: 'test'
+  ...
+# Subtest: FONTES — a voz da identidade é servida por este processo
+ok 16 - FONTES — a voz da identidade é servida por este processo
+  ---
+  duration_ms: 7.8137
+  type: 'test'
+  ...
+# Subtest: MARCA — favicon e marcaY desenham o mesmo y
+ok 17 - MARCA — favicon e marcaY desenham o mesmo y
+  ---
+  duration_ms: 0.8636
+  type: 'test'
+  ...
+# Subtest: MARCA — o favicon é SVG válido
+ok 18 - MARCA — o favicon é SVG válido
+  ---
+  duration_ms: 0.577
+  type: 'test'
+  ...
+# Subtest: MARCA — y branco no quadrado azul meia-noite, sem gradiente
+ok 19 - MARCA — y branco no quadrado azul meia-noite, sem gradiente
+  ---
+  duration_ms: 1.0823
+  type: 'test'
+  ...
+# Subtest: MARCA — sem escolha de cor da marca
+ok 20 - MARCA — sem escolha de cor da marca
+  ---
+  duration_ms: 8.4037
+  type: 'test'
+  ...
+# Subtest: DoD — nenhum segredo versionado, e o .env está ignorado
+ok 21 - DoD — nenhum segredo versionado, e o .env está ignorado
+  ---
+  duration_ms: 19.0816
+  type: 'test'
+  ...
+# Subtest: DoD — a CSP continua sem unsafe-inline e sem origem externa
+ok 22 - DoD — a CSP continua sem unsafe-inline e sem origem externa
+  ---
+  duration_ms: 0.6951
+  type: 'test'
+  ...
+# Subtest: DoD — todo arquivo servido está no mapa explícito de estáticos
+ok 23 - DoD — todo arquivo servido está no mapa explícito de estáticos
+  ---
+  duration_ms: 1.894
+  type: 'test'
+  ...
+# Subtest: DoD — todo arquivo de src/web analisa como ES module
+ok 24 - DoD — todo arquivo de src/web analisa como ES module
+  ---
+  duration_ms: 2120.5988
+  type: 'test'
+  ...
+# Subtest: DoD — cada migration no disco está documentada em docs/schema.md
+ok 25 - DoD — cada migration no disco está documentada em docs/schema.md
+  ---
+  duration_ms: 2.5771
+  type: 'test'
+  ...
+# Subtest: DoD — os ADRs são numerados sem lacuna e sem repetição
+ok 26 - DoD — os ADRs são numerados sem lacuna e sem repetição
+  ---
+  duration_ms: 2.8337
+  type: 'test'
+  ...
+# Subtest: README — todo `TODO(validar)` de src/ tem linha na tabela de pendências
+ok 27 - README — todo `TODO(validar)` de src/ tem linha na tabela de pendências
+  ---
+  duration_ms: 15.5665
+  type: 'test'
+  ...
+# Subtest: README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs
+ok 28 - README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs
+  ---
+  duration_ms: 1.6582
+  type: 'test'
+  ...
+# Subtest: ENTRADA — a tela de login não fala mais do app local
+ok 29 - ENTRADA — a tela de login não fala mais do app local
+  ---
+  duration_ms: 0.4962
+  type: 'test'
+  ...
+1..29
+# tests 29
+# suites 0
+# pass 29
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2661.1444

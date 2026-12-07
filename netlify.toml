@@ -1,0 +1,35 @@
+[build]
+  publish = "src/web"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "none"
+  # API v2 força NFT salvo override none. Preserva import.meta.url e imports
+  # relativos; as dependências são instaladas pelo npm ci Linux do build.
+  # O pacote de funções é privado; apenas src/web é servido pelo CDN.
+  included_files = [
+    "package.json",
+    "api/**",
+    "src/**",
+    "node_modules/**",
+    "!node_modules/**/*.map",
+    "!node_modules/pdfjs-dist/build/**",
+    "!node_modules/pdfjs-dist/web/**",
+    "!node_modules/pdfjs-dist/legacy/web/**",
+    "!node_modules/pdfjs-dist/types/**"
+  ]
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "DENY"
+    Cross-Origin-Resource-Policy = "same-origin"
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cache-Control = "no-store"
+    Strict-Transport-Security = "max-age=63072000; includeSubDomains"

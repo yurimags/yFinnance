@@ -13,6 +13,7 @@
 import pg from 'pg';
 import process from 'node:process';
 import * as log from './log.mjs';
+import { protecaoHospedadaObrigatoria } from './ambiente-hospedado.mjs';
 import { opcoesTlsPg } from './tls-pg.mjs';
 
 /**
@@ -76,7 +77,7 @@ export function pool() {
 export function poolProvisionamento() {
   const connectionString = process.env.YF_DATABASE_URL_PROVISIONAMENTO;
   if (!connectionString) {
-    if (process.env.VERCEL_ENV === 'production') {
+    if (protecaoHospedadaObrigatoria()) {
       throw new ErroDeConexao('YF_DATABASE_URL_PROVISIONAMENTO não está definida');
     }
     if (!process.env.DATABASE_URL) return pool();
@@ -97,7 +98,7 @@ export function poolCoordenacao() {
 }
 
 export async function verificarPapeisDeProducao() {
-  if (process.env.VERCEL_ENV !== 'production') return;
+  if (!protecaoHospedadaObrigatoria()) return;
   const verificar = async (conexao, esperado) => {
     const { rows: [r] } = await conexao.query(
       'select current_user as papel, session_user as sessao, rolbypassrls, rolsuper, rolcreaterole '

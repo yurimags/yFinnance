@@ -1,0 +1,78 @@
+✔ Netlify exige ambiente explícito e recusa contexto indefinido ou plataformas conflitantes (2.5455ms)
+✔ Netlify aceita sites separados no contexto production, mas confere modo Stripe também fora do cadastro (1.9341ms)
+✔ Netlify exige segredo compartilhado, CA, chaves e conexão de provisionamento em todos os contextos (1.0339ms)
+✔ Netlify nunca admite exceção de HTTP loopback nem TLS sem CA (1.4232ms)
+✔ Netlify verifica ambos os papéis reais e permissões sem abrir rede neste teste (6.4286ms)
+✖ Vercel production pode ser homologação explícita, com Stripe test nos dois modos de cadastro (0.8853ms)
+✖ Vercel preserva defaults production/live e preview/test sem YF_AMBIENTE, inclusive fora do cadastro (0.5623ms)
+✖ Vercel recusa ambiente explícito inválido e produção financeira fora do contexto production (0.1796ms)
+✔ Vercel production homologação conserva guarda obrigatória de CA e cifra (0.2426ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 6
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 151.7304
+
+✖ failing tests:
+
+test at tests\netlify-seguranca.test.mjs:101:1
+✖ Vercel production pode ser homologação explícita, com Stripe test nos dois modos de cadastro (0.8853ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/netlify-seguranca.test.mjs:106:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /STRIPE/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests\netlify-seguranca.test.mjs:110:1
+✖ Vercel preserva defaults production/live e preview/test sem YF_AMBIENTE, inclusive fora do cadastro (0.5623ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + null
+  - 'homologacao'
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/netlify-seguranca.test.mjs:115:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 'homologacao',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\netlify-seguranca.test.mjs:123:1
+✖ Vercel recusa ambiente explícito inválido e produção financeira fora do contexto production (0.1796ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/netlify-seguranca.test.mjs:124:65)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /YF_AMBIENTE/,
+    operator: 'throws',
+    diff: 'simple'
+  }
