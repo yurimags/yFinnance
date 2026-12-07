@@ -78,6 +78,7 @@ export async function processar(db, msg, { hoje = hojeISO(), buscar } = {}) {
   let leitura = '';
   let leitor = 'regras';
   let anexo = '';
+  let previa = null;
 
   if (msg.fileId && (msg.tipo === 'foto' || msg.tipo === 'documento')) {
     /**
@@ -124,6 +125,7 @@ export async function processar(db, msg, { hoje = hojeISO(), buscar } = {}) {
         if (lido) {
           leitura = lido.leitura;
           leitor = 'ia';
+          previa = lido.previa;
         }
       }
     }
@@ -139,6 +141,8 @@ export async function processar(db, msg, { hoje = hojeISO(), buscar } = {}) {
     leitor,
     anexo,
     hoje,
+    previa,
+    exigirConfirmacao: leitor === 'ia',
   });
 
   return { entrada: registro, resposta: redigirResposta(registro, { contas: await contasAtivas(db) }) };
@@ -203,6 +207,8 @@ async function contasAtivas(db) {
  * importa: "✅ lançado" me faz confiar sem conferir, e o dia em que o parser
  * ler 2390 onde eu quis dizer 23,90 eu só descubro no fim do mês.
  */
+const textoMarkdown = (valor) => String(valor ?? '').replace(/[\\_*`\[\]]/g, '\\$&');
+
 export function redigirResposta(r, { contas = [] } = {}) {
   if (r.duplicada) return null; // reentrega do Telegram: silêncio é a resposta certa
 
@@ -222,10 +228,10 @@ export function redigirResposta(r, { contas = [] } = {}) {
     r.situacao === 'lancada' ? '✅ *Lançado*' : '📝 *Confere?*',
     '',
     `💰 ${formatarBRL(Math.abs(r.valor_centavos))}  ${r.valor_centavos > 0 ? '(entrada)' : '(saída)'}`,
-    `📄 ${r.descricao}`,
+    `📄 ${textoMarkdown(r.descricao)}`,
     `📅 ${dataBR(r.data_sugerida)}`,
-    `🏷️ ${r.categoria_nome ?? '_sem categoria_'}`,
-    `🏦 ${r.conta_nome ?? '_conta não definida_'}`,
+    `🏷️ ${r.categoria_nome == null ? '_sem categoria_' : textoMarkdown(r.categoria_nome)}`,
+    `🏦 ${r.conta_nome == null ? '_conta não definida_' : textoMarkdown(r.conta_nome)}`,
   ];
   if (r.parcelas > 1) linhas.push(`💳 ${r.parcelas}x`);
   if (r.leitor === 'ia') linhas.push('👁️ _lido da imagem_');
@@ -291,12 +297,12 @@ export async function processarToque(db, msg) {
   // Uma mensagem já resolvida não volta atrás por um toque tardio: o botão
   // pode ter ficado numa conversa antiga e o dedo escorregar meses depois.
   if (m.situacao === 'lancada' && acao !== 'cat') {
-    return { texto: `✅ *Já estava lançado*\n\n💰 ${formatarBRL(Math.abs(m.valor_centavos ?? 0))}\n📄 ${m.descricao}`, botoes: null };
+    return { texto: `✅ *Já estava lançado*\n\n💰 ${formatarBRL(Math.abs(m.valor_centavos ?? 0))}\n📄 ${textoMarkdown(m.descricao)}`, botoes: null };
   }
 
   if (acao === 'no') {
     await entrada.descartar(db, entradaId);
-    return { texto: `❌ *Descartado*\n\n_${m.texto}_`, botoes: null };
+    return { texto: `❌ *Descartado*\n\n_${textoMarkdown(m.texto)}_`, botoes: null };
   }
 
   if (acao === 'cat') {
@@ -320,7 +326,7 @@ export async function processarToque(db, msg) {
     );
 
     return {
-      texto: `🏷️ *Qual categoria?*\n\n💰 ${formatarBRL(Math.abs(m.valor_centavos ?? 0))} · ${m.descricao}`,
+      texto: `🏷️ *Qual categoria?*\n\n💰 ${formatarBRL(Math.abs(m.valor_centavos ?? 0))} · ${textoMarkdown(m.descricao)}`,
       botoes: [
         ...teclado(sugestoes.map((c) => ({ text: c.nome, callback_data: `set:${entradaId}:${c.categoria_id}` }))),
         [{ text: '↩️ Voltar', callback_data: `ver:${entradaId}` }],
@@ -373,7 +379,7 @@ export async function processarToque(db, msg) {
  *   1. **autenticação própria.** É rota pública sem sessão. Quem autentica é o
  *      `secret_token` do Telegram, comparado em TEMPO CONSTANTE — a conferência
  *      mora na rota, junto das outras camadas de transporte;
- *   2. **idempotência por `update_id`**, gravada ANTES do trabalho. O Telegram
+ *   2. **idempotência por `update_id`**, reservada na transação do efeito. O Telegram
  *      reentrega tudo o que não for 2xx, e a plataforma pode invocar duas vezes
  *      a mesma entrega. Sem isto, uma reentrega vira lançamento duplicado;
  *   3. **remetente desconhecido é ignorado EM SILÊNCIO** — a mesma regra do
@@ -403,7 +409,7 @@ export const DESFECHOS = ['recebida', 'toque', 'ignorado', 'sem_interesse', 'err
 /**
  * Reserva o `update_id`. Devolve `true` se ele é NOVO.
  *
- * ⛔ A reserva acontece antes do trabalho, e é uma escrita: um `select` seguido
+ * A reserva acontece antes do trabalho, dentro da MESMA transação: um `select` seguido
  * de `insert` teria janela entre os dois, e duas invocações concorrentes da
  * mesma entrega — que é justamente o caso a cobrir — passariam as duas.
  * `on conflict do nothing` resolve isso no banco, onde a chave primária já
@@ -490,6 +496,13 @@ async function tratarUpdate(db, msg, { buscar } = {}) {
  * consegue consertar esperando.
  */
 export async function atenderWebhook(db, update, { buscar } = {}) {
+  // Um encerramento da função ou falha de banco desfaz reserva e efeito juntos.
+  // A PK bloqueia a entrega concorrente até o commit; conteúdo inválido continua
+  // tendo desfecho terminal, sem reprocessar uma mensagem venenosa para sempre.
+  return transacao(db, (b) => atenderWebhookTransacional(b, update, { buscar }));
+}
+
+async function atenderWebhookTransacional(db, update, { buscar } = {}) {
   const updateId = Number(update?.update_id);
   if (!Number.isInteger(updateId) || updateId <= 0) {
     // Sem `update_id` não há idempotência possível, e um corpo assim não veio
@@ -539,7 +552,7 @@ export async function atenderWebhook(db, update, { buscar } = {}) {
     await anotarDesfecho(db, updateId, 'erro', e.entradaId ?? null);
     log.erro('assistente', `falha ao tratar update ${updateId}: ${e.message}`);
     await telegram
-      .responder(msg.chatId, `⚠️ Não consegui registrar: ${e.message}`, { buscar })
+      .responder(msg.chatId, '⚠️ Não consegui registrar. Confira a prévia no app e tente novamente.', { buscar, markdown: false })
       .catch(() => {});
     return { tratado: false, motivo: 'erro no tratamento', entradaId: null };
   }
@@ -596,7 +609,7 @@ export async function iniciarLaco(db, { aoErro = null } = {}) {
             await tratarUpdate(db, msg);
           } catch (e) {
             log.erro('assistente', `falha ao processar ${msg.origemMsgId ?? msg.dados}: ${e.message}`);
-            await telegram.responder(msg.chatId, `⚠️ Não consegui registrar: ${e.message}`).catch(() => {});
+            await telegram.responder(msg.chatId, '⚠️ Não consegui registrar. Confira a prévia no app e tente novamente.', { markdown: false }).catch(() => {});
           }
         }
       } catch (e) {

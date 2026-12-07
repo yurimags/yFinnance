@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as assinantes from '../core/assinantes.mjs';
 import * as auth from '../dominio/auth.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
+import { transacao } from '../core/banco.mjs';
 import { cookieDeRefresh, lerCookie, tokensIguais } from './seguranca.mjs';
 
 const COOKIE_CADASTRO = 'yf_cadastro';
@@ -109,9 +110,19 @@ export async function concluir({ ctx, req, corpo }) {
     throw erro(409, 'O Stripe ainda está confirmando a assinatura. Tente novamente em instantes.');
   }
   const { preparado } = await ctx.resolvedor.resolver(req.headers.host, conta.tenant);
-  const novo = await auth.registrar_(preparado.db, { email: conta.email, senha: corpo.senha, nome: corpo.nome ?? '' });
-  const usuario = await auth.porEmail(preparado.db, novo.email);
-  return respostaDaSessao(ctx, conta, await sessaoDoApp(req, conta, usuario, preparado));
+  const primeiraSessao = await transacao(preparado.db, async (b) => {
+    await b.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', ['cadastro-dono']);
+    if (await auth.porEmail(b, conta.email)) return null;
+    const novo = await auth.registrar_(b, { email: conta.email, senha: corpo.senha, nome: corpo.nome ?? '' });
+    const usuario = await auth.porEmail(b, novo.email);
+    return sessaoDoApp(req, conta, usuario, { db: b });
+  });
+  // A resposta pode ter se perdido depois do commit. A reentrega autentica a
+  // senha já gravada; o cookie de Checkout nunca permite substituir essa senha.
+  // Autenticação fora da transação acima preserva o contador de senha errada.
+  const sessaoApp = primeiraSessao ?? await sessaoDoApp(req, conta,
+    await auth.autenticar(preparado.db, { email: conta.email, senha: corpo.senha }), preparado);
+  return respostaDaSessao(ctx, conta, sessaoApp);
 }
 
 export async function entrar({ ctx, req, corpo }) {

@@ -1,0 +1,328 @@
+# Execução única de preparação e lançamento — 07/12/2026
+
+Estado: **validação local aprovada; lançamento bloqueado pelos portões externos
+e pelas decisões de produto/privacidade descritos abaixo**.
+Autorização: pedido integral do titular, incluindo consolidação, push e corte após
+validação. Restrição posterior: **custo zero**, sem cobranças reais, contratação,
+domínio ou plano, mensagens a terceiros ou exclusão de dados reais.
+
+## Versões e preservação
+
+- Checkout do dono `C:/financas`, branch `redesenho/parte-3`, não foi limpo,
+  alterado de branch ou usado para implementar correções. Arquivos modificados
+  e não rastreados preexistentes foram preservados.
+- Candidato em `C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas`,
+  branch `lancamento/validacao-2026-12-07`.
+- Identificação imutável do commit desta entrega:
+  `yf-lancamento-validado-local-2026-12-07` (tag Git; validação **local**, não release).
+- Base consolidada: merge `ac97c0e` de `main` (`1bbaa01`) na integração v2
+  (`5f70c97`). O merge preservou OFX parcelado, testes dos quatro bancos,
+  amostras e evidências. A integração acrescenta o visual Azul meia-noite;
+  o diff da integração em relação ao ancestral é de apresentação e contratos
+  de navegação, sem substituição de servidor ou regras financeiras.
+- A criação nativa do worktree e uma mudança tardia dos diretórios autorizados
+  exigiram restaurar o caminho nativo. Nenhum outro worktree foi removido.
+
+## Consultas externas sem mutação
+
+Projeto Vercel `yfinnance`, `prj_UA2xDMHH9AQQTQZsdPNOlt9Ybhvt`, conta
+`team_6IPOMnOcIYYkEDVqLlKCfocX`:
+
+- Produção `https://yfinnance.vercel.app`, deploy
+  `dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2`, revisão
+  `5166078bbefa2409bc3f22e8684f7354ffcb0722`, READY, `gru1`.
+- Preview antigo: `dpl_GKiEYxaFSVNdnJbCUjQjzJTAR9UC`.
+  Log de `/api/saude`: a migration `002-cortesia-de-licenca.sql` consta no
+  banco, mas não no pacote antigo. Recusa por integridade do histórico, não
+  uma justificativa para apagar histórico ou desativar a proteção.
+- Inventário de variáveis sem decifragem: Preview não tem as chaves de dados,
+  CA e provisionador presentes em Production. Não copiar a conexão de produção.
+
+Supabase `yfinnance`, ref `qogpfhaeqlgznkrwanjl`, organização
+`pfmxgopwazrcsnkbhxjn`, ACTIVE_HEALTHY, PG17.6, São Paulo:
+
+- Catálogo: 485 tabelas, 485 com RLS habilitada e forçada; 479 views, todas com
+  `security_invoker=true`.
+- `yf_runtime` e `yf_provisionador`: sem superusuário, BYPASSRLS ou CREATEROLE.
+- Apenas metadados consultados. Não é uma nova prova integral de isolamento.
+- `.env` antigo do dono aponta para esse banco: **não usar para a suíte**.
+
+Stripe (somente consultas live): sandbox `acct_1U5DPz2MjwEX0arv`, live
+`acct_1U5DPo2MxD6YAe57`. O detalhe da conferência e dos ensaios fica em
+`evidencias/lancamento-2026-12-07/cobranca.md`. Ausência de webhook live
+reconfirmada; não houve cobrança real.
+
+## Isolamento local
+
+Container novo `yf-lancamento-20261207`, porta publicada somente em
+`127.0.0.1:55437`, banco `yf_lancamento_sintetico`, PostgreSQL 17.6.
+Imagem oficial `postgres:17.6`, digest
+`sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929`.
+Senha, chaves de dados e segredos aleatórios próprios, em arquivos ignorados.
+Nenhuma cópia de dados de produção. TLS ativado com certificado sintético.
+Docker e alvo foram reconferidos. Bootstrap e migrations foram executados apenas
+nesse banco. A migration de registro 007 foi aplicada após backup cifrado e pelo
+executor com checksums. O primeiro uso de `banco:preparar` recusou corretamente a
+migration pendente por ausência do callback de resguardo; o executor foi então
+chamado explicitamente com `antesDeAplicar`, sem remover a proteção.
+
+## Evidências e portões
+
+Os resultados abaixo identificam os comandos e saídas reais. Testes de
+fronteira com respostas simuladas não equivalem à entrega de mensagens ao chat
+ou ao ciclo hospedado Stripe. Amostras bancárias sintéticas não demonstram todos
+os layouts reais. Nenhum domínio deve ser trocado com portões pendentes.
+
+| Portão obrigatório | Estado verificado |
+|---|---|
+| main + v2 sem perda | Merge ac97c0e identificado; incrementos preservados; correções adicionais no candidato |
+| Parcelamentos, sessão, concorrência financeira | Regressões reais passaram; rodada integral final ainda necessária após todas as alterações |
+| Suíte completa do candidato | Final: 1.251/1.251, zero falhas/cancelamentos/pulos, 406,4 s; TAP preservado |
+| 50 mil lançamentos | Cenário representativo executado em PG local; limites originais preservados; resultados abaixo |
+| Navegador com API real, desktop/celular e temas | 83 verificações e 20 capturas passaram; complemento do painel confirmou DESATIVADO |
+| Ciclo comercial sandbox hospedado | Pendente de prova integral |
+| Proteções do banco de produção | Metadados reconferidos; isolamento e restauração demonstrados com papéis reais no banco local sintético |
+| Backup recorrente e alertas monitorados | Não demonstrados; ver evidência operacional |
+| Restauração isolada e chaves portáteis | Restauração lógica e nativa cifradas sintéticas aprovadas: saldos, faturas, RLS, papéis e nova escrita. Kit real fora do perfil Windows ainda pendente |
+| WhatsApp/Instagram reais | Bloqueios históricos; não habilitados ou declarados prontos |
+| Produção final e acompanhamento | Sem corte enquanto os critérios não forem cumpridos |
+
+## Correções e contratos preservados
+
+- Parcelamentos e conversão de lançamento exigem chave de idempotência HTTP.
+  Ledger cifrado, impressão do conteúdo, escopo de usuário e transação única
+  impedem repetição por concorrência ou perda de resposta. Mesma chave com outro
+  conteúdo resulta em conflito. As telas preservam chave e conteúdo na repetição.
+- Logout aguarda revogação da família da sessão atual, inclusive corrida com
+  refresh. Access tokens revogados são recusados. Outra sessão legítima continua
+  isolada. Falha não confirma saída nem apaga a sessão da interface. Refresh tem
+  voo único e coordenação de abas; a recarga preserva `?conta=`.
+- Pagamentos de fatura, edição/conversão de parcelas, reconciliação e reversão
+  de importação têm locks e releitura na transação. Resolução de reconciliação usa
+  saldo corrente e recusa concorrência que exceda a espera definida. Edição
+  genérica protege pernas de pagamento e parcelas. Vencimento em mês curto não
+  coincide com o fechamento por saturação dos dias.
+- Recorrência mensal não lança a competência novamente ao mudar o dia. Rollover
+  percorre mais de 36 meses; estorno vinculado abate o gasto. Confirmação de
+  importação recusa centavos acima do teto. Correções OFX e matriz dos quatro
+  bancos da main permanecem presentes.
+- TLS verifica CA e impede sobreposição pelos parâmetros da URL. Produção exige
+  CA. Origin corresponde ao Host, cookies homônimos são recusados e segredo vazio
+  não autoriza provisionamento. Webhook exige segredo com forma/tamanho mínimos.
+- O roteador e o adaptador devolvem/aguardam o trabalho completo; login com banco
+  real denuncia retorno prematuro. Erros públicos de configuração e integridade
+  não expõem mensagens do driver. Logs 4xx não repetem nomes digitados. Auditoria
+  do operador não perpetua email do cliente nos snapshots.
+- Stripe confere conta/modo/plano/cliente/assinatura e consulta estado atual sob
+  lock por cliente. Webhooks fora de ordem ou empatados não reativam cancelado.
+  Titular e operador confirmam cancelamento remoto antes de excluir. 404 remoto
+  falha fechado porque pode significar conta/chave incorreta.
+- Reserva, efeito e desfecho do Telegram são atômicos. Campos estruturados do OCR
+  não são reinterpretados como comandos financeiros; valor ilegível permanece
+  nulo. Texto do titular é escapado nas respostas Markdown. Nenhuma IA externa
+  foi ativada e nenhuma mensagem real foi enviada nesta execução.
+- CSV limita expansão por bytes, linhas, colunas e células, com parser linear.
+  Exportação exclui credenciais/sessões. Backups rotacionam por tenant, CLI exige
+  chaves e o expurgo tem modo seco. Kit portátil sintético e runbook estão
+  disponíveis, com as lacunas operacionais explicitadas.
+- Exclusão usa o mesmo commit para DROP e registro, com coordenação entre
+  nascimento e remoção e ordenação de locks consistente. Migração 007 concede
+  os privilégios mínimos necessários ao provisionador. O preflight recusa
+  produção enquanto esses grants não existirem. A leitura de catálogo confirmou
+  que ainda não estavam concedidos em produção; não foram aplicados lá.
+- Criação de operador também exige chave. A migration 008 guarda a resposta e
+  senha inicial cifradas; replay pelo mesmo autor recupera a primeira criação.
+  O navegador perdeu deliberadamente a resposta depois do commit real, reenviou,
+  recebeu a mesma senha e entrou com ela; desativação revogou a sessão aberta.
+- A recriação de registro não interpreta falhas de leitura cifrada como zero.
+  Conta todas as tabelas físicas e mantém locks até decidir; permissão insuficiente
+  falha fechado. A reprodução anterior mostrou dois assinantes físicos contra
+  cinco contagens zero. O comando corrigido recusou recriação do laboratório
+  com oito linhas. Ver `evidencias/lancamento-2026-12-07/protecao-recriacao-registro.md`.
+
+## Campanhas, desempenho e navegador
+
+1. `suite-2026-12-07T13-25-36-393Z.tap`: 1.201 testes, 1.190 passaram, 11 falhas,
+   zero pulados. Encontrou espera circular no fallback de pool da exclusão e
+   fixtures incompatíveis com a consulta autoritativa Stripe. A espera foi
+   reproduzida e corrigida; as fixtures passaram a refletir os contratos reais.
+2. `suite-2026-12-07T13-46-23-469Z.tap`: 1.222 testes, 1.220 passaram, 2 falhas,
+   zero pulados, 355,7 s. A primeira era uma asserção síncrona que soltava Promise
+   e derrubava o schema antes da consulta FTS: agora aguarda `doesNotReject`.
+   A segunda era o portão estático de alvo que não reconhecia a opção TLS comum:
+   agora exige a mesma opção nos dois clientes, mantendo a proibição de pool
+   implícito. Ambos os focados passaram. Novos corretivos posteriores exigem
+   uma campanha integral própria.
+3. **Final — `suite-2026-12-07T14-43-19-769Z.tap`: 1.249/1.249 passaram, zero
+   falhas, cancelados, pulados e TODO, 367.479 ms.** Mesmo comando/concorrência 4,
+   PostgreSQL 17.6 local com TLS/CA. As seis lacunas A12-206 a 211 receberam
+   controles e oráculos independentes; rodada específica 69/69 preservada.
+   Os portões finais de fonte/README/await foram reconferidos 36/36 após a revisão
+   textual do modal do operador e do harness de navegador.
+4. **Revisão final após N-3 e configuração do push seguro —
+   `suite-2026-12-07T14-57-42-536Z.tap`: 1.251/1.251, zero falhas/cancelados/pulos/TODO,
+   406.410 ms.** Esta é a campanha integral que substitui as anteriores como
+   prova do candidato. Parser: 24/24 focados, com dois vermelhos antes da correção
+   de centavos e recusa de tokens inválidos. Configuração/empacotamento/await:
+   37/37 após o bloqueio de deploy Git da branch. Nenhum limite foi ampliado.
+
+Comando integral reproduzível: `node infra/executar-suite-local-isolada.mjs`.
+O launcher confere os dois URLs e o nome real do banco, usa a CA e executa os
+mesmos argumentos de `npm test`, concorrência 4. Não usar `.env` do dono.
+Os TAPs versionados normalizam apenas espaços ao fim das linhas para o portão
+de whitespace do Git; resultados não foram alterados. Brutos ficam em
+`.vercel/evidencias-brutas` e seus hashes estão em `normalizacao-tap.json`.
+
+O benchmark de 50 mil linhas passou 2/2 em execução focada: carga 11.048 ms,
+primeira página 780 ms, última 801 ms, totais 775 ms, FTS 1.847 ms, sem acento
+1.606 ms, relatórios entre 1.164 e 2.271 ms, fluxo 2.136 ms e invariantes 3.242 ms.
+São medições locais, dentro dos limites originais; não demonstram latência da
+produção Vercel. CSV hostil de 10 MiB caiu de 534 ms/RSS 459 MiB para recusa em
+15 ms/RSS 82 MiB nesta máquina, preservando importação válida de 50 mil linhas.
+
+Navegador: `infra/servidor-qa-local.mjs` serve HTTPS em `localhost:3187`, com
+assinantes alfa/beta e operador sintéticos. `--recriar-sinteticos` recria somente
+esses dois tenants no alvo fixo local. O teste está em
+`infra/validar-navegador-local.mjs`; passar os caminhos do Playwright/Chromium já
+instalados pelos argumentos documentados no próprio comando abaixo.
+
+```powershell
+node --env-file=.env infra/servidor-qa-local.mjs --recriar-sinteticos
+# Em outra sessão, na mesma raiz:
+node infra/validar-navegador-local.mjs --playwright=C:/Users/yuri_/AppData/Local/npm-cache/_npx/9833c18b2d85bc59/node_modules/playwright/index.mjs --chromium=C:/Users/yuri_/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe
+```
+
+As capturas aguardam o título e o fim do carregamento. O ensaio usa UI e API
+reais para login, recarga/refresh simultâneo, CRUD, parcelamento, fatura/pagamento,
+orçamento, recorrência, relatório, exportação e isolamento. Upload PDF texto,
+PDF OCR, CSV e OFX é real, com prévia, revisão obrigatória OCR, confirmação,
+reenvio/dedupe e reversão. Os complementos de transporte são um 500 de logout e
+perda da resposta de criação de operador **após** o POST real retornar 201.
+O reenvio, login com a senha recuperada, desativação e revogação são reais.
+As amostras são sintéticas. Não foi comprovado suporte universal a bancos ou
+layouts, nem todo o ciclo de cadastro comercial por essas capturas.
+
+## Recuperação nativa demonstrada
+
+`node infra/operacao/ensaiar-restauracao-local.mjs` criou um segundo container
+PostgreSQL 17.6 **sem rede e sem portas publicadas**, restaurou `pg_dump -Fc`
+e papéis via `pg_dumpall --globals-only --no-role-passwords`, preservando owners
+e grants. Com `yf_runtime`, RLS e contexto de cifra sintético, comparou exatamente
+os seis saldos e uma fatura de alfa e o vazio de beta. Papéis restaurados
+continuam sem superusuário/BYPASSRLS. Resultado: **12.532 ms**, dump de 2.511.583
+bytes; SHA-256 e resultado em `restauracao-nativa.json`.
+
+A primeira tentativa encontrou o servidor temporário de initdb em reinício;
+a prontidão foi corrigida para TCP interno, que distingue a instância final.
+O segundo ensaio passou e o container de restauração foi removido no finally.
+Dump e papéis sintéticos ficaram em `.vercel/resguardo-nativo-*`, ignorados no
+Git. Isso prova recuperação nativa do laboratório; não é restauração de dados
+reais nem prova do cofre/agenda/alerta de produção.
+
+## Ação mínima para destravar os portões externos
+
+Não falta uma nova autorização genérica para publicar. É necessário:
+
+1. Disponibilizar **um banco remoto gratuito isolado**, ou uma alternativa
+   existente de homologação com isolamento verificável. A Supabase atual recusou
+   o terceiro projeto Free. Não será feito upgrade, pausado outro produto ou
+   reutilizado seu banco para contornar o limite. Configurar pelo painel/cofre,
+   sem enviar segredos ao chat. As variáveis Stripe Preview já existentes devem
+   ser verificadas pelo runtime no ensaio; não é necessário exportá-las ao chat.
+2. Definir destino seguro externo das chaves/resguardos, identidade operadora,
+   RPO/RTO e destino de alerta. Guardar e reabrir o kit real fora do perfil atual,
+   com prova de duas ocorrências da rotina e alerta recebido. Os CLIs/runbook e
+   os ensaios sintéticos estão entregues; não se inventou um cofre ou responsável.
+3. Decidir D-7: multiplicidade automática com revisão de sobreposição ambígua,
+   ou aceitação explícita das ocorrências idênticas como compras distintas.
+   Ambas devem preservar reenvio idempotente; o comportamento atual suprime a
+   segunda compra e permanece bloqueio. Definir também o atendimento/exportação/
+   exclusão de contas suspensas ou sem acesso por licença/inadimplência e os
+   prazos de cópias/logs e contato do controlador.
+4. Manter WhatsApp/Instagram no lançamento exige credencial/testador e prova
+   completa de entrega. A alternativa de lançar sem eles depende de decisão
+   explícita do titular. O chamado Meta está Closed, sem liberação comprovada.
+   Telegram também exige novo circuito real no chat de teste, além das consultas
+   e testes HTTP já feitos. Nenhum canal foi silenciosamente retirado do escopo.
+
+## Bloqueios para o corte, sem exclusão tácita de escopo
+
+- **Homologação hospedada:** falta banco remoto isolado e configuração completa
+  de Preview. A tentativa de criar `yfinnance-homologacao-20261207` na organização
+  existente recebeu cotação zero e foi **recusada pelo limite de dois projetos
+  gratuitos ativos**. Não se pausou ou alterou `yfinnance`/`Arena Mítica`, não
+  houve upgrade ou recurso criado. A conexão de produção não foi copiada. A variável sensível de
+  Stripe Preview consultada pelo conector não devolve o valor, mesmo pela rota
+  de decriptação; não é suficiente autorizar o conector Stripe para o servidor
+  Vercel conseguir usar uma chave. A ação do titular é disponibilizar esses
+  recursos pelo painel/cofre correto, sem colar segredos no chat. Ambiente pago
+  não foi criado. O preview antigo continua sem uma recuperação comprovada.
+- **Comercial:** falta prova hospedada integral cadastro → Checkout → webhook →
+  provisionamento → login/uso → portal → cancelamento/inadimplência/renovação e
+  fim de teste. O ensaio remoto realizado foi somente trial/cancelamento sandbox
+  sem cartão, valor devido/pago zero. Live não tinha webhook na consulta feita
+  antes da conexão passar a somente sandbox; conferir e configurar no alvo final
+  depois dos portões. Não foi feita cobrança real.
+- **Operação:** sem backup periódico ou alerta entregue; 32 backups reais foram
+  autenticados, não restaurados em outro perfil. Falta destino/cofre fora da
+  máquina, responsável, RPO/RTO, recebimento de alertas, rotina de retenção e
+  tratamento de cópias e de contas excluídas em restaurações. Há procedimentos
+  executáveis em `OPERACAO-RECUPERACAO.md`, sem alegação de rotina ativa.
+  O painel Supabase do projeto confirmou plano Free e ausência de backups
+  agendados incluídos; não se acionou o upgrade oferecido.
+- **Canais:** Telegram getMe/getWebhookInfo atual confirmou bot de teste, webhook
+  público, fila zero e sem erro, mas não uma nova entrega no chat. WhatsApp ainda
+  tem a última prova histórica `failed/130497`, credencial temporária vencida e
+  chamado agora consultado autenticado: **Closed**, sem resposta visível liberando
+  entrega; ver `meta-chamado.json`. Isso não comprova remoção do erro. Instagram carece de conta profissional
+  testadora/permissões e prova real de Direct. É necessária prova completa ou
+  decisão explícita do titular para lançar sem esses recursos. Não houve tal
+  decisão. Open Finance em pausa e IA externa desligada foram preservados.
+- **Decisões de produto/privacidade:** D-7 sobre duas compras legitimamente
+  idênticas continua explicitamente aberta na triagem. A8-09 requer regra para
+  exportação/exclusão de suspenso, licença vencida e inadimplente fora da graça.
+  Prazos de cópias/logs, contato/controlador e atendimento precisam ser definidos;
+  ver `PRIVACIDADE-E-DOCUMENTOS.md`. Não tratar propostas como limitações aceitas.
+
+O projeto Vercel foi reconferido no painel: `yfinnance`, conta `Yuri's projects`
+(`yurimags21`), plano **Hobby**, repositório conectado `yurimags/yFinnance`.
+As consultas GitHub de `financas` e `yFinnance` devolveram o mesmo repositório
+público, ID `1326660120`: o origin antigo é um redirecionamento. A main remota
+continuava em `ec3b6c7`. Nenhum histórico remoto foi reescrito.
+
+A branch candidata tem deploy Git automático desabilitado especificamente em
+`vercel.json` para permitir resguardar o código no Git sem iniciar Preview com
+alvo antigo não isolado. Esse bloqueio não afeta main ou deploy explícito futuro.
+Não é uma recuperação de Preview nem uma exclusão de escopo.
+
+Saúde remota reconferida em 07/12, 11h45 de Brasília: produção 200 (uma amostra,
+2.187 ms), oferta pública 401 (299 ms), preview antigo 503 (717 ms). Vercel
+continua em `dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2`, SHA 5166078 completo informado
+acima. Não houve corte ou período de acompanhamento de uma nova produção.
+
+O candidato não foi integrado à main nem promovido. Os portões pendentes acima
+impedem declarar pronto e fazer o corte. A autorização de publicação existe;
+o impedimento é a falta das condições e provas exigidas pelo próprio pedido.
+
+## Encerramento dos recursos de ensaio
+
+Depois da rodada integral final e da repetição do navegador no código final
+(83 verificações/20 capturas, resultado OK), o servidor de QA foi encerrado e
+o container `yf-lancamento-20261207`, com seu volume anônimo, foi removido. O
+container de restauração sem rede já havia sido removido pelo próprio ensaio.
+Resguardos nativos/lógicos sintéticos e a configuração de laboratório ficaram
+ignorados no Git em `.vercel/`/`.env`, para permitir recuperação e inspeção.
+Arquivos de evidência ficam versionados sem chaves, tokens ou dados reais.
+
+O cliente sem email/meio de pagamento e a assinatura **canceled** de valor zero
+permanecem na sandbox Stripe identificados como evidência do ensaio remoto; não
+há cobrança live nem assinatura ativa criada por esta execução. Nenhum recurso
+de produção ou do projeto Arena Mítica foi removido. Ver `encerramento-recursos.json`.
+
+## Referências
+
+- `DIAGNOSTICO-PRODUCAO-2026-12-06.md` no checkout original do dono.
+- `ETAPA-1-PROTECAO.md`, `ETAPA-2-IA-TELEGRAM.md`,
+  `ETAPA-3-IMPORTACAO-HISTORICA.md`, `ETAPA-4-WHATSAPP-INSTAGRAM.md`.
+- `superpowers/execucoes/2026-12-06-redesenho-v2.md` e especificação v2.
+- `auditoria/13-triagem.md`, `decisoes.md`.

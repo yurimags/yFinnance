@@ -24,6 +24,8 @@
 import path from 'node:path';
 import process from 'node:process';
 import { criarBackup, rotacionar, exportarJson } from '../core/backup.mjs';
+import { diretorioBackupsDoTenant } from '../core/diretorio-backup.mjs';
+import { configuracaoDeChaves } from '../core/chaves-dados.mjs';
 import { verificarIntegridade, fechar } from '../core/banco.mjs';
 import { pendentes as migracoesPendentes, DIR_MIGRATIONS_TENANT } from '../core/migracoes.mjs';
 import { fechar as fecharPool } from '../core/conexao.mjs';
@@ -43,7 +45,7 @@ const tenant = process.argv.slice(2).find((a) => !a.startsWith('--'));
  * tem diretório. É um diretório do OPERADOR, e por isso vem de ambiente com um
  * default relativo a quem rodou o comando.
  */
-const DIR_BACKUPS = process.env.YF_DIR_BACKUPS || path.join(process.cwd(), 'backups');
+const RAIZ_BACKUPS = process.env.YF_DIR_BACKUPS || path.join(process.cwd(), 'backups');
 
 if (!tenant) {
   log.fatal('Informe o assinante', [
@@ -56,6 +58,11 @@ if (!tenant) {
 }
 
 try {
+  // Os arquivos antigos da raiz são preservados. Só o diretório deste
+  // assinante participa da nova rotação; nada é movido ou purgado aqui.
+  const DIR_BACKUPS = diretorioBackupsDoTenant(RAIZ_BACKUPS, tenant);
+  // A rotina operacional nunca pode cair no dump legado sem cifra.
+  configuracaoDeChaves({ obrigatoria: true });
   if (!(await schemaExiste(tenant))) {
     log.fatal('Não há schema para copiar', [
       `Não existe schema para o assinante "${tenant}".`,

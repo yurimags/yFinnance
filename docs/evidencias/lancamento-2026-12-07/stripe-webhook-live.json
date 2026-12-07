@@ -1,0 +1,23 @@
+{
+  "estado": "preparado, nao executado; aguarda criterios de liberacao e acesso correto a conta live, sem cobrancas reais",
+  "stripe_context": "acct_1U5DPo2MxD6YAe57",
+  "livemode": true,
+  "stripe_api_operation_id": "PostWebhookEndpoints",
+  "parameters": {
+    "url": "https://yfinnance.vercel.app/api/stripe/webhook",
+    "api_version": "2025-02-24.acacia",
+    "description": "yFinnance - ciclo de assinatura em producao",
+    "enabled_events": [
+      "checkout.session.completed",
+      "checkout.session.async_payment_succeeded",
+      "customer.subscription.created",
+      "customer.subscription.updated",
+      "customer.subscription.deleted",
+      "customer.subscription.paused",
+      "customer.subscription.resumed",
+      "invoice.paid",
+      "invoice.payment_failed",
+      "invoice.payment_succeeded"
+    ]
+  }
+}

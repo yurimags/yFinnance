@@ -1,0 +1,11 @@
+{
+  "getWebhookInfo_ok": true,
+  "mensagens_enviadas": 0,
+  "ultimo_erro": null,
+  "url": "https://yfinnance.vercel.app/api/telegram/webhook",
+  "bot_username": "yfinnance_teste_e2_bot",
+  "getMe_ok": true,
+  "ultimo_erro_em": null,
+  "verificado_em": "2026-12-07T13:45:36.9150309Z",
+  "fila": 0
+}

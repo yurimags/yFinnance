@@ -23,7 +23,8 @@ export const METODOS_DE_MUTACAO = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  * criação da PRIMEIRA conta. Ver `rotas.mjs` e o ADR-0040.
  */
 export function segredoConfere(enviado, esperado) {
-  return tokensIguais(String(enviado ?? ''), String(esperado ?? ''));
+  const valor = String(esperado ?? '');
+  return valor.length > 0 && tokensIguais(String(enviado ?? ''), valor);
 }
 
 export function gerarToken() {
@@ -96,13 +97,20 @@ export function tokenDeAdmin(req) {
 /** Lê um cookie do header, sem dependência. */
 export function lerCookie(req, nome) {
   const bruto = req.headers.cookie;
-  if (!bruto) return null;
+  if (typeof bruto !== 'string' || !bruto) return null;
+  let encontrado = null;
   for (const parte of bruto.split(';')) {
     const i = parte.indexOf('=');
     if (i < 0) continue;
-    if (parte.slice(0, i).trim() === nome) return decodeURIComponent(parte.slice(i + 1).trim());
+    if (parte.slice(0, i).trim() === nome) {
+      // O navegador não informa Domain/Path de cada ocorrência. Escolher a
+      // primeira deixaria um cookie do domínio pai substituir o do titular.
+      if (encontrado !== null) return null;
+      encontrado = parte.slice(i + 1).trim();
+    }
   }
-  return null;
+  if (encontrado === null) return null;
+  try { return decodeURIComponent(encontrado); } catch { return null; }
 }
 
 /**
@@ -170,6 +178,15 @@ export function origemPermitida(origem, { hosts = [], dominio = null, loopbackHt
   if (dominio === null) return false;
   if (!alvo.startsWith('https://')) return false;
   return subdominioDe(alvo.slice('https://'.length), dominio) !== null;
+}
+
+function origemDoMesmoHost(origem, host) {
+  try {
+    const url = new URL(origem);
+    // O protocolo já passou pela allowlist HTTPS/exceção dev. URL normaliza
+    // só a porta padrão: Host com :443 continua sendo a mesma origem HTTPS.
+    return url.origin === new URL(`${url.protocol}//${host}`).origin;
+  } catch { return false; }
 }
 
 export function avaliar(req, {
@@ -245,7 +262,8 @@ export function avaliar(req, {
     } else {
       // Presente, é conferido SEMPRE — inclusive nas rotas dispensadas da
       // exigência. Ver o comentário de `exigeOrigem`.
-      if (!origemPermitida(origem, { hosts, dominio: dominioAssinantes, loopbackHttp })) {
+      if (!origemPermitida(origem, { hosts, dominio: dominioAssinantes, loopbackHttp })
+        || !origemDoMesmoHost(origem, host)) {
         return { status: 403, motivo: `Origin não permitido: ${origem}` };
       }
     }

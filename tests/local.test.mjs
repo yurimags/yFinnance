@@ -319,7 +319,7 @@ test('MODO — o modo hospedado RECUSA subir sem cada variável que o protege', 
      * pagou nunca vira pagante e quem cancelou nunca perde o acesso. Nada no
      * app parece quebrado.
      */
-    STRIPE_WEBHOOK_SECRET: 'whsec_placeholder',
+    STRIPE_WEBHOOK_SECRET: 'whsec_' + 'p'.repeat(32),
     STRIPE_SECRET_KEY: 'sk_test_placeholder',
     STRIPE_PRICE_ID: 'price_placeholder',
     /**
@@ -523,7 +523,7 @@ test('MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel', (
     YF_HOSTS: 'localhost:8734',
     DATABASE_URL: 'postgresql://naoexiste:naoexiste@127.0.0.1:5432/naoexiste',
     YF_SEGREDO_PROVISIONAMENTO: 'a'.repeat(SEGREDO_MINIMO),
-    STRIPE_WEBHOOK_SECRET: 'whsec_placeholder',
+    STRIPE_WEBHOOK_SECRET: 'whsec_' + 'p'.repeat(32),
     STRIPE_SECRET_KEY: 'sk_test_placeholder',
     STRIPE_PRICE_ID: 'price_placeholder',
     YF_ASSINANTE: 'teste-assinante-unico',

@@ -85,17 +85,17 @@ function acharValor(texto) {
     // alternativa casava "123" em "R$ 1234,56" e parava ali: R$ 123,00 gravado
     // com confiança cheia. Com `+` ela só vale quando HÁ milhar, e o resto cai
     // na segunda alternativa, que lê o número inteiro.
-    /r\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i,
-    /(\d{1,3}(?:\.\d{3})+,\d{2})/,
-    /(\d+,\d{1,2})\b/,
+    /r\$\s*([1-9]\d{0,2}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?![\d.,])/i,
+    /(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+,\d{1,2})(?![\d.,])/,
+    /(?<![\d.,])(\d+,\d{1,2})(?![\d.,])/,
     // Milhar com ponto e SEM centavos: "1.250", "25.000", "1.250.000". Sem este
     // padrão a frase caía no último recurso e "aluguel 1.250" virava R$ 1,00.
     // Os lookarounds impedem casar um pedaço de um número maior. Vem DEPOIS do
     // padrão com vírgula: em "pizza 40,00 tel 11.999.888" o dinheiro é o 40,00.
     MILHAR_SEM_CENTAVOS,
-    /(\d+(?:\.\d{2})?)\s*(?:reais|real|pila|conto)\b/i,
-    /(\d+\.\d{2})\b/,
-    /\b(\d+)\b/,
+    /(?<![\d.,])(\d+(?:\.\d{1,2})?)(?![\d.,])\s*(?:reais|real|pila|conto)\b/i,
+    /(?<![\d.,])(\d+\.\d{1,2})(?![\d.,])/,
+    /(?<![\d.,])\b(\d+)\b(?![.,]\d)/,
   ];
 
   let ambiguo = false;
@@ -141,7 +141,7 @@ function acharValor(texto) {
  *   · `(?![-/]\d)`: CEP, agência com dígito, documento ("01.310-100");
  *   · `(?![A-Za-z])`: medida colada no número ("2.500kg").
  */
-const MILHAR_SEM_CENTAVOS = /(?<![\d.,])(\d{1,3}(?:\.\d{3})+)(?!\d)(?![.,]\d)(?![-/]\d)(?![A-Za-z])/;
+const MILHAR_SEM_CENTAVOS = /(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(?!\d)(?![.,]\d)(?![-/]\d)(?![A-Za-z])/;
 
 /** A confiança máxima de uma frase com dois números candidatos a valor. */
 const TETO_DA_LEITURA_AMBIGUA = 70;

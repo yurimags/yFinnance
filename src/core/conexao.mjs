@@ -13,6 +13,7 @@
 import pg from 'pg';
 import process from 'node:process';
 import * as log from './log.mjs';
+import { opcoesTlsPg } from './tls-pg.mjs';
 
 /**
  * ⛔ `int8` (OID 20) volta como STRING, e é isso que quebra o dinheiro.
@@ -59,6 +60,7 @@ function poolMax() {
 
 let instancia;
 let instanciaProvisionamento;
+let instanciaCoordenacao;
 
 /** O pool módulo-global, criado uma vez. Usa o pooler (porta 6543, `DATABASE_URL`). */
 export function pool() {
@@ -77,10 +79,21 @@ export function poolProvisionamento() {
     if (process.env.VERCEL_ENV === 'production') {
       throw new ErroDeConexao('YF_DATABASE_URL_PROVISIONAMENTO não está definida');
     }
-    return pool();
+    if (!process.env.DATABASE_URL) return pool();
+    // Operações de schema podem ocorrer com uma transação de registro aberta.
+    // Mesmo no fallback local, não disputam a única conexão desse empréstimo.
+    instanciaProvisionamento ??= criarPool(process.env.DATABASE_URL, 1);
+    return instanciaProvisionamento;
   }
   instanciaProvisionamento ??= criarPool(connectionString, 1);
   return instanciaProvisionamento;
+}
+
+/** Um empréstimo próprio para locks de ciclo de vida, sem disputar o runtime. */
+export function poolCoordenacao() {
+  if (!process.env.DATABASE_URL) throw new ErroDeConexao('DATABASE_URL não está definida');
+  instanciaCoordenacao ??= criarPool(process.env.DATABASE_URL, 1);
+  return instanciaCoordenacao;
 }
 
 export async function verificarPapeisDeProducao() {
@@ -98,21 +111,25 @@ export async function verificarPapeisDeProducao() {
     verificar(pool(), 'yf_runtime'),
     verificar(poolProvisionamento(), 'yf_provisionador'),
   ]);
+  const { rows: [permissoes] } = await poolProvisionamento().query(`select
+    has_schema_privilege(current_user, to_regnamespace('registro'), 'USAGE') as schema,
+    has_table_privilege(current_user, to_regclass('registro.assinantes'), 'SELECT') as ler,
+    has_table_privilege(current_user, to_regclass('registro.assinantes'), 'DELETE') as apagar,
+    has_table_privilege(current_user, to_regclass('registro._yf_assinantes'), 'SELECT') as ler_fisico,
+    has_table_privilege(current_user, to_regclass('registro._yf_assinantes'), 'DELETE') as apagar_fisico,
+    has_function_privilege(current_user, 'util.decifrar_dados(bytea,jsonb)', 'EXECUTE') as cifra`);
+  if (!permissoes || !Object.values(permissoes).every((valor) => valor === true)) {
+    throw new ErroDeConexao('Permissões de exclusão do registro incompletas; aplique a migration 007 do registro antes de publicar');
+  }
 }
 
 function criarPool(connectionString, max) {
-  const ca = process.env.YF_PG_CA?.trim();
-  if (!ca && process.env.VERCEL_ENV === 'production') {
-    throw new ErroDeConexao('CA PostgreSQL de produção indisponível');
-  }
-  const url = new URL(connectionString);
-  if (ca) {
-    for (const parametro of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert']) url.searchParams.delete(parametro);
-  }
+  let opcoes;
+  try { opcoes=opcoesTlsPg(connectionString); }
+  catch(e){throw new ErroDeConexao(e.message,e);}
   const novoPool = new pg.Pool({
-    connectionString: url.href,
+    ...opcoes,
     max,
-    ssl: ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
   });
 
   /**
@@ -148,8 +165,9 @@ function criarPool(connectionString, max) {
  * 68/M-BL-04). Idempotente: chamar sem pool aberto não faz nada.
  */
 export async function fechar() {
-  const abertos = [instancia, instanciaProvisionamento].filter(Boolean);
+  const abertos = [instancia, instanciaProvisionamento, instanciaCoordenacao].filter(Boolean);
   instancia = undefined;
   instanciaProvisionamento = undefined;
+  instanciaCoordenacao = undefined;
   await Promise.all(abertos.map((p) => p.end()));
 }

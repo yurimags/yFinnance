@@ -26,10 +26,13 @@
  * o que a mantinha fora era só a vizinhança. `provisionar.mjs` a REEXPORTA, e é
  * de propósito: o nome antigo continua valendo para quem já o importava.
  */
-import { fechar } from './banco.mjs';
+import { abrir, fechar, transacao } from './banco.mjs';
 import { dropSchema, schemaExiste } from './esquemas.mjs';
 import { ErroDeAssinatura } from './assinantes.mjs';
 import * as assinantes from './assinantes.mjs';
+import { poolProvisionamento } from './conexao.mjs';
+import { comCicloTenant } from './ciclo-tenant.mjs';
+import { ErroDeTenant } from './tenant.mjs';
 
 /**
  * A frase que a exclusão A PEDIDO exige no corpo da requisição.
@@ -118,7 +121,12 @@ export async function excluirAssinante(tenant, { agora = new Date(), forcar = fa
   const reg = registro ?? await assinantes.abrirRegistro();
 
   try {
-    const a = await assinantes.porTenant(reg, tenant);
+    // A conexão privilegiada é distinta da transação de cobrança do chamador.
+    // DDL e registro precisam do mesmo commit; nunca tentamos reemprestar o
+    // único cliente do runtime enquanto ele segura o lock do cliente Stripe.
+    const privilegiado = abrir(reg.schema, { pool: poolProvisionamento() });
+    return await comCicloTenant(tenant, () => transacao(privilegiado, async (b) => {
+    const a = await assinantes.porTenant(b, tenant);
     if (!a) throw new ErroDeAssinatura('assinante não encontrado', { status: 404 });
 
     if (!forcar && !assinantes.retencaoVencida(a, { agora })) {
@@ -130,10 +138,16 @@ export async function excluirAssinante(tenant, { agora = new Date(), forcar = fa
 
     // ⛔ A ORDEM É SAGRADA e não muda com o Postgres: os DADOS do assinante
     // saem primeiro, a linha do registro depois. Ver o cabeçalho da função.
-    const schema = await dropSchema(a.tenant);
-    await reg.executar('delete from assinantes where tenant = $1', [a.tenant]);
+    const schema = await dropSchema(a.tenant, { banco: b });
+    await b.executar('delete from assinantes where tenant = $1', [a.tenant]);
 
     return { tenant: a.tenant, email: a.email, schema };
+    }));
+  } catch (e) {
+    // A exclusão preserva o contrato 404 para identificadores que não podem
+    // designar um assinante. A validação continua ocorrendo antes de DDL.
+    if (e instanceof ErroDeTenant) throw new ErroDeAssinatura('assinante não encontrado', { status: 404 });
+    throw e;
   } finally {
     if (!registro) { try { await fechar(reg); } catch { /* já solto */ } }
   }

@@ -185,6 +185,16 @@ test('falha na última etapa desfaz TUDO o que aquela chamada criou', async () =
     const alice = await provisionar('alice@exemplo.com');
     const antes = await tenantsDe(registro);
 
+    // Observa o tenant que o código real sorteia e depois remove do registro.
+    // O trigger pertence somente a este schema sintético; não consulta um
+    // inventário global que outras suítes poderiam alterar em paralelo.
+    await registro.executar('create table prova_compensacao_tenants (tenant text not null)');
+    await registro.executar(`create function prova_compensacao_capturar() returns trigger language plpgsql as $$
+      begin insert into "${registro.schema}".prova_compensacao_tenants values(new.tenant); return new; end $$`);
+    const fisica = (await registro.um("select to_regclass('_yf_assinantes') is not null as cifrada")).cifrada ? '_yf_assinantes' : 'assinantes';
+    await registro.executar(`create trigger prova_compensacao after insert on "${fisica}"
+      for each row execute function prova_compensacao_capturar()`);
+
     await assert.rejects(
       () => provisionarAssinante({ email: 'bruno@exemplo.com', senha: 'curta', registro }),
       /senha/i,
@@ -192,6 +202,16 @@ test('falha na última etapa desfaz TUDO o que aquela chamada criou', async () =
 
     assert.deepEqual(await tenantsDe(registro), antes, 'ficou tenant de uma chamada que falhou');
     assert.equal(await assinantes.quantos(registro), 1, 'ficou linha de registro de uma chamada que falhou');
+    const capturados = await registro.todos('select tenant from prova_compensacao_tenants');
+    assert.equal(capturados.length, 1, 'não observou o tenant da tentativa que falhou');
+    const falho = capturados[0].tenant;
+    assert.notEqual(falho, alice.assinante.tenant);
+    try {
+      assert.equal(await schemaExiste(falho), false, 'sobrou schema órfão da chamada que falhou');
+    } finally {
+      // Se a regressão existir, a asserção falha antes desta limpeza sintética.
+      if (await schemaExiste(falho)) await dropSchema(falho);
+    }
 
     // E a chamada seguinte, correta, funciona — prova que nada ficou trancado.
     const b = await provisionar('bruno@exemplo.com');

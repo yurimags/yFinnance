@@ -1,0 +1,241 @@
+# Diagnóstico de prontidão do yFinnance
+
+Verificado em 06/12/2026, horário de Brasília (consultas externas já em
+07/12 UTC). Escopo: leitura do Git, código e documentação, consultas aos
+conectores Vercel/Supabase, GETs públicos e testes sem banco. Não houve
+publicação, merge, push, migração, contratação ou alteração de dados de clientes.
+
+## Conclusão
+
+O aplicativo já tem uma versão em produção. O fechamento para lançar a versão
+mais recente a clientes pagantes ainda não está demonstrado. Os principais
+impedimentos são a divergência entre as versões, o preview indisponível, a
+ausência de validação completa do candidato consolidado e a falta de evidência
+atual do ciclo comercial e operacional inteiro.
+
+Não há base para atribuir um percentual confiável de conclusão. Funcionalidade
+implementada, teste local e publicação são estados diferentes neste projeto.
+
+## Evidência verificada nesta execução
+
+| Item | Resultado |
+| --- | --- |
+| Domínio público | `https://yfinnance.vercel.app` |
+| Deploy que atende o domínio | `dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2`, READY, Production, `gru1` |
+| Revisão informada pelo deploy | `5166078` |
+| Produção: `GET /api/saude` | 200, `{ "ok": true }` |
+| Produção: `GET /api/auth/estado` | 200, `precisa_criar_conta: false`, `exige_login: true` |
+| Produção: `GET /api/transacoes` sem sessão | 401 |
+| Produção: `GET /api/cadastro/oferta` sem sessão | 401; a oferta pública não está acessível nesse domínio |
+| Produção: GET dos webhooks WhatsApp e Instagram | 404 em ambos, compatível com os canais desligados |
+| Preview: `https://yfinnance-preview.vercel.app/api/saude` | 503, `o serviço não conseguiu iniciar. O erro está no log do servidor.` |
+| Projeto Supabase `qogpfhaeqlgznkrwanjl` | ACTIVE_HEALTHY, São Paulo |
+| Catálogo do banco: tabelas de registro/tenants | 485/485 com RLS habilitada e forçada |
+| Catálogo do banco: views de registro/tenants | 479/479 com `security_invoker` |
+| Papel `yf_runtime` | Sem superusuário e sem BYPASSRLS |
+| Testes sem banco na integração v2 | 96 aprovados, 0 falhas, 0 skips |
+
+As consultas ao banco leram apenas metadados de catálogo. RLS e permissões
+verificadas não equivalem a uma nova auditoria integral de isolamento. Não houve
+login real nem ensaio comercial nesta execução. A causa do 503 do preview não
+foi diagnosticada; exige leitura dos logs do deploy correspondente.
+
+O inventário de variáveis da Vercel foi consultado sem solicitar decifragem nem
+exibir valores. As variáveis de proteção do banco e de provisionamento presentes
+em Production não aparecem no inventário de Preview, e `YF_URL_CADASTRO` aparece
+somente em Preview. É necessário reconciliar a configuração com o código de
+cada ambiente. A existência de uma variável não prova que seu valor funciona.
+
+## Onde está cada versão
+
+| Base | Estado e implicação |
+| --- | --- |
+| `C:/financas`, `redesenho/parte-3`, `1c06106` | Checkout aberto, antigo e com alterações do dono. Não representa a ponta do produto. |
+| `main`, `1bbaa01` | Inclui trabalho de proteção, assistentes, cadastro e importação, inclusive a correção OFX e a matriz sintética dos quatro bancos de 06/12. Está um commit à frente da referência local `origin/main` (`ec3b6c7`); não foi feito fetch nesta execução. |
+| `integracao/v2-main`, `5f70c97` | Integra a identidade Azul meia-noite e as áreas Início, Extrato, Planejar e Perfil sobre uma base anterior da main. Seu ancestral comum com a main atual é `ec3b6c7`. |
+| Produção, `5166078` | Atende o público, mas não contém os incrementos posteriores da main nem a identidade v2. |
+
+**Divergência concreta:** `integracao/v2-main` não contém o commit `1bbaa01`.
+Comparada à main atual, perde a leitura de parcelas em `src/importadores/ofx.mjs`,
+o teste correspondente em `tests/importadores.test.mjs`,
+`tests/importacao-bancos.test.mjs`, o gerador de amostras e as evidências novas.
+Isso decorre da base anterior, não de uma remoção intencional comprovada.
+O próximo candidato deve reunir os dois trabalhos e conservar esses arquivos.
+
+## O que já tem entrega e evidência histórica
+
+- Núcleo financeiro: contas, lançamentos, faturas, parcelamentos, orçamentos,
+  recorrências e relatórios, com regras e testes próprios.
+- Proteção do Postgres: papéis separados, RLS forçada, views com permissões do
+  invocador, persistência cifrada e ensaios de backup/restauração registrados
+  em `docs/ETAPA-1-PROTECAO.md` da main.
+- Telegram e leitura local de comprovantes: publicados, com vínculo por convite,
+  prévia, confirmação e deduplicação registrados em `docs/ETAPA-2-IA-TELEGRAM.md`.
+  IA externa permanece desligada; o caminho de produção documentado usa OCR local.
+- Importação histórica: uma versão está publicada; a normalização mais recente
+  e a cobertura adicional ainda precisam entrar no próximo corte. Na main,
+  `docs/ETAPA-3-IMPORTACAO-HISTORICA.md` registra 177 verificações focadas,
+  repetição de 44 casos dos quatro bancos e conferência visual com dados
+  sintéticos. Não prova todos os layouts reais de cada banco.
+- Redesenho v2: implementado e integrado em branch própria. O registro de
+  06/12 informa 126 testes de front e regressões de galeria; declara que a
+  suíte com banco e o login real no preview ainda faltam.
+- Cadastro Stripe, teste de 14 dias e cortesia administrativa: implementados
+  na main. Não se deve seguir o procedimento antigo de Payment Link como se
+  ainda fosse o contrato atual: o código novo usa Checkout hospedado.
+
+## O que falta, em ordem
+
+### 1. Formar um único candidato e recuperar a homologação
+
+- Reunir a main `1bbaa01` e a integração `5f70c97`, preservando importação OFX,
+  matriz dos bancos, visual v2 e os contratos de cadastro/assistentes.
+- Ler os logs e corrigir o 503 do preview; verificar ambiente, chaves, papéis,
+  CA, alvo do banco e configuração do cadastro.
+- Confirmar que o banco de testes é isolado antes de executar qualquer suíte
+  que crie ou remova schemas. O mesmo ref Supabase é chamado de dev nos
+  documentos antigos e de produção nos documentos recentes; o nome não é
+  uma garantia de isolamento.
+- Rodar a suíte completa e a conferência real HTTPS no mesmo candidato.
+
+Critério de saída: uma revisão identificada, com todos os incrementos,
+homologação saudável e resultados completos preservados.
+
+### 2. Fechar confiabilidade financeira e de sessão
+
+- Implementar idempotência no servidor para criação de parcelamentos. O código
+  atual ainda chama `parcelamentos.criar(db, corpo)` sem chave; o teste da
+  folha confirma explicitamente o envio sem chave. Uma resposta perdida pode
+  provocar uma segunda série de parcelas no reenvio.
+- Corrigir o logout do titular: `src/http/api.mjs` chama
+  `auth.encerrarSessao` sem aguardar sua Promise antes de responder.
+- Reproduzir a carga e o desempenho após a consolidação. A campanha ampla da
+  etapa 4 registra 1.107/1.108, com leitura acima do limite inclusive isolada.
+  Não atribuir automaticamente a falha ao plano gratuito nem afrouxar o teto.
+- Reclassificar os achados Médios/Baixos de `docs/auditoria/13-triagem.md`
+  contra o código atual. Parte foi superada por mudanças posteriores; o
+  relatório antigo não é um inventário atual de defeitos confirmados.
+
+Critério de saída: reenvio não duplica dinheiro, logout revoga a sessão e
+concorrência/desempenho atendem critérios definidos com evidência.
+
+### 3. Provar a entrada de novos clientes e a cobrança
+
+- Disponibilizar e conferir o cadastro no ambiente correto. No domínio público
+  atual a rota de oferta respondeu 401 e `YF_URL_CADASTRO` não consta para
+  Production no inventário consultado.
+- Ensaiar em modo de teste o ciclo cadastro → Checkout → webhook → criação
+  da conta → login → uso → portal → cancelamento/inadimplência → estado de
+  acesso, além de reentregas e isolamento entre contas.
+- Conferir preço, produto, modo e segredos no ambiente de lançamento, sem
+  confundir recursos de teste com recursos live.
+- Definir a prova live e a abertura da venda como uma etapa separada, com
+  autorização explícita para qualquer cobrança.
+
+Critério de saída: o cliente inicia e administra a assinatura, acessa sua
+própria conta e tem o acesso atualizado pelos eventos corretos.
+
+### 4. Fechar a operação antes de ampliar o público
+
+- Confirmar rotina de backup, cópia das chaves, restauração periódica e
+  recuperação fora do perfil Windows atual. Os ensaios registrados são úteis,
+  mas não demonstram uma rotina contínua configurada hoje.
+- Confirmar execução e acompanhamento da retenção, expurgo de anexos, exclusão
+  e tratamento das cópias de segurança.
+- Definir alertas, responsável por incidentes, limite de capacidade, recuperação
+  de acesso e procedimento de retorno compatível com o banco cifrado e suas
+  migrations. Não basta voltar o código antigo.
+- Revisar comunicações de privacidade, suporte e promessas comerciais contra
+  o que a aplicação efetivamente entrega. Não foi feita análise jurídica aqui.
+- Atualizar README, RETOMADA e checklist de produção: ainda misturam fases e
+  arquitetura antiga SQLite com o produto Postgres e o cadastro atual.
+
+Critério de saída: procedimentos executáveis e responsáveis definidos para
+falha, recuperação, exclusão e atendimento.
+
+### 5. Tratar as integrações adicionais como entregas próprias
+
+- WhatsApp: código e sandbox existem. O registro mais recente da etapa 4
+  mantém bloqueio de entrega pela Meta (`130497`), chamado aberto, verificação
+  de credencial e partes do circuito real pendentes. Não foi consultado o
+  chamado Meta nesta execução; esse estado é histórico de 05/12.
+- Instagram: falta a conta profissional de teste e a prova real do Direct e
+  do isolamento entre canais.
+- Open Finance: segue em pausa nos registros atuais. Não é condição para
+  oferecer a importação por arquivo, desde que isso esteja claro no produto.
+- IA externa: permanece opcional e desligada. O produto pode operar com OCR
+  local; ativação depende de condições técnicas e de tratamento de dados
+  aprovadas para o provedor escolhido.
+
+Esses recursos podem ficar fora do primeiro lançamento, com os canais
+desligados e comunicação compatível. Se forem prometidos no lançamento,
+passam a compor seus critérios de aceitação.
+
+## Referências para continuar
+
+- `C:/Users/yuri_/.codex/worktrees/yfinnance-main/financas/docs/ETAPA-1-PROTECAO.md`
+- `C:/Users/yuri_/.codex/worktrees/yfinnance-main/financas/docs/ETAPA-2-IA-TELEGRAM.md`
+- `C:/Users/yuri_/.codex/worktrees/yfinnance-main/financas/docs/ETAPA-3-IMPORTACAO-HISTORICA.md`
+- `C:/Users/yuri_/.codex/worktrees/yfinnance-main/financas/docs/ETAPA-4-WHATSAPP-INSTAGRAM.md`
+- `C:/financas/.worktrees/integracao/docs/superpowers/execucoes/2026-12-06-redesenho-v2.md`
+- `C:/financas/.worktrees/integracao/docs/superpowers/specs/2026-12-06-redesenho-v2-azul-meia-noite.md`
+- `C:/financas/.worktrees/integracao/docs/auditoria/13-triagem.md`
+
+Restrições: preservar as alterações do dono em `C:/financas`, inclusive
+`docs/ANDAMENTO-FASE-T.md`; não usar `git add -A`; não publicar, enviar push,
+fundir branches principais, migrar produção, mudar credenciais, contratar
+serviços ou realizar cobranças sem pedido específico. Testes destrutivos
+somente em banco isolado, com dados sintéticos e alvo conferido. Nenhuma
+próxima etapa foi iniciada por este diagnóstico.
+
+---
+
+## Adendo da execução autorizada de 07/12/2026
+
+Este adendo preserva o diagnóstico acima. O pedido posterior do titular autorizou
+consolidação, commits, push e publicação após os critérios, com custo zero e sem
+cobranças reais. As antigas restrições de publicação eram o contexto daquele
+diagnóstico, não revogação dessa autorização posterior.
+
+O registro único atualizado está em
+`C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/docs/EXECUCAO-LANCAMENTO-2026-12-07.md`.
+A base candidata é o merge `ac97c0e` de main `1bbaa01` com v2 `5f70c97`;
+correções adicionais, campanhas e revisão final estão identificadas nesse registro.
+O checkout do dono foi preservado, com atualização documental apenas por adendo.
+
+Foram executadas campanhas completas no PostgreSQL local novo e isolado,
+regressões financeiras/de autenticação, restauração cifrada sintética com RLS,
+carga de 50 mil lançamentos e navegador com UI/API reais nos dois temas e tamanhos.
+Resultados intermediários não substituem a rodada final nem provam o ciclo
+comercial hospedado. A evidência distingue layouts sintéticos de bancos reais.
+
+Produção permanecia em `5166078`, deploy `dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2`.
+O preview antigo recusa migration presente no banco e ausente no pacote antigo;
+a guarda foi preservada. Falta homologação remota isolada/configurada. Não se
+copiou o banco de produção e não se contratou infraestrutura paga.
+
+Continuam portões de liberação: ciclo Checkout hospedado completo, operação de
+backup/alerta e recuperação fora da máquina, direitos/retenção e decisão D-7,
+provas reais de canais ou decisão explícita de exclusão de escopo. WhatsApp130497
+é evidência histórica até nova consulta autenticada; Instagram não tem prova
+completa. Telegram respondeu às consultas de bot/webhook sem nova mensagem de
+ensaio. Não houve decisão tácita de lançar sem recursos, corte em produção,
+cobrança real ou enfraquecimento de proteção para contornar o 503.
+
+Consultar o registro único para os resultados finais desta execução e seus
+arquivos de evidência; não interpretar este adendo como anúncio de prontidão.
+
+### Atualização final de evidência em 07/12/2026
+
+A suíte final do candidato passou 1.251/1.251, com zero falhas/pulos; arquivo
+`suite-2026-12-07T14-57-42-536Z.tap` no registro único. O chamado Meta foi consultado
+autenticado e está Closed, sem resposta visível liberando entrega. O painel
+Supabase Free confirmou ausência de backups agendados incluídos. A tentativa de
+homologação com cotação zero foi recusada pelo limite de dois projetos gratuitos
+ativos; não houve upgrade nem alteração dos projetos existentes. Esses fatos
+substituem os relatos anteriores de falta de leitura atual dos painéis.
+
+A produção continua preservada; esses resultados não tornam completos o ciclo
+Checkout hospedado, operação de recuperação, decisões de privacidade/deduplicação
+ou testes reais dos canais. O registro único contém o commit candidato e os
+passos mínimos para remover os bloqueios, sem necessidade de novo prompt.

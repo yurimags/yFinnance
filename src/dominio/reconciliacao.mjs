@@ -187,10 +187,10 @@ export async function analisar(db, { contaId, data, saldoInformadoCentavos, jane
  * tudo até a data — é esse o ganho: um prefixo do extrato em que eu confio.
  */
 export async function conferir(db, { contaId, data, saldoInformadoCentavos, observacao = '', conciliarSeBater = true }) {
-  const analise = await analisar(db, { contaId, data, saldoInformadoCentavos });
-  const agora = new Date().toISOString();
-
-  return transacao(db, async () => {
+  return transacaoDeConferencia(db, async () => {
+    await travarExtrato(db);
+    const analise = await analisar(db, { contaId, data, saldoInformadoCentavos });
+    const agora = new Date().toISOString();
     let conciliadas = 0;
     if (analise.confere && conciliarSeBater) conciliadas = (await conciliarAte(db, contaId, data)).conciliadas;
 
@@ -229,6 +229,25 @@ export async function conferir(db, { contaId, data, saldoInformadoCentavos, obse
   });
 }
 
+async function transacaoDeConferencia(db, fn) {
+  try {
+    return await transacao(db, async (b) => {
+      await b.executar("set local lock_timeout = '5s'");
+      return fn(b);
+    });
+  } catch (e) {
+    if (e.code === '55P03') throw new ErroDeDominio('o extrato está sendo alterado; tente conferir novamente em instantes', { status: 503 });
+    throw e;
+  }
+}
+
+async function travarExtrato(db) {
+  // Reconciliação é uma conferência explícita do extrato. O lock do schema do
+  // titular impede inserts/edições/exclusões entre a soma e sua confirmação,
+  // incluindo lançamentos que ainda não existiam na análise (phantoms).
+  await db.executar('lock table transacoes in share row exclusive mode');
+}
+
 /** Marca como conferido tudo o que já entrou até a data. */
 export async function conciliarAte(db, contaId, data) {
   const conta = await exigirConta(db, contaId);
@@ -254,22 +273,28 @@ export async function conciliarAte(db, contaId, data) {
  *                 registrado; nada é criado nem alterado.
  */
 export async function resolver(db, id, { modo, transacaoIds = [], observacao = '', hoje = hojeISO() }) {
-  const rec = normalizar(
-    await db.um('select * from reconciliacoes where reconciliacao_id = $1', [Number(id)]),
-    COLUNAS_RECONCILIACAO,
-  );
-  if (!rec) throw new ErroDeDominio('reconciliação não encontrada', { status: 404 });
-  // `resolvida` é `smallint` e volta como NÚMERO: o `=== 1` está certo assim.
-  if (rec.resolvida === 1) throw new ErroDeDominio('esta reconciliação já foi resolvida', { status: 409 });
   if (!MODOS.includes(modo)) throw new ErroDeDominio(`modo inválido; use um de: ${MODOS.join(', ')}`, { campo: 'modo' });
-
-  const agora = new Date().toISOString();
-
-  return transacao(db, async () => {
+  return transacaoDeConferencia(db, async () => {
+    const rec = normalizar(
+      await db.um('select * from reconciliacoes where reconciliacao_id = $1 for update', [Number(id)]),
+      COLUNAS_RECONCILIACAO,
+    );
+    if (!rec) throw new ErroDeDominio('reconciliação não encontrada', { status: 404 });
+    // `resolvida` é `smallint` e volta como NÚMERO: o `=== 1` está certo assim.
+    if (rec.resolvida === 1) throw new ErroDeDominio('esta reconciliação já foi resolvida', { status: 409 });
+    const agora = new Date().toISOString();
+    let analise = rec;
+    if (modo !== 'ignorar') {
+      await travarExtrato(db);
+      analise = await analisar(db, { contaId: rec.conta_id, data: rec.data, saldoInformadoCentavos: rec.saldo_informado_centavos });
+    }
     let ajusteId = null;
     let conciliadas = 0;
 
     if (modo === 'conciliar') {
+      if (analise.delta_centavos !== 0) {
+        throw new ErroDeDominio('o saldo ainda diverge do extrato; revise os lançamentos antes de conciliar', { status: 409 });
+      }
       const ids = transacaoIds.map(Number).filter(Number.isInteger);
       if (ids.length === 0) throw new ErroDeDominio('selecione ao menos um lançamento para conciliar', { campo: 'transacao_ids' });
       // O laço escreve N linhas e já está dentro de `transacao()` (armadilha 59).
@@ -283,7 +308,7 @@ export async function resolver(db, id, { modo, transacaoIds = [], observacao = '
     }
 
     if (modo === 'ajustar') {
-      if (rec.delta_centavos === 0) throw new ErroDeDominio('não há diferença para ajustar', { status: 409 });
+      if (analise.delta_centavos === 0) throw new ErroDeDominio('não há diferença para ajustar', { status: 409 });
       const descricao = `Ajuste de reconciliação — ${rec.data}`;
       const dataAjuste = exigirDataISO(rec.data, 'data do ajuste');
       const r = await db.um(
@@ -293,12 +318,12 @@ export async function resolver(db, id, { modo, transacaoIds = [], observacao = '
          values ($1, $2, $2, $3, $3, $4, $5, 1, '', null, 'manual', $6, 1, $7, $8, $8)
          returning transacao_id`,
         [
-          rec.conta_id, dataAjuste, descricao, rec.delta_centavos,
+          rec.conta_id, dataAjuste, descricao, analise.delta_centavos,
           await idDeSistema(db, 'categoria_ajuste_id'),
           hashDedupe({
             contaId: rec.conta_id,
             data: dataAjuste,
-            valorCentavos: rec.delta_centavos,
+            valorCentavos: analise.delta_centavos,
             descricaoOriginal: descricao,
             nonce: crypto.randomUUID(),
           }),
@@ -310,15 +335,18 @@ export async function resolver(db, id, { modo, transacaoIds = [], observacao = '
     }
 
     await db.executar(
-      'update reconciliacoes set resolvida = 1, ajuste_transacao_id = $1, observacao = $2 where reconciliacao_id = $3',
-      [ajusteId, limitarTexto(String(observacao || rec.observacao), 'observacao', { rotulo: 'observação' }), rec.reconciliacao_id],
+      `update reconciliacoes set resolvida = 1, ajuste_transacao_id = $1, observacao = $2,
+         saldo_calculado_centavos = $4, delta_centavos = $5 where reconciliacao_id = $3`,
+      [ajusteId, limitarTexto(String(observacao || rec.observacao), 'observacao', { rotulo: 'observação' }),
+        rec.reconciliacao_id, analise.saldo_calculado_centavos, analise.delta_centavos],
     );
 
     await registrar(db, {
       entidade: 'reconciliacao',
       entidadeId: rec.reconciliacao_id,
       acao: 'conciliar',
-      depois: { modo, ajuste_transacao_id: ajusteId, conciliadas, delta: rec.delta_centavos },
+      antes: { calculado: rec.saldo_calculado_centavos, delta: rec.delta_centavos },
+      depois: { modo, ajuste_transacao_id: ajusteId, conciliadas, delta: analise.delta_centavos },
       contexto: `resolução por "${modo}"`,
     });
 

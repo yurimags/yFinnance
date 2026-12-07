@@ -20,6 +20,15 @@ import { abrir as abrirBanco } from '../src/core/banco.mjs';
 
 const HOJE = '2026-08-12';
 
+test('A5-04: texto do titular não vira entidade Markdown na resposta do bot', () => {
+  const r=redigirResposta({valor_centavos:-1250,descricao:'Loja_*[x]`\\',data_sugerida:HOJE,
+    categoria_nome:'Casa_[*',conta_nome:'Conta_1',situacao:'pendente',conta_id:1,entrada_id:1});
+  assert.ok(r.texto.includes('📄 Loja\\_\\*\\[x\\]\\`\\\\'));
+  assert.ok(r.texto.includes('🏷️ Casa\\_\\[\\*'));
+  assert.ok(r.texto.includes('🏦 Conta\\_1'));
+  assert.ok(r.texto.includes('*Confere?*'),'a formatação escrita pelo app permanece');
+});
+
 /**
  * Roda o caso com um banco migrado e fecha no fim.
  *

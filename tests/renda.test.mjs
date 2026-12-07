@@ -182,7 +182,14 @@ test('a janela retroativa limita o susto', () => comBanco(async (db) => {
   await salario(db, cc.conta_id, { data_inicio: '2024-01-05', lancar_automatico: 1 });
 
   const r = await assinaturas.provisionar(db, { hoje: HOJE });
-  assert.ok(r.criadas <= 4, `criou ${r.criadas}; a janela padrão é de 3 meses retroativos`);
+  assert.equal(r.criadas, 4, 'três meses retroativos mais o mês atual precisam ser provisionados');
+  const linhas = await db.todos('select data, valor_centavos from transacoes order by data');
+  assert.deepEqual(linhas.map(l => ({ data: l.data, valor_centavos: Number(l.valor_centavos) })), [
+    { data: '2025-12-05', valor_centavos: 450000 },
+    { data: '2026-01-05', valor_centavos: 450000 },
+    { data: '2026-02-05', valor_centavos: 450000 },
+    { data: '2026-03-05', valor_centavos: 450000 },
+  ]);
 }));
 
 test('o lançamento provisionado conta como entrada no resultado do mês', () => comBanco(async (db) => {

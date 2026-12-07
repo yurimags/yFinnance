@@ -34,7 +34,7 @@
  * `schemaDoTenant` — nunca um nome livre.
  */
 import { pool as poolPadrao, poolProvisionamento } from './conexao.mjs';
-import { ErroDeBanco } from './banco.mjs';
+import { ErroDeBanco, emTransacao } from './banco.mjs';
 import { FORMA_TENANT } from './tenant.mjs';
 
 /**
@@ -183,11 +183,15 @@ export async function listarSchemasDeTenant({ pool = null } = {}) {
  * quem sabe se a retenção venceu. Uma função que apaga e também finge apagar é
  * uma função em que um `if` errado vira perda de dado.
  */
-export async function dropSchema(slug, { pool = null } = {}) {
+export async function dropSchema(slug, { pool = null, banco = null } = {}) {
   const s = exigirSlug(slug);
   const alvo = `tenant_${s}`;
   if (INTOCAVEIS.has(alvo) || INTOCAVEIS.has(s)) {
     throw new ErroDeBanco('recusado: este schema não é de assinante');
+  }
+  if (banco) {
+    if (!emTransacao(banco)) throw new ErroDeBanco('dropSchema com banco exige uma transação aberta');
+    return (await banco.um('select util.dropar_schema_de_tenant($1) as schema', [s])).schema;
   }
   const p = pool ?? poolProvisionamento();
   const cliente = await p.connect();

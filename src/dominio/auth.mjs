@@ -6,10 +6,9 @@
  * o bastante para ser escrito e verificado aqui, e uma dependência a mais num
  * caminho de autenticação é superfície de ataque que eu não controlo.
  *
- * O DESENHO, em uma frase: access token curto e sem estado, refresh token
- * longo com estado, rotativo e revogável.
+ * Access curto vinculado à família de sessão; refresh longo, rotativo e revogável.
  *
- *   access   15 min, HS256, verificado sem tocar o banco. Vai no `Authorization`.
+ *   access   15 min, HS256; a família ativa é conferida no banco a cada requisição.
  *   refresh  30 dias, 256 bits aleatórios, guardado como HASH, em cookie
  *            httpOnly. Cada uso emite outro e queima o anterior.
  *
@@ -157,13 +156,14 @@ function assinar(dados) {
  * saía do SQLite. `emitirAccess` não precisa converter nada — mas precisa
  * receber uma linha que passou por lá, e é por isso que este parágrafo existe.
  */
-export function emitirAccess(usuario, { agora = Date.now(), tenant = null } = {}) {
+export function emitirAccess(usuario, { agora = Date.now(), tenant = null, familia = null } = {}) {
   const cabecalho = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const expira = Math.floor(agora / 1000) + ACCESS_SEGUNDOS;
   const corpo = b64url(JSON.stringify({
     sub: usuario.usuario_id,
     email: usuario.email,
     papel: usuario.papel,
+    ...(familia ? { fam: familia } : {}),
     // Ausente no servidor de UM assinante (ADR-0040), onde não há tenant e um
     // campo nulo só criaria um valor a mais para alguém comparar errado.
     // `verificarAccess` exige que a ausência case com a ausência.
@@ -379,6 +379,20 @@ export async function registrar_(db, { email, senha, nome = '' }) {
  * continua exato. ⛔ Não vire booleano (decisão no cabeçalho de 001-inicial.sql).
  */
 export async function autenticar(db, { email, senha }) {
+  const resultado = await transacao(db, async () => {
+    await db.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`auth:${db.schema}:${String(email ?? '').trim().toLowerCase()}`]);
+    try { return { usuario: await autenticarSerializado(db, { email, senha }) }; }
+    catch (erro) {
+      if (!(erro instanceof ErroDeDominio) || ![401, 403, 429].includes(erro.status)) throw erro;
+      return { erro };
+    }
+  });
+  // Falha de senha precisa fazer commit do contador antes de responder 401.
+  if (resultado.erro) throw resultado.erro;
+  return resultado.usuario;
+}
+
+async function autenticarSerializado(db, { email, senha }) {
   const u = await porEmail(db, email);
 
   if (!u) {
@@ -464,10 +478,29 @@ async function novoRefresh(db, { usuarioId, familia, userAgent = '', ip = '' }) 
 export async function abrirSessao(db, usuario, { userAgent = '', ip = '', tenant = null } = {}) {
   const familia = crypto.randomUUID();
   const refresh = await novoRefresh(db, { usuarioId: usuario.usuario_id, familia, userAgent, ip });
-  // O refresh NÃO precisa carregar o assinante: ele é uma linha na tabela
-  // `sessoes` do banco DAQUELE assinante, então já é fisicamente isolado. Quem
-  // precisa do vínculo é o access, que é sem estado e não toca banco nenhum.
-  return { usuario: publico(usuario), refresh, access: emitirAccess(usuario, { tenant }) };
+  // O refresh vive no schema do assinante. O access leva tenant e família,
+  // conferidos pela fronteira HTTP antes de permitir acesso aos dados.
+  return { usuario: publico(usuario), refresh, access: emitirAccess(usuario, { tenant, familia }) };
+}
+
+/** Tokens antigos sem família exigem novo login; nunca viram JWTs órfãos. */
+export async function sessaoDeAccessAtiva(db, usuario) {
+  if (!usuario || typeof usuario.fam !== 'string' || !usuario.fam) return false;
+  return Boolean(await db.um(
+    `select 1 from sessoes s join usuarios u on u.usuario_id = s.usuario_id
+      where s.usuario_id = $1 and s.familia = $2 and s.revogada_em is null
+        and s.usado_em is null and s.expira_em > $3 and u.ativo = 1 limit 1`,
+    [idDeEntrada(usuario.sub), usuario.fam, agoraISO()],
+  ));
+}
+
+async function comFamilia(db, token, executar) {
+  const s = await db.um('select familia from sessoes where token_hash = $1', [hashDoToken(token)]);
+  return transacao(db, async () => {
+    if (s) await db.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`sessao:${db.schema}:${s.familia}`]);
+    const r = await executar(s?.familia ?? null);
+    return r;
+  });
 }
 
 /**
@@ -480,22 +513,24 @@ export async function abrirSessao(db, usuario, { userAgent = '', ip = '', tenant
  * aceitável.
  */
 export async function renovar(db, tokenBruto, { userAgent = '', ip = '', tenant = null } = {}) {
+  const resultado = await comFamilia(db, tokenBruto, async () => {
+    try { return { sessao: await renovarSerializado(db, tokenBruto, { userAgent, ip, tenant }) }; }
+    catch (erro) {
+      if (!(erro instanceof ErroDeDominio) || ![401, 403].includes(erro.status)) throw erro;
+      return { erro };
+    }
+  });
+  if (resultado.erro) throw resultado.erro;
+  return resultado.sessao;
+}
+
+async function renovarSerializado(db, tokenBruto, { userAgent = '', ip = '', tenant = null } = {}) {
   const hash = hashDoToken(tokenBruto);
   const s = comIds(await db.um('select * from sessoes where token_hash = $1', [hash]));
   if (!s) throw new ErroDeDominio('sessão inválida', { status: 401 });
 
-  // ⚠️ A revogação por reuso acontece FORA da transação, e isto é o ponto
-  // inteiro do mecanismo. Ela estava dentro, junto do `throw` que a acompanha —
-  // e um `throw` dentro de `transacao` faz ROLLBACK: a família era marcada como
-  // revogada e desmarcada no mesmo instante. O ataque era detectado, a resposta
-  // era 401, e nada acontecia. O token roubado seguia válido para a próxima
-  // tentativa.
-  //
-  // Escrever primeiro e só então levantar é o que torna a detecção efetiva.
-  //
-  // ⛔ Continua FORA no Postgres, e o motivo ficou mais literal: aqui
-  // `transacao()` abre um `begin` de verdade, e o `rollback` do `throw`
-  // desfaria a revogação no servidor, não só na cabeça de quem lê o código.
+  // renovar() captura a recusa dentro da transação da família e só a lança
+  // depois do commit: o 401 nunca pode desfazer a revogação por reuso.
   if (s.usado_em || s.revogada_em) {
     const r = await db.executar(
       `update sessoes set revogada_em = $1, motivo = 'reuso de refresh token detectado'
@@ -519,19 +554,22 @@ export async function renovar(db, tokenBruto, { userAgent = '', ip = '', tenant 
 
     await db.executar('update sessoes set usado_em = $1 where sessao_id = $2', [agoraISO(), s.sessao_id]);
     const refresh = await novoRefresh(db, { usuarioId: u.usuario_id, familia: s.familia, userAgent, ip });
-    return { usuario: publico(u), refresh, access: emitirAccess(u, { tenant }) };
+    return { usuario: publico(u), refresh, access: emitirAccess(u, { tenant, familia: s.familia }) };
   });
 }
 
 export async function encerrarSessao(db, tokenBruto) {
+  return comFamilia(db, tokenBruto, async (familia) => {
+  if (!familia) return { encerradas: 0 };
   const r = await db.executar(
     `update sessoes set revogada_em = $1, motivo = 'logout'
-      where token_hash = $2 and revogada_em is null`,
-    [agoraISO(), hashDoToken(tokenBruto)],
+      where familia = $2 and revogada_em is null`,
+    [agoraISO(), familia],
   );
   // `linhas` é o `rowCount` do pg, que já é número — o `.changes` do SQLite era
   // quem precisava do `Number()` em volta (armadilha 56).
   return { encerradas: r.linhas };
+  });
 }
 
 export async function revogarTudo(db, usuarioId, motivo = 'revogação manual') {

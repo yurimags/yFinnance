@@ -223,8 +223,8 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
         && compra.data === hoje && compra.descricao === 'Café do dia' && /^[-0-9a-f]{36}$/.test(compra.chave_idempotencia), compra);
       if (casoComFalhas) conferir('Reenvio preserva toda a solicitação e grava um gasto', dados.compras.length === 2
         && JSON.stringify(dados.compras[0]) === JSON.stringify(dados.compras[1]) && dados.linhas.length === 1);
-      conferir('Convite futuro recebe o foco em ' + sufixo, await focado(h1('Seus gastos pelo WhatsApp'))
-        && await tela.getByText('Em breve: anote seus gastos pelo WhatsApp', { exact: true }).isVisible());
+      conferir('Disponibilidade do canal recebe o foco em ' + sufixo, await focado(h1('Disponibilidade do WhatsApp'))
+        && await tela.getByText('Confira no Perfil se o WhatsApp está disponível para sua conta.', { exact: true }).isVisible());
       await page.keyboard.press('Tab');
       await verificarTela(botao('Ir para o Início', tela), largura, tema, 3);
       await capture('03-whatsapp-' + sufixo);
@@ -271,7 +271,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
   await saudacao().waitFor();
   conferir('Pular as três etapas termina no Resumo sem mutações', new URL(page.url()).hash === '#/resumo'
     && dados.criacoes.length === 0 && dados.compras.length === 0
-    && await page.locator('.resumo__convite').getByRole('link', { name: 'Conectar o WhatsApp' }).isVisible());
+    && await page.locator('.resumo__convite').getByRole('link', { name: 'Ver disponibilidade do WhatsApp' }).isVisible());
   await page.reload();
   await saudacao().waitFor();
   conferir('Pular também conclui para este navegador', await tela.count() === 0);

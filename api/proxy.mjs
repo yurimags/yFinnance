@@ -460,7 +460,7 @@ export async function atender(manipular, entrada, saida) {
   const req = comoRequisicaoNode(entrada);
   const { res, pronta } = coletorDeResposta();
   try {
-    manipular(req, res);
+    await manipular(req, res);
   } catch (e) {
     log.erro('http', `exceção síncrona no roteador: ${e.message}`);
     return erroDeInfra(null, 500, 'erro interno');
@@ -483,18 +483,12 @@ export default async function servir(entrada, saida) {
     // Um deploy sem variável e um banco atrasado exigem ações diferentes de
     // quem está de plantão, e "500 Internal Server Error" não diz qual é qual.
     if (e instanceof ErroDeConfiguracao) {
-      return erroDeInfra(saida, 503, `configuração incompleta neste deploy:\n${e.message}`);
+      log.erro('app', `configuração incompleta: ${e.message}`);
+      return erroDeInfra(saida, 503, 'serviço temporariamente indisponível');
     }
     if (e instanceof ErroDeIntegridade) {
-      const pendentes = e.problemas.filter((p) => p.tipo === 'migracao_pendente').map((p) => p.detalhe);
-      return erroDeInfra(
-        saida,
-        503,
-        pendentes.length
-          ? `o banco está atrás do código: migration(s) pendente(s) — ${pendentes.join(', ')}. `
-            + 'Esta função NÃO migra sozinha; rode `npm run banco:preparar` e `npm run migrar:frota`.'
-          : `o banco falhou na verificação: ${e.problemas.map((p) => p.tipo).join(', ')}`,
-      );
+      log.erro('app', `falha de integridade: ${JSON.stringify(e.problemas)}`);
+      return erroDeInfra(saida, 503, 'serviço temporariamente indisponível');
     }
     log.erro('app', `falha ao montar o contexto: ${e.message}`);
     // ⚠️ A mensagem do erro NÃO vai para o cliente: ela pode carregar host,

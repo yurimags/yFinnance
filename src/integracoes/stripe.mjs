@@ -229,6 +229,9 @@ export const TIPOS_TRATADOS = Object.freeze([
   'customer.subscription.created',
   'customer.subscription.updated',
   'customer.subscription.deleted',
+  'customer.subscription.paused',
+  'customer.subscription.resumed',
+  'invoice.paid',
   'invoice.payment_failed',
   'invoice.payment_succeeded',
 ]);
@@ -299,6 +302,8 @@ export function interpretarEvento(evento) {
 
     case 'customer.subscription.created':
     case 'customer.subscription.updated':
+    case 'customer.subscription.paused':
+    case 'customer.subscription.resumed':
     case 'customer.subscription.deleted': {
       // `deleted` não olha `status`: o evento É o cancelamento. Confiar no
       // campo aqui deixaria o cancelamento à mercê de um status que o Stripe
@@ -321,6 +326,7 @@ export function interpretarEvento(evento) {
     case 'invoice.payment_failed':
       return { ...base, aplicar: true, estado: 'inadimplente', customerId, subscriptionId: assinaturaDeFatura, email: objeto.customer_email ?? null };
 
+    case 'invoice.paid':
     case 'invoice.payment_succeeded':
       return { ...base, aplicar: true, estado: 'ativa', customerId, subscriptionId: assinaturaDeFatura, email: objeto.customer_email ?? null };
 
@@ -363,6 +369,7 @@ export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', bu
     method: metodo,
     headers: cabecalhos,
     body: corpo === null ? undefined : new URLSearchParams(corpo).toString(),
+    signal: AbortSignal.timeout(15_000),
   });
 
   const texto = await resposta.text();
@@ -390,21 +397,83 @@ export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', bu
  * continuava sendo cobrado, e a renovação seguinte recriava o cadastro dele
  * com o mesmo e-mail. É a mesma saída de rede do portal, e nenhuma outra.
  *
- * ⚠️ Um 404 do Stripe quer dizer que a assinatura já não existe do lado de lá
- * (cancelada pelo portal, ou apagada no Dashboard). O objetivo já está
- * cumprido, e travar a exclusão por isso prenderia o titular numa conta que
- * ele tem o direito de apagar. Qualquer outra falha sobe.
+ * Um 404 não comprova cancelamento: chave de outra conta ou modo também
+ * retorna recurso ausente. A exclusão exige status remoto confirmado.
  */
 export async function cancelarAssinatura({ chave, subscriptionId, ...resto } = {}) {
   const id = String(subscriptionId ?? '').trim();
   if (!id) throw new ErroDeStripe('assinatura do Stripe ausente', { status: 500 });
-  try {
-    await chamar(`/v1/subscriptions/${encodeURIComponent(id)}`, { chave, metodo: 'DELETE', ...resto });
-    return { cancelada: true, jaNaoExistia: false };
-  } catch (e) {
-    if (e instanceof ErroDeStripe && e.statusDoStripe === 404) return { cancelada: false, jaNaoExistia: true };
-    throw e;
+  const assinatura = await chamar(`/v1/subscriptions/${encodeURIComponent(id)}`, {
+    chave, ...resto, metodo: 'DELETE', corpo: { prorate: 'false', invoice_now: 'false' },
+  });
+  if (assinatura?.id !== id || assinatura.status !== 'canceled') {
+    throw new ErroDeStripe('O Stripe não confirmou o cancelamento da assinatura.', { status: 502 });
   }
+  return { cancelada: true, jaNaoExistia: false };
+}
+
+export function consultarAssinatura({ subscriptionId, ...opcoes }) {
+  if (!/^sub_[A-Za-z0-9_]+$/.test(String(subscriptionId ?? ''))) {
+    throw new ErroDeStripe('Assinatura do Stripe inválida.', { status: 400 });
+  }
+  return chamar('/v1/subscriptions/' + encodeURIComponent(subscriptionId), { ...opcoes, metodo: 'GET' });
+}
+
+const idStripe = (v) => typeof v === 'string' ? v : v?.id;
+
+/** Estado local cancelado não comprova que a cobrança remota terminou. */
+export async function cancelarAntesDeExcluir({ assinante, stripe, buscar = globalThis.fetch }) {
+  if (!assinante?.stripe_subscription_id) return { semAssinatura: true };
+  const opcoes = { chave: stripe?.chaveSecreta, subscriptionId: assinante.stripe_subscription_id, buscar };
+  const atual = await consultarAssinatura(opcoes);
+  if (atual?.id !== assinante.stripe_subscription_id || atual?.livemode !== stripe?.livemode
+    || !assinante.stripe_customer_id || idStripe(atual.customer) !== assinante.stripe_customer_id) {
+    throw new ErroDeStripe('Não foi possível confirmar o vínculo da assinatura para cancelar.', { status: 502 });
+  }
+  if (['canceled', 'incomplete_expired'].includes(atual.status)) return { jaCancelada: true };
+  return cancelarAssinatura(opcoes);
+}
+
+export function assinaturaDoPlano(assinatura, { priceId, livemode }) {
+  const itens = assinatura?.items;
+  return assinatura?.livemode === livemode && itens?.has_more === false
+    && itens.data?.length === 1 && itens.data[0].price?.id === priceId
+    && itens.data[0].quantity === 1;
+}
+
+/** O evento é um aviso: fatura antiga e empate de created não determinam acesso. */
+export async function reconciliarEvento(evento, configuracao, { buscar = globalThis.fetch } = {}) {
+  const intencao = interpretarEvento(evento);
+  if (evento.livemode !== configuracao.livemode) {
+    return { ...intencao, aplicar: false, motivo: 'ambiente do evento diverge da configuração' };
+  }
+  if (!intencao.aplicar) return intencao;
+  const checkout = intencao.tipo.startsWith('checkout.session.');
+  const opcoes = { chave: configuracao.chaveSecreta, buscar };
+  if (checkout) {
+    const sessao = await consultarCheckout({ ...opcoes, id: evento.data?.object?.id });
+    if (!checkoutDoPlano(sessao, configuracao) || sessao.status !== 'complete'
+      || !['paid', 'no_payment_required'].includes(sessao.payment_status)
+      || idStripe(sessao.subscription) !== intencao.subscriptionId
+      || idStripe(sessao.customer) !== intencao.customerId) {
+      return { ...intencao, aplicar: false, motivo: 'checkout não corresponde ao plano e vínculo configurados' };
+    }
+    intencao.email = sessao.customer_details?.email ?? sessao.customer_email ?? null;
+  }
+  if (!intencao.subscriptionId || !intencao.customerId) {
+    return { ...intencao, aplicar: false, motivo: 'evento sem assinatura ou cliente' };
+  }
+  const assinatura = await consultarAssinatura({ ...opcoes, subscriptionId: intencao.subscriptionId });
+  if (assinatura?.id !== intencao.subscriptionId || idStripe(assinatura.customer) !== intencao.customerId
+    || assinatura?.livemode !== configuracao.livemode) {
+    return { ...intencao, aplicar: false, motivo: 'assinatura não corresponde ao ambiente e cliente' };
+  }
+  if (!assinaturaDoPlano(assinatura, configuracao)) {
+    // Uma assinatura já vinculada pode ter seu preço alterado no portal ou
+    // Dashboard. Ignorar o evento conservaria acesso ao plano abandonado.
+    return { ...intencao, estado: 'pendente', estadoAtualDoStripe: true, motivo: 'assinatura fora do plano configurado' };
+  }
+  return { ...intencao, estado: estadoDeStatus(assinatura.status), estadoAtualDoStripe: true };
 }
 
 export function consultarPreco({ priceId, ...opcoes }) {

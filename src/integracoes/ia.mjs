@@ -18,10 +18,11 @@
  * aqui dentro).
  */
 import process from 'node:process';
+import { ehDataISO } from '../core/datas.mjs';
 
 const MODELO = 'claude-opus-4-5';
 const URL = 'https://api.anthropic.com/v1/messages';
-const TEMPO_LIMITE_MS = 30_000;
+const TEMPO_LIMITE_MS = 12_000;
 
 export function chave() {
   return process.env.ANTHROPIC_API_KEY?.trim() || null;
@@ -107,7 +108,7 @@ export async function lerImagem(base64, tipoMime, { texto = '' } = {}) {
     const dados = extrairJson(bruto);
     if (!dados) return null;
 
-    return { leitura: emTexto(dados), dados, modelo: MODELO };
+    return { leitura: emTexto(dados), dados, previa: previaDosDados(dados), modelo: MODELO };
   } catch {
     return null;
   } finally {
@@ -134,21 +135,33 @@ function extrairJson(texto) {
 }
 
 /**
- * Converte a leitura numa frase que o parser local entende.
- *
- * É de propósito que a saída da IA volte para o MESMO `interpretar` das
- * mensagens de texto, em vez de escrever direto nos campos: assim existe um
- * caminho só de "frase → lançamento", testado, e a IA vira mais uma forma de
- * produzir a frase — não uma segunda porta de entrada com regras próprias.
+ * Valida a extração para a mesma prévia estruturada dos comprovantes locais.
+ * Texto livre permanece descrição e nunca é fonte de valor ou comando.
  */
-function emTexto(d) {
+export function previaDosDados(d) {
+  const total = typeof d?.valor_total === 'number' && Number.isFinite(d.valor_total) && d.valor_total > 0
+    ? Math.round(d.valor_total * 100) : null;
+  return {
+    tipo: 'recibo',
+    valor_centavos: Number.isSafeInteger(total) && total > 0 && total <= 1_000_000_000 ? total : null,
+    data: ehDataISO(d?.data) ? d.data : null,
+    estabelecimento: typeof d?.estabelecimento === 'string'
+      ? d.estabelecimento.replace(/\s+/g, ' ').trim().slice(0, 160) || null : null,
+    metodo: ['pix', 'credito', 'debito', 'dinheiro', 'boleto'].includes(d?.forma_pagamento) ? d.forma_pagamento : null,
+    parcelas: Number.isInteger(d?.parcelas) && d.parcelas >= 2 && d.parcelas <= 60 ? d.parcelas : 1,
+  };
+}
+
+export function emTexto(d) {
+  const previa = previaDosDados(d);
   const partes = [];
-  if (d.estabelecimento) partes.push(String(d.estabelecimento));
-  if (Number.isFinite(Number(d.valor_total))) partes.push(`R$ ${Number(d.valor_total).toFixed(2).replace('.', ',')}`);
-  if (typeof d.data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.data)) {
-    partes.push(`${d.data.slice(8, 10)}/${d.data.slice(5, 7)}/${d.data.slice(0, 4)}`);
+  if (previa.valor_centavos) partes.push(`R$ ${(previa.valor_centavos / 100).toFixed(2).replace('.', ',')}`);
+  if (previa.data) {
+    partes.push(`${previa.data.slice(8, 10)}/${previa.data.slice(5, 7)}/${previa.data.slice(0, 4)}`);
   }
-  if (d.forma_pagamento) partes.push(String(d.forma_pagamento));
-  if (Number(d.parcelas) > 1) partes.push(`${Number(d.parcelas)}x`);
+  if (previa.metodo) partes.push(previa.metodo);
+  if (previa.parcelas > 1) partes.push(`${previa.parcelas}x`);
+  // Texto de exibição. O domínio usa `previa`, sem reinterpretar este rótulo.
+  if (previa.estabelecimento) partes.push(previa.estabelecimento);
   return partes.join(' ').trim();
 }

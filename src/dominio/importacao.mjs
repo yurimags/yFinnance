@@ -30,6 +30,7 @@
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { transacao } from '../core/banco.mjs';
+import { ehCentavosValidos } from '../core/money.mjs';
 import { hashDedupe, semelhanca, normalizarDescricao } from '../importadores/dedupe.mjs';
 import { lerOfx } from '../importadores/ofx.mjs';
 import { lerCsv, proporMapeamento, aplicar, tipoCsv, assinatura as assinaturaCsv } from '../importadores/csv.mjs';
@@ -1053,7 +1054,7 @@ export async function confirmar(db, {
     }));
     for (const l of lidos) {
       if (!ehDataISO(l.data)) throw new ErroDeDominio('data inválida num lançamento marcado', { campo: 'itens' });
-      if (!Number.isSafeInteger(l.valor_centavos) || l.valor_centavos === 0) {
+      if (!ehCentavosValidos(l.valor_centavos) || l.valor_centavos === 0) {
         throw new ErroDeDominio('valor inválido num lançamento marcado', { campo: 'itens' });
       }
       if (l.mes_fatura !== null && !ehMesISO(l.mes_fatura)) l.mes_fatura = null;
@@ -1315,13 +1316,16 @@ export async function listarLotes(db, { limite = 50 } = {}) {
  *  - um estorno de outro lote que apontava uma compra deste perde a referência.
  */
 export async function desfazer(db, loteId) {
-  const lote = await db.um('select * from lotes_importacao where lote_id = $1', [Number(loteId)]);
+  return transacao(db, async (b) => {
+  const inicial = await b.um('select conta_id from lotes_importacao where lote_id = $1', [Number(loteId)]);
+  if (!inicial) throw new ErroDeDominio('lote não encontrado', { status: 404 });
+  await b.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':importacao:' || $1, 0))", [String(inicial.conta_id)]);
+  const lote = await b.um('select * from lotes_importacao where lote_id = $1 for update', [Number(loteId)]);
   if (!lote) throw new ErroDeDominio('lote não encontrado', { status: 404 });
   if (lote.desfeito_em) throw new ErroDeDominio('este lote já foi desfeito', { status: 409 });
   const idLote = Number(lote.lote_id);
 
-  return transacao(db, async (b) => {
-    const transacoes = (await b.todos('select * from transacoes where lote_importacao_id = $1', [idLote]))
+    const transacoes = (await b.todos('select * from transacoes where lote_importacao_id = $1 order by transacao_id for update', [idLote]))
       .map((t) => ({
         ...t,
         transacao_id: Number(t.transacao_id),

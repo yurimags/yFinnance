@@ -41,6 +41,7 @@ import { HOSPEDADO } from '../core/modo.mjs';
 import { validarTenant, FORMA_TENANT, ErroDeTenant } from '../core/tenant.mjs';
 import { fechar } from '../core/banco.mjs';
 import * as assinantes from '../core/assinantes.mjs';
+import { comCicloTenant } from '../core/ciclo-tenant.mjs';
 
 export class ErroDeAssinante extends Error {
   constructor(mensagem, { status = 404 } = {}) {
@@ -187,7 +188,7 @@ export function criarResolvedor({ dominio = null, origemCadastro = null, registr
       // é `util.slug_valido`, no banco.
       validarTenant(tenant);
 
-      const assinante = await assinantes.porTenant(registro, tenant);
+      let assinante = await assinantes.porTenant(registro, tenant);
       if (!assinante) {
         // ⛔ Sem fallback. O erro NÃO ecoa o identificador: ele vem do cliente,
         // e devolvê-lo seria refletor de conteúdo (mesma regra de `ErroDeTenant`).
@@ -208,9 +209,15 @@ export function criarResolvedor({ dominio = null, origemCadastro = null, registr
          * ⚠️ E se `preparar` falhar, a promessa sai do cache: um erro
          * transitório não pode fixar o assinante em erro até a instância morrer.
          */
-        preparado = preparar({ tenant, silencioso: true });
+        preparado = comCicloTenant(tenant, async () => { // await-ok: o cache guarda a Promise compartilhada; resolver a aguarda no retorno.
+          // A primeira leitura pode anteceder uma exclusão que aguardou o lock.
+          // Sem esta releitura, criarSeFaltar ressuscitaria o schema apagado.
+          assinante = await assinantes.porTenant(registro, tenant);
+          if (!assinante) throw new ErroDeAssinante('não existe assinante para este endereço');
+          return preparar({ tenant, silencioso: true });
+        });
         abertos.set(tenant, preparado);
-        preparado.catch?.(() => abertos.delete(tenant));
+        preparado.catch?.(() => { if (abertos.get(tenant) === preparado) abertos.delete(tenant); });
       }
 
       return { tenant, assinante, preparado: await preparado };

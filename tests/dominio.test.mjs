@@ -483,7 +483,7 @@ test('busca full-text acha sem acento e por prefixo', async () => {
   assert.equal((await transacoes.listar(db, { busca: 'gaso' })).total, 1, 'prefixo');
   assert.equal((await transacoes.listar(db, { busca: 'inexistente' })).total, 0);
   // Sintaxe do FTS vinda da caixa de busca não pode explodir.
-  assert.doesNotThrow(() => transacoes.listar(db, { busca: 'NEAR("a" b) OR *' }));
+  await assert.doesNotReject(() => transacoes.listar(db, { busca: 'NEAR("a" b) OR *' }));
   await fecharBanco(db);
 });
 

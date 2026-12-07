@@ -55,6 +55,7 @@ import * as stripe from '../integracoes/stripe.mjs';
 import * as cobranca from '../cobranca.mjs';
 import * as cadastro from './cadastro.mjs';
 import * as log from '../core/log.mjs';
+import { comCicloTenant } from '../core/ciclo-tenant.mjs';
 
 export const ROTAS = [];
 
@@ -71,6 +72,14 @@ const idDe = (params, nome = 'id') => {
   }
   return n;
 };
+
+function chaveDeParcelamento(corpo) {
+  const chave = corpo?.chave_idempotencia;
+  if (typeof chave !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(chave)) {
+    throw new contas.ErroDeDominio('informe uma chave de idempotência válida para este pedido de parcelamento', { campo: 'chave_idempotencia' });
+  }
+  return chave;
+}
 
 // ---------------------------------------------------------------------------
 // Saúde e diagnóstico
@@ -333,8 +342,10 @@ rota('DELETE', '/api/transacoes/:id', ({ db, params }) => transacoes.excluir(db,
 // Converte um lançamento à vista já registrado em parcelamento (regra 6.5).
 // Fica aqui, e não em /api/parcelamentos, porque o recurso de entrada é o
 // lançamento: é ele que deixa de existir.
-rota('POST', '/api/transacoes/:id/parcelar', ({ db, params, corpo }) => parcelamentos.parcelar(db, idDe(params), {
+rota('POST', '/api/transacoes/:id/parcelar', ({ db, params, corpo, usuario }) => parcelamentos.parcelar(db, idDe(params), {
   numero_parcelas: Number(corpo?.numero_parcelas),
+  chave_idempotencia: chaveDeParcelamento(corpo),
+  usuarioId: usuario?.sub,
 }));
 
 // ---------------------------------------------------------------------------
@@ -511,7 +522,8 @@ rota('GET', '/api/parcelamentos/nao-agrupados', ({ db, query }) => ({
   grupos: query.conta_id ? parcelamentos.detectarNaoAgrupadas(db, Number(query.conta_id)) : [],
 }), { status: 200 });
 
-rota('POST', '/api/parcelamentos', ({ db, corpo }) => parcelamentos.criar(db, corpo));
+rota('POST', '/api/parcelamentos', ({ db, corpo, usuario }) => parcelamentos.criar(db,
+  { ...corpo, chave_idempotencia: chaveDeParcelamento(corpo) }, { usuarioId: usuario?.sub }));
 rota('GET', '/api/parcelamentos/:id', async ({ db, params }) => (await parcelamentos.porId(db, idDe(params))) ?? naoEncontrado('parcelamento'), { status: 200 });
 rota('PUT', '/api/parcelamentos/:id', ({ db, params, corpo }) => parcelamentos.atualizar(db, idDe(params), corpo), { status: 200 });
 rota('DELETE', '/api/parcelamentos/:id', ({ db, params }) => parcelamentos.excluir(db, idDe(params)), { status: 200 });
@@ -829,14 +841,19 @@ rota('DELETE', '/api/assinante', async ({ ctx, corpo }) => {
    * por quê. O contrário (apagar e depois tentar cancelar) deixaria, na falha,
    * uma cobrança viva sem conta nenhuma por onde o titular pudesse cancelá-la.
    *
-   * ⚠️ `cancelada` não chama o Stripe: a assinatura já acabou do lado de lá.
+   * O estado local não confirma cancelamento remoto: pode estar atrasado.
    */
-  const assinaturaStripe = ctx.assinante.stripe_subscription_id;
-  if (assinaturaStripe && ctx.assinante.estado !== 'cancelada') {
+  const r = await comCicloTenant(ctx.tenant, () => cobranca.comClienteStripeBloqueado(ctx.registro, ctx.assinante.stripe_customer_id, async (registroBloqueado) => {
+  const atual = await assinantes.porTenant(registroBloqueado, ctx.tenant);
+  if (!atual) naoEncontrado('assinante');
+  if (atual.stripe_customer_id !== ctx.assinante.stripe_customer_id) {
+    throw Object.assign(new Error('a assinatura foi atualizada; repita a exclusão'), { status: 409 });
+  }
+  if (atual.stripe_subscription_id) {
     try {
-      await stripe.cancelarAssinatura({
-        chave: ctx.stripe?.chaveSecreta ?? '',
-        subscriptionId: assinaturaStripe,
+      await stripe.cancelarAntesDeExcluir({
+        assinante: atual,
+        stripe: ctx.stripe,
         buscar: ctx.buscarStripe ?? undefined,
       });
     } catch (causa) {
@@ -853,7 +870,8 @@ rota('DELETE', '/api/assinante', async ({ ctx, corpo }) => {
 
   await ctx.resolvedor.fecharTenant(ctx.tenant);
 
-  const r = await excluirAssinante(ctx.tenant, { forcar: true, registro: ctx.registro });
+  return excluirAssinante(ctx.tenant, { forcar: true, registro: registroBloqueado });
+  }));
 
   // ⚠️ O `tenant` sim, o e-mail NUNCA. O identificador é sorteado justamente
   // para poder aparecer em log (ver `core/tenant.mjs` e a regra 15); `r.email`
@@ -915,16 +933,9 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   }
 
   const cadastroVerificado = Boolean(ctx.resolvedor?.origemCadastro);
-  if (cadastroVerificado) {
-    if (evento.livemode !== ctx.stripe.livemode) return { recebido: true };
-    const tipoCheckout = evento.type === 'checkout.session.completed' || evento.type === 'checkout.session.async_payment_succeeded';
-    if (tipoCheckout && stripe.interpretarEvento(evento).aplicar) {
-      const sessao = await stripe.consultarCheckout({ id: evento.data?.object?.id,
-        chave: ctx.stripe.chaveSecreta, buscar: ctx.buscarStripe ?? undefined });
-      if (!stripe.checkoutDoPlano(sessao, ctx.stripe)) return { recebido: true };
-    }
-  }
-  const r = await cobranca.aplicarEvento(ctx.registro, evento, { cadastroVerificado });
+  const r = await cobranca.aplicarEvento(ctx.registro, evento, {
+    cadastroVerificado, stripe: ctx.stripe, buscarStripe: ctx.buscarStripe,
+  });
 
   /**
    * ⚠️ A resposta é DELIBERADAMENTE magra, e não é economia.
@@ -1080,10 +1091,9 @@ rota('GET', '/api/admin/admins', async ({ ctx }) => {
  * validação e não resiste a nada. `sortearSenha` devolve 144 bits, e o servidor
  * é quem decide.
  *
- * ⚠️ `senha_inicial` é a ÚNICA vez que ela existe em texto. Não há rota que a
- * leia de novo, e o banco só guarda o hash: se o operador que criou fechar a
- * tela sem copiar, o caminho é desativar (rota abaixo) e criar outro. É o preço de não guardar
- * senha recuperável, e é o preço certo.
+ * O hash continua no cadastro. O resultado deste pedido fica cifrado para
+ * permitir replay pelo mesmo autor com a mesma chave se a resposta se perder.
+ * A listagem não lê essa resposta e não há rota geral de consulta da senha.
  *
  * ⛔ E ela NÃO ENTRA EM LOG, nem o e-mail — regra 15, com portão automático em
  * `tests/observabilidade.test.mjs`. O `log.aviso` abaixo cita o id e mais nada,
@@ -1094,9 +1104,8 @@ rota('GET', '/api/admin/admins', async ({ ctx }) => {
  */
 rota('POST', '/api/admin/admins', async ({ ctx, corpo, admin }) => {
   const registro = exigirRegistro(ctx);
+  return admins.comPedidoCriacao(registro, admin.admin_id, corpo, async (b) => {
   const senhaInicial = admins.sortearSenha();
-
-  const criado = await transacao(registro, async (b) => {
     const novo = await admins.criar(b, {
       email: corpo?.email,
       senhaHash: admins.formatarHash(senhaInicial),
@@ -1110,11 +1119,9 @@ rota('POST', '/api/admin/admins', async ({ ctx, corpo, admin }) => {
       depois: novo,
       contexto: `operador #${novo.admin_id} criado pelo painel`,
     });
-    return novo;
+  log.aviso('admin', `operador criado: #${novo.admin_id} (por admin #${admin.admin_id})`);
+  return { admin: novo, senha_inicial: senhaInicial, __status: 201 };
   });
-
-  log.aviso('admin', `operador criado: #${criado.admin_id} (por admin #${admin.admin_id})`);
-  return { admin: criado, senha_inicial: senhaInicial, __status: 201 };
 }, { status: 201 });
 
 /**
@@ -1345,6 +1352,20 @@ rota('DELETE', '/api/admin/assinantes/:tenant', async ({ ctx, params, corpo, adm
   const antes = await assinantes.porTenant(registro, tenant);
   if (!antes) naoEncontrado('assinante');
 
+  const r = await comCicloTenant(tenant, () => cobranca.comClienteStripeBloqueado(registro, antes.stripe_customer_id, async (registroBloqueado) => {
+  const atual = await assinantes.porTenant(registroBloqueado, tenant);
+  if (!atual) naoEncontrado('assinante');
+  if (atual.stripe_customer_id !== antes.stripe_customer_id) {
+    throw Object.assign(new Error('a assinatura foi atualizada; repita a exclusão'), { status: 409 });
+  }
+  // Confere a retenção antes de qualquer efeito de cobrança ou trilha.
+  if (!assinantes.retencaoVencida(atual)) {
+    const e = new Error(`a retenção de ${assinantes.RETENCAO_DIAS} dias ainda não venceu; use a exclusão a pedido do titular`);
+    e.status = 409;
+    throw e;
+  }
+  await stripe.cancelarAntesDeExcluir({ assinante: atual, stripe: ctx.stripe, buscar: ctx.buscarStripe ?? undefined });
+
   /**
    * A trilha é gravada ANTES do efeito, e é a única inversão deste arquivo.
    *
@@ -1354,12 +1375,12 @@ rota('DELETE', '/api/admin/assinantes/:tenant', async ({ ctx, params, corpo, adm
    * aconteceu — visível e corrigível. O contrário (dado de cliente apagado sem
    * registro de quem mandou) não tem conserto.
    */
-  await auditoria.registrarAdmin(registro, {
+  await auditoria.registrarAdmin(registroBloqueado, {
     adminId: admin.admin_id,
     adminEmail: admin.email,
     acao: 'excluir',
     alvoTenant: tenant,
-    antes: fichaDoAssinante(antes),
+    antes: fichaDoAssinante(atual),
     depois: null,
     contexto: String(corpo?.motivo ?? 'exclusão pelo painel de administração'),
   });
@@ -1369,7 +1390,8 @@ rota('DELETE', '/api/admin/assinantes/:tenant', async ({ ctx, params, corpo, adm
   // para um inode sem nome. O motivo inteiro está em `http/tenants.mjs`.
   await ctx.resolvedor.fecharTenant(tenant);
 
-  const r = await excluirAssinante(tenant, { forcar: false, registro: ctx.registro });
+  return excluirAssinante(tenant, { forcar: false, registro: registroBloqueado });
+  }));
   log.aviso('assinante', `EXCLUÍDO pelo painel: ${r.tenant} (admin #${admin.admin_id})`);
 
   return {
@@ -1660,9 +1682,9 @@ rota('POST', '/api/auth/refresh', async ({ ctx, db, req }) => {
   };
 }, { status: 200 });
 
-rota('POST', '/api/auth/logout', ({ ctx, db, req }) => {
+rota('POST', '/api/auth/logout', async ({ ctx, db, req }) => {
   const token = lerCookie(req, 'yf_refresh');
-  const r = token ? auth.encerrarSessao(db, token) : { encerradas: 0 };
+  const r = token ? await auth.encerrarSessao(db, token) : { encerradas: 0 };
   // Apaga o cookie mesmo quando não havia sessão: sair tem de sair.
   return { ...r, __cookie: cookieApagado({ seguro: ctx.cookieSeguro, caminho: ctx.caminhoAuth }), __status: 200 };
 }, { status: 200 });

@@ -145,9 +145,13 @@ test('ALVO ÚNICO — `preparar-banco` nunca abre banco no pool padrão', () => 
     );
   }
 
-  // E o pool que ele monta vem da MESMA variável do resto do comando.
+  // Cliente e pool compartilham alvo e TLS validados a partir da MESMA URL.
+  assert.match(fonte, /const opcoesConexao\s*=\s*opcoesTlsPg\(url\)/,
+    'a configuração compartilhada deixou de nascer da URL de sessão');
+  assert.match(fonte, /new pg\.Client\(opcoesConexao\)/,
+    'o cliente de bootstrap deixou de usar o alvo e TLS compartilhados');
   assert.match(
-    fonte, /new pg\.Pool\(\{[\s\S]{0,300}connectionString:\s*url\b/,
+    fonte, /new pg\.Pool\(\{[\s\S]{0,300}\.\.\.opcoesConexao\b/,
     'o pool de `preparar-banco` deixou de nascer da mesma `url` dos passos anteriores',
   );
   assert.ok(

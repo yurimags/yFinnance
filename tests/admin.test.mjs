@@ -53,6 +53,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { prepararTenant, criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { ADMIN_PREFIXO, ADMIN_SEM_SESSAO, LIMITES_POR_ROTA, SEM_TOKEN, SEM_ASSINATURA, PLATAFORMA } from '../src/http/rotas.mjs';
@@ -838,7 +839,7 @@ test('OPERADOR: o painel cria, a senha sai UMA vez e nunca em texto no banco', a
   const email = `novo-${Date.now()}@exemplo.com`;
   const r = await pedir({
     caminho: '/api/admin/admins', metodo: 'POST', bearer: sessaoAdmin,
-    corpo: { email, nome: 'Operador Novo' },
+    corpo: { email, nome: 'Operador Novo', chave_idempotencia: 'operador-novo-001' },
   });
 
   assert.equal(r.status, 201, `criar operador falhou: ${r.corpo}`);
@@ -853,8 +854,8 @@ test('OPERADOR: o painel cria, a senha sai UMA vez e nunca em texto no banco', a
   const entrada = await pedir({ caminho: '/api/admin/login', metodo: 'POST', corpo: { email, senha } });
   assert.equal(entrada.status, 200, `a senha devolvida não entra: ${entrada.corpo}`);
 
-  // ⛔ E ela NÃO fica recuperável: nem a listagem nem a ficha a devolvem, e o
-  // banco só tem hash. Sem isto, "mostrar uma vez" seria teatro.
+  // Listagem e ficha nunca devolvem a senha. Só o replay do pedido original,
+  // com autor e chave iguais, pode recuperar a resposta cifrada.
   const lista = await pedir({ caminho: '/api/admin/admins', bearer: sessaoAdmin });
   assert.equal(lista.status, 200);
   assert.ok(!lista.corpo.includes(senha), 'a senha inicial vazou na listagem de operadores');
@@ -868,10 +869,10 @@ test('OPERADOR: o painel cria, a senha sai UMA vez e nunca em texto no banco', a
 
 test('OPERADOR: e-mail repetido é 409, e não um segundo operador com o mesmo login', async () => {
   const email = `repetido-${Date.now()}@exemplo.com`;
-  const um = await pedir({ caminho: '/api/admin/admins', metodo: 'POST', bearer: sessaoAdmin, corpo: { email } });
+  const um = await pedir({ caminho: '/api/admin/admins', metodo: 'POST', bearer: sessaoAdmin, corpo: { email, chave_idempotencia: 'operador-repetido-001' } });
   assert.equal(um.status, 201);
 
-  const dois = await pedir({ caminho: '/api/admin/admins', metodo: 'POST', bearer: sessaoAdmin, corpo: { email } });
+  const dois = await pedir({ caminho: '/api/admin/admins', metodo: 'POST', bearer: sessaoAdmin, corpo: { email, chave_idempotencia: 'operador-repetido-002' } });
   assert.equal(dois.status, 409, `o segundo cadastro passou: ${dois.corpo}`);
 
   const n = await registro.um('SELECT count(*)::int AS n FROM admins WHERE email = $1', [email]);
@@ -880,7 +881,7 @@ test('OPERADOR: e-mail repetido é 409, e não um segundo operador com o mesmo l
 
 test('OPERADOR: criar operador entra na trilha, e a senha NÃO', async () => {
   const email = `trilha-${Date.now()}@exemplo.com`;
-  const r = await pedir({ caminho: '/api/admin/admins', metodo: 'POST', bearer: sessaoAdmin, corpo: { email } });
+  const r = await pedir({ caminho: '/api/admin/admins', metodo: 'POST', bearer: sessaoAdmin, corpo: { email, chave_idempotencia: 'operador-trilha-001' } });
   assert.equal(r.status, 201);
 
   const t = await pedir({ caminho: '/api/admin/auditoria?limite=200', bearer: sessaoAdmin });
@@ -960,7 +961,7 @@ test('ESTADO: estado desconhecido é recusado, e o assinante não muda', async (
 /** Cria um operador pelo painel e abre uma sessão dele. */
 async function operadorComSessao(rotulo) {
   const email = `${rotulo}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}@exemplo.com`;
-  const criado = await comoAdmin({ caminho: '/api/admin/admins', metodo: 'POST', corpo: { email, nome: rotulo } });
+  const criado = await comoAdmin({ caminho: '/api/admin/admins', metodo: 'POST', corpo: { email, nome: rotulo, chave_idempotencia: randomUUID() } });
   assert.equal(criado.status, 201, criado.corpo);
   const senha = criado.json.senha_inicial;
   const entrada = await pedir({ caminho: '/api/admin/login', metodo: 'POST', corpo: { email, senha } });

@@ -14,6 +14,7 @@ import { renderResumo } from './resumo.js';
 import { renderPlanos } from './planos.js';
 import { renderMais, renderCanalMeta, renderTelegram, renderAparencia, renderMinhaAssinatura, renderMeusDados, renderSair } from './mais.js';
 import { abrirLancamento } from './lancamento.js';
+import { criarEnvioIdempotente } from './envio-idempotente.js';
 import { renderLancamentos, abasDeLancamentos } from './lancamentos.js';
 import { renderConferir } from './conferir.js';
 import { marcarRepetidas } from './lancamentos-dados.js';
@@ -894,6 +895,7 @@ export const formularioTransacao = abrirLancamento;
  * vezes nem em que ela tenha desaparecido.
  */
 export function formularioParcelarLancamento(t) {
+  const enviar = criarEnvioIdempotente(api, `/api/transacoes/${t.transacao_id}/parcelar`);
   const corpo = el('div', { class: 'formulario' });
   const previa = el('p', { class: 'campo__dica' });
 
@@ -926,10 +928,7 @@ export function formularioParcelarLancamento(t) {
 
   const salvar = async () => {
     const n = Number(val(corpo, 'numero_parcelas'));
-    const p = await api(`/api/transacoes/${t.transacao_id}/parcelar`, {
-      metodo: 'POST',
-      corpo: { numero_parcelas: n },
-    });
+    const p = await enviar(() => ({ numero_parcelas: n }));
     fecharModal();
     aviso(`Dividido em ${p.parcelas.length} parcelas, somando ${F.brl(p.soma_parcelas)}.`);
     await atualizar();
@@ -2072,25 +2071,24 @@ async function secaoDoAssistente() {
       botao('Como configurar', () => ajudaDoAssistente(e), { classe: 'botao--fantasma' }),
     ]),
   ], {
-    nota: 'Mande "Uber 23" no chat e o bot responde com o lançamento montado, para você confirmar por ali mesmo. '
-      + 'É a única parte do app que fala com a internet, e ela nasce desligada.',
+    nota: 'Vincule seu chat no Perfil. Envie texto ou comprovante e confira a prévia antes de confirmar.',
   });
 }
 
 function ajudaDoAssistente(estado) {
   modal('Ligar o assistente do Telegram', el('div', {}, [
-    el('p', { class: 'secao__nota', texto: 'Quatro passos, de graça e sem cadastro em serviço nenhum além do próprio Telegram. Enquanto isto não estiver feito, o app não fala com a internet.' }),
+    el('p', { class: 'secao__nota', texto: 'O vínculo é feito no Perfil e precisa estar disponível para sua conta.' }),
     el('div', { class: 'passos' }, [
-      passo(Boolean(estado?.temToken), 'Crie o bot',
-        'No Telegram, fale com @BotFather e mande /newbot. Ele devolve um token parecido com 123456:AAH....'),
-      passo(Boolean(estado?.temChat), 'Descubra o seu chat',
-        'Fale com @userinfobot. Ele responde o seu id numérico — é ele que autoriza só você a lançar.'),
-      passo(Boolean(estado?.configurado), 'Ponha no .env',
-        'Na pasta do app, edite o arquivo .env com TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID. Ele é ignorado pelo git e não sai daqui.'),
-      passo(Boolean(estado?.ativo), 'Ligue e reinicie',
-        'Use o botão "Ligar assistente" aqui em Ajustes e reinicie o app. A partir daí, mande "Uber 23" no chat.'),
+      passo(false, 'Abra Perfil e Telegram',
+        'Se a conexão estiver disponível, gere um link de vínculo para sua conta.'),
+      passo(false, 'Abra o link no Telegram',
+        'Toque em Iniciar antes de o convite expirar. Volte ao app para verificar o vínculo.'),
+      passo(false, 'Envie e confira',
+        'Envie um texto, uma foto ou um PDF suportado e confira a prévia antes de confirmar.'),
+      passo(false, 'Revogue quando quiser',
+        'Use Desvincular chat no Perfil para impedir novos envios por esse vínculo.'),
     ]),
-    el('p', { class: 'aviso', texto: 'A leitura de foto de nota por IA é separada e continua desligada: exige ANTHROPIC_API_KEY no .env. É a única coisa que envia dado para fora — a imagem da nota. Sem ela, a foto fica guardada em dados/anexos/ para você lançar à mão.' }),
+    el('p', { class: 'aviso', texto: 'Mensagens e anexos passam pelo Telegram e pelo servidor do yFinnance. O OCR lê documentos no servidor, sem um modelo externo. IA externa permanece separada e depende de disponibilidade e autorização. Desvincular não apaga o histórico do Telegram.' }),
   ]), { largura: '40rem' });
 }
 
@@ -2543,6 +2541,7 @@ export async function detalheDoParcelamento(id, visivel = () => true) {
 
 function formularioParcelamento(p, contaId) {
   const edicao = !!p;
+  const enviar = edicao ? null : criarEnvioIdempotente(api, '/api/parcelamentos');
   const corpo = el('div', { class: 'formulario' });
 
   if (edicao) {
@@ -2584,9 +2583,7 @@ function formularioParcelamento(p, contaId) {
       fecharModal();
       aviso(`Atualizado. ${r.propagadas} parcela(s) futuras alteradas, ${r.preservadas} preservadas.`);
     } else {
-      await api('/api/parcelamentos', {
-        metodo: 'POST',
-        corpo: {
+      await enviar(() => ({
           descricao: val(corpo, 'descricao'),
           conta_id: Number(val(corpo, 'conta_id')),
           valor_total_centavos: lerValor(corpo, 'valor_total_centavos'),
@@ -2594,8 +2591,7 @@ function formularioParcelamento(p, contaId) {
           data_primeira_parcela: val(corpo, 'data_primeira_parcela'),
           categoria_id: val(corpo, 'categoria_id') || null,
           observacao: val(corpo, 'observacao'),
-        },
-      });
+      }));
       fecharModal();
       aviso('Parcelamento criado, com uma parcela por mês.');
     }

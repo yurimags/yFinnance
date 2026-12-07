@@ -27,6 +27,7 @@ import {
   confirmar, marcaY, pill, linha, pauta, kpi, kpis,
 } from './componentes.js';
 import { podeDesativar, mensagemDesativar, textoSessoesEncerradas } from './admin-dados.js';
+import { criarEnvioIdempotente } from './envio-idempotente.js';
 
 const conteudo = document.getElementById('conteudo');
 const topoAcoes = document.getElementById('topo-acoes');
@@ -203,7 +204,7 @@ function desenharTopo() {
     botao('Operadores', () => abrirOperadores(), { classe: 'botao--fantasma' }),
     botao('Trilha', () => abrirTrilha(), { classe: 'botao--fantasma' }),
     botao('Sair', async () => {
-      try { await pedir('/api/admin/logout', { metodo: 'POST', corpo: {} }); } catch { /* já saiu */ }
+      await pedir('/api/admin/logout', { metodo: 'POST', corpo: {} });
       sessao = null;
       eu = null;
       desenharTopo();
@@ -432,8 +433,8 @@ function desativarOperador(o) {
 /**
  * ⛔ A SENHA APARECE UMA VEZ, E O MODAL DIZ ISSO ANTES DE FECHAR.
  *
- * O servidor sorteia e devolve `senha_inicial` só nesta resposta; não há rota
- * que a leia de novo, e o banco só guarda o hash. Um modal que fechasse sozinho
+ * O servidor sorteia a senha uma vez por pedido e repete a resposta cifrada
+ * quando esta mesma abertura reenvia a chave após falha. Um modal que fechasse sozinho
  * depois de criar — que é o que as outras ações daqui fazem — perderia a
  * credencial no clique, e o único conserto seria apagar o operador e criar
  * outro.
@@ -443,6 +444,7 @@ function desativarOperador(o) {
  * e uma senha exibida.
  */
 function abrirNovoOperador() {
+  const enviar = criarEnvioIdempotente(pedir, '/api/admin/admins');
   const email = texto('email', '', { autocomplete: 'off', inputmode: 'email' });
   const nome = texto('nome', '');
   const erro = el('p', { class: 'campo__erro' });
@@ -454,7 +456,7 @@ function abrirNovoOperador() {
     el('p', {
       class: 'campo__dica',
       texto: 'A senha é sorteada pelo servidor e mostrada UMA vez na próxima tela.'
-        + ' Não há como recuperá-la depois: se perder, apague o operador e crie outro.',
+        + ' Se a conexão cair, tente de novo neste formulário para recuperar a mesma criação.',
     }),
   ]), {
     acoes: [
@@ -462,9 +464,7 @@ function abrirNovoOperador() {
       botao('Criar', async () => {
         erro.textContent = '';
         try {
-          const r = await pedir('/api/admin/admins', {
-            metodo: 'POST', corpo: { email: email.value.trim(), nome: nome.value.trim() },
-          });
+          const r = await enviar(() => ({ email: email.value.trim(), nome: nome.value.trim() }));
           fecharModal();
           mostrarSenhaUmaVez(r.admin, r.senha_inicial);
         } catch (e) {
@@ -489,8 +489,8 @@ function mostrarSenhaUmaVez(operador, senha) {
     campo('Senha inicial', campoSenha),
     el('p', {
       class: 'campo__dica',
-      texto: 'Copie agora. Esta é a única vez que ela aparece: o banco guarda só o hash,'
-        + ' e nenhuma tela ou rota consegue mostrá-la de novo.',
+      texto: 'Copie agora. Esta tela não tem uma consulta posterior de senha.'
+        + ' Se a resposta de criação se perder, repita no mesmo formulário para recuperar o mesmo pedido.',
     }),
   ]), {
     acoes: [

@@ -12,11 +12,16 @@ import { paraCentavos, ErroMonetario } from '../core/money.mjs';
 import { ehDataISO, montar } from '../core/datas.mjs';
 import { camposIlegiveis, movimento } from './documento.mjs';
 
+// Limites de estrutura, além do teto de bytes: separadores vazios também
+// consomem memória quando viram arrays e células. Contam inclusive linhas vazias.
+export const LIMITES_CSV = Object.freeze({ bytes: 10 * 1024 * 1024, linhas: 100000, colunas: 256, celulas: 500000 });
+
 export class ErroDeCsv extends Error {
   constructor(mensagem, { linha = null } = {}) {
     super(mensagem);
     this.name = 'ErroDeCsv';
     this.linha = linha;
+    this.status = 400;
   }
 }
 
@@ -32,7 +37,8 @@ export function decodificar(buffer) {
 
 /** Delimitador por contagem fora de aspas, nas primeiras linhas. */
 export function detectarDelimitador(texto) {
-  const amostra = texto.split(/\r?\n/).slice(0, 8).join('\n');
+  const inicio = texto.slice(0, 64 * 1024);
+  const amostra = inicio.split(/\r?\n/, 8).join('\n');
   const candidatos = [';', ',', '\t', '|'];
   let melhor = ',';
   let melhorPontuacao = -1;
@@ -62,40 +68,51 @@ function contarFora(linha, delim) {
 /** Parser RFC 4180: aspas, aspas escapadas e quebra de linha dentro do campo. */
 export function analisar(texto, delimitador, numerosLinhas = null) {
   const linhas = [];
-  let campo = '';
+  let partes = [];
+  let inicioTrecho = 0;
   let linha = [];
   let aspas = false;
   let numero = 1;
   let inicioLinha = 1;
-  const concluirLinha = () => {
-    linha.push(campo);
-    const limpa = linha.map((c) => c.trim());
-    if (limpa.some(Boolean)) {
-      linhas.push(limpa);
+  let totalLinhas = 0;
+  let totalCelulas = 0;
+  const trecho = (fim) => { if (fim > inicioTrecho) partes.push(texto.slice(inicioTrecho, fim)); };
+  const concluirCampo = (fim) => {
+    if (linha.length >= LIMITES_CSV.colunas) throw new ErroDeCsv(`CSV excede o limite de ${LIMITES_CSV.colunas} colunas; divida o arquivo`, { linha: inicioLinha });
+    if (++totalCelulas > LIMITES_CSV.celulas) throw new ErroDeCsv(`CSV excede o limite de ${LIMITES_CSV.celulas} células; divida o arquivo`, { linha: inicioLinha });
+    trecho(fim);
+    linha.push(partes.join('').trim());
+    partes = [];
+    inicioTrecho = fim + 1;
+  };
+  const concluirLinha = (fim) => {
+    if (++totalLinhas > LIMITES_CSV.linhas) throw new ErroDeCsv(`CSV excede o limite de ${LIMITES_CSV.linhas} linhas; divida o arquivo`, { linha: inicioLinha });
+    concluirCampo(fim);
+    if (linha.some(Boolean)) {
+      linhas.push(linha);
       numerosLinhas?.push(inicioLinha);
     }
     linha = [];
-    campo = '';
   };
 
   for (let i = 0; i < texto.length; i++) {
     const c = texto[i];
     if (aspas) {
       if (c === '"') {
-        if (texto[i + 1] === '"') { campo += '"'; i++; } else aspas = false;
+        trecho(i);
+        if (texto[i + 1] === '"') { partes.push('"'); i++; } else aspas = false;
+        inicioTrecho = i + 1;
       } else {
-        campo += c;
         if (c === '\n') numero += 1;
       }
       continue;
     }
-    if (c === '"') { aspas = true; continue; }
-    if (c === delimitador) { linha.push(campo); campo = ''; continue; }
-    if (c === '\r') continue;
-    if (c === '\n') { concluirLinha(); inicioLinha = ++numero; continue; }
-    campo += c;
+    if (c === '"') { trecho(i); inicioTrecho = i + 1; aspas = true; continue; }
+    if (c === delimitador) { concluirCampo(i); continue; }
+    if (c === '\r') { trecho(i); inicioTrecho = i + 1; continue; }
+    if (c === '\n') { concluirLinha(i); inicioLinha = ++numero; }
   }
-  if (campo !== '' || linha.length) concluirLinha();
+  if (inicioTrecho < texto.length || partes.length || linha.length) concluirLinha(texto.length);
 
   if (aspas) throw new ErroDeCsv('o arquivo termina com aspas abertas — provavelmente está truncado');
 
@@ -221,7 +238,8 @@ export function proporMapeamento(linhas, { temCabecalho = null } = {}) {
   const cabecalho = comCabecalho ? linhas[0] : [];
   const dados = comCabecalho ? linhas.slice(1) : linhas;
   const amostra = dados.slice(0, 40);
-  const nColunas = Math.max(...linhas.map((l) => l.length));
+  let nColunas = 0;
+  for (const linha of linhas) nColunas = Math.max(nColunas, linha.length);
 
   const mapa = {};
   const confianca = {};
@@ -406,6 +424,7 @@ export function assinatura(linhas, delimitador) {
 
 export function lerCsv(entrada, { delimitador = null } = {}) {
   const buffer = Buffer.isBuffer(entrada) ? entrada : Buffer.from(String(entrada), 'utf8');
+  if (buffer.length > LIMITES_CSV.bytes) throw new ErroDeCsv('CSV excede o limite de 10 MiB; divida o arquivo');
   const { texto, encoding } = decodificar(buffer);
   if (!texto.trim()) throw new ErroDeCsv('arquivo vazio');
 

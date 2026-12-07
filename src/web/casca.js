@@ -39,7 +39,7 @@ export function montarCasca({ aoNovoLancamento }) {
   const convite = cartao([
     el('strong', { texto: 'Seu dinheiro, por mensagem' }),
     el('p', { class: 'convite-whatsapp__estado', texto: CONVITE_WHATSAPP }),
-    el('a', { class: 'mais-link', href: ROTA_WHATSAPP, texto: 'Conectar o WhatsApp' }),
+    el('a', { class: 'mais-link', href: ROTA_WHATSAPP, texto: 'Ver disponibilidade do WhatsApp' }),
   ], { classe: 'convite-whatsapp' });
   document.getElementById('lateral-acoes')?.replaceChildren(novo, convite);
   const barra = document.querySelector('.barra-inferior');

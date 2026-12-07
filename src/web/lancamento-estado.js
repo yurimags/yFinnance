@@ -7,9 +7,7 @@
  * reenvio é o mesmo evento, e trocar a conta ou o valor nesse intervalo criaria
  * outra chave composta no servidor e um lançamento duplicado.
  *
- * ⚠️ Parcelamento ainda não aceita chave (pendência N-3/N-4 do servidor). A
- * trava de envio único evita o clique duplo, mas não resolve uma resposta
- * perdida: o aviso pede para conferir antes de tentar de novo.
+ * Parcelamentos usam a mesma chave e o mesmo congelamento do lançamento simples.
  */
 import * as F from './formato.js';
 
@@ -143,7 +141,7 @@ export function criarLancamento({ api, uuid, hojeISO, contas, transacao = null, 
         corpo: {
           descricao: dados.descricao, conta_id: Number(dados.conta_id), tipo: valor > 0 ? 'receita' : 'despesa',
           valor_total_centavos: valor, numero_parcelas: n, data_primeira_parcela: dados.data,
-          ...comuns, tags,
+          ...comuns, tags, chave_idempotencia: chave,
         },
       };
     }
@@ -169,16 +167,14 @@ export function criarLancamento({ api, uuid, hojeISO, contas, transacao = null, 
         pendente = null; incerto = false;
         return falhar(e.message, e.campo ?? null);
       }
-      if (pedido.tipo === 'simples') {
+      if (pedido.tipo === 'simples' || pedido.tipo === 'parcelamento') {
         pendente = pedido;
         return falhar(ehSessao(e)
           ? 'Sua sessão precisa ser renovada. Entre de novo e toque em Tentar de novo: o reenvio usa o mesmo lançamento e não duplica.'
           : 'Não deu para confirmar se o lançamento foi gravado. Tente de novo: o reenvio usa o mesmo lançamento e não duplica.');
       }
       incerto = true;
-      return falhar(pedido.tipo === 'parcelamento'
-        ? 'Não deu para confirmar se o parcelamento foi criado. Confira em Lançamentos antes de tentar de novo.'
-        : 'Não deu para confirmar se a alteração foi gravada. Tente de novo.');
+      return falhar('Não deu para confirmar se a alteração foi gravada. Tente de novo.');
     }
   }
 

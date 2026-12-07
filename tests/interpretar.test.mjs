@@ -28,6 +28,18 @@ test('lê as formas de escrever dinheiro que se usa num chat', () => {
   assert.equal(ler('R$ 1.234,56 conserto').valorCentavos, -123456);
 });
 
+test('N-3: decimal de uma casa não perde centavos, com e sem símbolo/unidade', () => {
+  for(const frase of ['ifood 23.5','ifood 23.5 reais','ifood R$ 23.5','ifood 23,5'])assert.equal(ler(frase).valorCentavos,-2350,frase);
+  assert.equal(ler('água 0.5').valorCentavos,-50);
+  assert.equal(ler('aluguel 1.234,5').valorCentavos,-123450);
+});
+
+test('número monetário inválido não é cortado em um fragmento com confiança de dinheiro', () => {
+  for(const numero of ['1,500','1,2345','23.4567','0.500','1.234,5678']) {
+    for(const prefixo of ['', 'R$ '])assert.equal(ler(`mercado ${prefixo}${numero}`).valorCentavos,null,numero);
+  }
+});
+
 /**
  * AUD-002 (A5-01, A11-02). Com "R$" na frente e sem ponto de milhar, a
  * primeira alternativa da regex casava só os três primeiros dígitos:

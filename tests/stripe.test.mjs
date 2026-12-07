@@ -307,7 +307,10 @@ test('EVENTO: a lista de tipos tratados é fechada e nomeada', () => {
     'checkout.session.completed',
     'customer.subscription.created',
     'customer.subscription.deleted',
+    'customer.subscription.paused',
+    'customer.subscription.resumed',
     'customer.subscription.updated',
+    'invoice.paid',
     'invoice.payment_failed',
     'invoice.payment_succeeded',
   ]);

@@ -62,13 +62,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import pg from 'pg';
+import { opcoesTlsPg } from '../core/tls-pg.mjs';
 import { carregarEnv } from '../core/env.mjs';
 import { migrar, versaoDoSchema } from '../core/migracoes.mjs';
 import { abrir, fechar } from '../core/banco.mjs';
 import { SCHEMA_REGISTRO } from '../core/esquemas.mjs';
 import { RAIZ, DIR_MIGRATIONS_REGISTRO, DIR_MIGRATIONS_BOOTSTRAP } from '../app.mjs';
-
-const AS_TABELAS_DO_REGISTRO = ['assinantes', 'admins', 'stripe_eventos', 'admin_sessoes', 'admin_auditoria'];
 
 function lerArgs(argv) {
   return {
@@ -77,21 +76,24 @@ function lerArgs(argv) {
   };
 }
 
-/** Conta as linhas de cada tabela do registro. `null` se o schema não existe. */
-async function contarRegistro(cliente) {
-  const existe = await cliente.query('select 1 from pg_namespace where nspname = $1', [SCHEMA_REGISTRO]);
+/** Conta armazenamento físico, sem decifrar views. O chamador mantém a transação. */
+export async function contarRegistro(cliente, { schema = SCHEMA_REGISTRO, bloquear = false } = {}) {
+  const existe = await cliente.query('select 1 from pg_namespace where nspname = $1', [schema]);
   if (existe.rowCount === 0) return null;
-
+  await cliente.query("select set_config('yf.escopo', $1, true)", [schema]);
+  const { rows: tabelas } = await cliente.query(
+    "select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace "
+    + "where n.nspname=$1 and c.relkind in ('r','p') and c.relname <> '_migrations' order by c.relname", [schema]);
   const contagens = {};
-  for (const t of AS_TABELAS_DO_REGISTRO) {
-    try {
-      const r = await cliente.query(`select count(*)::int as c from registro.${t}`);
-      contagens[t] = r.rows[0].c;
-    } catch {
-      // A tabela pode não existir num registro parcial. Ausente conta como 0,
-      // e a diferença aparece na listagem final.
-      contagens[t] = 0;
+  for (const { relname } of tabelas) {
+    // Identificadores são citados pelo Postgres, recebidos como parâmetros.
+    if (bloquear) {
+      const { rows: [r] } = await cliente.query("select format('lock table %I.%I in access exclusive mode', $1::text, $2::text) sql", [schema, relname]);
+      await cliente.query(r.sql);
     }
+    const { rows: [r] } = await cliente.query("select format('select count(*)::int as c from %I.%I', $1::text, $2::text) sql", [schema, relname]);
+    const { rows: [contagem] } = await cliente.query(r.sql);
+    contagens[relname] = contagem.c;
   }
   return contagens;
 }
@@ -108,7 +110,8 @@ export async function prepararBancoInteiro({ argv = [], saida = console } = {}) 
     );
   }
 
-  const cliente = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+  const opcoesConexao = opcoesTlsPg(url);
+  const cliente = new pg.Client(opcoesConexao);
   await cliente.connect();
 
   /**
@@ -122,8 +125,7 @@ export async function prepararBancoInteiro({ argv = [], saida = console } = {}) 
    * vez (regra 21).
    */
   const poolDaSessao = new pg.Pool({
-    connectionString: url,
-    ssl: { rejectUnauthorized: false },
+    ...opcoesConexao,
     max: 1,
   });
 
@@ -144,7 +146,8 @@ export async function prepararBancoInteiro({ argv = [], saida = console } = {}) 
     // ---------------------------------------------------------------------
     // 2. REGISTRO — recriação destrutiva, se pedida E se estiver vazio.
     // ---------------------------------------------------------------------
-    const contagens = await contarRegistro(cliente);
+    await cliente.query('begin');
+    const contagens = await contarRegistro(cliente, { bloquear: args.recriarRegistro });
     if (contagens) {
       const total = Object.values(contagens).reduce((s, x) => s + x, 0);
       saida.log(`registro existe: ${Object.entries(contagens).map(([t, c]) => `${t}=${c}`).join(' ')}`);
@@ -160,6 +163,7 @@ export async function prepararBancoInteiro({ argv = [], saida = console } = {}) 
           saida.log('');
           saida.log('SECO: --recriar-registro derrubaria `registro` (vazio) e o recriaria pelo arquivo.');
           saida.log('Para aplicar de verdade, repita com `-- --recriar-registro --confirmar`.');
+          await cliente.query('rollback');
           return { seco: true, contagens };
         }
         await cliente.query('drop schema registro cascade');
@@ -168,7 +172,11 @@ export async function prepararBancoInteiro({ argv = [], saida = console } = {}) 
     }
 
     await cliente.query('create schema if not exists registro');
+    await cliente.query('commit');
     saida.log('✔ schema registro');
+  } catch (e) {
+    try { await cliente.query('rollback'); } catch { /* a conexão pode ter falhado */ }
+    throw e;
   } finally {
     await cliente.end();
   }

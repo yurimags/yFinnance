@@ -15,7 +15,7 @@ import {
 } from './seguranca.mjs';
 import { ROTAS, compilarRotas } from './api.mjs';
 import { habilitado as telegramVinculado } from '../dominio/telegram-vinculo.mjs';
-import { quantosUsuarios, verificarAccess } from '../dominio/auth.mjs';
+import { quantosUsuarios, verificarAccess, sessaoDeAccessAtiva } from '../dominio/auth.mjs';
 import { verificarSessao } from '../dominio/admin.mjs';
 import { temAcesso, retencaoVencida, RETENCAO_DIAS, limitesDoPlano } from '../core/assinantes.mjs';
 import * as log from '../core/log.mjs';
@@ -70,6 +70,8 @@ for (const [nome, tipo] of [
   ['resumo.js', 'text/javascript; charset=utf-8'],
   ['resumo.css', 'text/css; charset=utf-8'],
   ['lancamento-estado.js', 'text/javascript; charset=utf-8'],
+  ['envio-idempotente.js', 'text/javascript; charset=utf-8'],
+  ['renovacao-sessao.js', 'text/javascript; charset=utf-8'],
   ['lancamento.js', 'text/javascript; charset=utf-8'],
   ['lancamento.css', 'text/css; charset=utf-8'],
   ['casca.js', 'text/javascript; charset=utf-8'],
@@ -670,7 +672,7 @@ export function criarManipulador(ctx) {
         // Um 500 saindo como `aviso` some do painel pelo outro lado: o status
         // ficaria certo e o log continuaria dizendo que não é nada.
         if (status >= 500) log.erro('http', `${metodo} ${caminho} -> ${status}: ${e.message}`);
-        else log.aviso('http', `${metodo} ${caminho} -> ${status} (${e.message})`);
+        else log.aviso('http', `${metodo} ${caminho} -> ${status} (requisição recusada)`);
         return responder(res, status, cabecalhosDeDados(), JSON.stringify(corpoDoErro(e)));
       }
 
@@ -893,6 +895,11 @@ export function criarManipulador(ctx) {
          */
         verificarAccess: (t) => verificarAccess(t, { tenant: ativo.tenant ?? null }),
       });
+      if (identidade.usuario && !await sessaoDeAccessAtiva(ativo.db, identidade.usuario)) {
+        identidade = ehRotaDeAuth(caminho)
+          ? { ok: true, usuario: null, modo: 'auth' }
+          : { status: 401, motivo: 'sessão encerrada; entre de novo' };
+      }
       if (!identidade.ok) {
         log.aviso('http', `${metodo} ${caminho} -> ${identidade.status} (${identidade.motivo})`);
         return responder(res, identidade.status, cabecalhosDeDados(), JSON.stringify({ erro: identidade.motivo }));
@@ -915,10 +922,10 @@ export function criarManipulador(ctx) {
      * ele apresentou uma credencial reconhecida. Para a porta que abre a base
      * inteira, a resposta certa é a que não distingue nada.
      *
-     * ⚠️ A sessão é conferida contra o REGISTRO em toda requisição, e isso é o
-     * oposto do access token do titular — que é sem estado e não pode ser
-     * cancelado antes de expirar. Custa uma consulta por requisição de admin, e
-     * compra a revogação imediata. Ver o cabeçalho de `dominio/admin.mjs`.
+     * A sessão do operador é conferida contra o REGISTRO em toda requisição.
+     * O access token do titular verifica a família ativa no schema dele.
+     * Cada identidade conserva a própria credencial e a própria tabela; ambas
+     * permitem revogação imediata. Ver `dominio/admin.mjs` e `dominio/auth.mjs`.
      */
     let admin = null;
     if (deAdmin && !ADMIN_SEM_SESSAO.has(caminho)) {
@@ -970,7 +977,7 @@ export function criarManipulador(ctx) {
       ? lerCorpoCru(req, escolhida.rota.limiteCorpo ?? LIMITE_CORPO_WEBHOOK)
       : lerCorpo(req);
 
-    lido
+    return lido
       // `await` no resultado: um manipulador `async` (a sincronização com a
       // Pluggy é o primeiro) devolve uma Promise, e serializá-la direto
       // responderia `{}` com HTTP 200 — sucesso falso — enquanto a rejeição
@@ -1031,7 +1038,7 @@ export function criarManipulador(ctx) {
          */
         const status = statusDoErro(e, 400);
         if (status >= 500) log.erro('http', `${metodo} ${caminho} -> ${status}: ${e.message}`);
-        else log.aviso('http', `${metodo} ${caminho} -> ${status} (${e.message})`);
+        else log.aviso('http', `${metodo} ${caminho} -> ${status} (requisição recusada)`);
         const cabecalhos = cabecalhosDeDados();
         // ⛔ `Connection: close` só onde o corpo da requisição ficou pela
         // metade (o 413 de `lerCorpoCru`). A conexão precisa morrer — o que

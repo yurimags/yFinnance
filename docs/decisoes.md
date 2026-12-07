@@ -5513,3 +5513,20 @@ obrigatórios. O boot exige a migration do registro para qualquer canal ativo
 e a do tenant quando o Instagram está ativo. O deploy desativado é a opção
 de reversão depois do corte.
 Mais detalhes em [Etapa 4](ETAPA-4-WHATSAPP-INSTAGRAM.md).
+
+## Adendo de execução — 07/12/2026, A7-04 e A5-02/A5-03
+
+Na revisão de lançamento autorizada nesta execução, a correção do A7-04 mantém
+a reserva de `update_id` antes do trabalho, como no ADR-0063 §3, mas confirma
+reserva, efeito e desfecho na mesma transação. Falha de banco ou interrupção
+anterior ao commit libera a reentrega; conteúdo inválido continua tendo desfecho
+terminal. Isso substitui a justificativa de persistir a reserva separadamente.
+
+A correção dos A5-02 e A5-03 aplica também ao adaptador antigo de imagens a
+prévia estruturada do ADR-0069. Valor ilegível permanece nulo; estabelecimento
+não controla valor, data, sentido, parcelas ou conta. A legenda pode indicar a
+conta e a leitura de imagem exige confirmação. O texto gerado deixa de ser
+reinterpretado como instrução financeira; o lançamento continua pela confirmação
+normal de `entrada.mjs`. Nenhum provedor externo foi ativado e nenhuma cobrança
+ou mensagem real integrou os testes. As decisões históricas permanecem acima;
+as provas estão em [Telegram e IA](evidencias/lancamento-2026-12-07/telegram-ia.md).

@@ -152,7 +152,7 @@ Todas exigem sessão de admin, exceto `POST /api/admin/login`. Mutação exige
 | `POST` | `/api/admin/logout` | revoga a sessão **agora** |
 | `GET` | `/api/admin/eu` | quem está operando |
 | `GET` | `/api/admin/admins` | os operadores do painel |
-| `POST` | `/api/admin/admins` | `{ email, nome }` → cria operador. **A senha é sorteada** e volta em `senha_inicial`, uma vez só |
+| `POST` | `/api/admin/admins` | `{ email, nome, chave_idempotencia }` → cria operador. **A senha é sorteada** uma vez por intenção; reenvio do mesmo autor/chave/corpo repete a resposta original |
 | `GET` | `/api/admin/planos` | catálogo de planos, estados e ações de licença |
 | `GET` | `/api/admin/assinantes` | lista: `?busca=&estado=&plano=&pagina=&tamanho=` |
 | `GET` | `/api/admin/assinantes/:tenant` | ficha: plano, licença, datas, **uso** e a trilha da conta |
@@ -333,8 +333,16 @@ pedido de uma decisão.
   tem `trocarSenha`, e quem perde a senha é recriado como operador novo, e o antigo é desativado por `POST /api/admin/admins/:id/desativar` (AUD-013), que fecha o login dele e revoga as sessões abertas;
 - ~~**criar o segundo operador**~~ — **existe desde a Fase T**, em
   `POST /api/admin/admins`. A senha é sorteada pelo servidor e mostrada uma vez;
-  não há como relê-la, porque o banco só guarda o hash;
+  o cadastro guarda o hash e a resposta inicial fica cifrada no ledger de
+  idempotência. A mesma intenção pode repetir essa resposta ao mesmo autor
+  após uma falha de rede; listagem e ficha nunca devolvem a senha. A chave é
+  obrigatória (8–100 letras ASCII, dígitos, hífen ou sublinhado), escopada por
+  operador autor/operação. Mesmo autor e chave com outro corpo recebem 409.
+  Não há expiração automática do ledger nem rota geral de recuperação de senha;
 - **níveis de permissão entre operadores** (leitura vs. escrita). Todo admin pode
   tudo. É o mesmo não-objetivo dos papéis dentro de um assinante, no ADR-0056 §2;
-- **a interface não tem teste automatizado** — nenhum teste deste projeto abre
-  navegador, e este não inventou um. O que a suíte cobre é a API inteira.
+- **interface** — além da suíte da API, a execução de 07/12/2026 acrescentou
+  `infra/validar-navegador-local.mjs`: login real, criação com resposta perdida
+  após commit, replay, senha recuperada funcional, desativação/revogação e logout,
+  em desktop/celular e nos dois temas. São dados sintéticos em HTTPS local;
+  não equivalem a uma publicação hospedada.

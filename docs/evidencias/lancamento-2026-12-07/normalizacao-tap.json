@@ -1,0 +1,35 @@
+{
+  "brutos": ".vercel/evidencias-brutas (ignorado)",
+  "arquivos": [
+    {
+      "arquivo": "auditoria-regressoes-206-211.tap",
+      "sha256_bruto": "56c0b3f456a93ae3d6a30e455d1ca6c1a5915fd9e71eec7e2fc234f190a0278f",
+      "sha256_versionado": "56c0b3f456a93ae3d6a30e455d1ca6c1a5915fd9e71eec7e2fc234f190a0278f",
+      "normalizacao": "somente espaços/tabulações no fim de linhas; resultados e conteúdo textual preservados"
+    },
+    {
+      "arquivo": "suite-2026-12-07T13-25-36-393Z.tap",
+      "sha256_bruto": "badaa0c3943553c3d66e0a44e1d73ec21c390a9955786d2e508e5e08e844cf49",
+      "sha256_versionado": "2a6569aa8225792e5242d501b0427db273bf3eedb7a9b52d3536208afef2dc1c",
+      "normalizacao": "somente espaços/tabulações no fim de linhas; resultados e conteúdo textual preservados"
+    },
+    {
+      "arquivo": "suite-2026-12-07T13-46-23-469Z.tap",
+      "sha256_bruto": "b25d6c8225e5962203565c9d6474951d45d1331e7f7ed9e11a4268e1d283d474",
+      "sha256_versionado": "d06e575d527df4c606250dfcb52fb3db81aea094ee73c82ae47fca453ecb836a",
+      "normalizacao": "somente espaços/tabulações no fim de linhas; resultados e conteúdo textual preservados"
+    },
+    {
+      "arquivo": "suite-2026-12-07T14-43-19-769Z.tap",
+      "sha256_bruto": "bcc0aacfa13e0d99e40676e97d7c88f2f7fff05b3e3aa492e498752ba61ce234",
+      "sha256_versionado": "bcc0aacfa13e0d99e40676e97d7c88f2f7fff05b3e3aa492e498752ba61ce234",
+      "normalizacao": "somente espaços/tabulações no fim de linhas; resultados e conteúdo textual preservados"
+    },
+    {
+      "arquivo": "suite-2026-12-07T14-57-42-536Z.tap",
+      "sha256_bruto": "c91064acec448ff4b934fe1d6bab80df8c4fcc92de3ef44f6e1ba9a77ebff04b",
+      "sha256_versionado": "c91064acec448ff4b934fe1d6bab80df8c4fcc92de3ef44f6e1ba9a77ebff04b",
+      "normalizacao": "somente espaços/tabulações no fim de linhas; resultados e conteúdo textual preservados"
+    }
+  ]
+}

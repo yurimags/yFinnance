@@ -117,7 +117,9 @@ export function dataDeFechamento(mesRef, diaFechamento) {
  * cai no mês seguinte — fecha dia 25 e vence dia 5 é um ciclo comum.
  */
 export function dataDeVencimento(mesRef, diaFechamento, diaVencimento) {
-  const mesVenc = diaVencimento > diaFechamento ? mesRef : somarMesesNoMes(mesRef, 1);
+  const fechamento = dataDeFechamento(mesRef, diaFechamento);
+  const candidato = dataDeFechamento(mesRef, diaVencimento);
+  const mesVenc = candidato > fechamento ? mesRef : somarMesesNoMes(mesRef, 1);
   const ano = Number(mesVenc.slice(0, 4));
   const mes = Number(mesVenc.slice(5, 7));
   return montar(ano, mes, Math.min(diaVencimento, ultimoDiaDoMes(ano, mes)));
@@ -389,6 +391,8 @@ export async function porId(db, id) {
 export async function registrarPagamento(db, faturaId, {
   contaOrigemId, data, valorCentavos = null, metodo = 'boleto', hoje = hojeISO(),
 }) {
+  return transacao(db, async () => {
+  await db.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':fatura:' || $1, 0))", [String(faturaId)]);
   const fatura = normalizar(await db.um('select * from v_faturas where fatura_id = $1', [Number(faturaId)]));
   if (!fatura) throw new ErroDeDominio('fatura não encontrada', { status: 404 });
   if (fatura.pagamento_transacao_id) {
@@ -423,7 +427,6 @@ export async function registrarPagamento(db, faturaId, {
   const agora = new Date().toISOString();
   const descricao = `Pagamento da fatura ${fatura.mes_referencia} — ${fatura.conta_nome}`;
 
-  return transacao(db, async () => {
     const inserir = async (contaId, valorCentavosPerna) => {
       const hash = hashDedupe({
         // ⛔ `hashDedupe` exige INTEIRO e recusa string. `conta_id` já veio
@@ -486,6 +489,8 @@ export async function registrarPagamento(db, faturaId, {
 }
 
 export async function desfazerPagamento(db, faturaId, { hoje = hojeISO() } = {}) {
+  return transacao(db, async () => {
+  await db.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':fatura:' || $1, 0))", [String(faturaId)]);
   const fatura = normalizar(await db.um('select * from faturas where fatura_id = $1', [Number(faturaId)]));
   if (!fatura) throw new ErroDeDominio('fatura não encontrada', { status: 404 });
   if (!fatura.pagamento_transacao_id) {
@@ -494,7 +499,6 @@ export async function desfazerPagamento(db, faturaId, { hoje = hojeISO() } = {})
 
   const conta = await db.um('select dia_fechamento from contas where conta_id = $1', [fatura.conta_id]);
 
-  return transacao(db, async () => {
     const saida = normalizar(await db.um('select * from transacoes where transacao_id = $1', [fatura.pagamento_transacao_id]));
     const ids = [saida?.transacao_id, saida?.transferencia_par_id].filter(Boolean);
 

@@ -165,7 +165,7 @@ export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamen
     };
     const continuar = botao('Ir para o Início', terminar);
     const pular = botao('Pular', terminar, true);
-    apresentar(tela(3, 'Seus gastos pelo WhatsApp', CONVITE_WHATSAPP, [
+    apresentar(tela(3, 'Disponibilidade do WhatsApp', CONVITE_WHATSAPP, [
       el('div', { class: 'primeiro-acesso__convite' }, [
         icone('entrada', { tamanho: 36 }),
         el('p', { texto: 'Você encontra este convite na tela Início e no Perfil.' }),

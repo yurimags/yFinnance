@@ -1,0 +1,231 @@
+{
+  "ok": true,
+  "verificadoEm": "2026-12-07T12:08:56.547Z",
+  "total": 32,
+  "arquivos": [
+    {
+      "arquivo": "aplicar-20261203-134627.yfbackup",
+      "bytes": 5858341,
+      "versao": "1",
+      "sha256": "f5d662e40cbcb08bbb235b728ea97c9d40a67ffbb6b0f94502521d57237204eb",
+      "autenticado": true
+    },
+    {
+      "arquivo": "ensaiar-20261203-134101.yfbackup",
+      "bytes": 5858341,
+      "versao": "1",
+      "sha256": "81f25cbf2f1ac88fdab571bfc24e24d744c37d1593988a690c3a03b473b06c85",
+      "autenticado": true
+    },
+    {
+      "arquivo": "ensaio-20261203-133719.yfbackup",
+      "bytes": 5858341,
+      "versao": "1",
+      "sha256": "1e0496bbe836ca95725ac44a012cc99721355aa067d4807511dd96ee0265cef6",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa2-registro-antes-do-corte-2026-12-03T21-32-29-285Z.yfbackup",
+      "bytes": 120013,
+      "versao": "1",
+      "sha256": "2078cb9a3462e001468db0355e696264f9c9cac4c18031bd19b784ec94f51aa5",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa2-registro-corte-2026-12-03T23-33-50-408Z.yfbackup",
+      "bytes": 120001,
+      "versao": "1",
+      "sha256": "5bb975cd084fd7ad5d9e6c6403599db2def9e1456efbd08d3639cafbad8a1c77",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-registro.yfbackup",
+      "bytes": 133473,
+      "versao": "1",
+      "sha256": "832733f1522676814964a1574b08c8a3b299dedc2af518c0325cafb43fc53c40",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-1.yfbackup",
+      "bytes": 491773,
+      "versao": "1",
+      "sha256": "d8614e576a4b3aee86ddcb651a406f198a518aa69fb439546c58996b3ed7b881",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-10.yfbackup",
+      "bytes": 7937,
+      "versao": "1",
+      "sha256": "b44d85fe861dfc7d863d758f6d0f0c1cf00eb030a3c56431d3a6c2fdf7cd0145",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-11.yfbackup",
+      "bytes": 517041,
+      "versao": "1",
+      "sha256": "035ded4b956d71e4833fa7b743b1ce0e286e00c305716960c93c067e887f2282",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-12.yfbackup",
+      "bytes": 521561,
+      "versao": "1",
+      "sha256": "856c1973aafaa2085b298170c367162d4e2b815cf72f7ba0f12bb6b465e2ff42",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-13.yfbackup",
+      "bytes": 491406,
+      "versao": "1",
+      "sha256": "a667bc1ced6dd6e94e5628e0118c94cb762a35d6db463c4210609d09c0da6087",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-14.yfbackup",
+      "bytes": 105206,
+      "versao": "1",
+      "sha256": "9e24b8803c5a34fa7f0059c3a2f619108fe984a838107b9309b83ac2a6ceb54c",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-15.yfbackup",
+      "bytes": 493938,
+      "versao": "1",
+      "sha256": "ab1d0454cb9b3006ccf99a61fb7644871962a5b8ca422e68de08255789b66812",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-16.yfbackup",
+      "bytes": 67381230,
+      "versao": "1",
+      "sha256": "d9a0e844f146ae605d4a603433821068ea5969b76bf1d1b5e357a08dfd800753",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-17.yfbackup",
+      "bytes": 505410,
+      "versao": "1",
+      "sha256": "8adac4cbc890d2c86d2d70165b80df8a5639c8732624413fa07e363133a08603",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-18.yfbackup",
+      "bytes": 505446,
+      "versao": "1",
+      "sha256": "00abe9521f2a3241b64669787237d8f1a6f79ef4c731d91394f4f310b0945c85",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-19.yfbackup",
+      "bytes": 138902,
+      "versao": "1",
+      "sha256": "e10701f3e1c91309c745f162a76843cc03e82e44548a727ec2316b4d5f629a96",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-2.yfbackup",
+      "bytes": 477919,
+      "versao": "1",
+      "sha256": "756788d588cd52e1268b94b366ea33c47c8a18d98a9e3cf83e2f864149588eb4",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-20.yfbackup",
+      "bytes": 513506,
+      "versao": "1",
+      "sha256": "b4f9a08c104b82742187d87a3c33b3086fddf23114fe8ffc61b2d5456b9a13ea",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-21.yfbackup",
+      "bytes": 7542,
+      "versao": "1",
+      "sha256": "d46094d214204fc1ed2d140a939550f0288786817dc89d7276d5e86d348f2d5b",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-22.yfbackup",
+      "bytes": 499522,
+      "versao": "1",
+      "sha256": "9ce7048873064f30e1da203abcd79b30b295bd77e3aa15797ed034ea7b9ed6e6",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-23.yfbackup",
+      "bytes": 492694,
+      "versao": "1",
+      "sha256": "6954a849c37ea1e306620dd40f9d83c4a4a439af47af08e8bee127bf834774d9",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-24.yfbackup",
+      "bytes": 513446,
+      "versao": "1",
+      "sha256": "63cbca2b77973822068457fb5142465bb0f1a84673312ffe7308e716522f96f5",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-25.yfbackup",
+      "bytes": 529094,
+      "versao": "1",
+      "sha256": "62b5d94f4fa7cc780ba943be10971eac07452ed834454d3c7d5f0878131cea3b",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-3.yfbackup",
+      "bytes": 462963,
+      "versao": "1",
+      "sha256": "06b850cef907cfd9277b37df81a84ae5f1eca605fcea66bfcb0c6f50dbb6ab57",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-4.yfbackup",
+      "bytes": 517553,
+      "versao": "1",
+      "sha256": "b98f03f52064cd6b978d9fb3f54c440d9be8d022324e3690d702f7ecb3565937",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-5.yfbackup",
+      "bytes": 517469,
+      "versao": "1",
+      "sha256": "5426026385b11795e38cbe6fa39b6488e90c76044b5ed767d3256a3ef3d62df6",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-6.yfbackup",
+      "bytes": 519153,
+      "versao": "1",
+      "sha256": "48de058fea151b2b8214f2617b73540cada1f9d5e21e32a1f60b78993f789728",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-7.yfbackup",
+      "bytes": 517489,
+      "versao": "1",
+      "sha256": "230e3abeedcaa9bd3a06a61d72b1f691245e9dbe0cbf479822c0a096fb900b45",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-8.yfbackup",
+      "bytes": 540721,
+      "versao": "1",
+      "sha256": "7422d64b48080f0239584fc457d58ef3823b1e74fb091824150305c883c4b88c",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-corte-2026-12-04T20-11-02-188Z-tenant-9.yfbackup",
+      "bytes": 520089,
+      "versao": "1",
+      "sha256": "bbb2a1181573fbd6043539be00a631c38af74ce3adbcde713c9bcf5c625a8dec",
+      "autenticado": true
+    },
+    {
+      "arquivo": "etapa4-registro-antes-do-corte-2026-12-04T01-32-25-552Z.yfbackup",
+      "bytes": 133473,
+      "versao": "1",
+      "sha256": "c0151269f78983b3f8050f8deb9fe0d44f026cb2a6483f67f975c8704adb9f44",
+      "autenticado": true
+    }
+  ]
+}

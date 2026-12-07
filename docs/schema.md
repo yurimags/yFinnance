@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v6**
+`registro`. Versão atual: **v8**
 
 | arquivo | o que traz |
 |---|---|
@@ -71,6 +71,8 @@ schema de assinante. Versão atual: **v4**
 | `004-dados-cifrados.sql` | cifragem e conferência dos dados do registro |
 | `005-telegram-vinculos.sql` | convites e vínculos cifrados do Telegram, com índices cegos e RLS forçada |
 | `006-canais-meta.sql` | vínculos cifrados de WhatsApp e Instagram e metadados de entrega com RLS forçada |
+| `007-exclusao-atomica.sql` | grants mínimos de USAGE e SELECT/DELETE ao provisionador na view/base de assinantes para DROP e cadastro no mesmo commit; RLS preservada |
+| `008-pedidos-operador.sql` | ledger de criação de operador por autor/operação/chave, fingerprint e resposta com senha inicial cifrada; reivindicação e efeito na mesma transação e RLS forçada |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A
@@ -82,7 +84,7 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 ## Migrations — `tenant`
 
 `src/migrations-pg/tenant/` · aplicado **uma vez por assinante**, dentro de
-`tenant_<slug>`. Versão atual: **v8**
+`tenant_<slug>`. Versão atual: **v9**
 
 | arquivo | o que traz |
 |---|---|
@@ -94,6 +96,7 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 | `006-dados-cifrados.sql` | cifragem do legado e conferência de saldos e faturas |
 | `007-canal-instagram.sql` | admite Instagram no gatilho da view cifrada de entrada, sem regravar os dados |
 | `008-extrato-pdf.sql` | admite `pdf_conta` nas funções que validam e cifram lotes e lançamentos de extratos importados |
+| `009-idempotencia-parcelamentos.sql` | pedidos por usuário, operação e chave, com impressão do corpo e resposta cifrados; reserva e efeito na mesma transação, RLS forçada e replay persistente |
 
 ⚠️ A numeração de cada conjunto é **independente** e começa em `001`. Os três
 têm um `001-inicial.sql`, e é por isso que `_migrations` ganhou a coluna `alvo`:

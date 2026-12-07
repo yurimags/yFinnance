@@ -195,6 +195,19 @@ test('PROP mês de referência: somar n e depois −n volta ao mesmo mês, e o n
  */
 const ANOS_DE_BORDA = [1900, 2000, 2024, 2026, 2100];
 
+// Oráculo independente: tabelas gregorianas explícitas, sem datas.* nem
+// função de produção para descobrir duração, montar data ou avançar mês.
+const DIAS_COMUNS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const DIAS_BISSEXTOS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const CALENDARIOS = new Map([
+  [1900, DIAS_COMUNS], [2000, DIAS_BISSEXTOS], [2024, DIAS_BISSEXTOS],
+  [2026, DIAS_COMUNS], [2100, DIAS_COMUNS],
+]);
+function diasDoCalendario(ano, mes) {
+  return Array.from({ length: CALENDARIOS.get(ano)[mes - 1] }, (_, i) =>
+    `${ano}-${String(mes).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`);
+}
+
 function calendarioDeBorda() {
   const casos = [];
   for (const ano of ANOS_DE_BORDA) {
@@ -208,25 +221,25 @@ function calendarioDeBorda() {
 test('PROP fatura: o fechamento cai no próprio mês, no dia pedido ou no último dia quando o mês é curto', () => {
   for (const { ano, mes, dia } of calendarioDeBorda()) {
     const ref = `${ano}-${String(mes).padStart(2, '0')}`;
-    const ultimo = datas.ultimoDiaDoMes(ano, mes);
+    const calendario = diasDoCalendario(ano, mes);
     const f = faturas.dataDeFechamento(ref, dia);
-    assert.equal(datas.mesDe(f), ref, `${ref}, dia ${dia}`);
-    assert.equal(f, datas.montar(ano, mes, Math.min(dia, ultimo)), `${ref}, dia ${dia}`);
+    assert.equal(f, calendario.slice(0, dia).at(-1), `${ref}, dia ${dia}`);
   }
 });
 
 test('PROP fatura: toda compra do mês cai na fatura do mês até o fechamento, e na seguinte depois dele', () => {
   for (const { ano, mes, dia: diaFechamento } of calendarioDeBorda()) {
     const ref = `${ano}-${String(mes).padStart(2, '0')}`;
-    const ultimo = datas.ultimoDiaDoMes(ano, mes);
-    const fechamento = Math.min(diaFechamento, ultimo);
-    for (let d = 1; d <= ultimo; d++) {
+    const calendario = diasDoCalendario(ano, mes);
+    const dentro = calendario.slice(0, diaFechamento);
+    const seguinte = mes === 12 ? `${ano + 1}-01` : `${ano}-${String(mes + 1).padStart(2, '0')}`;
+    for (const compra of calendario) {
       // Depois do fechamento de dezembro de 2100 a fatura seria de 2101, fora
       // da faixa declarada (ADR-0059).
-      if (ref === '2100-12' && d > fechamento) continue;
-      const esperado = d <= fechamento ? ref : datas.somarMesesNoMes(ref, 1);
-      assert.equal(faturas.faturaDaCompra(datas.montar(ano, mes, d), diaFechamento), esperado,
-        `compra em ${datas.montar(ano, mes, d)}, fechamento dia ${diaFechamento}`);
+      if (ref === '2100-12' && !dentro.includes(compra)) continue;
+      const esperado = dentro.includes(compra) ? ref : seguinte;
+      assert.equal(faturas.faturaDaCompra(compra, diaFechamento), esperado,
+        `compra em ${compra}, fechamento dia ${diaFechamento}`);
     }
   }
 });
@@ -284,6 +297,7 @@ test('PROP importação: importar o mesmo extrato duas vezes deixa o banco como 
       const csv = extratoSintetico(g);
       const caso = `caso ${i} (semente ${SEMENTE}):\n${csv}`;
       const opcoes = { contaId, formato: 'csv_conta', temCabecalho: true };
+      const antesDaPrimeira = Number((await db.um('select count(*) as n from transacoes where conta_id = $1', [contaId])).n);
 
       const arq1 = await importacao.guardarArquivo(db, { nome: `p${i}a.csv`, conteudo: Buffer.from(csv, 'utf8') });
       const p1 = await importacao.previsualizar(db, { arquivoId: arq1.arquivo_id, ...opcoes });
@@ -291,13 +305,14 @@ test('PROP importação: importar o mesmo extrato duas vezes deixa o banco como 
       // `suspeita` recusada na primeira vez entraria legitimamente na segunda,
       // e a propriedade acusaria um defeito que não existe.
       const novas = p1.itens.filter((it) => it.situacao !== 'duplicada');
-      if (novas.length) {
-        await importacao.confirmar(db, {
-          arquivo: p1.arquivo, formato: 'csv_conta', contaId, itens: p1.itens,
-          hashesAceitos: novas.map((it) => it.hash_dedupe), hashArquivo: p1.hash_arquivo,
-        });
-      }
+      assert.ok(novas.length > 0, `a primeira importação precisa exercer uma gravação; ${caso}`);
+      await importacao.confirmar(db, {
+        arquivo: p1.arquivo, formato: 'csv_conta', contaId, itens: p1.itens,
+        hashesAceitos: novas.map((it) => it.hash_dedupe), hashArquivo: p1.hash_arquivo,
+      });
       const depoisDaPrimeira = Number((await db.um('select count(*) as n from transacoes where conta_id = $1', [contaId])).n);
+      assert.equal(depoisDaPrimeira - antesDaPrimeira, new Set(novas.map(it => it.hash_dedupe)).size,
+        `a primeira importação não gravou os itens aceitos; ${caso}`);
 
       const arq2 = await importacao.guardarArquivo(db, { nome: `p${i}b.csv`, conteudo: Buffer.from(csv, 'utf8') });
       const p2 = await importacao.previsualizar(db, { arquivoId: arq2.arquivo_id, ...opcoes });

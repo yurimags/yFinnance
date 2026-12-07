@@ -6,6 +6,11 @@
   "outputDirectory": "src/web",
   "cleanUrls": true,
   "regions": ["gru1"],
+  "git": {
+    "deploymentEnabled": {
+      "lancamento/validacao-2026-12-07": false
+    }
+  },
   "functions": {
     "api/proxy.mjs": {
       "maxDuration": 90,

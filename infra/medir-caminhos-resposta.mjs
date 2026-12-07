@@ -275,6 +275,7 @@ async function fabricarFixturasParametricas({ porta, host, modo, credenciais }) 
   const parcelamento = await postar('/api/parcelamentos', {
     descricao: 'Parcelamento da varredura', valor_total_centavos: 30000, numero_parcelas: 3,
     data_primeira_parcela: '2026-01-15', conta_id: cartao.conta_id,
+    chave_idempotencia: 'varredura-fixture-001',
   });
   const reconciliacao = await postar('/api/reconciliacoes', {
     conta_id: corrente.conta_id, data: '2026-01-31', saldo_informado_centavos: 100000,
@@ -543,7 +544,7 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
     conta_id: cartaoParcelar.conta_id, data: '2026-01-05', descricao: 'Compra parcelável', valor_centavos: -3000,
   });
   await chamar('POST /api/transacoes/:id/parcelar', `/api/transacoes/${compraParcelavel.transacao_id}/parcelar`,
-    { numero_parcelas: 3 });
+    { numero_parcelas: 3, chave_idempotencia: 'varredura-conversao-001' });
 
   const transacaoLote = await chamar('POST /api/transacoes', '/api/transacoes', {
     conta_id: contaCorrente.conta_id, data: '2026-01-06', descricao: 'Lote', valor_centavos: -500,
@@ -621,6 +622,7 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
   const parcelamentoDescartavel = await chamar('POST /api/parcelamentos', '/api/parcelamentos', {
     descricao: 'Parcelamento descartável da varredura', valor_total_centavos: 9000, numero_parcelas: 3,
     data_primeira_parcela: '2026-01-20', conta_id: contaDescartavel.conta_id,
+    chave_idempotencia: 'varredura-descartavel-001',
   });
   await chamar('PUT /api/parcelamentos/:id', `/api/parcelamentos/${parcelamentoDescartavel.parcelamento_id}`,
     { descricao: 'Parcelamento descartável da varredura (editado)' }, 'PUT');

@@ -1,0 +1,12 @@
+{
+  "origem": "https://localhost:3187",
+  "dados": "sintéticos",
+  "api": "real, sem interceptação",
+  "verificacoes": [
+    "login pela interface HTTPS"
+  ],
+  "capturas": [],
+  "erros": [],
+  "ok": false,
+  "falha": "page.evaluate: Error: este endereço não pertence a nenhum assinante; use o subdomínio da sua conta\n    at requisitar (https://localhost:3187/app.js:138:15)\n    at async <anonymous>:381:23"
+}

@@ -406,6 +406,23 @@ test('DIRETO: ligado, falta de CONTA segura o lançamento', async () => {
   assert.ok(m.confianca < 80, `a confiança devia cair sem conta, e ficou em ${m.confianca}`);
 });
 
+test('DIRETO: confiança abaixo de 80 é a única guarda que impede o lançamento', async () => {
+  const s = await subir();
+  const conta = await contaCorrente(s.db, 'Nubank');
+  await ligarLancamentoDireto(s.db);
+  // Sem data explícita, o parser dá 70; valor, conta e categoria existem.
+  const resposta = await entregar(s, mensagem({ texto: 'mercado 45,80 no nubank' }));
+  assert.equal(resposta.status, 200);
+  const m = await s.db.um('select * from entrada_mensagens');
+  assert.equal(m.valor_centavos, -4580);
+  assert.equal(Number(m.conta_id), Number(conta.conta_id));
+  assert.ok(m.categoria_id !== null);
+  assert.equal(m.confianca, 70);
+  assert.equal((await s.db.um("select valor from configuracoes where chave='assistente_lancar_direto'")).valor, '1');
+  assert.equal(m.situacao, 'pendente');
+  assert.equal((await s.db.um('select count(*)::int as n from transacoes')).n, 0);
+});
+
 test('DIRETO: ligado, falta de VALOR segura o lançamento', async () => {
   const s = await subir();
   await contaCorrente(s.db, 'Nubank');

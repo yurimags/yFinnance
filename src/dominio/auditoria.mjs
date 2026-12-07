@@ -96,6 +96,14 @@ export async function listar(db, { entidade = null, entidadeId = null, limite = 
 export async function registrarAdmin(registro, {
   adminId = null, adminEmail, acao, alvoTenant = null, antes = null, depois = null, contexto = '',
 }) {
+  const minimizar = (valor) => {
+    if (Array.isArray(valor)) return valor.map(minimizar);
+    if (valor && typeof valor === 'object') return Object.fromEntries(Object.entries(valor)
+      .filter(([campo]) => campo !== 'email').map(([campo,v])=>[campo,minimizar(v)]));
+    return valor;
+  };
+  // A trilha do operador sobrevive à exclusão do assinante; não perpetua seu email.
+  const estado = (valor) => valor === null ? null : JSON.stringify(alvoTenant === null ? valor : minimizar(valor));
   await registro.executar(
     `insert into admin_auditoria (timestamp, admin_id, admin_email, acao, alvo_tenant, antes, depois, contexto)
      values ($1, $2, $3, $4, $5, $6, $7, $8)`,
@@ -108,8 +116,8 @@ export async function registrarAdmin(registro, {
       String(adminEmail),
       String(acao),
       alvoTenant === null ? null : String(alvoTenant),
-      antes === null ? null : JSON.stringify(antes),
-      depois === null ? null : JSON.stringify(depois),
+      estado(antes),
+      estado(depois),
       String(contexto ?? ''),
     ],
   );

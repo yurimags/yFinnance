@@ -2,7 +2,7 @@ import { el, icone, modal, fecharModal, baixarArquivo, aviso } from './component
 import { botaoAcao, cartao } from './pecas.js';
 import { TEMAS } from './tema.js';
 
-export const CONVITE_WHATSAPP = 'Envie seus comprovantes pelo WhatsApp.';
+export const CONVITE_WHATSAPP = 'Confira no Perfil se o WhatsApp está disponível para sua conta.';
 export const ROTA_WHATSAPP = '#/whatsapp';
 export const ROTA_TELEGRAM = '#/telegram';
 

@@ -24,14 +24,11 @@
  *
  * ## O desenho da sessão, e por que é o OPOSTO do access token
  *
- *   titular  JWT de 15 min, sem estado, IRREVOGÁVEL até expirar.
+ *   titular  JWT de 15 min, vinculado à família ativa no schema do titular.
  *   admin    256 bits aleatórios, guardados como hash, 8 h, REVOGÁVEIS agora.
  *
- * O access token é sem estado porque ele é conferido em toda requisição de todo
- * cliente, e tocar o banco ali custaria caro. A credencial de admin é conferida
- * num punhado de requisições por dia e abre a base inteira: aqui a propriedade
- * que importa não é velocidade, é conseguir cortar uma sessão no instante em que
- * se descobre que ela vazou.
+ * As duas identidades permitem revogação imediata, cada qual na sua tabela.
+ * A credencial de admin abre a base inteira e nunca identifica um titular.
  *
  * ⚠️ Ela NÃO vai em cookie, e é decisão. Cookie viaja sozinho, e sozinho é o que
  * torna CSRF possível; a interface de admin guarda o token em MEMÓRIA e o manda
@@ -158,8 +155,8 @@ export function formatarHash(senha) {
  * criação de operador, a alternativa era um campo de senha no formulário — e ela
  * põe a senha de um operador dentro de um corpo JSON, no teclado de quem digitou
  * e, na prática, num "Yfin2026!" que passa em qualquer validação e não resiste a
- * nada. Aqui o servidor sorteia, mostra UMA vez a quem criou, e nunca mais: o
- * que fica no banco é só o hash, como para qualquer outro operador.
+ * nada. O servidor sorteia uma vez por intenção. O cadastro guarda o hash;
+ * somente a resposta de idempotência fica cifrada para replay pelo autor.
  *
  * 18 bytes → 24 caracteres em base64url, 144 bits de entropia. `base64url` e não
  * `hex` porque hex gastaria 36 caracteres para os mesmos bits; e não um alfabeto
@@ -226,6 +223,40 @@ export async function listar(db) {
 // ---------------------------------------------------------------------------
 // Escrita
 // ---------------------------------------------------------------------------
+
+/** Criação pelo painel: reivindicação, efeito e resposta cifrada no mesmo commit. */
+export async function comPedidoCriacao(db, autorId, corpo, executar) {
+  const chave = corpo?.chave_idempotencia;
+  if (typeof chave !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(chave)) {
+    throw new ErroDeAdmin('informe uma chave de idempotência válida para criar o operador', { campo: 'chave_idempotencia' });
+  }
+  const autor = comoId(autorId);
+  if (autor === null) throw new ErroDeAdmin('operador autor inválido', { status: 401 });
+  const hash = (valor) => crypto.createHash('sha256').update(JSON.stringify(valor)).digest('hex');
+  const canonico = (valor) => Array.isArray(valor) ? valor.map(canonico)
+    : valor && typeof valor === 'object'
+      ? Object.fromEntries(Object.keys(valor).sort().map((k) => [k, canonico(valor[k])])) : valor;
+  const identidade = hash([autor, 'criar_operador', chave]);
+  const impressao = hash(canonico(corpo));
+  return transacao(db, async (b) => {
+    try {
+      await transacao(b, () => b.executar(
+        "insert into pedidos_operador (chave,admin_id,operacao,impressao) values ($1,$2,'criar_operador',$3)",
+        [identidade, autor, impressao],
+      ));
+    } catch (e) {
+      if (e.code !== '23505' || e.constraint !== 'pedidos_operador_pkey') throw e;
+      const anterior = await b.um('select impressao,resposta from pedidos_operador where chave=$1', [identidade]);
+      if (anterior?.impressao !== impressao) {
+        throw new ErroDeAdmin('esta chave de idempotência já foi usada em outro cadastro; abra o formulário de novo', { status: 409, campo: 'chave_idempotencia' });
+      }
+      return anterior.resposta;
+    }
+    const resposta = await executar(b);
+    await b.executar('update pedidos_operador set resposta=$1::jsonb where chave=$2', [JSON.stringify(resposta), identidade]);
+    return resposta;
+  });
+}
 
 /**
  * Cria um operador a partir de um HASH pronto, nunca de uma senha crua.
@@ -314,6 +345,19 @@ export async function garantirAdminInicial(db, env = process.env) {
  * operador da plataforma.
  */
 export async function autenticar(db, { email, senha }) {
+  const resultado = await transacao(db, async () => {
+    await db.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`admin-login:${db.schema}:${String(email ?? '').trim().toLowerCase()}`]);
+    try { return { admin: await autenticarSerializado(db, { email, senha }) }; }
+    catch (erro) {
+      if (!(erro instanceof ErroDeAdmin) || ![401, 403, 429].includes(erro.status)) throw erro;
+      return { erro };
+    }
+  });
+  if (resultado.erro) throw resultado.erro;
+  return resultado.admin;
+}
+
+async function autenticarSerializado(db, { email, senha }) {
   const a = await porEmail(db, email);
 
   if (!a) {

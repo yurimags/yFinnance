@@ -1,3 +1,10 @@
+# Estado atual — execução de 07/12/2026
+
+O registro único atual é [EXECUCAO-LANCAMENTO-2026-12-07.md](EXECUCAO-LANCAMENTO-2026-12-07.md).
+O candidato consolida main e v2; produção não deve ser considerada atualizada
+pelos relatos históricos abaixo. As evidências e pendências de liberação estão
+no registro único. O conteúdo anterior foi preservado como histórico.
+
 # Retomada em 06/12/2026
 
 ## Redesenho v2 (Azul meia-noite)

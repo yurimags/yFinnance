@@ -1,0 +1,120 @@
+# Operação, recuperação e privacidade do yFinnance
+
+Este runbook descreve procedimentos disponíveis. A existência dos comandos não comprova agendamento, notificação, cópia externa ou restauração. O resultado verificado de 07/12/2026 está em [operacao-canais.md](evidencias/lancamento-2026-12-07/operacao-canais.md).
+
+## Preparação do operador
+
+- Use credencial própria do operador, CA verificada e alvo explícito. Não reutilize `.env` de outro checkout. Não copie senhas para terminal, histórico, relatório ou conversa.
+- Defina `YF_DIR_BACKUPS` em armazenamento persistente restrito. O CLI de backup grava em `<raiz>/tenant_<slug>/`; arquivos antigos na raiz permanecem preservados e precisam de inventário separado.
+- Confirme `YF_CHAVES_DADOS`, `YF_VERSAO_CHAVE_DADOS` e `YF_CHAVE_INDICES` no processo antes da cópia hospedada. O CLI recusa a ausência das chaves antes de conectar ou escrever. O formato lógico legado permanece apenas para compatibilidade e testes de restauração. Não use exportação JSON como resguardo: ela exclui verificadores de senha, sessões e tabelas internas.
+
+## Rotina proposta e prova de funcionamento
+
+A cadência proposta é backup diário, inventário diário de retenção e ensaio mensal de recuperação. O titular precisa confirmar o RPO e RTO aceitáveis; não há compromisso medido de recuperação nesta evidência. Um operador e um destino de alertas precisam ser escolhidos por quem detém o serviço, sem atribuição fictícia no documento.
+
+1. No host externo que ficará ligado, execute `npm run backup -- <tenant>` para cada assinante enumerado e autorizado, com chaves e diretório persistente. Capture apenas horário, código de saída, versão do candidato, contagem e digest do resguardo. Inclua o registro e um dump nativo da frota quando a estratégia exigir reconstruir DDL e papéis; o backup lógico de tenant sozinho não cobre o desastre da plataforma.
+2. Confirme abertura autenticada e última cópia de **cada** schema. O corte de migração não equivale ao backup diário; uma cópia antiga e não vazia pode estar íntegra e ainda perder todas as escritas posteriores. Alertar por cópia ausente, mais de 24 h, falha no comando e execução ausente.
+3. Execute `node src/ferramentas/expurgar-anexos.mjs <tenant> --json` para enumerar anexos vencidos em cada schema. O default é seco. Código 2 informa pendência; código 1, falha. A aplicação deliberada usa `--aplicar` e deve ser autorizada para o alvo e a política. O comando não agenda e não apaga contas.
+4. Execute `npm run retencao:varrer -- --json` em modo seco para contas canceladas. Código 2 significa retenção vencida sem aplicação; 3 significa registro vazio e exige conferir alvo. `--aplicar` destrói contas vencidas; não adicionar automaticamente a esta auditoria.
+5. No agendador externo, registre comando, identidade, fuso, próxima execução, última execução e exit code. Configure alerta também para falta de heartbeat, não apenas falha retornada. Simule falha sem dados reais e comprove recebimento no destino escolhido. Execute duas ocorrências reais de backup antes de marcar a rotina ativa.
+
+Não há configuração de cron em `vercel.json` deste candidato. O agendador não deve ser um timer da função web: cada réplica poderia disparar exclusões. Sem acesso ao host e ao destino de alerta, a rotina permanece pendente.
+
+## Recuperação fora do perfil Windows
+
+O arquivo `chaves-e-papeis.dpapi` depende do perfil Windows. Copiá-lo junto ao `.yfbackup` para outro computador não torna a recuperação portátil. Os scripts desta alteração oferecem um pacote autenticado por AES-256-GCM com chave derivada por scrypt e parâmetros fixos; precisam da frase secreta do titular, guardada separadamente em cofre acessível no desastre.
+
+No PowerShell 7 do perfil que consegue abrir o DPAPI, execute com destino novo em volume de recuperação externo ao repositório:
+
+```powershell
+./infra/operacao/exportar-recuperacao-dpapi.ps1 `
+  -ArquivoDpapi "$env:LOCALAPPDATA/yFinnance/etapa-1/producao/chaves-e-papeis.dpapi" `
+  -ArquivoCa "$env:LOCALAPPDATA/yFinnance/etapa-1/producao/prod-ca-2021.crt" `
+  -Destino 'E:/recuperacao-yf/chaves.yfrecovery'
+```
+
+O script pede a frase secreta duas vezes, abre o DPAPI apenas em memória, incorpora a CA e grava somente material cifrado. Recusa sobrescrever destino existente. Restrinja a ACL do destino no Windows e armazene cópia em local separado da máquina; `mode 0600` do Node não substitui ACL no Windows. O pacote contém material administrativo sensível mesmo cifrado. O cofre, a frase e o disco externo não foram provisionados por esta execução.
+
+Em outro perfil ou plataforma com Node 22+, `abrirMaterial(pacote, senha)` de `infra/operacao/recuperacao-portatil.mjs` devolve o material em memória, sem dependência de Windows/DPAPI. A CLI `validar <arquivo>` lê `{"senha":"..."}` apenas da entrada padrão e imprime somente sucesso/erro. Nunca escreva essa entrada no histórico; use prompt protegido ou integração do cofre. O pacote guarda `chavesEPapeis.dados`, `indice`, `runtime`, `provisionador` e CA. A versão de chave correspondente aos resguardos conferidos é 1; preserve todas as versões após futuras rotações. Não adivinhe credenciais de conexão: as chaves não preservam servidor, identificador do projeto ou papéis completos. Registre esses metadados públicos e o procedimento de obtenção da credencial do operador no cofre.
+
+Portabilidade só estará concluída após o titular gerar o pacote real, guardá-lo fora deste computador, reabri-lo em outro perfil e restaurar um resguardo em Postgres isolado. O teste sintético do módulo é prova de funcionamento do formato; não substitui esses quatro passos.
+
+## Ensaio de restauração isolada
+
+O ensaio executado está em `evidencias/lancamento-2026-12-07/restauracao-nativa.json`.
+Reprodução local, depois de preparar o laboratório e a QA sintética:
+`node infra/operacao/ensaiar-restauracao-local.mjs`. Ele verifica o alvo fixo,
+restaura DDL/dados/papéis em container novo sem rede, confere saldos/faturas
+sob `yf_runtime` e remove somente esse container identificado. Resguardos
+sintéticos permanecem em `.vercel/resguardo-nativo-*`, fora do Git. Não executá-lo
+com dados reais nem confundir essa prova com recuperação do cofre de produção.
+
+1. Use PostgreSQL 17 compatível em banco novo sem dados reais, CA verificada, schema e papéis do candidato, com chaves próprias sintéticas. Preserve o alvo e o pacote necessários para reproduzir o ensaio.
+2. Gere usuário, transações, pagamento, fatura e anexo sintéticos; tire resguardo autenticado. Altere os dados sintéticos depois da cópia e restaure com `npm run restaurar:tenant -- <tenant> <arquivo>`.
+3. Compare contagens, saldos, total da fatura, bytes do anexo, integridade e acesso isolado de outro assinante antes/depois. Confirme autenticação recusada com senha/chave errada e que a trilha anterior de auditoria permanece. Registre o tempo para estimar RTO e o instante da cópia para RPO.
+4. Para disaster recovery nativo, restaure DDL e dados com `pg_restore` em outro banco isolado. Restauração lógica de tenant não prova recuperação dos papéis e do registro. Não conecte scripts de ensaio ao banco de produção; não restaure resguardos reais neste laboratório sintético.
+
+## Exclusão e cópias históricas
+
+Excluir um schema não apaga resguardos do operador, WAL/PITR do provedor, logs ou histórico das plataformas de mensagens. Antes de anunciar apagamento completo, inventarie cada armazenamento e seus prazos reais. Os dumps `pre-migracao`, `pre-restauracao`, exportações antigas e resguardos nativos estão fora da rotação de rotina. Nada foi removido nesta execução. A política de destino/prazo dessas classes e a prevenção de reintrodução de titulares excluídos em uma restauração permanecem decisões do titular/operador, com a validação jurídica aplicável.
+
+## Corte e retorno com banco cifrado
+
+A branch de validação `lancamento/validacao-2026-12-07` tem deploy Git automático
+desabilitado especificamente em `vercel.json`, conforme o [contrato da Vercel](https://vercel.com/docs/project-configuration/git-configuration).
+Isso permite guardar a revisão no Git sem iniciar Preview com variáveis antigas
+e banco de isolamento não comprovado. Não altera o comportamento da main. Depois
+de configurar homologação isolada, usar deploy explícito no projeto/conta
+conferidos, ou remover esse bloqueio da branch em alteração validada. Um push
+dessa branch não é uma publicação e não resolve a indisponibilidade do preview.
+
+Antes de qualquer alteração remota, confirmar projeto/conta Vercel e ref do banco
+no registro da execução. Nunca inferir o alvo pelo rótulo “dev”. Guardar os IDs de
+deploy e hashes, o inventário de versões de chaves e o instante do resguardo. A
+revisão anterior 5166078 não é um retorno compatível após migrations novas: já
+recusa históricos com migrations ausentes, como demonstrou o preview antigo.
+
+1. Cumprir os portões comerciais, operacionais e de canais; preparar janela sem
+   escritas, inclusive webhooks e consumidores. Não trocar domínio enquanto houver
+   escrita em um dos lados sem uma estratégia ensaiada de reconciliação.
+2. Gerar resguardo cifrado por tenant, do registro e dump nativo que inclua DDL e
+   papéis. Autenticar os arquivos, copiar as chaves de todas as versões para o
+   destino de recuperação e comprovar restauração isolada. A cópia local DPAPI
+   sozinha não atende esse requisito.
+3. Revisar o diff das migrations e os grants mínimos. Executar bootstrap/migrations
+   com a identidade de provisionamento/operador adequada, CA verificada e URLs
+   explícitas. Conferir histórico, checksums, RLS, views e permissões depois.
+   Nunca editar uma migration já aplicada nem desativar guardas de integridade.
+4. Criar deploy de produção sem promover alias. Conferir saúde, login, isolamento,
+   revogação, CRUD sintético, envio idempotente, importação e integrações habilitadas.
+   Promover apenas o ID conferido; registrar alias, revisão e horário.
+5. Acompanhar inicialmente saúde, 5xx, latência, webhooks e autorização. Qualquer
+   acesso cruzado, duplicação financeira, falha de login ou cobrança/provisionamento
+   interrompe a liberação. Não inventar uma janela de observação concluída.
+6. Retorno de código exige pacote com **todas** as migrations já presentes no banco
+   e compatível com a cifra e as chaves atuais. Preferir correção aditiva/rollback
+   de código compatível. Restaurar snapshot antigo depois de novas escritas perde
+   dinheiro e eventos: só após suspender escritas, resguardar o estado novo e
+   reconciliar essas escritas em ambiente isolado. Um simples alias para 5166078
+   não é plano de recuperação válido para este candidato.
+
+## Suporte e recuperação de acesso
+
+Não pedir senhas, chaves ou documentos financeiros em chat aberto. Operador deve
+verificar a identidade pelo procedimento adotado pelo controlador, registrar a
+ação e revogar sessões quando cabível. O procedimento técnico para recuperar um
+operador perdido está em [admin.md](admin.md), incluindo criação de substituto e
+desativação do antigo. Não alterar ADMIN_SENHA_HASH esperando substituir um
+operador existente: o bootstrap preserva contas existentes por desenho.
+
+Faltam responsável e canal de suporte publicados, critério de verificação do
+titular e prova do circuito de recuperação. Sem esses elementos não declarar
+suporte/recuperação de acesso em produção prontos.
+
+## Entrega dos canais
+
+Telegram requer `getMe`, `getWebhookInfo` atual (URL, fila e erro), assinatura/segredo incorreto recusado e prova no chat de teste de texto, foto, PDF, edição e confirmação, reentrega sem duplicação e revogação. O bot existir e o token abrir no DPAPI não comprovam a entrega atual.
+
+WhatsApp requer credencial válida no mesmo sandbox do ensaio, permissões da WABA e número correto, respostas `delivered` e visíveis ao testador, inclusive TXT e link para WAV incompatível, com link aberto pelo chat. O aceite da Graph API sozinho não basta: a etapa 4 registrou `failed/130497` depois do aceite. Consulte o [chamado 29508307565502431](https://business.facebook.com/direct-support/case-detail/29508307565502431/) em leitura, sem novo envio ao suporte.
+
+Instagram permanece no escopo: conta profissional de teste, papel de testador, configuração de login compatível, permissões e token precisam existir antes do Direct e do teste entre canais. Depois, provar vínculo, texto, imagem/documentos, revisão, confirmação, duplicação, revogação e separação de titular/canal. Não habilitar nenhum canal apenas por testes simulados. Sem acesso ao painel ou à conta de teste, registre o bloqueio concreto e preserve os webhooks desabilitados no destino público.

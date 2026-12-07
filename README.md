@@ -22,16 +22,17 @@ inclui Postgres, Stripe, Telegram, Claude e OpenRouter.
 Não há duplo clique. O produto é um deploy.
 
 ```bash
-npm ci                      # instala a única dependência
+npm ci                      # instala as dependências fixadas no lockfile
 npm run banco:preparar      # bootstrap + migrations, contra o alvo escolhido
 npm test                    # a suíte, contra um Postgres de verdade
 vercel deploy               # publica a função e a interface
 ```
 
-⚠️ **`npm run banco:preparar` recebe o alvo por ARGUMENTO, e não do `.env`.** Um
-comando que recebe o alvo numa variável não pode ter um passo que pergunta o
-alvo a outra — isso já aconteceu, preparou dois bancos diferentes na mesma
-execução, e está registrado no **ADR-0066**.
+`banco:preparar` usa `DATABASE_URL_SESSAO` em todos os passos, inclusive nas
+migrations do registro (ADR-0066). Confira host, banco, papel, ambiente e CA
+antes da execução. Para ensaios, use banco isolado e dados sintéticos; o `.env`
+antigo deste projeto aponta para produção. O executor
+`node infra/executar-suite-local-isolada.mjs` verifica o alvo local antes da suíte.
 
 **Pré-requisito:** Node 22 ou superior, e um Postgres alcançável em
 `DATABASE_URL`. Tudo o que precisa ser declarado está em **`.env.example`**, com
@@ -45,6 +46,7 @@ O app serve **um** assinante ou **muitos**, e a escolha é obrigatória:
 |---|---|
 | `YF_ASSINANTE` | um assinante por instância (ADR-0040). O schema dele nasce na subida se ainda não existir |
 | `YF_DOMINIO_ASSINANTES` | multi-assinante: `<assinante>.<domínio>` resolve contra o registro |
+| `YF_URL_CADASTRO` | cadastro e acesso por `?conta=<slug>` na mesma origem, via Stripe Checkout hospedado (ADR-0068) |
 
 ⛔ **Nenhuma das duas não é um modo — é um app quebrado que sobe dizendo que
 está bem.** Sem saber de quem é o banco, o entrypoint servia o schema do
@@ -343,11 +345,31 @@ com um erro que fala de rede. **ADR-0064**.
 | `vazamento-infra.test.mjs` | só a rota de diagnóstico expõe dado do host (versão, plataforma) |
 | `vercel-pacote.test.mjs` | o pacote da função leva os binários que o pdf.js carrega por `require` dinâmico |
 | `webhook.test.mjs` | o webhook do Stripe pela pilha HTTP de verdade |
+| `auth-revogacao-concorrencia.test.mjs` | bloqueio de tentativas paralelas e revogação da sessão atual preservando outro navegador |
+| `admin-idempotencia.test.mjs` | criação concorrente/replay entrega a senha original uma vez por intenção, com resposta cifrada e isolamento por operador autor |
+| `comprovante-campos-seguros.test.mjs` | campos estruturados do comprovante não são substituídos por números ou instruções do texto |
+| `confiabilidade-financeira.test.mjs` | pagamentos concorrentes, edição protegida, recorrências, rollover, estorno, teto e reversão de importação |
+| `envio-idempotente.test.mjs` | chave e conteúdo estáveis após resposta incerta nos formulários legados |
+| `logout-revogacao.test.mjs` | resposta de logout espera o banco e propaga falha de revogação |
+| `operacao-portatil.test.mjs` | recuperação autenticada portátil e exportação sem credenciais de autenticação |
+| `parcelamentos-chave-http.test.mjs` | os dois caminhos HTTP exigem chave antes de tocar o banco |
+| `parcelamentos-idempotencia.test.mjs` | replay cifrado, concorrência, rollback, isolamento e conversão idempotente de lançamento |
+| `parcelamentos-lock.test.mjs` | edição e conversão concorrentes usam a mesma ordem de locks, com espera confirmada pelo PostgreSQL |
+| `csv-limites.test.mjs` | teto de linhas, colunas e células impede expansão de CSV hostil, preservando 50 mil lançamentos válidos |
+| `ciclo-tenant.test.mjs` | DROP e registro no mesmo commit, cache miss sem ressurreição, privilégios mínimos/RLS e disputa entre dois titulares com runtime de uma conexão |
+| `seguranca-origem-cookie.test.mjs` | mutações exigem Origin do próprio Host e cookies de refresh homônimos são recusados como ambíguos |
+| `reconciliacao-corrente.test.mjs` | resolução usa o saldo atual, serializa concorrência e preserva recusa e modo ignorar |
+| `renovacao-sessao.test.mjs` | renovações simultâneas compartilham a mesma Promise, inclusive falha e nova tentativa |
+| `stripe-reconciliacao.test.mjs` | eventos usam o estado remoto atual, preço e modo corretos, inclusive cancelamento antes de excluir |
+| `telegram-retry-atomico.test.mjs` | falha de persistência permite reentrega sem perder mensagem ou duplicar efeito |
+| `tls-pg.test.mjs` | URL não desliga TLS nem troca a CA; certificado incorreto é recusado no banco isolado |
+| `auditoria-privacidade.test.mjs` | trilha conserva ação e operador sem perpetuar email do assinante excluído |
+| `preparar-banco-protecao.test.mjs` | recriação conta tabelas físicas cifradas, falha fechado e bloqueia escritas entre contagem e decisão |
 
 Para subir o servidor sem abrir o navegador:
 
 ```bash
-npm run iniciar:sem-navegador
+npm run iniciar:hospedado
 ```
 
 ---
@@ -375,7 +397,7 @@ Verificado **por teste**, e não por leitura:
 
 Dependem de uma pessoa, e **não** dá para automatizar aqui:
 
-- [ ] **uma assinatura real de ponta a ponta**, do Payment Link ao webhook
+- [ ] **ciclo completo em sandbox**, do cadastro e Checkout hospedado ao webhook, provisionamento, uso, portal e atualização do acesso; conferir live sem cobrar
 - [ ] **uma mensagem digitada no Telegram de verdade** virando pendência. O
       webhook está pronto e provado com entrega sintética contra o preview; o
       que falta é o token de um bot real

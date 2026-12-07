@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "origem": "https://localhost:3187",
+  "dados": "sinteticos",
+  "verificado_em": "2026-12-07T14:50:38.590Z",
+  "verificacao": "lista recarregada após desativação pela API mostra DESATIVADO; 4 tamanhos/temas sem transbordamento",
+  "capturas": [
+    "operador-1280-claro.png",
+    "operador-1280-escuro.png",
+    "operador-375-claro.png",
+    "operador-375-escuro.png"
+  ]
+}

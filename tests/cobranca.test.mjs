@@ -17,7 +17,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import { aplicarEvento, eventoProcessado } from '../src/cobranca.mjs';
+import { aplicarEvento, eventoProcessado, comClienteStripeBloqueado } from '../src/cobranca.mjs';
+import pg from 'pg';
+import { abrir as abrirHandle } from '../src/core/banco.mjs';
 import { registroMigrado, fecharBanco } from './ajuda.mjs';
 
 const T0 = new Date('2026-08-17T12:00:00.000Z');
@@ -586,4 +588,110 @@ test('AUD-004: o INADIMPLENTE que compra de novo com o mesmo e-mail volta a ter 
   assert.equal(assinantes.temAcesso(a, { agora: maisDias(10) }), true);
 
   fim();
+});
+
+test('A6-01: cancelamento e falha no mesmo segundo terminam cancelados nas duas ordens', async () => {
+  for (const tipos of [['invoice.payment_failed', 'customer.subscription.deleted'],
+    ['customer.subscription.deleted', 'invoice.payment_failed']]) {
+    const db = await registroMigrado();
+    try {
+      const { tenant } = await aplicarEvento(db, checkoutPago('empate@example.invalid'));
+      for (const tipo of tipos) await aplicarEvento(db, eventoDeAssinatura(tipo, { quando: maisDias(1) }));
+      const a = await assinantes.porTenant(db, tenant);
+      assert.equal(a.estado, 'cancelada');
+      assert.ok(a.retencao_ate);
+      assert.equal(assinantes.temAcesso(a), false);
+    } finally { await fecharBanco(db); }
+  }
+});
+
+test('estado atual restaura pagamento recuperado mesmo com gatilho antigo e reentrega não aplica duas vezes', async (t) => {
+  const db = await registroMigrado();
+  try {
+    const { tenant } = await aplicarEvento(db, checkoutPago('renovacao@example.invalid'));
+    const stripe = { chaveSecreta: 'rk_test_ficticia', livemode: false, priceId: 'price_yf' };
+    let remoto = 'past_due';
+    const buscarStripe = async () => Response.json({ id: 'sub_1', customer: 'cus_1', livemode: false,
+      status: remoto, items: { has_more: false, data: [{ price: { id: 'price_yf' }, quantity: 1 }] } });
+    // criarServidor usa null quando não há transporte injetado. A fronteira
+    // global continua dublada, mas exercitamos o mesmo default de produção.
+    t.mock.method(globalThis, 'fetch', buscarStripe);
+    const opcoes = { stripe, buscarStripe: null };
+    const falha = { ...eventoDeAssinatura('invoice.payment_failed', { quando: maisDias(3) }), livemode: false };
+    await aplicarEvento(db, falha, opcoes);
+    assert.equal((await assinantes.porTenant(db, tenant)).estado, 'inadimplente');
+    remoto = 'active';
+    const recuperada = { ...eventoDeAssinatura('invoice.paid', { quando: maisDias(1) }), livemode: false };
+    const aplicado = await aplicarEvento(db, recuperada, opcoes);
+    assert.equal(aplicado.assinante.estado, 'ativa');
+    assert.equal(aplicado.assinante.graca_ate, null);
+    assert.equal(aplicado.assinante.ultimo_evento_em, maisDias(3).toISOString());
+    assert.equal((await aplicarEvento(db, recuperada, opcoes)).novo, false);
+    remoto = 'canceled';
+    const concorrentes = ['invoice.paid', 'customer.subscription.updated'].map((tipo) =>
+      ({ ...eventoDeAssinatura(tipo, { quando: maisDias(2) }), livemode: false }));
+    await Promise.all(concorrentes.map((e) => aplicarEvento(db, e, opcoes)));
+    assert.equal((await assinantes.porTenant(db, tenant)).estado, 'cancelada');
+  } finally { await fecharBanco(db); }
+});
+
+test('fatura paga avulsa não cria conta e assinatura excedente do mesmo cliente não troca vínculo', async () => {
+  const db = await registroMigrado();
+  try {
+    await aplicarEvento(db, { id: evt(), type: 'invoice.paid', created: emSegundos(T0),
+      data: { object: { customer: 'cus_novo', customer_email: 'avulsa@example.invalid' } } });
+    assert.equal(await assinantes.quantos(db), 0);
+    const { tenant } = await aplicarEvento(db, checkoutPago('vinculo@example.invalid'));
+    const excedente = eventoDeAssinatura('customer.subscription.deleted', { quando: maisDias(1), subscription: 'sub_excedente' });
+    assert.equal((await aplicarEvento(db, excedente)).conflitoDeVinculo, true);
+    const a = await assinantes.porTenant(db, tenant);
+    assert.equal(a.estado, 'ativa');
+    assert.equal(a.stripe_subscription_id, 'sub_1');
+  } finally { await fecharBanco(db); }
+});
+
+test('exclusão mantém lock do cliente até apagar registro e checkout atrasado não recria conta', async () => {
+  const db = await registroMigrado();
+  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false }, max: 3 });
+  const paralelo = abrirHandle(db.schema, { pool });
+  let liberar;
+  let avisar;
+  const pronto = new Promise((r) => { avisar = r; });
+  const portao = new Promise((r) => { liberar = r; });
+  let exclusao;
+  let webhook;
+  try {
+    const cliente = 'cus_exclusao_lock';
+    const { tenant } = await aplicarEvento(db, checkoutPago('exclusao@example.invalid', { customer: cliente, subscription: 'sub_exclusao' }));
+    let remoto = 'active';
+    exclusao = comClienteStripeBloqueado(paralelo, cliente, async (b) => {
+      avisar(); await portao;
+      remoto = 'canceled';
+      await b.executar('delete from assinantes where tenant = $1', [tenant]);
+    });
+    await pronto;
+    const e = checkoutPago('exclusao@example.invalid', { customer: cliente, subscription: 'sub_exclusao' });
+    e.livemode = false; e.data.object.id = 'cs_test_exclusao';
+    const itens = { has_more: false, data: [{ price: { id: 'price_yf' }, quantity: 1 }] };
+    let consultas = 0;
+    webhook = aplicarEvento(paralelo, e, { stripe: { chaveSecreta: 'rk_test_ficticia', livemode: false, priceId: 'price_yf' }, // await-ok: mantém concorrência com exclusão; aguardado após liberar a trava e no finally.
+      buscarStripe: async (url) => { consultas++;
+        return Response.json(url.includes('/checkout/')
+          ? { ...e.data.object, livemode: false, status: 'complete', line_items: itens }
+          : { id: 'sub_exclusao', customer: cliente, livemode: false, status: remoto, items: itens });
+      } });
+    let esperando = false;
+    for (let i = 0; i < 100 && !esperando; i++) {
+      esperando = Number((await paralelo.um(`select count(*) n from pg_locks where locktype = 'advisory'
+        and not granted and classid = ((hashtextextended($1,0) >> 32) & 4294967295)::oid
+        and objid = (hashtextextended($1,0) & 4294967295)::oid`, ['stripe-cliente:' + cliente])).n) > 0;
+    }
+    assert.equal(esperando, true);
+    assert.equal(consultas, 0, 'consulta do webhook ocorreu antes de concluir a exclusão');
+    liberar(); await exclusao; await webhook;
+    assert.equal(await assinantes.quantos(db), 0);
+  } finally {
+    liberar(); await exclusao; await webhook;
+    await pool.end(); await fecharBanco(db);
+  }
 });

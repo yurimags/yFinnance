@@ -1,0 +1,21 @@
+{
+  "verificado_em": "2026-12-07T15:11:09.4845076Z",
+  "servidor_qa_encerrado": true,
+  "container_sintetico_removido": "yf-lancamento-20261207",
+  "volume_anonimo_removido": true,
+  "container_restauracao_removido": true,
+  "resguardos_locais_preservados": [
+    "resguardo-nativo-1796656096886",
+    "resguardo-nativo-1796656117433"
+  ],
+  "evidencias_preservadas": true,
+  "recursos_producao_alterados": false,
+  "stripe_sandbox_evidencia": {
+    "motivo_retencao": "evidencia do ensaio remoto de valor zero, sem meio de pagamento",
+    "cliente": "cus_VlXqVUUFvkVUVj",
+    "email": null,
+    "livemode": false,
+    "status": "canceled",
+    "assinatura": "sub_1Uk0ma2MjwEX0arvc6mB3XSU"
+  }
+}

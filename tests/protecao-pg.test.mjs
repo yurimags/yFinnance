@@ -11,6 +11,7 @@ import {criarSchema, dropSchema} from '../src/core/esquemas.mjs';
 import {criarBackup} from '../src/core/backup.mjs';
 import {restaurarTenant} from '../src/manutencao.mjs';
 import {abrirBackup} from '../src/core/chaves-dados.mjs';
+import {opcoesTlsPg} from '../src/core/tls-pg.mjs';
 
 const operador = new URL(process.env.DATABASE_URL);
 const execucaoLocal = operador.hostname === '127.0.0.1';
@@ -20,7 +21,7 @@ const url = process.env.YF_DATABASE_URL_TESTE_EXECUCAO || (execucaoLocal ? opera
 test('Migração, saldos, faturas e restauração com o papel de execução sob RLS', {
   skip: !url || !process.env.YF_CHAVES_DADOS,
 }, async () => {
-  const pool = new pg.Pool({connectionString:url, ssl:{rejectUnauthorized:false}, max:1});
+  const pool = new pg.Pool({...opcoesTlsPg(url), max:1});
   const a = 't' + randomBytes(12).toString('hex');
   const b = 't' + randomBytes(12).toString('hex');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'yf-protecao-'));
@@ -85,9 +86,15 @@ test('Migração, saldos, faturas e restauração com o papel de execução sob 
     assert.throws(()=>abrirBackup(JSON.stringify(envelope),legado.schema));
     await transacao(execA, x=>x.executar('update transacoes set valor_centavos = -5577'));
     assert.equal((await execA.um('select total_centavos from v_faturas')).total_centavos,-5577);
+    // A12-102: simula sequência recém-criada no destino do desastre. O teste
+    // não a recompõe; restaurarTenant precisa fazê-lo, ou o INSERT colide.
+    const sequencia=await legado.um("select pg_get_serial_sequence(quote_ident($1)||'._yf_contas','conta_id') seq",[legado.schema]);
+    await legado.um('select setval($1,1,false)',[sequencia.seq]);
     await restaurarTenant(a,backup,{dirBackups:temp});
     assert.deepEqual(await execA.todos('select conta_id,saldo_centavos from v_saldos order by conta_id'),saldos);
     assert.deepEqual(await execA.todos('select fatura_id,total_centavos from v_faturas order by fatura_id'),faturas);
+    const novaConta=await criarConta(execA,'Conta depois de restaurar',0);
+    assert.ok(novaConta.conta_id>Math.max(...saldos.map(c=>c.conta_id)),'restauração recompõe sequência antes da próxima escrita');
   } finally {
     await pool.end();
     await dropSchema(a);

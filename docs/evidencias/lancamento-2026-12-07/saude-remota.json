@@ -1,0 +1,20 @@
+[
+  {
+    "url": "https://yfinnance.vercel.app/api/saude",
+    "status": 200,
+    "ms": 2187,
+    "verificado_utc": "2026-12-07T14:45:32.3838748Z"
+  },
+  {
+    "url": "https://yfinnance.vercel.app/api/cadastro/oferta",
+    "status": 401,
+    "ms": 299,
+    "verificado_utc": "2026-12-07T14:45:32.6946159Z"
+  },
+  {
+    "url": "https://yfinnance-preview.vercel.app/api/saude",
+    "status": 503,
+    "ms": 717,
+    "verificado_utc": "2026-12-07T14:45:33.4126262Z"
+  }
+]

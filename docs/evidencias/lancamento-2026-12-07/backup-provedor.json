@@ -1,0 +1,11 @@
+{
+  "verificado_em": "2026-12-07T14:59:30.2281128Z",
+  "project_ref": "qogpfhaeqlgznkrwanjl",
+  "organization_id": "pfmxgopwazrcsnkbhxjn",
+  "plano": "Free",
+  "backups_agendados_incluidos": false,
+  "fonte": "https://supabase.com/dashboard/project/qogpfhaeqlgznkrwanjl/database/backups/scheduled",
+  "observado": "Free Plan does not include project backups",
+  "alteracoes": 0,
+  "upgrade": false
+}

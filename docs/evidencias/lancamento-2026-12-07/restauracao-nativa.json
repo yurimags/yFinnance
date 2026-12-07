@@ -1,0 +1,32 @@
+{
+  "ok": true,
+  "verificado_em": "2026-12-07T15:08:49.965Z",
+  "dados": "somente sintéticos",
+  "destino": "container novo sem rede e sem portas publicadas",
+  "duracao_ms": 12532,
+  "sha256_dump": "a3f36f088b56754d62b5d7c6c7dbbeeb3696068b20fe301a8a9fe7e48a22c5ee",
+  "bytes_dump": 2511583,
+  "tenants": {
+    "teste-qa-alfa": {
+      "saldos": 6,
+      "faturas": 1
+    },
+    "teste-qa-beta": {
+      "saldos": 0,
+      "faturas": 0
+    }
+  },
+  "papeis": [
+    {
+      "rolname": "yf_provisionador",
+      "rolsuper": false,
+      "rolbypassrls": false
+    },
+    {
+      "rolname": "yf_runtime",
+      "rolsuper": false,
+      "rolbypassrls": false
+    }
+  ],
+  "credenciais": "senhas dos papéis não exportadas; contexto de cifra sintético passado somente por stdin"
+}

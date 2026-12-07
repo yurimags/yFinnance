@@ -1,0 +1,654 @@
+TAP version 13
+# Subtest: FORMA: só `<tenant>.<domínio>` casa, com UM rótulo e a forma estreita
+ok 1 - FORMA: só `<tenant>.<domínio>` casa, com UM rótulo e a forma estreita
+  ---
+  duration_ms: 763.5309
+  type: 'test'
+  ...
+# Subtest: FORMA: sem domínio declarado, a família inteira está DESLIGADA
+ok 2 - FORMA: sem domínio declarado, a família inteira está DESLIGADA
+  ---
+  duration_ms: 0.3248
+  type: 'test'
+  ...
+# Subtest: FORMA: `hostSemPorta` não estraga IPv6 nem host sem porta
+ok 3 - FORMA: `hostSemPorta` não estraga IPv6 nem host sem porta
+  ---
+  duration_ms: 0.122
+  type: 'test'
+  ...
+# 11:37:44  auth          conta criada: usuario \#1 (assinante tf3e6bc7f729250307a97798138947515)
+# 11:37:44  http          POST /api/auth/registrar -> 201 (589ms)
+# 11:37:44  auth          conta criada: usuario \#1 (assinante t7db2111ed92d1923718fdb6d48d43192)
+# 11:37:44  http          POST /api/auth/registrar -> 201 (534ms)
+# 11:37:44  http          POST /api/contas -> 201 (37ms)
+# 11:37:45  http          GET /api/contas -> 200 (26ms)
+# 11:37:45  http          GET /api/contas -> 200 (28ms)
+# Subtest: SUBDOMÍNIO: cada assinante recebe o PRÓPRIO banco
+ok 4 - SUBDOMÍNIO: cada assinante recebe o PRÓPRIO banco
+  ---
+  duration_ms: 1234.248
+  type: 'test'
+  ...
+# 11:37:45  http          AVISO: POST /api/auth/registrar -> 409 (requisição recusada)
+# 11:37:45  http          POST /api/auth/registrar -> 409 (14ms)
+# 11:37:45  auth          login: usuario \#1 (assinante tf3e6bc7f729250307a97798138947515)
+# 11:37:45  http          POST /api/auth/login -> 200 (69ms)
+# 11:37:45  http          AVISO: POST /api/auth/registrar -> 409 (requisição recusada)
+# 11:37:45  http          POST /api/auth/registrar -> 409 (15ms)
+# 11:37:45  auth          login: usuario \#1 (assinante t7db2111ed92d1923718fdb6d48d43192)
+# 11:37:45  http          POST /api/auth/login -> 200 (63ms)
+# 11:37:45  http          GET /api/contas -> 200 (28ms)
+# 11:37:45  http          GET /api/contas -> 200 (27ms)
+# 11:37:45  http          AVISO: GET /api/contas -> 401 (sessão expirada)
+# 11:37:45  http          GET /api/contas -> 200 (27ms)
+# 11:37:45  http          AVISO: GET /api/contas -> 401 (sessão expirada)
+# Subtest: TOKEN: o de um assinante NÃO abre o outro, nem apontando o Host
+ok 5 - TOKEN: o de um assinante NÃO abre o outro, nem apontando o Host
+  ---
+  duration_ms: 280.1837
+  type: 'test'
+  ...
+# 11:37:45  http          AVISO: GET /api/contas -> 404 (requisição recusada)
+# Subtest: HOST DESCONHECIDO: subdomínio que não é de ninguém dá 404, NUNCA o banco base
+ok 6 - HOST DESCONHECIDO: subdomínio que não é de ninguém dá 404, NUNCA o banco base
+  ---
+  duration_ms: 6.3482
+  type: 'test'
+  ...
+# 11:37:45  http          AVISO: GET /api/contas -> 403 (header Host não permitido: a.b.yfinnance.exemplo.com)
+# Subtest: HOST FORA DA FORMA é barrado na CAMADA 3, antes de qualquer resolução
+ok 7 - HOST FORA DA FORMA é barrado na CAMADA 3, antes de qualquer resolução
+  ---
+  duration_ms: 1.4955
+  type: 'test'
+  ...
+# 11:37:45  http          AVISO: GET /api/contas -> 400 (este endereço não pertence a nenhum assinante; use o subdomínio da sua conta)
+# Subtest: DOMÍNIO RAIZ: sem subdomínio, a API de dados NÃO serve o banco base
+ok 8 - DOMÍNIO RAIZ: sem subdomínio, a API de dados NÃO serve o banco base
+  ---
+  duration_ms: 1.1901
+  type: 'test'
+  ...
+# 11:37:45  auth          conta criada: usuario \#1 (assinante tafaedf8f893e96bf914f32c13ccc8734)
+# 11:37:45  http          POST /api/auth/registrar -> 201 (550ms)
+# 11:37:45  http          GET /api/contas -> 200 (31ms)
+# 11:37:45  http          AVISO: GET /api/contas -> 402 (assinatura cancelada)
+# Subtest: ENTITLEMENT: assinatura CANCELADA fecha a porta, com 402 e o motivo
+ok 9 - ENTITLEMENT: assinatura CANCELADA fecha a porta, com 402 e o motivo
+  ---
+  duration_ms: 614.157
+  type: 'test'
+  ...
+# 11:37:46  auth          conta criada: usuario \#1 (assinante t42cc0c8c2cf324b9a7ba4ec79949a480)
+# 11:37:46  http          POST /api/auth/registrar -> 201 (448ms)
+# 11:37:46  http          GET /api/contas -> 200 (19ms)
+# 11:37:46  http          AVISO: GET /api/contas -> 402 (assinatura inadimplente)
+# Subtest: ENTITLEMENT: dentro da GRAÇA o acesso continua; fora dela, cai
+ok 10 - ENTITLEMENT: dentro da GRAÇA o acesso continua; fora dela, cai
+  ---
+  duration_ms: 497.9648
+  type: 'test'
+  ...
+# 11:37:46  auth          conta criada: usuario \#1 (assinante t4c314d5b278e414adc1168decff5ba1e)
+# 11:37:46  http          POST /api/auth/registrar -> 201 (454ms)
+# 11:37:46  auth          login: usuario \#1 (assinante t4c314d5b278e414adc1168decff5ba1e)
+# 11:37:46  http          POST /api/auth/login -> 200 (64ms)
+# 11:37:46  http          GET /api/auth/eu -> 200 (17ms)
+# 11:37:47  http          AVISO: GET /api/contas -> 402 (assinatura cancelada)
+# Subtest: ENTITLEMENT: sem assinatura, o LOGIN continua funcionando
+ok 11 - ENTITLEMENT: sem assinatura, o LOGIN continua funcionando
+  ---
+  duration_ms: 565.701
+  type: 'test'
+  ...
+# Subtest: ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 7 caminhos
+ok 12 - ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 7 caminhos
+  ---
+  duration_ms: 0.3379
+  type: 'test'
+  ...
+# 11:37:47  auth          conta criada: usuario \#1 (assinante t50929de71580a80170b4ad422d9df438)
+# 11:37:47  http          POST /api/auth/registrar -> 201 (461ms)
+# 11:37:47  http          AVISO: GET /api/estado -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/integridade -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/backup -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/exportar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/auditoria -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/contas -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/contas -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/categorias -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/categorias -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/categorias/sugerir -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/transacoes -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/transacoes/totais -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/transacoes/meses -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/transacoes/sugestoes -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/tags -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/transacoes -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/transacoes/lote -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/importar/upload -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/importar/arquivos -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/importar/inspecionar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/importar/previa -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/importar/lotes -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/importar/perfis -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/importar/confirmar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/importar/perfis -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/faturas -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/faturas/projecao -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/faturas/vincular -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/parcelamentos -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/parcelamentos/nao-agrupados -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/parcelamentos -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/reconciliacoes -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/reconciliacoes/analisar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/reconciliacoes -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/assinaturas -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/assinaturas/projecao -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/assinaturas/nao-cadastradas -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/assinaturas -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/assinaturas/desvincular -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/orcamentos -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/orcamentos/alertas -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: PUT /api/orcamentos -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/orcamentos/copiar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/fluxo -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/relatorios -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/assinaturas/provisionar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/assinante -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/cadastro/oferta -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/cadastro/checkout -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/cadastro/concluir -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/cadastro/entrar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/telegram/webhook -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/admin/login -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/admin/logout -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/admin/eu -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/admin/admins -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/admin/admins -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/admin/planos -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/admin/assinantes -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/admin/auditoria -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/auth/registrar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/auth/sessoes -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/auth/senha -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/auth/revogar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/whatsapp/webhook -> 404 (requisição recusada)
+# 11:37:47  http          GET /api/whatsapp/webhook -> 404 (0ms)
+# 11:37:47  http          AVISO: POST /api/whatsapp/webhook -> 404 (requisição recusada)
+# 11:37:47  http          POST /api/whatsapp/webhook -> 404 (0ms)
+# 11:37:47  http          AVISO: POST /api/assistente/whatsapp/vincular -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/assistente/whatsapp/vinculo -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/instagram/webhook -> 404 (requisição recusada)
+# 11:37:47  http          GET /api/instagram/webhook -> 404 (0ms)
+# 11:37:47  http          AVISO: POST /api/instagram/webhook -> 404 (requisição recusada)
+# 11:37:47  http          POST /api/instagram/webhook -> 404 (0ms)
+# 11:37:47  http          AVISO: POST /api/assistente/instagram/vincular -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/assistente/instagram/vinculo -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/assistente -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/assistente/telegram/vincular -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/assistente/telegram/vinculo -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: PUT /api/assistente/telegram/ia -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/entrada -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/entrada/resumo -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/entrada/texto -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/entrada/aprendido -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: PUT /api/configuracoes/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/contas/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: PUT /api/contas/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/contas/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: PUT /api/categorias/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/categorias/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/transacoes/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: PUT /api/transacoes/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/transacoes/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/transacoes/1/parcelar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/importar/lotes/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/faturas/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/faturas/1/pagamento -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/faturas/1/pagamento -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/parcelamentos/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: PUT /api/parcelamentos/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/parcelamentos/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/reconciliacoes/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/reconciliacoes/1/resolver -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/assinaturas/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: PUT /api/assinaturas/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/assinaturas/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/assinaturas/1/vincular -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/orcamentos/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/relatorios/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/admin/admins/1/desativar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: GET /api/admin/assinantes/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: PUT /api/admin/assinantes/1/plano -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: PUT /api/admin/assinantes/1/licenca -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/admin/assinantes/1/suspender -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/admin/assinantes/1/reativar -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: PUT /api/admin/assinantes/1/estado -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/admin/assinantes/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/entrada/confirmar/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: POST /api/entrada/descartar/1 -> 402 (assinatura cancelada)
+# 11:37:47  http          AVISO: DELETE /api/entrada/aprendido/1 -> 402 (assinatura cancelada)
+# Subtest: ENTITLEMENT: toda rota de dados exige assinatura — recíproco derivado de ROTAS
+ok 13 - ENTITLEMENT: toda rota de dados exige assinatura — recíproco derivado de ROTAS
+  ---
+  duration_ms: 985.9942
+  type: 'test'
+  ...
+# 11:37:48  auth          conta criada: usuario \#1 (assinante tb1199a9cda51762272423f83e281a3f0)
+# 11:37:48  http          POST /api/auth/registrar -> 201 (448ms)
+# Subtest: CADASTRO: o dono se cadastra SEM o segredo de provisionamento
+ok 14 - CADASTRO: o dono se cadastra SEM o segredo de provisionamento
+  ---
+  duration_ms: 461.5254
+  type: 'test'
+  ...
+# 11:37:48  http          AVISO: POST /api/auth/registrar -> 403 (requisição recusada)
+# 11:37:48  http          POST /api/auth/registrar -> 403 (388ms)
+# 11:37:48  auth          conta criada: usuario \#1 (assinante t875a1d73f3cd779c49fa25cee270c42f)
+# 11:37:48  http          POST /api/auth/registrar -> 201 (70ms)
+# Subtest: CADASTRO: com OUTRO e-mail é 403 — o endereço vaza, a titularidade não
+ok 15 - CADASTRO: com OUTRO e-mail é 403 — o endereço vaza, a titularidade não
+  ---
+  duration_ms: 475.3018
+  type: 'test'
+  ...
+# 11:37:49  http          AVISO: POST /api/auth/registrar -> 402 (assinatura pendente)
+# Subtest: CADASTRO: assinatura PENDENTE não cria dono nenhum
+ok 16 - CADASTRO: assinatura PENDENTE não cria dono nenhum
+  ---
+  duration_ms: 395.0794
+  type: 'test'
+  ...
+# 11:37:49  http          GET /api/auth/estado -> 200 (395ms)
+# Subtest: SCHEMA: o banco do assinante nasce na PRIMEIRA requisição, não no webhook
+ok 17 - SCHEMA: o banco do assinante nasce na PRIMEIRA requisição, não no webhook
+  ---
+  duration_ms: 416.8416
+  type: 'test'
+  ...
+# 11:37:49  http          AVISO: GET /api/auth/estado -> 404 (requisição recusada)
+# Subtest: SCHEMA: um tenant FORA do registro não faz nascer schema nenhum
+ok 18 - SCHEMA: um tenant FORA do registro não faz nascer schema nenhum
+  ---
+  duration_ms: 6.668
+  type: 'test'
+  ...
+# Subtest: DOC: o comentário de `subdominioDe` descreve a normalização de caixa que o código FAZ
+ok 19 - DOC: o comentário de `subdominioDe` descreve a normalização de caixa que o código FAZ
+  ---
+  duration_ms: 0.7199
+  type: 'test'
+  ...
+# Subtest: PROP ratear: a soma das parcelas é o total, para qualquer total e qualquer número de parcelas
+ok 20 - PROP ratear: a soma das parcelas é o total, para qualquer total e qualquer número de parcelas
+  ---
+  duration_ms: 56.8177
+  type: 'test'
+  ...
+# Subtest: PROP ratear: a prévia do navegador dá os MESMOS centavos que o servidor grava
+ok 21 - PROP ratear: a prévia do navegador dá os MESMOS centavos que o servidor grava
+  ---
+  duration_ms: 60.2964
+  type: 'test'
+  ...
+# Subtest: PROP paraCentavos(formatarBRL(c)) === c em toda a faixa do teto
+ok 22 - PROP paraCentavos(formatarBRL(c)) === c em toda a faixa do teto
+  ---
+  duration_ms: 55.9901
+  type: 'test'
+  ...
+# Subtest: PROP navegador: paraCentavos(paraCampo(c)) === c — editar um lançamento não muda o valor
+ok 23 - PROP navegador: paraCentavos(paraCampo(c)) === c — editar um lançamento não muda o valor
+  ---
+  duration_ms: 26.9652
+  type: 'test'
+  ...
+# Subtest: PROP OFX: valorOfx do TRNAMT com ponto decimal devolve os centavos exatos
+ok 24 - PROP OFX: valorOfx do TRNAMT com ponto decimal devolve os centavos exatos
+  ---
+  duration_ms: 16.6341
+  type: 'test'
+  ...
+# Subtest: PROP assistente: interpretar(formatarBRL(x)) devolve x como saída
+ok 25 - PROP assistente: interpretar(formatarBRL(x)) devolve x como saída
+  ---
+  duration_ms: 73.3218
+  type: 'test'
+  ...
+# Subtest: PROP datas: deBR(formatarBR(d)) === d, e o leitor de CSV lê a mesma data
+ok 26 - PROP datas: deBR(formatarBR(d)) === d, e o leitor de CSV lê a mesma data
+  ---
+  duration_ms: 66.4237
+  type: 'test'
+  ...
+# Subtest: PROP datas: diffDias(d, somarDias(d, k)) === k
+ok 27 - PROP datas: diffDias(d, somarDias(d, k)) === k
+  ---
+  duration_ms: 62.8197
+  type: 'test'
+  ...
+# Subtest: PROP OFX: dataOfx lê os oito primeiros dígitos e ignora hora e fuso
+ok 28 - PROP OFX: dataOfx lê os oito primeiros dígitos e ignora hora e fuso
+  ---
+  duration_ms: 21.7405
+  type: 'test'
+  ...
+# Subtest: PROP mês de referência: somar n e depois −n volta ao mesmo mês, e o navegador concorda
+ok 29 - PROP mês de referência: somar n e depois −n volta ao mesmo mês, e o navegador concorda
+  ---
+  duration_ms: 87.1407
+  type: 'test'
+  ...
+# Subtest: PROP fatura: o fechamento cai no próprio mês, no dia pedido ou no último dia quando o mês é curto
+ok 30 - PROP fatura: o fechamento cai no próprio mês, no dia pedido ou no último dia quando o mês é curto
+  ---
+  duration_ms: 11.9389
+  type: 'test'
+  ...
+# Subtest: PROP fatura: toda compra do mês cai na fatura do mês até o fechamento, e na seguinte depois dele
+ok 31 - PROP fatura: toda compra do mês cai na fatura do mês até o fechamento, e na seguinte depois dele
+  ---
+  duration_ms: 163.7089
+  type: 'test'
+  ...
+# Subtest: PROP dedupe: caixa, acento e espaço não mudam a identidade de um lançamento
+ok 32 - PROP dedupe: caixa, acento e espaço não mudam a identidade de um lançamento
+  ---
+  duration_ms: 60.694
+  type: 'test'
+  ...
+# Subtest: PROP importação: importar o mesmo extrato duas vezes deixa o banco como importar uma vez
+ok 33 - PROP importação: importar o mesmo extrato duas vezes deixa o banco como importar uma vez
+  ---
+  duration_ms: 2475.2242
+  type: 'test'
+  ...
+# Subtest: provisionar cria registro, schema migrado e o dono
+ok 34 - provisionar cria registro, schema migrado e o dono
+  ---
+  duration_ms: 778.1412
+  type: 'test'
+  ...
+# Subtest: o PRÓXIMO assinante nasce sem tocar em registrar_
+ok 35 - o PRÓXIMO assinante nasce sem tocar em registrar_
+  ---
+  duration_ms: 1726.6434
+  type: 'test'
+  ...
+# Subtest: DENTRO de um assinante, o segundo dono continua RECUSADO
+ok 36 - DENTRO de um assinante, o segundo dono continua RECUSADO
+  ---
+  duration_ms: 706.1769
+  type: 'test'
+  ...
+# Subtest: e-mail repetido é recusado, e NÃO deixa tenant órfão para trás
+ok 37 - e-mail repetido é recusado, e NÃO deixa tenant órfão para trás
+  ---
+  duration_ms: 740.6498
+  type: 'test'
+  ...
+# Subtest: falha na última etapa desfaz TUDO o que aquela chamada criou
+ok 38 - falha na última etapa desfaz TUDO o que aquela chamada criou
+  ---
+  duration_ms: 1601.1688
+  type: 'test'
+  ...
+# Subtest: excluir RECUSA enquanto a retenção de 90 dias não venceu
+ok 39 - excluir RECUSA enquanto a retenção de 90 dias não venceu
+  ---
+  duration_ms: 829.5075
+  type: 'test'
+  ...
+# Subtest: a exclusão A PEDIDO do titular não espera prazo — e não toca o vizinho
+ok 40 - a exclusão A PEDIDO do titular não espera prazo — e não toca o vizinho
+  ---
+  duration_ms: 1269.007
+  type: 'test'
+  ...
+# Subtest: excluir um tenant que não existe é 404, e não apaga nada por engano
+ok 41 - excluir um tenant que não existe é 404, e não apaga nada por engano
+  ---
+  duration_ms: 750.8898
+  type: 'test'
+  ...
+# Subtest: renda é guardada POSITIVA, mesmo digitada sem sinal
+ok 42 - renda é guardada POSITIVA, mesmo digitada sem sinal
+  ---
+  duration_ms: 585.5359
+  type: 'test'
+  ...
+# Subtest: assinatura continua negativa — o tipo é que manda no sinal
+ok 43 - assinatura continua negativa — o tipo é que manda no sinal
+  ---
+  duration_ms: 475.8422
+  type: 'test'
+  ...
+# Subtest: renda cadastrada sem categoria NÃO vira despesa
+ok 44 - renda cadastrada sem categoria NÃO vira despesa
+  ---
+  duration_ms: 488.5174
+  type: 'test'
+  ...
+# Subtest: a renda entra na projeção dos próximos meses como ENTRADA
+ok 45 - a renda entra na projeção dos próximos meses como ENTRADA
+  ---
+  duration_ms: 467.0548
+  type: 'test'
+  ...
+# Subtest: sem lançar_automatico, provisionar não cria nada
+ok 46 - sem lançar_automatico, provisionar não cria nada
+  ---
+  duration_ms: 550.696
+  type: 'test'
+  ...
+# Subtest: com lançar_automatico, cria o que já venceu
+ok 47 - com lançar_automatico, cria o que já venceu
+  ---
+  duration_ms: 611.2144
+  type: 'test'
+  ...
+# Subtest: PROVISIONAR DUAS VEZES NÃO DUPLICA
+ok 48 - PROVISIONAR DUAS VEZES NÃO DUPLICA
+  ---
+  duration_ms: 773.8327
+  type: 'test'
+  ...
+# Subtest: nunca provisiona o FUTURO
+ok 49 - nunca provisiona o FUTURO
+  ---
+  duration_ms: 687.5091
+  type: 'test'
+  ...
+# Subtest: o lançamento provisionado aponta para a recorrência que o gerou
+ok 50 - o lançamento provisionado aponta para a recorrência que o gerou
+  ---
+  duration_ms: 614.2322
+  type: 'test'
+  ...
+# Subtest: desligar a recorrência para de provisionar, sem apagar o que já entrou
+ok 51 - desligar a recorrência para de provisionar, sem apagar o que já entrou
+  ---
+  duration_ms: 661.3502
+  type: 'test'
+  ...
+# Subtest: a janela retroativa limita o susto
+ok 52 - a janela retroativa limita o susto
+  ---
+  duration_ms: 611.325
+  type: 'test'
+  ...
+# Subtest: o lançamento provisionado conta como entrada no resultado do mês
+ok 53 - o lançamento provisionado conta como entrada no resultado do mês
+  ---
+  duration_ms: 575.0232
+  type: 'test'
+  ...
+# 11:38:50  auth          conta criada: usuario \#1 (assinante teste-56967b900285ff60)
+# 11:38:50  http          POST /api/auth/registrar -> 201 (99ms)
+# 11:38:50  http          AVISO: POST /api/telegram/webhook -> 404 (requisição recusada)
+# 11:38:50  http          POST /api/telegram/webhook -> 404 (6ms)
+# Subtest: PORTA: sem segredo configurado, o webhook responde 404 e não 401
+ok 54 - PORTA: sem segredo configurado, o webhook responde 404 e não 401
+  ---
+  duration_ms: 617.4109
+  type: 'test'
+  ...
+# 11:38:51  auth          conta criada: usuario \#1 (assinante teste-3bd477af64ebcd20)
+# 11:38:51  http          POST /api/auth/registrar -> 201 (80ms)
+# 11:38:51  assistente    AVISO: webhook recusado: `secret_token` ausente ou incorreto
+# 11:38:51  http          AVISO: POST /api/telegram/webhook -> 401 (requisição recusada)
+# 11:38:51  http          POST /api/telegram/webhook -> 401 (5ms)
+# Subtest: PORTA: sem o header `secret_token`, é 401 e nada é gravado
+ok 55 - PORTA: sem o header `secret_token`, é 401 e nada é gravado
+  ---
+  duration_ms: 521.6789
+  type: 'test'
+  ...
+# 11:38:51  auth          conta criada: usuario \#1 (assinante teste-cee88c5c9776b4f8)
+# 11:38:51  http          POST /api/auth/registrar -> 201 (82ms)
+# 11:38:51  assistente    AVISO: webhook recusado: `secret_token` ausente ou incorreto
+# 11:38:51  http          AVISO: POST /api/telegram/webhook -> 401 (requisição recusada)
+# 11:38:51  http          POST /api/telegram/webhook -> 401 (5ms)
+# Subtest: PORTA: com o `secret_token` ERRADO, é 401 e nada é gravado
+ok 56 - PORTA: com o `secret_token` ERRADO, é 401 e nada é gravado
+  ---
+  duration_ms: 542.0605
+  type: 'test'
+  ...
+# Subtest: PORTA: o segredo errado tem o MESMO comprimento do certo
+ok 57 - PORTA: o segredo errado tem o MESMO comprimento do certo
+  ---
+  duration_ms: 0.246
+  type: 'test'
+  ...
+# 11:38:52  auth          conta criada: usuario \#1 (assinante teste-3776e3b21b9946c3)
+# 11:38:52  http          POST /api/auth/registrar -> 201 (78ms)
+# 11:38:52  assistente    mensagem 987654321:5004 → pendente
+# 11:38:52  http          POST /api/telegram/webhook -> 200 (52ms)
+# Subtest: ENTRADA: uma mensagem do dono vira PENDÊNCIA, e o bot responde no chat
+ok 58 - ENTRADA: uma mensagem do dono vira PENDÊNCIA, e o bot responde no chat
+  ---
+  duration_ms: 619.6517
+  type: 'test'
+  ...
+# 11:38:52  auth          conta criada: usuario \#1 (assinante teste-6a083ee9b91011df)
+# 11:38:52  http          POST /api/auth/registrar -> 201 (75ms)
+# 11:38:52  assistente    mensagem 987654321:5005 → pendente
+# 11:38:52  http          POST /api/telegram/webhook -> 200 (31ms)
+# 11:38:52  assistente    update 5005 repetido — ignorado
+# 11:38:52  http          POST /api/telegram/webhook -> 200 (7ms)
+# Subtest: IDEMPOTÊNCIA: o MESMO `update_id` duas vezes gera UMA pendência só
+ok 59 - IDEMPOTÊNCIA: o MESMO `update_id` duas vezes gera UMA pendência só
+  ---
+  duration_ms: 599.9696
+  type: 'test'
+  ...
+# 11:38:53  auth          conta criada: usuario \#1 (assinante teste-ea02f4606a4363ee)
+# 11:38:53  http          POST /api/auth/registrar -> 201 (84ms)
+# 11:38:53  assistente    AVISO: update sem `update_id` — ignorado
+# 11:38:53  http          POST /api/telegram/webhook -> 200 (6ms)
+# Subtest: IDEMPOTÊNCIA: `update_id` ausente é ignorado, e ainda assim 200
+ok 60 - IDEMPOTÊNCIA: `update_id` ausente é ignorado, e ainda assim 200
+  ---
+  duration_ms: 617.147
+  type: 'test'
+  ...
+# 11:38:53  auth          conta criada: usuario \#1 (assinante teste-7bd4f1a86033f85f)
+# 11:38:53  http          POST /api/auth/registrar -> 201 (77ms)
+# 11:38:53  assistente    AVISO: update 5006 ignorado: remetente não é o chat configurado
+# 11:38:53  http          POST /api/telegram/webhook -> 200 (9ms)
+# Subtest: ESTRANHO: mensagem de outro chat não grava nada e NÃO recebe resposta
+ok 61 - ESTRANHO: mensagem de outro chat não grava nada e NÃO recebe resposta
+  ---
+  duration_ms: 565.2151
+  type: 'test'
+  ...
+# 11:38:54  auth          conta criada: usuario \#1 (assinante teste-12a242ed8b862f39)
+# 11:38:54  http          POST /api/auth/registrar -> 201 (81ms)
+# 11:38:54  assistente    mensagem 987654321:4242 → pendente
+# 11:38:54  http          POST /api/telegram/webhook -> 200 (36ms)
+# Subtest: ANEXO: a foto vira linha em `arquivos_importados`, e o disco não é tocado
+ok 62 - ANEXO: a foto vira linha em `arquivos_importados`, e o disco não é tocado
+  ---
+  duration_ms: 606.512
+  type: 'test'
+  ...
+# 11:38:55  auth          conta criada: usuario \#1 (assinante teste-96956e70b844b813)
+# 11:38:55  http          POST /api/auth/registrar -> 201 (73ms)
+# 11:38:55  assistente    ERRO: falha ao tratar update 5008: Telegram fora do ar
+# 11:38:55  http          POST /api/telegram/webhook -> 200 (38ms)
+# Subtest: TRILHA: falha só ao responder mantém a pendência E o vínculo com ela
+ok 63 - TRILHA: falha só ao responder mantém a pendência E o vínculo com ela
+  ---
+  duration_ms: 641.8644
+  type: 'test'
+  ...
+# 11:38:55  auth          conta criada: usuario \#1 (assinante teste-ff7363db0210aab0)
+# 11:38:55  http          POST /api/auth/registrar -> 201 (81ms)
+# 11:38:55  assistente    mensagem 987654321:5009 → pendente
+# 11:38:55  http          POST /api/telegram/webhook -> 200 (33ms)
+# Subtest: DIRETO: desligado (default), nem a mensagem mais completa vira lançamento
+ok 64 - DIRETO: desligado (default), nem a mensagem mais completa vira lançamento
+  ---
+  duration_ms: 624.5365
+  type: 'test'
+  ...
+# 11:38:56  auth          conta criada: usuario \#1 (assinante teste-73337f8481e5eadc)
+# 11:38:56  http          POST /api/auth/registrar -> 201 (76ms)
+# 11:38:56  assistente    mensagem 987654321:5010 → pendente
+# 11:38:56  http          POST /api/telegram/webhook -> 200 (27ms)
+# Subtest: DIRETO: ligado, falta de CONTA segura o lançamento
+ok 65 - DIRETO: ligado, falta de CONTA segura o lançamento
+  ---
+  duration_ms: 613.1264
+  type: 'test'
+  ...
+# 11:38:57  auth          conta criada: usuario \#1 (assinante teste-0b739f10ba6fbe24)
+# 11:38:57  http          POST /api/auth/registrar -> 201 (81ms)
+# 11:38:57  assistente    mensagem 987654321:5011 → pendente
+# 11:38:57  http          POST /api/telegram/webhook -> 200 (33ms)
+# Subtest: DIRETO: confiança abaixo de 80 é a única guarda que impede o lançamento
+ok 66 - DIRETO: confiança abaixo de 80 é a única guarda que impede o lançamento
+  ---
+  duration_ms: 673.0891
+  type: 'test'
+  ...
+# 11:38:57  auth          conta criada: usuario \#1 (assinante teste-482f5a19fadbdc83)
+# 11:38:57  http          POST /api/auth/registrar -> 201 (75ms)
+# 11:38:57  assistente    mensagem 987654321:5012 → pendente
+# 11:38:57  http          POST /api/telegram/webhook -> 200 (22ms)
+# Subtest: DIRETO: ligado, falta de VALOR segura o lançamento
+ok 67 - DIRETO: ligado, falta de VALOR segura o lançamento
+  ---
+  duration_ms: 700.5981
+  type: 'test'
+  ...
+# 11:38:58  auth          conta criada: usuario \#1 (assinante teste-2a77cd7270d4032a)
+# 11:38:58  http          POST /api/auth/registrar -> 201 (80ms)
+# 11:38:58  assistente    mensagem 987654321:5013 → lancada
+# 11:38:58  http          POST /api/telegram/webhook -> 200 (64ms)
+# Subtest: DIRETO: ligado e com tudo presente, a mensagem VIRA lançamento
+ok 68 - DIRETO: ligado e com tudo presente, a mensagem VIRA lançamento
+  ---
+  duration_ms: 645.7925
+  type: 'test'
+  ...
+# 11:38:59  auth          conta criada: usuario \#1 (assinante teste-ee48cced765f4d79)
+# 11:38:59  http          POST /api/auth/registrar -> 201 (81ms)
+# Subtest: SANIDADE: existe categoria para "mercado", ou o recíproco acima mede o vazio
+ok 69 - SANIDADE: existe categoria para "mercado", ou o recíproco acima mede o vazio
+  ---
+  duration_ms: 640.1932
+  type: 'test'
+  ...
+1..69
+# tests 69
+# suites 0
+# pass 69
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 87040.1351

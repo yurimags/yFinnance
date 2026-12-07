@@ -170,6 +170,8 @@ export function configHospedado(env = process.env) {
   };
   if (webhookSecrets.length === 0) {
     faltando.push('STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)');
+  } else if (webhookSecrets.some(s => !/^whsec_[A-Za-z0-9_]{26,}$/.test(s))) {
+    faltando.push('STRIPE_WEBHOOK_SECRET exige segredos whsec_ com pelo menos 32 caracteres; confira todos os valores da rotação');
   }
   if (!stripe.chaveSecreta) {
     faltando.push('STRIPE_SECRET_KEY (a chave secreta — sem ela não há como abrir checkout nem portal)');

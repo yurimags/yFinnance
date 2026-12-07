@@ -44,9 +44,6 @@ import { ehCentavosValidos } from '../core/money.mjs';
 import { registrar } from './auditoria.mjs';
 import { ErroDeDominio, limitarTexto } from './contas.mjs';
 
-/** Teto de meses que o rollover retrocede. Sem ele, um banco antigo varre tudo. */
-const MAX_MESES_ROLLOVER = 36;
-
 /**
  * ⛔ As colunas `bigint` deste módulo — as que o `pg` devolve como STRING.
  *
@@ -174,13 +171,13 @@ export async function gastoDaCategoria(db, categoriaId, mes, { regime = 'compete
   // `$2` é reusado nas duas pontas do filtro de categoria — é o mesmo id.
   const linha = await db.um(
     `select coalesce(sum(valor_centavos), 0)::bigint as s from v_transacoes
-      where conta_no_resultado = 1 and valor_centavos < 0
+      where conta_no_resultado = 1 and (valor_centavos < 0 or estorno_de_id is not null)
         and left(${coluna}, 7) = $1
         and (categoria_id = $2
              or categoria_id in (select categoria_id from categorias where categoria_pai_id = $2))`,
     [mes, Number(categoriaId)],
   );
-  return Math.abs(paraInteiro(linha.s, 'gasto_centavos'));
+  return Math.max(0, -paraInteiro(linha.s, 'gasto_centavos'));
 }
 
 /**
@@ -192,24 +189,29 @@ export async function gastoDaCategoria(db, categoriaId, mes, { regime = 'compete
  * daquele mês para carregar.
  */
 export async function saldoAcumulado(db, categoriaId, mes, { regime = 'competencia' } = {}) {
-  const primeiro = (await db.um(
-    'select min(mes) as m from orcamentos where categoria_id = $1',
-    [Number(categoriaId)],
-  )).m;
-  if (!primeiro || comparar(primeiroDiaDoMes(primeiro), primeiroDiaDoMes(mes)) >= 0) return 0;
-
+  exigirMesISO(mes);
+  const coluna = regime === 'caixa' ? 'data_efetiva_caixa' : 'data';
+  const historico = (await db.todos(
+    'select * from orcamentos where categoria_id=$1 and mes<$2 order by mes',
+    [Number(categoriaId), mes],
+  )).map(normalizar);
+  if (!historico.length) return 0;
+  // Duas consultas para toda a história; sem truncar meses antigos nem consultar por mês.
+  const gastos = new Map((await db.todos(
+    `select left(${coluna},7) mes, sum(valor_centavos)::bigint s from v_transacoes
+      where conta_no_resultado=1 and (valor_centavos<0 or estorno_de_id is not null)
+        and left(${coluna},7)>=$2 and left(${coluna},7)<$3
+        and (categoria_id=$1 or categoria_id in (select categoria_id from categorias where categoria_pai_id=$1))
+      group by left(${coluna},7)`, [Number(categoriaId), historico[0].mes, mes],
+  )).map(r=>[r.mes,Math.max(0,-paraInteiro(r.s,'gasto_centavos'))]));
   let acumulado = 0;
-  let cursor = primeiro;
-  for (let i = 0; i < MAX_MESES_ROLLOVER && cursor !== mes; i++) {
-    const o = normalizar(await db.um(
-      'select * from orcamentos where categoria_id = $1 and mes = $2',
-      [Number(categoriaId), cursor],
-    ));
-    if (!o || o.rollover !== 1) acumulado = 0;
-    else acumulado += o.valor_centavos - (await gastoDaCategoria(db, categoriaId, cursor, { regime }));
-    cursor = somarMesesNoMes(cursor, 1);
+  let proximo = null;
+  for (const o of historico) {
+    if (proximo !== o.mes || o.rollover !== 1) acumulado = 0;
+    if (o.rollover === 1) acumulado += o.valor_centavos - (gastos.get(o.mes) ?? 0);
+    proximo = somarMesesNoMes(o.mes, 1);
   }
-  return acumulado;
+  return proximo === mes ? acumulado : 0;
 }
 
 /**

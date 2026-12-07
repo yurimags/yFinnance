@@ -116,10 +116,10 @@ export async function receber(db, {
   if (jaExiste) return { ...(await porId(db, jaExiste.entrada_id)), duplicada: true };
 
   const cfg = await configuracao(db);
-  // A leitura da IA (quando houve) ENTRA na interpretação junto do texto: numa
-  // foto de nota o texto é a legenda, quase sempre vazia, e é a leitura que
-  // carrega valor e estabelecimento.
-  const paraLer = [texto, leitura].filter(Boolean).join(' ').trim();
+  // Documento é dado: seus campos estruturados entram abaixo. O texto livre
+  // do estabelecimento não pode comandar valor, data, sentido, conta ou parcelas.
+  const paraLer = previa || leitor === 'ia' ? String(texto)
+    : [texto, leitura].filter(Boolean).join(' ').trim();
   const lido = interpretar(paraLer, { hoje });
   if (previa) {
     lido.valorCentavos = previa.valor_centavos == null ? null : -previa.valor_centavos;
@@ -127,11 +127,11 @@ export async function receber(db, {
     lido.data = previa.data ?? null;
     lido.descricao = previa.estabelecimento ?? (previa.tipo === 'lote' ? 'Fatura' + (NOMES_DOS_CANAIS[canal] ? ' do ' + NOMES_DOS_CANAIS[canal] : '') : '');
     lido.termo = normalizar(lido.descricao);
-    lido.parcelas = 1;
-    lido.metodo = null;
+    lido.parcelas = Number.isInteger(previa.parcelas) && previa.parcelas >= 2 && previa.parcelas <= 60 ? previa.parcelas : 1;
+    lido.metodo = ['pix', 'credito', 'debito', 'dinheiro', 'boleto'].includes(previa.metodo) ? previa.metodo : null;
   }
 
-  const conta = await escolherConta(db, paraLer, { contaPadraoId: cfg.contaPadraoId });
+  const conta = await escolherConta(db, previa || leitor === 'ia' ? texto : paraLer, { contaPadraoId: cfg.contaPadraoId });
   // ⛔ O `await` é load-bearing e já custou caro: sem ele `cat` é uma Promise,
   // que nunca é falsa — `if (!cat)` deixava de reduzir a confiança, `cat.motivo`
   // saía `undefined`, e a consulta solta continuava rodando DEPOIS do teardown,

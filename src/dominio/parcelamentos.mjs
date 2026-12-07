@@ -134,7 +134,43 @@ export async function porId(db, id) {
  * O sinal segue a convenção do app: compra parcelada é DESPESA, portanto o
  * total é negativo. Aceito positivo por conveniência e normalizo.
  */
-export async function criar(db, entrada, {
+export async function criar(db, entrada, opcoes = {}) {
+  return comIdempotencia(db, 'criar', entrada.chave_idempotencia, entrada, opcoes.usuarioId,
+    () => criarParcelamento(db, entrada, opcoes));
+}
+
+function canonico(valor) {
+  if (Array.isArray(valor)) return valor.map(canonico);
+  if (valor && typeof valor === 'object') return Object.fromEntries(Object.keys(valor).sort().map((k) => [k, canonico(valor[k])]));
+  return valor;
+}
+
+async function comIdempotencia(db, operacao, chave, corpo, usuarioId, executar) {
+  if (chave === undefined || chave === null) return executar();
+  if (typeof chave !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(chave)) {
+    throw new ErroDeDominio('chave de idempotência inválida: use de 8 a 100 letras, dígitos, hífen ou sublinhado', { campo: 'chave_idempotencia' });
+  }
+  const hash = (valor) => crypto.createHash('sha256').update(JSON.stringify(valor)).digest('hex');
+  const identidade = hash([usuarioId ?? 0, operacao, chave]);
+  const impressao = hash(canonico(corpo));
+  return transacao(db, async () => {
+    try {
+      // A tabela lógica é uma view cifrada; o savepoint permite recuperar a
+      // colisão de PK sem deixar a transação externa abortada.
+      await transacao(db, () => db.executar('insert into pedidos_parcelamento (chave, impressao) values ($1, $2)', [identidade, impressao]));
+    } catch (e) {
+      if (e.code !== '23505' || e.constraint !== 'pedidos_parcelamento_pkey') throw e;
+      const anterior = await db.um('select impressao, resposta from pedidos_parcelamento where chave = $1', [identidade]);
+      if (anterior?.impressao !== impressao) throw new ErroDeDominio('esta chave de idempotência já foi usada em outro pedido; abra o formulário de novo', { status: 409, campo: 'chave_idempotencia' });
+      return anterior.resposta;
+    }
+    const resposta = await executar();
+    await db.executar('update pedidos_parcelamento set resposta = $1::jsonb where chave = $2', [JSON.stringify(resposta), identidade]);
+    return resposta;
+  });
+}
+
+async function criarParcelamento(db, entrada, {
   hoje = hojeISO(),
   contexto = 'cada parcela é despesa do seu mês de competência (regra 6.5)',
 } = {}) {
@@ -284,7 +320,13 @@ export async function criar(db, entrada, {
  *  - conciliado: o extrato já bateu com aquela linha (regra 6.10);
  *  - transferência ou pagamento de fatura: não são compra (regras 6.2 e 6.3).
  */
-export async function parcelar(db, transacaoId, { numero_parcelas: n, hoje = hojeISO() } = {}) {
+export async function parcelar(db, transacaoId, { numero_parcelas: n, hoje = hojeISO(), chave_idempotencia: chave, usuarioId } = {}) {
+  return comIdempotencia(db, `parcelar:${Number(transacaoId)}`, chave, { numero_parcelas: n }, usuarioId, () => transacao(db, async () => {
+  // Mesma ordem de atualizar/excluir: advisory antes da linha. Inverter trava
+  // a edição esperando nossa linha enquanto esperamos o advisory dela.
+  await db.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':transacao:' || $1, 0))", [String(Number(transacaoId))]);
+  const original = await db.um('select transacao_id from transacoes where transacao_id = $1 for update', [Number(transacaoId)]);
+  if (!original) throw new ErroDeDominio('lançamento não encontrado', { status: 404 });
   const t = await transacaoPorId(db, Number(transacaoId));
   if (!t) throw new ErroDeDominio('lançamento não encontrado', { status: 404 });
   if (t.parcelamento_id) {
@@ -300,7 +342,6 @@ export async function parcelar(db, transacaoId, { numero_parcelas: n, hoje = hoj
     throw new ErroDeDominio('transferência e pagamento de fatura não são compra parcelada', { status: 409 });
   }
 
-  return transacao(db, async () => {
     const criado = await criar(db, {
       // A descrição base é a do lançamento; `criar` acrescenta o " — i/N".
       descricao: t.descricao,
@@ -322,7 +363,7 @@ export async function parcelar(db, transacaoId, { numero_parcelas: n, hoje = hoj
     });
 
     return criado;
-  });
+  }));
 }
 
 /**

@@ -629,12 +629,17 @@ function lerChaveDeIdempotencia(valor) {
 }
 
 export async function atualizar(db, id, entrada, { contexto = '' } = {}) {
+  return transacao(db, async () => {
+  await db.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':transacao:' || $1, 0))", [String(id)]);
   const antes = await porId(db, id);
   if (!antes) throw new ErroDeDominio('lançamento não encontrado', { status: 404 });
+  if (antes.pagamento_de_fatura_id || (antes.parcelamento_id
+    && ['conta_id', 'data', 'data_caixa', 'valor_centavos'].some(c => Object.hasOwn(entrada, c) && entrada[c] !== antes[c]))) {
+    throw new ErroDeDominio('use a operação de fatura ou parcelamento para alterar este lançamento', { status: 409 });
+  }
 
   const t = await validar(db, entrada, { atual: antes });
 
-  return transacao(db, async () => {
     // ⛔ `descricao_original` NÃO está no SET, e a ausência é a regra. O trigger
     // `before update of descricao_original` do Postgres dispara pela MENÇÃO da
     // coluna no SET, não só pela mudança de valor — pôr `descricao_original =
@@ -661,10 +666,14 @@ export async function atualizar(db, id, entrada, { contexto = '' } = {}) {
 }
 
 export async function excluir(db, id, { contexto = '' } = {}) {
+  return transacao(db, async () => {
+  await db.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':transacao:' || $1, 0))", [String(id)]);
   const antes = await porId(db, id);
   if (!antes) throw new ErroDeDominio('lançamento não encontrado', { status: 404 });
+  if (antes.pagamento_de_fatura_id || antes.parcelamento_id) {
+    throw new ErroDeDominio('use a operação de fatura ou parcelamento para excluir este lançamento', { status: 409 });
+  }
 
-  return transacao(db, async () => {
     // Um par de transferência não pode ficar apontando para o vazio.
     await db.executar('update transacoes set transferencia_par_id = null where transferencia_par_id = $1', [id]);
     await db.executar('update transacoes set estorno_de_id = null where estorno_de_id = $1', [id]);

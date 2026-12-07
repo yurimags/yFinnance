@@ -391,8 +391,8 @@ export async function verificarIntegridade(banco, { pendentes = [] } = {}) {
   try {
     const linha = await banco.um('select max(numero) as v from _migrations');
     versaoSchema = linha?.v === null || linha?.v === undefined ? 0 : Number(linha.v);
-  } catch (e) {
-    problemas.push({ tipo: 'conectividade', detalhe: e.code ? `${e.code}: ${e.message}` : e.message });
+  } catch {
+    problemas.push({ tipo: 'conectividade', detalhe: 'não foi possível verificar o banco' });
     return { ok: false, problemas, versaoSchema: null };
   }
 

@@ -214,6 +214,8 @@ export function proximaCobranca(assinatura, desde = hojeISO()) {
  */
 export async function provisionar(db, { hoje = hojeISO(), mesesRetroativos = 3 } = {}) {
   return transacao(db, async () => {
+    // Serializa a leitura da guarda e a criação; cada processo enxerga o efeito anterior.
+    await db.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':recorrencias', 0))");
     const ativas = (await db.todos(
       'select * from assinaturas where ativa = 1 and lancar_automatico = 1',
     )).map((a) => normalizar(a));
@@ -231,10 +233,12 @@ export async function provisionar(db, { hoje = hojeISO(), mesesRetroativos = 3 }
           if (comparar(data, hoje) <= 0
             && comparar(data, a.data_inicio) >= 0
             && (!a.data_fim || comparar(data, a.data_fim) <= 0)) {
-            // Guarda 2: já existe lançamento desta assinatura nesta data?
+            // Alterar o dia não cria outra cobrança na mesma competência mensal.
             const jaTem = await db.um(
-              'select 1 from transacoes where assinatura_id = $1 and data = $2',
-              [a.assinatura_id, data],
+              a.periodicidade === 'semanal'
+                ? 'select 1 from transacoes where assinatura_id = $1 and data = $2'
+                : 'select 1 from transacoes where assinatura_id = $1 and left(data, 7) = $2',
+              [a.assinatura_id, a.periodicidade === 'semanal' ? data : mesRef],
             );
 
             if (!jaTem) {

@@ -37,6 +37,10 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
   };
   let iniciouCheckout = 0;
   const buscarStripe = async (url, opcoes) => {
+    if (url.includes('/v1/subscriptions/')) {
+      return Response.json({ ...checkout.subscription, livemode: false, customer: checkout.customer,
+        items: { has_more: false, data: [{ price: { id: priceId }, quantity: 1 }] } });
+    }
     if (url.includes('/v1/prices/')) {
       return Response.json({
         id: priceId, active: true, livemode: false, unit_amount: 1990, currency: 'brl',
@@ -111,6 +115,13 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
 
     const concluido = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
     assert.equal(concluido.status, 201, concluido.corpo);
+    const reentrega = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
+    assert.equal(reentrega.status, 201, reentrega.corpo);
+    assert.equal(reentrega.json.destino, concluido.json.destino);
+    const senhaDiferente = await pedir('/api/cadastro/concluir', {
+      corpo: { ...cadastro, senha: 'outra senha segura 4567' }, headers: { Cookie: cookieCadastro },
+    });
+    assert.equal(senhaDiferente.status, 401, senhaDiferente.corpo);
     const tenant = new URL(concluido.json.destino, origemCadastro).searchParams.get('conta');
     const auth = '/api/t/' + tenant + '/auth';
     assert.ok(concluido.cookies[0].includes('Path=' + auth));

@@ -200,7 +200,7 @@ test('parcela de parcelamento não muda valor, data nem conta', () => {
   assert.equal(pedidos[0].corpo.observacao, 'troquei o tamanho');
 });
 
-test('parcelas acima de 1 usam o endpoint de parcelamentos, sem chave', async () => {
+test('parcelamento com resposta perdida mantém chave e conteúdo no reenvio', async () => {
   const { l, pedidos } = novo();
   l.definir('valor', '300,00');
   l.definir('descricao', 'Geladeira');
@@ -210,12 +210,17 @@ test('parcelas acima de 1 usam o endpoint de parcelamentos, sem chave', async ()
   assert.equal(pedidos[0].url, '/api/parcelamentos');
   assert.deepEqual(pedidos[0].corpo, {
     descricao: 'Geladeira', conta_id: 7, tipo: 'despesa', valor_total_centavos: -30000, numero_parcelas: 3,
-    data_primeira_parcela: '2026-11-17', categoria_id: 5, contraparte: '', metodo: null, observacao: '', tags: [],
+    data_primeira_parcela: '2026-11-17', categoria_id: 5, contraparte: '', metodo: null, observacao: '', tags: [], chave_idempotencia: l.chave,
   });
   pedidos[0].reject(new TypeError('Failed to fetch'));
   const r = await p;
-  assert.equal(l.estado().incerto, true);
-  assert.match(r.erro, /Confira em Lançamentos/);
+  assert.equal(l.estado().pendente, true);
+  assert.match(r.erro, /Tente de novo/);
+  assert.equal(l.definir('valor', '500,00'), false);
+  const reenvio = l.enviar();
+  assert.deepEqual(pedidos[1].corpo, pedidos[0].corpo);
+  pedidos[1].resolve({ parcelamento_id: 1 });
+  assert.equal((await reenvio).ok, true);
 });
 
 test('parcelas fora de 1 a 99 não chegam à rede', async () => {

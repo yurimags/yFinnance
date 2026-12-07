@@ -13,6 +13,7 @@ import { CHAVE, lerPreferencia, aplicar } from './tema.js';
 import { tenantDaSessao } from './mais.js';
 import { abrirLancamento } from './lancamento.js';
 import { iniciarPrimeiroAcesso } from './primeiro-acesso.js';
+import { criarRenovacao } from './renovacao-sessao.js';
 
 // ---------------------------------------------------------------------------
 // Token de sessão (ADR-0003: vem no fragmento, não na query)
@@ -69,8 +70,8 @@ export function estaLogado() {
 }
 
 /** Renova quando falta menos de um minuto. Devolve `true` se há acesso válido. */
-async function garantirAcesso() {
-  if (acesso && Date.now() < expiraEm - 60_000) return true;
+const renovarAcesso = criarRenovacao(async () => {
+  const renovar = async () => {
   try {
     const r = await requisitar('/api/auth/refresh', { metodo: 'POST' });
     definirAcesso(r);
@@ -79,6 +80,16 @@ async function garantirAcesso() {
     definirAcesso(null);
     return false;
   }
+  };
+  // Abas da mesma conta compartilham o cookie; cada rotação espera a anterior.
+  return globalThis.navigator?.locks
+    ? navigator.locks.request(`yf-refresh:${prefixoDaConta}`, renovar)
+    : renovar();
+});
+
+async function garantirAcesso() {
+  if (acesso && Date.now() < expiraEm - 60_000) return true;
+  return renovarAcesso();
 }
 
 /** A chamada crua, sem a renovação automática — usada pelo próprio refresh. */
@@ -782,7 +793,7 @@ async function iniciarApp() {
       foco.focus();
     },
   })) return;
-  if (!location.hash) history.replaceState(null, '', `${location.pathname}#/${ROTA_PADRAO}`);
+  if (!location.hash) history.replaceState(null, '', `${location.pathname}${location.search}#/${ROTA_PADRAO}`);
   await navegar(rotaAtual(), { forcar: true });
 }
 

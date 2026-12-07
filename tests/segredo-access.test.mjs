@@ -32,7 +32,7 @@ const BASE = {
   DATABASE_URL: 'postgresql://naoexiste:naoexiste@127.0.0.1:5432/naoexiste',
   YF_SEGREDO_PROVISIONAMENTO: 'p'.repeat(SEGREDO_MINIMO),
   YF_ASSINANTE: 'teste-segredo-access',
-  STRIPE_WEBHOOK_SECRET: 'whsec_x',
+  STRIPE_WEBHOOK_SECRET: 'whsec_' + 'x'.repeat(32),
   STRIPE_SECRET_KEY: 'sk_test_x',
   STRIPE_PRICE_ID: 'price_x',
 };

@@ -55,6 +55,7 @@ import { fileURLToPath } from 'node:url';
 import { criarServidor, escutar, fecharTudo, prepararTenant, ENDERECO } from '../src/app.mjs';
 import { ERROS_DO_CLIENTE, ERROS_DO_OPERADOR, statusDoErro } from '../src/http/rotas.mjs';
 import { HOSPEDADO } from '../src/core/modo.mjs';
+import { verificarIntegridade } from '../src/core/banco.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import { medirErros } from '../infra/medir-erro-resposta.mjs';
@@ -69,6 +70,13 @@ const EMAIL = 'dono@exemplo.invalido';
 const SENHA = 'uma-senha-bem-comprida-9';
 const HOST_BASE = 'vazamento-erro.invalid';
 const SEGREDO_PROV = 'v'.repeat(32);
+
+test('A9-07: relatório de integridade não devolve mensagem crua do driver', async () => {
+  const resultado=await verificarIntegridade({um:async()=>{throw Object.assign(new Error('host-privado/senha-sintetica'),{code:'XX000'});}});
+  assert.equal(resultado.ok,false);
+  assert.deepEqual(resultado.problemas,[{tipo:'conectividade',detalhe:'não foi possível verificar o banco'}]);
+  assert.doesNotMatch(JSON.stringify(resultado),/host-privado|senha-sintetica|XX000/);
+});
 
 let servidor;
 let preparado;
@@ -562,12 +570,10 @@ test('só `corpoDoErro` põe `message` num corpo de resposta, em todo src/http/'
  * nunca a lia. Ela monta corpo de erro por conta própria (`erroDeInfra`), e em
  * TEMPLATE, forma que o regex de cima não casaria nem dentro de `src/http/`.
  *
- * ⚠️ A exceção é NOMEADA, e é uma só: o 503 de configuração incompleta devolve
- * a mensagem de `ErroDeConfiguracao`. É o achado A2-05 (Baixa), em aberto na
- * triagem. Ele fica registrado aqui para não crescer: um segundo `message` num
- * corpo montado em `api/` reprova.
+ * A2-05 foi fechado: detalhes de configuração permanecem somente no log.
+ * Nenhum corpo de resposta em api/ pode incluir `message` cru.
  */
-test('AUD-017: em api/, só a exceção nomeada põe `message` num corpo de resposta', () => {
+test('AUD-017: em api/, nenhum corpo de resposta expõe `message` cru', () => {
   const DIR_API = path.join(SRC, '..', 'api');
   const achados = [];
   for (const nome of fs.readdirSync(DIR_API)) {
@@ -578,7 +584,5 @@ test('AUD-017: em api/, só a exceção nomeada põe `message` num corpo de resp
       if (/\.message\b/.test(linha)) achados.push(`${nome}: ${linha.trim()}`);
     });
   }
-  assert.deepEqual(achados, [
-    'proxy.mjs: return erroDeInfra(saida, 503, `configuração incompleta neste deploy:\\n${e.message}`);',
-  ], `corpo de erro com \`message\` em api/ fora da exceção nomeada:\n${achados.join('\n')}`);
+  assert.deepEqual(achados, [], `corpo de erro com \`message\` em api/:\n${achados.join('\n')}`);
 });

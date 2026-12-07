@@ -15,10 +15,9 @@
  *      fora dela abriria a janela em que ele consta processado e o efeito não
  *      aconteceu — e essa janela não se recupera, porque o Stripe não reenvia
  *      o que respondeu 200;
- *   3. **fora de ordem não retrocede** — `definirEstado` já descarta evento mais
- *      velho que o último aplicado. Este módulo NÃO reimplementa isso; ele passa
- *      `eventoEm` e confia. Reimplementar daria duas políticas de ordenação que
- *      divergiriam na primeira edição de uma delas.
+ *   3. **fora de ordem não retrocede** — com configuração Stripe, o evento
+ *      dispara a consulta do estado atual sob lock por cliente. A política por
+ *      data fica em `definirEstado` para os chamadores sem consulta remota.
  *
  * ## ⛔ Nada aqui deriva acesso do cliente
  *
@@ -28,7 +27,7 @@
  */
 import { transacao } from './core/banco.mjs';
 import * as assinantes from './core/assinantes.mjs';
-import { interpretarEvento } from './integracoes/stripe.mjs';
+import { interpretarEvento, reconciliarEvento } from './integracoes/stripe.mjs';
 import { agoraISO } from './core/datas.mjs';
 import * as log from './core/log.mjs';
 
@@ -85,13 +84,23 @@ async function acharAssinante(db, intencao, { cadastroVerificado, checkout }) {
       'select * from assinantes where stripe_subscription_id = $1',
       [intencao.subscriptionId],
     );
-    if (porAssinatura) return porAssinatura;
+    if (porAssinatura) {
+      if (porAssinatura.stripe_customer_id && porAssinatura.stripe_customer_id !== intencao.customerId) {
+        return { ...porAssinatura, [CONFLITO_DE_VINCULO]: true };
+      }
+      return porAssinatura;
+    }
   }
   if (intencao.customerId) {
     const porCliente = await assinantes.porCustomerStripe(db, intencao.customerId);
-    if (porCliente && (!cadastroVerificado || (intencao.subscriptionId && porCliente.stripe_subscription_id === intencao.subscriptionId))) return porCliente;
+    if (porCliente) {
+      if (porCliente.stripe_subscription_id && porCliente.stripe_subscription_id !== intencao.subscriptionId) {
+        return { ...porCliente, [CONFLITO_DE_VINCULO]: true };
+      }
+      return porCliente;
+    }
   }
-  if (intencao.email && (!cadastroVerificado || checkout)) {
+  if (intencao.email && checkout) {
     const porEmail = await assinantes.porEmail(db, intencao.email);
     if (porEmail) {
       /**
@@ -125,6 +134,14 @@ async function acharAssinante(db, intencao, { cadastroVerificado, checkout }) {
 /** Marca, no retorno de `acharAssinante`, o casamento por e-mail recusado. */
 const CONFLITO_DE_VINCULO = Symbol('cobranca.conflitoDeVinculo');
 
+/** Exclusão e webhook compartilham o lock até o commit do registro. */
+export function comClienteStripeBloqueado(db, customerId, executar) {
+  return transacao(db, async (b) => {
+    if (customerId) await b.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', ['stripe-cliente:' + customerId]);
+    return executar(b);
+  });
+}
+
 /**
  * Aplica UM evento já verificado. Devolve o que aconteceu, sem lançar por
  * repetição — repetir é o caso normal, não erro.
@@ -132,8 +149,8 @@ const CONFLITO_DE_VINCULO = Symbol('cobranca.conflitoDeVinculo');
  * `{ novo: false }` significa "já processado antes": a rota responde 200 e não
  * reprocessa. Responder erro aqui faria o Stripe reenviar para sempre.
  */
-export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVerificado = false } = {}) {
-  const intencao = interpretarEvento(evento);
+export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVerificado = false, stripe = null, buscarStripe = undefined } = {}) {
+  let intencao = interpretarEvento(evento);
   const checkout = intencao.tipo === 'checkout.session.completed' || intencao.tipo === 'checkout.session.async_payment_succeeded';
   const processadoEm = agoraISO();
 
@@ -145,6 +162,17 @@ export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVe
 
   try {
     return await transacao(db, async (b) => {
+      // Serializa eventos diferentes do mesmo cliente ANTES de consultar o
+      // estado atual no Stripe. A reserva por event_id continua sendo a PK.
+      // O e-mail só coordena nascimentos simultâneos; não autoriza vínculo.
+      if (intencao.aplicar) {
+        const chaves = [intencao.customerId && 'stripe-cliente:' + intencao.customerId,
+          checkout && intencao.email && 'stripe-cadastro:' + String(intencao.email).trim().toLowerCase()]
+          .filter(Boolean).sort();
+        for (const chave of chaves) {
+          await b.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [chave]);
+        }
+      }
       /**
        * ⛔ O `insert` vem PRIMEIRO, e é isso que dá a garantia.
        *
@@ -170,6 +198,14 @@ export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVe
       }
 
       await registrar(b, { motivo: 'em processamento' });
+
+      if (stripe) {
+        intencao = await reconciliarEvento(evento, stripe, { buscar: buscarStripe ?? undefined });
+        if (!intencao.aplicar) {
+          await b.executar('update stripe_eventos set motivo = $1 where event_id = $2', [intencao.motivo, intencao.id]);
+          return { ...intencao, novo: true, aplicado: false, tenant: null };
+        }
+      }
 
       let assinante = await acharAssinante(b, intencao, { cadastroVerificado, checkout });
 
@@ -205,7 +241,7 @@ export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVe
        * e nunca usou, e faria a entrega do webhook depender de DDL, que é o
        * oposto de "responda rápido".
        */
-      if (!assinante && intencao.estado === 'ativa' && intencao.email && (!cadastroVerificado || checkout)) {
+      if (!assinante && intencao.estado === 'ativa' && intencao.email && checkout) {
         assinante = await assinantes.criar(b, { email: intencao.email, estado: 'pendente' });
       }
 
@@ -220,6 +256,7 @@ export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVe
       const depois = await assinantes.definirEstado(b, assinante.tenant, intencao.estado, {
         agora,
         eventoEm: intencao.eventoEm,
+        estadoAtualDoStripe: intencao.estadoAtualDoStripe === true,
         stripe: { customerId: intencao.customerId ?? null, subscriptionId: intencao.subscriptionId ?? null },
       });
 

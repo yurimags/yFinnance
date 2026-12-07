@@ -318,18 +318,23 @@ export async function criar(db, { email, tenant = null, estado = 'pendente' } = 
  * Muda o estado, calculando as datas que o estado exige.
  *
  * `agora` entra por parâmetro pelo mesmo motivo de `temAcesso`. `eventoEm` é o
- * `created` do evento do Stripe: eventos mais velhos que o último aplicado são
- * IGNORADOS, porque fora de ordem é o caso normal e um `updated` antigo
- * chegando depois de um `deleted` não pode ressuscitar a assinatura.
+ * `created` do evento do Stripe é mantido para auditoria. Sem uma consulta
+ * atual ao Stripe, eventos antigos são ignorados e empates favorecem revogação.
+ * Com estado atual consultado sob lock, ele prevalece sobre o snapshot antigo.
  */
-export async function definirEstado(db, tenant, estado, { agora = new Date(), eventoEm = null, stripe = {} } = {}) {
+export async function definirEstado(db, tenant, estado, { agora = new Date(), eventoEm = null, stripe = {}, estadoAtualDoStripe = false } = {}) {
   if (!ESTADOS.includes(estado)) throw new ErroDeAssinatura(`estado desconhecido: ${estado}`, { campo: 'estado' });
 
   return transacao(db, async (b) => {
-    const a = await porTenant(b, tenant);
+    const a = await b.um('select * from assinantes where tenant = $1 for update', [String(tenant)]);
     if (!a) throw new ErroDeAssinatura('assinante não encontrado', { status: 404 });
 
-    if (eventoEm && a.ultimo_evento_em && String(eventoEm) <= a.ultimo_evento_em) {
+    // Sem consulta atual (modo legado), empate favorece o estado que revoga
+    // acesso. Um deleted do mesmo segundo não pode perder para payment_failed.
+    const prioridade = { ativa: 0, pendente: 1, inadimplente: 2, cancelada: 3 };
+    if (!estadoAtualDoStripe && eventoEm && a.ultimo_evento_em
+      && (String(eventoEm) < a.ultimo_evento_em
+        || (String(eventoEm) === a.ultimo_evento_em && prioridade[estado] <= prioridade[a.estado]))) {
       return { ...a, ignorado: true };
     }
 
@@ -357,7 +362,8 @@ export async function definirEstado(db, tenant, estado, { agora = new Date(), ev
       [
         estado, graca, retencao,
         stripe.customerId ?? null, stripe.subscriptionId ?? null,
-        eventoEm ?? null, iso, a.tenant,
+        eventoEm && a.ultimo_evento_em ? (eventoEm > a.ultimo_evento_em ? eventoEm : a.ultimo_evento_em) : eventoEm,
+        iso, a.tenant,
       ],
     );
   });

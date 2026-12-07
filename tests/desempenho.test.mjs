@@ -107,6 +107,7 @@ async function medir(rotulo, fn) {
   const inicio = process.hrtime.bigint();
   const r = await fn();
   const ms = Number(process.hrtime.bigint() - inicio) / 1e6;
+  process.stdout.write(`benchmark ${JSON.stringify({ cenario: rotulo, ms: Number(ms.toFixed(2)), registros: N })}\n`);
   return { ms, r, rotulo };
 }
 

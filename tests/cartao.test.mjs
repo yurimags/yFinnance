@@ -83,6 +83,13 @@ test('calendário: vencimento anterior ao fechamento cai no mês seguinte', () =
   assert.equal(faturas.dataDeVencimento('2026-12', 25, 5), '2027-01-05');
 });
 
+test('A11-03: mês curto não faz vencimento posterior coincidir com fechamento', () => {
+  assert.equal(faturas.dataDeVencimento('2026-02', 30, 31), '2026-03-31');
+  assert.equal(faturas.dataDeVencimento('2028-02', 30, 31), '2028-03-31');
+  assert.equal(faturas.dataDeVencimento('2026-04', 30, 31), '2026-05-31');
+  assert.equal(faturas.dataDeVencimento('2026-01', 30, 31), '2026-01-31');
+});
+
 test('REGRA 6.4 — compra em 28/01 com fechamento dia 20 cai na fatura de fevereiro', () => {
   assert.equal(faturas.faturaDaCompra('2026-01-28', 20), '2026-02', 'é o exemplo literal do briefing');
   assert.equal(faturas.faturaDaCompra('2026-01-20', 20), '2026-01', 'o dia do fechamento ainda entra na fatura do mês');
@@ -981,6 +988,7 @@ test('API: o ciclo inteiro do cartão pelas rotas HTTP', async () => {
       corpo: {
         descricao: 'Notebook', valor_total_centavos: 300000, numero_parcelas: 3,
         data_primeira_parcela: '2026-01-10', conta_id: contaCartao,
+        chave_idempotencia: 'cartao-notebook-001',
       },
     });
     assert.equal(parc.status, 201);
@@ -1045,7 +1053,7 @@ test('API: erro de domínio vira status e campo, não 500', async () => {
 
     const parcRuim = await s.pedir('/api/parcelamentos', {
       metodo: 'POST',
-      corpo: { descricao: 'X', valor_total_centavos: 100, numero_parcelas: 1, data_primeira_parcela: '2026-01-01', conta_id: 1 },
+      corpo: { descricao: 'X', valor_total_centavos: 100, numero_parcelas: 1, data_primeira_parcela: '2026-01-01', conta_id: 1, chave_idempotencia: 'cartao-invalido-001' },
     });
     assert.equal(parcRuim.status, 400);
     assert.equal(parcRuim.corpo.campo, 'numero_parcelas');
@@ -1076,7 +1084,7 @@ test('API: POST /api/transacoes/:id/parcelar divide um lançamento já registrad
     // A paramétrica `/api/transacoes/:id` não pode engolir `/:id/parcelar`.
     const r = await s.pedir(`/api/transacoes/${id}/parcelar`, {
       metodo: 'POST',
-      corpo: { numero_parcelas: 3 },
+      corpo: { numero_parcelas: 3, chave_idempotencia: 'cartao-conversao-001' },
     });
     assert.equal(r.status, 201);
     assert.equal(r.corpo.parcelas.length, 3);
@@ -1087,7 +1095,7 @@ test('API: POST /api/transacoes/:id/parcelar divide um lançamento já registrad
 
     const repetido = await s.pedir(`/api/transacoes/${r.corpo.parcelas[0].transacao_id}/parcelar`, {
       metodo: 'POST',
-      corpo: { numero_parcelas: 2 },
+      corpo: { numero_parcelas: 2, chave_idempotencia: 'cartao-reparcelar-001' },
     });
     assert.equal(repetido.status, 409, 'parcela não se reparcela');
 

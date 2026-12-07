@@ -354,7 +354,7 @@ test('PORTÃO: nenhuma chave de `configHospedado` fica sem leitor nos entrypoint
     DATABASE_URL: 'postgresql://naoexiste:naoexiste@127.0.0.1:5432/naoexiste',
     YF_SEGREDO_PROVISIONAMENTO: 'q'.repeat(SEGREDO_MINIMO),
     YF_ASSINANTE: 'teste-portao-de-chaves',
-    STRIPE_WEBHOOK_SECRET: 'whsec_x',
+    STRIPE_WEBHOOK_SECRET: 'whsec_' + 'x'.repeat(32),
     STRIPE_SECRET_KEY: 'sk_test_x',
     STRIPE_PRICE_ID: 'price_x',
   };

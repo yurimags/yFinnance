@@ -51,6 +51,7 @@ let resolvedor;
 let dirTemp;
 let chamadas;
 let respostaDoStripe = null;
+const assinaturasStripe = new Map();
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-portal-'));
@@ -69,7 +70,7 @@ before(async () => {
     segredoProvisionamento: SEGREDO_PROV,
     registro,
     resolvedor,
-    stripe: { webhookSecret: 'whsec_x', chaveSecreta: 'sk_test_x', priceId: 'price_x' },
+    stripe: { webhookSecret: 'whsec_x', chaveSecreta: 'sk_test_x', priceId: 'price_x', livemode: false },
     // O duplo da fronteira. Se um dia alguém trocar isto por `globalThis.fetch`,
     // a suíte passa a depender da rede — e o portão do §2.4 em `local.test.mjs`
     // não vê teste, só produção.
@@ -77,6 +78,16 @@ before(async () => {
       chamadas.push({ url, opcoes });
       // AUD-005: um caso pode trocar a resposta do Stripe, uma vez.
       if (respostaDoStripe) return respostaDoStripe(url, opcoes);
+      if (new URL(url).pathname.startsWith('/v1/subscriptions/')) {
+        const id = new URL(url).pathname.split('/').at(-1);
+        const assinatura = assinaturasStripe.get(id);
+        assert.ok(assinatura, 'assinatura sintética conhecida pela fronteira');
+        if (opcoes.method === 'DELETE') {
+          assert.ok(await assinantes.porCustomerStripe(registro, assinatura.customer), 'cancelou depois de apagar o registro');
+          assinatura.status = 'canceled';
+        }
+        return Response.json(assinatura);
+      }
       return {
         ok: true,
         status: 200,
@@ -286,6 +297,7 @@ async function comAssinatura(email, customerId, subscriptionId) {
   await assinantes.definirEstado(registro, assinante.tenant, 'ativa', {
     stripe: { customerId, subscriptionId },
   });
+  assinaturasStripe.set(subscriptionId, { id: subscriptionId, customer: customerId, status: 'active', livemode: false });
   return { assinante: await assinantes.porTenant(registro, assinante.tenant), access };
 }
 
@@ -307,9 +319,13 @@ test('AUD-005: excluir a conta com assinatura ativa CANCELA a assinatura no Stri
 
   assert.equal(r.status, 200, r.corpo);
   const novas = chamadas.slice(antes);
-  assert.equal(novas.length, 1, 'esperava exatamente uma chamada ao Stripe');
+  assert.equal(novas.length, 2, 'esperava consulta autoritativa e cancelamento no Stripe');
   assert.equal(novas[0].url, 'https://api.stripe.com/v1/subscriptions/sub_some');
-  assert.equal(novas[0].opcoes.method, 'DELETE');
+  assert.equal(novas[0].opcoes.method, 'GET');
+  assert.equal(novas[1].url, novas[0].url);
+  assert.equal(novas[1].opcoes.method, 'DELETE');
+  assert.equal(new URLSearchParams(novas[1].opcoes.body).get('prorate'), 'false');
+  assert.equal(new URLSearchParams(novas[1].opcoes.body).get('invoice_now'), 'false');
   assert.equal(await assinantes.porTenant(registro, dono.assinante.tenant), null, 'a conta não foi excluída');
 });
 
@@ -333,7 +349,7 @@ test('AUD-005: se o Stripe falha no cancelamento, NADA é apagado e o titular re
   assert.equal(eu.status, 200, 'os dados do titular deixaram de ser servidos depois de uma exclusão que falhou');
 });
 
-test('AUD-005: assinatura que o Stripe já não conhece (404) não impede a exclusão', async () => {
+test('AUD-005: 404 não comprova cancelamento; só o estado cancelado confirmado libera a exclusão', async () => {
   const dono = await comAssinatura('ja-foi@exemplo.com', 'cus_jafoi', 'sub_jafoi');
   respostaDoStripe = respostaHttp(404, { error: { code: 'resource_missing', message: 'No such subscription' } });
   let r;
@@ -343,8 +359,18 @@ test('AUD-005: assinatura que o Stripe já não conhece (404) não impede a excl
     respostaDoStripe = null;
   }
 
-  assert.equal(r.status, 200, r.corpo);
+  assert.equal(r.status, 502, r.corpo);
+  assert.ok(await assinantes.porTenant(registro, dono.assinante.tenant), '404 apagou conta sem comprovar cancelamento');
+  const eu = await pedir({ caminho: '/api/auth/eu', metodo: 'GET', host: hostDe(dono.assinante.tenant), access: dono.access });
+  assert.equal(eu.status, 200, 'os dados deixaram de ser servidos após uma recusa de exclusão');
+
+  // Assinatura cancelada continua consultável: confirmação remota permite retry.
+  assinaturasStripe.get('sub_jafoi').status = 'canceled';
+  const antes = chamadas.length;
+  const confirmado = await excluir(dono);
+  assert.equal(confirmado.status, 200, confirmado.corpo);
   assert.equal(await assinantes.porTenant(registro, dono.assinante.tenant), null);
+  assert.deepEqual(chamadas.slice(antes).map((c) => c.opcoes.method), ['GET']);
 });
 
 test('AUD-005: conta sem assinatura no Stripe é excluída sem chamada de rede', async () => {

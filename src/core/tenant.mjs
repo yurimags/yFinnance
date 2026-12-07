@@ -129,7 +129,7 @@ export function validarTenant(id) {
 
   if (!FORMA_TENANT.test(id)) {
     throw new ErroDeTenant(
-      'identificador de assinante fora da forma (3 a 63 caracteres, apenas a-z, 0-9 e hífen, começando por letra ou dígito)',
+      'identificador de assinante fora da forma (3 a 56 caracteres, apenas a-z, 0-9 e hífen, começando por letra ou dígito)',
       { id },
     );
   }

@@ -296,6 +296,11 @@ export async function backupAutomatico(db, dirBackups, { horas = 24, agora = new
  * Em base64 o anexo cresce um terço, e sai com o tamanho ao lado, que é o que
  * deixa quem recebe o arquivo conferir e reabrir o anexo.
  */
+const TABELAS_INTERNAS_EXPORTACAO = new Set(['sessoes', '_saude', '_migrations', 'telegram_updates', 'meta_entregas']);
+const COLUNAS_INTERNAS_EXPORTACAO = new Set([
+  'senha_hash', 'senha_sal', 'senha_params', 'falhas_seguidas', 'bloqueado_ate',
+]);
+
 function linhaExportavel(linha, agora) {
   // ⚠️ Linha com `expira_em` vencido leva só os metadados (revisão final, I4).
   // Os bytes de um arquivo enviado são "ponte, não arquivo" (ADR-0063 §2) e
@@ -306,6 +311,7 @@ function linhaExportavel(linha, agora) {
 
   const saida = {};
   for (const [coluna, valor] of Object.entries(linha)) {
+    if (COLUNAS_INTERNAS_EXPORTACAO.has(coluna)) continue;
     if (!Buffer.isBuffer(valor)) saida[coluna] = valor;
     else if (expirado) saida[coluna] = { bytes: valor.length, expirado: true };
     else saida[coluna] = { bytes: valor.length, base64: valor.toString('base64') };
@@ -317,6 +323,10 @@ export async function montarExportacao(db, { agora = new Date() } = {}) {
   const tabelas = await tabelasDeUsuario(db);
   const dados = {};
   for (const t of tabelas) {
+    // A portabilidade do titular não é um resguardo operacional: sessões,
+    // deduplicação e verificadores de senha não devem sair neste arquivo.
+    // copiaDeLinhas/dumpLogico mantêm os dados necessários à restauração.
+    if (TABELAS_INTERNAS_EXPORTACAO.has(t)) continue;
     // ⛔ O nome da tabela vem de `information_schema` filtrado pelo schema
     // deste handle, nunca de entrada do usuário. Ver `tabelasDeUsuario`.
     dados[t] = (await db.todos(`select * from "${t}"`)).map((linha) => linhaExportavel(linha, new Date(agora)));

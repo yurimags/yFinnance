@@ -1,6 +1,7 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { lerComprovante } from '../src/dominio/comprovantes.mjs';
 import { conteudoDaImagem, esquemaDaResposta, validarLeitura } from '../src/integracoes/ia-comprovantes.mjs';
 
@@ -185,4 +186,4 @@ async function benchmark(destino) {
   await writeFile(path.join(destino, 'fatura-imagem.pdf'), pdfFatura(true));
 }
 
-if (process.argv[2]) await benchmark(process.argv[2]);
+if (process.argv[2] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await benchmark(process.argv[2]);

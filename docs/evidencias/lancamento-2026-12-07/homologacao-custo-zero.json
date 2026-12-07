@@ -1,0 +1,15 @@
+{
+  "verificado_em": "2026-12-07T15:01:18.8194737Z",
+  "organizacao": "pfmxgopwazrcsnkbhxjn",
+  "nome_solicitado": "yfinnance-homologacao-20261207",
+  "regiao": "sa-east-1",
+  "cotacao_mensal": 0,
+  "criado": false,
+  "upgrade": false,
+  "cobranca_real": false,
+  "resultado": "limite de 2 projetos gratuitos ativos atingido",
+  "projetos_existentes_preservados": [
+    "yfinnance",
+    "Arena Mítica"
+  ]
+}

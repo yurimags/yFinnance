@@ -29,6 +29,7 @@ import { ROTAS } from '../src/http/api.mjs';
 import { subdominioDe, hostSemPorta, aceitaHost } from '../src/http/tenants.mjs';
 import { schemaExiste } from '../src/core/esquemas.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
+import { emitirAccess } from '../src/dominio/auth.mjs';
 import {
   registroMigrado, fecharBanco, prepararDeTeste, resolvedorDeTeste, fecharResolvedor,
 } from './ajuda.mjs';
@@ -223,10 +224,25 @@ test('TOKEN: o de um assinante NÃO abre o outro, nem apontando o Host', async (
    * assinou. O que o recusa no domínio do Bruno é o vínculo `ten` da `B.1b`.
    */
   const tokenAlice = await virarDono(alice);
+  const tokenBruno = await virarDono(bruno);
+  // O caso é autossuficiente, inclusive sob --test-name-pattern: ambos têm
+  // dono e sessão, e cada token funciona no próprio Host antes da recusa.
+  assert.equal((await pedir({ caminho: '/api/contas', host: hostDe(alice.tenant), access: tokenAlice })).status, 200);
+  assert.equal((await pedir({ caminho: '/api/contas', host: hostDe(bruno.tenant), access: tokenBruno })).status, 200);
   const r = await pedir({ caminho: '/api/contas', host: hostDe(bruno.tenant), access: tokenAlice });
 
   assert.equal(r.status, 401, `o token da Alice abriu o banco do Bruno (${r.status})`);
   assert.ok(!r.corpo.includes('Conta da Alice'));
+  // A família de sessão agora é outra guarda: usar só o token real de Alice
+  // faria essa guarda esconder uma regressão no vínculo ten. Conservamos
+  // todas as claims da sessão de Bruno, variando apenas o tenant assinado.
+  const claims = JSON.parse(Buffer.from(tokenBruno.split('.')[1], 'base64url').toString('utf8'));
+  assert.ok(claims.fam, 'o controle precisa de uma sessão real válida');
+  const usuario = { usuario_id: claims.sub, email: claims.email, papel: claims.papel };
+  const controle = emitirAccess(usuario, { familia: claims.fam, tenant: bruno.tenant }).token;
+  const outroTenant = emitirAccess(usuario, { familia: claims.fam, tenant: alice.tenant }).token;
+  assert.equal((await pedir({ caminho: '/api/contas', host: hostDe(bruno.tenant), access: controle })).status, 200);
+  assert.equal((await pedir({ caminho: '/api/contas', host: hostDe(bruno.tenant), access: outroTenant })).status, 401);
 });
 
 test('HOST DESCONHECIDO: subdomínio que não é de ninguém dá 404, NUNCA o banco base', async () => {

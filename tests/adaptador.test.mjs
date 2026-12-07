@@ -44,9 +44,44 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { atender, coletorDeResposta } from '../api/proxy.mjs';
+import servir, { atender, coletorDeResposta } from '../api/proxy.mjs';
+import { bancoMigrado, fecharBanco } from './ajuda.mjs';
+import { criarContexto } from '../src/app.mjs';
+import { criarManipulador } from '../src/http/rotas.mjs';
+import * as auth from '../src/dominio/auth.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('A9-06: adaptador aguarda login pelo roteador e banco reais antes de concluir', async (t) => {
+  const db=await bancoMigrado();t.after(()=>fecharBanco(db));
+  const credenciais={email:'adaptador@qa.invalid',senha:'Senha-sintetica-2026!'};
+  await auth.registrar_(db,{...credenciais,nome:'Sintético'});
+  const ctx=criarContexto({db,schema:db.schema},{hosts:['localhost'],porta:80});
+  const req=requisicaoNode({url:'/api/auth/login',method:'POST',headers:{host:'localhost',origin:'https://localhost'},corpo:JSON.stringify(credenciais)});
+  const res=respostaNode();
+  await atender(criarManipulador(ctx),req,res);
+  assert.equal(res.headersSent,true,'a função terminou antes de gravar a resposta de login');
+  assert.equal(res.statusCode,200);
+  assert.ok(JSON.parse(res.corpo).access);
+  assert.match(String(res.cabecalhos['Set-Cookie']),/HttpOnly/);
+});
+
+test('A2-05: falha de configuração responde 503 genérico nos contratos Web e Node', async () => {
+  const anterior=process.env.STRIPE_SECRET_KEY;
+  process.env.STRIPE_SECRET_KEY='pk_configuracao_invalida_sintetica';
+  try {
+    const web=await servir(new Request('https://yfinnance-preview.vercel.app/api/saude'));
+    assert.equal(web.status,503);
+    assert.deepEqual(await web.json(),{erro:'serviço temporariamente indisponível'});
+    const node=respostaNode();
+    await servir(requisicaoNode(),node);
+    assert.equal(node.statusCode,503);
+    assert.deepEqual(JSON.parse(node.corpo),{erro:'serviço temporariamente indisponível'});
+  } finally {
+    if(anterior===undefined)delete process.env.STRIPE_SECRET_KEY;
+    else process.env.STRIPE_SECRET_KEY=anterior;
+  }
+});
 
 /**
  * Um `IncomingMessage` de mentira, com o que `rotas.mjs` realmente usa.

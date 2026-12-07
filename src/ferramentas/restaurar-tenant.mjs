@@ -5,20 +5,18 @@
  * Uso:
  *   node src/ferramentas/restaurar-tenant.mjs <tenant> <arquivo.sql>
  *
- * ⛔ RODE COM O SERVIÇO PARADO. A restauração troca o arquivo principal e apaga
- * o `-wal`/`-shm` do banco antigo; um processo que estiver com aquele banco
- * aberto continuaria enxergando páginas que deixaram de existir.
+ * Isole o destino e suspenda escritas antes de restaurar. A operação é
+ * transacional no Postgres; não há troca de arquivos SQLite ou WAL local.
  *
- * ⛔ Ele recusa backup que não esteja no diretório DAQUELE assinante. Dois bancos
- * de assinante são indistinguíveis por dentro — mesmo schema, mesmo
- * `usuario_id = 1` —, então nenhuma inspeção do conteúdo separa os dois: o que
- * separa é o caminho.
+ * O pertencimento é conferido pelo schema autenticado no envelope (ou pelo
+ * cabeçalho do formato SQL legado), antes de alterar o banco.
  *
- * O estado atual NÃO é jogado fora: sai um `pre-restauracao-*.db` antes da
+ * O estado atual NÃO é jogado fora: sai um `pre-restauracao-*.sql` antes da
  * troca, no mesmo diretório, e o caminho dele é impresso.
  */
 import process from 'node:process';
 import path from 'node:path';
+import { diretorioBackupsDoTenant } from '../core/diretorio-backup.mjs';
 import { fechar as fecharPool } from '../core/conexao.mjs';
 import { restaurarTenant } from '../manutencao.mjs';
 import { carregarEnv } from '../core/env.mjs';
@@ -40,7 +38,8 @@ if (!tenant || !arquivo) {
 }
 
 try {
-  const dirBackups = process.env.YF_DIR_BACKUPS || path.join(process.cwd(), 'backups');
+  const raizBackups = process.env.YF_DIR_BACKUPS || path.join(process.cwd(), 'backups');
+  const dirBackups = diretorioBackupsDoTenant(raizBackups, tenant);
   const r = await restaurarTenant(tenant, arquivo, { dirBackups });
   log.info('restaurar', `assinante: ${r.tenant}`);
   log.info('restaurar', `de: ${r.backup}`);

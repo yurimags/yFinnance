@@ -50,6 +50,7 @@ let porta;
 let preparado;
 let registro;
 let dirTemp;
+const objetosStripe = new Map();
 
 before(async () => {
   dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-wh-'));
@@ -61,7 +62,13 @@ before(async () => {
     hosts: [DOMINIO],
     segredoProvisionamento: SEGREDO_PROV,
     registro,
-    stripe: { webhookSecret: WEBHOOK_SECRET, chaveSecreta: 'sk_test_nunca_real', priceId: 'price_teste' },
+    stripe: { webhookSecret: WEBHOOK_SECRET, chaveSecreta: 'sk_test_nunca_real', priceId: 'price_teste', livemode: false },
+    buscarStripe: async (url, opcoes) => {
+      assert.equal(opcoes.method, 'GET');
+      const objeto = objetosStripe.get(new URL(url).pathname);
+      assert.ok(objeto, 'objeto sintético conhecido na consulta Stripe');
+      return Response.json(objeto);
+    },
   });
   servidor = criado.servidor;
   ctx = criado.ctx;
@@ -112,9 +119,11 @@ function eventoAssinado({ email = 'quem@pagou.com', id, quando = new Date(), tip
   const evento = {
     id: id ?? `evt_${String(++seq).padStart(10, '0')}webhook`,
     type: tipo,
+    livemode: false,
     created: Math.floor(quando.getTime() / 1000),
     data: {
       object: {
+        id: `cs_test_webhook${seq}`,
         mode: 'subscription',
         payment_status: 'paid',
         customer: `cus_${seq}`,
@@ -123,6 +132,14 @@ function eventoAssinado({ email = 'quem@pagou.com', id, quando = new Date(), tip
       },
     },
   };
+  const itens = { has_more: false, data: [{ price: { id: 'price_teste' }, quantity: 1 }] };
+  objetosStripe.set('/v1/checkout/sessions/' + evento.data.object.id, {
+    ...evento.data.object, livemode: false, status: 'complete', line_items: itens,
+  });
+  objetosStripe.set('/v1/subscriptions/' + evento.data.object.subscription, {
+    id: evento.data.object.subscription, customer: evento.data.object.customer,
+    livemode: false, status: 'active', items: itens,
+  });
   const corpo = Buffer.from(JSON.stringify(evento), 'utf8');
   return { evento, corpo, assinatura: assinar(corpo, WEBHOOK_SECRET) };
 }

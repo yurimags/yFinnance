@@ -61,6 +61,7 @@
  */
 import process from 'node:process';
 import pg from 'pg';
+import { opcoesTlsPg } from '../core/tls-pg.mjs';
 import { carregarEnv, exigirAlvoDoEnv } from '../core/env.mjs';
 import { ErroDeConfiguracao } from '../core/modo.mjs';
 import * as log from '../core/log.mjs';
@@ -105,7 +106,7 @@ const confirmar = process.argv.includes('--confirmar');
 async function abrirConexao() {
   const sessao = process.env.DATABASE_URL_SESSAO;
   if (sessao) {
-    const cliente = new pg.Client({ connectionString: sessao, ssl: { rejectUnauthorized: false } });
+    const cliente = new pg.Client(opcoesTlsPg(sessao));
     try {
       await cliente.connect();
       log.info('limpeza', 'conectado pela porta de SESSÃO (5432).');
@@ -117,7 +118,7 @@ async function abrirConexao() {
   }
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('nem DATABASE_URL_SESSAO nem DATABASE_URL estão definidas');
-  const cliente = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+  const cliente = new pg.Client(opcoesTlsPg(url));
   await cliente.connect();
   log.aviso('limpeza', 'caindo para o POOLER: o statement_timeout dele não se levanta,');
   log.aviso('limpeza', 'e um drop de schema grande pode ser CANCELADO no meio.');

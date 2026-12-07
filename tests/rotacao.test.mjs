@@ -87,6 +87,14 @@ test('ROTAÇÃO: um valor só continua sendo um valor só', () => {
   assert.equal(c.stripe.webhookSecret, ANTIGO);
 });
 
+test('A2-04: configuração recusa segredo de webhook curto ou fora da forma em qualquer posição', () => {
+  for(const invalido of ['x','whsec_curto','segredo_sem_prefixo_que_tem_mais_de_trinta_e_dois_caracteres']) {
+    for(const valor of [invalido,`${NOVO},${invalido}`]) {
+      assert.throws(()=>configHospedado(ambiente(valor)),/STRIPE_WEBHOOK_SECRET/);
+    }
+  }
+});
+
 test('ROTAÇÃO: espaço e vírgula sobrando não viram segredo vazio', () => {
   /**
    * Uma lista colada num painel de variáveis de ambiente ganha espaço e vírgula
@@ -186,7 +194,14 @@ test('ROTAÇÃO: a ROTA do webhook aceita o segredo ANTIGO, ponta a ponta', asyn
     segredoProvisionamento: 'z'.repeat(SEGREDO_MINIMO),
     registro,
     // A configuração como `configHospedado` a produz durante uma rotação.
-    stripe: { webhookSecrets: [NOVO, ANTIGO], webhookSecret: NOVO, chaveSecreta: 'sk_test_x', priceId: 'price_x' },
+    stripe: { webhookSecrets: [NOVO, ANTIGO], webhookSecret: NOVO, chaveSecreta: 'sk_test_x', priceId: 'price_x', livemode: false },
+    buscarStripe: async (url, opcoes) => {
+      assert.equal(opcoes.method, 'GET');
+      const id = new URL(url).pathname.split('/').at(-1);
+      assert.ok(['sub_x', 'sub_y'].includes(id), 'apenas eventos com assinatura válida consultam o Stripe');
+      return Response.json({ id, customer: id.replace('sub_', 'cus_'), status: 'active', livemode: false,
+        items: { has_more: false, data: [{ price: { id: 'price_x' }, quantity: 1 }] } });
+    },
   });
   const porta = await escutar(criado.servidor, 0);
   criado.ctx.porta = porta;
@@ -216,7 +231,7 @@ test('ROTAÇÃO: a ROTA do webhook aceita o segredo ANTIGO, ponta a ponta', asyn
     // Um evento que a tradução conhece e que não exige assinante nenhum no
     // registro: o que se mede aqui é a ASSINATURA chegando, não o efeito.
     const corpoAntigo = Buffer.from(JSON.stringify({
-      id: 'evt_rotacao_antigo', type: 'customer.subscription.updated', created: 1_700_000_000,
+      id: 'evt_rotacao_antigo', type: 'customer.subscription.updated', created: 1_700_000_000, livemode: false,
       data: { object: { id: 'sub_x', customer: 'cus_x', status: 'active' } },
     }), 'utf8');
 
@@ -224,7 +239,7 @@ test('ROTAÇÃO: a ROTA do webhook aceita o segredo ANTIGO, ponta a ponta', asyn
     assert.ok(comAntigo.status < 400, `o segredo ANTIGO foi recusado pela rota: ${comAntigo.status} ${comAntigo.corpo}`);
 
     const corpoNovo = Buffer.from(JSON.stringify({
-      id: 'evt_rotacao_novo', type: 'customer.subscription.updated', created: 1_700_000_001,
+      id: 'evt_rotacao_novo', type: 'customer.subscription.updated', created: 1_700_000_001, livemode: false,
       data: { object: { id: 'sub_y', customer: 'cus_y', status: 'active' } },
     }), 'utf8');
     const comNovo = await enviar(corpoNovo, NOVO);
@@ -232,7 +247,7 @@ test('ROTAÇÃO: a ROTA do webhook aceita o segredo ANTIGO, ponta a ponta', asyn
 
     // E o recíproco na rota: um segredo fora da lista continua dando 400.
     const corpoTerceiro = Buffer.from(JSON.stringify({
-      id: 'evt_rotacao_terceiro', type: 'customer.subscription.updated', created: 1_700_000_002,
+      id: 'evt_rotacao_terceiro', type: 'customer.subscription.updated', created: 1_700_000_002, livemode: false,
       data: { object: { id: 'sub_z', customer: 'cus_z', status: 'active' } },
     }), 'utf8');
     assert.equal((await enviar(corpoTerceiro, TERCEIRO)).status, 400, 'a rota aceitou um segredo que não está configurado');
