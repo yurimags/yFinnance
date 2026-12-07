@@ -71,21 +71,24 @@ export function estaLogado() {
 
 /** Renova quando falta menos de um minuto. Devolve `true` se há acesso válido. */
 const renovarAcesso = criarRenovacao(async () => {
-  const renovar = async () => {
   try {
     const r = await requisitar('/api/auth/refresh', { metodo: 'POST' });
+    if (typeof r?.access !== 'string' || !r.access || !Number.isFinite(Date.parse(r.expira_em ?? ''))) {
+      throw Object.assign(new Error('O servidor não confirmou a renovação da sessão. Tente novamente.'), { status: 502 });
+    }
     definirAcesso(r);
     return true;
-  } catch {
-    definirAcesso(null);
-    return false;
+  } catch (e) {
+    if (e.status === 401) {
+      definirAcesso(null);
+      return false;
+    }
+    // Rede/5xx/tempo de espera não comprovam revogação. Preserva o access
+    // em memória, mas não autoriza a próxima operação até renovar com sucesso.
+    throw e;
   }
-  };
   // Abas da mesma conta compartilham o cookie; cada rotação espera a anterior.
-  return globalThis.navigator?.locks
-    ? navigator.locks.request(`yf-refresh:${prefixoDaConta}`, renovar)
-    : renovar();
-});
+}, { locks: globalThis.navigator?.locks, nome: `yf-refresh:${prefixoDaConta}` });
 
 async function garantirAcesso() {
   if (acesso && Date.now() < expiraEm - 60_000) return true;
@@ -117,6 +120,8 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null,
     // `credentials`, o `fetch` não o envia nem para a própria origem.
     credentials: 'same-origin',
   };
+  const controle = new AbortController();
+  opcoes.signal = controle.signal;
   // O token de inicialização continua indo enquanto não houver conta criada;
   // o servidor o ignora a partir da primeira. Mandar os dois não é redundância
   // inútil: é o que faz a transição de "app local" para "app com login"
@@ -132,8 +137,13 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null,
     opcoes.body = JSON.stringify(corpo);
   }
 
+  const limite = setTimeout(() => controle.abort(), 45_000);
+  try {
   const resp = await fetch(url, opcoes);
-  const dados = await resp.json().catch(() => ({ erro: `resposta ilegível (HTTP ${resp.status})` }));
+  const dados = await resp.json().catch((e) => {
+    if (controle.signal.aborted) throw e;
+    return { erro: `resposta ilegível (HTTP ${resp.status})` };
+  });
   if (!resp.ok && resp.status !== 409) {
     const e = new Error(dados.erro ?? `HTTP ${resp.status}`);
     e.status = resp.status;
@@ -148,6 +158,15 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null,
     throw e;
   }
   return dados;
+  } catch (e) {
+    if (controle.signal.aborted) {
+      const escrita = !['GET', 'HEAD'].includes(metodo);
+      throw Object.assign(new Error('O servidor não respondeu em 45s. '
+        + (escrita ? 'A operação pode ter sido concluída. Confira os dados antes de tentar novamente.' : 'Tente novamente.')),
+      { status: 0, codigo: 'tempo_requisicao', resultadoIncerto: escrita });
+    }
+    throw e;
+  } finally { clearTimeout(limite); }
 }
 
 /**
@@ -159,7 +178,9 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null,
  * despesa duas vezes.
  */
 export async function api(caminho, opcoes = {}) {
-  if (exigeLogin) await garantirAcesso();
+  if (exigeLogin && !await garantirAcesso()) {
+    throw Object.assign(new Error('Sua sessão expirou ou é inválida. Faça login novamente.'), { status: 401 });
+  }
   return requisitar(caminho, opcoes);
 }
 
@@ -328,6 +349,7 @@ function telaDeErro(e) {
         el('strong', { texto: `${e.status ? `HTTP ${e.status}: ` : ''}${e.message}` }),
       ]),
       el('p', { class: 'secao__nota', texto: dica }),
+      el('button', { type: 'button', class: 'botao', texto: 'Tentar novamente', onclick: () => location.reload() }),
     ]),
   ]);
 }
@@ -722,6 +744,7 @@ function telaDeCadastro({ oferta, checkout, criar }) {
 }
 
 async function iniciar() {
+  try {
   aplicar(preferenciaDeTema());
   if (!prefixoDaConta) {
     const checkout = parametrosDaConta.get('checkout');
@@ -751,6 +774,10 @@ async function iniciar() {
     return;
   }
   return iniciarApp();
+  } catch (e) {
+    document.body.classList.add('sem-casca');
+    conteudo().replaceChildren(telaDeErro(e));
+  }
 }
 let eventosInstalados = false;
 async function iniciarApp() {

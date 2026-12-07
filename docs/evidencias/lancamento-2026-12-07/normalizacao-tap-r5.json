@@ -1,0 +1,8 @@
+{
+  "docs/evidencias/lancamento-2026-12-07/diagnostico-http-r4-red.tap": {
+    "sha256_bruto": "07b300ec8a2e67efe2b2e6ae2cebac548652e3a90468c2a8176996715ebb3877",
+    "sha256_versionado": "417d1c7824c486aa5a0d8f499a794a4a849d253f23444ddebbff74f76c16b624",
+    "operacao": "somente espaços/tabs ao fim da linha",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r5/diagnostico-http-r4-red.tap.07b300ec8a2e67efe2b2e6ae2cebac548652e3a90468c2a8176996715ebb3877"
+  }
+}

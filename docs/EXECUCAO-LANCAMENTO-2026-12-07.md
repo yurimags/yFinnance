@@ -739,3 +739,62 @@ questões, políticas e rotinas pendentes não foram marcadas como prontas.
 Até aqui produção5166078 e main ec3b6c7 permanecem intocadas. WhatsApp/Instagram
 adiados; Telegram, ciclo pago sandbox/renovação/inadimplência, configuração live,
 operação e conferência final do candidato continuam exigindo prova própria.
+
+## R5 — recuperação da sessão, publicação efetiva e medição
+
+Em 07/12/2026, o build Netlify `6b170c4d8fee686f98bd3b57` da revisão
+`1ae68f08a13a5b58586e2e68c503e95c8814b11c` falhou no scanner: as URLs públicas
+`YF_HOSTS` e `YF_URL_CADASTRO` estavam classificadas como Secret. Foram
+recriadas com os mesmos destinos públicos, sem exclusão de caminhos/chaves
+do scanner, sem desligá-lo e sem alterar os segredos verdadeiros. O retry
+`6b170efe530f86d8289afd9a` publicou a revisão correta em18s. `admin.js` remoto
+HTTP200, SHA256 `6d163477eb886e8e6fd49111c0e19987f9688ee49e6a264476db05a400793329`,
+conferiu byte a byte com o candidato local. Health200 sozinho não foi usado
+como prova de revisão. A produção financeira não foi modificada.
+
+O endpoint sandbox Netlify `we_1Uk80x2MjwEX0arvPPI1i9LQ` foi criado em
+`acct_1U5DPz2MjwEX0arv`, livemode=false, Acacia,13eventos. Seu segredo novo
+foi guardado somente em arquivo ignorado com ACL e nos campos Secret desse
+site. Retry `6b1712f897bfe1f65e5205ae` publicou a mesma revisão em19s com o
+segredo correto. Nenhum segredo foi colocado nas evidências públicas.
+
+Beta chegou pelo navegador real ao Início vazio R$0,00 e ao portal Stripe.
+Cartão oficial de teste final4242 salvo no portal; clock
+`clock_1Uk84Y2MjwEX0arv4t3bozkS` anexado somente ao cliente sintético existente.
+Fim do trial e renovação mensal geraram, respectivamente, faturas
+`in_1Uk8HB2MjwEX0arv0uQUnJlF` e `in_1Uk8JA2MjwEX0arvRAR5Qk3k`, ambas
+paid1990BRLTEST. Isso não é cobrança real. Ledger compartilhado, entrega por
+destino, inadimplência, recuperação, cancelamento e exclusão continuam sendo
+conferidos separadamente; não atribuir o primeiro processamento à Netlify
+apenas porque um evento consta aplicado no banco compartilhado.
+
+Medição r4: Vercel26/26 e Netlify26/26 respostas corretas, com duas fixtures
+isoladas de50mil lançamentos. Netlify3,93–17,79s; retomada própria com
+refresh correto e recarregarBase13,09s. O episódio visual Beta de carregamento
+longo não teve tempo completo aferido nem causa comprovada. Nenhum teto foi
+aumentado e nenhum desses números foi transformado em SLO novo. Diagnóstico
+Server-Timing acrescentado somente com `YF_DIAGNOSTICO_HTTP=1` E homologação
+explícita/plataforma válida; produção não recebe os campos. Mede contexto,
+rota, reuso da promessa e identificador aleatório da instância, sem dados de
+cliente, SQL ou host do banco. A flag foi configurada apenas nos dois projetos
+isolados; passa a produzir medidas quando a fonte R5 for implantada.
+
+Regressões controladas demonstraram esperas sem prazo no lock de refresh e
+no fetch/corpo, perda indevida de acesso em erro transitório e envio de POST
+após refresh401. Correção: fila do lock15s, HTTP/corpo45s, erro recuperável
+visível, sessão preservada em falhas transitórias,401 impede mutação. Não há
+repetição automática de escrita; timeout avisa que a operação pode ter sido
+concluída. Abas suspensas podem atrasar timers, e aborto HTTP não desfaz
+transação no servidor. Isso não comprova a causa da lentidão remota.
+
+Após congelamento conjunto da fonte, suíte COMPLETA Node22.23.5 em PostgreSQL
+17.6 local exclusivo de dados sintéticos: **1.351/1.351**, zero fail, cancel,
+skip ou todo,389346,7151ms, exit0. Evidência integral
+`suite-2026-12-07T20-10-18-006Z.tap`. A prova anterior1338 foi preservada.
+
+Restauração OPERACIONAL da cópia real está em execução num destino local
+novo, sem rede/portas/conexão com aplicação ou QA. Sua baseline é leitura
+posterior ao dump, não o snapshot original. Nenhuma conclusão de recuperação
+real aprovada foi antecipada. Cofre independente, rotina recorrente real,
+alerta recebido, política/contratos e demais portões continuam pendentes até
+prova e decisões aplicáveis. Main e produção antigas permanecem preservadas.

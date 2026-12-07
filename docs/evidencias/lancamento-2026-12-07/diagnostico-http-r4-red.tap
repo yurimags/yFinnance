@@ -1,0 +1,86 @@
+TAP version 13
+# 17:04:50  app           ERRO: configuração incompleta: o app exige variáveis que não estão definidas:
+#   · YF_HOSTS (domínios que podem aparecer no header Host, separados por vírgula)
+#   · STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)
+#   · STRIPE_SECRET_KEY não tem a forma de chave secreta ou restrita do Stripe
+#   · STRIPE_PRICE_ID (o preço da assinatura, criado no Dashboard — nunca no código)
+#   · STRIPE_SECRET_KEY precisa pertencer ao ambiente Stripe definido por YF_AMBIENTE ou pelo contexto do deploy
+#   · YF_ASSINANTE (o assinante único servido por esta instância) ou YF_DOMINIO_ASSINANTES (o domínio do modo multi-assinante) — sem uma das duas o app sobe e responde 500 em toda rota de dados, porque não sabe de quem é o banco
+# Subtest: diagnóstico explicitamente autorizado alcança também falha de montagem sem banco
+not ok 1 - diagnóstico explicitamente autorizado alcança também falha de montagem sem banco
+  ---
+  duration_ms: 24.5187
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\diagnostico-http.test.mjs:13:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /yf_ctx;dur=\d/. Input:
+
+    ''
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: ''
+  operator: 'match'
+  stack: |-
+    file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/diagnostico-http.test.mjs:14:72
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: diagnóstico mede contexto e rota preservando corpo, status, CSP e dois cookies em Web e Node
+not ok 2 - diagnóstico mede contexto e rota preservando corpo, status, CSP e dois cookies em Web e Node
+  ---
+  duration_ms: 0.8046
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\diagnostico-http.test.mjs:17:1'
+  failureType: 'testCodeFailure'
+  error: 'proxy.servirComContexto is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/diagnostico-http.test.mjs:19:24
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: diagnóstico recusa produção, flag ausente, homologação implícita e configuração de plataforma conflitante
+not ok 3 - diagnóstico recusa produção, flag ausente, homologação implícita e configuração de plataforma conflitante
+  ---
+  duration_ms: 0.602
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\diagnostico-http.test.mjs:25:1'
+  failureType: 'testCodeFailure'
+  error: 'proxy.servirComContexto is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/diagnostico-http.test.mjs:26:432
+    async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/diagnostico-http.test.mjs:26:317)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Netlify homologação explícita permite diagnóstico, produção continua fechada
+not ok 4 - Netlify homologação explícita permite diagnóstico, produção continua fechada
+  ---
+  duration_ms: 0.455
+  type: 'test'
+  location: 'C:\\Users\\yuri_\\.codex\\worktrees\\yfinnance-lancamento\\financas\\tests\\diagnostico-http.test.mjs:29:1'
+  failureType: 'testCodeFailure'
+  error: 'proxy.servirComContexto is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/diagnostico-http.test.mjs:30:183
+    async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/diagnostico-http.test.mjs:30:53)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 0
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 233.6293

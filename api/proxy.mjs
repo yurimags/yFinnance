@@ -45,6 +45,7 @@
  * banco:preparar` e `npm run migrar:frota`.
  */
 import { Readable } from 'node:stream';
+import { randomUUID } from 'node:crypto';
 import {
   prepararBanco,
   prepararTenant,
@@ -57,7 +58,7 @@ import { SCHEMA_REGISTRO, nomeDeSchemaExiste } from '../src/core/esquemas.mjs';
 import { schemaDoTenant } from '../src/core/banco.mjs';
 import { criarManipulador } from '../src/http/rotas.mjs';
 import { carregarEnv } from '../src/core/env.mjs';
-import { protecaoHospedadaObrigatoria } from '../src/core/ambiente-hospedado.mjs';
+import { ambienteHospedado, protecaoHospedadaObrigatoria } from '../src/core/ambiente-hospedado.mjs';
 import { verificarPapeisDeProducao } from '../src/core/conexao.mjs';
 import { configuracaoDeChaves } from '../src/core/chaves-dados.mjs';
 import { configHospedado, ErroDeConfiguracao } from '../src/core/modo.mjs';
@@ -80,6 +81,18 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 /** A promessa do contexto, criada uma vez. Ver o cabeçalho. */
 let contextoPromessa = null;
+// Identifica somente esta instância, sem relação com usuário, tenant ou banco.
+const instanciaDiagnostica = randomUUID();
+
+function diagnosticoPermitido() {
+  if (process.env.YF_DIAGNOSTICO_HTTP !== '1' || process.env.YF_AMBIENTE !== 'homologacao') return false;
+  try {
+    const ambiente = ambienteHospedado();
+    return Boolean(ambiente.plataforma) && ambiente.ambiente === 'homologacao';
+  } catch {
+    return false;
+  }
+}
 
 async function montarContexto() {
   carregarEnv();
@@ -476,26 +489,58 @@ export async function atender(manipular, entrada, saida) {
  * `undefined` quando quem invoca fala Web, e é assim que a forma é decidida.
  */
 export default async function servir(entrada, saida) {
-  let alvo;
-  try {
-    alvo = await contexto();
-  } catch (e) {
-    // ⛔ As três falhas de MONTAGEM são distinguidas, e não achatadas num 500.
-    // Um deploy sem variável e um banco atrasado exigem ações diferentes de
-    // quem está de plantão, e "500 Internal Server Error" não diz qual é qual.
-    if (e instanceof ErroDeConfiguracao) {
-      log.erro('app', `configuração incompleta: ${e.message}`);
-      return erroDeInfra(saida, 503, 'serviço temporariamente indisponível');
-    }
-    if (e instanceof ErroDeIntegridade) {
-      log.erro('app', `falha de integridade: ${JSON.stringify(e.problemas)}`);
-      return erroDeInfra(saida, 503, 'serviço temporariamente indisponível');
-    }
-    log.erro('app', `falha ao montar o contexto: ${e.message}`);
-    // ⚠️ A mensagem do erro NÃO vai para o cliente: ela pode carregar host,
-    // caminho ou detalhe de driver. O log do servidor tem; a resposta, não.
-    return erroDeInfra(saida, 503, 'o serviço não conseguiu iniciar. O erro está no log do servidor.');
-  }
+  return servirComContexto(contexto, entrada, saida, { contextoReutilizado: contextoPromessa !== null });
+}
 
-  return atender(alvo.manipular, entrada, saida);
+/** A mesma fronteira com obtenção de contexto injetável para provas sem banco. */
+export async function servirComContexto(obterContexto, entrada, saida, { contextoReutilizado = false } = {}) {
+  const diagnostico = diagnosticoPermitido();
+  const inicio = performance.now();
+  let contextoMs = null;
+  const medidas = () => {
+    const agora = performance.now();
+    return `yf_ctx;dur=${(contextoMs ?? agora - inicio).toFixed(1)}, yf_rota;dur=${(contextoMs === null ? 0 : agora - inicio - contextoMs).toFixed(1)}, yf_reuso;desc="${contextoReutilizado ? 1 : 0}", yf_instancia;desc="${instanciaDiagnostica}"`;
+  };
+  // No contrato Node os headers precisam ser acrescentados ANTES do envio.
+  // Preserva os argumentos e arrays Set-Cookie do writeHead original.
+  const writeHead = diagnostico && ehRespostaNode(saida) ? saida.writeHead : null;
+  if (writeHead) {
+    saida.writeHead = function (status, mensagemOuHeaders, headers) {
+      const comMensagem = typeof mensagemOuHeaders === 'string';
+      const existentes = comMensagem ? headers : mensagemOuHeaders;
+      const novos = { ...(existentes ?? {}), 'Server-Timing': medidas() };
+      return comMensagem ? writeHead.call(this, status, mensagemOuHeaders, novos) : writeHead.call(this, status, novos);
+    };
+  }
+  const concluir = (resposta) => {
+    if (diagnostico && resposta instanceof Response) resposta.headers.set('Server-Timing', medidas());
+    return resposta;
+  };
+  try {
+    let alvo;
+    try {
+      alvo = await obterContexto();
+      contextoMs = performance.now() - inicio;
+    } catch (e) {
+      // ⛔ As três falhas de MONTAGEM são distinguidas, e não achatadas num 500.
+      // Um deploy sem variável e um banco atrasado exigem ações diferentes de
+      // quem está de plantão, e "500 Internal Server Error" não diz qual é qual.
+      if (e instanceof ErroDeConfiguracao) {
+        log.erro('app', `configuração incompleta: ${e.message}`);
+        return concluir(erroDeInfra(saida, 503, 'serviço temporariamente indisponível'));
+      }
+      if (e instanceof ErroDeIntegridade) {
+        log.erro('app', `falha de integridade: ${JSON.stringify(e.problemas)}`);
+        return concluir(erroDeInfra(saida, 503, 'serviço temporariamente indisponível'));
+      }
+      log.erro('app', `falha ao montar o contexto: ${e.message}`);
+      // ⚠️ A mensagem do erro NÃO vai para o cliente: ela pode carregar host,
+      // caminho ou detalhe de driver. O log do servidor tem; a resposta, não.
+      return concluir(erroDeInfra(saida, 503, 'o serviço não conseguiu iniciar. O erro está no log do servidor.'));
+    }
+
+    return concluir(await atender(alvo.manipular, entrada, saida));
+  } finally {
+    if (writeHead) saida.writeHead = writeHead;
+  }
 }

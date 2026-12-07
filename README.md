@@ -258,6 +258,7 @@ com um erro que fala de rede. **ADR-0064**.
 | Suíte | Cobre |
 |---|---|
 | `adaptador.test.mjs` | a fronteira da função do Vercel: as duas formas de invocação (C-24) |
+| `diagnostico-http.test.mjs` | Server-Timing restrito à homologação explícita e flag de servidor, fases contexto/rota, sem alterar cookies, CSP ou status |
 | `admin.test.mjs` | o painel de administração: sessão própria, escrita e trilha |
 | `cadastro.test.mjs` | oferta, Checkout sem cartão, webhook e sessão no cadastro público |
 | `admin-painel.test.mjs` | painel do operador: quem pode ser desativado, textos da confirmação e identidade Azul meia-noite |

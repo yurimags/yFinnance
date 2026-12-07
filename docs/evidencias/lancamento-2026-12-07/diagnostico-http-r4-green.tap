@@ -1,0 +1,73 @@
+TAP version 13
+# 17:05:57  app           ERRO: configuração incompleta: o app exige variáveis que não estão definidas:
+#   · YF_HOSTS (domínios que podem aparecer no header Host, separados por vírgula)
+#   · STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)
+#   · STRIPE_SECRET_KEY não tem a forma de chave secreta ou restrita do Stripe
+#   · STRIPE_PRICE_ID (o preço da assinatura, criado no Dashboard — nunca no código)
+#   · STRIPE_SECRET_KEY precisa pertencer ao ambiente Stripe definido por YF_AMBIENTE ou pelo contexto do deploy
+#   · YF_ASSINANTE (o assinante único servido por esta instância) ou YF_DOMINIO_ASSINANTES (o domínio do modo multi-assinante) — sem uma das duas o app sobe e responde 500 em toda rota de dados, porque não sabe de quem é o banco
+# Subtest: diagnóstico explicitamente autorizado alcança também falha de montagem sem banco
+ok 1 - diagnóstico explicitamente autorizado alcança também falha de montagem sem banco
+  ---
+  duration_ms: 26.5014
+  type: 'test'
+  ...
+# Subtest: diagnóstico mede contexto e rota preservando corpo, status, CSP e dois cookies em Web e Node
+ok 2 - diagnóstico mede contexto e rota preservando corpo, status, CSP e dois cookies em Web e Node
+  ---
+  duration_ms: 2.7624
+  type: 'test'
+  ...
+# Subtest: diagnóstico recusa produção, flag ausente, homologação implícita e configuração de plataforma conflitante
+ok 3 - diagnóstico recusa produção, flag ausente, homologação implícita e configuração de plataforma conflitante
+  ---
+  duration_ms: 3.5598
+  type: 'test'
+  ...
+# Subtest: Netlify homologação explícita permite diagnóstico, produção continua fechada
+ok 4 - Netlify homologação explícita permite diagnóstico, produção continua fechada
+  ---
+  duration_ms: 1.5233
+  type: 'test'
+  ...
+# Subtest: tempos de contexto e rota são independentes e o writeHead Node é restaurado
+ok 5 - tempos de contexto e rota são independentes e o writeHead Node é restaurado
+  ---
+  duration_ms: 2.1219
+  type: 'test'
+  ...
+# 17:05:57  app           ERRO: configuração incompleta: o app exige variáveis que não estão definidas:
+#   · YF_HOSTS (domínios que podem aparecer no header Host, separados por vírgula)
+#   · STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)
+#   · STRIPE_SECRET_KEY não tem a forma de chave secreta ou restrita do Stripe
+#   · STRIPE_PRICE_ID (o preço da assinatura, criado no Dashboard — nunca no código)
+#   · YF_DATABASE_URL_PROVISIONAMENTO é obrigatória na Netlify
+#   · STRIPE_SECRET_KEY precisa pertencer ao ambiente Stripe definido por YF_AMBIENTE ou pelo contexto do deploy
+#   · YF_ASSINANTE (o assinante único servido por esta instância) ou YF_DOMINIO_ASSINANTES (o domínio do modo multi-assinante) — sem uma das duas o app sobe e responde 500 em toda rota de dados, porque não sabe de quem é o banco
+# Subtest: Netlify: contexto da plataforma nunca é interpretado como ServerResponse Node
+ok 6 - Netlify: contexto da plataforma nunca é interpretado como ServerResponse Node
+  ---
+  duration_ms: 161.8524
+  type: 'test'
+  ...
+# Subtest: Netlify: contexto confiável do runtime inicializa marcadores ausentes no processo
+ok 7 - Netlify: contexto confiável do runtime inicializa marcadores ausentes no processo
+  ---
+  duration_ms: 0.323
+  type: 'test'
+  ...
+# Subtest: Netlify: contexto ausente, conflitante ou produção em preview não vira modo local
+ok 8 - Netlify: contexto ausente, conflitante ou produção em preview não vira modo local
+  ---
+  duration_ms: 0.6585
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 262.4559
