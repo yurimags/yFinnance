@@ -339,16 +339,44 @@ test('PORTÃO: o healthcheck interno bate no domínio RAIZ, e é isso que exige 
  *
  * ## Por que ele é textual, e o que isso custa
  *
- * Ele lê o texto dos dois arquivos e procura `<var>.<chave>`. Não executa nada.
- * Isso o torna cego para um repasse ERRADO — `telegram: cfg.stripe` passaria
- * daqui inteiro. O que ele pega é o caso que aconteceu de verdade: a chave que
- * ninguém leu.
+ * Extrai os objetos de opções das chamadas reais e os avalia com sentinelas
+ * distintas por chave, sem executar o entrypoint. Leitura em log não satisfaz
+ * o destino e trocar telegram por stripe reprova. Não certifica que um destino
+ * futuro usa corretamente o valor depois de recebê-lo.
  *
  * ⚠️ `porta` fica de fora, e é a única exceção: a função do Vercel não escuta
  * em porta nenhuma (`porta: 0`, cravado), então exigir que ela leia `cfg.porta`
  * seria cobrar dela a arquitetura do container.
  */
-test('PORTÃO: nenhuma chave de `configHospedado` fica sem leitor nos entrypoints', () => {
+function conferirRepasse(fonte, variavel, chaves) {
+  const codigo = fonte.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const cfg = Object.fromEntries(chaves.map((k) => [k, Object.freeze({ marcador: k })]));
+  const objeto = (padrao) => {
+    const trecho = codigo.match(padrao)?.[1];
+    assert.ok(trecho, 'chamada de montagem não encontrada');
+    // Avalia somente o objeto de opções presente na chamada real, sem executar
+    // entrypoint, logs, migrações ou rede. Cada chave tem identidade diferente.
+    return Function(variavel, 'registro', 'resolvedor', 'HOSPEDADO', 'porta', `return (${trecho});`)(cfg, {}, {}, 'hospedado', 0);
+  };
+  const contexto = objeto(/\bcriar(?:Contexto|Servidor)\(preparado,\s*({[\s\S]*?})\s*\);/);
+  const resolver = objeto(/\bcriarResolvedor\(\s*({[\s\S]*?})\s*\);/);
+  const destinos = {
+    hosts: [contexto, 'hosts'], segredo: [contexto, 'segredoProvisionamento'],
+    assinante: [contexto, 'tenant'], stripe: [contexto, 'stripe'],
+    telegram: [contexto, 'telegram'], loopbackHttp: [contexto, 'loopbackHttp'],
+    dominioAssinantes: [resolver, 'dominio'], origemCadastro: [resolver, 'origemCadastro'],
+  };
+  assert.deepEqual([...chaves].sort(), [...Object.keys(destinos), 'segredoAccess'].sort(),
+    'chave nova exige destino explícito no contrato');
+  for (const [chave, [destino, campo]] of Object.entries(destinos)) {
+    assert.equal(destino[campo], cfg[chave], `${chave} não chegou ao destino ${campo}`);
+  }
+  const argumento = codigo.match(/\bdefinirSegredoDeAcesso\(([^)]+)\)/)?.[1];
+  assert.ok(argumento, 'segredo de acesso não foi configurado');
+  assert.equal(Function(variavel, `return (${argumento});`)(cfg), cfg.segredoAccess);
+}
+
+test('PORTÃO: cada chave de configHospedado chega ao destino real nos entrypoints', () => {
   const ambiente = {
     YF_HOSTS: 'exemplo.test',
     DATABASE_URL: 'postgresql://naoexiste:naoexiste@127.0.0.1:5432/naoexiste',
@@ -369,16 +397,18 @@ test('PORTÃO: nenhuma chave de `configHospedado` fica sem leitor nos entrypoint
     { arquivo: 'servidor-hospedado.mjs', variavel: 'config' },
   ];
 
-  const semLeitor = [];
   for (const { arquivo, variavel } of alvos) {
     const fonte = fs.readFileSync(path.join(RAIZ, arquivo), 'utf8');
-    for (const chave of chaves) {
-      if (!fonte.includes(`${variavel}.${chave}`)) semLeitor.push(`${arquivo}: ${variavel}.${chave}`);
+    conferirRepasse(fonte, variavel, chaves);
+    // Leituras em log permanecem no texto dos mutantes: não podem salvar um
+    // repasse removido nem um valor trocado por outra chave válida.
+    for (const [de, para, motivo] of [
+      [`hosts: ${variavel}.hosts,`, '', /hosts não chegou/],
+      [`tenant: ${variavel}.assinante,`, '', /assinante não chegou/],
+      [`telegram: ${variavel}.telegram,`, `telegram: ${variavel}.stripe,`, /telegram não chegou/],
+    ]) {
+      assert.ok(fonte.includes(de), `${arquivo}: mutação sem alvo`);
+      assert.throws(() => conferirRepasse(fonte.replace(de, para), variavel, chaves), motivo);
     }
   }
-
-  assert.deepEqual(
-    semLeitor, [],
-    'chave de configuração declarada, validada e NUNCA LIDA — ela chega ao deploy e não chega ao contexto',
-  );
 });

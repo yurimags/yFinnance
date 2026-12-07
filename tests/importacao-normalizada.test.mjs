@@ -165,7 +165,14 @@ test('confirmações concorrentes de CSV e OFX com IDs diferentes gravam cada mo
   })));
   assert.deepEqual(resultados.map((r) => r.status).sort(), [201, 409]);
   const outraVez = await Promise.all(formatos.map((params) => previa(s, params)));
-  assert.ok(outraVez.every((r) => r.resumo.duplicadas === 2));
+  for (const [i, p] of outraVez.entries()) {
+    assert.equal(p.resumo.novas, 0);
+    assert.ok(p.itens.every(item => item.situacao === 'duplicada' || item.duplicidade?.pendente));
+    const escolhas = Object.fromEntries(p.itens.filter(item => item.duplicidade?.pendente)
+      .map(item => [item.chave_revisao, { duplicidade: 'repetida' }]));
+    assert.equal((await previa(s, { ...formatos[i], escolhas })).resumo.duplicadas, 2);
+  }
+  assert.equal((await s.pedir('/api/transacoes')).corpo.total, 2);
   await desfazer(s, resultados.find((r) => r.status === 201).corpo, 2);
   assert.equal((await s.pedir('/api/transacoes')).corpo.total, 0);
 });

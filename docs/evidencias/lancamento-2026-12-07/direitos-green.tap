@@ -1,0 +1,62 @@
+12:30:15  auth          conta criada: usuario #1 (assinante tcdc0c2efc4dd23e06a666d3461161444)
+12:30:15  http          POST /api/auth/registrar -> 201 (596ms)
+12:30:15  http          POST /api/contas -> 201 (35ms)
+12:30:15  http          AVISO: GET /api/contas -> 402 (assinatura inadimplente)
+12:30:15  http          GET /api/direitos -> 200 (23ms)
+12:30:15  http          GET /api/direitos/exportar -> 200 (183ms)
+12:30:15  http          AVISO: GET /api/transacoes -> 402 (assinatura inadimplente)
+12:30:16  assinante     AVISO: EXCLUÍDO a pedido do titular: tcdc0c2efc4dd23e06a666d3461161444
+12:30:16  http          DELETE /api/assinante -> 200 (120ms)
+▶ A8-09: inadimplência e licença vencida preservam exportação/exclusão sem reabrir finanças
+  ✔ inadimplente (1034.4697ms)
+12:30:16  auth          conta criada: usuario #1 (assinante tda9cc8690c8cf3b4ff2a5024f10918b2)
+12:30:16  http          POST /api/auth/registrar -> 201 (657ms)
+12:30:16  http          POST /api/contas -> 201 (37ms)
+12:30:16  http          AVISO: GET /api/contas -> 402 (assinatura ativa)
+12:30:16  http          GET /api/direitos -> 200 (23ms)
+12:30:16  http          GET /api/direitos/exportar -> 200 (146ms)
+12:30:16  http          AVISO: GET /api/transacoes -> 402 (assinatura ativa)
+12:30:17  assinante     AVISO: EXCLUÍDO a pedido do titular: tda9cc8690c8cf3b4ff2a5024f10918b2
+12:30:17  http          DELETE /api/assinante -> 200 (90ms)
+  ✔ licenca (1016.5872ms)
+✔ A8-09: inadimplência e licença vencida preservam exportação/exclusão sem reabrir finanças (3120.5715ms)
+12:30:17  auth          conta criada: usuario #1 (assinante t778c054334af155211692d89fc878e2c)
+12:30:17  http          POST /api/auth/registrar -> 201 (577ms)
+12:30:17  http          POST /api/contas -> 201 (32ms)
+12:30:18  auth          conta criada: usuario #1 (assinante tbf1cda51525b85173f7114fe2adca8cf)
+12:30:18  http          POST /api/auth/registrar -> 201 (527ms)
+12:30:18  http          POST /api/contas -> 201 (33ms)
+12:30:18  http          AVISO: GET /api/direitos/exportar -> 403 (requisição recusada)
+12:30:18  http          GET /api/direitos/exportar -> 403 (22ms)
+12:30:18  http          AVISO: DELETE /api/assinante -> 403 (requisição recusada)
+12:30:18  http          DELETE /api/assinante -> 403 (23ms)
+12:30:18  http          AVISO: POST /api/direitos/solicitacoes -> 401 (faça login para continuar)
+12:30:18  http          AVISO: POST /api/direitos/solicitacoes -> 400 (requisição recusada)
+12:30:18  http          POST /api/direitos/solicitacoes -> 400 (22ms)
+12:30:18  http          POST /api/direitos/solicitacoes -> 200 (49ms)
+12:30:18  http          POST /api/direitos/solicitacoes -> 200 (56ms)
+12:30:18  http          AVISO: GET /api/admin/direitos -> 401 (sessão de administrador ausente ou expirada)
+12:30:18  http          GET /api/admin/direitos -> 200 (16ms)
+12:30:18  http          POST /api/admin/direitos/YFD-8ccb61d4ba176593540648327e8d59eb/resolver -> 200 (24ms)
+12:30:18  http          AVISO: GET /api/direitos/exportar -> 403 (requisição recusada)
+12:30:18  http          GET /api/direitos/exportar -> 403 (23ms)
+12:30:18  http          GET /api/direitos/exportar -> 200 (131ms)
+12:30:18  http          GET /api/direitos/exportar -> 200 (124ms)
+12:30:18  http          AVISO: GET /api/contas -> 402 (assinatura ativa)
+12:30:18  auth          login: usuario #1 (assinante t778c054334af155211692d89fc878e2c)
+12:30:18  http          POST /api/auth/login -> 200 (67ms)
+12:30:18  http          AVISO: GET /api/direitos/exportar -> 403 (requisição recusada)
+12:30:18  http          GET /api/direitos/exportar -> 403 (30ms)
+✔ A8-09: suspensão usa protocolo cifrado, operador e sessão própria, sem liberar finanças (1851.4885ms)
+12:30:19  auth          conta criada: usuario #1 (assinante t52e06a6f936361dbb9bbf8469f477aec)
+12:30:19  http          POST /api/auth/registrar -> 201 (554ms)
+12:30:19  http          POST /api/contas -> 201 (33ms)
+✔ A8-09: suspensão sobre conta cancelada não usa exportação legada como atalho (629.3698ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16140.1407

@@ -1,0 +1,40 @@
+{
+  "instante": "2026-12-07T16:00:53.275Z",
+  "origem": "https://localhost:3187",
+  "dados": "sintéticos",
+  "interceptacoes": 0,
+  "verificacoes": [
+    "1280/claro: duas ocorrências visíveis",
+    "1280/claro: igualdade bloqueada antes de revisar",
+    "1280/claro: compra distinta habilitada",
+    "1280/claro: sem overflow",
+    "1280/claro: gravou duas compras reais",
+    "1280/claro: replay mostra duas já existentes",
+    "1280/claro: replay não permite remarcar",
+    "1280/claro: reversão remove duas ocorrências",
+    "1280/claro: conta com histórico arquivada",
+    "1280/escuro: duas ocorrências visíveis",
+    "1280/escuro: igualdade bloqueada antes de revisar",
+    "1280/escuro: compra distinta habilitada",
+    "1280/escuro: sem overflow",
+    "1280/escuro: gravou duas compras reais",
+    "1280/escuro: replay mostra duas já existentes",
+    "1280/escuro: replay não permite remarcar",
+    "1280/escuro: reversão remove duas ocorrências",
+    "1280/escuro: conta com histórico arquivada",
+    "375/claro: duas ocorrências visíveis",
+    "375/claro: igualdade bloqueada antes de revisar",
+    "375/claro: compra distinta habilitada",
+    "375/claro: sem overflow",
+    "375/claro: gravou duas compras reais",
+    "375/claro: replay mostra duas já existentes",
+    "375/claro: replay não permite remarcar"
+  ],
+  "capturas": [
+    "docs/evidencias/lancamento-2026-12-07/navegador-ocorrencias/1280-claro.png",
+    "docs/evidencias/lancamento-2026-12-07/navegador-ocorrencias/1280-escuro.png",
+    "docs/evidencias/lancamento-2026-12-07/navegador-ocorrencias/375-claro.png"
+  ],
+  "ok": false,
+  "falha": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('dialog').getByRole('button', { name: 'Cancelar', exact: true })\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" class=\"botao botao--fantasma\">Cancelar</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <span>mesma conta, data, valor e descrição já existem</span> from <div class=\"modal__corpo\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <span>mesma conta, data, valor e descrição já existem</span> from <div class=\"modal__corpo\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    58 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is visible, enabled and stable\u001b[22m\n\u001b[2m       - scrolling into view if needed\u001b[22m\n\u001b[2m       - done scrolling\u001b[22m\n\u001b[2m       - <span>mesma conta, data, valor e descrição já existem</span> from <div class=\"modal__corpo\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n"
+}

@@ -58,7 +58,11 @@ import { HOSPEDADO } from '../src/core/modo.mjs';
 import { verificarIntegridade } from '../src/core/banco.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
-import { medirErros } from '../infra/medir-erro-resposta.mjs';
+import { alcanceFs } from '../infra/medir-alcance-fs.mjs';
+import { contemCaminho } from '../infra/medir-caminhos-resposta.mjs';
+import { montarHospedado, pedir as pedirMedicao } from '../infra/fixture-hospedado.mjs';
+import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
+import { schemaExiste } from '../src/core/esquemas.mjs';
 import {
   prepararDeTeste, fecharBanco, registroMigrado, fecharResolvedor,
 } from './ajuda.mjs';
@@ -278,95 +282,109 @@ test('erro de infraestrutura não devolve o caminho absoluto do servidor no corp
  * "medimos e deu zero" e "presumimos que é zero" é a razão de existir da
  * Fase L inteira.
  */
-const NAO_ERRAM_COM_DISCO_QUEBRADO = {
-  /**
-   * As rotas que respondem 2xx MESMO com os diretórios do volume virados
-   * arquivo.
-   *
-   * ⛔ A lista CRESCEU de 5 para 8 na Fase Q, e o crescimento é o achado, não o
-   * ruído: **o volume saiu do caminho de requisição**. `POST /api/exportar`
-   * passou a devolver a exportação no corpo em vez de escrever arquivo;
-   * `GET /api/estado` e `GET /api/integridade` deixaram de medir disco quando o
-   * banco virou schema. Nenhuma delas falha mais por causa de disco porque
-   * nenhuma delas usa disco.
-   *
-   * ## ⛔ E NA FASE R ELA ENCOLHEU DE 8 PARA 5 — por SUBTRAÇÃO, não regressão
-   *
-   * As três de `importar/` saíram da lista porque saíram do **alcance de
-   * `fs`**: `src/dominio/importacao.mjs` deixou de importar `node:fs` quando os
-   * bytes do extrato foram para `bytea` (R.3). O medidor conta rotas que
-   * ALCANÇAM `fs`, e cinco deixaram de alcançar — 12 → 7.
-   *
-   * ⚠️ Uma lista de "não erram com disco quebrado" que encolhe normalmente é
-   * cobertura perdida. **Aqui não é**, e a diferença está no outro número: o
-   * denominador `r.alcancaveis` caiu junto, de 12 para 7. Cobertura perdida
-   * seria a lista encolher com o denominador PARADO — aí alguma rota teria
-   * voltado a tocar disco e a errar. As duas caírem juntas é o disco saindo do
-   * caminho, que é a direção certa.
-   *
-   * ⛔ Sobra **UMA** resposta de erro conferida (`GET /api/retencao/exportar`,
-   * que erra por entitlement e não por disco), e não três. Isso é pouco, e o
-   * pouco é honesto: quase nada neste app toca disco em requisição. "Medimos e
-   * deu um" segue valendo mais que "presumimos que é zero".
-   *
-   * Cravadas NOMINALMENTE: se uma delas passar a errar, alguma coisa voltou a
-   * tocar disco e o corpo dela nunca foi conferido; se uma das que hoje erram
-   * parar de errar, a cobertura encolheu calada.
-   */
-  [HOSPEDADO]: [
-    'GET /api/estado',
-    'GET /api/integridade',
-    'POST /api/exportar',
-  ],
-};
+// O medidor de infra reconhece imports diretos, não a nova aresta
+// api → exportacao-protegida → backup. Validamos a aresta no código real e
+// conservamos os CINCO caminhos históricos; direitos/exportar é o sexto.
+const CAMINHOS_FS_ESPERADOS = [
+  'DELETE /api/assinante',
+  'GET /api/direitos/exportar',
+  'GET /api/estado',
+  'GET /api/integridade',
+  'GET /api/retencao/exportar',
+  'POST /api/exportar',
+];
 
-// ⚠️ Rodava nos DOIS modos até a Fase O; hospedado é o único que restou.
-for (const modo of [HOSPEDADO]) {
-  test(`VARREDURA (${modo}): com o disco quebrado, NENHUM corpo de erro carrega o volume`, async () => {
-    const r = await medirErros();
-
-    assert.deepEqual(
-      r.vazam.map((v) => `${v.rotulo}: ${v.achados.join(', ')}`), [],
-      'corpo de erro carregando caminho, código de fs ou estrutura do volume',
-    );
-
-    /**
-     * O denominador, afirmado — uma varredura que chamasse zero rotas passaria
-     * no `deepEqual` acima sem medir nada (armadilha 1).
-     *
-     * ⛔ Era 16, virou 12, virou 7, e agora são **5**. `medir-alcance-fs` conta
-     * as rotas que ALCANÇAM `fs`: quatro saíram quando o backup virou operação
-     * de operador e as leituras de arquivo viraram 501 (ADR-0062), cinco saíram
-     * na Fase R, quando `dominio/importacao.mjs` deixou de importar `node:fs`
-     * — os bytes do extrato foram para `bytea` (R.3) —, e as duas últimas
-     * saíram na Fase S, quando `dominio/assistente.mjs` deixou de importar
-     * `node:fs`: o anexo do Telegram passou a ir para o mesmo `bytea` (S.3.2).
-     *
-     * ⚠️ As duas que saíram foram `GET /api/assistente` e
-     * `POST /api/auth/revogar`. A segunda surpreende, e a surpresa é
-     * informativa: ela não lia arquivo nenhum — ela ALCANÇAVA `fs` pelo grafo
-     * de importação, através do assistente. É por isso que este denominador é
-     * medido e não estimado.
-     *
-     * ⚠️ Um denominador que cai costuma ser cobertura perdida. Aqui é o
-     * contrário, e o recíproco está na lista nominal acima: as duas coisas
-     * caíram JUNTAS, que é a assinatura do disco saindo do caminho de
-     * requisição — e não de uma medição que parou de medir.
-     */
-    assert.equal(r.alcancaveis.length, 5, `rotas que alcançam fs mudou para ${r.alcancaveis.length}`);
-    // 4, e não 5: `DELETE /api/assinante` é irreversível (regra 7) e não entra
-    // numa varredura que roda em cima de um assinante ainda em uso.
-    assert.equal(r.respostas.length, 4, `chamou ${r.respostas.length} rotas, não 4`);
-
-    const naoErraram = r.respostas.filter((x) => !x.erro).map((x) => x.rotulo).sort();
-    assert.deepEqual(
-      naoErraram, NAO_ERRAM_COM_DISCO_QUEBRADO[modo],
-      'mudou o conjunto de rotas que a quebra de disco NÃO alcança',
-    );
-    // EXATO, nunca piso (armadilha 49): 1 resposta de erro conferida.
-    assert.equal(r.respostas.filter((x) => x.erro).length, 1, 'deixou de ser 1 o corpo de erro conferido');
-  });
+function alcanceComExportacaoProtegida() {
+  const direto = alcanceFs();
+  const api = fs.readFileSync(path.join(SRC, 'http/api.mjs'), 'utf8');
+  const helper = fs.readFileSync(path.join(SRC, 'dominio/exportacao-protegida.mjs'), 'utf8');
+  assert.match(api, /import\s*\{\s*exportarProtegido\s*\}\s*from\s*'\.\.\/dominio\/exportacao-protegida\.mjs'/);
+  assert.match(helper, /import\s*\{\s*montarExportacao\s*\}\s*from\s*'\.\.\/core\/backup\.mjs'/);
+  assert.match(helper, /await\s+montarExportacao\(db\)/);
+  assert.ok(direto.tocaFs.includes('core/backup.mjs'));
+  const inicios = [...api.matchAll(/^rota\('(\w+)', '([^']+)'/gm)];
+  const delegadas = inicios.filter((m, i) => /\bexportarProtegido\s*\(/.test(
+    api.slice(m.index, inicios[i + 1]?.index ?? api.length),
+  )).map(m => `${m[1]} ${m[2]}`);
+  assert.deepEqual(delegadas.sort(), [
+    'GET /api/direitos/exportar', 'GET /api/retencao/exportar', 'POST /api/exportar',
+  ]);
+  return [...new Set([...direto.alcancaveis, ...delegadas])].sort();
 }
+
+test(`VARREDURA (${HOSPEDADO}): disco quebrado, seis caminhos reais e retenção autenticada válida`, async () => {
+  const alcancaveis = alcanceComExportacaoProtegida();
+  assert.deepEqual(alcancaveis, CAMINHOS_FS_ESPERADOS);
+  const app = await montarHospedado({ prefixo: 'financas-erro-export-protegido-' });
+  const respostas = [];
+  const nome = 'Conta sintética de prova de exportação';
+  const chamar = async (rotulo, esperado, corpo) => {
+    const [metodo, caminho] = rotulo.split(' ');
+    const r = await pedirMedicao({ porta: app.porta, host: app.host, origin: app.origin,
+      access: app.access, metodo, caminho, corpo });
+    assert.equal(r.status, esperado, `${rotulo}: ${r.corpo}`);
+    // Conferimos sucesso E erro contra as raízes reais, não um regex de formato.
+    for (const raiz of [RAIZ, app.dirTemp, app.doTenant.dirImportar, app.doTenant.dirAnexos]) {
+      assert.equal(contemCaminho(r.corpo, raiz), false, `${rotulo} expôs ${raiz}`);
+    }
+    assert.doesNotMatch(r.corpo, /EEXIST|ENOTDIR|ENOENT|EPERM|EACCES|EISDIR|[/\\](?:importar|anexos)\b/);
+    const json = JSON.parse(r.corpo);
+    if (esperado < 300 && caminho.endsWith('/exportar')) {
+      assert.equal(json.formato, 'financas-export-v1');
+      assert.ok(json.dados.contas.some(c => c.nome === nome), `${rotulo} não entregou a conta da fixture`);
+    }
+    respostas.push({ rotulo, status: r.status });
+    return json;
+  };
+  try {
+    // Os diretórios quebrados são criados neste mkdtemp. Não tocamos os
+    // defaults de prepararTenant nem qualquer volume já existente.
+    for (const [chave, pasta] of [['dirImportar', 'importar'], ['dirAnexos', 'anexos']]) {
+      const dir = path.join(app.dirTemp, pasta);
+      const relativo = path.relative(app.dirTemp, dir);
+      assert.ok(relativo && !relativo.startsWith('..') && !path.isAbsolute(relativo));
+      app.doTenant[chave] = dir;
+      fs.writeFileSync(dir, 'arquivo no lugar de diretório: fixture descartável');
+      assert.ok(fs.statSync(dir).isFile());
+    }
+    assert.equal((await app.resolvedor.resolver(app.host)).preparado, app.doTenant);
+    assert.equal(contemCaminho(JSON.stringify({ erro: app.dirTemp }), app.dirTemp), true,
+      'controle positivo: o detector deve reconhecer um caminho real');
+    const conta = await pedirMedicao({ porta: app.porta, host: app.host, origin: app.origin,
+      access: app.access, metodo: 'POST', caminho: '/api/contas', corpo: {
+        nome, tipo: 'conta_corrente', data_saldo_inicial: '2026-01-01',
+      } });
+    assert.equal(conta.status, 201, conta.corpo);
+    assert.ok(JSON.parse(conta.corpo).conta_id);
+    for (const rotulo of alcancaveis.filter(x => x !== 'DELETE /api/assinante')) {
+      await chamar(rotulo, rotulo === 'GET /api/retencao/exportar' ? 403
+        : rotulo === 'POST /api/exportar' ? 201 : 200,
+      rotulo.startsWith('POST ') ? {} : undefined);
+    }
+    await assinantes.definirEstado(app.registro, app.assinante.tenant, 'cancelada');
+    const cancelada = await assinantes.porTenant(app.registro, app.assinante.tenant);
+    assert.equal(cancelada.estado, 'cancelada');
+    assert.ok(!assinantes.retencaoVencida(cancelada));
+    // O 403 acima prova a borda ativa; só este 200 prova o handler de retenção.
+    await chamar('GET /api/retencao/exportar', 200);
+    await chamar('POST /api/exportar', 402, {});
+    await chamar('GET /api/direitos/exportar', 200);
+    // A fixture é própria e descartável: exclusão real só dela, por último,
+    // com sessão persistida e as duas confirmações que o titular precisa dar.
+    const apagada = await chamar('DELETE /api/assinante', 200,
+      { confirmacao: CONFIRMACAO_EXCLUSAO, tenant: app.assinante.tenant });
+    assert.equal(apagada.excluido, true);
+    assert.equal(apagada.dados_apagados, true);
+    assert.equal(await assinantes.porTenant(app.registro, app.assinante.tenant), null);
+    assert.equal(await schemaExiste(app.assinante.tenant), false);
+    assert.deepEqual([...new Set(respostas.map(r => r.rotulo))].sort(), CAMINHOS_FS_ESPERADOS);
+    assert.equal(respostas.length, 9);
+    assert.deepEqual(respostas.filter(r => r.status >= 400), [
+      { rotulo: 'GET /api/retencao/exportar', status: 403 },
+      { rotulo: 'POST /api/exportar', status: 402 },
+    ]);
+  } finally { await app.derrubar(); }
+});
 
 test('o corpo do 500 acidental diz que é interno, e não inventa campo', async () => {
   const r = await comInfraQuebrada(() => pedir({ caminho: '/api/contas', bearer: access }));
@@ -548,11 +566,14 @@ test('os erros que embutem caminho na própria mensagem são do OPERADOR', () =>
  * um caminho, ou resposta de sucesso que devolva um diretório (o caso vivo de
  * `GET /api/importar/arquivos`, no backlog da Fase G).
  */
-test('só `corpoDoErro` põe `message` num corpo de resposta, em todo src/http/', () => {
+test('só `corpoDoErro` põe `message` num corpo de resposta, incluindo domínios novos de direitos/exportação', () => {
   const suspeitas = [];
-  for (const nome of fs.readdirSync(path.join(SRC, 'http'))) {
-    if (!nome.endsWith('.mjs')) continue;
-    const linhas = fs.readFileSync(path.join(SRC, 'http', nome), 'utf8').split('\n');
+  const arquivos = [
+    ...fs.readdirSync(path.join(SRC, 'http')).filter(n => n.endsWith('.mjs')).map(n => `http/${n}`),
+    'dominio/direitos.mjs', 'dominio/exportacao-protegida.mjs',
+  ];
+  for (const nome of arquivos) {
+    const linhas = fs.readFileSync(path.join(SRC, nome), 'utf8').split('\n');
     linhas.forEach((linha, i) => {
       if (/^\s*\*/.test(linha)) return; // comentário de bloco
       if (/erro:\s*\w+\.message/.test(linha)) suspeitas.push(`${nome}:${i + 1}: ${linha.trim()}`);
@@ -562,7 +583,7 @@ test('só `corpoDoErro` põe `message` num corpo de resposta, em todo src/http/'
     suspeitas.length, 1,
     `esperava UM único lugar montando o corpo de erro; achei ${suspeitas.length}:\n${suspeitas.join('\n')}`,
   );
-  assert.ok(suspeitas[0].startsWith('rotas.mjs:'), `o único lugar tem de ser rotas.mjs; é ${suspeitas[0]}`);
+  assert.ok(suspeitas[0].startsWith('http/rotas.mjs:'), `o único lugar tem de ser rotas.mjs; é ${suspeitas[0]}`);
 });
 
 /**

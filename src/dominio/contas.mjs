@@ -316,7 +316,7 @@ export async function atualizar(db, id, entrada) {
 }
 
 /**
- * Exclusão. Regra 4.2: conta com transação NÃO é excluída — a operação falha
+ * Exclusão. Regra 4.2: conta com transação ou histórico vinculado NÃO é excluída — a operação falha
  * e o app sugere arquivar. Apagar histórico financeiro por engano não tem volta.
  */
 export async function excluir(db, id) {
@@ -335,11 +335,24 @@ export async function excluir(db, id) {
     );
   }
 
-  return transacao(db, async () => {
-    await db.executar('delete from contas where conta_id = $1', [id]);
-    await registrar(db, { entidade: 'conta', entidadeId: id, acao: 'excluir', antes });
-    return { excluida: true, conta: antes };
-  });
+  try {
+    return await transacao(db, async () => {
+      await db.executar('delete from contas where conta_id = $1', [id]);
+      await registrar(db, { entidade: 'conta', entidadeId: id, acao: 'excluir', antes });
+      return { excluida: true, conta: antes };
+    });
+  } catch (e) {
+    // O histórico pode sobreviver ao último lançamento (ex.: lote desfeito),
+    // ou uma referência surgir depois da contagem. A FK continua sendo a
+    // autoridade. Traduzir só depois do rollback preserva a transação inteira.
+    if (e.code === '23503') {
+      throw new ErroDeDominio(
+        `a conta "${antes.nome}" tem histórico ou vínculos e não pode ser excluída. Arquive-a em vez disso.`,
+        { status: 409 },
+      );
+    }
+    throw e;
+  }
 }
 
 export async function porId(db, id) {

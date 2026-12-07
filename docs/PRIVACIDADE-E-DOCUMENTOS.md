@@ -34,6 +34,11 @@ e configurar o webhook live correto, sem fazer cobranças reais nesta execução
   lançamento e prova completa de entrega nesta execução. Não anunciar funcionamento
   público enquanto essas condições e a decisão de escopo permanecerem abertas.
 
+Atualização de escopo em 07/12/2026: o titular decidiu expressamente deixar
+WhatsApp e Instagram para depois. Ambos ficam desabilitados no lançamento,
+sem alegação de funcionamento. A decisão dispensa sua prova como portão deste
+corte; preserva as implementações e as pendências de fornecedor para retomada.
+
 IA externa permanece desligada; Open Finance permanece em pausa. O OCR com
 Tesseract/pdf.js funciona no servidor. Habilitar OpenRouter, NVIDIA ou outro
 provedor exigiria autorização, informação do destinatário/modelo, condições de uso,
@@ -51,10 +56,15 @@ de autenticação e tabelas internas. A exclusão com assinatura vinculada exige
 confirmação do cancelamento no Stripe antes da remoção. Falha da integração preserva
 os dados e permite nova tentativa, para evitar cobrança sem acesso à conta.
 
-Contas canceladas têm fluxo específico de exportação durante a retenção prevista
-nos ADRs. A8-09 permanece uma decisão pendente para suspensão administrativa,
-licença vencida e inadimplência fora da graça: definir acesso autenticado aos
-direitos, exceções de segurança e atendimento antes da liberação pública.
+Contas canceladas preservam exportação durante a retenção prevista nos ADRs.
+O ADR-0072 permite exportação e exclusão autenticadas também após licença
+vencida e inadimplência, sem reabrir o financeiro. Sob suspensão de segurança,
+o titular solicita protocolo cifrado, que o operador pode autorizar ou recusar;
+a autorização fica restrita à sessão e à suspensão correspondentes. A exclusão
+continua dependendo de cancelamento confirmado no Stripe. Esse circuito foi
+ensaiado com dados sintéticos; a identificação do controlador, a operação da
+fila e o procedimento de verificação de legitimidade ainda precisam ser
+publicados. Consulte [Direitos do titular](DIREITOS-DO-TITULAR.md).
 
 Excluir a conta não elimina automaticamente backups, WAL/PITR, logs e históricos
 nos canais. É obrigatório inventariar seus prazos e impedir que um restore

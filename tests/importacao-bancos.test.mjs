@@ -83,8 +83,16 @@ for (const banco of bancosSinteticos) {
         const p = await postar(s, 'previa', parametros);
         const c = await postar(s, 'confirmar', { ...parametros, hashes_aceitos: p.itens.map(i => i.hash_dedupe) }, 201);
         for (const outro of casos.slice(1)) {
-          const r = await postar(s, 'previa', { arquivo_id: await enviar(s, outro), conta_id: destinos[cartao], formato: outro.formato, ...outro.opcoes });
-          assert.equal(r.resumo.duplicadas, 3, outro.chave);
+          const parametrosOutro = { arquivo_id: await enviar(s, outro), conta_id: destinos[cartao], formato: outro.formato, ...outro.opcoes };
+          const r = await postar(s, 'previa', parametrosOutro);
+          assert.equal(r.resumo.novas, 0, 'sobreposição não pode autorizar nova compra automaticamente');
+          const ambiguas = r.itens.filter(i => i.duplicidade?.pendente);
+          assert.ok(r.itens.every(i => i.situacao === 'duplicada' || i.duplicidade?.pendente), outro.chave);
+          if (ambiguas.length) await postar(s, 'confirmar', { ...parametrosOutro, hashes_aceitos: ambiguas.map(i => i.hash_dedupe) }, 409);
+          const escolhas = Object.fromEntries(ambiguas.map(i => [i.chave_revisao, { duplicidade: 'repetida' }]));
+          const conferida = await postar(s, 'previa', { ...parametrosOutro, escolhas });
+          assert.equal(conferida.resumo.duplicadas, 3, outro.chave);
+          assert.equal((await s.pedir('/api/transacoes')).corpo.total, 3);
         }
         const d = await s.pedir('/api/importar/lotes/' + c.lote_id, { metodo: 'DELETE' });
         assert.equal(d.status, 200);

@@ -49,9 +49,9 @@ before(async () => {
   const preparado = await prepararDeTeste();
   db = preparado.db;
   contaId = (await contas.criar(db, { nome: 'Corrente', tipo: 'conta_corrente' })).conta_id;
-  cartaoId = await contas.criar(db, {
+  cartaoId = (await contas.criar(db, {
     nome: 'Cartão', tipo: 'cartao_credito', dia_fechamento: 1, dia_vencimento: 10,
-  }).conta_id;
+  })).conta_id;
 });
 
 after(async () => {

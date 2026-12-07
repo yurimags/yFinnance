@@ -24,7 +24,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
-import { RETENCAO, SEM_ASSINATURA, SEM_TOKEN } from '../src/http/rotas.mjs';
+import { DIREITOS, RETENCAO, SEM_ASSINATURA, SEM_TOKEN } from '../src/http/rotas.mjs';
 import { ROTAS } from '../src/http/api.mjs';
 import { subdominioDe, hostSemPorta, aceitaHost } from '../src/http/tenants.mjs';
 import { schemaExiste } from '../src/core/esquemas.mjs';
@@ -362,11 +362,41 @@ test('ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 7 caminhos', () => {
   assert.ok(SEM_TOKEN.has('/api/auth/registrar'), 'mas ele continua não exigindo credencial');
 });
 
+// Contrato independente de DIREITOS: adicionar finanças à produção deve
+// reprovar, mesmo que a nova rota passe a integrar a allowlist de produção.
+const DIREITOS_ESPERADOS = [
+  'DELETE /api/assinante',
+  'GET /api/direitos',
+  'GET /api/direitos/exportar',
+  'POST /api/direitos/solicitacoes',
+];
+
+test('ENTITLEMENT: direitos são exatamente quatro métodos/caminhos autenticados', () => {
+  assert.deepEqual([...DIREITOS].sort(), DIREITOS_ESPERADOS);
+  const inventario = new Set(ROTAS.map(r => `${r.metodo} ${r.padraoOriginal ?? r.caminho}`));
+  for (const chave of DIREITOS_ESPERADOS) {
+    assert.ok(inventario.has(chave), `${chave} deve existir no roteador real`);
+    assert.ok(!SEM_TOKEN.has(chave.split(' ')[1]), `${chave} não pode dispensar autenticação`);
+  }
+});
+
 test('ENTITLEMENT: toda rota de dados exige assinatura — recíproco derivado de ROTAS', async () => {
   const fabio = await assinantes.criar(registro, { email: 'fabio@exemplo.com' });
   await assinantes.definirEstado(registro, fabio.tenant, 'ativa');
   const token = await virarDono(fabio);
   await assinantes.definirEstado(registro, fabio.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
+
+  // Sem credencial, inclusive portabilidade e exclusão continuam fechadas.
+  // Com sessão real, as respostas próprias provam que a exceção foi exercida
+  // sem excluir a conta compartilhada pelo restante deste caso.
+  for (const chave of DIREITOS_ESPERADOS) {
+    const [metodo, caminho] = chave.split(' ');
+    const semSessao = await pedir({ metodo, caminho, host: hostDe(fabio.tenant), corpo: metodo === 'GET' ? undefined : {} });
+    assert.equal(semSessao.status, 401, `${chave} sem sessão: ${semSessao.corpo}`);
+    const autenticado = await pedir({ metodo, caminho, host: hostDe(fabio.tenant), access: token, corpo: metodo === 'GET' ? undefined : {} });
+    assert.equal(autenticado.status, metodo === 'GET' ? 200 : 400, `${chave} com sessão: ${autenticado.corpo}`);
+    if (caminho.endsWith('/exportar')) assert.equal(autenticado.json.formato, 'financas-export-v1');
+  }
 
   /**
    * ⚠️ `RETENCAO` entrou nesta exclusão na Fase D, e a exclusão é uma DECISÃO —
@@ -386,9 +416,14 @@ test('ENTITLEMENT: toda rota de dados exige assinatura — recíproco derivado d
       && r.caminho.startsWith('/api/')
       && !SEM_ASSINATURA.has(r.caminho)
       && !RETENCAO.has(r.caminho)
+      // ADR-0072: exceção explícita por MÉTODO e caminho, nunca por prefixo.
+      && !DIREITOS_ESPERADOS.includes(`${r.metodo} ${r.caminho}`)
       && r.caminho !== '/api/stripe/webhook');
 
   assert.ok(alvo.length >= 60, `esperava dezenas de rotas a cobrar, achei ${alvo.length}`);
+  for (const chave of ['GET /api/contas', 'GET /api/transacoes', 'POST /api/exportar']) {
+    assert.ok(alvo.some(r => `${r.metodo} ${r.caminho}` === chave), `${chave} continua no recíproco financeiro`);
+  }
 
   const vazaram = [];
   for (const { metodo, caminho } of alvo) {

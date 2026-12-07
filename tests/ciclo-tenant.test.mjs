@@ -169,7 +169,9 @@ test('cache miss e exclusão de dois tenants concluem com runtime de uma conexã
   // Processo próprio isola o tamanho do pool. O deadline apenas encerra uma
   // regressão de deadlock; a ordem é coordenada por promessa e waitingCount.
   const programa = `
-    import {abrir} from './src/core/banco.mjs';
+    import assert from 'node:assert/strict';
+    import {abrir,fechar as fecharBanco} from './src/core/banco.mjs';
+    import {registrar_,autenticar,abrirSessao,verificarAccess,sessaoDeAccessAtiva} from './src/dominio/auth.mjs';
     import {criarResolvedor} from './src/http/tenants.mjs';
     import {prepararTenant} from './src/app.mjs';
     import {porTenant} from './src/core/assinantes.mjs';
@@ -179,6 +181,19 @@ test('cache miss e exclusão de dois tenants concluem com runtime de uma conexã
     const registro=abrir(process.env.YF_CICLO_REGISTRO);
     const alfa=process.env.YF_CICLO_ALFA, beta=process.env.YF_CICLO_BETA;
     const assinante=await porTenant(registro,beta);
+    // A chamada direta só mede coordenação; prepara a mesma identidade real
+    // que a fronteira HTTP forneceria, com senha conferida e família persistida.
+    const bancoBeta=abrir('tenant_'+beta);
+    const senha='Senha-sintetica-ciclo-runtime1';
+    await registrar_(bancoBeta,{email:assinante.email,senha,nome:'Titular Beta sintético'});
+    const autenticado=await autenticar(bancoBeta,{email:assinante.email,senha});
+    const sessao=await abrirSessao(bancoBeta,autenticado,{tenant:beta});
+    const usuario=verificarAccess(sessao.access.token,{tenant:beta});
+    assert.equal(usuario.sub,Number(autenticado.usuario_id));
+    assert.equal(usuario.ten,beta);
+    assert.equal(await sessaoDeAccessAtiva(bancoBeta,usuario),true);
+    assert.equal(verificarAccess(sessao.access.token,{tenant:alfa}),null);
+    await fecharBanco(bancoBeta);
     let avisar,liberar;
     const pronto=new Promise(r=>avisar=r), portao=new Promise(r=>liberar=r);
     const resolvedor=criarResolvedor({dominio:'ciclo.invalid',registro,preparar:async({tenant})=>{
@@ -187,7 +202,7 @@ test('cache miss e exclusão de dois tenants concluem com runtime de uma conexã
     const resolucao=resolvedor.resolver(alfa+'.ciclo.invalid');
     await pronto;
     const excluir=ROTAS.find(r=>r.metodo==='DELETE'&&r.caminho==='/api/assinante').manipular;
-    const apagada=excluir({ctx:{registro,tenant:beta,assinante,resolvedor},
+    const apagada=excluir({ctx:{registro,tenant:beta,assinante,resolvedor},usuario,
       corpo:{tenant:beta,confirmacao:CONFIRMACAO_EXCLUSAO}});
     const resultados=Promise.all([resolucao,apagada]);
     while(poolCoordenacao().waitingCount<1)await new Promise(r=>setImmediate(r));

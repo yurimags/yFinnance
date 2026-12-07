@@ -1,14 +1,14 @@
 {
   "ok": true,
-  "verificado_em": "2026-12-07T15:08:49.965Z",
+  "verificado_em": "2026-12-07T16:35:28.046Z",
   "dados": "somente sintéticos",
   "destino": "container novo sem rede e sem portas publicadas",
-  "duracao_ms": 12532,
-  "sha256_dump": "a3f36f088b56754d62b5d7c6c7dbbeeb3696068b20fe301a8a9fe7e48a22c5ee",
-  "bytes_dump": 2511583,
+  "duracao_ms": 13333,
+  "sha256_dump": "ea6a94526cf9b5b83f5736516bd50e60d211b06764db90ea4717ff29cb6568c7",
+  "bytes_dump": 2645944,
   "tenants": {
     "teste-qa-alfa": {
-      "saldos": 6,
+      "saldos": 7,
       "faturas": 1
     },
     "teste-qa-beta": {

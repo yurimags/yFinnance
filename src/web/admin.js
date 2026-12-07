@@ -36,6 +36,8 @@ const topoAcoes = document.getElementById('topo-acoes');
 let sessao = null;
 let eu = null;
 let catalogo = { planos: [], estados: [], acoes_de_licenca: [] };
+// Uma resposta atrasada não pode substituir a navegação mais recente.
+let navegacaoAtual = 0;
 
 // ---------------------------------------------------------------------------
 // Cliente HTTP
@@ -202,6 +204,7 @@ function desenharTopo() {
     el('span', { class: 'hud-rotulo', texto: eu.email }),
     botao('Assinantes', () => abrirLista(), { classe: 'botao--fantasma' }),
     botao('Operadores', () => abrirOperadores(), { classe: 'botao--fantasma' }),
+    botao('Direitos dos titulares', () => abrirDireitos(), { classe: 'botao--fantasma' }),
     botao('Trilha', () => abrirTrilha(), { classe: 'botao--fantasma' }),
     botao('Sair', async () => {
       await pedir('/api/admin/logout', { metodo: 'POST', corpo: {} });
@@ -218,6 +221,7 @@ function desenharTopo() {
 // ---------------------------------------------------------------------------
 
 function desenharEntrada(mensagem = null) {
+  navegacaoAtual += 1;
   desenharTopo();
 
   const email = texto('email', '', { autocomplete: 'username', inputmode: 'email' });
@@ -302,8 +306,46 @@ function desenharEntrada(mensagem = null) {
 // Operadores
 // ---------------------------------------------------------------------------
 
+async function abrirDireitos() {
+  const navegacao = ++navegacaoAtual;
+  try {
+    const r = await pedir('/api/admin/direitos');
+    if (navegacao !== navegacaoAtual || !eu) return;
+    const resolver = async (pedido, decisao) => {
+      const tipo = pedido.tipo === 'exportar' ? 'baixar uma cópia dos dados' : 'excluir a conta';
+      const autorizar = decisao === 'autorizar';
+      const mensagem = autorizar
+          ? `Você permitirá à sessão que abriu o protocolo ${pedido.protocolo} ${tipo}. A suspensão e o bloqueio financeiro continuam ativos. Confira a legitimidade do pedido antes de autorizar.`
+          : `O protocolo ${pedido.protocolo} será marcado como não autorizado. O titular verá o resultado em Meus dados.`;
+      try {
+          if (!await confirmar(autorizar ? 'Autorizar este pedido?' : 'Recusar este pedido?', mensagem,
+            { rotuloConfirmar: autorizar ? 'Autorizar' : 'Recusar' })) return;
+          await pedir(`/api/admin/direitos/${encodeURIComponent(pedido.protocolo)}/resolver`, { metodo: 'POST', corpo: { decisao } });
+          await abrirDireitos();
+      } catch (e) { aviso(e.message, 'erro'); }
+    };
+    desenhar(secao('Direitos dos titulares', [
+      el('p', { texto: 'Pedidos de contas sob revisão de segurança. A identidade indicada é a do usuário autenticado que abriu o protocolo. A autorização vale somente para a sessão solicitante e não reabre o uso financeiro.' }),
+      r.solicitacoes.length ? tabela([
+        { chave: 'protocolo', titulo: 'Protocolo' },
+        { chave: 'tenant', titulo: 'Conta' },
+        { titulo: 'Usuário', render: p => `#${p.usuario_id}` },
+        { titulo: 'Pedido', render: p => p.tipo === 'exportar' ? 'Cópia dos dados' : 'Exclusão da conta' },
+        { titulo: 'Criado', render: p => quando(p.criada_em) },
+        { titulo: 'Situação', render: p => ({ aberta: 'Aguardando análise', autorizada: 'Autorizada', recusada: 'Não autorizada', concluida: 'Cópia disponibilizada' }[p.estado] ?? p.estado) },
+        { titulo: 'Ações', render: p => p.estado === 'aberta' ? el('div', { class: 'acoes' }, [
+          botao('Autorizar', () => resolver(p, 'autorizar')),
+          botao('Recusar', () => resolver(p, 'recusar'), { classe: 'botao--fantasma' }),
+        ]) : '—' },
+      ], r.solicitacoes) : el('p', { texto: 'Não há solicitações registradas.' }),
+    ]));
+  } catch (e) { if (navegacao === navegacaoAtual && eu) aviso(e.message, 'erro'); }
+}
+
 async function abrirOperadores() {
+  const navegacao = ++navegacaoAtual;
   const r = await pedir('/api/admin/admins');
+  if (navegacao !== navegacaoAtual || !eu) return;
 
   /**
    * ⚠️ `titulo`, não `rotulo`: é o nome que `tabela()` lê para o cabeçalho e
@@ -531,9 +573,11 @@ const filtros = { busca: '', estado: '', plano: '', pagina: 1, tamanho: 25 };
  * painel pareceria tentar algo que não pode dar certo.
  */
 async function abrirLista() {
+  const navegacao = ++navegacaoAtual;
   if (catalogo.planos.length === 0) await carregarCatalogo();
 
   const r = await pedir('/api/admin/assinantes', { query: filtros });
+  if (navegacao !== navegacaoAtual || !eu) return;
 
   const busca = texto('busca', filtros.busca, { placeholder: 'e-mail ou identificador…' });
   const estado = selecao('estado', [
@@ -621,7 +665,9 @@ async function abrirLista() {
 // ---------------------------------------------------------------------------
 
 async function abrirFicha(tenant) {
+  const navegacao = ++navegacaoAtual;
   const r = await pedir(`/api/admin/assinantes/${encodeURIComponent(tenant)}`);
+  if (navegacao !== navegacaoAtual || !eu) return;
   const a = r.assinante;
   const uso = r.uso;
 
@@ -926,7 +972,9 @@ function abrirExclusao(a) {
 // ---------------------------------------------------------------------------
 
 async function abrirTrilha() {
+  const navegacao = ++navegacaoAtual;
   const r = await pedir('/api/admin/auditoria', { query: { limite: 200 } });
+  if (navegacao !== navegacaoAtual || !eu) return;
 
   const colunas = [
     { titulo: 'Quando', render: (x) => quando(x.timestamp) },

@@ -150,3 +150,8 @@ export function marcarRepetidas(itens) {
     return { ...item, repetidaNoArquivo };
   });
 }
+
+/** A seleção da prévia nunca antecipa a decisão sobre compras iguais. */
+export function podeMarcarImportacao(item) {
+  return item.situacao !== 'duplicada' && !item.duplicidade?.pendente;
+}

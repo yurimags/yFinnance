@@ -1,7 +1,10 @@
 # Execução única de preparação e lançamento — 07/12/2026
 
-Estado: **validação local aprovada; lançamento bloqueado pelos portões externos
-e pelas decisões de produto/privacidade descritos abaixo**.
+Estado da retomada: **correções adicionais validadas localmente; lançamento
+continua bloqueado pelos portões externos de hospedagem, operação e privacidade**.
+Os relatos e resultados anteriores permanecem como histórico. O adendo da
+retomada no fim deste registro substitui os estados antigos de WhatsApp/Instagram,
+D-7 e direitos de contas sem acesso financeiro.
 Autorização: pedido integral do titular, incluindo consolidação, push e corte após
 validação. Restrição posterior: **custo zero**, sem cobranças reais, contratação,
 domínio ou plano, mensagens a terceiros ou exclusão de dados reais.
@@ -13,8 +16,10 @@ domínio ou plano, mensagens a terceiros ou exclusão de dados reais.
   e não rastreados preexistentes foram preservados.
 - Candidato em `C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas`,
   branch `lancamento/validacao-2026-12-07`.
-- Identificação imutável do commit desta entrega:
+- Identificação imutável da primeira rodada:
   `yf-lancamento-validado-local-2026-12-07` (tag Git; validação **local**, não release).
+- Identificação da retomada validada: `yf-lancamento-validado-local-2026-12-07-r2`.
+  Esta tag acrescenta os corretivos e a suíte de 1.288 testes descritos no adendo.
 - Base consolidada: merge `ac97c0e` de `main` (`1bbaa01`) na integração v2
   (`5f70c97`). O merge preservou OFX parcelado, testes dos quatro bancos,
   amostras e evidências. A integração acrescenta o visual Azul meia-noite;
@@ -336,3 +341,125 @@ não altera o código validado identificado pela tag.
   `ETAPA-3-IMPORTACAO-HISTORICA.md`, `ETAPA-4-WHATSAPP-INSTAGRAM.md`.
 - `superpowers/execucoes/2026-12-06-redesenho-v2.md` e especificação v2.
 - `auditoria/13-triagem.md`, `decisoes.md`.
+
+## Retomada autorizada — custo zero e Meta adiada
+
+Em 07/12/2026 o titular decidiu explicitamente: WhatsApp e Instagram ficam para
+depois; concluir os demais bloqueios e publicar sem gastos e sem confirmações
+rotineiras. Esta decisão supera o antigo portão de inclusão dos dois canais.
+Ambos permanecem implementados, desabilitados e apresentados no Perfil como
+indisponíveis neste lançamento. O 130497 e as permissões continuam pendências
+de uma liberação futura. Telegram continua no escopo; Open Finance em pausa e
+IA externa desligada permanecem preservados. Não se enviaram mensagens a terceiros.
+
+Novos corretivos integrados ao worktree:
+
+- D-7/AUD-008: ocorrências iguais preservadas com revisão explícita, hash estável
+  por ocorrência/arquivo, FITID forte, reenvio e concorrência protegidos.138 testes
+  focados; 50 mil linhas iguais em1.562 ms, 152 MiB. Interface real em computador/celular,
+  claro/escuro: 36 verificações,4 capturas, zero interceptações.
+- A8-09: exportar/excluir sem reabrir finanças de inadimplente/licença vencida;
+  suspenso usa protocolo cifrado autorizado pelo operador e restrito à sessão.
+  Navegador: 29 verificações/4 capturas sem interceptações. Registro 009 aplicado
+  **somente ao laboratório**, após resguardo nativo de 94.701 bytes,
+  SHA-256 `b7eb3b6a994de5b295e9a15da1fa5a1c9b29867ef724f58d09c32269ec987c51`.
+- Exports legados: suspensão/logout durante preparação deixam de entregar dados;
+  helper comum às três rotas, barreira PG determinística e integração 81/81.
+- Concorrência visual: navegação do operador ignora resposta antiga; atualização
+  automática preserva modal, texto e foco, enquanto navegação explícita fecha.
+  Prévia mobile recupera rolagem própria e não cobre Cancelar/Importar.
+- Conta com histórico: FK permanece; exclusão retorna409 orientando arquivar.
+  Domínio 46/46 e dois complementos provaram histórico, rollback e corrida após
+  contagem; nenhuma remoção de vínculo para contornar segurança.
+- Seis portões A12 reforçados, 110 testes aprovados com controles negativos.
+  A fixture de ciclo passou a usar usuário/sessão reais de Beta na chamada direta
+  da rota; mantém barreira, pool de uma conexão, expectativas e tempo originais.5/5 aprovados.
+
+A primeira rodada integral desta retomada (`suite-2026-12-07T15-53-27-674Z.tap`)
+encontrou a fixture sem sessão e foi interrompida para integrar os corretivos
+novos de interface. Não é apresentada como suíte completa aprovada. A repetição
+integral de `suite-2026-12-07T16-04-37-580Z.tap` terminou com 1.281/1.284,
+três falhas: uma busca FTS acima do teto e duas fixtures/guardas incompatíveis
+com o contrato novo de direitos. Os relatos de falha foram preservados.
+
+A busca cifrada executava o predicado FTS duas vezes em 50 mil registros,
+uma para página e outra para contagem. O EXPLAIN comprovou as duas passagens.
+O corretivo materializa apenas IDs e chaves de ordenação filtrados uma vez,
+reutiliza-os na contagem/página e hidrata somente os registros da página.
+Não cria índice de texto em claro, não altera cifra/RLS e não eleva limites.
+As fixtures agora verificam o contrato explícito de direitos, sessões reais e
+o helper de exportação em seu caminho novo; expectativas de isolamento e
+barreiras de concorrência permanecem. Ver `fts-paginacao-cifrada.md` e
+`fixtures-direitos-portoes.md` nas evidências.
+
+Rodada final completa, fontes congeladas:
+`suite-2026-12-07T16-20-46-897Z.tap`, comando `npm test`, concorrência 4:
+**1.288 testes, 1.288 aprovados, zero falhas, cancelamentos, pulos ou TODOs**,
+445.206 ms. No cenário de 50 mil lançamentos: carga 18.638 ms; primeira página
+1.363 ms (teto 1.600), última 1.666 ms (teto 2.000), FTS 1.525 ms
+(teto 3.600), busca sem acentos 1.454 ms e filtro composto 2.625 ms.
+Os tempos são deste laboratório isolado e não prometem latência hospedada.
+
+Navegador final com aplicação/API HTTPS reais e dados sintéticos:
+83 verificações/20 capturas gerais, 36/4 de importações com ocorrências iguais,
+29/4 de direitos do titular e cinco de preservação de modal/foco. As duas
+últimas baterias de importações/direitos não interceptam respostas. A bateria
+geral também contém ensaios complementares de erro de logout e resposta perdida;
+isso está discriminado no relatório e não substitui os fluxos reais. Os quatro
+arranjos computador/celular e claro/escuro passaram. A regressão separada de
+concorrência do painel comprova que uma resposta real antiga não desfaz a
+navegação atual. Os PDFs/OCR são sintéticos; a matriz de quatro bancos não é
+prova de suporte universal a layouts bancários reais.
+
+Restauração nativa repetida após as conferências: dump sintético de 2.645.944
+bytes, SHA-256 `ea6a94526cf9b5b83f5736516bd50e60d211b06764db90ea4717ff29cb6568c7`,
+13.333 ms, container novo sem rede/portas, saldos de sete contas e uma fatura
+do Alfa e estado vazio do Beta idênticos sob o papel runtime e cifra.
+Runtime/provisionador continuam sem superusuário ou BYPASSRLS. O container de
+restauração foi removido pelo ensaio; dump e papéis sem senhas ficam ignorados
+em `.vercel/`. Isso demonstra recuperação sintética, não a rotina real recorrente.
+
+O ensaio do navegador também preserva as falhas anteriores: limite de 10 contas
+corretamente aplicado ao laboratório restaurado acumulado; duas expectativas de
+seletor/título e um método PATCH incorretos do harness; corridas de interface,
+conflito de histórico e sobreposição mobile efetivamente corrigidos. A repetição
+usa recursos sintéticos próprios e cabe nos limites existentes. Nenhum teto,
+teste ou guarda de produção foi removido para obter resultado verde.
+
+## Dependências externas reconferidas na retomada
+
+O candidato recebeu monitor público em `109a3c2e1f61f44754cc3d5b37d4c778f40dc7b6`,
+enviado à mesma branch depois de confirmar repositório público
+`yurimags/yFinnance`, ID 1326660120, e conta Free. Orçamento Actions US$ 0 para
+excedentes preservado. [Execução hospedada](https://github.com/yurimags/yFinnance/actions/runs/47855254686)
+detectou saúde 200/397 ms e oferta 401/332 ms; failure corresponde ao cadastro
+indisponível na produção anterior, não a teste do candidato. Agenda só será
+ativa na main; recebimento no Hotmail configurado não foi observado. Não se
+alterou preferência global nem se alegou alerta entregue.
+
+Supabase não criou homologação pelo limite Free. Neon Free, sem cartão obrigatório,
+foi cotado e a instalação recusou prosseguir sem aceite humano dos termos:
+`integration_terms_acceptance_required`. Nenhum recurso foi criado, nenhuma
+conexão de produção copiada e nenhum plano pago ativado. Console Neon sem sessão.
+
+Além disso, Vercel Hobby restringe uso comercial e a oferta prevê assinatura paga.
+Netlify Free documenta uso comercial permitido e pausa no teto gratuito, mas o
+painel exige login/aceite do titular. Não se contornou essa etapa, criou conta
+ou aceitou contrato. É necessário dispor do projeto real para provar adaptação,
+empacotamento, limites de OCR e implantação no destino comercial sem custo.
+Detalhes, fontes e links de desbloqueio:
+[hospedagem-gratuita.md](evidencias/lancamento-2026-12-07/hospedagem-gratuita.md).
+
+Essas dependências impedem a homologação hospedada e o ciclo real completo de
+Checkout/webhook. A sandbox Stripe foi reconferida; portal e Run simulation estão
+acessíveis, endpoint antigo tem 7 eventos e precisa dos 10 do candidato. Nenhuma
+mutação Stripe ou cobrança foi feita nesta retomada. Prova preparada em
+[stripe-checkout-homologacao.md](evidencias/lancamento-2026-12-07/stripe-checkout-homologacao.md).
+Live não foi alterado; a verificação anterior encontrou ausência de webhook.
+
+Backups/alertas privados recorrentes, kit real fora do perfil Windows,
+responsável/canal de suporte, controlador/contato e políticas de cópias/logs
+continuam sem demonstração. Não se inventou responsável, frase de recuperação
+ou aceite jurídico. Os scripts e ensaios sintéticos existentes não os substituem.
+O corte não ocorreu: sem migrations ou troca de domínio em produção. A main
+remota não foi alterada e o deploy Git da branch candidata continua desabilitado.

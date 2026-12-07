@@ -249,7 +249,7 @@ let focarBusca = false;
 let ultimaTela = null;
 const TELAS_SEM_ASSINATURA = new Set(['mais', 'minha-assinatura', 'meus-dados', 'sair']);
 
-export async function navegar(rota) {
+export async function navegar(rota, { preservarModal = false } = {}) {
   const bloqueio = estado.assinaturaBloqueada;
   if (document.body.classList.contains('sem-casca') && !bloqueio) return;
   const alvo = typeof rota === 'string' ? { nome: rota, args: [] } : rota;
@@ -261,7 +261,7 @@ export async function navegar(rota) {
   const tela = TELAS[destino.tela];
 
   const sequencia = ++navegacaoAtual;
-  fecharModal();
+  if (!preservarModal) fecharModal();
 
   marcarArea(destino.area);
   const area = conteudo();
@@ -275,9 +275,9 @@ export async function navegar(rota) {
     area.replaceChildren(...(atalhos ? [atalhos, no] : [no]));
     // O número de pendências pode ter chegado enquanto a tela era montada.
     atualizarAbas(estado.pendentesConferir);
-    if (focarBusca && destino.area === 'lancamentos') { area.querySelector('[name="busca"]')?.focus(); focarBusca = false; }
+    if (!preservarModal && focarBusca && destino.area === 'lancamentos') { area.querySelector('[name="busca"]')?.focus(); focarBusca = false; }
     document.title = `${tela.titulo} · yFinnance`;
-    if (destino.area === 'mais' && destino.tela !== ultimaTela) {
+    if (!preservarModal && destino.area === 'mais' && destino.tela !== ultimaTela) {
       const retorno = destino.tela === 'mais' && ultimaTela
         ? area.querySelector(`nav a[href="#/${ultimaTela}"], .mais-tela > a[href="#/${ultimaTela}"]`)
         : null;
@@ -290,8 +290,10 @@ export async function navegar(rota) {
     ultimaTela = destino.tela;
     // Voltar ao topo é parte de navegar: sem isto, ir de uma tela longa para
     // uma curta deixa a nova tela começando no meio.
-    document.querySelector('.folha')?.scrollTo?.({ top: 0 });
-    window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+    if (!preservarModal) {
+      document.querySelector('.folha')?.scrollTo?.({ top: 0 });
+      window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+    }
   } catch (e) {
     if (sequencia === navegacaoAtual) area.replaceChildren(telaDeErro(e));
   } finally {
@@ -309,7 +311,9 @@ export async function atualizar() {
   document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
   atualizarPendencias();
   atualizarAssistenteNaLateral();
-  await navegar(rotaAtual(), { forcar: true });
+  // Um formulário novo pode ter sido aberto enquanto a base era recarregada.
+  // Só a navegação explícita fecha modais e desloca foco/rolagem.
+  await navegar(rotaAtual(), { preservarModal: true });
 }
 
 function telaDeErro(e) {

@@ -6,11 +6,12 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bancoMigrado, fecharBanco, contaCorrente, cartao, categoriaPorNome, lancar } from './ajuda.mjs';
+import { bancoMigrado, fecharBanco, contaCorrente, cartao, categoriaPorNome, lancar, servidorDeTeste } from './ajuda.mjs';
 import * as contas from '../src/dominio/contas.mjs';
 import * as categorias from '../src/dominio/categorias.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
 import * as auditoria from '../src/dominio/auditoria.mjs';
+import * as importacao from '../src/dominio/importacao.mjs';
 import { ErroDeDominio } from '../src/dominio/contas.mjs';
 import { paraCentavos } from '../src/core/money.mjs';
 import { abrir as abrirBanco } from '../src/core/banco.mjs';
@@ -73,6 +74,89 @@ test('REGRA 4.2 — conta com lançamento NÃO pode ser excluída', async (t) =>
   await lancar(db, c.conta_id, '2026-01-15', 'Mercado', '-123,45');
   await assert.rejects(() => contas.excluir(db, c.conta_id), (e) => e.status === 409 && /arquive/i.test(e.message));
   assert.equal((await contas.porId(db, c.conta_id)).nome, 'Conta Corrente', 'a conta segue lá');
+});
+
+test('conta: lote desfeito exige 409 e arquivamento preserva o histórico pela API', async (t) => {
+  const s = await servidorDeTeste();
+  t.after(() => s.fechar());
+  const c = await contaCorrente(s.db, 'Histórico sintético');
+  const arquivo = await importacao.guardarArquivo(s.db, { nome: 'sintetico.csv', conteudo: Buffer.from('Data;Descrição;Valor\n2026-12-02;Compra sintética;-15,00\n') });
+  const parametros = { arquivoIds: [Number(arquivo.arquivo_id)], contaId: c.conta_id, formato: 'csv_conta' };
+  const previa = await importacao.previsualizar(s.db, parametros);
+  const lote = await importacao.confirmarArquivos(s.db, { parametros, hashesAceitos: previa.itens.map(i => i.hash_dedupe) });
+  assert.equal((await importacao.desfazer(s.db, lote.lote_id)).removidas, 1);
+  assert.equal((await s.db.um('select count(*)::int n from transacoes where conta_id=$1', [c.conta_id])).n, 0);
+  const historico = await s.db.um('select * from lotes_importacao where lote_id=$1', [lote.lote_id]);
+  assert.ok(historico.desfeito_em);
+  const recusa = await s.pedir('/api/contas/' + c.conta_id, { metodo: 'DELETE' });
+  assert.equal(recusa.status, 409);
+  assert.match(recusa.corpo.erro, /histórico.*arquive/i);
+  assert.doesNotMatch(recusa.corpo.erro, /lotes_importacao|23503|constraint|fkey/i);
+  const arquivada = await s.pedir('/api/contas/' + c.conta_id, { metodo: 'PUT', corpo: { arquivada: true } });
+  assert.equal(arquivada.status, 200);
+  assert.equal(arquivada.corpo.arquivada, 1);
+  assert.deepEqual(await s.db.um('select * from lotes_importacao where lote_id=$1', [lote.lote_id]), historico);
+});
+
+test('conta: referências sem lançamentos preservam fatura, parcelamento, recorrência e reconciliação', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const casos = [
+    ['faturas', "insert into faturas(conta_id,mes_referencia,data_fechamento,data_vencimento,criado_em,atualizado_em) values($1,'2026-12','2026-12-10','2026-12-17','2026-12-01','2026-12-01')"],
+    ['parcelamentos', "insert into parcelamentos(conta_id,descricao,valor_total_centavos,numero_parcelas,data_primeira_parcela,criado_em,atualizado_em) values($1,'Grupo sintético',-3000,2,'2026-12-02','2026-12-01','2026-12-01')"],
+    ['assinaturas', "insert into assinaturas(conta_id,nome,valor_centavos,periodicidade,data_inicio,criado_em,atualizado_em) values($1,'Recorrência sintética',-1500,'mensal','2026-12-02','2026-12-01','2026-12-01')"],
+    ['reconciliacoes', "insert into reconciliacoes(conta_id,data,saldo_informado_centavos,saldo_calculado_centavos,delta_centavos,criado_em) values($1,'2026-12-02',0,0,0,'2026-12-02')"],
+  ];
+  for (const [tabela, sql] of casos) await t.test(tabela, async () => {
+    const c = tabela === 'faturas' ? await cartao(db, 'Cartão com histórico') : await contaCorrente(db, tabela);
+    await db.executar(sql, [c.conta_id]);
+    const antes = await db.todos('select * from ' + tabela + ' where conta_id=$1', [c.conta_id]);
+    assert.equal((await db.um('select count(*)::int n from transacoes where conta_id=$1', [c.conta_id])).n, 0);
+    await assert.rejects(() => contas.excluir(db, c.conta_id), e => e instanceof ErroDeDominio && e.status === 409 && /histórico.*arquive/i.test(e.message));
+    assert.equal((await contas.atualizar(db, c.conta_id, { arquivada: true })).arquivada, 1);
+    assert.deepEqual(await db.todos('select * from ' + tabela + ' where conta_id=$1', [c.conta_id]), antes);
+    assert.equal((await db.um("select count(*)::int n from audit_log where entidade='conta' and entidade_id=$1 and acao='excluir'", [c.conta_id])).n, 0);
+  });
+});
+
+test('conta: referência gravada após a contagem ainda impede excluir sem perder o histórico', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const c = await contaCorrente(db, 'Referência concorrente');
+  const um = db.um.bind(db);
+  let sinalizar, liberar;
+  const contado = new Promise(resolve => { sinalizar = resolve; });
+  const continuar = new Promise(resolve => { liberar = resolve; });
+  let reter = true;
+  // Retém a entrega de uma consulta REAL, sem trocar seu resultado. Outra
+  // cadeia grava o vínculo depois do count zero e antes do DELETE.
+  db.um = async (sql, params) => {
+    const linha = await um(sql, params);
+    if (reter && sql.startsWith('select count(*)::int as n from transacoes')) {
+      reter = false;
+      sinalizar();
+      await continuar;
+    }
+    return linha;
+  };
+  const exclusao = contas.excluir(db, c.conta_id).then(valor => ({ valor }), erro => ({ erro })); // await-ok: execução concorrente aguardada após liberar a contagem.
+  try {
+    await contado;
+    await db.executar("insert into lotes_importacao(conta_id,arquivo,formato,importado_em) values($1,'corrida-sintetica.csv','csv_conta','2026-12-02')", [c.conta_id]);
+  } finally { liberar(); }
+  const r = await exclusao;
+  assert.equal(r.erro?.status, 409);
+  assert.match(r.erro.message, /histórico.*arquive/i);
+  assert.equal((await db.um('select count(*)::int n from lotes_importacao where conta_id=$1', [c.conta_id])).n, 1);
+  assert.equal((await contas.atualizar(db, c.conta_id, { arquivada: true })).arquivada, 1);
+});
+
+test('conta: sem histórico ainda pode ser excluída', async (t) => {
+  const db = await bancoMigrado();
+  t.after(() => fecharBanco(db));
+  const c = await contaCorrente(db, 'Sem histórico');
+  assert.equal((await contas.excluir(db, c.conta_id)).excluida, true);
+  assert.equal(await contas.porId(db, c.conta_id), null);
 });
 
 test('REGRA 4.5 — saldo é calculado, nunca guardado', async (t) => {

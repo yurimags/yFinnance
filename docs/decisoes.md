@@ -5530,3 +5530,75 @@ reinterpretado como instrução financeira; o lançamento continua pela confirma
 normal de `entrada.mjs`. Nenhum provedor externo foi ativado e nenhuma cobrança
 ou mensagem real integrou os testes. As decisões históricas permanecem acima;
 as provas estão em [Telegram e IA](evidencias/lancamento-2026-12-07/telegram-ia.md).
+
+## ADR-0071 — Ocorrências iguais na importação exigem revisão explícita
+
+**Data** 07/12/2026 · **Estado** aceito na retomada do lançamento (D-7)
+
+Compras legítimas podem ter conta, data, valor e descrição iguais. A prévia
+preserva todas as linhas. Sem identificador bancário, uma ocorrência adicional
+no mesmo arquivo ou a sobreposição entre arquivos pede uma decisão explícita:
+compra distinta ou repetição. A linha pendente não pode ser selecionada nem
+confirmada; marcar todas conserva essa restrição. Uma compra distinta recebe
+identidade determinística pela posição entre ocorrências iguais no documento;
+quando a distinção é entre documentos, a identidade inclui o hash dos bytes do
+arquivo e a ocorrência. A revisão é revalidada na transação de confirmação.
+
+O FITID continua preferido, combinado com os campos e a origem, pois há bancos
+que reutilizam identificadores genéricos para movimentos diferentes. FITIDs
+diferentes preservam compras iguais; repetir a mesma identidade bancária não
+pode ser convertido em nova compra pela revisão. Reenviar os mesmos bytes
+identifica as ocorrências já gravadas, inclusive após seleção parcial. Entre
+arquivos sem identificador suficiente, a revisão conservadora impede escolher
+silenciosamente entre repetição e compra nova. Uma linha descartada não cria
+lançamento nem prova que outro documento representa a mesma compra.
+
+Permanecem a trava por conta na confirmação, a unicidade por identidade, a
+revalidação contra gravações concorrentes e os limites de upload e leitura.
+Nenhuma migration é necessária. As regressões incluem compras iguais, seleção
+parcial, sobreposição, FITID, concorrência e formatos bancários. Evidência em
+[Importação de ocorrências](evidencias/lancamento-2026-12-07/importacao-ocorrencias.md).
+
+## ADR-0072 — Direitos autenticados separados do acesso financeiro
+
+**Decisão do titular em 07/12/2026, durante o fechamento de A8-09.** Inadimplência,
+licença vencida e cancelamento não retiram do titular autenticado os caminhos de
+exportação e exclusão. O uso financeiro continua sujeito ao entitlement. A
+exclusão de cancelado deixa de exigir atendimento manual, substituindo nesse
+ponto o ADR-0047 §3. Continuam obrigatórios sessão ativa, vínculo ao tenant,
+Origin, frase de confirmação, identificação da conta e cancelamento confirmado
+no Stripe antes de apagar; uma falha remota preserva a conta.
+
+A suspensão de segurança continua bloqueando acesso direto ao conteúdo e à
+exclusão. O titular autenticado pode registrar internamente um pedido de cópia ou
+exclusão. O registro contém protocolo aleatório, tipo e estado, identificadores
+do titular e da conta, hash da família da sessão, referência da suspensão e datas.
+Não contém texto livre, e-mail, token ou conteúdo financeiro. A migration
+`registro/009-solicitacoes-direitos.sql` cifra os dados de atendimento e aplica
+RLS forçada e view com `security_invoker`; o vínculo à conta tem exclusão em
+cascata. O protocolo é identificador de acompanhamento, nunca credencial.
+
+O operador autenticado vê a fila no próprio painel, analisa a legitimidade e
+autoriza ou recusa. A decisão e sua trilha fazem commit juntas. A autorização vale
+somente para a sessão solicitante e a suspensão referenciada: outra sessão ou
+uma nova suspensão não a herda. Ela não altera licença, estado da assinatura,
+suspensão ou sessões. A cópia pode ser repetida na mesma sessão se a resposta se
+perder. A exclusão autorizada ainda exige a confirmação do titular e segue o
+cancelamento remoto e a exclusão atômica existentes. A retenção já vencida de
+conta cancelada continua impedindo a exportação; este ADR não a prorroga.
+
+As rotas de direitos têm conjunto explícito por método e caminho, sem ingressar
+na allowlist pública. O legado de exportação de cancelados também recusa conta
+suspensa, evitando um atalho de acesso. Exportação, suspensão, reativação e
+exclusão coordenam o ciclo do tenant; registro e tenant não retêm a mesma conexão
+do runtime durante o trabalho, preservando a execução com pool de uma conexão.
+Antes da entrega, a exportação revalida estado, autorização e sessão. Resolução
+administrativa obtém lock de assinante antes de pedido, na ordem da cascata de
+exclusão.
+
+Esse canal é atendimento interno para quem tem sessão válida; não constitui
+prova de identidade fora dela, canal de recuperação de acesso perdido, nomeação
+de encarregado, endereço jurídico, prazo humano de resposta ou notificação
+externa. Nada disso foi inventado. O procedimento e as provas sintéticas estão
+em [Direitos do titular](DIREITOS-DO-TITULAR.md) e na
+[evidência de A8-09](evidencias/lancamento-2026-12-07/direitos-assinante.md).

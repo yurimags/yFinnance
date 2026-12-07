@@ -38,6 +38,8 @@ import { caminhosDoTenant, raizDosTenants, novoIdDeTenant, ErroDeTenant } from '
 import * as contas from '../src/dominio/contas.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
 import { prepararDeTeste, fecharBanco } from './ajuda.mjs';
+import { prepararTenant, DIR_IMPORTAR_PADRAO, DIR_ANEXOS_PADRAO } from '../src/app.mjs';
+import { guardarArquivo, arquivoPorId, listarArquivos, EXTENSOES_DE_ANEXO } from '../src/dominio/importacao.mjs';
 
 /**
  * Marcadores únicos por assinante.
@@ -304,25 +306,46 @@ test('EXCLUIR um assinante não toca o outro — e o outro continua íntegro', a
   }
 });
 
-test('IMPORTAR e ANEXOS também são por assinante — nada compartilhado', async () => {
+test('IMPORTAR e ANEXOS: preparo de produção usa defaults compartilhados, bytes ficam no schema', async () => {
   const dirDados = raizTemp();
   const raiz = raizDosTenants(dirDados);
   const a = await provisionar(raiz, novoIdDeTenant(), FIXTURE.alice);
   const b = await provisionar(raiz, novoIdDeTenant(), FIXTURE.bruno);
 
-  // ⚠️ Os diretórios agora vêm de `prepararDeTeste`, um por assinante — e é o
-  // que o contexto preparado ainda carrega em produção (`dirImportar`,
-  // `dirAnexos`). O que sumiu foi o arquivo do BANCO, não estes dois.
-  fs.writeFileSync(path.join(a.dirImportar, 'extrato.ofx'), MARCA_A);
-  fs.writeFileSync(path.join(a.dirAnexos, 'nota.jpg'), MARCA_A);
-
-  assert.deepEqual(fs.readdirSync(b.dirImportar), [], 'o extrato da Alice apareceu na pasta do Bruno');
-  assert.deepEqual(fs.readdirSync(b.dirAnexos), [], 'o anexo da Alice apareceu na pasta do Bruno');
-  assert.deepEqual(fs.readdirSync(a.dirImportar), ['extrato.ofx']);
-
-  await fechar(a.db);
-  await fechar(b.db);
-  fs.rmSync(dirDados, { recursive: true, force: true });
+  // Sem diretórios injetados: o mesmo atalho chamado pelos entrypoints reais.
+  const pa = await prepararTenant(a.db.__slug, { silencioso: true });
+  const pb = await prepararTenant(b.db.__slug, { silencioso: true });
+  try {
+    for (const p of [pa, pb]) {
+      assert.equal(p.dirImportar, DIR_IMPORTAR_PADRAO);
+      assert.equal(p.dirAnexos, DIR_ANEXOS_PADRAO);
+    }
+    assert.notEqual(pa.db.schema, pb.db.schema);
+    for (const [p, marca] of [[pa, MARCA_A], [pb, MARCA_B]]) {
+      for (const nome of ['extrato.txt', 'comprovante.jpg']) {
+        const salvo = await guardarArquivo(p.db, {
+          nome, conteudo: Buffer.from(marca), extensoesAceitas: EXTENSOES_DE_ANEXO,
+        });
+        const lido = await arquivoPorId(p.db, salvo.arquivo_id);
+        assert.equal(lido.conteudo.toString('utf8'), marca);
+        assert.equal(lido.hash_arquivo, salvo.hash_arquivo);
+      }
+      const listados = await listarArquivos(p.db);
+      assert.equal(listados.length, 2);
+      assert.deepEqual(listados.map((l) => l.nome).sort(), ['comprovante.jpg', 'extrato.txt']);
+    }
+    // Mesmo nome e id local nos dois schemas, conteúdo diferente por titular.
+    const aa = await pa.db.todos('select conteudo from arquivos_importados');
+    const bb = await pb.db.todos('select conteudo from arquivos_importados');
+    assert.equal(aa[0].conteudo.toString('utf8'), MARCA_A);
+    assert.equal(bb[0].conteudo.toString('utf8'), MARCA_B);
+  } finally {
+    await fechar(pa.db);
+    await fechar(pb.db);
+    await fecharBanco(a.db);
+    await fecharBanco(b.db);
+    fs.rmSync(dirDados, { recursive: true, force: true });
+  }
 });
 
 /**

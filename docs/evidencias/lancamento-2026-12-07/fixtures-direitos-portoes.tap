@@ -1,0 +1,412 @@
+TAP version 13
+# Subtest: FORMA: só `<tenant>.<domínio>` casa, com UM rótulo e a forma estreita
+ok 1 - FORMA: só `<tenant>.<domínio>` casa, com UM rótulo e a forma estreita
+  ---
+  duration_ms: 1065.5763
+  type: 'test'
+  ...
+# Subtest: FORMA: sem domínio declarado, a família inteira está DESLIGADA
+ok 2 - FORMA: sem domínio declarado, a família inteira está DESLIGADA
+  ---
+  duration_ms: 0.4326
+  type: 'test'
+  ...
+# Subtest: FORMA: `hostSemPorta` não estraga IPv6 nem host sem porta
+ok 3 - FORMA: `hostSemPorta` não estraga IPv6 nem host sem porta
+  ---
+  duration_ms: 0.24
+  type: 'test'
+  ...
+# 13:19:19  auth          conta criada: usuario \#1 (assinante t394d7a54fdd874b921cb2f044c61cd2b)
+# 13:19:19  http          POST /api/auth/registrar -> 201 (833ms)
+# 13:19:19  auth          conta criada: usuario \#1 (assinante t1e1022f427b98318e8ed33df094d51bd)
+# 13:19:19  http          POST /api/auth/registrar -> 201 (735ms)
+# 13:19:19  http          POST /api/contas -> 201 (49ms)
+# 13:19:19  http          GET /api/contas -> 200 (41ms)
+# 13:19:19  http          GET /api/contas -> 200 (36ms)
+# Subtest: SUBDOMÍNIO: cada assinante recebe o PRÓPRIO banco
+ok 4 - SUBDOMÍNIO: cada assinante recebe o PRÓPRIO banco
+  ---
+  duration_ms: 1719.0148
+  type: 'test'
+  ...
+# 13:19:20  http          AVISO: POST /api/auth/registrar -> 409 (requisição recusada)
+# 13:19:20  http          POST /api/auth/registrar -> 409 (20ms)
+# 13:19:20  auth          login: usuario \#1 (assinante t394d7a54fdd874b921cb2f044c61cd2b)
+# 13:19:20  http          POST /api/auth/login -> 200 (101ms)
+# 13:19:20  http          AVISO: POST /api/auth/registrar -> 409 (requisição recusada)
+# 13:19:20  http          POST /api/auth/registrar -> 409 (19ms)
+# 13:19:20  auth          login: usuario \#1 (assinante t1e1022f427b98318e8ed33df094d51bd)
+# 13:19:20  http          POST /api/auth/login -> 200 (83ms)
+# 13:19:20  http          GET /api/contas -> 200 (36ms)
+# 13:19:20  http          GET /api/contas -> 200 (31ms)
+# 13:19:20  http          AVISO: GET /api/contas -> 401 (sessão expirada)
+# 13:19:20  http          GET /api/contas -> 200 (30ms)
+# 13:19:20  http          AVISO: GET /api/contas -> 401 (sessão expirada)
+# Subtest: TOKEN: o de um assinante NÃO abre o outro, nem apontando o Host
+ok 5 - TOKEN: o de um assinante NÃO abre o outro, nem apontando o Host
+  ---
+  duration_ms: 364.5914
+  type: 'test'
+  ...
+# 13:19:20  http          AVISO: GET /api/contas -> 404 (requisição recusada)
+# Subtest: HOST DESCONHECIDO: subdomínio que não é de ninguém dá 404, NUNCA o banco base
+ok 6 - HOST DESCONHECIDO: subdomínio que não é de ninguém dá 404, NUNCA o banco base
+  ---
+  duration_ms: 9.9597
+  type: 'test'
+  ...
+# 13:19:20  http          AVISO: GET /api/contas -> 403 (header Host não permitido: a.b.yfinnance.exemplo.com)
+# Subtest: HOST FORA DA FORMA é barrado na CAMADA 3, antes de qualquer resolução
+ok 7 - HOST FORA DA FORMA é barrado na CAMADA 3, antes de qualquer resolução
+  ---
+  duration_ms: 2.2637
+  type: 'test'
+  ...
+# 13:19:20  http          AVISO: GET /api/contas -> 400 (este endereço não pertence a nenhum assinante; use o subdomínio da sua conta)
+# Subtest: DOMÍNIO RAIZ: sem subdomínio, a API de dados NÃO serve o banco base
+ok 8 - DOMÍNIO RAIZ: sem subdomínio, a API de dados NÃO serve o banco base
+  ---
+  duration_ms: 1.9476
+  type: 'test'
+  ...
+# 13:19:21  auth          conta criada: usuario \#1 (assinante ta0ff55b2dbbaa52345a8234a83986f7b)
+# 13:19:21  http          POST /api/auth/registrar -> 201 (604ms)
+# 13:19:21  http          GET /api/contas -> 200 (28ms)
+# 13:19:21  http          AVISO: GET /api/contas -> 402 (assinatura cancelada)
+# Subtest: ENTITLEMENT: assinatura CANCELADA fecha a porta, com 402 e o motivo
+ok 9 - ENTITLEMENT: assinatura CANCELADA fecha a porta, com 402 e o motivo
+  ---
+  duration_ms: 682.6694
+  type: 'test'
+  ...
+# 13:19:21  auth          conta criada: usuario \#1 (assinante t31bc4195c042ef234394bb6155c0c1ed)
+# 13:19:21  http          POST /api/auth/registrar -> 201 (641ms)
+# 13:19:21  http          GET /api/contas -> 200 (35ms)
+# 13:19:21  http          AVISO: GET /api/contas -> 402 (assinatura inadimplente)
+# Subtest: ENTITLEMENT: dentro da GRAÇA o acesso continua; fora dela, cai
+ok 10 - ENTITLEMENT: dentro da GRAÇA o acesso continua; fora dela, cai
+  ---
+  duration_ms: 728.9585
+  type: 'test'
+  ...
+# 13:19:22  auth          conta criada: usuario \#1 (assinante td7ae05b72cec1b9f1d1986e26956101f)
+# 13:19:22  http          POST /api/auth/registrar -> 201 (640ms)
+# 13:19:22  auth          login: usuario \#1 (assinante td7ae05b72cec1b9f1d1986e26956101f)
+# 13:19:22  http          POST /api/auth/login -> 200 (74ms)
+# 13:19:22  http          GET /api/auth/eu -> 200 (19ms)
+# 13:19:22  http          AVISO: GET /api/contas -> 402 (assinatura cancelada)
+# Subtest: ENTITLEMENT: sem assinatura, o LOGIN continua funcionando
+ok 11 - ENTITLEMENT: sem assinatura, o LOGIN continua funcionando
+  ---
+  duration_ms: 778.3936
+  type: 'test'
+  ...
+# Subtest: ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 7 caminhos
+ok 12 - ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 7 caminhos
+  ---
+  duration_ms: 0.6299
+  type: 'test'
+  ...
+# Subtest: ENTITLEMENT: direitos são exatamente quatro métodos/caminhos autenticados
+ok 13 - ENTITLEMENT: direitos são exatamente quatro métodos/caminhos autenticados
+  ---
+  duration_ms: 0.3933
+  type: 'test'
+  ...
+# 13:19:23  auth          conta criada: usuario \#1 (assinante t9a4f015cddeff027bd3320dd942fa0fc)
+# 13:19:23  http          POST /api/auth/registrar -> 201 (612ms)
+# 13:19:23  http          AVISO: DELETE /api/assinante -> 401 (faça login para continuar)
+# 13:19:23  http          AVISO: DELETE /api/assinante -> 400 (requisição recusada)
+# 13:19:23  http          DELETE /api/assinante -> 400 (15ms)
+# 13:19:23  http          AVISO: GET /api/direitos -> 401 (faça login para continuar)
+# 13:19:23  http          GET /api/direitos -> 200 (20ms)
+# 13:19:23  http          AVISO: GET /api/direitos/exportar -> 401 (faça login para continuar)
+# 13:19:23  http          GET /api/direitos/exportar -> 200 (171ms)
+# 13:19:23  http          AVISO: POST /api/direitos/solicitacoes -> 401 (faça login para continuar)
+# 13:19:23  http          AVISO: POST /api/direitos/solicitacoes -> 400 (requisição recusada)
+# 13:19:23  http          POST /api/direitos/solicitacoes -> 400 (22ms)
+# 13:19:23  http          AVISO: GET /api/estado -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/integridade -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/backup -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/exportar -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/auditoria -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/contas -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/contas -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/categorias -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/categorias -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/categorias/sugerir -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/transacoes -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/transacoes/totais -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/transacoes/meses -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/transacoes/sugestoes -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/tags -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/transacoes -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/transacoes/lote -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/importar/upload -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/importar/arquivos -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/importar/inspecionar -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/importar/previa -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/importar/lotes -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/importar/perfis -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/importar/confirmar -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/importar/perfis -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/faturas -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/faturas/projecao -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/faturas/vincular -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/parcelamentos -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/parcelamentos/nao-agrupados -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/parcelamentos -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/reconciliacoes -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/reconciliacoes/analisar -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/reconciliacoes -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/assinaturas -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/assinaturas/projecao -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/assinaturas/nao-cadastradas -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/assinaturas -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/assinaturas/desvincular -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/orcamentos -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/orcamentos/alertas -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: PUT /api/orcamentos -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/orcamentos/copiar -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/fluxo -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/relatorios -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/assinaturas/provisionar -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/cadastro/oferta -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/cadastro/checkout -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/cadastro/concluir -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/cadastro/entrar -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/telegram/webhook -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/admin/login -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/admin/logout -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/admin/eu -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/admin/direitos -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/admin/admins -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/admin/admins -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/admin/planos -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/admin/assinantes -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/admin/auditoria -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/auth/registrar -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/auth/sessoes -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/auth/senha -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: POST /api/auth/revogar -> 402 (assinatura cancelada)
+# 13:19:23  http          AVISO: GET /api/whatsapp/webhook -> 404 (requisição recusada)
+# 13:19:23  http          GET /api/whatsapp/webhook -> 404 (1ms)
+# 13:19:23  http          AVISO: POST /api/whatsapp/webhook -> 404 (requisição recusada)
+# 13:19:23  http          POST /api/whatsapp/webhook -> 404 (0ms)
+# 13:19:23  http          AVISO: POST /api/assistente/whatsapp/vincular -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/assistente/whatsapp/vinculo -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/instagram/webhook -> 404 (requisição recusada)
+# 13:19:24  http          GET /api/instagram/webhook -> 404 (0ms)
+# 13:19:24  http          AVISO: POST /api/instagram/webhook -> 404 (requisição recusada)
+# 13:19:24  http          POST /api/instagram/webhook -> 404 (0ms)
+# 13:19:24  http          AVISO: POST /api/assistente/instagram/vincular -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/assistente/instagram/vinculo -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/assistente -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/assistente/telegram/vincular -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/assistente/telegram/vinculo -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: PUT /api/assistente/telegram/ia -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/entrada -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/entrada/resumo -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/entrada/texto -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/entrada/aprendido -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: PUT /api/configuracoes/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/contas/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: PUT /api/contas/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/contas/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: PUT /api/categorias/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/categorias/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/transacoes/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: PUT /api/transacoes/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/transacoes/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/transacoes/1/parcelar -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/importar/lotes/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/faturas/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/faturas/1/pagamento -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/faturas/1/pagamento -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/parcelamentos/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: PUT /api/parcelamentos/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/parcelamentos/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/reconciliacoes/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/reconciliacoes/1/resolver -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/assinaturas/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: PUT /api/assinaturas/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/assinaturas/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/assinaturas/1/vincular -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/orcamentos/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/relatorios/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/admin/direitos/1/resolver -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/admin/admins/1/desativar -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: GET /api/admin/assinantes/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: PUT /api/admin/assinantes/1/plano -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: PUT /api/admin/assinantes/1/licenca -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/admin/assinantes/1/suspender -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/admin/assinantes/1/reativar -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: PUT /api/admin/assinantes/1/estado -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/admin/assinantes/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/entrada/confirmar/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: POST /api/entrada/descartar/1 -> 402 (assinatura cancelada)
+# 13:19:24  http          AVISO: DELETE /api/entrada/aprendido/1 -> 402 (assinatura cancelada)
+# Subtest: ENTITLEMENT: toda rota de dados exige assinatura — recíproco derivado de ROTAS
+ok 14 - ENTITLEMENT: toda rota de dados exige assinatura — recíproco derivado de ROTAS
+  ---
+  duration_ms: 1795.617
+  type: 'test'
+  ...
+# 13:19:25  auth          conta criada: usuario \#1 (assinante tc911a08938f004125c21bce7371c0a22)
+# 13:19:25  http          POST /api/auth/registrar -> 201 (659ms)
+# Subtest: CADASTRO: o dono se cadastra SEM o segredo de provisionamento
+ok 15 - CADASTRO: o dono se cadastra SEM o segredo de provisionamento
+  ---
+  duration_ms: 680.2036
+  type: 'test'
+  ...
+# 13:19:25  http          AVISO: POST /api/auth/registrar -> 403 (requisição recusada)
+# 13:19:25  http          POST /api/auth/registrar -> 403 (555ms)
+# 13:19:25  auth          conta criada: usuario \#1 (assinante tbb313f363acdc34ca7c30cf62934594c)
+# 13:19:25  http          POST /api/auth/registrar -> 201 (157ms)
+# Subtest: CADASTRO: com OUTRO e-mail é 403 — o endereço vaza, a titularidade não
+ok 16 - CADASTRO: com OUTRO e-mail é 403 — o endereço vaza, a titularidade não
+  ---
+  duration_ms: 738.6038
+  type: 'test'
+  ...
+# 13:19:26  http          AVISO: POST /api/auth/registrar -> 402 (assinatura pendente)
+# Subtest: CADASTRO: assinatura PENDENTE não cria dono nenhum
+ok 17 - CADASTRO: assinatura PENDENTE não cria dono nenhum
+  ---
+  duration_ms: 701.3191
+  type: 'test'
+  ...
+# 13:19:27  http          GET /api/auth/estado -> 200 (532ms)
+# Subtest: SCHEMA: o banco do assinante nasce na PRIMEIRA requisição, não no webhook
+ok 18 - SCHEMA: o banco do assinante nasce na PRIMEIRA requisição, não no webhook
+  ---
+  duration_ms: 567.7944
+  type: 'test'
+  ...
+# 13:19:27  http          AVISO: GET /api/auth/estado -> 404 (requisição recusada)
+# Subtest: SCHEMA: um tenant FORA do registro não faz nascer schema nenhum
+ok 19 - SCHEMA: um tenant FORA do registro não faz nascer schema nenhum
+  ---
+  duration_ms: 9.3914
+  type: 'test'
+  ...
+# Subtest: DOC: o comentário de `subdominioDe` descreve a normalização de caixa que o código FAZ
+ok 20 - DOC: o comentário de `subdominioDe` descreve a normalização de caixa que o código FAZ
+  ---
+  duration_ms: 0.8544
+  type: 'test'
+  ...
+# 13:19:39  auth          conta criada: usuario \#1 (assinante t40f68d6212acdb604b8d4c99f2d81375)
+# 13:19:39  http          POST /api/auth/registrar -> 201 (666ms)
+# Subtest: A9-07: relatório de integridade não devolve mensagem crua do driver
+ok 21 - A9-07: relatório de integridade não devolve mensagem crua do driver
+  ---
+  duration_ms: 1693.6909
+  type: 'test'
+  ...
+# 13:19:39  http          ERRO: GET /api/contas -> 500: diretório de migrations não encontrado: C:\\Users\\yuri_\\AppData\\Local\\Temp\\financas-vazamento-G15tAn\\migrations-que-nao-existem
+# Subtest: erro de infraestrutura não devolve o caminho absoluto do servidor no corpo
+ok 22 - erro de infraestrutura não devolve o caminho absoluto do servidor no corpo
+  ---
+  duration_ms: 28.8682
+  type: 'test'
+  ...
+# 13:19:41  auth          conta criada: usuario \#1 (assinante tf732ccd8dd60fae7a73dd37eb918f459)
+# 13:19:41  http          POST /api/auth/registrar -> 201 (567ms)
+# 13:19:41  http          POST /api/contas -> 201 (34ms)
+# 13:19:41  http          GET /api/direitos/exportar -> 200 (145ms)
+# 13:19:41  http          GET /api/estado -> 200 (88ms)
+# 13:19:41  http          GET /api/integridade -> 200 (214ms)
+# 13:19:41  http          AVISO: GET /api/retencao/exportar -> 403 (assinatura ativa)
+# 13:19:42  backup        exportação JSON entregue no corpo: 19 tabela(s)
+# 13:19:42  http          POST /api/exportar -> 201 (138ms)
+# 13:19:42  http          GET /api/retencao/exportar -> 200 (142ms)
+# 13:19:42  http          AVISO: POST /api/exportar -> 402 (assinatura cancelada)
+# 13:19:42  http          GET /api/direitos/exportar -> 200 (159ms)
+# 13:19:42  assinante     AVISO: EXCLUÍDO a pedido do titular: tf732ccd8dd60fae7a73dd37eb918f459
+# 13:19:42  http          DELETE /api/assinante -> 200 (137ms)
+# Subtest: VARREDURA (hospedado): disco quebrado, seis caminhos reais e retenção autenticada válida
+ok 23 - VARREDURA (hospedado): disco quebrado, seis caminhos reais e retenção autenticada válida
+  ---
+  duration_ms: 2899.9906
+  type: 'test'
+  ...
+# 13:19:42  http          ERRO: GET /api/contas -> 500: diretório de migrations não encontrado: C:\\Users\\yuri_\\AppData\\Local\\Temp\\financas-vazamento-G15tAn\\migrations-que-nao-existem
+# Subtest: o corpo do 500 acidental diz que é interno, e não inventa campo
+ok 24 - o corpo do 500 acidental diz que é interno, e não inventa campo
+  ---
+  duration_ms: 32.2665
+  type: 'test'
+  ...
+# 13:19:42  http          ERRO: GET /api/contas -> 500: diretório de migrations não encontrado: C:\\Users\\yuri_\\AppData\\Local\\Temp\\financas-vazamento-G15tAn\\migrations-que-nao-existem
+# Subtest: o que sai do corpo ENTRA no log — o operador não pode ficar cego
+ok 25 - o que sai do corpo ENTRA no log — o operador não pode ficar cego
+  ---
+  duration_ms: 26.2942
+  type: 'test'
+  ...
+# 13:19:42  http          AVISO: GET /api/contas/abc -> 400 (requisição recusada)
+# 13:19:42  http          GET /api/contas/abc -> 400 (85ms)
+# Subtest: erro ad-hoc com status explícito mantém a mensagem
+ok 26 - erro ad-hoc com status explícito mantém a mensagem
+  ---
+  duration_ms: 87.2185
+  type: 'test'
+  ...
+# 13:19:42  http          AVISO: POST /api/contas -> 400 (requisição recusada)
+# 13:19:42  http          POST /api/contas -> 400 (31ms)
+# Subtest: ErroDeDominio mantém mensagem E campo
+ok 27 - ErroDeDominio mantém mensagem E campo
+  ---
+  duration_ms: 34.0969
+  type: 'test'
+  ...
+# 13:19:42  http          AVISO: GET /api/transacoes -> 400 (requisição recusada)
+# 13:19:42  http          GET /api/transacoes -> 400 (18ms)
+# Subtest: erro do CLIENTE sem status sai 400 — e continua com a mensagem
+ok 28 - erro do CLIENTE sem status sai 400 — e continua com a mensagem
+  ---
+  duration_ms: 21.4816
+  type: 'test'
+  ...
+# Subtest: o `catch` final classifica por DESTINATÁRIO — as 6 do operador continuam 500, as 12 do cliente viram 400
+ok 29 - o `catch` final classifica por DESTINATÁRIO — as 6 do operador continuam 500, as 12 do cliente viram 400
+  ---
+  duration_ms: 1.0894
+  type: 'test'
+  ...
+# Subtest: todo erro declarado em src/ está classificado em exatamente um dos dois conjuntos
+ok 30 - todo erro declarado em src/ está classificado em exatamente um dos dois conjuntos
+  ---
+  duration_ms: 16.4411
+  type: 'test'
+  ...
+# Subtest: os erros que embutem caminho na própria mensagem são do OPERADOR
+ok 31 - os erros que embutem caminho na própria mensagem são do OPERADOR
+  ---
+  duration_ms: 0.2771
+  type: 'test'
+  ...
+# Subtest: só `corpoDoErro` põe `message` num corpo de resposta, incluindo domínios novos de direitos/exportação
+ok 32 - só `corpoDoErro` põe `message` num corpo de resposta, incluindo domínios novos de direitos/exportação
+  ---
+  duration_ms: 4.8253
+  type: 'test'
+  ...
+# Subtest: AUD-017: em api/, nenhum corpo de resposta expõe `message` cru
+ok 33 - AUD-017: em api/, nenhum corpo de resposta expõe `message` cru
+  ---
+  duration_ms: 2.4276
+  type: 'test'
+  ...
+1..33
+# tests 33
+# suites 0
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 36224.2068

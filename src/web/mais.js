@@ -15,12 +15,12 @@ export function textoDoAssistente(assistente) {
   return `O assistente do Telegram está ${estado}. Já anotou ${n} ${n === 1 ? 'lançamento' : 'lançamentos'} por mensagem.`;
 }
 
-const organizacao = [
+export const ORGANIZACAO_PERFIL = [
   ['contas', 'contas', 'Contas e cartões', 'Veja saldos e organize seus cartões.'],
   ['categorias', 'categorias', 'Categorias', 'Organize seus gastos e entradas.'],
   ['telegram', 'entrada', 'Telegram', 'Vincule um chat para enviar comprovantes.'],
-  ['whatsapp', 'entrada', 'WhatsApp', 'Vincule um chat para enviar comprovantes.'],
-  ['instagram', 'entrada', 'Instagram', 'Vincule um chat para enviar comprovantes.'],
+  ['whatsapp', 'entrada', 'WhatsApp', 'Indisponível neste lançamento.'],
+  ['instagram', 'entrada', 'Instagram', 'Indisponível neste lançamento.'],
 ];
 
 const assinatura = ['minha-assinatura', 'cartao', 'Minha assinatura do yFinnance', 'Gerencie pagamentos e faturas.'];
@@ -69,7 +69,7 @@ const TITULOS_DOS_GRUPOS = ['Sua conta', 'Preferências'];
 export function renderMais(bloqueio) {
   const grupos = bloqueio
     ? [[assinatura, ['meus-dados', 'arquivo', 'Meus dados', 'Veja as opções para baixar seus dados.'], saida]]
-    : [[...organizacao, assinatura], [...preferencias, saida]];
+    : [[...ORGANIZACAO_PERFIL, assinatura], [...preferencias, saida]];
   const titulos = bloqueio ? ['Sua assinatura'] : TITULOS_DOS_GRUPOS;
   return paginaMais('Perfil', [
     cartaoDoPerfil(),
@@ -263,7 +263,7 @@ const FRASE = 'APAGAR MINHA CONTA';
 const EFEITO = 'Excluir a conta apaga seus dados e cancela sua assinatura. A exclusão é definitiva.';
 let exclusaoEmCurso = false;
 
-function abrirExclusao(api, tenant, aoExcluir) {
+function abrirExclusao(api, tenant, aoExcluir, protocolo = null) {
   const id = 'mais-confirmar-exclusao';
   const entrada = el('input', {
     name: 'confirmacao', class: 'entrada', type: 'text', autocomplete: 'off',
@@ -289,7 +289,8 @@ function abrirExclusao(api, tenant, aoExcluir) {
     andamento.textContent = 'Excluindo sua conta. Aguarde a confirmação.';
     excluir.setAttribute('aria-busy', 'true');
     try {
-      const r = await api('/api/assinante', { metodo: 'DELETE', corpo: { confirmacao: entrada.value, tenant } });
+      const r = await api('/api/assinante', { metodo: 'DELETE', corpo: { confirmacao: entrada.value, tenant,
+        ...(protocolo ? { protocolo } : {}) } });
       if (!r?.excluido || !r.dados_apagados || !r.registro_apagado || r.tenant !== tenant) throw new Error();
       fecharModal();
       aoExcluir(paginaMais('Conta excluída', cartao(
@@ -324,12 +325,52 @@ function abrirExclusao(api, tenant, aoExcluir) {
   const janela = modal('Excluir sua conta', formulario, { acoes: [cancelar, excluir] });
 }
 
-export function renderMeusDados(api, { tenant, aoExcluir, bloqueio }) {
-  const retencao = bloqueio?.estado === 'cancelada';
+export async function renderMeusDados(api, { tenant, aoExcluir, bloqueio }) {
+  const direitos = tenant ? await api('/api/direitos')
+    : { atendimento_necessario: false, exportacao_disponivel: true, solicitacoes: [] };
+  if (direitos.atendimento_necessario) {
+    let raiz;
+    const atualizarPedidos = async () => {
+      const nova = await renderMeusDados(api, { tenant, aoExcluir, bloqueio });
+      if (raiz.isConnected) raiz.replaceWith(nova);
+    };
+    const cartoes = ['exportar', 'excluir'].map(tipo => {
+      const pedido = direitos.solicitacoes.find(p => p.tipo === tipo && p.estado !== 'recusada');
+      const titulo = tipo === 'exportar' ? 'Cópia dos seus dados' : 'Exclusão da sua conta';
+      if (pedido) {
+        const autorizado = ['autorizada', 'concluida'].includes(pedido.estado);
+        const acao = autorizado ? (tipo === 'exportar'
+          ? botaoAcao('Baixar cópia autorizada', async () => baixarExportacao(await api('/api/direitos/exportar', { query: { protocolo: pedido.protocolo } })))
+          : botaoAcao('Excluir conta autorizada', () => abrirExclusao(api, tenant, aoExcluir, pedido.protocolo)))
+          : botaoAcao('Atualizar andamento', atualizarPedidos, { secundario: true });
+        return cartao([
+          el('p', { texto: `Protocolo: ${pedido.protocolo}` }),
+          el('p', { role: 'status', texto: autorizado ? 'Solicitação autorizada para esta sessão.' : 'Solicitação registrada. Aguarde a análise do operador e acompanhe por aqui.' }),
+          acao,
+        ], { titulo, classe: 'mais-cartao' });
+      }
+      if (tipo === 'exportar' && !direitos.exportacao_disponivel) {
+        return cartao(el('p', { texto: 'O prazo de retenção para baixar os dados terminou.' }), { titulo });
+      }
+      return blocoDeAcao(titulo,
+        'O pedido usa sua sessão autenticada. Nenhum documento ou dado financeiro precisa ser enviado aqui.',
+        tipo === 'exportar' ? 'Solicitar uma cópia' : 'Solicitar exclusão', async () => {
+          await api('/api/direitos/solicitacoes', { metodo: 'POST', corpo: { tipo } });
+          await atualizarPedidos();
+        });
+    });
+    const recusadas = direitos.solicitacoes.filter(p => p.estado === 'recusada');
+    raiz = paginaMais('Meus dados', [
+      el('p', { texto: 'Sua conta está em revisão de segurança. O acesso financeiro continua bloqueado. Registre seu pedido e acompanhe a resposta nesta mesma sessão.' }),
+      ...cartoes,
+      ...recusadas.map(p => el('p', { role: 'status', texto: `Protocolo ${p.protocolo}: solicitação não autorizada pelo operador. Você pode registrar um novo pedido.` })),
+    ]);
+    return raiz;
+  }
   const exportar = blocoDeAcao(
     'Baixar uma cópia', 'Leve seus lançamentos e outros dados em um arquivo JSON.',
     'Baixar meus dados', async () => {
-      const dados = retencao ? await api('/api/retencao/exportar') : await api('/api/exportar', { metodo: 'POST' });
+      const dados = tenant ? await api('/api/direitos/exportar') : await api('/api/exportar', { metodo: 'POST' });
       baixarExportacao(dados);
     },
   );
@@ -341,8 +382,9 @@ export function renderMeusDados(api, { tenant, aoExcluir, bloqueio }) {
     } }) : el('p', { class: 'texto-suave', texto: 'A exclusão pelo app está disponível na sua conta com assinatura.' }),
   ], { titulo: 'Excluir conta', classe: 'mais-cartao mais-cartao--excluir' });
   return paginaMais('Meus dados', [
-    !bloqueio || retencao ? exportar : el('p', { texto: 'Para baixar seus dados, resolva a situação da sua assinatura pelo portal de cobrança.' }),
-    bloqueio ? el('a', { class: 'mais-link', href: '#/minha-assinatura', texto: 'Ir para minha assinatura' }) : encerrar,
+    direitos.exportacao_disponivel ? exportar : el('p', { texto: 'O prazo de retenção para baixar os dados terminou.' }),
+    encerrar,
+    bloqueio ? el('a', { class: 'mais-link', href: '#/minha-assinatura', texto: 'Ir para minha assinatura' }) : null,
   ], bloqueio?.mensagem);
 }
 

@@ -1,0 +1,19 @@
+✔ DoD — nenhuma Promise usada como se fosse o valor em src/ (armadilha 58) (1535.8269ms)
+✔ DoD — nenhuma Promise usada como se fosse o valor em tests/ (armadilha 58) (2119.821ms)
+✔ DoD — nenhuma Promise usada como se fosse o valor em infra/ (armadilha 58) (168.264ms)
+✔ o portão reprova de verdade — os cinco motivos, um a um (1.2786ms)
+✔ o portão NÃO reprova o que é legítimo — e é isso que o mantém ligado (0.8412ms)
+✔ declaradosAsync — as quatro formas de declarar, e nenhuma síncrona junto (0.4403ms)
+✔ a resolução é por IMPORT — o mesmo nome, síncrono num módulo e async noutro (0.4738ms)
+✔ wrapper sem async que retorna transacao é vigiado no import de namespace (0.4793ms)
+✔ FTS: página e total avaliam o predicado uma única vez no plano real do Postgres (1049.8562ms)
+✔ FTS: total continua correto com página vazia, filtros compostos e ordenação por joins (1113.6577ms)
+✔ FTS: materialização preserva RLS sob yf_runtime e não devolve total de outro escopo (1719.1884ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14179.9441

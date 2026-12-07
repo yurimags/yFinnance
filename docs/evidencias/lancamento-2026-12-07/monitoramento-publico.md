@@ -33,3 +33,23 @@ Agendamento só opera na branch padrão e pode sofrer atraso/suspensão por
 inatividade conforme regras do GitHub; não constitui SLA ou monitor com entrega
 garantida. Este monitor não consulta webhooks privados ou backups; essas duas
 rotinas exigem acompanhamento próprio e não estão cobertas por saúde pública.
+
+## Ensaio hospedado posterior
+
+Commit `109a3c2e1f61f44754cc3d5b37d4c778f40dc7b6`,
+[run 47855254686](https://github.com/yurimags/yFinnance/actions/runs/47855254686):
+checkout público exato passou; o monitor executou no Ubuntu remoto e detectou
+saúde 200/397 ms e oferta 401/332 ms em `2026-12-07T15:32:19.759Z`.
+Terminou com failure/exit 1 pela indisponibilidade real do cadastro público.
+Isso substitui apenas a pendência de **execução hospedada** acima.
+
+O painel de notificações da conta GitHub confirmou Actions por e-mail,
+somente workflows com falha. Notificações web estão desligadas. Não se alterou
+preferência global. O destino já configurado é o Hotmail pessoal do titular,
+sem sessão Outlook acessível neste navegador. A chegada da mensagem ainda
+não foi observada; não afirmar entrega com base na configuração ou no exit 1.
+
+Na nova tentativa de entrada, a caixa pessoal exigiu senha/autenticação do
+titular. A sessão universitária exibida pelo Microsoft não foi utilizada.
+Não se solicitou código, trocou senha ou alterou credencial. A prova de chegada
+do alerta permanece pendente; o teste da detecção remota permanece comprovado.

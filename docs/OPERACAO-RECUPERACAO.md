@@ -113,6 +113,12 @@ suporte/recuperação de acesso em produção prontos.
 
 ## Entrega dos canais
 
+**Decisão posterior do titular, 07/12/2026:** WhatsApp e Instagram ficam para
+depois do lançamento. Os requisitos abaixo permanecem o roteiro de sua futura
+liberação, não portões deste corte. Devem permanecer desligados e sem promessa
+de disponibilidade pública. Telegram continua no escopo. Open Finance segue
+em pausa e IA externa desligada.
+
 Telegram requer `getMe`, `getWebhookInfo` atual (URL, fila e erro), assinatura/segredo incorreto recusado e prova no chat de teste de texto, foto, PDF, edição e confirmação, reentrega sem duplicação e revogação. O bot existir e o token abrir no DPAPI não comprovam a entrega atual.
 
 WhatsApp requer credencial válida no mesmo sandbox do ensaio, permissões da WABA e número correto, respostas `delivered` e visíveis ao testador, inclusive TXT e link para WAV incompatível, com link aberto pelo chat. O aceite da Graph API sozinho não basta: a etapa 4 registrou `failed/130497` depois do aceite. Consulte o [chamado 29508307565502431](https://business.facebook.com/direct-support/case-detail/29508307565502431/) em leitura, sem novo envio ao suporte.

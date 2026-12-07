@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v8**
+`registro`. Versão atual: **v9**
 
 | arquivo | o que traz |
 |---|---|
@@ -73,6 +73,7 @@ schema de assinante. Versão atual: **v4**
 | `006-canais-meta.sql` | vínculos cifrados de WhatsApp e Instagram e metadados de entrega com RLS forçada |
 | `007-exclusao-atomica.sql` | grants mínimos de USAGE e SELECT/DELETE ao provisionador na view/base de assinantes para DROP e cadastro no mesmo commit; RLS preservada |
 | `008-pedidos-operador.sql` | ledger de criação de operador por autor/operação/chave, fingerprint e resposta com senha inicial cifrada; reivindicação e efeito na mesma transação e RLS forçada |
+| `009-solicitacoes-direitos.sql` | protocolos cifrados de exportação/exclusão para conta suspensa, vinculados ao titular, sessão e suspensão; RLS forçada, resolução administrativa auditada |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A

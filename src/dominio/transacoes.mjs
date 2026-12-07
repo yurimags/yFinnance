@@ -281,22 +281,45 @@ export async function listar(db, filtro = {}) {
   const origemPagina = !where && ordenaPeloLancamento ? 'transacoes' : 'v_transacoes';
 
   return numaIdaSo(db, async () => {
-    const linhas = (await db.todos(
-      `with pagina as materialized (
-         select transacao_id, ${colunaOrdem} as ordem from ${origemPagina} ${where}
-          order by ordem ${direcao}, transacao_id ${direcao}
-          limit ${parametroLimite} offset ${parametroDeslocamento}
-       )
-       select v.* from pagina p join v_transacoes v using (transacao_id)
-        order by p.ordem ${direcao}, v.transacao_id ${direcao}`,
-      [...params, limite, deslocamento],
-    )).map(normalizar);
-
-    const fisica = !where && (await db.um("select to_regclass('_yf_transacoes') as tabela"))?.tabela;
-    const tabela = fisica ? '_yf_transacoes' : 'v_transacoes';
-    const contagem = await db.um(`select count(*)::int as n from ${tabela} ${where}`, params);
+    let linhas, total;
+    if (where) {
+      // Na view cifrada o predicado pode precisar decifrar todo o extrato.
+      // Materializa só IDs/ordem uma vez: página e total leem o mesmo conjunto,
+      // em vez de pagar a busca (inclusive FTS) novamente no count separado.
+      const registros = await db.todos(
+        `with filtradas as materialized (
+           select transacao_id, ${colunaOrdem} as ordem from v_transacoes ${where}
+         ), pagina as (
+           select * from filtradas order by ordem ${direcao}, transacao_id ${direcao}
+            limit ${parametroLimite} offset ${parametroDeslocamento}
+         ), contagem as (select count(*)::int as __yf_total from filtradas)
+         select v.*, contagem.__yf_total from contagem
+           left join pagina p on true left join v_transacoes v using (transacao_id)
+          order by p.ordem ${direcao}, v.transacao_id ${direcao}`,
+        [...params, limite, deslocamento],
+      );
+      // A linha da contagem sobrevive também a filtro sem resultado ou OFFSET
+      // além do fim. Esse sentinela nunca vira um lançamento na resposta.
+      total = registros[0].__yf_total;
+      linhas = registros.filter(l => l.transacao_id !== null)
+        .map(({ __yf_total, ...linha }) => normalizar(linha));
+    } else {
+      linhas = (await db.todos(
+        `with pagina as materialized (
+           select transacao_id, ${colunaOrdem} as ordem from ${origemPagina}
+            order by ordem ${direcao}, transacao_id ${direcao}
+            limit ${parametroLimite} offset ${parametroDeslocamento}
+         )
+         select v.* from pagina p join v_transacoes v using (transacao_id)
+          order by p.ordem ${direcao}, v.transacao_id ${direcao}`,
+        [limite, deslocamento],
+      )).map(normalizar);
+      const fisica = (await db.um("select to_regclass('_yf_transacoes') as tabela"))?.tabela;
+      const tabela = fisica ? '_yf_transacoes' : 'v_transacoes';
+      total = (await db.um(`select count(*)::int as n from ${tabela}`)).n;
+    }
     await anexarTags(db, linhas);
-    return { linhas: await anexarCanal(db, linhas), total: contagem.n, limite, deslocamento };
+    return { linhas: await anexarCanal(db, linhas), total, limite, deslocamento };
   });
 }
 

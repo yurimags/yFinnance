@@ -304,6 +304,11 @@ export const SEM_ASSINATURA = new Set([
  */
 export const RETENCAO = new Set(['/api/retencao/exportar']);
 
+// Direitos usam sessão normal, sem abrir o financeiro. A rota confere a
+// suspensão, a retenção e eventual protocolo da sessão antes do efeito.
+export const DIREITOS = new Set(['GET /api/direitos', 'POST /api/direitos/solicitacoes',
+  'GET /api/direitos/exportar', 'DELETE /api/assinante']);
+
 /**
  * ⛔ AS ROTAS DE ADMINISTRAÇÃO — o SEXTO conjunto, e o único com autenticação
  * própria (ADR-0057).
@@ -751,6 +756,9 @@ export function criarManipulador(ctx) {
        */
       if (RETENCAO.has(caminho)) {
         const a = resolvido.assinante;
+        if (a.suspenso_em) return responder(res, 403, cabecalhosDeDados(), JSON.stringify({
+          erro: 'Esta conta está sob revisão de segurança. Abra uma solicitação em Meus dados.', assinatura: a.estado,
+        }));
         if (a.estado !== 'cancelada') {
           const motivo = 'esta exportação é só para conta cancelada, durante a retenção; use /api/exportar';
           log.aviso('http', `${metodo} ${caminho} -> 403 (assinatura ${a.estado})`);
@@ -761,7 +769,7 @@ export function criarManipulador(ctx) {
           log.aviso('http', `${metodo} ${caminho} -> 410 (retenção vencida)`);
           return responder(res, 410, cabecalhosDeDados(), JSON.stringify({ erro: motivo, assinatura: a.estado }));
         }
-      } else if (!SEM_ASSINATURA.has(caminho) && !temAcesso(resolvido.assinante)) {
+      } else if (!SEM_ASSINATURA.has(caminho) && !DIREITOS.has(`${metodo} ${caminho}`) && !temAcesso(resolvido.assinante)) {
         const motivo = MOTIVO_SEM_ACESSO[resolvido.assinante.estado] ?? MOTIVO_SEM_ACESSO.default;
         log.aviso('http', `${metodo} ${caminho} -> 402 (assinatura ${resolvido.assinante.estado})`);
         return responder(res, 402, cabecalhosDeDados(), JSON.stringify({

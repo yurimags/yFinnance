@@ -2,10 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FILTRO_PADRAO, filtroDosArgs, consultaDoFiltro, filtrosAtivos, rotuloDoDia,
-  dataDoItem, agruparPorDia, origemDoItem, marcarRepetidas,
+  dataDoItem, agruparPorDia, origemDoItem, marcarRepetidas, podeMarcarImportacao,
 } from '../src/web/lancamentos-dados.js';
 
 const HOJE = '2026-11-17';
+
+test('a prévia só permite marcar a compra igual depois da decisão explícita', () => {
+  assert.equal(podeMarcarImportacao({ situacao: 'suspeita', duplicidade: { pendente: true } }), false);
+  assert.equal(podeMarcarImportacao({ situacao: 'nova', duplicidade: { pendente: false, decisao: 'distinta' } }), true);
+  assert.equal(podeMarcarImportacao({ situacao: 'duplicada', duplicidade: { pendente: false, decisao: 'repetida' } }), false);
+  assert.equal(podeMarcarImportacao({ situacao: 'suspeita' }), true);
+});
 
 test('FILTRO_PADRAO tem o formato literal da tela', () => {
   assert.deepEqual(FILTRO_PADRAO, {

@@ -45,8 +45,9 @@ export function normalizarDescricao(texto) {
  * `nonce` existe para lançamento MANUAL: duas compras idênticas no mesmo dia
  * (dois cafés de R$ 8,00) são eventos distintos e legítimos. Sem o nonce, a
  * constraint UNIQUE recusaria a segunda — o app estaria "protegendo" o usuário
- * de registrar a verdade. Para lançamento importado o nonce é sempre ausente,
- * que é onde a deduplicação precisa morder.
+ * de registrar a verdade. Na importação, nonces de ocorrência/arquivo são
+ * determinísticos e só distinguem compras iguais conferidas pelo titular;
+ * nunca são sorteados por tentativa, portanto o replay continua protegido.
  */
 /**
  * ⛔ PARCELA ENTRA NO HASH (etapa 3).

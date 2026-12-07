@@ -1,0 +1,31 @@
+12:36:09  auth          conta criada: usuario #1 (assinante teste-1e46ff3dc62761a3)
+12:36:09  http          POST /api/auth/registrar -> 201 (110ms)
+12:36:09  assistente    AVISO: webhook recusado: `secret_token` ausente ou incorreto
+12:36:09  http          AVISO: POST /api/telegram/webhook -> 401 (requisição recusada)
+12:36:09  http          POST /api/telegram/webhook -> 401 (8ms)
+✖ PORTA: primitiva e webhook usam timingSafeEqual para segredos do mesmo tamanho (699.9948ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11061.3707
+
+✖ failing tests:
+
+test at tests\telegram-webhook.test.mjs:190:1
+✖ PORTA: primitiva e webhook usam timingSafeEqual para segredos do mesmo tamanho (699.9948ms)
+  AssertionError [ERR_ASSERTION]: o manipulador do Telegram contornou a primitiva de tempo constante
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/telegram-webhook.test.mjs:205:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

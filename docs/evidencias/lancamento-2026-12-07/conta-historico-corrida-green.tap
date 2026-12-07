@@ -1,0 +1,10 @@
+✔ conta: referência gravada após a contagem ainda impede excluir sem perder o histórico (838.3235ms)
+✔ conta: sem histórico ainda pode ser excluída (709.4946ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11856.6677

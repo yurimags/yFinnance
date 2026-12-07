@@ -11,13 +11,14 @@ import { abrir, fechar, transacao, verificarIntegridade, tabelasDeUsuario, taman
 import {
   versaoDoSchema, listarAplicadas, pendentes as migracoesPendentes, DIR_MIGRATIONS_TENANT,
 } from '../core/migracoes.mjs';
-import { montarExportacao } from '../core/backup.mjs';
+import { exportarProtegido } from '../dominio/exportacao-protegida.mjs';
 import { analisarMultipart, TETO_CORPO_UPLOAD } from './multipart.mjs';
 import { hojeISO, carimbo, FUSO } from '../core/datas.mjs';
 import * as contas from '../dominio/contas.mjs';
 import * as categorias from '../dominio/categorias.mjs';
 import * as transacoes from '../dominio/transacoes.mjs';
 import * as auditoria from '../dominio/auditoria.mjs';
+import * as direitos from '../dominio/direitos.mjs';
 import * as importacao from '../dominio/importacao.mjs';
 import * as faturas from '../dominio/faturas.mjs';
 import * as parcelamentos from '../dominio/parcelamentos.mjs';
@@ -204,7 +205,8 @@ rota('POST', '/api/backup', () => {
  * NÃO por afrouxamento de `SEM_ASSINATURA`: a regra é mais estreita que a de
  * qualquer outra rota — `estado === 'cancelada'` E dentro do prazo.
  */
-rota('GET', '/api/retencao/exportar', ({ db }) => montarExportacao(db), { status: 200 });
+rota('GET', '/api/retencao/exportar', ({ db, ctx, usuario }) =>
+  exportarProtegido({ db, ctx, usuario, modo: 'retencao' }), { status: 200 });
 
 /**
  * ⛔ ELA PASSA A DEVOLVER OS DADOS NO CORPO, e não um arquivo no volume.
@@ -219,8 +221,8 @@ rota('GET', '/api/retencao/exportar', ({ db }) => montarExportacao(db), { status
  * decidido em `rotas.mjs` por conjuntos diferentes — esta exige assinatura em
  * dia, aquela é a única porta de quem já cancelou.
  */
-rota('POST', '/api/exportar', async ({ db }) => {
-  const saida = await montarExportacao(db);
+rota('POST', '/api/exportar', async ({ db, ctx, usuario }) => {
+  const saida = await exportarProtegido({ db, ctx, usuario });
   log.info('backup', `exportação JSON entregue no corpo: ${Object.keys(saida.tabelas).length} tabela(s)`);
   return saida;
 });
@@ -783,7 +785,25 @@ rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
  * existir. É honesto e é medido em `tests/exclusao.test.mjs` — o que não podia
  * acontecer era 500.
  */
-rota('DELETE', '/api/assinante', async ({ ctx, corpo }) => {
+rota('GET', '/api/direitos', async ({ ctx, usuario }) => {
+  const reg = exigirRegistro(ctx);
+  const a = await assinantes.porTenant(reg, ctx.tenant);
+  if (!a) naoEncontrado('assinante');
+  return direitos.estado(reg, a, usuario);
+}, { status: 200 });
+rota('POST', '/api/direitos/solicitacoes', async ({ ctx, usuario, corpo }) => {
+  const reg = exigirRegistro(ctx);
+  const a = await assinantes.porTenant(reg, ctx.tenant);
+  if (!a) naoEncontrado('assinante');
+  return direitos.solicitar(reg, a, usuario, corpo);
+}, { status: 200 });
+rota('GET', '/api/direitos/exportar', async ({ db, ctx, usuario, query }) => {
+  exigirRegistro(ctx);
+  if (!ctx.tenant) naoEncontrado('assinante');
+  return exportarProtegido({ db, ctx, usuario, modo: 'direitos', protocolo: query.protocolo });
+}, { status: 200 });
+
+rota('DELETE', '/api/assinante', async ({ ctx, corpo, usuario }) => {
   if (!ctx.registro || !ctx.assinante || !ctx.resolvedor) {
     // App local, ou hospedado de um dono só: não há assinante a excluir, e o
     // dono apaga o diretório dele à mão. Mesma resposta do portal de cobrança.
@@ -849,6 +869,7 @@ rota('DELETE', '/api/assinante', async ({ ctx, corpo }) => {
   if (atual.stripe_customer_id !== ctx.assinante.stripe_customer_id) {
     throw Object.assign(new Error('a assinatura foi atualizada; repita a exclusão'), { status: 409 });
   }
+  await direitos.conferir(registroBloqueado, atual, usuario, 'excluir', corpo?.protocolo);
   if (atual.stripe_subscription_id) {
     try {
       await stripe.cancelarAntesDeExcluir({
@@ -1066,6 +1087,10 @@ rota('POST', '/api/admin/logout', async ({ ctx, req }) => {
 
 rota('GET', '/api/admin/eu', ({ admin }) => ({ admin: admins.publico(admin) }), { status: 200 });
 
+rota('GET', '/api/admin/direitos', async ({ ctx }) => ({ solicitacoes: await direitos.listar(exigirRegistro(ctx)) }), { status: 200 });
+rota('POST', '/api/admin/direitos/:protocolo/resolver', async ({ ctx, admin, params, corpo }) =>
+  direitos.resolver(exigirRegistro(ctx), admin, params.protocolo, corpo), { status: 200 });
+
 // ---------------------------------------------------------------------------
 // Operadores — quem tem a chave do painel
 // ---------------------------------------------------------------------------
@@ -1242,8 +1267,8 @@ rota('PUT', '/api/admin/assinantes/:tenant/licenca', async ({ ctx, params, corpo
 rota('POST', '/api/admin/assinantes/:tenant/suspender', async ({ ctx, params, corpo, admin }) => {
   const registro = exigirRegistro(ctx);
   const tenant = String(params.tenant);
-  const r = await comTrilha(registro, admin, { acao: 'suspender', tenant, contexto: String(corpo?.motivo ?? '') },
-    (b) => assinantes.suspender(b, tenant, { motivo: corpo?.motivo }));
+  const r = await comCicloTenant(tenant, () => comTrilha(registro, admin, { acao: 'suspender', tenant, contexto: String(corpo?.motivo ?? '') },
+    (b) => assinantes.suspender(b, tenant, { motivo: corpo?.motivo })));
 
   log.aviso('admin', `SUSPENSO ${r.depois.tenant} (admin #${admin.admin_id})`);
   return { assinante: fichaDoAssinante(r.depois), __status: 200 };
@@ -1252,8 +1277,8 @@ rota('POST', '/api/admin/assinantes/:tenant/suspender', async ({ ctx, params, co
 rota('POST', '/api/admin/assinantes/:tenant/reativar', async ({ ctx, params, corpo, admin }) => {
   const registro = exigirRegistro(ctx);
   const tenant = String(params.tenant);
-  const r = await comTrilha(registro, admin, { acao: 'reativar', tenant, contexto: String(corpo?.motivo ?? '') },
-    (b) => assinantes.reativar(b, tenant));
+  const r = await comCicloTenant(tenant, () => comTrilha(registro, admin, { acao: 'reativar', tenant, contexto: String(corpo?.motivo ?? '') },
+    (b) => assinantes.reativar(b, tenant)));
 
   log.aviso('admin', `reativado ${r.depois.tenant} (admin #${admin.admin_id})`);
   return { assinante: fichaDoAssinante(r.depois), __status: 200 };

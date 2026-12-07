@@ -1,0 +1,13 @@
+✔ reentrada vale só durante o ciclo ativo; callback herdado após commit adquire outra trava (95.1546ms)
+✔ A3-02: falha ao apagar registro reverte também o DROP do schema (1240.3278ms)
+✔ A3-02: resolver em cache miss não recria tenant durante a exclusão (1056.8343ms)
+✔ provisionador exclui com RLS e privilégio mínimo, sem escrita de cadastro nem leitura cruzada (1320.4014ms)
+✔ cache miss e exclusão de dois tenants concluem com runtime de uma conexão e sem empréstimo recursivo (2015.2885ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15987.186

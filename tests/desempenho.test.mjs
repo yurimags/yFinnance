@@ -7,8 +7,8 @@
  *
  *   1. **A paginação acontece no BANCO.** Trazer 50.000 linhas para a memória
  *      e fatiar em JS funciona no teste com 100 e morre no uso real. O teste
- *      da última página é o que pega isso: se o `OFFSET` fosse feito em JS,
- *      ele custaria o mesmo que carregar tudo.
+ *      de volume recebido do banco pega isso antes do slice, e inclui uma
+ *      implementação sabotada como controle positivo.
  *   2. **Nenhum total é O(n) em JavaScript.** As agregações são SQL sobre
  *      índice; se alguém trocar por um `reduce` sobre `listar()`, os limites
  *      abaixo estouram.
@@ -77,12 +77,9 @@ const LOTE = 5000;
  * ruído é um portão que se aprende a ignorar, que é exatamente o que o
  * cabeçalho deste arquivo já dizia.
  *
- * ⛔ **O que NÃO subiu, e é o que de fato guarda a propriedade:** as
- * comparações de RAZÃO mais abaixo — "a última página não pode custar muito
- * mais que a primeira" — ficaram intactas. Elas são independentes de máquina,
- * de rede e de carga, e são elas que pegam o defeito real (paginação ou
- * agregação feitas em JavaScript). Um limite absoluto só pega regressão de
- * ordem de grandeza, e 4× continua pegando 10×.
+ * Os tetos de tempo permanecem. A comparação de razão é apenas um sinal de
+ * custo relativo: ambas as páginas carregando tudo também teriam razão ~1.
+ * A paginação é certificada pelo teto de linhas observadas na resposta SQL.
  */
 const LIMITE = {
   primeiraPagina: 1600,
@@ -113,6 +110,29 @@ async function medir(rotulo, fn) {
 
 function conferir({ rotulo, ms }, limite) {
   assert.ok(ms < limite, `${rotulo} levou ${ms.toFixed(0)}ms; o limite é ${limite}ms`);
+}
+
+// Observa os resultados reais ANTES de qualquer slice/map do domínio. A razão
+// entre tempos não distingue duas páginas que carregam o extrato inteiro.
+async function listarComTetoDeLinhas(db, filtro, listar = transacoes.listar) {
+  const original = db.todos;
+  let paginas = 0;
+  db.todos = async function (...args) {
+    const linhas = await original.apply(this, args);
+    if (linhas.some((l) => 'descricao_original' in l && 'transacao_id' in l)) {
+      paginas += 1;
+      assert.ok(linhas.length <= filtro.limite,
+        `paginação trouxe ${linhas.length} linhas do Postgres para uma página de ${filtro.limite}`);
+    }
+    return linhas;
+  };
+  try {
+    const resultado = await listar(db, filtro);
+    assert.ok(paginas > 0, 'não observou nenhuma página real do Postgres');
+    return resultado;
+  } finally {
+    db.todos = original;
+  }
 }
 
 /**
@@ -191,15 +211,20 @@ test('DESEMPENHO — 50.000 lançamentos: leitura, totais, busca e relatórios',
     assert.equal((await db.um('SELECT count(*) AS n FROM transacoes')).n, N);
 
     // --- 1. Primeira página -------------------------------------------------
-    const primeira = await medir('primeira página (400 linhas)', () => transacoes.listar(db, { limite: 400 }));
+    // Controle positivo: a sabotagem mantém a página correta com slice em JS,
+    // mas deve reprovar pelo volume recebido, mesmo numa máquina rápida.
+    await assert.rejects(() => listarComTetoDeLinhas(db, { limite: 400 }, async (b) => {
+      const todas = await b.todos('select * from v_transacoes');
+      return { linhas: todas.slice(0, 400), total: todas.length };
+    }), /paginação trouxe 50000 linhas/);
+    const primeira = await medir('primeira página (400 linhas)', () => listarComTetoDeLinhas(db, { limite: 400 }));
     assert.equal(primeira.r.linhas.length, 400);
     assert.equal(primeira.r.total, N, 'o total vem do banco, não do tamanho da página');
     conferir(primeira, LIMITE.primeiraPagina);
 
     // --- 2. Última página ---------------------------------------------------
-    // É este que denuncia paginação feita em JS: se o OFFSET fosse aplicado
-    // depois de trazer tudo, a última página custaria o mesmo que 50.000.
-    const ultima = await medir('última página (offset 49.600)', () => transacoes.listar(db, { limite: 400, deslocamento: N - 400 }));
+    // O teto de linhas prova paginação SQL; o cronômetro mede latência local.
+    const ultima = await medir('última página (offset 49.600)', () => listarComTetoDeLinhas(db, { limite: 400, deslocamento: N - 400 }));
     assert.equal(ultima.r.linhas.length, 400);
     conferir(ultima, LIMITE.ultimaPagina);
     assert.ok(

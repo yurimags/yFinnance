@@ -294,25 +294,20 @@ test('EXCLUSÃO: sem `Origin` não passa — ela NÃO entrou em `SEM_ORIGEM`', a
   assert.ok(await existeOSchema(a.tenant));
 });
 
-test('EXCLUSÃO: o CANCELADO leva 402 — ela não está em `SEM_ASSINATURA` nem em `RETENCAO`', async () => {
+test('EXCLUSÃO: cancelado autenticado pode antecipar a exclusão com confirmação explícita', async () => {
   /**
-   * ⛔ Parece invertido — o que a rota faz é ir embora — e a decisão está no
-   * ADR-0047 §3. Pôr esta rota em `SEM_ASSINATURA` a entregaria também a
-   * `pendente` e a `inadimplente` fora da graça, e afrouxar aquele conjunto para
-   * resolver um problema novo é o que o §9 do prompt proíbe.
-   *
-   * Quem já cancelou tem os outros dois caminhos: `/api/retencao/exportar` leva os
-   * dados, e a varredura de retenção os apaga no prazo. A exclusão IMEDIATA de
-   * quem já cancelou é atendida à mão, e o ADR diz isso em vez de deixar parecer
-   * automático.
+   * ADR-0072 substitui a exigência de atendimento manual do ADR-0047 §3:
+   * cancelamento não remove o direito de exclusão autenticada. As mesmas
+   * guardas de sessão, tenant, Origin, frase e cancelamento remoto permanecem.
    */
   const { assinante: a, access } = await assinanteAtivo('cancelou@exemplo.com', 'Conta Q');
   await assinantes.definirEstado(registro, a.tenant, 'cancelada', { eventoEm: '2030-01-01T00:00:00.000Z' });
 
   const r = await pedir({ host: hostDe(a.tenant), access, corpo: confirmacaoDe(a.tenant) });
-  assert.equal(r.status, 402, r.corpo);
-  assert.equal(r.json.assinatura, 'cancelada');
-  assert.ok(await existeOSchema(a.tenant), 'o 402 apagou o diretório do cancelado — a retenção de 90 dias foi ignorada');
+  assert.equal(r.status, 200, r.corpo);
+  assert.equal(r.json.dados_apagados, true);
+  assert.equal(await existeOSchema(a.tenant), false);
+  assert.equal(await assinantes.porTenant(registro, a.tenant), null);
 });
 
 test('EXCLUSÃO: GET no caminho dá 405, não 404 — ela é mutação conhecida', async () => {

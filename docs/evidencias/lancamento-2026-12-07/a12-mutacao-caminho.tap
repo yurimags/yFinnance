@@ -1,0 +1,34 @@
+12:36:42  auth          conta criada: usuario #1 (assinante tf2c15cad4915a3b97c2948c14041e44f)
+12:36:42  http          POST /api/auth/registrar -> 201 (880ms)
+12:36:42  http          GET /api/assistente -> 200 (35ms)
+✖ TENANT: assistente não ecoa marcador inserido no contexto efetivamente resolvido (2582.8412ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12982.714
+
+✖ failing tests:
+
+test at tests\vazamento-caminho.test.mjs:112:1
+✖ TENANT: assistente não ecoa marcador inserido no contexto efetivamente resolvido (2582.8412ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'C:\\Users\\yuri_\\AppData\\Local\\Temp\\financas-caminho-tenant-7hhRkN\\tenant-segredo-caminho-205'
+  - null
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/vazamento-caminho.test.mjs:123:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'C:\\Users\\yuri_\\AppData\\Local\\Temp\\financas-caminho-tenant-7hhRkN\\tenant-segredo-caminho-205',
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

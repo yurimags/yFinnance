@@ -292,6 +292,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `faixas-de-entrada.test.mjs` | os três pisos de entrada: parcela, faixa de datas, controle |
 | `hospedado.test.mjs` | a pilha HTTP do modo hospedado, com as regras públicas |
 | `importacao-historica.test.mjs` | vários meses por arquivo: natureza, parcelas, pagamento de fatura sem duplicar, transferência própria, estorno, desfazer por lote |
+| `importacao-ocorrencias.test.mjs` | compras iguais preservadas por ocorrência, revisão explícita de sobreposição sem identificador, seleção parcial, replay e confirmações concorrentes |
 | `importacao-normalizada.test.mjs` | ciclo sintético de PDF, OCR, CSV e OFX, reconciliação, revisão, deduplicação entre formatos e reversão |
 | `importacao-bancos.test.mjs` | Bradesco, Caixa, C6 Bank e Santander sintéticos: oito formatos por banco, ciclo completo, revisão de OCR e deduplicação entre formatos |
 | `importacao-upload.test.mjs` | o ciclo inteiro: upload, prévia, confirmar, desfazer — e o arquivo de um assinante invisível para o outro |
@@ -366,6 +367,8 @@ com um erro que fala de rede. **ADR-0064**.
 | `auditoria-privacidade.test.mjs` | trilha conserva ação e operador sem perpetuar email do assinante excluído |
 | `preparar-banco-protecao.test.mjs` | recriação conta tabelas físicas cifradas, falha fechado e bloqueia escritas entre contagem e decisão |
 | `monitoramento-publico.test.mjs` | saúde e oferta precisam responder; rede, redirecionamento, contrato e latência falham sem publicar corpos ou credenciais |
+| `direitos-assinante.test.mjs` | direitos autenticados sem acesso financeiro; suspensão exige protocolo cifrado autorizado pelo operador, restrito à sessão, e cancelamento Stripe antes de excluir |
+| `transacoes-busca-plano.test.mjs` | busca em banco cifrado com uma avaliação do filtro, total correto em página vazia, filtros/ordens e isolamento RLS |
 
 Para subir o servidor sem abrir o navegador:
 

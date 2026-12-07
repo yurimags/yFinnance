@@ -156,3 +156,86 @@ com duas regressões reais; [evidência](../evidencias/lancamento-2026-12-07/pro
 Supabase Free sem backups gerenciados foi confirmado no painel e o chamado Meta
 agora está Closed, sem prova de entrega ou resposta liberando a região. Esses
 estados atuais substituem as observações históricas de acesso indisponível.
+
+## Adendo — direitos autenticados de A8-09
+
+O titular autorizou separar direitos de acesso financeiro e oferecer atendimento
+interno para conta suspensa. O bloqueio técnico de A8-09 foi tratado pelo
+[ADR-0072](../decisoes.md) e pelo novo fluxo de Meus dados: inadimplente, licença
+vencida e cancelado autenticados podem exportar/excluir sem reabrir o financeiro;
+suspensão de segurança exige protocolo cifrado e autorização do operador para a
+sessão solicitante. A exportação legada de cancelado suspenso, que retornava 200,
+passou a recusar o atalho. Exclusão mantém confirmação e cancelamento Stripe antes
+de remover dados. A decisão do operador não reativa a conta nem sessões.
+
+A [evidência](../evidencias/lancamento-2026-12-07/direitos-assinante.md) contém
+reprodução vermelha e **39/39 regressões integradas verdes**, além da repetição
+dos portões de fonte/documentação. Esse resultado substitui a afirmação inicial
+de que os direitos autenticados estavam indisponíveis. Não declara prazo de
+retenção para estados não cancelados, identidade jurídica, suporte para acesso
+perdido, responsável humano nomeado ou entrega de alertas; esses pontos não foram
+inventados e permanecem decisões/provas operacionais independentes.
+
+WhatsApp e Instagram foram explicitamente adiados pelo titular. O menu preserva
+os links e passa a dizer “Indisponível neste lançamento”, sem promessa de vínculo.
+Telegram e os recursos existentes foram preservados. O teste do conteúdo da
+navegação reproduziu o convite antigo e passou com a apresentação corrigida.
+
+## Adendo da retomada — importação, portões e concorrência
+
+As descrições históricas acima de AUD-008/N-6/D-7 foram superadas pelo
+[ADR-0071](../decisoes.md) e pela [prova de ocorrências](../evidencias/lancamento-2026-12-07/importacao-ocorrencias.md).
+Ocorrências iguais sem identificador não são descartadas silenciosamente nem
+inseridas sem revisão: o titular escolhe distinta/repetida. O hash estável de
+arquivo/ocorrência protege replay, seleção parcial e confirmação concorrente.
+FITID forte não admite override. Houve138 testes focados aprovados, carga50mil
+e conferência real da interface; não é alegação de suporte universal a bancos.
+
+Os seis portões A12-103/104/105/106/205/212 restantes foram reforçados e passaram
+em110 testes, com recíprocos que rejeitam mutações em memória do comparador,
+do transporte ao contexto, de paginação após carregar50mil e de vazamento do
+diretório efetivo do tenant. Referência:
+[a12-portoes-regressao.md](../evidencias/lancamento-2026-12-07/a12-portoes-regressao.md).
+Isso substitui o estado Permanece desses seis IDs, sem prometer completude de
+um detector textual para toda forma possível de JavaScript.
+
+A revisão independente de A8-09 encontrou duas exportações legadas que ainda
+entregavam200 após suspensão/logout concorrentes. O helper compartilhado passou
+a revalidar assinatura, suspensão e sessão antes da entrega, preservando cada
+política. Quatro cenários PG com barreira real reproduziram vermelho e passaram
+depois; integração81/81. [Evidência](../evidencias/lancamento-2026-12-07/exports-legados.md).
+
+A repetição pelo navegador revelou e corrigiu outros defeitos: resposta atrasada
+do painel substituía a tela recém-escolhida; atualização automática fechava um
+modal novo e perdia seu foco/texto; tabela de prévia no celular invadia ações;
+exclusão de conta com histórico sem transações retornava500 por FK. Há provas
+vermelhas/verdes em `concorrencia-painel.md`, `atualizacao-modal.md`,
+`navegador-ocorrencias/` e `conta-historico.md`, na pasta de evidências.
+Nenhum histórico foi apagado para tornar exclusão possível; a resposta409
+orienta arquivar e as constraints foram preservadas.
+
+Continuam independentes dessas correções: rotina operacional de A8-04; prazos,
+tratamento de cópias/restaurações de excluídos e política de registros de acesso;
+controlador/contato e recuperação sem sessão. A8-10 não autoriza IA externa,
+que continua desligada. As contagens históricas não são percentual de prontidão
+e não substituem esses portões ou a suíte completa final.
+
+## Verificação integral da retomada
+
+A rodada `suite-2026-12-07T16-20-46-897Z.tap` encerrou com **1.288/1.288**,
+zero falhas/pulos/cancelamentos/TODOs, 445.206 ms. O EXPLAIN da busca de 50 mil
+lançamentos mostrou duas avaliações do predicado cifrado; a CTE materializada
+passou a compartilhá-lo entre contagem e página, sem índice em claro ou mudança
+de cifra/RLS. A FTS final ficou em 1.525 ms para o teto original de 3.600 ms.
+As rodadas interrompida e com três falhas permanecem versionadas, com suas
+correções descritas no registro único; não foram excluídas para simular verde.
+
+Navegador real: 83 verificações gerais, 36 de importação e 29 de direitos,
+mais cinco de modal/foco e a regressão separada de navegação do operador.
+Restauração sintética final em container sem rede: saldos e faturas idênticos,
+papéis runtime/provisionador sem superusuário/BYPASSRLS, 13.333 ms. Isso não
+comprova backup recorrente de produção, entrega de alertas nem kit real de
+recuperação fora do perfil Windows. Hospedagem comercial gratuita autenticada,
+ciclo Checkout hospedado, operação e dados públicos de privacidade continuam
+portões de lançamento. WhatsApp/Instagram foram adiados expressamente pelo
+titular; Telegram continua exigindo a prova real do candidato hospedado.

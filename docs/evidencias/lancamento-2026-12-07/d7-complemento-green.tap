@@ -1,0 +1,39 @@
+✔ natureza: Pix, TED, pagamento de fatura, estorno e parcela (3.2516ms)
+Warning: Indexing all PDF objects
+Warning: Indexing all PDF objects
+Warning: Indexing all PDF objects
+Warning: Indexing all PDF objects
+Warning: Indexing all PDF objects
+Warning: Indexing all PDF objects
+✔ HISTÓRICO: três faturas e dois extratos, sem duplicar parcela, estorno nem pagamento (3541.91ms)
+Warning: Indexing all PDF objects
+✔ pagamento pela conta antes da fatura: a fatura depois não conta o pagamento de novo (1342.0287ms)
+Warning: Indexing all PDF objects
+Warning: Indexing all PDF objects
+Warning: Indexing all PDF objects
+✔ o titular escolhe a conta que pagou, ou recusa o vínculo (1419.3988ms)
+✔ transferência com duas candidatas igualmente perto não é pareada no chute (1149.6402ms)
+12:42:10  auth          conta criada: usuario #1 (assinante teste-d428c2fcdcd9e3a9)
+12:42:10  http          POST /api/auth/registrar -> 201 (122ms)
+12:42:10  http          POST /api/contas -> 201 (29ms)
+12:42:10  http          POST /api/importar/upload -> 201 (24ms)
+12:42:10  http          POST /api/importar/upload -> 201 (20ms)
+12:42:10  http          POST /api/importar/previa -> 200 (167ms)
+12:42:11  http          POST /api/importar/confirmar -> 201 (246ms)
+12:42:11  http          DELETE /api/importar/lotes/2 -> 200 (51ms)
+12:42:11  http          GET /api/transacoes -> 200 (48ms)
+✔ HTTP: vários CSVs numa prévia, um lote por arquivo, desfazer um só (1749.8919ms)
+✔ D7: duas compras iguais no arquivo ficam distintas e a revisão explícita preserva ambas (1316.3276ms)
+✔ selecionar só a segunda ocorrência conserva sua identidade e não faz a primeira sumir no replay (1075.7528ms)
+✔ sobreposição sem identificador exige decidir e permite distinguir uma compra igual legítima sem perder replay (1113.1098ms)
+✔ a revisão de sobreposição pode excluir a repetição sem duplicar no banco (1278.9828ms)
+✔ FITIDs diferentes preservam compras iguais e o mesmo FITID não pode ser multiplicado por revisão (863.5105ms)
+✔ duas confirmações concorrentes das ocorrências revisadas gravam um único conjunto (1334.7427ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 19574.1424

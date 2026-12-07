@@ -1,0 +1,21 @@
+{
+  "instante": "2026-12-07T15:58:42.854Z",
+  "origem": "https://localhost:3187",
+  "dados": "sintéticos",
+  "interceptacoes": 0,
+  "verificacoes": [
+    "1280/claro: duas ocorrências visíveis",
+    "1280/claro: igualdade bloqueada antes de revisar",
+    "1280/claro: compra distinta habilitada",
+    "1280/claro: sem overflow",
+    "1280/claro: gravou duas compras reais",
+    "1280/claro: replay mostra duas já existentes",
+    "1280/claro: replay não permite remarcar",
+    "1280/claro: reversão remove duas ocorrências"
+  ],
+  "capturas": [
+    "docs/evidencias/lancamento-2026-12-07/navegador-ocorrencias/1280-claro.png"
+  ],
+  "ok": false,
+  "falha": "page.evaluate: Error: erro interno do servidor\n    at requisitar (https://localhost:3187/app.js:138:15)\n    at async <anonymous>:381:23"
+}

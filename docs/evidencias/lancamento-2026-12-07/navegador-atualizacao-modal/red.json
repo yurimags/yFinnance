@@ -1,0 +1,10 @@
+{
+  "instante": "2026-12-07T15:57:25.021Z",
+  "origem": "https://localhost:3187",
+  "dados": "sintéticos, somente leitura",
+  "verificacoes": [
+    "modal real abriu com foco no campo"
+  ],
+  "ok": false,
+  "falha": "atualização concluída preserva o novo modal"
+}

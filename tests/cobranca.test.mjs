@@ -134,7 +134,7 @@ test('REENVIO: o MESMO event_id não produz efeito duas vezes', async () => {
 test('REENVIO: dez entregas do mesmo evento deixam UMA linha', async () => {
   const { db, fim } = await abrir();
   const evento = checkoutPago('quem@pagou.com');
-  for (let i = 0; i < 10; i += 1) aplicarEvento(db, evento, { agora: T0 });
+  for (let i = 0; i < 10; i += 1) await aplicarEvento(db, evento, { agora: T0 });
   assert.equal((await db.um('SELECT count(*) n FROM stripe_eventos')).n, 1);
   assert.equal(await assinantes.quantos(db), 1);
   fim();
@@ -664,7 +664,7 @@ test('exclusão mantém lock do cliente até apagar registro e checkout atrasado
     const cliente = 'cus_exclusao_lock';
     const { tenant } = await aplicarEvento(db, checkoutPago('exclusao@example.invalid', { customer: cliente, subscription: 'sub_exclusao' }));
     let remoto = 'active';
-    exclusao = comClienteStripeBloqueado(paralelo, cliente, async (b) => {
+    exclusao = comClienteStripeBloqueado(paralelo, cliente, async (b) => { // await-ok: concorrência deliberada, promessa aguardada após observar o lock
       avisar(); await portao;
       remoto = 'canceled';
       await b.executar('delete from assinantes where tenant = $1', [tenant]);

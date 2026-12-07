@@ -1,0 +1,113 @@
+12:28:14  auth          conta criada: usuario #1 (assinante ta8e01e45c52b8e8e816c7abc7abeb989)
+12:28:14  http          POST /api/auth/registrar -> 201 (992ms)
+12:28:14  http          POST /api/contas -> 201 (39ms)
+12:28:14  http          AVISO: GET /api/contas -> 402 (assinatura inadimplente)
+12:28:14  http          AVISO: GET /api/direitos -> 402 (assinatura inadimplente)
+▶ A8-09: inadimplência e licença vencida preservam exportação/exclusão sem reabrir finanças
+  ✖ inadimplente (1108.695ms)
+12:28:15  auth          conta criada: usuario #1 (assinante t1231aa7315c1a03d226d0f16b8e81ef2)
+12:28:15  http          POST /api/auth/registrar -> 201 (750ms)
+12:28:15  http          POST /api/contas -> 201 (36ms)
+12:28:15  http          AVISO: GET /api/contas -> 402 (assinatura ativa)
+12:28:15  http          AVISO: GET /api/direitos -> 402 (assinatura ativa)
+  ✖ licenca (835.1463ms)
+✖ A8-09: inadimplência e licença vencida preservam exportação/exclusão sem reabrir finanças (3638.3595ms)
+12:28:16  auth          conta criada: usuario #1 (assinante tc608c16b7fd2fd5bc54da9d80fd01e45)
+12:28:16  http          POST /api/auth/registrar -> 201 (663ms)
+12:28:16  http          POST /api/contas -> 201 (43ms)
+12:28:16  auth          conta criada: usuario #1 (assinante tb999708f938f42dfd24e27869a05f7a9)
+12:28:16  http          POST /api/auth/registrar -> 201 (685ms)
+12:28:16  http          POST /api/contas -> 201 (35ms)
+12:28:16  http          AVISO: GET /api/direitos/exportar -> 402 (assinatura ativa)
+✖ A8-09: suspensão usa protocolo cifrado, operador e sessão própria, sem liberar finanças (1495.2558ms)
+12:28:17  auth          conta criada: usuario #1 (assinante t42caa1fff092b22f98c07ee60bc54b11)
+12:28:17  http          POST /api/auth/registrar -> 201 (605ms)
+12:28:17  http          POST /api/contas -> 201 (38ms)
+12:28:17  http          GET /api/retencao/exportar -> 200 (147ms)
+✖ A8-09: suspensão sobre conta cancelada não usa exportação legada como atalho (841.0352ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16645.6966
+
+✖ failing tests:
+
+test at tests\direitos-assinante.test.mjs:54:61
+✖ inadimplente (1108.695ms)
+  AssertionError [ERR_ASSERTION]: {"erro":"não conseguimos cobrar sua assinatura; atualize o pagamento","assinatura":"inadimplente"}
+
+  402 !== 200
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/direitos-assinante.test.mjs:60:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/direitos-assinante.test.mjs:54:53)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 402,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\direitos-assinante.test.mjs:54:61
+✖ licenca (835.1463ms)
+  AssertionError [ERR_ASSERTION]: {"erro":"sua assinatura não está ativa","assinatura":"ativa"}
+
+  402 !== 200
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/direitos-assinante.test.mjs:60:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/direitos-assinante.test.mjs:54:53)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 402,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\direitos-assinante.test.mjs:71:1
+✖ A8-09: suspensão usa protocolo cifrado, operador e sessão própria, sem liberar finanças (1495.2558ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  402 !== 403
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/direitos-assinante.test.mjs:75:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 402,
+    expected: 403,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\direitos-assinante.test.mjs:114:1
+✖ A8-09: suspensão sobre conta cancelada não usa exportação legada como atalho (841.0352ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  200 !== 403
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/direitos-assinante.test.mjs:118:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 403,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -241,3 +241,54 @@ ou testes reais dos canais. O registro único contém o commit candidato e os
 passos mínimos para remover os bloqueios, sem necessidade de novo prompt.
 
 Código candidato enviado: 2697ab1d6b1397a66b9bf852124903352fc93235, tag yf-lancamento-validado-local-2026-12-07, branch lancamento/validacao-2026-12-07 no repositório yurimags/yFinnance. Produção 5166078 preservada; sem corte.
+
+
+## Retomada validada localmente — 07/12/2026, r2
+
+O titular adiou explicitamente WhatsApp e Instagram e manteve a ordem de
+publicar os demais recursos sem gastos nem aprovações rotineiras. Os canais
+Meta ficam preservados e desabilitados, apresentados como indisponíveis neste
+lançamento. Open Finance continua em pausa; IA externa desligada e OCR local.
+
+Candidato da retomada: branch lancamento/validacao-2026-12-07, tag anotada
+yf-lancamento-validado-local-2026-12-07-r2 (validação LOCAL, não release).
+Preserva main/v2, OFX parcelado e matriz de quatro bancos. Foram corrigidos:
+ocorrências legitimamente iguais/importações sobrepostas com revisão explícita;
+direitos de exportação/exclusão para estados sem acesso financeiro e protocolo
+de segurança; exportações legadas sob suspensão/logout concorrentes; busca
+cifrada com passagem FTS única; corridas de navegação/modal e rolagem mobile;
+exclusão de conta histórica com resposta409 preservando constraints. Mantêm-se
+os corretivos anteriores de idempotência, logout e isolamento.
+
+Suíte completa congelada: 1.288/1.288, zero falhas/pulos/cancelamentos/TODOs,
+445.206 ms, TAP suite-2026-12-07T16-20-46-897Z.tap. As rodadas anteriores com
+falhas foram preservadas com diagnóstico/correções, sem aumento de limites.
+50mil lançamentos: FTS1.525 ms para teto3.600, páginas1.363/1.666 ms para
+tetos1.600/2.000. Navegador real:83 verificações gerais,36 importação,29 direitos,
+mais5 modal/foco;28 capturas finais em computador/celular e claro/escuro.
+Restauração nativa sintética:13.333 ms, dump2.645.944 bytes, saldos/faturas iguais
+e runtime/provisionador sem superusuário/BYPASSRLS. Nenhum dado pessoal real
+foi copiado ao laboratório. Revisão independente final sem achado bloqueador
+concreto. Ensaios locais não certificam operação ou latência hospedada.
+
+Bloqueios externos reais: Supabase Free recusou terceiro projeto; Neon Free
+exige aceite humano; Vercel Hobby restringe uso comercial. Netlify Free permite
+uso comercial com limite rígido sem cobrança e é alternativa a verificar,
+mas falta autenticação/aceite do titular no painel. Nenhuma conta ou contrato
+foi aceito pelo agente. O primeiro passo mínimo é entrar em app.netlify.com
+na conta Free, sem cartão/upgrade, devolvendo o controle. O banco integrado
+pode evitar segundo cadastro Neon; compatibilidade e segurança ainda precisam
+ser demonstradas. Nenhum recurso pago, contratação ou cobrança real ocorreu.
+
+Continuam obrigatórios: homologação hospedada isolada; Checkout/webhook e
+ciclo de assinatura reais sandbox; configuração live sem cobrança; prova
+Telegram no candidato; backup/alertas recorrentes, recebimento e kit real
+fora do perfil Windows; identidade/contato público e tratamento operacional
+de cópias/logs. Não se inventaram responsáveis ou decisões jurídicas.
+
+Produção continua em https://yfinnance.vercel.app, revisão5166078, deploy
+dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2. Oferta pública antiga responde401. Sem
+migrations/corte, sem integração à main até cumprir os portões. Registro único
+EXECUCAO-LANCAMENTO-2026-12-07.md e evidências hospedagem-gratuita.md,
+fts-paginacao-cifrada.md e direitos-assinante.md contêm provas reproduzíveis.
+Não está pronto para declaração de lançamento concluído.

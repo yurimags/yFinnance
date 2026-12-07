@@ -1,0 +1,10 @@
+{
+  "instante": "2026-12-07T15:50:40.519Z",
+  "origem": "https://localhost:3187",
+  "dados": "sintéticos",
+  "interceptacoes": 0,
+  "verificacoes": [],
+  "capturas": [],
+  "ok": false,
+  "falha": "locator.selectOption: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByLabel('Conta ou cartão de destino', { exact: true })\u001b[22m\n"
+}

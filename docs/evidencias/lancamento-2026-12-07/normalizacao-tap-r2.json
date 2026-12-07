@@ -1,0 +1,62 @@
+{
+  "docs/evidencias/lancamento-2026-12-07/a12-mutacao-caminho.tap": {
+    "sha256_bruto": "b8c6b8e7276c4b35f4a038b7f2e666e835b2feb4d1bbd617772b1eb5c87873ee",
+    "sha256_versionado": "842aef0d54aef99200332d622cad780f933ef24bd0a83454c0cc34b8f1c0f8b2",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r2/a12-mutacao-caminho.tap.b8c6b8e7276c4b35f4a038b7f2e666e835b2feb4d1bbd617772b1eb5c87873ee"
+  },
+  "docs/evidencias/lancamento-2026-12-07/a12-mutacao-timing.tap": {
+    "sha256_bruto": "ef7e3d5d42c8699763748b32ce8c468e9d1445b7d7788c4c7acdd66bcc8b0b2b",
+    "sha256_versionado": "479af1ed74a25e46ded4243feb005a6600c3f94b1855837912b529dbc170484e",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r2/a12-mutacao-timing.tap.ef7e3d5d42c8699763748b32ce8c468e9d1445b7d7788c4c7acdd66bcc8b0b2b"
+  },
+  "docs/evidencias/lancamento-2026-12-07/conta-historico-red.tap": {
+    "sha256_bruto": "cc524b6042b7c4ab938d1e4cf1f270295ff5899e20dc2f6f91b08846f698e517",
+    "sha256_versionado": "00a1ff23a2afcc7f432c3a51e20c16170c3a05c6e574639c9ce2d0089cf8e4fe",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r2/conta-historico-red.tap.cc524b6042b7c4ab938d1e4cf1f270295ff5899e20dc2f6f91b08846f698e517"
+  },
+  "docs/evidencias/lancamento-2026-12-07/direitos-portoes-final.tap": {
+    "sha256_bruto": "7c6ef8c41c882931857782b0ab77e83aa2121331194f21c1b844603b565838b9",
+    "sha256_versionado": "2d998bb6639f7e51e3ef6bc04631eb156300dc7b642cd4f2fafe601f45718e61",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r2/direitos-portoes-final.tap.7c6ef8c41c882931857782b0ab77e83aa2121331194f21c1b844603b565838b9"
+  },
+  "docs/evidencias/lancamento-2026-12-07/direitos-portoes.tap": {
+    "sha256_bruto": "aa2605e235b8df72a89508ecb0972d321e3e80f854330179b63e76b85d83acfe",
+    "sha256_versionado": "d1ae54302fccdfb6c0ed7e3c20ab2cdb46e1787e6b0d53ce370dac27276ac891",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r2/direitos-portoes.tap.aa2605e235b8df72a89508ecb0972d321e3e80f854330179b63e76b85d83acfe"
+  },
+  "docs/evidencias/lancamento-2026-12-07/direitos-red.tap": {
+    "sha256_bruto": "1ffcee9f2f3f415c2fd32774e92ad136f694b3a3b3bccda7a23aef21186a7dcb",
+    "sha256_versionado": "e5c409ab4cb7bd0354e05f5c7f821339e2347066d62f4ce2b6f89f924da9897a",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r2/direitos-red.tap.1ffcee9f2f3f415c2fd32774e92ad136f694b3a3b3bccda7a23aef21186a7dcb"
+  },
+  "docs/evidencias/lancamento-2026-12-07/exports-legados-red.tap": {
+    "sha256_bruto": "e6d13df1d97586ce45236e10c7249e2155a5f5f8bd85846b7e444158d13b0fd5",
+    "sha256_versionado": "ba0e0dd452e2fa9ae7dcd968997262d72684aeb87d64caff308d38a5a1acfd74",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r2/exports-legados-red.tap.e6d13df1d97586ce45236e10c7249e2155a5f5f8bd85846b7e444158d13b0fd5"
+  },
+  "docs/evidencias/lancamento-2026-12-07/fts-regressao-red.tap": {
+    "sha256_bruto": "8cd00cec4b0a8f449d395283668a7d357498aff4aaba98d702c9dcd59dff9cdc",
+    "sha256_versionado": "34cb1dd58f536b2ddff5a9d02e84b512a074fec3d0b307f0e7807b540de5114a",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r2/fts-regressao-red.tap.8cd00cec4b0a8f449d395283668a7d357498aff4aaba98d702c9dcd59dff9cdc"
+  },
+  "docs/evidencias/lancamento-2026-12-07/suite-2026-12-07T15-53-27-674Z.tap": {
+    "sha256_bruto": "37ec66e8129bd5815e3f9d8430cf39e2cdbae6c1c2b1a9ea6d8d979f7abba0de",
+    "sha256_versionado": "3bec91c841f138e0c5705204ff5b002f266548e91ae606aa43d3adeada63bbad",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r2/suite-2026-12-07T15-53-27-674Z.tap.37ec66e8129bd5815e3f9d8430cf39e2cdbae6c1c2b1a9ea6d8d979f7abba0de"
+  },
+  "docs/evidencias/lancamento-2026-12-07/suite-2026-12-07T16-04-37-580Z.tap": {
+    "sha256_bruto": "7d2984aced59505c82f965a0ec9823629c62633db0876bf8c2c68f98bce14a21",
+    "sha256_versionado": "20044b27f8a83e957b5bcb8f4941fa63cde6baa573d9d36204e26a776871bb4d",
+    "operacao": "somente espaços/tabs ao fim da linha removidos",
+    "bruto_ignorado": ".vercel/evidencias-brutas-r2/suite-2026-12-07T16-04-37-580Z.tap.7d2984aced59505c82f965a0ec9823629c62633db0876bf8c2c68f98bce14a21"
+  }
+}

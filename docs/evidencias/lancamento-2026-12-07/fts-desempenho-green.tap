@@ -1,0 +1,26 @@
+benchmark {"cenario":"carga de 50.000 lançamentos","ms":16386.74,"registros":50000}
+benchmark {"cenario":"primeira página (400 linhas)","ms":863.02,"registros":50000}
+benchmark {"cenario":"última página (offset 49.600)","ms":911.4,"registros":50000}
+benchmark {"cenario":"totais de 50.000","ms":857.13,"registros":50000}
+benchmark {"cenario":"busca full-text","ms":1116.7,"registros":50000}
+benchmark {"cenario":"busca sem acento","ms":1054.41,"registros":50000}
+benchmark {"cenario":"filtro composto","ms":2159.56,"registros":50000}
+benchmark {"cenario":"relatório por_categoria","ms":1602.17,"registros":50000}
+benchmark {"cenario":"relatório receita_para_categoria","ms":2310.61,"registros":50000}
+benchmark {"cenario":"relatório serie_temporal","ms":1662.99,"registros":50000}
+benchmark {"cenario":"relatório essencial_discricionario","ms":3397.36,"registros":50000}
+benchmark {"cenario":"relatório comparativo","ms":2429.76,"registros":50000}
+benchmark {"cenario":"relatório contrapartes","ms":3105.46,"registros":50000}
+benchmark {"cenario":"relatório dia_da_semana","ms":1617.56,"registros":50000}
+benchmark {"cenario":"fluxo de 12 meses","ms":4488.9,"registros":50000}
+benchmark {"cenario":"invariantes sobre 50.000","ms":4503.33,"registros":50000}
+✔ DESEMPENHO — 50.000 lançamentos: leitura, totais, busca e relatórios (50847.3803ms)
+✔ DESEMPENHO — a página do meio devolve linhas distintas e ordenadas (17804.6553ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 78931.426

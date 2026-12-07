@@ -24,6 +24,8 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import process from 'node:process';
+import crypto from 'node:crypto';
+import { tokensIguais, segredoConfere } from '../src/http/seguranca.mjs';
 import { servidorDeTeste, contaCorrente, categoriaPorNome } from './ajuda.mjs';
 
 const SEGREDO = 's'.repeat(40);
@@ -185,8 +187,27 @@ test('PORTA: com o `secret_token` ERRADO, é 401 e nada é gravado', async () =>
  * errado. Um segredo de tamanho diferente poderia ser recusado por um `length`
  * antes da comparação, e o caso passaria sem provar nada sobre a comparação.
  */
-test('PORTA: o segredo errado tem o MESMO comprimento do certo', () => {
-  assert.equal('x'.repeat(40).length, SEGREDO.length);
+test('PORTA: primitiva e webhook usam timingSafeEqual para segredos do mesmo tamanho', async () => {
+  const s = await subir();
+  const original = crypto.timingSafeEqual;
+  const comparacoes = [];
+  crypto.timingSafeEqual = (a, b) => {
+    comparacoes.push([a.toString('utf8'), b.toString('utf8')]);
+    return original(a, b);
+  };
+  try {
+    assert.equal(tokensIguais(SEGREDO, SEGREDO), true);
+    assert.equal(segredoConfere('x'.repeat(40), SEGREDO), false);
+    assert.equal(comparacoes.length, 2, 'a primitiva foi substituída por igualdade comum');
+    comparacoes.length = 0;
+    const r = await entregar(s, mensagem({ texto: 'almoço 32,90' }), { segredo: 'x'.repeat(40) });
+    assert.equal(r.status, 401);
+    assert.ok(comparacoes.some(([a, b]) => a === 'x'.repeat(40) && b === SEGREDO),
+      'o manipulador do Telegram contornou a primitiva de tempo constante');
+    assert.equal((await s.db.um('select count(*)::int as n from entrada_mensagens')).n, 0);
+  } finally {
+    crypto.timingSafeEqual = original;
+  }
 });
 
 // ---------------------------------------------------------------------------

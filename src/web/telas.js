@@ -17,7 +17,7 @@ import { abrirLancamento } from './lancamento.js';
 import { criarEnvioIdempotente } from './envio-idempotente.js';
 import { renderLancamentos, abasDeLancamentos } from './lancamentos.js';
 import { renderConferir } from './conferir.js';
-import { marcarRepetidas } from './lancamentos-dados.js';
+import { marcarRepetidas, podeMarcarImportacao } from './lancamentos-dados.js';
 import { filtroDeAtalho, contextoDeAnalise, analisePermitida } from './resumo-dados.js';
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
@@ -1615,12 +1615,12 @@ function textoDoVinculo(i) {
 }
 
 function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = null) {
-  // AUD-008: a cópia repetida DENTRO do arquivo não é lançamento que já
-  // existia. Só a primeira entra (D-7 continua decisão do dono).
+  // Compras iguais continuam visíveis; uma ocorrência sem identidade suficiente
+  // só pode ser marcada depois de conferir se é distinta ou repetida.
   const itens = marcarRepetidas(previa.itens);
   const repetidas = itens.filter((i) => i.repetidaNoArquivo).length;
   const jaExistem = Math.max(0, Number(previa.resumo.duplicadas ?? 0) - repetidas);
-  const importaveis = new Set(previa.itens.filter((i) => i.situacao !== 'duplicada').map((i) => i.hash_dedupe));
+  const importaveis = new Set(previa.itens.filter(podeMarcarImportacao).map((i) => i.hash_dedupe));
   const aceitos = new Set(aceitosAntes
     ? [...aceitosAntes].filter((h) => importaveis.has(h))
     : previa.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe));
@@ -1633,7 +1633,10 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
   const refazer = async (novas, atualizados = parametros, corrigida = null) => {
     if (!parametros) return;
     const r = await api('/api/importar/previa', { metodo: 'POST', corpo: { ...atualizados, escolhas: novas } });
-    if (corrigida) {
+    if (corrigida?.chave_revisao) {
+      const item = r.itens.find((i) => i.chave_revisao === corrigida.chave_revisao);
+      if (item && podeMarcarImportacao(item)) aceitos.add(item.hash_dedupe);
+    } else if (corrigida) {
       const item = r.itens.find((i) => i.arquivo_id === corrigida.arquivo_id
         && i.referencia?.linha === corrigida.referencia.linha && i.referencia?.pagina === corrigida.referencia.pagina);
       if (item?.situacao === 'nova') aceitos.add(item.hash_dedupe);
@@ -1734,7 +1737,7 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
     let entradas = 0;
     let saidas = 0;
     for (const i of previa.itens) {
-      if (i.situacao === 'duplicada' || !aceitos.has(i.hash_dedupe)) continue;
+      if (!podeMarcarImportacao(i) || !aceitos.has(i.hash_dedupe)) continue;
       if (i.valor_centavos > 0) entradas += i.valor_centavos; else saidas += i.valor_centavos;
     }
     return { entradas, saidas };
@@ -1805,7 +1808,7 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
           c.checked = aceitos.size > 0;
           c.addEventListener('change', () => {
             aceitos.clear();
-            if (c.checked) for (const i of previa.itens) if (i.situacao !== 'duplicada') aceitos.add(i.hash_dedupe);
+            if (c.checked) for (const i of previa.itens) if (podeMarcarImportacao(i)) aceitos.add(i.hash_dedupe);
             desenhar();
           });
           return c;
@@ -1817,7 +1820,7 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
       el('tbody', {}, itens.map((i) => {
         const c = el('input', { type: 'checkbox', class: 'caixa' });
         c.checked = aceitos.has(i.hash_dedupe);
-        c.disabled = i.situacao === 'duplicada';
+        c.disabled = !podeMarcarImportacao(i);
         c.addEventListener('change', () => {
           if (c.checked) aceitos.add(i.hash_dedupe);
           else aceitos.delete(i.hash_dedupe);
@@ -1834,22 +1837,35 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
               ...i.opcoes.map((o) => ({ valor: o.conta_id, rotulo: o.nome })),
             ], i.vinculo?.conta_id ?? '');
             sel.addEventListener('change', () => {
-              const novas = { ...escolhas, [i.hash_dedupe]: sel.value ? { conta_id: Number(sel.value) } : { recusar: true } };
+              const novas = { ...escolhas, [i.hash_dedupe]: { ...escolhas[i.hash_dedupe], ...(sel.value ? { conta_id: Number(sel.value), recusar: false } : { recusar: true }) } };
               refazer(novas);
             });
             controle = sel;
           } else if (i.vinculo) {
-            controle = botao('Não ligar', () => refazer({ ...escolhas, [i.hash_dedupe]: { recusar: true } }), { classe: 'botao--mini botao--fantasma' });
+            controle = botao('Não ligar', () => refazer({ ...escolhas, [i.hash_dedupe]: { ...escolhas[i.hash_dedupe], recusar: true } }), { classe: 'botao--mini botao--fantasma' });
           } else if (escolhas[i.hash_dedupe]?.recusar) {
             controle = botao('Ligar de novo', () => {
               const novas = { ...escolhas };
-              delete novas[i.hash_dedupe];
+              novas[i.hash_dedupe] = { ...novas[i.hash_dedupe] };
+              delete novas[i.hash_dedupe].recusar;
+              delete novas[i.hash_dedupe].conta_id;
               refazer(novas);
             }, { classe: 'botao--mini botao--fantasma' });
           }
         }
 
+        const revisaoIgualdade = i.duplicidade && parametros ? selecao(`duplicidade_${i.indice}`, [
+          { valor: '', rotulo: 'Conferir compra igual…' },
+          { valor: 'distinta', rotulo: 'São compras diferentes: importar esta ocorrência' },
+          { valor: 'repetida', rotulo: 'É a mesma compra: não importar esta ocorrência' },
+        ], i.duplicidade.decisao ?? '') : null;
+        revisaoIgualdade?.addEventListener('change', () => {
+          const novas = { ...escolhas, [i.chave_revisao]: { ...escolhas[i.chave_revisao], duplicidade: revisaoIgualdade.value } };
+          refazer(novas, parametros, { chave_revisao: i.chave_revisao }).catch((e) => aviso(e.message, 'erro'));
+        });
+
         const descricao = [el('span', { texto: i.descricao_original })];
+        if (i.duplicidade?.tipo === 'ocorrencia_no_arquivo') descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ocorrência ${i.ocorrencia}` }));
         if (i.parcela_numero) descricao.push(el('small', { class: 'previa__detalhe', texto: ` parcela ${i.parcela_numero}/${i.parcela_total}${i.mes_fatura ? ` · fatura ${F.mesCurto(i.mes_fatura)}` : ''}` }));
         if (varios) descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ${nomeDoArquivo.get(i.arquivo_id) ?? ''}` }));
         if (i.categoria_sugerida) descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ${i.categoria_sugerida.nome}` }));
@@ -1857,7 +1873,7 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
 
         return el('tr', { class: `previa__linha previa__linha--${i.situacao}` }, [
           el('td', {}, [c]),
-          el('td', {}, [marca(i.repetidaNoArquivo ? 'repetida no lote' : (SITUACAO_DA_PREVIA[i.situacao] ?? i.situacao),
+          el('td', {}, [marca(i.duplicidade?.pendente ? 'conferir igualdade' : i.repetidaNoArquivo ? 'repetida no lote' : (SITUACAO_DA_PREVIA[i.situacao] ?? i.situacao),
             i.situacao === 'nova' ? 'ok' : i.situacao === 'suspeita' ? 'atencao' : 'neutra')]),
           // A parcela k>1 é gravada no mês da fatura dela; a data da compra fica ao lado.
           el('td', {}, i.data_gravada && i.data_gravada !== i.data
@@ -1869,6 +1885,7 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
           el('td', { class: 'previa__motivo' }, [
             el('span', { texto: [textoDoVinculo(i), i.motivo].filter(Boolean).join(' · ') || '—' }),
             controle,
+            revisaoIgualdade,
           ].filter(Boolean)),
         ]);
       })),

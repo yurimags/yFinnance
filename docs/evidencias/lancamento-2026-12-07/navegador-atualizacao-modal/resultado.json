@@ -1,0 +1,13 @@
+{
+  "instante": "2026-12-07T15:58:28.948Z",
+  "origem": "https://localhost:3187",
+  "dados": "sintéticos, somente leitura",
+  "verificacoes": [
+    "modal real abriu com foco no campo",
+    "atualização concluída preserva o novo modal",
+    "texto do formulário foi preservado",
+    "atualização não rouba foco do formulário",
+    "navegação explícita fecha o modal"
+  ],
+  "ok": true
+}

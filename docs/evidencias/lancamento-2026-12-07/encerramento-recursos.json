@@ -1,12 +1,13 @@
 {
-  "verificado_em": "2026-12-07T15:11:09.4845076Z",
+  "verificado_em": "2026-12-07T16:36:56.9574769Z",
   "servidor_qa_encerrado": true,
   "container_sintetico_removido": "yf-lancamento-20261207",
   "volume_anonimo_removido": true,
   "container_restauracao_removido": true,
   "resguardos_locais_preservados": [
     "resguardo-nativo-1796656096886",
-    "resguardo-nativo-1796656117433"
+    "resguardo-nativo-1796656117433",
+    "resguardo-nativo-1796661314713"
   ],
   "evidencias_preservadas": true,
   "recursos_producao_alterados": false,

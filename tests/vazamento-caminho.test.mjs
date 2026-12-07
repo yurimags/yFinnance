@@ -104,8 +104,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { varrer, contemCaminho, rotasVarridas, coberturaMutacoes } from '../infra/medir-caminhos-resposta.mjs';
+import { DIR_IMPORTAR_PADRAO, DIR_ANEXOS_PADRAO } from '../src/app.mjs';
+import { montarHospedado, pedir } from '../infra/fixture-hospedado.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('TENANT: assistente não ecoa marcador inserido no contexto efetivamente resolvido', async () => {
+  const app = await montarHospedado({ prefixo: 'financas-caminho-tenant-' });
+  try {
+    const marcador = path.join(app.dirTemp, 'tenant-segredo-caminho-205');
+    app.doTenant.dirAnexos = marcador;
+    app.doTenant.dirImportar = path.join(marcador, 'importar');
+    const resolvido = await app.resolvedor.resolver(app.host);
+    assert.equal(resolvido.preparado.dirAnexos, marcador, 'a sonda não marcou o contexto do tenant');
+    assert.notEqual(app.base.dirAnexos, marcador, 'marcador foi colocado na plataforma');
+    const r = await pedir({ porta: app.porta, caminho: '/api/assistente', host: app.host, access: app.access });
+    assert.equal(r.status, 200, r.corpo);
+    assert.equal(JSON.parse(r.corpo).dirAnexos, null);
+    for (const caminho of [marcador, app.doTenant.dirImportar, RAIZ]) {
+      assert.equal(contemCaminho(r.corpo, caminho), false, `resposta expõe ${caminho}`);
+    }
+    // Denominador: o detector precisa acusar o mesmo valor se ele for ecoado.
+    assert.equal(contemCaminho(JSON.stringify({ dirAnexos: marcador }), marcador), true);
+  } finally {
+    await app.derrubar();
+  }
+});
 
 // ---------------------------------------------------------------------------
 // 1. A varredura
@@ -118,7 +142,14 @@ const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // ---------------------------------------------------------------------------
 
 test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
-  const r = await varrer();
+  const caminhosEfetivos = [RAIZ, DIR_IMPORTAR_PADRAO, DIR_ANEXOS_PADRAO];
+  const vazamentosDoTenant = [];
+  const r = await varrer({ sonda: ({ rotulo, status, corpo }) => {
+    if (status >= 200 && status < 300 && caminhosEfetivos.some((c) => contemCaminho(corpo, c))) {
+      vazamentosDoTenant.push(rotulo);
+    }
+  } });
+  assert.deepEqual(vazamentosDoTenant, [], 'resposta expõe diretório efetivo do tenant ou raiz do código');
   assert.deepEqual(r.vazam, [], `rotas vazando no modo hospedado: ${r.vazam.join(', ')}`);
 
   // O denominador, afirmado: uma varredura que visitasse zero rotas passaria
@@ -205,7 +236,9 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
   // As três rotas de vínculo têm cobertura em telegram-vinculo.test.mjs.
   // O fluxo público de cadastro acrescentou checkout, concluir e entrar.
   // As seis mutações da Meta têm cobertura em meta-vinculo.test.mjs.
-  assert.equal(cob.total, 64, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  // Solicitações de direitos têm fluxo próprio com protocolo cifrado e replay
+  // em direitos-assinante.test.mjs; não fabricamos um pedido nessa varredura.
+  assert.equal(cob.total, 65, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
   assert.equal(cob.cobertas, 42, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 42`);
   assert.equal(cob.escritaCobertas, 32, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 32`);
   assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10`);
@@ -247,6 +280,7 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
     'POST /api/cadastro/concluir',
     'POST /api/cadastro/entrar',
     'POST /api/cobranca/portal',
+    'POST /api/direitos/solicitacoes',
     'POST /api/instagram/webhook',
     'POST /api/stripe/webhook',
     // ⛔ Fase S: exige o `secret_token` do Telegram, que a varredura não tem.
@@ -273,12 +307,8 @@ test('ESTÁTICO: nenhum campo de objeto em api.mjs recebe `ctx.dir*` ou `ctx.cam
   const crus = texto
     .split('\n')
     .map((linha, i) => ({ n: i + 1, linha }))
-    .filter(({ linha }) => /:\s*ctx\.(dir[A-Za-z]*|caminhoBanco)\b/.test(linha))
-    // `dirImportar: ctx.dirImportar` dentro de um objeto de OPÇÕES não é
-    // resposta — é argumento para quem vai ler o disco. O discriminante é o
-    // nome do campo: um campo que se chama igual ao caminho é passagem; um
-    // campo com nome de resposta (`diretorio`, `caminho`, `dirAnexos`) sai.
-    .filter(({ linha }) => !/(\w+):\s*ctx\.\1\b/.test(linha.trim()));
+    .filter(({ linha }) => !/^\s*(\/\/|\*|\/\*)/.test(linha))
+    .filter(({ linha }) => /:\s*ctx\.(dir[A-Za-z]*|caminhoBanco)\b/.test(linha));
   assert.deepEqual(
     crus.map(({ n, linha }) => `api.mjs:${n}: ${linha.trim()}`), [],
     'campo de resposta recebendo caminho cru — o campo tem de sair `null` (ADR-0049 §1)',
@@ -292,7 +322,8 @@ test('ESTÁTICO: nenhum campo de objeto em api.mjs recebe `ctx.dir*` ou `ctx.cam
  * "não é para você ver" de "servidor antigo" — e agora saem `null` cravado.
  */
 test('ESTÁTICO: os quatro campos de caminho saem `null`, não o caminho', () => {
-  const texto = fs.readFileSync(path.join(RAIZ, 'src', 'http', 'api.mjs'), 'utf8');
+  const texto = fs.readFileSync(path.join(RAIZ, 'src', 'http', 'api.mjs'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   assert.ok(
     !/caminhoVisivel/.test(texto),
     'caminhoVisivel morreu com o modo local (ADR-0060 §1) — não deveria voltar',

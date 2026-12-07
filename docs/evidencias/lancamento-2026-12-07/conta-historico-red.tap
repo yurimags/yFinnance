@@ -1,0 +1,159 @@
+13:00:53  auth          conta criada: usuario #1 (assinante teste-23954681e461ae40)
+13:00:53  http          POST /api/auth/registrar -> 201 (155ms)
+13:00:53  http          ERRO: DELETE /api/contas/1 -> 500: update or delete on table "_yf_contas" violates foreign key constraint "lotes_importacao_conta_id_fkey" on table "_yf_lotes_importacao"
+13:00:53  http          DELETE /api/contas/1 -> 500 (34ms)
+✖ conta: lote desfeito exige 409 e arquivamento preserva o histórico pela API (1472.6199ms)
+▶ conta: referências sem lançamentos preservam fatura, parcelamento, recorrência e reconciliação
+  ✖ faturas (75.0429ms)
+  ✖ parcelamentos (80.4448ms)
+  ✖ assinaturas (82.2268ms)
+  ✖ reconciliacoes (60.0695ms)
+✖ conta: referências sem lançamentos preservam fatura, parcelamento, recorrência e reconciliação (1206.9797ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 0
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13057.5257
+
+✖ failing tests:
+
+test at tests\dominio.test.mjs:79:1
+✖ conta: lote desfeito exige 409 e arquivamento preserva o histórico pela API (1472.6199ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  500 !== 409
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:92:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\dominio.test.mjs:110:46
+✖ faturas (75.0429ms)
+  AssertionError [ERR_ASSERTION]: The validation function is expected to return "true". Received false
+
+  Caught error:
+
+  error: update or delete on table "_yf_contas" violates foreign key constraint "faturas_conta_id_fkey" on table "_yf_faturas"
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:115:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:110:38)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: error: update or delete on table "_yf_contas" violates foreign key constraint "faturas_conta_id_fkey" on table "_yf_faturas"
+        at C:\Users\yuri_\.codex\worktrees\yfinnance-lancamento\financas\node_modules\pg\lib\client.js:694:17
+        at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        at async Banco.executar (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/core/banco.mjs:228:15)
+        at async file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/dominio/contas.mjs:339:5
+        at async transacao (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/core/banco.mjs:319:25)
+        at async waitForActual (node:assert:646:5)
+        at async strict.rejects (node:assert:769:25)
+        at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:115:5)
+        at async Test.run (node:internal/test_runner/test:1389:7)
+        at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:110:38),
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\dominio.test.mjs:110:46
+✖ parcelamentos (80.4448ms)
+  AssertionError [ERR_ASSERTION]: The validation function is expected to return "true". Received false
+
+  Caught error:
+
+  error: update or delete on table "_yf_contas" violates foreign key constraint "parcelamentos_conta_id_fkey" on table "_yf_parcelamentos"
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:115:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:110:38)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: error: update or delete on table "_yf_contas" violates foreign key constraint "parcelamentos_conta_id_fkey" on table "_yf_parcelamentos"
+        at C:\Users\yuri_\.codex\worktrees\yfinnance-lancamento\financas\node_modules\pg\lib\client.js:694:17
+        at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        at async Banco.executar (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/core/banco.mjs:228:15)
+        at async file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/dominio/contas.mjs:339:5
+        at async transacao (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/core/banco.mjs:319:25)
+        at async waitForActual (node:assert:646:5)
+        at async strict.rejects (node:assert:769:25)
+        at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:115:5)
+        at async Test.run (node:internal/test_runner/test:1389:7)
+        at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:110:38),
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\dominio.test.mjs:110:46
+✖ assinaturas (82.2268ms)
+  AssertionError [ERR_ASSERTION]: The validation function is expected to return "true". Received false
+
+  Caught error:
+
+  error: update or delete on table "_yf_contas" violates foreign key constraint "assinaturas_conta_id_fkey" on table "_yf_assinaturas"
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:115:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:110:38)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: error: update or delete on table "_yf_contas" violates foreign key constraint "assinaturas_conta_id_fkey" on table "_yf_assinaturas"
+        at C:\Users\yuri_\.codex\worktrees\yfinnance-lancamento\financas\node_modules\pg\lib\client.js:694:17
+        at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        at async Banco.executar (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/core/banco.mjs:228:15)
+        at async file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/dominio/contas.mjs:339:5
+        at async transacao (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/core/banco.mjs:319:25)
+        at async waitForActual (node:assert:646:5)
+        at async strict.rejects (node:assert:769:25)
+        at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:115:5)
+        at async Test.run (node:internal/test_runner/test:1389:7)
+        at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:110:38),
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\dominio.test.mjs:110:46
+✖ reconciliacoes (60.0695ms)
+  AssertionError [ERR_ASSERTION]: The validation function is expected to return "true". Received false
+
+  Caught error:
+
+  error: update or delete on table "_yf_contas" violates foreign key constraint "reconciliacoes_conta_id_fkey" on table "_yf_reconciliacoes"
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:115:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:110:38)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: error: update or delete on table "_yf_contas" violates foreign key constraint "reconciliacoes_conta_id_fkey" on table "_yf_reconciliacoes"
+        at C:\Users\yuri_\.codex\worktrees\yfinnance-lancamento\financas\node_modules\pg\lib\client.js:694:17
+        at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        at async Banco.executar (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/core/banco.mjs:228:15)
+        at async file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/dominio/contas.mjs:339:5
+        at async transacao (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/src/core/banco.mjs:319:25)
+        at async waitForActual (node:assert:646:5)
+        at async strict.rejects (node:assert:769:25)
+        at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:115:5)
+        at async Test.run (node:internal/test_runner/test:1389:7)
+        at async TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/dominio.test.mjs:110:38),
+    operator: 'rejects',
+    diff: 'simple'
+  }

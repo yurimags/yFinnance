@@ -794,19 +794,23 @@ test('AUD-008: duas compras idênticas no mesmo dia não derrubam a importação
   const p = await importacao.previsualizar(db, {
     arquivoId: arq.arquivo_id, contaId: conta.conta_id, formato: 'csv_conta', temCabecalho: true,
   });
-  assert.deepEqual(p.itens.map((i) => i.situacao), ['nova', 'duplicada', 'nova'], 'o cenário exige a cópia marcada no lote');
+  assert.deepEqual(p.itens.map((i) => i.situacao), ['nova', 'suspeita', 'nova'], 'compras iguais precisam de revisão, sem omissão');
+  const escolhas = { [p.itens[1].chave_revisao]: { duplicidade: 'distinta' } };
+  const revista = await importacao.previsualizar(db, {
+    arquivoId: arq.arquivo_id, contaId: conta.conta_id, formato: 'csv_conta', temCabecalho: true, escolhas,
+  });
 
   // O que a tela manda: os hashes das `nova`. O da cópia é o MESMO da primeira.
   const r = await importacao.confirmar(db, {
-    arquivo: 'repetida.csv', formato: 'csv_conta', contaId: conta.conta_id, itens: p.itens,
-    hashesAceitos: p.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe),
-    hashArquivo: p.hash_arquivo,
+    arquivo: 'repetida.csv', formato: 'csv_conta', contaId: conta.conta_id, itens: revista.itens,
+    hashesAceitos: revista.itens.filter((i) => i.situacao === 'nova').map((i) => i.hash_dedupe),
+    hashArquivo: p.hash_arquivo, escolhas,
   });
 
   assert.ok(r, 'a confirmação tem de devolver o lote');
   const linhas = await db.todos('select descricao_original, valor_centavos from transacoes order by data, transacao_id');
-  assert.equal(linhas.length, 2, 'esperava a corrida e a padaria; a cópia marcada como duplicada não entra');
-  assert.deepEqual(linhas.map((l) => Number(l.valor_centavos)), [-1500, -990]);
+  assert.equal(linhas.length, 3, 'as duas corridas conferidas e a padaria precisam entrar');
+  assert.deepEqual(linhas.map((l) => Number(l.valor_centavos)), [-1500, -1500, -990]);
 
   await fecharBanco(db);
 });

@@ -1,0 +1,34 @@
+12:50:04  auth          conta criada: usuario #1 (assinante t3fd0d6b6560c7e5764d0391d3e5a2758)
+12:50:04  http          POST /api/auth/registrar -> 201 (669ms)
+12:50:05  http          POST /api/contas -> 201 (42ms)
+12:50:05  http          AVISO: POST /api/exportar -> 403 (requisição recusada)
+12:50:05  http          POST /api/exportar -> 403 (189ms)
+▶ exportações legadas revalidam suspensão e sessão após a leitura, antes de entregar dados
+  ✔ normal / suspensao (953.4266ms)
+12:50:05  auth          conta criada: usuario #1 (assinante t07b0767200b6a6d4e61e8522c574d722)
+12:50:05  http          POST /api/auth/registrar -> 201 (527ms)
+12:50:05  http          POST /api/contas -> 201 (33ms)
+12:50:06  http          AVISO: POST /api/exportar -> 401 (requisição recusada)
+12:50:06  http          POST /api/exportar -> 401 (177ms)
+  ✔ normal / logout (779.6037ms)
+12:50:06  auth          conta criada: usuario #1 (assinante t7262fa5b0e08051d9ce8742f57f96f03)
+12:50:06  http          POST /api/auth/registrar -> 201 (561ms)
+12:50:06  http          POST /api/contas -> 201 (39ms)
+12:50:06  http          AVISO: GET /api/retencao/exportar -> 403 (requisição recusada)
+12:50:06  http          GET /api/retencao/exportar -> 403 (151ms)
+  ✔ retencao / suspensao (810.3328ms)
+12:50:07  auth          conta criada: usuario #1 (assinante tf264bffc54b1ac6241b8bc3228d63261)
+12:50:07  http          POST /api/auth/registrar -> 201 (511ms)
+12:50:07  http          POST /api/contas -> 201 (30ms)
+12:50:07  http          AVISO: GET /api/retencao/exportar -> 401 (requisição recusada)
+12:50:07  http          GET /api/retencao/exportar -> 401 (164ms)
+  ✔ retencao / logout (754.3089ms)
+✔ exportações legadas revalidam suspensão e sessão após a leitura, antes de entregar dados (4412.0019ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14982.2373

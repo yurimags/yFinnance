@@ -1,0 +1,146 @@
+Pular para o conteúdo
+Lançamentos
+Atualizar lista
+Tudo
+Faturas
+Importar
+
+Nada entra no banco sem você confirmar
+
+Enviar extratos e faturas
+
+Extensões aceitas: .ofx, .qfx, .csv, .txt e .pdf. Os arquivos ficam guardados por 30 dias para a importação; os lançamentos ficam.
+
+Exporte do app do banco o extrato (OFX ou CSV) ou a fatura do cartão (CSV ou PDF). Pode enviar vários meses de uma vez. Toda importação passa por uma pré-visualização, e você escolhe linha a linha o que entra.
+Enviar arquivos
+Arquivos enviados
+iguais-375-claro-1796659278726.csv
+csv_conta
+121 B
+07/12/2026 13:01
+Importar
+iguais-1280-escuro-1796659267141.csv
+csv_conta
+125 B
+07/12/2026 13:01
+Importar
+iguais-1280-claro-1796659255471.csv
+csv_conta
+123 B
+07/12/2026 13:00
+Importar
+iguais-1280-claro-1796659194277.csv
+csv_conta
+123 B
+07/12/2026 12:59
+Importar
+iguais-1280-claro-1796659125096.csv
+csv_conta
+123 B
+07/12/2026 12:58
+Importar
+iguais-1280-claro-1796658800033.csv
+csv_conta
+123 B
+07/12/2026 12:53
+Importar
+iguais-1280-claro-1796658735456.csv
+csv_conta
+123 B
+07/12/2026 12:52
+Importar
+Importar marcados
+Histórico de importações
+07/12/2026 13:01
+iguais-375-claro-1796659278726.csv
+iguais-375-claro-1796659278726
+csv_conta
+02/12/2026 – 02/12/2026
+2
+2
+Desfazer
+07/12/2026 13:01
+iguais-1280-escuro-1796659267141.csv
+iguais-1280-escuro-1796659267141
+csv_conta
+02/12/2026 – 02/12/2026
+2
+0
+desfeito
+07/12/2026 13:01
+iguais-1280-claro-1796659255471.csv
+iguais-1280-claro-1796659255471
+csv_conta
+02/12/2026 – 02/12/2026
+2
+0
+desfeito
+07/12/2026 12:59
+iguais-1280-claro-1796659194277.csv
+iguais-1280-claro-1796659194277
+csv_conta
+02/12/2026 – 02/12/2026
+2
+0
+desfeito
+07/12/2026 12:58
+iguais-1280-claro-1796659125096.csv
+iguais-1280-claro-1796659125096
+csv_conta
+02/12/2026 – 02/12/2026
+2
+0
+desfeito
+07/12/2026 12:53
+iguais-1280-claro-1796658800033.csv
+iguais-1280-claro-1796658800033
+csv_conta
+02/12/2026 – 02/12/2026
+2
+2
+Desfazer
+Início
+Extrato
++
+Planejar
+Perfil
+Pré-visualização · iguais-375-claro-1796659278726.csv → iguais-375-claro-1796659278726
+✕
+arquivo
+mapear
+conferir
+importar
+0 novas
+2 já existem (ignoradas)
+0 repetidas no arquivo (ignoradas)
+0 possíveis duplicatas (você decide)
+0 marcadas para importar
+Período 02/12/2026 a 02/12/2026
+Marcadas: entradas R$ 0,00
+saídas R$ 0,00
+líquido R$ 0,00
+Este arquivo já foi importado antes. Última vez em 07/12/2026 13:01, com 2 lançamento(s).
+
+Extrato · BRL · 02/12/2026 a 02/12/2026
+
+Por mês
+dez/26
+0
+2
+0
+R$ 0,00
+R$ 0,00
+já existe
+02/12/2026
+iguais-375-claro-1796659278726
+saída
+−R$ 15,00
+mesma conta, data, valor e descrição já existem
+já existe
+02/12/2026
+iguais-375-claro-1796659278726
+saída
+−R$ 15,00
+mesma conta, data, valor e descrição já existem
+Cancelar
+Importar marcadas

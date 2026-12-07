@@ -105,6 +105,24 @@ export function declaradosAsync(conteudo) {
   for (const padrao of padroes) {
     for (const m of conteudo.matchAll(padrao)) nomes.add(m[1]);
   }
+  // Wrappers que devolvem a Promise do banco também são assíncronos no ponto
+  // de uso, mesmo sem a palavra async (por exemplo admins.criar).
+  const codigo = conteudo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  for (const m of codigo.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\s*\([^]*?\)\s*\{/g)) {
+    const inicio = m.index + m[0].length - 1;
+    let nivel = 0, aspas = null, fim = inicio;
+    for (; fim < codigo.length; fim++) {
+      const c = codigo[fim];
+      if (aspas) {
+        if (c === '\\') fim++;
+        else if (c === aspas) aspas = null;
+      } else if (["'", '"', '`'].includes(c)) aspas = c;
+      else if (c === '{') nivel++;
+      else if (c === '}' && --nivel === 0) break;
+    }
+    const corpo = codigo.slice(inicio + 1, fim);
+    if (/^\s*return\s+(?:transacao\s*\(|(?:db|b|banco)\.(?:um|todos|executar)\s*\()/m.test(corpo)) nomes.add(m[1]);
+  }
   nomes.delete('constructor');
   return nomes;
 }
@@ -159,7 +177,7 @@ export function importsNomeados(conteudo, arquivo) {
   return mapa;
 }
 
-/** O índice do parêntese que fecha o aberto em `inicio`. `-1` se a linha acaba antes. */
+/** Índice do parêntese que fecha o aberto em `inicio`; pode atravessar linhas. */
 function fimDaChamada(texto, inicio) {
   let nivel = 0;
   for (let i = inicio; i < texto.length; i++) {
@@ -320,13 +338,18 @@ export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO, qualifica
         const antes = ehMetodo
           ? semComentario.slice(0, m.index).replace(/[\w$#]+(?:\.[\w$#]+)*$/, '').trimEnd()
           : semComentario.slice(0, m.index + m[1].length).trimEnd();
-        const depois = semComentario.slice(m.index + m[0].length);
-
-        if (/\)\s*\.\s*(then|catch|finally)\b/.test(depois)) continue;
         if (/(function|class)\s*$/.test(antes)) continue;
 
-        const fecha = fimDaChamada(semComentario, m.index + m[0].length - 1);
-        const cauda = fecha === -1 ? '' : semComentario.slice(fecha + 1);
+        // A chamada pode fechar em outra linha; await tem a mesma precedência
+        // em ambas as formas. Preserva o ponto de início para o diagnóstico.
+        const restante = [semComentario, ...linhas.slice(i + 1)].join('\n')
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/\/\/[^\n]*/g, '')
+          .replace(/'(?:[^'\\]|\\.)*'/g, "''")
+          .replace(/"(?:[^"\\]|\\.)*"/g, '""');
+        const fecha = fimDaChamada(restante, m.index + m[0].length - 1);
+        const cauda = fecha === -1 ? '' : restante.slice(fecha + 1);
+        if (/^\s*\.\s*(then|catch|finally)\b/.test(cauda)) continue;
 
         /**
          * ⛔ ACESSO A MEMBRO — conferido ANTES do `await`, e a ordem é o ponto.
@@ -447,7 +470,8 @@ export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO, qualifica
         }
 
         // ⛔ Só é SOLTA se a instrução começa aqui. Ver `caudaAnterior`.
-        if (antes === '' && /^\s*;?\s*$/.test(cauda) && !CONTINUA.test(caudaAnterior)) {
+        const corpoDeControle = /^(?:for|if|while)\s*\(.*\)\s*$/.test(antes.trim());
+        if ((antes === '' || corpoDeControle) && /^\s*;?\s*$/.test(cauda.split('\n')[0]) && (corpoDeControle || !CONTINUA.test(caudaAnterior))) {
           achados.push({ linha: i + 1, nome, motivo: 'chamada solta', texto: linha.trim() });
         }
       }
@@ -568,6 +592,10 @@ test('o portão reprova de verdade — os cinco motivos, um a um', () => {
     // acontece ANTES do await, sobre a Promise.
     ['const n = await listar(db).length;', 'membro do resultado'],
     ['const p = await banco.todos(sql)[0];', 'membro do resultado'],
+    ['const n = await listar(db, {\n  limite: 2,\n}).length;', 'membro do resultado'],
+    ['for (let i = 0; i < 10; i++) achar(i);', 'chamada solta'],
+    ['if (pronto) achar(id);', 'chamada solta'],
+    ['while (pronto) achar(id);', 'chamada solta'],
   ];
   for (const [codigo, motivo] of casos) {
     const achados = suspeitas(codigo, NOMES_DE_TESTE);
@@ -604,6 +632,9 @@ test('o portão NÃO reprova o que é legítimo — e é isso que o mantém liga
     'const nomes = (await banco.todos(sql)).map((r) => r.nome);',
     'const n = (await listar(db)).length;',
     'for (const l of await banco.todos(sql)) {}',
+    'const n = (await listar(db, {\n  limite: 2,\n})).length;',
+    'for (let i = 0; i < 10; i++) await achar(i);',
+    'await Promise.all([\n achar(1),\n achar(2),\n]);',
   ];
   for (const codigo of limpos) {
     assert.deepEqual(suspeitas(codigo, NOMES_DE_TESTE), [], `falso positivo em ${JSON.stringify(codigo)}`);
@@ -618,6 +649,7 @@ test('declaradosAsync — as quatro formas de declarar, e nenhuma síncrona junt
     'const o = { d: async () => {} };',
     'export function sincrona() {}',
     'const naoAsync = () => {};',
+    'function geradorSincrono(g) { return g.um([1, 2]); }',
   ].join('\n');
   assert.deepEqual([...declaradosAsync(fonte)].sort(), ['a', 'b', 'c', 'd']);
 });
@@ -634,4 +666,16 @@ test('a resolução é por IMPORT — o mesmo nome, síncrono num módulo e asyn
   fontes.set(dirA, "import { fechar } from './assincrono.mjs';\nfechar(db);");
   assert.deepEqual([...nomesAssincronosVisiveis(dirA, fontes)], ['fechar']);
   assert.equal(suspeitas(fontes.get(dirA), new Set(['fechar'])).length, 1);
+});
+
+test('wrapper sem async que retorna transacao é vigiado no import de namespace', () => {
+  const consumidor = path.join(RAIZ, 'tests', 'wrapper.mjs');
+  const modulo = path.join(RAIZ, 'src', 'wrapper.mjs');
+  const fontes = new Map([
+    [modulo, 'export function criar(db) {\n return transacao(db, async () => 1);\n}'],
+    [consumidor, "import * as admins from '../src/wrapper.mjs';\nadmins.criar(db);"],
+  ]);
+  const qualificados = qualificadosAssincronos(consumidor, fontes);
+  assert.ok(qualificados.has('admins.criar'));
+  assert.equal(suspeitas(fontes.get(consumidor), new Set(), METODOS_DE_BANCO, qualificados).length, 1);
 });

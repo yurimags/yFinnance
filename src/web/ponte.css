@@ -101,6 +101,9 @@ body { background: var(--fundo); font-family: var(--letra-texto); font-size: 15p
   .kpi__valor { font-size: clamp(18px, 5.4vw, 22px); }
   .grade--2 { grid-template-columns: minmax(0, 1fr); }
   .rolagem { overflow: visible; }
+  /* A prévia tem altura limitada: seu conteúdo rola dentro da lista, sem
+     invadir os botões de confirmar/cancelar abaixo dela. */
+  .rolagem.previa__lista { overflow: auto; overscroll-behavior: contain; }
   .tabela, .tabela tbody { display: block; }
   .tabela thead { display: none; }
   .tabela tr { display: grid; grid-template-columns: minmax(0, 1fr); padding: 12px 0; border-bottom: var(--traco) solid var(--contorno); }

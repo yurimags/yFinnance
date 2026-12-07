@@ -1,0 +1,136 @@
+✔ DoD — nenhuma Promise usada como se fosse o valor em src/ (armadilha 58) (1385.3709ms)
+✔ DoD — nenhuma Promise usada como se fosse o valor em tests/ (armadilha 58) (1686.4126ms)
+✔ DoD — nenhuma Promise usada como se fosse o valor em infra/ (armadilha 58) (153.7733ms)
+✔ o portão reprova de verdade — os cinco motivos, um a um (1.0619ms)
+✔ o portão NÃO reprova o que é legítimo — e é isso que o mantém ligado (0.6552ms)
+✔ declaradosAsync — as quatro formas de declarar, e nenhuma síncrona junto (0.3389ms)
+✔ a resolução é por IMPORT — o mesmo nome, síncrono num módulo e async noutro (0.3982ms)
+✔ wrapper sem async que retorna transacao é vigiado no import de namespace (0.3096ms)
+12:43:11  auth          conta criada: usuario #1 (assinante tc3b073fd26ab46277ed546d3d6a9889c)
+12:43:11  http          POST /api/auth/registrar -> 201 (672ms)
+12:43:11  http          POST /api/contas -> 201 (36ms)
+12:43:11  http          AVISO: GET /api/contas -> 402 (assinatura inadimplente)
+12:43:11  http          GET /api/direitos -> 200 (21ms)
+12:43:12  http          GET /api/direitos/exportar -> 200 (157ms)
+12:43:12  http          AVISO: GET /api/transacoes -> 402 (assinatura inadimplente)
+12:43:12  assinante     AVISO: EXCLUÍDO a pedido do titular: tc3b073fd26ab46277ed546d3d6a9889c
+12:43:12  http          DELETE /api/assinante -> 200 (90ms)
+▶ A8-09: inadimplência e licença vencida preservam exportação/exclusão sem reabrir finanças
+  ✔ inadimplente (1039.8072ms)
+12:43:12  auth          conta criada: usuario #1 (assinante tdcdd8595710c45e92ddec174579875ed)
+12:43:12  http          POST /api/auth/registrar -> 201 (586ms)
+12:43:12  http          POST /api/contas -> 201 (33ms)
+12:43:12  http          AVISO: GET /api/contas -> 402 (assinatura ativa)
+12:43:12  http          GET /api/direitos -> 200 (20ms)
+12:43:12  http          GET /api/direitos/exportar -> 200 (154ms)
+12:43:13  http          AVISO: GET /api/transacoes -> 402 (assinatura ativa)
+12:43:13  assinante     AVISO: EXCLUÍDO a pedido do titular: tdcdd8595710c45e92ddec174579875ed
+12:43:13  http          DELETE /api/assinante -> 200 (86ms)
+  ✔ licenca (937.9941ms)
+✔ A8-09: inadimplência e licença vencida preservam exportação/exclusão sem reabrir finanças (2967.1048ms)
+12:43:13  auth          conta criada: usuario #1 (assinante t322edaab8898c7a0545df0b0e0fde21e)
+12:43:13  http          POST /api/auth/registrar -> 201 (569ms)
+12:43:13  http          POST /api/contas -> 201 (30ms)
+12:43:14  auth          conta criada: usuario #1 (assinante tc053534278130be461c78992b5fe5e93)
+12:43:14  http          POST /api/auth/registrar -> 201 (576ms)
+12:43:14  http          POST /api/contas -> 201 (39ms)
+12:43:14  http          AVISO: GET /api/direitos/exportar -> 403 (requisição recusada)
+12:43:14  http          GET /api/direitos/exportar -> 403 (27ms)
+12:43:14  http          AVISO: DELETE /api/assinante -> 403 (requisição recusada)
+12:43:14  http          DELETE /api/assinante -> 403 (25ms)
+12:43:14  http          AVISO: POST /api/direitos/solicitacoes -> 401 (faça login para continuar)
+12:43:14  http          AVISO: POST /api/direitos/solicitacoes -> 400 (requisição recusada)
+12:43:14  http          POST /api/direitos/solicitacoes -> 400 (23ms)
+12:43:14  http          POST /api/direitos/solicitacoes -> 200 (54ms)
+12:43:14  http          POST /api/direitos/solicitacoes -> 200 (62ms)
+12:43:14  http          AVISO: GET /api/admin/direitos -> 401 (sessão de administrador ausente ou expirada)
+12:43:14  http          GET /api/admin/direitos -> 200 (16ms)
+12:43:14  http          POST /api/admin/direitos/YFD-7bc52d829b0ce3f4e0f8c66857f3db73/resolver -> 200 (22ms)
+12:43:14  http          AVISO: GET /api/direitos/exportar -> 403 (requisição recusada)
+12:43:14  http          GET /api/direitos/exportar -> 403 (26ms)
+12:43:14  http          GET /api/direitos/exportar -> 200 (183ms)
+12:43:14  http          GET /api/direitos/exportar -> 200 (153ms)
+12:43:14  http          AVISO: GET /api/contas -> 402 (assinatura ativa)
+12:43:15  auth          login: usuario #1 (assinante t322edaab8898c7a0545df0b0e0fde21e)
+12:43:15  http          POST /api/auth/login -> 200 (82ms)
+12:43:15  http          AVISO: GET /api/direitos/exportar -> 403 (requisição recusada)
+12:43:15  http          GET /api/direitos/exportar -> 403 (34ms)
+✔ A8-09: suspensão usa protocolo cifrado, operador e sessão própria, sem liberar finanças (2022.5488ms)
+12:43:15  auth          conta criada: usuario #1 (assinante t2703f4406c029028edcc75e483f53c2a)
+12:43:15  http          POST /api/auth/registrar -> 201 (582ms)
+12:43:15  http          POST /api/contas -> 201 (34ms)
+✔ A8-09: suspensão sobre conta cancelada não usa exportação legada como atalho (657.9369ms)
+12:43:16  auth          conta criada: usuario #1 (assinante t9ad3bbf15be088168c05e1f424bc6f03)
+12:43:16  http          POST /api/auth/registrar -> 201 (594ms)
+12:43:16  http          POST /api/contas -> 201 (42ms)
+12:43:16  http          POST /api/direitos/solicitacoes -> 200 (39ms)
+12:43:16  http          POST /api/admin/direitos/YFD-7762c5363347234256274e573cab4aac/resolver -> 200 (30ms)
+12:43:16  http          AVISO: DELETE /api/assinante -> 403 (requisição recusada)
+12:43:16  http          DELETE /api/assinante -> 403 (33ms)
+12:43:16  http          POST /api/direitos/solicitacoes -> 200 (45ms)
+12:43:16  http          POST /api/admin/direitos/YFD-e74177bd99b2b835048665b1755ac024/resolver -> 200 (31ms)
+12:43:16  http          POST /api/admin/direitos/YFD-e74177bd99b2b835048665b1755ac024/resolver -> 200 (27ms)
+12:43:16  http          AVISO: GET /api/transacoes -> 402 (assinatura ativa)
+12:43:16  assinante     AVISO: EXCLUÍDO a pedido do titular: t9ad3bbf15be088168c05e1f424bc6f03
+12:43:16  http          DELETE /api/assinante -> 200 (114ms)
+✔ A8-09: pedido de exclusão suspenso exige decisão e mantém cancelamento Stripe antes da remoção (1033.7077ms)
+✔ DoD — a Pluggy não voltou: nenhum identificador dela em código (ADR-0054) (32.7ms)
+✔ DoD — nenhuma URL externa no código, fora das saídas declaradas (16.3192ms)
+✔ DoD — só os módulos de integração chamam a rede (31.3552ms)
+✔ DoD — cada cliente do frontend só fala com a própria origem, por caminho relativo (1.0473ms)
+✔ DoD — o endereço de escuta: ENDERECO é loopback, ENDERECO_HOSPEDADO é a única literal aberta (23.2265ms)
+✔ MODO — o modo hospedado RECUSA subir sem cada variável que o protege (2.7538ms)
+✔ VERCEL — os cabeçalhos servidos pelo Vercel são os mesmos que o Node serve (0.8768ms)
+✔ MODO — hospedado só aceita origem HTTPS em mutação (0.312ms)
+✔ MODO — a exceção de dev aceita http só em loopback da lista, e só ligada (0.4768ms)
+✔ MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel (0.6794ms)
+✔ DoD — dependências fixas de Postgres e OCR local (20.7964ms)
+✔ SEGREDOS — o `.env.example` documenta as chaves do Stripe e NÃO traz valor real (0.9939ms)
+✔ VENDOR — nenhuma biblioteca de terceiro em JavaScript (0.8292ms)
+✔ VENDOR — o app e o painel só carregam os próprios módulos (5.5043ms)
+✔ CASCA — o tema antigo saiu (4.9359ms)
+✔ FONTES — a voz da identidade é servida por este processo (7.9006ms)
+✔ MARCA — favicon e marcaY desenham o mesmo y (0.8146ms)
+✔ MARCA — o favicon é SVG válido (0.4306ms)
+✔ MARCA — y branco no quadrado azul meia-noite, sem gradiente (0.9418ms)
+✔ MARCA — sem escolha de cor da marca (5.0892ms)
+✔ DoD — nenhum segredo versionado, e o .env está ignorado (16.6629ms)
+✔ DoD — a CSP continua sem unsafe-inline e sem origem externa (0.6108ms)
+✔ DoD — todo arquivo servido está no mapa explícito de estáticos (1.3861ms)
+✔ DoD — todo arquivo de src/web analisa como ES module (1649.1735ms)
+✖ DoD — cada migration no disco está documentada em docs/schema.md (2.2701ms)
+✔ DoD — os ADRs são numerados sem lacuna e sem repetição (2.4474ms)
+✔ README — todo `TODO(validar)` de src/ tem linha na tabela de pendências (12.4356ms)
+✔ README — a tabela de suítes é uma BIJEÇÃO com tests/*.test.mjs (0.9516ms)
+✔ ENTRADA — a tela de login não fala mais do app local (0.3261ms)
+ℹ tests 43
+ℹ suites 0
+ℹ pass 42
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 22571.4395
+
+✖ failing tests:
+
+test at tests\local.test.mjs:952:1
+✖ DoD — cada migration no disco está documentada em docs/schema.md (2.2701ms)
+  AssertionError [ERR_ASSERTION]: docs/schema.md diz v8 para "registro", mas há 9 migrations no disco
+
+  8 !== 9
+
+      at TestContext.<anonymous> (file:///C:/Users/yuri_/.codex/worktrees/yfinnance-lancamento/financas/tests/local.test.mjs:987:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 8,
+    expected: 9,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -333,9 +333,10 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
   // consulta POR ITEM custaria 4 idas de rede cada (armadilha 59), e um
   // extrato de um ano tem centenas.
   const existentesBrutos = await db.todos(
-    `select transacao_id, data, valor_centavos, descricao_original, hash_dedupe, fitid,
-            parcela_numero, parcela_total, categoria_id, estorno_de_id, pagamento_de_fatura_id, origem
-       from transacoes where conta_id = $1`,
+    `select t.transacao_id, t.data, t.valor_centavos, t.descricao_original, t.hash_dedupe, t.fitid,
+            t.parcela_numero, t.parcela_total, t.categoria_id, t.estorno_de_id, t.pagamento_de_fatura_id, t.origem,
+            l.hash_arquivo as hash_arquivo
+       from transacoes t left join lotes_importacao l on l.lote_id = t.lote_importacao_id where t.conta_id = $1`,
     [contaId],
   );
   const existentes = existentesBrutos.map((t) => ({
@@ -354,17 +355,27 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
     parcelaNumero: inteiro(l.parcela_numero), parcelaTotal: inteiro(l.parcela_total), nonce,
   });
   const porCampos = new Map();
+  const representantesPorCampos = new Map();
+  const porIdentificador = new Map();
   const indexar = (l) => {
     const chave = hashPorCampos(l);
     if (!porCampos.has(chave)) porCampos.set(chave, []);
     porCampos.get(chave).push(l);
+    if (l.fitid && !porIdentificador.has(chave + ':' + l.fitid)) porIdentificador.set(chave + ':' + l.fitid, l);
+    if (!representantesPorCampos.has(chave)) representantesPorCampos.set(chave, new Map());
+    const grupo = [l.origem, l.hash_arquivo, Boolean(l.fitid), Boolean(l.transacao_id)].join(':');
+    if (!representantesPorCampos.get(chave).has(grupo)) representantesPorCampos.get(chave).set(grupo, l);
   };
   for (const t of existentes) if (t.origem !== 'manual' && t.origem !== 'recorrencia') indexar(t);
   const porValor = new Map();
   for (const t of existentes) {
     const chave = String(t.valor_centavos);
-    if (!porValor.has(chave)) porValor.set(chave, []);
-    porValor.get(chave).push(t);
+    if (!porValor.has(chave)) porValor.set(chave, new Map());
+    const campos = hashPorCampos(t);
+    const importada = t.origem !== 'manual' && t.origem !== 'recorrencia';
+    const grupo = campos + ':' + importada;
+    if (!porValor.get(chave).has(grupo)) porValor.get(chave).set(grupo, { campos, importada, linhas: [] });
+    porValor.get(chave).get(grupo).linhas.push(t);
   }
   const jaEstornadas = new Set(existentes.map((t) => t.estorno_de_id).filter(Boolean));
   const pernasDePagamento = existentes.filter((t) => t.pagamento_de_fatura_id !== null);
@@ -427,6 +438,7 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
   }
 
   const vistosNoLote = new Map();
+  const ocorrencias = new Map();
   const usadas = new Set(); // pernas e pagamentos já casados com um item deste lote
   const itens = [];
 
@@ -436,15 +448,32 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
     const campos = hashPorCampos(l);
     // O identificador continua distinguindo movimentos iguais no mesmo
     // formato, mas pode ser reaproveitado pelo banco em movimentos diferentes.
-    const hash = l.fitid ? hashPorCampos(l, origemItem + ':' + l.fitid) : campos;
-    const iguais = (porCampos.get(campos) ?? []).filter((t) =>
-      t.origem !== origemItem || !t.fitid || !l.fitid || t.fitid === l.fitid);
+    const grupo = String(l.arquivo_id ?? 'interno') + ':' + campos;
+    const ocorrencia = Number.isSafeInteger(l.ocorrencia) && l.ocorrencia > 0
+      ? l.ocorrencia : (ocorrencias.get(grupo) ?? 0) + 1;
+    ocorrencias.set(grupo, Math.max(ocorrencias.get(grupo) ?? 0, ocorrencia));
+    const hashArquivo = String(l.hash_arquivo ?? '');
+    const hashOcorrencia = l.fitid ? hashPorCampos(l, origemItem + ':' + l.fitid)
+      : ocorrencia === 1 ? campos : hashPorCampos(l, 'ocorrencia:' + ocorrencia);
+    const chaveRevisao = hashArquivo ? hashPorCampos(l, `distinta:${hashArquivo}:${ocorrencia}`) : hashOcorrencia;
+    let hash = hashOcorrencia;
+    const daRevisao = porHash.get(chaveRevisao);
+    const exato = daRevisao ?? porHash.get(hash);
+    // Uma identidade exata ou um representante por origem/documento bastam
+    // para a revisão. Milhares de ocorrências iguais não geram scans quadráticos.
+    const candidatas = exato ? [exato] : hashArquivo
+      ? [...(representantesPorCampos.get(campos)?.values() ?? [])] : porCampos.get(campos) ?? [];
+    const iguais = candidatas.filter((t) =>
+      (t.origem !== origemItem || !t.fitid || !l.fitid || t.fitid === l.fitid)
+      && (!hashArquivo || t.hash_arquivo !== hashArquivo || !t.transacao_id || t.fitid || l.fitid
+        || t.hash_dedupe === hashOcorrencia || t.hash_dedupe === chaveRevisao));
     const porConteudo = iguais.length === 1 ? iguais[0] : null;
     const natureza = naturezas[i];
 
     let situacao = 'nova';
     let motivo = '';
     let conflito = null;
+    let duplicidade = null;
     const resumir = (t) => ({ transacao_id: t.transacao_id, data: t.data, valor_centavos: t.valor_centavos, descricao: t.descricao_original });
 
     // O hash ANTERIOR à etapa 3, sem a parcela: o que já foi importado antes
@@ -453,14 +482,37 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
       ? hashDedupe({ contaId, data: l.data, valorCentavos: l.valor_centavos, descricaoOriginal: l.descricao_original })
       : null;
 
-    if (porHash.has(hash) || porConteudo?.transacao_id) {
+    const identidadeForte = l.fitid && porIdentificador.get(campos + ':' + l.fitid);
+    const mesmaFonte = hashArquivo && exato?.hash_arquivo === hashArquivo;
+    const visto = vistosNoLote.get(hash);
+    const mesmoArquivoNoLote = hashArquivo && visto?.hash_arquivo === hashArquivo;
+    const legadoInterno = !hashArquivo && (exato || porConteudo?.transacao_id);
+    if (identidadeForte?.transacao_id || (exato && (mesmaFonte || legadoInterno || l.fitid))) {
       situacao = 'duplicada';
-      const t = porHash.get(hash) ?? porConteudo;
+      const t = identidadeForte ?? exato;
+      hash = t.hash_dedupe ?? hash;
       motivo = l.fitid && l.fitid === t.fitid ? `FITID ${l.fitid} já importado` : 'mesma conta, data, valor e descrição já existem';
       conflito = resumir(t);
-    } else if (vistosNoLote.has(hash) || porConteudo) {
+    } else if ((visto && (l.fitid || mesmoArquivoNoLote)) || identidadeForte) {
       situacao = 'duplicada';
-      motivo = `linha repetida dentro do próprio lote (igual à linha ${(vistosNoLote.get(hash) ?? porConteudo.indice) + 1})`;
+      motivo = `linha repetida dentro do próprio lote (igual à linha ${(visto?.indice ?? identidadeForte.indice) + 1})`;
+    } else if (exato || iguais.length || (!l.fitid && ocorrencia > 1)) {
+      const mesmoArquivo = (!l.fitid && ocorrencia > 1 && !exato)
+        || iguais.some((t) => !t.transacao_id && t.arquivo_id === l.arquivo_id);
+      const decisao = escolhas[chaveRevisao]?.duplicidade;
+      duplicidade = { pendente: decisao !== 'distinta' && decisao !== 'repetida',
+        tipo: mesmoArquivo ? 'ocorrencia_no_arquivo' : 'sobreposicao', decisao: decisao ?? null };
+      // Uma ocorrência adicional no mesmo documento tem ordinal estável. Entre
+      // documentos, uma compra distinta precisa da identidade do arquivo: o
+      // replay desse arquivo jamais cria outra compra igual.
+      hash = mesmoArquivo && !exato ? hashOcorrencia : chaveRevisao;
+      situacao = decisao === 'repetida' ? 'duplicada' : decisao === 'distinta' ? 'nova' : 'suspeita';
+      motivo = decisao === 'repetida' ? 'repetição conferida pelo titular'
+        : decisao === 'distinta' ? 'compra igual, mas distinta, conferida pelo titular'
+          : mesmoArquivo ? `ocorrência ${ocorrencia} com os mesmos campos no arquivo; confira se é uma compra distinta ou repetida`
+            : 'há uma compra com os mesmos campos em outro documento; confira se é distinta ou repetida';
+      const candidata = exato ?? iguais.find((t) => t.transacao_id);
+      if (candidata?.transacao_id) conflito = resumir(candidata);
     } else if (hashSemParcela && porHash.get(hashSemParcela)?.parcela_numero === null) {
       situacao = 'suspeita';
       const t = porHash.get(hashSemParcela);
@@ -478,32 +530,39 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
       }
     }
 
-    if (situacao === 'nova') {
-      for (const t of porValor.get(String(l.valor_centavos)) ?? []) {
-        // Parcelas diferentes da mesma compra têm valor, data e descrição
-        // iguais por definição. Não são duplicata uma da outra.
-        if (parcela.parcelaNumero && t.parcela_numero && t.parcela_numero !== parcela.parcelaNumero) continue;
-        if (t.pagamento_de_fatura_id !== null) continue;
-        const dias = Math.abs(diffDias(t.data, l.data));
-        if (dias > 3) continue;
-        const sem = semelhanca(t.descricao_original, l.descricao_original);
-        if (sem >= 0.55) {
-          situacao = 'suspeita';
-          motivo = `parecido com um lançamento de ${t.data} (${Math.round(sem * 100)}% de semelhança, ${dias} dia(s) de diferença)`;
-          conflito = resumir(t);
-          break;
+    if (situacao === 'nova' && !duplicidade) {
+      buscarSemelhante: for (const grupo of porValor.get(String(l.valor_centavos))?.values() ?? []) {
+        // Compras importadas com os mesmos campos já foram examinadas acima.
+        // Mantém a suspeita contra lançamentos manuais/recorrentes equivalentes.
+        if (grupo.importada && grupo.campos === campos) continue;
+        for (const t of grupo.linhas) {
+          // Parcelas diferentes da mesma compra têm valor, data e descrição
+          // iguais por definição. Não são duplicata uma da outra.
+          if (parcela.parcelaNumero && t.parcela_numero && t.parcela_numero !== parcela.parcelaNumero) continue;
+          if (t.pagamento_de_fatura_id !== null) continue;
+          const dias = Math.abs(diffDias(t.data, l.data));
+          if (dias > 3) continue;
+          const sem = semelhanca(t.descricao_original, l.descricao_original);
+          if (sem >= 0.55) {
+            situacao = 'suspeita';
+            motivo = `parecido com um lançamento de ${t.data} (${Math.round(sem * 100)}% de semelhança, ${dias} dia(s) de diferença)`;
+            conflito = resumir(t);
+            break buscarSemelhante;
+          }
         }
       }
     }
 
-    if (!vistosNoLote.has(hash)) vistosNoLote.set(hash, i);
-    if (situacao !== 'duplicada') indexar({ ...l, indice: i, origem: origemItem });
+    if (!vistosNoLote.has(hash)) vistosNoLote.set(hash, { indice: i, hash_arquivo: hashArquivo });
+    // Ocorrências ambíguas já têm um representante neste índice. Não acumular
+    // cada repetição evita reler um grupo crescente para cada linha do arquivo.
+    if (situacao !== 'duplicada' && !duplicidade) indexar({ ...l, indice: i, origem: origemItem, ocorrencia });
 
     // --- o vínculo proposto -------------------------------------------------
     let vinculo = null;
     let opcoes = null;
     const escolha = escolhas[hash] ?? null;
-    if (situacao !== 'duplicada') {
+    if (situacao !== 'duplicada' && !duplicidade?.pendente) {
       if (natureza === 'pagamento_fatura') {
         // Do lado da conta, o par é um cartão; do lado do cartão, a conta que pagou.
         const lado = ehCartao ? contasDeOrigem : cartoes;
@@ -610,6 +669,10 @@ export async function classificar(db, conta, lidos, origem, { escolhas = {} } = 
       motivo,
       conflito,
       hash_dedupe: hash,
+      chave_revisao: chaveRevisao,
+      duplicidade,
+      ocorrencia,
+      hash_arquivo: hashArquivo,
       data: l.data,
       data_caixa: l.data_caixa ?? null,
       valor_centavos: l.valor_centavos,
@@ -849,7 +912,7 @@ export async function previsualizar(db, {
       meta: lido.meta,
       documento,
     });
-    for (const l of completos) lidos.push({ ...l, arquivo_id: Number(arq.arquivo_id) });
+    for (const l of completos) lidos.push({ ...l, arquivo_id: Number(arq.arquivo_id), hash_arquivo: arq.hash_arquivo });
   }
 
   const origem = formato === 'ofx' ? 'ofx' : formato;
@@ -973,6 +1036,11 @@ export async function confirmar(db, {
   const contaIdNum = Number(conta.conta_id);
 
   const aceitos = new Set(hashesAceitos ?? []);
+  for (const item of itens ?? []) {
+    if (aceitos.has(item.hash_dedupe) && item.duplicidade?.pendente) {
+      throw new ErroDeDominio('confira se cada compra igual selecionada é distinta ou repetida', { status: 409, campo: 'escolhas' });
+    }
+  }
   /**
    * ⛔ NO MÁXIMO UM ITEM POR HASH (AUD-008, achado A11-01).
    *
@@ -982,9 +1050,9 @@ export async function confirmar(db, {
    * a unicidade e o extrato INTEIRO era recusado, com uma mensagem dizendo que
    * o lançamento "já existe" (ele não existia; estava repetido no arquivo).
    *
-   * ⚠️ A segunda corrida legítima continua sem entrar pela importação: o hash
-   * por campos a declara duplicada. Fazer a ordem de ocorrência entrar no hash
-   * é decisão do dono (D-7 da triagem), e não é tomada aqui.
+   * D7: ocorrências legítimas iguais agora têm hashes distintos e revisão
+   * explícita. Esta guarda continua impedindo inserir duas vezes a MESMA
+   * identidade, inclusive quando arquivos sobrepostos são enviados juntos.
    */
   const jaEscolhidos = new Set();
   const paraGravar = (itens ?? []).filter((i) => {
@@ -1002,7 +1070,7 @@ export async function confirmar(db, {
       hash_arquivo: String(a.hash_arquivo ?? ''),
       bytes: Number(a.bytes ?? 0) || 0,
     }))
-    : [{ arquivo_id: null, arquivo, hash_arquivo: hashArquivo, bytes }];
+    : [{ arquivo_id: null, arquivo, hash_arquivo: hashArquivo || itens?.[0]?.hash_arquivo || '', bytes }];
   if (listaArquivos.length > MAX_ARQUIVOS_POR_LOTE) {
     throw new ErroDeDominio(`no máximo ${MAX_ARQUIVOS_POR_LOTE} arquivos por importação`, { campo: 'arquivos' });
   }
@@ -1051,6 +1119,8 @@ export async function confirmar(db, {
       parcela_total: inteiro(i.parcela_total),
       mes_fatura: i.mes_fatura_arquivo ?? null,
       arquivo_id: inteiro(i.arquivo_id),
+      ocorrencia: i.ocorrencia,
+      hash_arquivo: arquivoDoItem(i)?.hash_arquivo ?? i.hash_arquivo ?? '',
     }));
     for (const l of lidos) {
       if (!ehDataISO(l.data)) throw new ErroDeDominio('data inválida num lançamento marcado', { campo: 'itens' });
@@ -1080,6 +1150,9 @@ export async function confirmar(db, {
           `o lançamento de ${atual.data} (${atual.descricao_original}) já existe nesta conta. Nada foi importado.`,
           { status: 409 },
         );
+      }
+      if (atual.duplicidade?.pendente) {
+        throw new ErroDeDominio('uma compra igual precisa de revisão antes de importar; gere a prévia de novo', { status: 409, campo: 'escolhas' });
       }
     }
 
