@@ -125,7 +125,9 @@ test('Minha assinatura troca os dois preços juntos e envia somente o ID do plan
     assert.match(telegram.childNodes[1].textContent, /Indisponível/);
     assert.match(telegram.childNodes[2].textContent, /Incluído/);
 
-    achar(no => no.tagName === 'input' && no.attrs.value === 'year-1').eventos.change();
+    const anual = achar(no => no.tagName === 'input' && no.attrs.value === 'year-1');
+    assert.equal(achar(no => no.attrs.id === anual.attrs['aria-describedby']).textContent, 'Maior economia');
+    anual.eventos.change();
     assert.equal(escolher().length, 2);
     assert.match(pagina.textContent, /R\$\s112,90 por ano.*Economize R\$\s29,90/);
     assert.match(pagina.textContent, /R\$\s159,90 por ano.*Economize R\$\s42,90/);
@@ -140,6 +142,13 @@ test('Minha assinatura troca os dois preços juntos e envia somente o ID do plan
     }));
     const botoes = todos(pendente).filter(no => no.tagName === 'button').map(no => no.textContent);
     assert.deepEqual(botoes, ['Retomar Checkout', 'Encerrar Checkout', 'Abrir portal de cobrança']);
+
+    planos.push({
+      nivel: 'plus', id: 'plus-sem', intervalo: 'month', intervalo_total: 6, moeda: 'brl',
+      centavos: 7200, mensal_equivalente_centavos: 1200, economia_centavos: 2940,
+    });
+    const comSemestralMaisBarato = await mais.renderMinhaAssinatura(api);
+    assert.doesNotMatch(comSemestralMaisBarato.textContent, /Maior economia/);
   } finally {
     if (localAnterior === undefined) delete globalThis.location;
     else globalThis.location = localAnterior;

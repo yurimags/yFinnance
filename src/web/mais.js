@@ -282,6 +282,13 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
   const niveis = Object.entries(NIVEIS_ASSINATURA).map(([nivel, nome]) => ({
     nivel, nome, precos: precos.filter(p => (p.nivel ?? 'basico') === nivel),
   })).filter(item => item.precos.length);
+  const anualMaisEconomico = niveis.every(({ precos }) => {
+    const anual = precos.find(p => chaveDoCiclo(p) === 'year-1');
+    return precos.length > 1 && anual?.economia_centavos > 0
+      && Number.isFinite(anual.mensal_equivalente_centavos)
+      && precos.every(p => p === anual || (p.moeda === anual.moeda
+        && p.mensal_equivalente_centavos > anual.mensal_equivalente_centavos));
+  });
 
   const colunas = niveis.map(({ nivel, nome, precos: precosDoNivel }) => {
     const numero = el('strong', { class: 'mais-assinatura__numero' });
@@ -330,16 +337,21 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
   });
 
   for (const [valor, rotulo] of ciclos) {
+    const economiaAnual = valor === 'year-1' && anualMaisEconomico;
+    const descricao = economiaAnual ? 'assinatura-ciclo-maior-economia' : null;
     seletor.append(el('label', { class: 'mais-assinatura__ciclo' }, [
       el('input', {
         class: 'sr-so-leitor', type: 'radio', name: 'ciclo-assinatura', value: valor, checked: valor === ciclo,
+        'aria-label': economiaAnual ? rotulo : null, 'aria-describedby': descricao,
         onchange: () => {
           ciclo = valor;
           resumo.textContent = colunas.map(coluna => coluna.atualizar()).join(' ');
           erro.textContent = '';
         },
       }),
-      el('span', { texto: rotulo }),
+      el('span', {}, [rotulo, economiaAnual
+        ? el('small', { id: descricao, texto: 'Maior economia' })
+        : null]),
     ]));
   }
   colunas.forEach(coluna => coluna.atualizar());

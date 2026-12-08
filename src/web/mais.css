@@ -145,13 +145,18 @@
   display: grid;
   min-height: var(--toque);
   place-items: center;
-  padding: 0 10px;
+  align-content: center;
+  gap: 2px;
+  padding: 0 8px;
   border-radius: var(--canto-pequeno);
   color: var(--texto-medio);
   font-size: .8125rem;
   font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
   cursor: pointer;
 }
+.mais-assinatura__ciclo small { font-size: .6875rem; font-weight: 600; }
 .mais-assinatura__ciclo:hover > span { color: var(--texto); background: var(--superficie); }
 .mais-assinatura__ciclo input:checked + span { color: var(--sobre-acao); background: var(--acao); }
 .mais-assinatura__ciclo input:focus-visible + span { outline: 2px solid var(--foco); outline-offset: 2px; }
