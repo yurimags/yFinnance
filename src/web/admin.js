@@ -28,6 +28,7 @@ import {
 } from './componentes.js';
 import { podeDesativar, mensagemDesativar, textoSessoesEncerradas } from './admin-dados.js';
 import { criarEnvioIdempotente } from './envio-idempotente.js';
+import { renderAtendimento } from './atendimento.js';
 
 const conteudo = document.getElementById('conteudo');
 const topoAcoes = document.getElementById('topo-acoes');
@@ -206,6 +207,7 @@ function desenharTopo() {
     botao('Operadores', () => abrirOperadores(), { classe: 'botao--fantasma' }),
     botao('Direitos dos titulares', () => abrirDireitos(), { classe: 'botao--fantasma' }),
     botao('Riscos de cobrança', () => abrirRiscosCobranca(), { classe: 'botao--fantasma' }),
+    botao('Atendimento', () => abrirAtendimento(), { classe: 'botao--fantasma' }),
     botao('Trilha', () => abrirTrilha(), { classe: 'botao--fantasma' }),
     botao('Sair', async () => {
       await pedir('/api/admin/logout', { metodo: 'POST', corpo: {} });
@@ -306,6 +308,12 @@ function desenharEntrada(mensagem = null) {
 // ---------------------------------------------------------------------------
 // Operadores
 // ---------------------------------------------------------------------------
+
+async function abrirAtendimento() {
+  const navegacao = ++navegacaoAtual;
+  const tela = await renderAtendimento(pedir, { operador: true });
+  if (navegacao === navegacaoAtual && eu) desenhar(tela);
+}
 
 async function abrirDireitos() {
   const navegacao = ++navegacaoAtual;

@@ -1,0 +1,15 @@
+.atendimento, .atendimento__painel { display: grid; gap: 1rem; min-width: 0; }
+.atendimento { width: min(100%, 56rem); }
+.atendimento :is(h1, h2, p) { margin: 0; }
+.atendimento__fila, .atendimento__form, .atendimento__mensagem { padding: 1rem; border-radius: var(--canto-medio); background: var(--superficie); }
+.atendimento__fila, .atendimento__form { display: grid; gap: .75rem; }
+.atendimento__painel > .botao, .atendimento__form > .botao { justify-self: start; }
+.atendimento__form textarea { width: 100%; resize: vertical; }
+.atendimento__lista, .atendimento__mensagens { list-style: none; margin: 0; padding: 0; }
+.atendimento__lista .botao { text-align: left; white-space: normal; }
+.atendimento__acoes { display: flex; flex-wrap: wrap; gap: .5rem; }
+.atendimento__mensagens { display: grid; gap: .5rem; }
+.atendimento__mensagem { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .75rem; }
+.atendimento__mensagem time { color: var(--texto-suave); font-size: .85rem; }
+.atendimento__mensagem p { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; }
+.atendimento [hidden], .atendimento .campo__erro:empty { display: none; }

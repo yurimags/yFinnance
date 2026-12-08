@@ -61,6 +61,8 @@
 .mais-formulario { display: grid; gap: 16px; }
 .mais-formulario p { margin: 0; }
 .mais-formulario [role='status']:empty { display: none; }
+.telegram-lancamentos__lista { list-style: none; padding: 0; margin: 0; }
+.telegram-lancamentos__lista .lista-linha { width: 100%; }
 
 .mais-temas { display: grid; padding: 0; margin: 0; border: 0; min-inline-size: 0; }
 .mais-temas legend { margin-bottom: 8px; font: 700 16px var(--letra-destaque); letter-spacing: -0.015em; }

@@ -154,6 +154,9 @@ test('Vincula por sessão, revisa texto e comprovantes e confirma a fatura uma v
   assert.deepEqual(respostas.map((r) => r.status).sort(), [200, 409]);
   assert.equal(await quantidade('lotes_importacao'), 1);
   assert.equal((await runtime.um('select total_centavos from v_faturas')).total_centavos, -13460);
+  const historicoTelegram = await s.pedir('/api/assistente/telegram/lancamentos');
+  assert.equal(historicoTelegram.status, 200);
+  assert.equal(historicoTelegram.corpo.linhas.filter((t) => t.origem === 'pdf_fatura').length, 3);
   assert.equal(await quantidade('transacoes'), 5);
   assert.equal((await entregar(mensagem({ document: { file_id: 'fatura-2' } }))).status, 200);
   assert.equal((await pendentes()).length, 0);

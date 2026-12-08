@@ -109,3 +109,25 @@ test('outro assinante não herda o canal das mensagens deste', async () => {
   const idsDeA = new Set((await listar(a)).linhas.map((l) => l.descricao));
   assert.ok(corpo.linhas.every((l) => !idsDeA.has(l.descricao)), 'nenhuma linha de a aparece em b');
 });
+
+test('histórico do Telegram pagina só o canal confirmado e acompanha edição e exclusão', async () => {
+  const rota = '/api/assistente/telegram/lancamentos';
+  const telegram = await peloAssistente(a.db, 'telegram', 'mercado de teste 18,00');
+  const pendente = await entrada.receber(a.db, { canal: 'telegram', origemMsgId: 'teste-pendente', tipo: 'texto',
+    texto: 'mensagem pendente de teste 91,00', hoje: HOJE });
+  const primeira = await a.pedir(rota + '?limite=1');
+  assert.equal(primeira.status, 200);
+  assert.equal(primeira.corpo.linhas.length, 1);
+  assert.equal(primeira.corpo.linhas[0].transacao_id, telegram);
+  assert.ok(primeira.corpo.total > 1);
+  const segunda = await a.pedir(rota + '?limite=1&deslocamento=1');
+  assert.notEqual(segunda.corpo.linhas[0].transacao_id, telegram);
+  const todos = await a.pedir(rota);
+  assert.ok(todos.corpo.linhas.every((t) => t.canal_entrada === 'telegram'));
+  assert.ok(todos.corpo.linhas.every((t) => t.descricao !== pendente.descricao));
+  assert.deepEqual((await b.pedir(rota)).corpo.linhas, []);
+  assert.equal((await a.pedir('/api/transacoes/' + telegram, { metodo: 'PUT', corpo: { descricao: 'Telegram editado' } })).status, 200);
+  assert.equal((await a.pedir(rota + '?limite=1')).corpo.linhas[0].descricao, 'Telegram editado');
+  assert.equal((await a.pedir('/api/transacoes/' + telegram, { metodo: 'DELETE' })).status, 200);
+  assert.ok((await a.pedir(rota)).corpo.linhas.every((t) => t.transacao_id !== telegram));
+});

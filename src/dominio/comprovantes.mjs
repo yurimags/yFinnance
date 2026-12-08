@@ -5,16 +5,16 @@ import { extrairTexto, lerLinhasFatura } from '../importadores/pdf-fatura.mjs';
 import { configComprovantes, medirImagem } from '../integracoes/ia-comprovantes.mjs';
 import { lerOCR } from '../integracoes/ocr.mjs';
 
-const PREFACIO = 'yf-comprovante-1:';
+export const PREFACIO_PREVIA = 'yf-comprovante-1:';
 export const MAX_COMPRAS = 100;
 
 export function guardarPrevia(previa) {
-  return PREFACIO + JSON.stringify(previa);
+  return PREFACIO_PREVIA + JSON.stringify(previa);
 }
 
 export function lerPrevia(leitura) {
-  if (!leitura?.startsWith(PREFACIO)) return null;
-  return JSON.parse(leitura.slice(PREFACIO.length));
+  if (!leitura?.startsWith(PREFACIO_PREVIA)) return null;
+  return JSON.parse(leitura.slice(PREFACIO_PREVIA.length));
 }
 
 export function identidadeDaMensagem(msg, arquivo, hoje) {

@@ -358,6 +358,8 @@ export async function parcelar(db, transacaoId, { numero_parcelas: n, hoje = hoj
       tags: (t.tags ?? []).map((x) => x.nome),
     }, { hoje, contexto: `parcelamento criado a partir do lançamento ${t.transacao_id} (regra 6.5)` });
 
+    await db.executar('update entrada_mensagens set transacao_id = $1 where transacao_id = $2',
+      [criado.parcelas[0].transacao_id, t.transacao_id]);
     await excluirTransacao(db, t.transacao_id, {
       contexto: `substituído pelas ${n} parcelas do parcelamento ${criado.parcelamento_id}`,
     });

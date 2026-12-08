@@ -1,6 +1,7 @@
 import { el, icone, modal, fecharModal, baixarArquivo, aviso } from './componentes.js';
 import { botaoAcao, cartao } from './pecas.js';
 import { TEMAS } from './tema.js';
+import { renderLancamentosTelegram } from './telegram-lancamentos.js';
 
 export const ROTA_TELEGRAM = '#/telegram';
 
@@ -32,6 +33,7 @@ export const ORGANIZACAO_PERFIL = [
   ['contas', 'contas', 'Contas e cartões', 'Veja saldos e organize seus cartões.'],
   ['categorias', 'categorias', 'Categorias', 'Organize seus gastos e entradas.'],
   ['telegram', 'entrada', 'Telegram', 'Vincule um chat para enviar comprovantes.'],
+  ['atendimento', 'entrada', 'Atendimento', 'Abra uma conversa com a equipe do yFinnance.'],
 ];
 
 const assinatura = ['minha-assinatura', 'cartao', 'Minha assinatura do yFinnance', 'Gerencie pagamentos e faturas.'];
@@ -100,7 +102,17 @@ export function paginaMais(titulo, conteudo, subtitulo = null) {
   ]);
 }
 
-export async function renderTelegram(chamarApi) {
+export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
+  const lancamentos = aba === 'lancamentos';
+  const abas = el('nav', { class: 'pilulas', 'aria-label': 'Telas do Telegram' }, [
+    el('a', { class: 'pilula', href: ROTA_TELEGRAM, 'aria-current': lancamentos ? null : 'page', texto: 'Vínculo' }),
+    el('a', { class: 'pilula', href: ROTA_TELEGRAM + '/lancamentos', 'aria-current': lancamentos ? 'page' : null, texto: 'Lançamentos' }),
+  ]);
+  if (lancamentos) {
+    const lista = await renderLancamentosTelegram(chamarApi, abrirLancamento);
+    return paginaMais('Telegram', [abas, lista]);
+  }
+
   const corpo = el('div', { class: 'lancamento' });
   const status = el('p', { role: 'status' });
   const acoes = el('div', { class: 'conferir__acoes' });
@@ -148,7 +160,7 @@ export async function renderTelegram(chamarApi) {
   }
 
   await carregar();
-  return paginaMais('Telegram', cartao(corpo, { titulo: 'Chat do assistente', classe: 'mais-cartao' }));
+  return paginaMais('Telegram', [abas, cartao(corpo, { titulo: 'Chat do assistente', classe: 'mais-cartao' })]);
 }
 
 const temas = {

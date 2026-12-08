@@ -19,6 +19,7 @@ import * as categorias from '../dominio/categorias.mjs';
 import * as transacoes from '../dominio/transacoes.mjs';
 import * as auditoria from '../dominio/auditoria.mjs';
 import * as direitos from '../dominio/direitos.mjs';
+import * as atendimento from '../dominio/atendimento.mjs';
 import * as riscoCobranca from '../dominio/cobranca-risco.mjs';
 import * as importacao from '../dominio/importacao.mjs';
 import * as faturas from '../dominio/faturas.mjs';
@@ -786,6 +787,15 @@ rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
  * existir. É honesto e é medido em `tests/exclusao.test.mjs` — o que não podia
  * acontecer era 500.
  */
+rota('GET', '/api/atendimento', ({ ctx, usuario, query }) =>
+  atendimento.listar(ctx.registro, atendimento.cliente(ctx, usuario), query), { status: 200 });
+rota('POST', '/api/atendimento', ({ ctx, usuario, corpo }) =>
+  atendimento.criar(ctx.registro, atendimento.cliente(ctx, usuario), corpo));
+rota('GET', '/api/atendimento/:protocolo', ({ ctx, usuario, params, query }) =>
+  atendimento.abrir(ctx.registro, params.protocolo, atendimento.cliente(ctx, usuario), query), { status: 200 });
+rota('POST', '/api/atendimento/:protocolo', ({ ctx, usuario, params, corpo }) =>
+  atendimento.responder(ctx.registro, params.protocolo, atendimento.cliente(ctx, usuario), null, corpo), { status: 200 });
+
 rota('GET', '/api/direitos', async ({ ctx, usuario }) => {
   const reg = exigirRegistro(ctx);
   const a = await assinantes.porTenant(reg, ctx.tenant);
@@ -1108,6 +1118,12 @@ rota('POST', '/api/admin/logout', async ({ ctx, req }) => {
 rota('GET', '/api/admin/eu', ({ admin }) => ({ admin: admins.publico(admin) }), { status: 200 });
 
 rota('GET', '/api/admin/direitos', async ({ ctx }) => ({ solicitacoes: await direitos.listar(exigirRegistro(ctx)) }), { status: 200 });
+rota('GET', '/api/admin/atendimento', ({ ctx, query }) =>
+  atendimento.listar(exigirRegistro(ctx), null, query), { status: 200 });
+rota('GET', '/api/admin/atendimento/:protocolo', ({ ctx, params, query }) =>
+  atendimento.abrir(exigirRegistro(ctx), params.protocolo, null, query), { status: 200 });
+rota('POST', '/api/admin/atendimento/:protocolo', ({ ctx, admin, params, corpo }) =>
+  atendimento.responder(exigirRegistro(ctx), params.protocolo, null, admin, corpo), { status: 200 });
 rota('POST', '/api/admin/direitos/:protocolo/resolver', async ({ ctx, admin, params, corpo }) =>
   direitos.resolver(exigirRegistro(ctx), admin, params.protocolo, corpo), { status: 200 });
 
@@ -1863,6 +1879,8 @@ rota('GET', '/api/assistente', async ({ db, ctx, usuario }) => ({
 
 rota('POST', '/api/assistente/telegram/vincular', ({ ctx, usuario }) =>
   telegramVinculo.convidar(ctx, usuario), { status: 200 });
+rota('GET', '/api/assistente/telegram/lancamentos', ({ db, query }) =>
+  entrada.lancamentosDoTelegram(db, query), { status: 200 });
 rota('DELETE', '/api/assistente/telegram/vinculo', ({ ctx, usuario }) =>
   telegramVinculo.desvincular(ctx, usuario), { status: 200 });
 rota('PUT', '/api/assistente/telegram/ia', ({ ctx, usuario, corpo }) =>

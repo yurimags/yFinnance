@@ -15,6 +15,7 @@ const rotas = new Map([
   ['assinaturas', ['planos', 'assinaturas']], ['fluxo', ['planos', 'fluxo']],
   ['minha-assinatura', ['mais', 'minha-assinatura']], ['meus-dados', ['mais', 'meus-dados']], ['sair', ['mais', 'sair']],
   ['telegram', ['mais', 'telegram']],
+  ['atendimento', ['mais', 'atendimento']],
   ['aparencia', ['mais', 'aparencia']],
   ['mais', ['mais', 'mais']], ['categorias', ['mais', 'categorias']], ['ajustes', ['mais', 'ajustes']], ['contas', ['mais', 'contas']],
 ]);

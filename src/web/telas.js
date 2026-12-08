@@ -13,6 +13,7 @@ import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
 import { renderPlanos } from './planos.js';
 import { renderMais, renderTelegram, renderAparencia, renderMinhaAssinatura, renderMeusDados, renderSair } from './mais.js';
+import { renderAtendimento } from './atendimento.js';
 import { abrirLancamento } from './lancamento.js';
 import { criarEnvioIdempotente } from './envio-idempotente.js';
 import { renderLancamentos, abasDeLancamentos } from './lancamentos.js';
@@ -42,7 +43,8 @@ TELAS['meus-dados'] = {
   render: () => renderMeusDados(api, { tenant: tenantAtual(), aoExcluir: finalizarExclusao, bloqueio: estado.assinaturaBloqueada }),
 };
 TELAS.sair = { titulo: 'Sair', render: () => renderSair(sair, estaLogado() && !estado.assinaturaBloqueada ? menuDaConta : null) };
-TELAS.telegram = { titulo: 'Telegram', render: () => renderTelegram(api) };
+TELAS.telegram = { titulo: 'Telegram', render: ([aba] = []) => renderTelegram(api, { aba, abrirLancamento }) };
+TELAS.atendimento = { titulo: 'Atendimento', render: () => renderAtendimento(api) };
 TELAS.aparencia = { titulo: 'Aparência', render: () => renderAparencia(preferenciaDeTema(), definirTema) };
 
 /**

@@ -15,7 +15,7 @@ const GRUPOS = {
 };
 const ROTAS = new Set(['resumo', 'painel', 'relatorios', 'lancamentos', 'transacoes',
   'faturas', 'importar', 'planos', 'orcamentos', 'assinaturas', 'fluxo', 'mais',
-  'minha-assinatura', 'meus-dados', 'sair', 'telegram', 'aparencia',
+  'minha-assinatura', 'meus-dados', 'sair', 'telegram', 'aparencia', 'atendimento',
   'categorias', 'ajustes', 'contas']);
 let posicaoAnterior;
 let telaAnterior;

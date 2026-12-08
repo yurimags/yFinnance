@@ -126,7 +126,7 @@ function numaIdaSo(db, fn) {
  * coluna errada com o valor errado, calado. `marcar()` empurra e devolve o
  * número na mesma expressão, que é a única forma de os dois não se separarem.
  */
-export function montarFiltro(f = {}) {
+export function montarFiltro(f = {}, { lotesTelegram = null } = {}) {
   const cond = [];
   const params = [];
   const regime = REGIMES.includes(f.regime) ? f.regime : 'competencia';
@@ -191,6 +191,16 @@ export function montarFiltro(f = {}) {
 
   if (f.metodo) cond.push(`metodo = ${marcar(String(f.metodo))}`);
   if (f.origem) cond.push(`origem = ${marcar(String(f.origem))}`);
+  if (lotesTelegram !== null) {
+    const lotes = marcar(lotesTelegram);
+    cond.push(`(transacao_id in (
+        select transacao_id from entrada_mensagens where canal = 'telegram' and situacao = 'lancada'
+      ) or parcelamento_id in (
+        select t.parcelamento_id from entrada_mensagens e
+        join transacoes t on t.transacao_id = e.transacao_id
+        where e.canal = 'telegram' and e.situacao = 'lancada' and t.parcelamento_id is not null
+      ) or lote_importacao_id = any(${lotes}::bigint[]))`);
+  }
 
   if (f.conciliado === true || f.conciliado === 'true' || f.conciliado === '1') cond.push('conciliado = 1');
   if (f.conciliado === false || f.conciliado === 'false' || f.conciliado === '0') cond.push('conciliado = 0');
@@ -268,8 +278,8 @@ const ORDENS = {
   criado_em: 'criado_em',
 };
 
-export async function listar(db, filtro = {}, { incluirTotais = false } = {}) {
-  const { where, params } = montarFiltro(filtro);
+export async function listar(db, filtro = {}, { incluirTotais = false, lotesTelegram = null } = {}) {
+  const { where, params } = montarFiltro(filtro, { lotesTelegram });
   const colunaOrdem = ORDENS[filtro.ordenar_por] ?? 'data';
   const direcao = String(filtro.ordem ?? 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
   const limite = Math.min(Math.max(Number(filtro.limite ?? 200), 1), 2000);
@@ -342,7 +352,9 @@ export async function listar(db, filtro = {}, { incluirTotais = false } = {}) {
       total = (await db.um(`select count(*)::int as n from ${tabela}`)).n;
     }
     await anexarTags(db, linhas);
-    return { linhas: await anexarCanal(db, linhas), total, limite, deslocamento,
+    if (lotesTelegram === null) await anexarCanal(db, linhas);
+    else for (const linha of linhas) linha.canal_entrada = 'telegram';
+    return { linhas, total, limite, deslocamento,
       ...(incluirTotais ? { totais: totaisDaPagina } : {}) };
   });
 }
