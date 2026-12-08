@@ -17,6 +17,7 @@ Para cada pedido de trabalho do yFinnance coberto abaixo, chame o subagente nati
 
 ## Acordos de operação
 
+- Confira as referências no checkout atual. Se um arquivo ainda não existir nessa revisão, rastreie o fluxo pelos pontos de entrada disponíveis e indique a diferença antes de agir.
 - Produção usa Stripe live e homologação (hml) usa Stripe sandbox, com bancos separados e paridade funcional. Confirme o ambiente e o destino antes de agir. Use dados sintéticos em hml. É proibido fazer pagamento ou cobrança de teste no Stripe live.
 - Mantenha segredos e credenciais fora do chat, dos diffs, dos logs e das evidências. Relate apenas estado, nomes de configuração e evidências sanitizadas.
 - Quando precisar do Chrome, use a extensão do Chrome, inspecione a aba e o estado visível antes de agir e preserve o controle da tela com o usuário. Se a extensão não estiver disponível ao subagente, devolva essa etapa ao chat principal com o ponto exato de retomada.
