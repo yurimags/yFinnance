@@ -65,6 +65,7 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
       assert.equal(corpo.get('success_url'), checkout.success_url);
       checkout.client_reference_id = corpo.get('client_reference_id');
       iniciouCheckout++;
+      return Response.json({ ...checkout, status: 'open' });
     }
     return Response.json(checkout);
   };

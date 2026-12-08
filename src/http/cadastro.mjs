@@ -95,14 +95,28 @@ export async function oferta({ ctx, req }) {
 export async function abrirCheckout({ ctx, req, corpo }) {
   const { plano, ...configuracao } = opcoes({ ctx, req });
   if (String(corpo?.plano ?? '') !== plano.priceId) throw erro(400, 'Selecione um plano disponível.');
-  const prova = lerProva(req) ?? randomBytes(32).toString('hex');
-  const sessao = await stripe.criarCheckout({
-    ...configuracao,
-    priceId: plano.priceId,
-    referencia: referencia(prova),
-    dias: plano.diasDeTeste,
-    impostoAutomatico: plano.impostoAutomatico,
-  });
+  const provaAnterior = lerProva(req);
+  let prova = provaAnterior ?? randomBytes(32).toString('hex');
+  let sessao;
+
+  for (let tentativa = 0; tentativa < 3; tentativa += 1) {
+    const criada = await stripe.criarCheckout({
+      ...configuracao,
+      priceId: plano.priceId,
+      referencia: referencia(prova),
+      dias: plano.diasDeTeste,
+      impostoAutomatico: plano.impostoAutomatico,
+    });
+    // O POST idempotente pode devolver o corpo inicial de uma sessão já encerrada.
+    sessao = provaAnterior || tentativa > 0
+      ? await stripe.consultarCheckout({ ...configuracao, id: criada.id }) : criada;
+    if (!['complete', 'expired'].includes(sessao?.status)) break;
+
+    // Reenvios com o mesmo cookie antigo chegam à mesma sessão substituta.
+    prova = referencia(`reabrir\0${prova}\0${sessao.id}`);
+  }
+  if (sessao?.status !== 'open') throw erro(502, 'Não foi possível abrir o Checkout. Tente novamente.');
+
   let url;
   try { url = new URL(sessao?.url); } catch { throw erro(502, 'O Stripe não retornou o Checkout.'); }
   if (url.origin !== 'https://checkout.stripe.com') throw erro(502, 'O Stripe não retornou o Checkout.');
