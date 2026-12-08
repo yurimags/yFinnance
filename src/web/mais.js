@@ -133,22 +133,42 @@ export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
 
   const corpo = el('div', { class: 'lancamento' });
   const status = el('p', { role: 'status' });
+  const erro = el('p', { class: 'campo__erro', role: 'alert' });
   const acoes = el('div', { class: 'conferir__acoes' });
-  corpo.append(status, acoes);
+  corpo.append(status, acoes, erro);
+
+  function botaoDesvincular() {
+    return botaoAcao('Desvincular chat', async () => {
+      await chamarApi('/api/assistente/telegram/vinculo', { metodo: 'DELETE' });
+      await carregar();
+    }, { secundario: true });
+  }
+
+  function botaoPreferenciaIA(iaAtiva) {
+    return botaoAcao(iaAtiva ? 'Desativar IA' : 'Ativar IA', async () => {
+      await chamarApi('/api/assistente/telegram/ia', { metodo: 'PUT', corpo: { ativa: !iaAtiva } });
+      await carregar();
+    }, { secundario: true });
+  }
 
   async function carregar() {
-    corpo.replaceChildren(status, acoes);
+    const { telegram } = await chamarApi('/api/assistente');
+    corpo.replaceChildren(status, acoes, erro);
     acoes.replaceChildren();
-    const r = await chamarApi('/api/assistente');
-    if (r.telegram?.exigePlus) {
+    if (telegram?.exigePlus) {
       status.textContent = 'O vínculo com o bot do yFinnance no Telegram está disponível no plano Plus.';
+      if (telegram.vinculado) {
+        status.textContent = 'Seu plano atual não inclui o bot do Telegram. Você ainda pode desvincular o chat e consultar o histórico.';
+        acoes.append(botaoDesvincular());
+        if (telegram.iaAtiva) acoes.append(botaoPreferenciaIA(true));
+      }
       return;
     }
-    if (!r.telegram?.disponivel) {
+    if (!telegram?.disponivel) {
       status.textContent = 'O bot do Telegram ainda está indisponível.';
       return;
     }
-    if (!r.telegram.vinculado) {
+    if (!telegram.vinculado) {
       status.textContent = 'Abra o bot pelo link e toque em Iniciar. O link expira em 5 minutos.';
       acoes.append(
         botaoAcao('Gerar link de vínculo', async () => {
@@ -157,27 +177,27 @@ export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
           acoes.append(el('a', { href: url, class: 'mais-link', target: '_blank', rel: 'noopener noreferrer',
             texto: 'Abrir o bot no Telegram' }));
         }),
-        botaoAcao('Verificar vínculo', carregar, { secundario: true }),
+        botaoAcao('Verificar vínculo', async () => {
+          erro.textContent = '';
+          try {
+            await carregar();
+          } catch {
+            erro.textContent = 'Não foi possível verificar o vínculo. Tente novamente.';
+          }
+        }, { secundario: true }),
       );
       return;
     }
     status.textContent = 'Chat vinculado. Envie um texto, uma foto ou um PDF e confira a prévia em Lançamentos.';
     acoes.append(
       el('a', { href: '#/lancamentos/conferir', class: 'mais-link', texto: 'Abrir prévias' }),
-      botaoAcao('Desvincular chat', async () => {
-        await chamarApi('/api/assistente/telegram/vinculo', { metodo: 'DELETE' });
-        await carregar();
-      }, { secundario: true }),
+      botaoDesvincular(),
     );
-    if (r.telegram.iaDisponivel) {
-      corpo.append(el('p', { texto: r.telegram.iaAtiva
+    if (telegram.iaDisponivel) {
+      corpo.append(el('p', { texto: telegram.iaAtiva
         ? 'Leitura de fotos pelo OpenRouter ativada.'
         : 'O OCR local lê as fotos. Ao ativar a IA, a foto também pode ser enviada ao OpenRouter.' }));
-      corpo.append(botaoAcao(r.telegram.iaAtiva ? 'Desativar IA' : 'Ativar IA', async () => {
-        await chamarApi('/api/assistente/telegram/ia', { metodo: 'PUT', corpo: { ativa: !r.telegram.iaAtiva } });
-        corpo.replaceChildren(status, acoes);
-        await carregar();
-      }, { secundario: true }));
+      corpo.append(botaoPreferenciaIA(telegram.iaAtiva));
     }
   }
 

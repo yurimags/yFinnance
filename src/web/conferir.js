@@ -249,23 +249,29 @@ export async function renderConferir() {
     ]);
   }
 
+  async function carregarAtalhos(minha) {
+    const assistente = await api('/api/assistente').catch(() => null);
+    if (minha !== versao) return;
+    const links = [
+      linkDoTelegram(assistente, { class: 'mais-link', texto: 'Configurar Telegram' }),
+      linkDoWhatsApp(assistente, { class: 'mais-link', texto: 'Configurar WhatsApp' }),
+    ].filter(Boolean);
+    atalhos.replaceChildren(...links);
+    atalhos.hidden = links.length === 0;
+    atalhos.className = atalhos.hidden ? '' : 'conferir__acoes';
+  }
+
   async function carregar() {
     const minha = ++versao;
+    atalhos.hidden = true;
+    atalhos.className = '';
+    atalhos.replaceChildren();
     lista.setAttribute('aria-busy', 'true');
+    void carregarAtalhos(minha);
     try {
-      const [r, assistente] = await Promise.all([
-        api('/api/entrada', { query: { situacao: 'pendente' } }),
-        api('/api/assistente').catch(() => null),
-      ]);
+      const r = await api('/api/entrada', { query: { situacao: 'pendente' } });
       if (minha !== versao) return;
       const mensagens = r.mensagens ?? [];
-      const links = [
-        linkDoTelegram(assistente, { class: 'mais-link', texto: 'Configurar Telegram' }),
-        linkDoWhatsApp(assistente, { class: 'mais-link', texto: 'Configurar WhatsApp' }),
-      ].filter(Boolean);
-      atalhos.replaceChildren(...links);
-      atalhos.hidden = links.length === 0;
-      atalhos.className = atalhos.hidden ? '' : 'conferir__acoes';
       lista.replaceChildren(mensagens.length
         ? el('ul', { class: 'conferir__itens' }, mensagens.map(item))
         : cartao(vazio({

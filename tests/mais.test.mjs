@@ -1,49 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { textoDoAssistente, tenantDaSessao, ORGANIZACAO_PERFIL } from '../src/web/mais.js';
-import * as mais from '../src/web/mais.js';
-import { montarCasca, mostrarAssistenteNaLateral } from '../src/web/casca.js';
-import { iniciarPrimeiroAcesso } from '../src/web/primeiro-acesso.js';
+import { clicar, comDocumento } from './apoio-dom.mjs';
 
-// Árvore DOM mínima para executar os renderizadores reais, sem rede/browser
-// instrumentado. Não substitui a prova hospedada do fluxo de cadastro.
-async function comDocumento(fazer) {
-  const anteriores = { document: globalThis.document, localStorage: globalThis.localStorage };
-  class No {
-    constructor(tag) { this.tagName = tag; this.childNodes = []; this.attrs = {}; this.dataset = {}; this.style = {}; this.eventos = {}; }
-    set textContent(texto) { this.texto = String(texto); this.childNodes = []; }
-    get textContent() { return (this.texto ?? '') + this.childNodes.map(n => n.textContent).join(''); }
-    get lastChild() { return this.childNodes.at(-1) ?? null; }
-    setAttribute(k, v) { this.attrs[k] = String(v); }
-    removeAttribute(k) { delete this.attrs[k]; }
-    addEventListener(k, v) { this.eventos[k] = v; }
-    appendChild(n) { this.childNodes.push(n); n.parentNode = this; return n; }
-    insertBefore(n, ref) { this.childNodes.splice(this.childNodes.indexOf(ref), 0, n); n.parentNode = this; return n; }
-    append(...nos) { nos.filter(Boolean).forEach(n => this.appendChild(n)); }
-    replaceChildren(...nos) { this.texto = ''; this.childNodes = []; this.append(...nos); }
-    remove() { this.parentNode.childNodes = this.parentNode.childNodes.filter(n => n !== this); }
-    focus() { this.focado = true; }
-    querySelector(seletor) { return todos(this).find(n => seletor.startsWith('.') ? n.className?.split(' ').includes(seletor.slice(1)) : n.tagName === seletor) ?? null; }
-  }
-  const todos = n => n.childNodes.flatMap(c => [c, ...todos(c)]);
-  const lateral = new No('aside');
-  const area = new No('main');
-  const memoria = new Map([['financas.primeiroAcesso.tenant.teste-ui', 'whatsapp']]);
-  globalThis.document = {
-    createElement: t => new No(t), createElementNS: (_, t) => new No(t),
-    createTextNode: t => Object.assign(new No('#text'), { textContent: t }),
-    getElementById: id => id === 'lateral-acoes' ? lateral : null,
-    querySelector: s => lateral.querySelector(s),
-    body: { classList: { add() {}, remove() {} } },
-  };
-  globalThis.localStorage = { getItem: k => memoria.get(k), setItem: (k, v) => memoria.set(k, v) };
-  try { return await fazer({ lateral, area, todos, memoria }); }
-  finally {
-    for (const [k, v] of Object.entries(anteriores)) {
-      if (v === undefined) delete globalThis[k]; else globalThis[k] = v;
-    }
-  }
-}
+// Instala o handler de teclado real do modal durante a importação dos componentes.
+const [mais, casca, primeiroAcesso, { renderAtendimento }] = await comDocumento(() => Promise.all([
+  import('../src/web/mais.js'),
+  import('../src/web/casca.js'),
+  import('../src/web/primeiro-acesso.js'),
+  import('../src/web/atendimento.js'),
+]));
+const { textoDoAssistente, tenantDaSessao, ORGANIZACAO_PERFIL } = mais;
+const { montarCasca, mostrarAssistenteNaLateral } = casca;
+const { iniciarPrimeiroAcesso } = primeiroAcesso;
+
 
 test('os pontos de entrada do assistente oferecem somente o Telegram disponível', () => comDocumento(({ todos }) => {
   for (const assistente of [undefined, null, {}, { whatsapp: { disponivel: true }, instagram: { disponivel: true } },
@@ -252,4 +221,108 @@ test('Tela do Telegram oferece vínculo só no Plus e mantém o acesso ao histó
   assert.equal(temAcaoDeVinculo(plusSemBot), false);
   assert.equal(mais.linkDoTelegram({ telegram: { disponivel: false, exigePlus: true } }), null);
   assert.equal(mais.linkDoTelegram({ telegram: { disponivel: true } }).attrs.href, '#/telegram');
+}));
+
+test('Telegram mantém o link e permite verificar novamente após falha transitória', () => comDocumento(async ({ todos }) => {
+  let consultas = 0;
+  const api = async (rota) => {
+    if (rota === '/api/assistente/telegram/vincular') return { url: 'https://t.me/bot_sintetico' };
+    assert.equal(rota, '/api/assistente');
+    consultas++;
+    if (consultas === 2) throw new Error('Falha transitória sintética');
+    return { telegram: { disponivel: true, vinculado: consultas === 3 } };
+  };
+  const tela = await mais.renderTelegram(api);
+  const buscarBotao = rotulo => todos(tela).find(no => no.tagName === 'button' && no.textContent === rotulo);
+  await clicar(buscarBotao('Gerar link de vínculo'));
+  await clicar(buscarBotao('Verificar vínculo'));
+
+  const erro = todos(tela).find(no => no.attrs.role === 'alert');
+  assert.match(erro?.textContent ?? '', /não foi possível verificar o vínculo/i);
+  assert.ok(todos(tela).some(no => no.attrs.href === 'https://t.me/bot_sintetico'));
+  assert.equal(buscarBotao('Verificar vínculo')?.disabled, false);
+
+  await clicar(buscarBotao('Verificar vínculo'));
+  assert.match(tela.textContent, /Chat vinculado/);
+  assert.doesNotMatch(tela.textContent, /não foi possível verificar o vínculo/i);
+}));
+
+test('Atendimento permite cancelar o diálogo e encerra uma vez após a confirmação', t => comDocumento(async ({ area, body, todos }) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const operador of [false, true]) {
+    const base = operador ? '/api/admin/atendimento' : '/api/atendimento';
+    const conversa = { protocolo: 'sintetica', categoria: 'duvida', atualizada_em: '2026-12-08T15:00:00Z' };
+    const chamadasDeEncerramento = [];
+    const tela = await renderAtendimento(async (rota, opcoes) => {
+      if (rota === base) return { conversas: [conversa], proxima_pagina: null };
+      if (rota === base + '/sintetica') return { conversa, antes: null, mensagens: [] };
+      assert.equal(rota, base + '/sintetica/encerrar');
+      chamadasDeEncerramento.push(opcoes.metodo);
+      return { ...conversa, encerrada_em: '2026-12-08T16:00:00Z', encerrada_por: operador ? 'equipe' : 'cliente' };
+    }, { operador });
+    area.replaceChildren(tela);
+    await clicar(todos(tela).find(no => no.tagName === 'button' && no.textContent.startsWith('Dúvida')));
+    const acao = todos(tela).find(no => no.tagName === 'button' && no.textContent === 'Encerrar atendimento');
+    const dialogo = () => todos(body).find(no => no.attrs.role === 'dialog');
+    const botaoDoDialogo = (janela, rotulo) => todos(janela).find(no => no.tagName === 'button'
+      && (no.textContent === rotulo || no.attrs['aria-label'] === rotulo));
+    const saídas = [
+      ['Cancelar', janela => clicar(botaoDoDialogo(janela, 'Cancelar'))],
+      ['X', janela => clicar(botaoDoDialogo(janela, 'Fechar'))],
+      ['Escape', () => document.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' }))],
+      ['fundo', janela => clicar(janela.parentNode)],
+    ];
+    for (const [nome, sair] of saídas) {
+      const fechamento = clicar(acao);
+      assert.ok(dialogo(), 'deve abrir a confirmação');
+      await sair(dialogo());
+      const resultado = await Promise.race([
+        fechamento.then(() => 'resolvido'),
+        new Promise(resolve => setImmediate(() => resolve('pendente'))),
+      ]);
+      assert.equal(resultado, 'resolvido', nome);
+      assert.equal(dialogo(), undefined, nome);
+      assert.equal(acao.disabled, false, nome);
+      assert.equal(acao.hidden, false, nome);
+      assert.equal(chamadasDeEncerramento.length, 0, nome);
+    }
+    const fechamento = clicar(acao);
+    await clicar(acao);
+    assert.equal(todos(body).filter(no => no.attrs.role === 'dialog').length, 1);
+    await clicar(botaoDoDialogo(dialogo(), 'Encerrar atendimento'));
+    await fechamento;
+    assert.deepEqual(chamadasDeEncerramento, ['POST']);
+    assert.equal(acao.hidden, true);
+    assert.match(tela.textContent, /Atendimento encerrado/);
+  }
+}));
+
+test('Telegram mantém somente as ações de revogação e o histórico após downgrade', () => comDocumento(async ({ todos }) => {
+  const telegram = { disponivel: false, exigePlus: true, vinculado: true, iaAtiva: true };
+  const escritas = [];
+  const tela = await mais.renderTelegram(async (rota, opcoes) => {
+    if (rota === '/api/assistente') return { telegram: { ...telegram } };
+    escritas.push([rota, opcoes]);
+    if (rota === '/api/assistente/telegram/ia') telegram.iaAtiva = false;
+    if (rota === '/api/assistente/telegram/vinculo') telegram.vinculado = false;
+    return {};
+  });
+  const temHistorico = () => todos(tela).some(no => no.attrs.href === '#/telegram/lancamentos');
+  const botoes = () => todos(tela).filter(no => no.tagName === 'button');
+  const acionar = rotulo => clicar(botoes().find(no => no.textContent === rotulo));
+  const rotulos = () => botoes().map(no => no.textContent);
+
+  assert.deepEqual(rotulos(), ['Desvincular chat', 'Desativar IA']);
+  assert.ok(temHistorico());
+  assert.ok(!todos(tela).some(no => no.attrs.href === '#/lancamentos/conferir'));
+
+  await acionar('Desativar IA');
+  assert.deepEqual(rotulos(), ['Desvincular chat']);
+  await acionar('Desvincular chat');
+  assert.deepEqual(rotulos(), []);
+  assert.ok(temHistorico());
+  assert.deepEqual(escritas, [
+    ['/api/assistente/telegram/ia', { metodo: 'PUT', corpo: { ativa: false } }],
+    ['/api/assistente/telegram/vinculo', { metodo: 'DELETE' }],
+  ]);
 }));

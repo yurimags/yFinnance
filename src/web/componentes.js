@@ -406,7 +406,7 @@ let focoAnterior = null;
 
 const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) {
+export function modal(titulo, conteudo, { acoes = [], largura = '38rem', aoFechar = null } = {}) {
   fecharModal();
 
   const corpo = el('div', { class: 'modal__corpo' }, [].concat(conteudo));
@@ -429,7 +429,7 @@ export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) 
 
   document.body.appendChild(fundo);
   document.body.classList.add('travado');
-  modalAberto = { fundo, caixa: caixaModal, fecharPeloUsuario };
+  modalAberto = { fundo, caixa: caixaModal, fecharPeloUsuario, aoFechar };
 
   const focavel = caixaModal.querySelector('input, select, textarea, button:not(.modal__fechar)');
   (focavel ?? caixaModal).focus?.();
@@ -443,7 +443,8 @@ export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) 
 export function fecharModal() {
   if (!modalAberto) return;
 
-  modalAberto.fundo.remove();
+  const { fundo, aoFechar } = modalAberto;
+  fundo.remove();
   modalAberto = null;
   document.body.classList.remove('travado');
   // `isConnected`: o elemento de origem pode ter sido substituído pelo
@@ -451,6 +452,7 @@ export function fecharModal() {
   if (focoAnterior?.isConnected) focoAnterior.focus?.();
   else document.getElementById('conteudo')?.focus?.();
   focoAnterior = null;
+  aoFechar?.();
 }
 
 globalThis.document?.addEventListener('keydown', (e) => {
@@ -488,11 +490,17 @@ globalThis.document?.addEventListener('keydown', (e) => {
  */
 export function confirmar(titulo, mensagem, { rotuloConfirmar = 'Confirmar', perigo = false } = {}) {
   return new Promise((resolve) => {
+    let confirmado = false;
     const acoes = [
-      botao('Cancelar', () => { fecharModal(); resolve(false); }, { classe: 'botao--fantasma' }),
-      botao(rotuloConfirmar, () => { fecharModal(); resolve(true); }, { classe: perigo ? 'botao--perigo' : 'botao--forte' }),
+      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
+      botao(rotuloConfirmar, () => {
+        confirmado = true;
+        fecharModal();
+      }, { classe: perigo ? 'botao--perigo' : 'botao--forte' }),
     ];
-    modal(titulo, el('p', { class: 'modal__texto', texto: mensagem }), { acoes, largura: '30rem' });
+    modal(titulo, el('p', { class: 'modal__texto', texto: mensagem }), {
+      acoes, largura: '30rem', aoFechar: () => resolve(confirmado),
+    });
   });
 }
 

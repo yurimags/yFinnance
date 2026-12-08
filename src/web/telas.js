@@ -1355,10 +1355,10 @@ TELAS.importar = {
     ], { nota: 'Extensões aceitas: .ofx, .qfx, .csv, .txt e .pdf. Os arquivos ficam guardados por 30 dias para a importação; os lançamentos ficam.' }));
 
     const marcados = new Set();
-    const importarMarcados = botao('Importar marcados', () => {
+    const importarMarcados = botao('Importar marcados', async () => {
       const escolhidos = arquivos.arquivos.filter((a) => marcados.has(a.arquivo_id));
       if (escolhidos.length === 0) { aviso('Marque ao menos um arquivo.', 'atencao'); return; }
-      assistenteDeImportacao(escolhidos);
+      await assistenteDeImportacao(escolhidos);
     }, { classe: 'botao--forte botao--mini' });
 
     raiz.appendChild(secao('Arquivos enviados', arquivos.arquivos.length === 0
@@ -1416,14 +1416,6 @@ TELAS.importar = {
 };
 
 async function assistenteDeImportacao(arquivosEscolhidos) {
-  const contas = opcoesConta();
-  if (contas.length === 0) {
-    modal('Nenhuma conta cadastrada', el('p', { class: 'modal__texto', texto: 'Crie a conta de destino antes de importar.' }), {
-      acoes: [botao('Ir para Contas', () => { fecharModal(); irPara('contas'); }, { classe: 'botao--forte' })],
-    });
-    return;
-  }
-
   const lista = Array.isArray(arquivosEscolhidos) ? arquivosEscolhidos : [arquivosEscolhidos];
   const primeiro = lista[0];
   const varios = lista.length > 1;
@@ -1435,37 +1427,25 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
 
   const corpo = el('div', { class: 'formulario' });
   const areaCsv = el('div', { class: 'formulario__grupo oculto' });
-  const areaPdf = el('div', { class: 'formulario__grupo oculto' });
+  const areaFatura = el('div', { class: 'formulario__grupo oculto' });
 
   const selFormato = selecao('formato', [
-    { valor: 'ofx', rotulo: 'OFX — extrato' },
+    { valor: 'ofx', rotulo: 'OFX — extrato ou fatura' },
     { valor: 'csv_conta', rotulo: 'CSV — extrato de conta' },
     { valor: 'csv_fatura', rotulo: 'CSV — fatura de cartão' },
     { valor: 'pdf_fatura', rotulo: 'PDF — fatura de cartão' },
     { valor: 'pdf_conta', rotulo: 'PDF — extrato de conta' },
   ], formatoInicial);
 
-  // Fatura vai para o cartão: a conta de destino já sugere o primeiro cartão.
-  const ehFatura = (f) => f === 'csv_fatura' || f === 'pdf_fatura';
-  // E extrato vai para uma conta que não é cartão.
+  const ehFatura = (formato) => formato === 'csv_fatura' || formato === 'pdf_fatura';
   const ativas = estado.contas.filter((c) => !c.arquivada);
-  const cartaoPadrao = ativas.find((c) => c.tipo === 'cartao_credito');
-  const contaPadrao = ativas.find((c) => c.tipo !== 'cartao_credito');
-  const sugerida = ehFatura(formatoInicial) ? cartaoPadrao : contaPadrao;
-  const selConta = selecao('conta_id', contas, sugerida ? sugerida.conta_id : contas[0].valor);
-
-  const alternar = () => {
-    areaCsv.classList.toggle('oculto', !selFormato.value.startsWith('csv'));
-    areaPdf.classList.toggle('oculto', !ehFatura(selFormato.value));
-    q(corpo, 'inverter_sinal').checked = selFormato.value === 'csv_fatura';
-    q(corpo, 'inverter_sinal').closest('label').classList.toggle('oculto', !selFormato.value.startsWith('csv'));
-    const selecionada = ativas.find((c) => Number(c.conta_id) === Number(selConta.value));
-    if (ehFatura(selFormato.value) !== (selecionada?.tipo === 'cartao_credito')) {
-      const destino = ehFatura(selFormato.value) ? cartaoPadrao : contaPadrao;
-      if (destino) selConta.value = destino.conta_id;
-    }
-  };
-  selFormato.addEventListener('change', alternar);
+  const selConta = selecao('conta_id', [], '', { 'aria-labelledby': 'importacao-rotulo-destino', 'aria-describedby': 'importacao-dica-destino' });
+  const rotuloDestino = el('span', { id: 'importacao-rotulo-destino', class: 'campo__rotulo' });
+  const dicaDestino = el('span', { id: 'importacao-dica-destino', class: 'campo__dica' });
+  const campoDestino = el('label', { class: 'campo' }, [rotuloDestino, selConta, dicaDestino]);
+  const semDestino = el('div', { class: 'formulario__grupo oculto' });
+  const campoSinal = caixa('inverter_sinal', formatoInicial === 'csv_fatura', 'Inverter sinal (fatura lista compra como positivo)');
+  const inverterSinal = q(campoSinal, 'inverter_sinal');
 
   const areaMapeamento = el('div', {});
   areaCsv.append(
@@ -1518,15 +1498,31 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
     );
   }
 
-  areaPdf.append(varios
-    ? el('p', {
-      class: 'campo__dica',
-      texto: 'Com várias faturas, cada uma usa o mês de referência que ela mesma declara. Se o app não achar o mês de alguma, importe essa fatura sozinha e informe o mês.',
-    })
-    : campo('Mês de referência da fatura', texto('mes_referencia', '', { placeholder: 'AAAA-MM (ex.: 2026-08)' }), {
-      dica: 'A fatura costuma omitir o ano nos lançamentos, e é o mês dela que diz em que fatura cada parcela cai. '
-        + 'Deixe vazio para o app tentar deduzir do texto — e confira o resultado.',
-    }));
+  const dicaMes = el(varios ? 'p' : 'span', { id: 'importacao-dica-mes', class: 'campo__dica' });
+  const erroMes = el('span', { id: 'importacao-erro-mes', class: 'campo__erro oculto', role: 'alert' });
+  const entradaMes = varios ? null : texto('mes_referencia', '', {
+    placeholder: 'AAAA-MM (ex.: 2026-08)', 'aria-labelledby': 'importacao-rotulo-mes',
+    'aria-describedby': 'importacao-dica-mes importacao-erro-mes',
+  });
+  areaFatura.append(varios ? dicaMes : el('label', { class: 'campo' }, [
+    el('span', { id: 'importacao-rotulo-mes', class: 'campo__rotulo', texto: 'Mês de referência da fatura (opcional)' }),
+    entradaMes, dicaMes, erroMes,
+  ]));
+
+  function limparErroMes() {
+    erroMes.textContent = '';
+    erroMes.classList.add('oculto');
+    entradaMes?.removeAttribute('aria-invalid');
+  }
+
+  function exibirErroMes(mensagem) {
+    erroMes.textContent = mensagem;
+    erroMes.classList.remove('oculto');
+    entradaMes.setAttribute('aria-invalid', 'true');
+    entradaMes.focus();
+  }
+
+  entradaMes?.addEventListener('input', limparErroMes);
 
   /**
    * A TRILHA da importação — a tela-assinatura do app.
@@ -1549,16 +1545,27 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
     ...(formatos.size > 1
       ? [el('div', { class: 'aviso' }, ['Os arquivos marcados parecem ser de formatos diferentes. Importe juntos só extratos ou faturas da mesma conta.'])]
       : []),
-    campo('Conta ou cartão de destino', selConta),
     campo('Formato', selFormato),
-    caixa('inverter_sinal', formatoInicial === 'csv_fatura', 'Inverter sinal (fatura lista compra como positivo)'),
+    campoDestino,
+    semDestino,
+    campoSinal,
     areaCsv,
-    areaPdf,
+    areaFatura,
   );
-  alternar();
 
   const gerarPrevia = async () => {
-    if (selFormato.value.startsWith('csv') && mapeamentoAtual) {
+    const formato = selFormato.value;
+    const destino = selConta.value;
+    if (!destino || selConta.disabled) return;
+
+    const mes = ehFatura(formato) ? entradaMes?.value.trim() || null : null;
+    limparErroMes();
+    if (mes && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) {
+      exibirErroMes('Informe o mês no formato AAAA-MM, por exemplo 2026-08, ou deixe em branco.');
+      return;
+    }
+
+    if (formato.startsWith('csv') && mapeamentoAtual) {
       mapeamentoAtual = {};
       for (const chave of ['data', 'descricao', 'valor', 'entrada', 'saida', 'identificador', 'contraparte', 'parcela']) {
         const v = val(corpo, `col_${chave}`);
@@ -1567,23 +1574,85 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
     }
     const parametros = {
       arquivo_ids: lista.map((a) => a.arquivo_id),
-      conta_id: Number(val(corpo, 'conta_id')),
-      formato: selFormato.value,
+      conta_id: Number(destino),
+      formato,
       mapeamento: mapeamentoAtual,
       tem_cabecalho: temCabecalhoAtual,
-      inverter_sinal: q(corpo, 'inverter_sinal').checked,
-      mes_referencia: varios ? null : (val(corpo, 'mes_referencia') || null),
+      inverter_sinal: inverterSinal.checked,
+      mes_referencia: mes,
     };
-    const previa = await api('/api/importar/previa', { metodo: 'POST', corpo: parametros });
-    fecharModal();
-    telaDePrevia(previa, parametros);
+    const controles = [selFormato, selConta, entradaMes].filter(Boolean);
+    for (const controle of controles) controle.disabled = true;
+    try {
+      const previa = await api('/api/importar/previa', { metodo: 'POST', corpo: parametros });
+      if (!corpo.isConnected) return;
+      fecharModal();
+      telaDePrevia(previa, parametros);
+    } catch (e) {
+      if (!corpo.isConnected) return;
+      if (e.campo !== 'mes_referencia' || !entradaMes || !ehFatura(formato)) throw e;
+      entradaMes.disabled = false;
+      exibirErroMes(e.message);
+    } finally {
+      for (const controle of controles) controle.disabled = false;
+    }
   };
 
+  const previsualizar = botao('Pré-visualizar', gerarPrevia, { classe: 'botao--forte' });
+  function alternar() {
+    const formato = selFormato.value;
+    const fatura = ehFatura(formato);
+    const ofx = formato === 'ofx';
+    const csv = formato.startsWith('csv');
+    const destinos = ativas.filter(c => ofx || (c.tipo === 'cartao_credito') === fatura);
+    const anterior = selConta.value;
+    const escolha = destinos.some(c => String(c.conta_id) === anterior) ? anterior
+      : destinos.length === 1 ? String(destinos[0].conta_id) : '';
+    const tipoDestino = ofx ? 'conta ou cartão' : fatura ? 'cartão' : 'conta';
+
+    rotuloDestino.textContent = ofx ? 'Conta ou cartão de destino' : fatura ? 'Cartão de destino' : 'Conta de destino';
+    dicaDestino.textContent = ofx ? 'Use uma conta para extrato bancário ou um cartão para fatura OFX.' : '';
+    dicaDestino.classList.toggle('oculto', !ofx);
+    selConta.replaceChildren(
+      el('option', { value: '', texto: `Selecione ${tipoDestino}`, disabled: true }),
+      ...destinos.map(c => el('option', { value: c.conta_id, texto: `${c.nome} — ${rotuloTipoConta(c.tipo)}` })),
+    );
+    selConta.value = escolha;
+    selConta.disabled = destinos.length === 0;
+    semDestino.classList.toggle('oculto', destinos.length > 0);
+    if (destinos.length === 0) {
+      semDestino.replaceChildren(
+        el('p', { class: 'campo__dica', texto: fatura
+          ? 'Cadastre um cartão de crédito para importar esta fatura. O arquivo continuará em Arquivos enviados.'
+          : 'Cadastre uma conta para importar este arquivo. Ele continuará em Arquivos enviados.' }),
+        botao(fatura ? 'Cadastrar cartão' : 'Cadastrar conta',
+          () => formularioConta(null, fatura ? 'cartao_credito' : 'conta_corrente'), { classe: 'botao--mini' }),
+      );
+    } else {
+      semDestino.replaceChildren();
+    }
+    previsualizar.disabled = !escolha;
+
+    areaCsv.classList.toggle('oculto', !csv);
+    campoSinal.classList.toggle('oculto', !csv);
+    inverterSinal.checked = formato === 'csv_fatura';
+    areaFatura.classList.toggle('oculto', !fatura);
+    limparErroMes();
+    if (fatura) dicaMes.textContent = formato === 'pdf_fatura'
+      ? varios
+        ? 'O app tenta deduzir o mês de cada PDF. Se faltar o mês de uma fatura, importe o arquivo sozinho e informe o mês.'
+        : 'Deixe em branco para o app tentar deduzir o mês do PDF. Confira o resultado na prévia.'
+      : varios
+        ? 'O app usa as datas das compras e o fechamento do cartão. Para informar o mês de uma fatura com parcelas, importe o arquivo sozinho.'
+        : 'Em branco, o app usa as datas das compras e o fechamento do cartão. Se houver compras já parceladas, informe o mês da fatura para associar as parcelas corretamente.';
+  }
+
+  selConta.addEventListener('change', () => { previsualizar.disabled = !selConta.value; });
+  selFormato.addEventListener('change', alternar);
+  alternar();
+
   modal(varios ? `Importar ${lista.length} arquivos` : `Importar ${primeiro.nome}`, corpo, {
-    acoes: [
-      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-      botao('Pré-visualizar', gerarPrevia, { classe: 'botao--forte' }),
-    ],
+    acoes: [botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }), previsualizar],
     largura: '48rem',
   });
 }
@@ -2209,7 +2278,10 @@ TELAS.faturas = {
     // Os três números que se procura ao abrir a fatura: quanto está aberto
     // agora, o que já venceu e não foi pago, e quanto do limite sobrou.
     const aberta = faturas.find((f) => f.status === 'aberta');
-    const vencidas = faturas.filter((f) => f.status === 'vencida');
+    const hoje = F.hojeISO();
+    // O status indica o fechamento. O Fluxo de caixa apura o atraso pelo vencimento e pelo pagamento.
+    const vencidas = faturas.filter((f) => f.data_vencimento && f.data_vencimento <= hoje
+      && f.pagamento_transacao_id == null && (f.total_centavos ?? 0) !== 0);
     const atrasado = vencidas.reduce((s, f) => s + Math.abs(f.total_centavos ?? 0), 0);
     const usado = Math.abs(conta.saldo_centavos ?? 0);
     const limite = conta.limite_total_centavos ?? 0;
