@@ -127,6 +127,40 @@ test('Minha assinatura troca os dois preços juntos e envia somente o ID do plan
   }
 }));
 
+test('Minha assinatura seleciona a oferta USD e envia mercado e Price do ciclo escolhido', () => comDocumento(async ({ todos }) => {
+  const localAnterior = globalThis.location;
+  globalThis.location = { search: '', assign() {} };
+  const chamadas = [];
+  try {
+    const pagina = await mais.renderMinhaAssinatura(async (rota, opcoes) => {
+      chamadas.push([rota, opcoes]);
+      if (rota === '/api/cobranca/adesao') return { url: 'https://checkout.stripe.com/fixture' };
+      const us = rota.endsWith('?mercado=US');
+      const planos = [[us ? 499 : 1190, 'month', 1], [us ? 4499 : 11290, 'year', 1]]
+        .map(([centavos, intervalo, intervalo_total]) => ({
+          nivel: 'basico', id: (us ? 'us-' : 'br-') + intervalo, moeda: us ? 'usd' : 'brl', centavos, intervalo, intervalo_total,
+        }));
+      return { pode_aderir: true, oferta: { mercado: us ? 'US' : 'BR', mercados: ['BR', 'US'], planos, dias_de_teste: 3 } };
+    });
+    const achar = predicado => todos(pagina).find(predicado);
+    const seletor = achar(no => no.tagName === 'select');
+    assert.equal(seletor.value, 'BR');
+    assert.match(pagina.textContent, /R\$\s11,90/);
+    seletor.value = 'US';
+    await seletor.eventos.change();
+    assert.equal(chamadas.at(-1)[0], '/api/cobranca/minha-assinatura?mercado=US');
+    assert.match(pagina.textContent, /\$4\.99/);
+    assert.doesNotMatch(pagina.textContent, /R\$\s11,90/);
+    achar(no => no.tagName === 'input' && no.attrs.value === 'year-1').eventos.change();
+    assert.match(pagina.textContent, /\$44\.99 por ano/);
+    await achar(no => no.tagName === 'button' && no.textContent === 'Escolher Básico').eventos.click();
+    assert.deepEqual(chamadas.at(-1), ['/api/cobranca/adesao', { metodo: 'POST', corpo: { plano: 'us-year', mercado: 'US' } }]);
+  } finally {
+    if (localAnterior === undefined) delete globalThis.location;
+    else globalThis.location = localAnterior;
+  }
+}));
+
 test('a exclusão usa o tenant da sessão multi-assinante', () => {
   const sessao = (dados) => `cabecalho.${Buffer.from(JSON.stringify(dados)).toString('base64url')}.assinatura`;
   assert.equal(tenantDaSessao(sessao({ ten: 't-galeria' })), 't-galeria');

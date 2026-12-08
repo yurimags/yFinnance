@@ -6,7 +6,7 @@
  */
 import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal, decodificar } from './componentes.js';
 import { TELAS, ORDEM_TELAS } from './telas.js';
-import { cartao, botaoAcao } from './pecas.js';
+import { cartao, botaoAcao, seletorDeMercado } from './pecas.js';
 import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea, marcarPendencias, mostrarAssistenteNaLateral } from './casca.js';
 import { atualizarAbas } from './lancamentos.js';
 import { CHAVE, lerPreferencia, aplicar } from './tema.js';
@@ -671,6 +671,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
   const planos = oferta?.planos ?? (oferta?.plano ? [oferta.plano] : []);
   const planoInicial = planos.find((plano) => plano.id === parametrosDaConta.get('plano')) ?? planos[0];
   const temPlanos = planos.length > 0;
+  const mercado = oferta?.mercado ?? 'BR';
   const dias = oferta?.dias_de_teste;
   const periodoDeTeste = dias === 1 ? '1 dia' : dias + ' dias';
   const subtitulos = {
@@ -679,12 +680,16 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
     entrar: 'Acesse sua conta para acompanhar suas finanças.',
   };
   if (etapa === 'plano') {
+    const seletor = seletorDeMercado(oferta, (valor) => {
+      location.assign('/?cadastro=1' + (valor === 'US' ? '&mercado=US' : ''));
+    });
+    if (seletor) formulario.append(seletor);
     if (temPlanos) {
       const termos = el('p', { class: 'cadastro__dica', id: 'cadastro-plano-termos', texto: oferta.teste
         ? 'O Checkout é de teste e não faz cobranças reais.'
         : 'Após o teste, adicione um meio de pagamento para manter o acesso.' });
       const cartoes = planos.map((plano, i) => {
-        const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: plano.moeda.toUpperCase() });
+        const moeda = new Intl.NumberFormat(mercado === 'US' ? 'en-US' : 'pt-BR', { style: 'currency', currency: plano.moeda });
         const unidades = { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'], year: ['ano', 'anos'] };
         const unidade = unidades[plano.intervalo];
         const periodo = plano.intervalo_total === 1 ? unidade?.[0] : plano.intervalo_total + ' ' + unidade?.[1];
@@ -733,7 +738,9 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
     } else {
       formulario.append(el('p', { class: 'cadastro__indisponivel', role: 'status' }, [
         cadastroFechado ? 'O cadastro está fechado no momento.' : 'O plano está indisponível no momento. ',
-        cadastroFechado ? null : el('a', { class: 'cadastro__link', href: '/?cadastro=1', texto: 'Tentar novamente' }),
+        cadastroFechado && !parametrosDaConta.has('mercado') ? null : el('a', {
+          class: 'cadastro__link', href: '/?cadastro=1', texto: parametrosDaConta.has('mercado') ? 'Ver oferta do Brasil' : 'Tentar novamente',
+        }),
       ]));
     }
   } else if (etapa === 'concluir') {
@@ -761,10 +768,11 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
         if (oferta.url_cadastro) {
           const destino = new URL(oferta.url_cadastro);
           destino.searchParams.set('plano', plano);
+          if (mercado === 'US') destino.searchParams.set('mercado', mercado);
           location.assign(destino.href);
           return;
         }
-        const r = await requisitar('/api/cadastro/checkout', { metodo: 'POST', corpo: { plano } });
+        const r = await requisitar('/api/cadastro/checkout', { metodo: 'POST', corpo: { plano, mercado } });
         if (new URL(r.url).origin !== 'https://checkout.stripe.com') throw new Error('O Checkout retornou um endereço inesperado.');
         location.assign(r.url);
       } else {
@@ -812,7 +820,8 @@ async function iniciar() {
     let cadastroFechado = false;
     let cadastroDisponivel = Boolean(checkout || criar);
     if (!checkout) {
-      try { oferta = await requisitar('/api/cadastro/oferta'); cadastroDisponivel = true; }
+      const mercado = criar && parametrosDaConta.get('mercado') === 'US' ? '?mercado=US' : '';
+      try { oferta = await requisitar('/api/cadastro/oferta' + mercado); cadastroDisponivel = true; }
       catch (e) {
         cadastroFechado = e.status === 401 || e.status === 404;
         if (e.status === 502 || e.status === 503) cadastroDisponivel = true;

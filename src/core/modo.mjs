@@ -202,6 +202,29 @@ export function configHospedado(env = process.env) {
       stripe.precosPlus = precosPlus;
     }
   }
+  const basicoUsd = String(env.STRIPE_BASICO_USD_PRECOS ?? '').trim();
+  const plusUsd = String(env.STRIPE_PLUS_USD_PRECOS ?? '').trim();
+  const portalUsd = String(env.STRIPE_USD_PORTAL_CONFIGURATION ?? '').trim();
+  stripe.ofertaUsd = String(env.STRIPE_USD_OFERTA ?? '').trim() === '1';
+  if (basicoUsd || plusUsd || portalUsd || stripe.ofertaUsd) {
+    const precosBasicoUsd = basicoUsd.split(',').map((id) => id.trim());
+    const precosPlusUsd = plusUsd.split(',').map((id) => id.trim());
+    const usd = [...precosBasicoUsd, ...precosPlusUsd];
+    const brl = [stripe.priceId, ...(stripe.precosDeCadastro ?? []),
+      ...(stripe.precosBasico ?? []), ...(stripe.precosPlus ?? [])];
+    if (!stripe.precosBasico || !stripe.precosPlus || precosBasicoUsd.length !== 4 || precosPlusUsd.length !== 4
+      || new Set(usd).size !== usd.length || usd.some(id => !/^price_[A-Za-z0-9]+$/.test(id) || brl.includes(id))) {
+      faltando.push('STRIPE_BASICO_USD_PRECOS e STRIPE_PLUS_USD_PRECOS exigem quatro IDs por plano, distintos dos preços BRL, na ordem mensal, trimestral, semestral e anual');
+    } else {
+      stripe.precosBasicoUsd = precosBasicoUsd;
+      stripe.precosPlusUsd = precosPlusUsd;
+    }
+    if (!/^bpc_[A-Za-z0-9]+$/.test(portalUsd)) {
+      faltando.push('STRIPE_USD_PORTAL_CONFIGURATION exige o ID da configuração de Portal em USD');
+    } else {
+      stripe.portalUsd = portalUsd;
+    }
+  }
   if (webhookSecrets.length === 0) {
     faltando.push('STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)');
   } else if (webhookSecrets.some(s => !/^whsec_[A-Za-z0-9_]{26,}$/.test(s))) {

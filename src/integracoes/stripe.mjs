@@ -443,6 +443,13 @@ export async function assinaturaDoCliente(assinante, stripe, { buscar } = {}) {
   }
 }
 
+export async function configuracaoDoPortal(assinante, stripe, opcoes) {
+  if (!stripe?.portalUsd) return { configuracao: await configuracaoDoCliente(assinante, stripe, opcoes) };
+  const { configuracao, assinatura } = await assinaturaDoCliente(assinante, stripe, opcoes);
+  if (!configuracao.portalUsd || assinatura?.currency !== 'usd') return { configuracao };
+  return { configuracao, configuracaoUsd: configuracao.portalUsd };
+}
+
 export async function configuracaoDoCliente(assinante, stripe, opcoes) {
   if (!stripe?.sandbox) return stripe;
   return (await assinaturaDoCliente(assinante, stripe, opcoes)).configuracao;
@@ -463,9 +470,22 @@ export async function cancelarAntesDeExcluir({ assinante, stripe, buscar = globa
 }
 
 export function planoDoPreco(id, configuracao) {
-  if (configuracao.precosPlus?.includes(id)) return 'plus';
-  if (configuracao.precosBasico?.includes(id)) return 'basico';
+  if (configuracao.precosPlus?.includes(id) || configuracao.precosPlusUsd?.includes(id)) return 'plus';
+  if (configuracao.precosBasico?.includes(id) || configuracao.precosBasicoUsd?.includes(id)) return 'basico';
   return null;
+}
+
+export function moedaDoPreco(id, configuracao) {
+  if (configuracao.precosPlusUsd?.includes(id) || configuracao.precosBasicoUsd?.includes(id)) return 'usd';
+  return null;
+}
+
+function itemDoPlano(itens, objeto, configuracao) {
+  if (itens?.has_more !== false || itens.data?.length !== 1) return false;
+  const { price, quantity } = itens.data[0];
+  const moeda = configuracao.moeda ?? moedaDoPreco(price?.id, configuracao);
+  return precoReconhecido(price?.id, configuracao) && quantity === 1
+    && (!moeda || (objeto.currency === moeda && price.currency === moeda));
 }
 
 function precoReconhecido(id, configuracao) {
@@ -474,10 +494,7 @@ function precoReconhecido(id, configuracao) {
 }
 
 export function assinaturaDoPlano(assinatura, configuracao) {
-  const itens = assinatura?.items;
-  return assinatura?.livemode === configuracao.livemode && itens?.has_more === false
-    && itens.data?.length === 1 && precoReconhecido(itens.data[0].price?.id, configuracao)
-    && itens.data[0].quantity === 1;
+  return assinatura?.livemode === configuracao.livemode && itemDoPlano(assinatura?.items, assinatura, configuracao);
 }
 
 /** O evento é um aviso: fatura antiga e empate de created não determinam acesso. */
@@ -523,12 +540,13 @@ export function consultarPreco({ priceId, ...opcoes }) {
 const retornoDoCheckout = (origem) => origem + '/?checkout={CHECKOUT_SESSION_ID}';
 
 export function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, chavePorPreco = false,
-  retorno, cancelar, email, expira, ...opcoes }) {
+  retorno, cancelar, email, expira, moeda, ...opcoes }) {
   return chamar('/v1/checkout/sessions', {
     ...opcoes,
     idempotencia: 'yfinnance-cadastro-' + referencia + (chavePorPreco ? '-' + priceId : ''),
     corpo: {
       mode: 'subscription',
+      ...(moeda === 'usd' ? { currency: moeda, locale: 'en', 'adaptive_pricing[enabled]': 'false' } : {}),
       client_reference_id: referencia,
       'line_items[0][price]': priceId,
       'line_items[0][quantity]': '1',
@@ -559,12 +577,10 @@ export function expirarCheckout({ id, ...opcoes }) {
 }
 
 export function checkoutDoPlano(sessao, configuracao) {
-  const itens = sessao?.line_items;
   return sessao?.livemode === configuracao.livemode && sessao?.mode === 'subscription'
     && (!configuracao.origem && !configuracao.retorno
       || sessao.success_url === (configuracao.retorno ?? retornoDoCheckout(configuracao.origem)))
-    && itens?.has_more === false && itens.data?.length === 1
-    && precoReconhecido(itens.data[0].price?.id, configuracao) && itens.data[0].quantity === 1;
+    && itemDoPlano(sessao?.line_items, sessao, configuracao);
 }
 
 /**
@@ -573,10 +589,11 @@ export function checkoutDoPlano(sessao, configuracao) {
  * Existe para que este app nunca precise de tela de cobrança própria. Toda tela
  * de cobrança que não existe é uma superfície de PCI que não existe.
  */
-export function criarSessaoDePortal({ chave, customerId, retornoUrl, ...resto } = {}) {
+export function criarSessaoDePortal({ chave, customerId, retornoUrl, configuracaoUsd, ...resto } = {}) {
   return chamar('/v1/billing_portal/sessions', {
     chave,
-    corpo: { customer: String(customerId ?? ''), return_url: String(retornoUrl ?? '') },
+    corpo: { customer: String(customerId ?? ''), return_url: String(retornoUrl ?? ''),
+      ...(configuracaoUsd ? { configuration: configuracaoUsd, locale: 'en' } : {}) },
     ...resto,
   });
 }

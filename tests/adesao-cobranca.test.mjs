@@ -16,7 +16,11 @@ const valores = new Map([
   ['price_p6', [8890, 'month', 6]], ['price_pa', [15990, 'year', 1]],
 ]);
 
-test('adesão do titular beta usa o Checkout confirmado no mesmo tenant e não altera a assinatura de teste', async (t) => {
+for (const [mercado, moeda, precoVendido] of [['BR', 'brl', 'price_p1'], ['US', 'usd', 'price_up1']]) {
+  test('adesão beta em ' + moeda + ' mantém titular, tenant e trial', t => conferirAdesao(t, { mercado, moeda, precoVendido }));
+}
+
+async function conferirAdesao(t, { mercado, moeda, precoVendido }) {
   const registro = await registroMigrado();
   const db = await bancoMigrado();
   t.after(async () => { await fecharBanco(db); await fecharBanco(registro); });
@@ -30,11 +34,17 @@ test('adesão do titular beta usa o Checkout confirmado no mesmo tenant e não a
   const stripe = {
     chaveSecreta: 'rk_live_fixture', livemode: true, cadastroLive: true, sandbox,
     diasDeTeste: 3, precosBasico: [...valores.keys()].slice(0, 4), precosPlus: [...valores.keys()].slice(4),
+    ofertaUsd: true, precosBasicoUsd: ['price_ub1', 'price_ub3', 'price_ub6', 'price_uba'],
+    precosPlusUsd: ['price_up1', 'price_up3', 'price_up6', 'price_upa'],
   };
-  const assinatura = (live, preco = 'price_p1') => ({
+  const valoresUsd = new Map([...stripe.precosBasicoUsd, ...stripe.precosPlusUsd].map((id, i) =>
+    [id, [[499, 1399, 2599, 4499, 699, 1899, 3599, 5999][i], i % 4 === 3 ? 'year' : 'month', [1, 3, 6, 1][i % 4]]]));
+  const assinatura = (live) => ({
     id: live ? 'sub_real' : 'sub_beta', livemode: live, customer: live ? 'cus_real' : 'cus_beta',
-    status: 'trialing', items: { has_more: false, data: [{ price: { id: preco, unit_amount: live ? 1690 : 990,
-      currency: 'brl', recurring: { interval: 'month', interval_count: 1 } }, quantity: 1 }] },
+    status: 'trialing', currency: live ? moeda : 'brl',
+    items: { has_more: false, data: [{ price: { id: live ? precoVendido : 'price_beta',
+      unit_amount: live ? (valoresUsd.get(precoVendido) ?? valores.get(precoVendido))[0] : 990,
+      currency: live ? moeda : 'brl', recurring: { interval: 'month', interval_count: 1 } }, quantity: 1 }] },
   });
   let sessao;
   let sessoesCriadas = 0;
@@ -51,8 +61,8 @@ test('adesão do titular beta usa o Checkout confirmado no mesmo tenant e não a
       }
       if (tipo === 'prices') {
         assert.ok(live);
-        const [unit_amount, interval, interval_count] = valores.get(id);
-        return Response.json({ id, livemode: true, active: true, currency: 'brl', unit_amount,
+        const [unit_amount, interval, interval_count] = valoresUsd.get(id) ?? valores.get(id);
+        return Response.json({ id, livemode: true, active: true, currency: valoresUsd.has(id) ? 'usd' : 'brl', unit_amount,
           product: { id: 'prod_fixture', name: 'yFinnance', active: true },
           recurring: { interval, interval_count, usage_type: 'licensed' } });
       }
@@ -71,42 +81,63 @@ test('adesão do titular beta usa o Checkout confirmado no mesmo tenant e não a
       const corpo = new URLSearchParams(opcoes.body);
       assert.equal(corpo.get('customer_email'), email);
       assert.equal(corpo.get('subscription_data[trial_period_days]'), '3');
-      assert.equal(corpo.get('line_items[0][price]'), 'price_p1');
+      assert.equal(corpo.get('line_items[0][price]'), precoVendido);
+      assert.equal(corpo.get('adaptive_pricing[enabled]'), mercado === 'US' ? 'false' : null);
       assert.match(opcoes.headers['Idempotency-Key'], /yf-adesao/);
       sessoesCriadas++;
       sessao = {
         id: 'cs_live_' + sessoesCriadas, mode: 'subscription', livemode: true, status: 'open',
         url: 'https://checkout.stripe.com/c/pay/fixture', success_url: corpo.get('success_url'),
         client_reference_id: corpo.get('client_reference_id'), customer_email: email,
-        line_items: { has_more: false, data: [{ quantity: 1, price: { id: 'price_p1' } }] },
+        currency: moeda, line_items: { has_more: false, data: [{ quantity: 1, price: { id: precoVendido, currency: moeda } }] },
       };
       return Response.json(sessao);
     },
   };
   const req = { headers: { host: new URL(origem).host } };
-  const arg = { ctx, usuario, req, corpo: { plano: 'price_p1' } };
+  const arg = { ctx, usuario, req, corpo: { plano: precoVendido, mercado }, query: { mercado } };
   const leitura = await consultarCobranca(arg);
   assert.equal(leitura.atual.teste, true);
   assert.equal(leitura.atual.centavos, 990);
   assert.equal(leitura.oferta.planos.length, 8);
+  assert.ok(leitura.oferta.planos.every(p => p.moeda === moeda));
   assert.equal(leitura.pode_aderir, true);
+  await assert.rejects(abrirAdesao({ ...arg, corpo: { plano: precoVendido, mercado: mercado === 'US' ? 'BR' : 'US' } }), { status: 400 });
   await assert.rejects(abrirAdesao({ ...arg, usuario: { sub: 100_000_000 } }), { status: 403 });
   await assert.rejects(async () => abrirAdesao({ ...arg, ctx: { ...ctx, stripe: { ...stripe, livemode: false } } }), { status: 404 });
   const paralelas = await Promise.all([abrirAdesao(arg), abrirAdesao(arg)]);
   assert.deepEqual(paralelas[0], paralelas[1]);
   assert.equal(sessoesCriadas, 1);
-  await assert.rejects(abrirAdesao({ ...arg, corpo: { plano: 'price_b1' } }), { status: 409 });
+  await assert.rejects(abrirAdesao({ ...arg, corpo: { mercado, plano: mercado === 'US' ? 'price_ub1' : 'price_b1' } }), { status: 409 });
   assert.deepEqual(await confirmarAdesao(arg), { concluida: false });
   await assert.rejects(conferirExclusao(ctx, anterior), { status: 409 });
-  assert.deepEqual(await encerrarAdesao(arg), { encerrada: true });
+  if (mercado === 'US') {
+    sessao.status = 'expired';
+    stripe.ofertaUsd = false;
+    await assert.rejects(abrirAdesao(arg), { status: 404 });
+    assert.equal(sessoesCriadas, 1);
+    stripe.ofertaUsd = true;
+  } else {
+    assert.deepEqual(await encerrarAdesao(arg), { encerrada: true });
+  }
   await abrirAdesao(arg);
   assert.equal(sessoesCriadas, 2);
+  if (mercado === 'US') {
+    stripe.ofertaUsd = false;
+    assert.deepEqual((await consultarCobranca(arg)).pendente, { preco: precoVendido, estado: 'open', mercado });
+    assert.deepEqual(await abrirAdesao(arg), paralelas[0]);
+  }
 
   Object.assign(sessao, { status: 'complete', payment_status: 'no_payment_required',
     customer: 'cus_real', subscription: assinatura(true), customer_details: { email: 'outro@example.test' } });
   await assert.rejects(confirmarAdesao(arg), { status: 403 });
   assert.equal((await assinantes.porTenant(registro, tenant)).stripe_customer_id, 'cus_beta');
   sessao.customer_details.email = email;
+  if (mercado === 'US') {
+    sessao.currency = 'brl';
+    await assert.rejects(confirmarAdesao(arg), { status: 403 });
+    sessao.currency = 'usd';
+  }
   const evento = { type: 'checkout.session.completed', livemode: true, data: { object: sessao } };
   assert.equal(await tratarEventoAdesao(ctx, stripe, evento), true);
   assert.equal(await tratarEventoAdesao(ctx, stripe, evento), true);
@@ -119,4 +150,4 @@ test('adesão do titular beta usa o Checkout confirmado no mesmo tenant e não a
   assert.equal((await porEmail(db, email)).usuario_id, usuario.sub);
   assert.deepEqual(await registro.um('select cliente_sandbox, assinatura_sandbox from adesoes_cobranca'),
     { cliente_sandbox: 'cus_beta', assinatura_sandbox: 'sub_beta' });
-});
+}
