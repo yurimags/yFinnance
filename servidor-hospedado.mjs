@@ -36,6 +36,7 @@ import {
   fecharTudo,
   lerVersaoDoPacote,
   ErroDeIntegridade,
+  ENDERECO,
   ENDERECO_HOSPEDADO,
   DIR_MIGRATIONS_REGISTRO,
 } from './src/app.mjs';
@@ -220,19 +221,21 @@ async function principal() {
     stripe: config.stripe,
     telegram: config.telegram,
     loopbackHttp: config.loopbackHttp,
+    openFinanceFicticio: config.openFinanceFicticio,
   });
   if (config.loopbackHttp) {
     // Um modo que se escolhe em silêncio é um modo que ninguém sabe em qual está.
     log.aviso('app', 'YF_DEV_LOOPBACK_HTTP ligada: mutação aceita Origin http:// de loopback (só dev)');
   }
 
+  const endereco = config.openFinanceFicticio ? ENDERECO : ENDERECO_HOSPEDADO;
   try {
-    await escutar(servidor, porta, ENDERECO_HOSPEDADO);
+    await escutar(servidor, porta, endereco);
   } catch (e) {
     log.fatal('Não foi possível escutar', [`porta ${porta}: ${e.message}`]);
     process.exit(5);
   }
-  log.info('rede', `escutando em ${ENDERECO_HOSPEDADO}:${porta}`);
+  log.info('rede', `escutando em ${endereco}:${porta}`);
 
   try {
     await verificarSaude(porta);

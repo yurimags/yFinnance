@@ -82,7 +82,7 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 ## Migrations — `tenant`
 
 `src/migrations-pg/tenant/` · aplicado **uma vez por assinante**, dentro de
-`tenant_<slug>`. Versão atual: **v8**
+`tenant_<slug>`. Versão atual: **v9**
 
 | arquivo | o que traz |
 |---|---|
@@ -94,6 +94,7 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 | `006-dados-cifrados.sql` | cifragem do legado e conferência de saldos e faturas |
 | `007-canal-instagram.sql` | admite Instagram no gatilho da view cifrada de entrada, sem regravar os dados |
 | `008-extrato-pdf.sql` | admite `pdf_conta` nas funções que validam e cifram lotes e lançamentos de extratos importados |
+| `009-open-finance.sql` | conexões por titular e extrato fictício cifrado com chave idempotente por conexão, ambos sob RLS |
 
 ⚠️ A numeração de cada conjunto é **independente** e começa em `001`. Os três
 têm um `001-inicial.sql`, e é por isso que `_migrations` ganhou a coluna `alvo`:

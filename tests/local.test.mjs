@@ -528,6 +528,31 @@ test('MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel', (
     STRIPE_PRICE_ID: 'price_placeholder',
     YF_ASSINANTE: 'teste-assinante-unico',
   };
+  const comOpenFinance = { ...env, YF_OPEN_FINANCE_FICTICIO: '1' };
+  assert.equal(configHospedado(env).openFinanceFicticio, false);
+  assert.throws(() => configHospedado(comOpenFinance), /YF_OPEN_FINANCE_FICTICIO/);
+  const local = { ...comOpenFinance, YF_DEV_LOOPBACK_HTTP: '1' };
+  assert.equal(configHospedado(local).openFinanceFicticio, true);
+  assert.throws(
+    () => configHospedado({ ...local, DATABASE_URL: 'postgresql://127.0.0.1/yf?host=banco.exemplo.com' }),
+    /YF_OPEN_FINANCE_FICTICIO/,
+  );
+  assert.throws(
+    () => configHospedado({ ...local, DATABASE_URL: 'postgresql://banco.exemplo.com/financeiro' }),
+    /YF_OPEN_FINANCE_FICTICIO/,
+  );
+  assert.throws(
+    () => configHospedado({ ...local, YF_DATABASE_URL_PROVISIONAMENTO: 'postgresql://banco.exemplo.com/financeiro' }),
+    /YF_OPEN_FINANCE_FICTICIO/,
+  );
+  assert.throws(
+    () => configHospedado({ ...local, YF_HOSTS: 'localhost:8734,exemplo.com' }),
+    /YF_OPEN_FINANCE_FICTICIO/,
+  );
+  assert.throws(
+    () => configHospedado({ ...local, VERCEL: '1' }),
+    /YF_OPEN_FINANCE_FICTICIO/,
+  );
   assert.equal(configHospedado(env).loopbackHttp, false, 'desligada por padrão');
   assert.equal(configHospedado({ ...env, YF_DEV_LOOPBACK_HTTP: '1' }).loopbackHttp, true);
   assert.throws(

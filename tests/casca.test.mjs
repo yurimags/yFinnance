@@ -32,3 +32,13 @@ test('as telas de assinatura, dados e saída mantêm Mais selecionado', () => {
     assert.deepEqual(resolverRota(tela), { area: 'mais', tela });
   }
 });
+
+test('o endereço do Open Finance volta a Mais quando o ambiente não habilita a integração', () => {
+  assert.deepEqual(resolverRota('open-finance'), { area: 'mais', tela: 'mais' });
+});
+
+test('o ambiente com Open Finance abre a tela de conexões dentro de Mais', () => {
+  assert.deepEqual(resolverRota('open-finance', { openFinanceDisponivel: true }), {
+    area: 'mais', tela: 'open-finance',
+  });
+});

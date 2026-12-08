@@ -246,7 +246,8 @@ export async function navegar(rota) {
     history.replaceState(null, '', '#/mais');
     return navegar('mais');
   }
-  const destino = resolverRota(alvo.nome);
+  const destino = resolverRota(alvo.nome, { openFinanceDisponivel: estado.info?.open_finance_disponivel === true });
+  if (alvo.nome === 'open-finance' && destino.tela === 'mais') history.replaceState(null, '', '#/mais');
   const tela = TELAS[destino.tela];
 
   const sequencia = ++navegacaoAtual;

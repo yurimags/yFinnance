@@ -77,7 +77,7 @@ import { prepararTenant, prepararRegistro, DIR_MIGRATIONS, DIR_MIGRATIONS_REGIST
 import { abrir, fechar, transacao, tabelasDeUsuario } from './core/banco.mjs';
 import { migrar } from './core/migracoes.mjs';
 import { abrirBackup } from './core/chaves-dados.mjs';
-import { criarBackup, dumpLogico, ErroDeBackup, FORMATO_LINHAS } from './core/backup.mjs';
+import { criarBackup, dumpLogico, ErroDeBackup, FORMATO_LINHAS, TABELAS_CACHE_OPEN_FINANCE } from './core/backup.mjs';
 import { listarSchemasDeTenant, schemaExiste } from './core/esquemas.mjs';
 import { validarTenant } from './core/tenant.mjs';
 import { excluirAssinante } from './core/exclusao.mjs';
@@ -263,14 +263,15 @@ export const PREFIXO_PRE_RESTAURACAO = 'pre-restauracao';
 const TABELA_AUDITORIA = 'audit_log';
 
 /**
- * As linhas do dump que repõem auditoria — descartadas na restauração.
+ * As linhas do dump SQL que repõem auditoria ou o cache Open Finance.
  *
  * ⚠️ Ancorada em `^…$` com `m`: casa a LINHA inteira, e as linhas de `insert`
  * que `dumpLogico` gera são de uma linha cada, por construção. Um dump com
  * `insert` quebrado em várias linhas escaparia daqui, e é por isso que o
  * gerador e este filtro moram no mesmo par de arquivos e no mesmo comentário.
  */
-const RE_INSERT_DE_AUDITORIA = new RegExp(`^insert into "${TABELA_AUDITORIA}" .*$`, 'gm');
+const TABELAS_DESCARTADAS_DUMP = [TABELA_AUDITORIA, ...TABELAS_CACHE_OPEN_FINANCE].join('|');
+const RE_INSERT_DESCARTADO = new RegExp(`^insert into "(?:${TABELAS_DESCARTADAS_DUMP})" .*$`, 'gm');
 
 /** A primeira linha de todo dump lógico, e o que faz a guarda de pertencimento. */
 const RE_CABECALHO_DUMP = /^--\s*yFinnance — dump lógico de (tenant_[a-z0-9-]+)\s*$/m;
@@ -408,7 +409,7 @@ export async function restaurarTenant(tenant, caminhoBackup, { agora = new Date(
       const corpo = sql
         .replace(/^begin;$/m, '')
         .replace(/^commit;$/m, '')
-        .replace(RE_INSERT_DE_AUDITORIA, '');
+        .replace(RE_INSERT_DESCARTADO, '');
       await b.exec(corpo);
       await b.exec('set constraints all immediate');
       return { tabelas: tabelas.length, sequencias: await recomporSequencias(b) };
@@ -436,14 +437,18 @@ export async function restaurarTenant(tenant, caminhoBackup, { agora = new Date(
  */
 async function restaurarLinhas(b, tabelas, copia) {
   const identificador = (nome) => '"' + nome.replaceAll('"', '""') + '"';
-  const entradas = Object.entries(copia.tabelas);
-  const esperadas = tabelas.filter((t) => t !== '_migrations');
+  const entradas = Object.entries(copia.tabelas).filter(([t]) => !TABELAS_CACHE_OPEN_FINANCE.includes(t));
+  const restauraveis = tabelas.filter((t) => t !== '_migrations');
+  const esperadas = restauraveis.filter((t) => !TABELAS_CACHE_OPEN_FINANCE.includes(t));
   if (entradas.length !== esperadas.length || entradas.some(([t]) => !esperadas.includes(t))) {
     throw new ErroDeBackup('as tabelas do backup diferem das tabelas do assinante');
   }
 
   await b.exec('set constraints all deferred');
-  for (const tabela of esperadas) {
+  // O cache atual é descartado também. Restaurar um usuário antigo jamais
+  // deve reativar autorizações já revogadas, nem manter extratos de outro
+  // estado do assinante.
+  for (const tabela of restauraveis) {
     if (tabela !== TABELA_AUDITORIA) await b.exec('delete from ' + identificador(tabela));
   }
   for (const [tabela, { colunas, dados }] of entradas) {

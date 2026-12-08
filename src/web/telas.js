@@ -13,6 +13,7 @@ import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
 import { renderPlanos } from './planos.js';
 import { renderMais, renderCanalMeta, renderTelegram, renderAparencia, renderMinhaAssinatura, renderMeusDados, renderSair } from './mais.js';
+import { renderOpenFinance } from './open-finance.js';
 import { abrirLancamento } from './lancamento.js';
 import { renderLancamentos, abasDeLancamentos } from './lancamentos.js';
 import { renderConferir } from './conferir.js';
@@ -34,7 +35,11 @@ export const GRUPOS_MENU = [
   { titulo: 'Planos', telas: ['orcamentos'] },
   { titulo: 'Mais', telas: ['mais'] },
 ];
-TELAS.mais = { titulo: 'Mais', tecla: 'M', icone: 'ajustes', render: () => renderMais(estado.assinaturaBloqueada) };
+TELAS.mais = {
+  titulo: 'Mais', tecla: 'M', icone: 'ajustes',
+  render: () => renderMais(estado.assinaturaBloqueada, { openFinanceDisponivel: estado.info?.open_finance_disponivel === true }),
+};
+TELAS['open-finance'] = { titulo: 'Open Finance', render: () => renderOpenFinance(api) };
 TELAS['minha-assinatura'] = { titulo: 'Minha assinatura do yFinnance', render: () => renderMinhaAssinatura(api, estado.assinaturaBloqueada) };
 TELAS['meus-dados'] = {
   titulo: 'Meus dados',

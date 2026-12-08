@@ -263,10 +263,12 @@ export function criarContexto(preparado, {
   buscarStripe = null,
   buscarTelegram = null,
   loopbackHttp = false,
+  openFinanceFicticio = false,
 } = {}) {
   const ctx = {
     /** A exceção de dev para `http://` em loopback. Ver `YF_DEV_LOOPBACK_HTTP`. */
     loopbackHttp,
+    openFinanceFicticio: openFinanceFicticio === true,
     db: preparado.db,
     /**
      * O resolvedor de assinante por subdomínio (`http/tenants.mjs`), ou `null`.

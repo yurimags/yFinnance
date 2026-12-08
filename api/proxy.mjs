@@ -251,6 +251,7 @@ async function montarContexto() {
     stripe: cfg.stripe,
     telegram: cfg.telegram,
     loopbackHttp: cfg.loopbackHttp,
+    openFinanceFicticio: cfg.openFinanceFicticio,
   });
 
   return { ctx, manipular: criarManipulador(ctx) };

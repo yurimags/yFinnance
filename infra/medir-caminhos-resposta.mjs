@@ -284,7 +284,15 @@ async function fabricarFixturasParametricas({ porta, host, modo, credenciais }) 
     periodicidade: 'mensal', dia_cobranca: 15, data_inicio: '2026-01-15',
   });
 
+  const openFinance = await buscar('/api/open-finance');
+  const conexoesOpenFinance = '/api/open-finance/conexoes';
+  const { conexao } = await postar(conexoesOpenFinance, { instituicao_id: openFinance.instituicoes[0].id });
+  const caminhoOpenFinance = conexoesOpenFinance + '/' + conexao.id;
+  await postar(caminhoOpenFinance + '/consentir', { aceite: true, termo_versao: conexao.termo_versao });
+  await postar(caminhoOpenFinance + '/sincronizar', {});
+
   return {
+    '/api/open-finance/conexoes/:id/transacoes': caminhoOpenFinance + '/transacoes',
     '/api/contas/:id': `/api/contas/${corrente.conta_id}`,
     '/api/transacoes/:id': `/api/transacoes/${transacao.transacao_id}`,
     '/api/faturas/:id': faturas[0] ? `/api/faturas/${faturas[0].fatura_id}` : null,
@@ -505,6 +513,16 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
     if (r.status >= 300) throw new Error(`varredura de mutação: GET ${caminho} -> ${r.status} ${r.corpo}`);
     return JSON.parse(r.corpo);
   };
+
+  const openFinance = await buscar('/api/open-finance');
+  const conexoesOpenFinance = '/api/open-finance/conexoes';
+  const { conexao } = await chamar('POST ' + conexoesOpenFinance, conexoesOpenFinance,
+    { instituicao_id: openFinance.instituicoes[0].id });
+  const caminhoOpenFinance = conexoesOpenFinance + '/' + conexao.id;
+  await chamar('POST ' + conexoesOpenFinance + '/:id/consentir', caminhoOpenFinance + '/consentir',
+    { aceite: true, termo_versao: conexao.termo_versao });
+  await chamar('POST ' + conexoesOpenFinance + '/:id/sincronizar', caminhoOpenFinance + '/sincronizar', {});
+  await chamar('POST ' + conexoesOpenFinance + '/:id/revogar', caminhoOpenFinance + '/revogar', {});
 
   const categoria = await chamar('POST /api/categorias', '/api/categorias',
     { nome: 'Categoria da varredura', tipo: 'despesa' });
@@ -777,7 +795,7 @@ export async function varrer({ sonda } = {}) {
 }
 
 async function varrerHospedado(sonda) {
-  const app = await montarHospedado({ prefixo: 'financas-caminhos-' });
+  const app = await montarHospedado({ prefixo: 'financas-caminhos-', openFinanceFicticio: true });
   try {
     const { visitadas, comParametro, naoGet } = rotasVarridas();
     const vazam = [];

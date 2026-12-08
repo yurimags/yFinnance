@@ -421,6 +421,7 @@ const SENHA_DE_TESTE = 'uma senha sintetica de teste 123';
 export async function servidorDeTeste({
   comConta = true,
   comRegistro = false,
+  openFinanceFicticio = false,
   telegram = null,
   buscarTelegram = null,
 } = {}) {
@@ -443,6 +444,7 @@ export async function servidorDeTeste({
     segredoProvisionamento: SEGREDO_PROV_PADRAO,
     registro,
     tenant: banco.__slug,
+    openFinanceFicticio,
     /**
      * ⚠️ `telegram` e `buscarTelegram` são `null` por default, e é isso que
      * mantém `POST /api/telegram/webhook` respondendo 404 para toda suíte que
@@ -460,6 +462,7 @@ export async function servidorDeTeste({
 
   const pedir = (caminho, {
     metodo = 'GET', corpo = null, corpoCru = null, tipo = null, semAuth = false, cabecalhos = null,
+    incluirCabecalhos = false,
   } = {}) => new Promise((resolve, reject) => {
     const headers = { Host: HOST_DE_TESTE, Accept: 'application/json' };
     // Origin vai em TODA mutação, com ou sem corpo. Um DELETE sem corpo
@@ -492,7 +495,9 @@ export async function servidorDeTeste({
       res.on('end', () => {
         let json = null;
         try { json = JSON.parse(texto); } catch { json = { erro: texto }; }
-        resolve({ status: res.statusCode, corpo: json });
+        const resposta = { status: res.statusCode, corpo: json };
+        if (incluirCabecalhos) resposta.cabecalhos = res.headers;
+        resolve(resposta);
       });
     });
     req.on('error', reject);

@@ -43,10 +43,11 @@ function listaDeEntradas(itens) {
     ])])));
 }
 
-export function renderMais(bloqueio) {
+export function renderMais(bloqueio, { openFinanceDisponivel = false } = {}) {
+  const conexoes = ['open-finance', 'contas', 'Open Finance', 'Gerencie autorizações e consulte extratos por banco.'];
   const grupos = bloqueio
     ? [[assinatura, ['meus-dados', 'arquivo', 'Meus dados', 'Veja as opções para baixar seus dados.'], saida]]
-    : [[...organizacao, assinatura], [...preferencias, saida]];
+    : [[...organizacao, ...(openFinanceDisponivel ? [conexoes] : []), assinatura], [...preferencias, saida]];
   return paginaMais('Mais', [
     el('nav', { class: 'mais-grade', 'aria-label': 'Configurações de Mais' }, grupos.map(listaDeEntradas)),
     bloqueio ? null : el('a', { class: 'mais-link', href: '#/ajustes', texto: 'Ajustes avançados' }),
