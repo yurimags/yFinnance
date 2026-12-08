@@ -18,11 +18,18 @@ const PLANOS_DE_CADASTRO = [
 ];
 const PRECOS_BASICOS = [1190, 3090, 5990, 11290];
 const PRECOS_PLUS = [1690, 4490, 8890, 15990];
+const PRECOS_BASICOS_USD = [499, 1399, 2599, 4499];
+const PRECOS_PLUS_USD = [699, 1899, 3599, 5999];
 
-function catalogo(plano) {
+function catalogo(plano, mercado) {
+  const moeda = mercado === 'US' ? 'usd' : 'brl';
   const ofertas = (ids, valores, nivel) => ids.map((id, i) => ({
-    ...PLANOS_DE_CADASTRO[i], id, centavos: valores[i], mensal: valores[0], nivel,
+    ...PLANOS_DE_CADASTRO[i], id, moeda, centavos: valores[i], mensal: valores[0], nivel,
   }));
+  if (mercado === 'US') {
+    return [...ofertas(plano.precosBasicoUsd, PRECOS_BASICOS_USD, 'basico'),
+      ...ofertas(plano.precosPlusUsd, PRECOS_PLUS_USD, 'plus')];
+  }
   if (plano.precosPlus && plano.precosBasico) {
     return [...ofertas(plano.precosBasico, PRECOS_BASICOS, 'basico'),
       ...ofertas(plano.precosPlus, PRECOS_PLUS, 'plus')];
@@ -33,6 +40,14 @@ function catalogo(plano) {
 
 function erro(status, mensagem) {
   return Object.assign(new Error(mensagem), { status });
+}
+
+export function validarMercado(plano, mercado = 'BR', { vinculadoUsd = false } = {}) {
+  if (mercado !== 'BR' && mercado !== 'US') throw erro(400, 'Selecione um mercado disponível.');
+  if (mercado === 'US' && (!plano.precosBasicoUsd || !plano.precosPlusUsd || (!plano.ofertaUsd && !vinculadoUsd))) {
+    throw erro(404, 'A oferta dos Estados Unidos está indisponível.');
+  }
+  return mercado;
 }
 
 function opcoes({ ctx, req }, { checkout, permitirHostAlternativo = false } = {}) {
@@ -114,7 +129,7 @@ function dadosDoPreco(preco, plano) {
 
 function conferirPrecoDeCadastro(preco, plano, esperado) {
   const dados = dadosDoPreco(preco, plano);
-  if (dados.id !== esperado.id || dados.moeda !== 'brl'
+  if (dados.id !== esperado.id || dados.moeda !== esperado.moeda
     || dados.centavos !== esperado.centavos || dados.intervalo !== esperado.intervalo
     || dados.intervalo_total !== esperado.total || preco.recurring.usage_type !== 'licensed'
     || typeof preco.product.id !== 'string') {
@@ -125,12 +140,14 @@ function conferirPrecoDeCadastro(preco, plano, esperado) {
     mensal_equivalente_centavos: dados.centavos / esperado.meses };
 }
 
-export async function oferta({ ctx, req }) {
+export async function oferta({ ctx, req, query }, { vinculadoUsd = false } = {}) {
   const { plano, ...configuracao } = opcoes({ ctx, req }, { permitirHostAlternativo: true });
-  const base = { dias_de_teste: plano.diasDeTeste, teste: plano.livemode === false };
+  const mercado = validarMercado(plano, query?.mercado, { vinculadoUsd });
+  const base = { dias_de_teste: plano.diasDeTeste, teste: plano.livemode === false, mercado,
+    mercados: plano.ofertaUsd ? ['BR', 'US'] : [mercado] };
   // A sessão de Checkout e seu cookie começam na mesma origem para a qual o Stripe retorna.
   if (req.headers.host !== new URL(configuracao.origem).host) base.url_cadastro = configuracao.origem + '/?cadastro=1';
-  const esperados = catalogo(plano);
+  const esperados = catalogo(plano, mercado);
   if (!esperados.length) {
     const preco = await stripe.consultarPreco({ ...configuracao, priceId: plano.priceId });
     return { plano: dadosDoPreco(preco, plano), ...base };
@@ -141,8 +158,10 @@ export async function oferta({ ctx, req }) {
   return { planos, ...base };
 }
 
-export async function validarPrecoOfertado(plano, priceId, configuracao) {
-  const esperado = catalogo(plano).find((item) => item.id === priceId);
+export async function validarPrecoOfertado(plano, priceId, configuracao, mercado, { legado = false } = {}) {
+  const esperados = catalogo(plano, mercado);
+  if (legado && !esperados.length && priceId === plano.priceId) return null;
+  const esperado = esperados.find((item) => item.id === priceId);
   if (!esperado) throw erro(400, 'Selecione um plano disponível.');
   return conferirPrecoDeCadastro(await stripe.consultarPreco({ ...configuracao, priceId }), plano, esperado);
 }
@@ -150,12 +169,9 @@ export async function validarPrecoOfertado(plano, priceId, configuracao) {
 export async function abrirCheckout({ ctx, req, corpo }) {
   const { plano, ...configuracao } = opcoes({ ctx, req });
   const priceId = String(corpo?.plano ?? '');
-  const esperados = catalogo(plano);
-  const esperado = esperados.find((item) => item.id === priceId);
-  if (esperados.length ? !esperado : priceId !== plano.priceId) throw erro(400, 'Selecione um plano disponível.');
-  if (esperado) {
-    conferirPrecoDeCadastro(await stripe.consultarPreco({ ...configuracao, priceId }), plano, esperado);
-  }
+  const mercado = validarMercado(plano, corpo?.mercado);
+  const esperado = await validarPrecoOfertado(plano, priceId, configuracao, mercado, { legado: true });
+  const moeda = mercado === 'US' ? 'usd' : undefined;
   const provaAnterior = lerProva(req);
   let prova = provaAnterior ?? randomBytes(32).toString('hex');
   let sessao;
@@ -163,7 +179,8 @@ export async function abrirCheckout({ ctx, req, corpo }) {
   for (let tentativa = 0; tentativa < 3; tentativa += 1) {
     const criada = await stripe.criarCheckout({
       ...configuracao,
-      priceId,
+      priceId, moeda,
+      cancelar: moeda ? configuracao.origem + '/?cadastro=1&mercado=US' : undefined,
       chavePorPreco: Boolean(esperado),
       referencia: referencia(prova),
       dias: plano.diasDeTeste,
@@ -177,7 +194,9 @@ export async function abrirCheckout({ ctx, req, corpo }) {
     // Reenvios com o mesmo cookie antigo chegam à mesma sessão substituta.
     prova = referencia(`reabrir\0${prova}\0${sessao.id}`);
   }
-  if (sessao?.status !== 'open') throw erro(502, 'Não foi possível abrir o Checkout. Tente novamente.');
+  if (sessao?.status !== 'open' || (moeda && sessao.currency !== moeda)) {
+    throw erro(502, 'Não foi possível abrir o Checkout. Tente novamente.');
+  }
 
   let url;
   try { url = new URL(sessao?.url); } catch { throw erro(502, 'O Stripe não retornou o Checkout.'); }
@@ -197,6 +216,7 @@ export async function concluir({ ctx, req, corpo }) {
     || !['active', 'trialing'].includes(sessao?.subscription?.status)
     || ((plano.precosDeCadastro || plano.precosPlus) && !stripe.assinaturaDoPlano(sessao.subscription, {
       priceId: sessao.line_items.data[0].price.id, livemode: plano.livemode,
+      moeda: stripe.moedaDoPreco(sessao.line_items.data[0].price.id, plano),
     }))
     || typeof sessao.customer !== 'string') {
     throw erro(403, 'Não foi possível confirmar o Checkout desta conta.');

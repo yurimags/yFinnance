@@ -717,10 +717,10 @@ rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
     throw e;
   }
 
-  const configuracao = await stripe.configuracaoDoCliente(ctx.assinante, ctx.stripe, { buscar: ctx.buscarStripe ?? undefined });
+  const { configuracao, configuracaoUsd } = await stripe.configuracaoDoPortal(ctx.assinante, ctx.stripe, { buscar: ctx.buscarStripe ?? undefined });
   const sessao = await stripe.criarSessaoDePortal({
     chave: configuracao?.chaveSecreta ?? '',
-    customerId,
+    customerId, configuracaoUsd,
     retornoUrl: ctx.resolvedor.origemCadastro
       ? ctx.resolvedor.origemCadastro + '/?conta=' + ctx.tenant
       : `https://${ctx.tenant}.${ctx.resolvedor.dominio}/`,

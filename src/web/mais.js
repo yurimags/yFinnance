@@ -1,5 +1,5 @@
 import { el, icone, modal, fecharModal, baixarArquivo, aviso } from './componentes.js';
-import { botaoAcao, cartao } from './pecas.js';
+import { botaoAcao, cartao, seletorDeMercado } from './pecas.js';
 import { TEMAS } from './tema.js';
 import { renderLancamentosTelegram } from './telegram-lancamentos.js';
 
@@ -227,7 +227,7 @@ const RECURSOS_ASSINATURA = [
 ];
 
 function moedaDaAssinatura(centavos, moeda) {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: moeda }).format(centavos / 100);
+  return new Intl.NumberFormat(moeda === 'usd' ? 'en-US' : 'pt-BR', { style: 'currency', currency: moeda }).format(centavos / 100);
 }
 
 function chaveDoCiclo({ intervalo, intervalo_total }) {
@@ -301,7 +301,7 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
       for (const coluna of colunas) if (coluna.acao) coluna.acao.disabled = true;
       erro.textContent = '';
       try {
-        await iniciar(preco.id);
+        await iniciar(preco.id, oferta.mercado);
       } catch (e) {
         erro.textContent = e.message;
         if (document.activeElement === document.body) requestAnimationFrame(() => acao.focus());
@@ -397,14 +397,18 @@ export async function renderMinhaAssinatura(api, bloqueio) {
     location.assign(portal.href);
   }
 
-  async function iniciar(preco) {
-    const { url } = await api('/api/cobranca/adesao', { metodo: 'POST', corpo: { plano: preco } });
+  async function iniciar(preco, mercado) {
+    const { url } = await api('/api/cobranca/adesao', {
+      metodo: 'POST', corpo: { plano: preco, ...(mercado === 'US' ? { mercado } : {}) },
+    });
     const checkout = URL.parse(url);
     if (checkout?.origin !== 'https://checkout.stripe.com') throw new Error('O Stripe não retornou um endereço de Checkout válido.');
     location.assign(checkout.href);
   }
 
-  async function carregar() {
+  async function carregar(mercado, seletor) {
+    const comparacaoAnterior = seletor && destaque.querySelector('.mais-assinatura__comparacao');
+    if (comparacaoAnterior) comparacaoAnterior.inert = true;
     const contrato = (texto, comPortal = true) => el('section', { class: 'mais-assinatura__contrato' }, [
       el('div', { class: 'mais-assinatura__contrato-texto' }, [
         el('span', { class: 'mais-assinatura__contrato-icone' }, icone('cartao', { tamanho: 21 })),
@@ -417,14 +421,14 @@ export async function renderMinhaAssinatura(api, bloqueio) {
     ]);
     try {
       const { atual, atual_indisponivel: indisponivel, oferta, pode_aderir: podeAderir, pendente } =
-        await api('/api/cobranca/minha-assinatura');
+        await api('/api/cobranca/minha-assinatura' + (mercado ? '?mercado=' + mercado : ''));
       const atualCard = atual ? contrato([
         atual.teste ? 'Modo de teste' : NIVEIS_ASSINATURA[atual.plano],
         valorDaAssinatura(atual), 'Gerencie pagamentos e faturas.',
       ].filter(Boolean).join('. '))
         : indisponivel ? contrato('Não foi possível consultar o estado da assinatura no Stripe.')
           : contrato('Nenhuma assinatura Stripe está vinculada à conta.', false);
-      const retomar = () => iniciar(pendente.preco);
+      const retomar = () => iniciar(pendente.preco, pendente.mercado);
       const encerrar = async () => {
         avisoEstado.textContent = '';
         try {
@@ -444,13 +448,22 @@ export async function renderMinhaAssinatura(api, bloqueio) {
           emAberto ? botaoAcao('Encerrar Checkout', encerrar, { secundario: true }) : null,
         ]),
       ]) : null;
+      avisoEstado.textContent = '';
       destaque.replaceChildren(...[andamento, avisoEstado,
+        podeAderir && !pendente ? seletorDeMercado(oferta, carregar) : null,
         compararAssinaturas({ oferta, podeAderir, pendente, iniciar }), atualCard,
       ].filter(Boolean));
-    } catch {
+      if (seletor) destaque.querySelector('select[name="mercado"]')?.focus();
+    } catch (e) {
+      if (seletor) {
+        seletor.value = mercado === 'US' ? 'BR' : 'US';
+        if (comparacaoAnterior) comparacaoAnterior.inert = false;
+        avisoEstado.textContent = e.message;
+        return;
+      }
       destaque.replaceChildren(
         el('p', { role: 'status', texto: 'Não foi possível carregar sua assinatura e os planos.' }),
-        botaoAcao('Tentar novamente', carregar, { secundario: true }),
+        botaoAcao('Tentar novamente', () => carregar(), { secundario: true }),
         contrato('Gerencie pagamentos, faturas e cancelamento.'));
     }
   }

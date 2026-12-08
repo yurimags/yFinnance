@@ -180,3 +180,15 @@ export function indicadorOrcamento(situacao) {
     ]),
   ]);
 }
+
+export function seletorDeMercado(oferta, selecionar) {
+  if (!(oferta?.mercados?.length > 1)) return null;
+  const nomes = { BR: 'Brasil (BRL)', US: 'Estados Unidos (USD)' };
+  const select = el('select', { name: 'mercado', class: 'entrada', onchange: async () => {
+    select.disabled = true;
+    try { await selecionar(select.value, select); }
+    finally { select.disabled = false; }
+  } }, oferta.mercados.map(valor => el('option', { value: valor, texto: nomes[valor] })));
+  select.value = oferta.mercado;
+  return el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: 'Mercado da oferta' }), select]);
+}

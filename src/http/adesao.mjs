@@ -4,7 +4,7 @@ import * as assinantes from '../core/assinantes.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
 import { porId } from '../dominio/auth.mjs';
 import { comClienteStripeBloqueado } from '../cobranca.mjs';
-import { oferta, validarPrecoOfertado } from './cadastro.mjs';
+import { oferta, validarMercado, validarPrecoOfertado } from './cadastro.mjs';
 
 const MARCA = 'yf-adesao-';
 const DUAS_HORAS = 2 * 60 * 60;
@@ -48,21 +48,20 @@ function urlCheckout(sessao) {
   return url.href;
 }
 
-export async function consultarCobranca({ ctx, req, usuario }) {
-  const catalogo = await oferta({ ctx, req });
+export async function consultarCobranca({ ctx, req, usuario, query }) {
   let vinculo;
   try {
     vinculo = await stripe.assinaturaDoCliente(ctx.assinante, ctx.stripe, { buscar: ctx.buscarStripe ?? undefined });
   } catch (e) {
     if (!(e instanceof stripe.ErroDeStripe)) throw e;
-    return { atual: null, atual_indisponivel: true, pode_aderir: false, pendente: null, oferta: catalogo };
+    return { atual: null, atual_indisponivel: true, pode_aderir: false, pendente: null, oferta: await oferta({ ctx, req }) };
   }
   const { assinatura, configuracao } = vinculo;
   const item = assinatura?.items?.data?.[0];
   const preco = item?.price;
   const atual = assinatura ? {
     teste: !configuracao.livemode, estado: assinatura.status,
-    centavos: preco?.unit_amount ?? null, moeda: preco?.currency ?? null,
+    centavos: preco?.unit_amount ?? null, moeda: assinatura.currency ?? preco?.currency ?? null,
     intervalo: preco?.recurring?.interval ?? null, intervalo_total: preco?.recurring?.interval_count ?? null,
     plano: ctx.assinante.plano,
   } : null;
@@ -73,8 +72,13 @@ export async function consultarCobranca({ ctx, req, usuario }) {
   let pendente = null;
   if (tentativa?.checkout_id && !tentativa.concluida_em) {
     const sessao = await consultar(ctx, tentativa.checkout_id);
-    if (sessao.status !== 'expired') pendente = { preco: tentativa.preco_id, estado: sessao.status };
+    if (sessao.status !== 'expired') pendente = { preco: tentativa.preco_id, estado: sessao.status,
+      mercado: stripe.moedaDoPreco(tentativa.preco_id, ctx.stripe) ? 'US' : 'BR' };
   }
+  const vinculadoUsd = Boolean(atual && !atual.teste && stripe.moedaDoPreco(preco?.id, configuracao))
+    || pendente?.mercado === 'US';
+  const mercado = pendente?.mercado ?? (vinculadoUsd ? 'US' : podeAderir ? query?.mercado : undefined);
+  const catalogo = await oferta({ ctx, req, query: { mercado } }, { vinculadoUsd });
   return { atual, pode_aderir: podeAderir, pendente, oferta: catalogo };
 }
 
@@ -90,11 +94,16 @@ export function abrirAdesao({ ctx, usuario, corpo }) {
     if (tentativa?.concluida_em || (tentativa && !corresponde(conta, tentativa))) {
       throw erro(409, 'A assinatura desta conta já foi atualizada.');
     }
+    const moeda = stripe.moedaDoPreco(preco, ctx.stripe);
+    const mercado = validarMercado(ctx.stripe, corpo?.mercado,
+      { vinculadoUsd: Boolean(moeda && tentativa?.preco_id === preco) });
+    if ((mercado === 'US') !== (moeda === 'usd')) throw erro(400, 'Selecione um plano disponível neste mercado.');
     if (tentativa?.checkout_id) {
       const sessao = await consultar(ctx, tentativa.checkout_id);
       if (sessao.status === 'complete') throw erro(409, 'O Checkout foi concluído. Confira a confirmação nesta página.');
       if (sessao.status === 'open') {
         if (preco !== tentativa.preco_id) throw erro(409, 'Retome ou encerre o Checkout em andamento antes de escolher outro plano.');
+        if (moeda && sessao.currency !== moeda) throw erro(502, 'O Stripe não confirmou a moeda do Checkout.');
         return { url: urlCheckout(sessao) };
       }
       if (sessao.status !== 'expired') throw erro(502, 'O Stripe não confirmou o estado do Checkout.');
@@ -102,7 +111,8 @@ export function abrirAdesao({ ctx, usuario, corpo }) {
       tentativa = null;
     }
     if (tentativa && preco !== tentativa.preco_id) throw erro(409, 'Retome a adesão do plano já escolhido.');
-    await validarPrecoOfertado(ctx.stripe, preco, configuracaoLive(ctx));
+    if (!tentativa) validarMercado(ctx.stripe, mercado);
+    await validarPrecoOfertado(ctx.stripe, preco, configuracaoLive(ctx), mercado);
     if (!tentativa) {
       tentativa = await ctx.registro.um(`insert into adesoes_cobranca
         (referencia,assinante_id,preco_id,cliente_sandbox,assinatura_sandbox,criada_em) values ($1,$2,$3,$4,$5,$6) returning *`,
@@ -111,11 +121,11 @@ export function abrirAdesao({ ctx, usuario, corpo }) {
     const expira = Math.floor(Date.parse(tentativa.criada_em) / 1000) + DUAS_HORAS;
     if (expira <= Math.floor(Date.now() / 1000)) throw erro(409, 'A primeira tentativa ainda precisa ser verificada pelo atendimento.');
     const sessao = await stripe.criarCheckout({
-      ...configuracaoLive(ctx), priceId: tentativa.preco_id, referencia: MARCA + tentativa.referencia,
+      ...configuracaoLive(ctx), priceId: tentativa.preco_id, moeda, referencia: MARCA + tentativa.referencia,
       dias: ctx.stripe.diasDeTeste, impostoAutomatico: ctx.stripe.impostoAutomatico,
       email: conta.email, expira, retorno: retorno(ctx, conta.tenant), cancelar: retorno(ctx, conta.tenant),
     });
-    if (sessao.status !== 'open' || !/^cs_live_[A-Za-z0-9]+$/.test(sessao.id)) {
+    if (sessao.status !== 'open' || !/^cs_live_[A-Za-z0-9]+$/.test(sessao.id) || (moeda && sessao.currency !== moeda)) {
       throw erro(502, 'O Stripe não retornou uma sessão live aberta.');
     }
     await ctx.registro.executar('update adesoes_cobranca set checkout_id=$1 where referencia=$2',
@@ -147,17 +157,19 @@ async function aplicar(ctx, conta, tentativa, sessao) {
   if (sessao.status !== 'complete' || !['paid', 'no_payment_required'].includes(sessao.payment_status)) {
     return { concluida: false };
   }
+  const precoDaAdesao = { priceId: tentativa.preco_id, livemode: true,
+    moeda: stripe.moedaDoPreco(tentativa.preco_id, ctx.stripe) };
   if (sessao.client_reference_id !== MARCA + tentativa.referencia
     || (tentativa.checkout_id && sessao.id !== tentativa.checkout_id)
     || emailDaSessao(sessao) !== conta.email.toLowerCase()
     || typeof sessao.customer !== 'string'
-    || !stripe.checkoutDoPlano(sessao, { priceId: tentativa.preco_id, livemode: true, retorno: retorno(ctx, conta.tenant) })) {
+    || !stripe.checkoutDoPlano(sessao, { ...precoDaAdesao, retorno: retorno(ctx, conta.tenant) })) {
     throw erro(403, 'Este Checkout não corresponde à adesão da conta.');
   }
   const subscriptionId = sessao.subscription?.id;
   const atual = await stripe.consultarAssinatura({ subscriptionId, ...configuracaoLive(ctx) });
   if (atual.id !== subscriptionId || atual.customer !== sessao.customer
-    || !stripe.assinaturaDoPlano(atual, { priceId: tentativa.preco_id, livemode: true })
+    || !stripe.assinaturaDoPlano(atual, precoDaAdesao)
     || !['active', 'trialing'].includes(atual.status)) return { concluida: false };
   const plano = stripe.planoDoPreco(tentativa.preco_id, ctx.stripe);
   if (!plano) throw erro(409, 'O preço não está associado a um plano de adesão.');
