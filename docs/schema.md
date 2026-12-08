@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v13** no candidato.
+`registro`. Versão atual: **v14**.
 
 | arquivo | o que traz |
 |---|---|
@@ -78,6 +78,7 @@ schema de assinante. Versão atual: **v4**
 | `011-atendimento.sql` | conversas e mensagens cifradas de atendimento |
 | `012-encerramento-atendimento.sql` | encerramento e avaliação cifrada de conversas |
 | `013-uso-logins.sql` | eventos de início de sessão por conta, índices para logins recentes e consulta por conta, RLS forçada e exclusão em cascata com o assinante |
+| `014-adesao-cobranca-live.sql` | estado cifrado da adesão da conta beta à cobrança live, com referência única e exclusão em cascata |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A

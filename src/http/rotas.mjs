@@ -90,6 +90,7 @@ for (const [nome, tipo] of [
   ['telas.js', 'text/javascript; charset=utf-8'],
   ['admin.js', 'text/javascript; charset=utf-8'],
   ['admin-dados.js', 'text/javascript; charset=utf-8'],
+  ['admin-uso.js', 'text/javascript; charset=utf-8'],
   ['admin.css', 'text/css; charset=utf-8'],
   ['atendimento.js', 'text/javascript; charset=utf-8'],
   ['atendimento.css', 'text/css; charset=utf-8'],

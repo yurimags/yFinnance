@@ -1142,6 +1142,8 @@ rota('GET', '/api/admin/eu', ({ admin }) => ({ admin: admins.publico(admin) }), 
 rota('GET', '/api/admin/uso', ({ ctx }) => usoAdmin.resumo(exigirRegistro(ctx)), { status: 200 });
 rota('GET', '/api/admin/uso/contas', ({ ctx, query }) =>
   usoAdmin.contas(ctx, exigirRegistro(ctx), query.depois), { status: 200 });
+rota('POST', '/api/admin/uso/consulta', ({ ctx, corpo }) =>
+  usoAdmin.consultarPainel(ctx, exigirRegistro(ctx), corpo), { status: 200 });
 
 rota('GET', '/api/admin/direitos', async ({ ctx }) => ({ solicitacoes: await direitos.listar(exigirRegistro(ctx)) }), { status: 200 });
 rota('GET', '/api/admin/atendimento', ({ ctx, query }) =>

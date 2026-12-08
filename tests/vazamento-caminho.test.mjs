@@ -239,7 +239,8 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
   // Solicitações de direitos têm fluxo próprio com protocolo cifrado e replay
   // em direitos-assinante.test.mjs; não fabricamos um pedido nessa varredura.
   // A varredura inclui as quatro mutações de atendimento.
-  assert.equal(cob.total, 69, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  // As três mutações de adesão são exercitadas com Stripe simulado pela suíte própria.
+  assert.equal(cob.total, 72, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
   assert.equal(cob.cobertas, 46, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 46`);
   assert.equal(cob.escritaCobertas, 36, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 36`);
   assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10`);
@@ -280,6 +281,9 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
     'POST /api/cadastro/checkout',
     'POST /api/cadastro/concluir',
     'POST /api/cadastro/entrar',
+    'POST /api/cobranca/adesao',
+    'POST /api/cobranca/adesao/concluir',
+    'POST /api/cobranca/adesao/encerrar',
     'POST /api/cobranca/portal',
     'POST /api/direitos/solicitacoes',
     'POST /api/instagram/webhook',

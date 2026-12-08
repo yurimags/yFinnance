@@ -268,6 +268,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `alvo-de-teste.test.mjs` | a suíte e a limpeza de schemas recusam rodar quando o banco do terminal não é o do `.env` |
 | `assinantes.test.mjs` | o registro de assinantes, e a **regra 11** por separação física |
 | `assistente.test.mjs` | caixa de entrada, dedupe, categorização aprendida |
+| `adesao-cobranca.test.mjs` | adesão explícita da conta beta ao Checkout live e preservação do titular |
 | `atendimento.test.mjs` | autorização, idempotência, encerramento e avaliação de conversas |
 | `auth-http.test.mjs` | as 7 rotas de autenticação, pelo HTTP de verdade |
 | `categoria-sugerir.test.mjs` | sugestão de categoria da folha do +: leitura, sentido, arquivadas e isolamento |

@@ -1151,3 +1151,90 @@ test('USO: paginação por cursor, histórico limitado, expurgo e exclusão por 
   await registro.executar('delete from assinantes where assinante_id = $1', [alvo.assinante_id]);
   assert.equal((await restantes()).n, 0);
 });
+
+test('PAINEL DE USO: filtros, série com lacunas, ordenação e CSV do recorte completo', async (t) => {
+  const anterior = ctx.telegram;
+  const vars = ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_BOT_USERNAME', 'TELEGRAM_LEGACY_BOT_ID'];
+  const envAnterior = vars.map((k) => process.env[k]);
+  ctx.telegram = { segredoWebhook: 'fixture' };
+  Object.assign(process.env, {
+    TELEGRAM_BOT_TOKEN: '100:token-sintetico', TELEGRAM_BOT_USERNAME: 'YfUsoTesteBot', TELEGRAM_LEGACY_BOT_ID: '999',
+  });
+  t.after(() => {
+    ctx.telegram = anterior;
+    vars.forEach((k, i) => {
+      if (envAnterior[i] === undefined) delete process.env[k];
+      else process.env[k] = envAnterior[i];
+    });
+  });
+
+  const prefixo = 'painel-fixture-';
+  const registros = [];
+  for (let i = 0; i < 12; i++) {
+    const email = (i === 0 ? '=1+' : '') + prefixo + String(i).padStart(2, '0') + '@exemplo.com';
+    registros.push(await assinantes.criar(registro, { email }));
+  }
+  const [a, b, c] = registros;
+  await registro.executar(
+    "update _migrations set aplicada_em = to_char(now() - interval '12 days', 'YYYY-MM-DD\"T\"HH24:MI:SSOF') where numero = 13",
+  );
+  await registro.executar(
+    `insert into uso_logins (assinante_id, ocorrido_em)
+     values ($1, now() - interval '2 days'), ($1, now() - interval '2 days' + interval '2 minutes'),
+            ($2, now() - interval '1 day'), ($3, now() - interval '10 days'), ($3, now() - interval '25 days')`,
+    [a.assinante_id, b.assinante_id, c.assinante_id],
+  );
+  await registro.executar(
+    'insert into telegram_vinculos (assinante_id, usuario_id, geracao, chat_hash) values ($1, 1, $3, $4), ($2, 1, $3, $5)',
+    [a.assinante_id, b.assinante_id, 'fixture', '100:' + 'c'.repeat(64), '999:' + 'd'.repeat(64)],
+  );
+
+  const alvo = { caminho: '/api/admin/uso/consulta', metodo: 'POST' };
+  const consulta = (corpo = {}) => comoAdmin({
+    ...alvo, corpo: { dias: 7, busca: prefixo.toUpperCase(), ordem: 'email', ...corpo },
+  });
+  assert.equal((await pedir({ ...alvo, corpo: { busca: prefixo } })).status, 401);
+  assert.equal((await consulta({ dias: 90 })).status, 400);
+  const primeira = await consulta();
+  assert.equal(primeira.status, 200, primeira.corpo);
+  assert.equal(primeira.json.resumo.totais.contas, 12);
+  assert.equal(primeira.json.resumo.totais.logins, 3);
+  assert.equal(primeira.json.resumo.totais.contas_com_login, 2);
+  assert.equal(primeira.json.resumo.totais.telegram_vinculado, 1);
+  assert.equal(primeira.json.resumo.totais.telegram_sem_vinculo, 11);
+  assert.equal(primeira.json.resumo.serie.length, 7);
+  assert.equal(primeira.json.resumo.serie.reduce((soma, dia) => soma + dia.logins, 0), 3);
+  assert.ok(primeira.json.resumo.serie.some((dia) => dia.logins === 0));
+  assert.deepEqual(primeira.json.resumo.ranking.map((r) => r.email), [a.email, b.email]);
+  assert.deepEqual(primeira.json.resumo.recentes.map((r) => r.email), [b.email, a.email, a.email]);
+  assert.equal(primeira.json.itens.length, 10);
+  assert.doesNotMatch(primeira.corpo, /chat_hash|usuario_id|assinante_id/);
+
+  const depois = primeira.json.proximo_cursor;
+  const segunda = await consulta({ modo: 'pagina', depois });
+  assert.deepEqual([...primeira.json.itens, ...segunda.json.itens].map((r) => r.email), registros.map((r) => r.email));
+  assert.equal(segunda.json.proximo_cursor, null);
+  const longo = await consulta({ dias: 30 });
+  assert.equal(longo.json.resumo.totais.logins, 4);
+  assert.equal(longo.json.resumo.serie[0].logins, null);
+  assert.ok(longo.json.resumo.serie.some((dia) => dia.logins === 0));
+  const quinzena = await consulta({ dias: 14 });
+  assert.equal(quinzena.json.resumo.serie.length, 14);
+  assert.equal(quinzena.json.resumo.totais.logins, 4);
+
+  const combinados = await consulta({ atividade: 'com_login', telegram: 'vinculado' });
+  assert.deepEqual(combinados.json.itens.map((r) => r.email), [a.email]);
+  assert.equal(combinados.json.resumo.serie.reduce((soma, dia) => soma + dia.logins, 0), 2);
+  const semLogin = await consulta({ atividade: 'sem_login' });
+  assert.equal(semLogin.json.resumo.totais.contas, 10);
+  assert.deepEqual(semLogin.json.resumo.recentes, []);
+  const literal = await consulta({ busca: '%' });
+  assert.equal(literal.json.resumo.totais.contas, 0);
+
+  const arquivo = await consulta({ modo: 'csv', depois });
+  assert.equal(arquivo.status, 200, arquivo.corpo);
+  assert.equal(arquivo.json.csv.split('\r\n').length, 13);
+  assert.ok(arquivo.json.csv.includes('"\'=1+' + prefixo));
+  assert.ok(arquivo.json.csv.includes(registros.at(-1).email));
+  assert.ok(registros.every((r) => !arquivo.json.csv.includes(r.tenant)));
+});

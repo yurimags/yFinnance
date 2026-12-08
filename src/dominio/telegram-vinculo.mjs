@@ -36,6 +36,11 @@ export function habilitado(ctx) {
     && /^[a-z][a-z0-9_]{4,31}$/i.test(usuario ?? '') && /^(\d+:)?$/.test(prefixoDoBot()));
 }
 
+/** Prefixo público usado pelo registro para distinguir o vínculo de cada bot. */
+export function prefixoVinculoDoAmbiente(ctx) {
+  return habilitado(ctx) ? prefixoDoBot() : null;
+}
+
 function precisaDePlus(ctx, plano = ctx.assinante?.plano) {
   return Boolean(ctx.stripe?.precosPlus) && plano !== 'plus';
 }

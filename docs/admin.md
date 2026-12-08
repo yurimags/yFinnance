@@ -20,22 +20,29 @@ API: **`/api/admin/…`**. Decisão: **ADR-0057**. Suíte: `tests/admin.test.mjs
 
 ### Uso da plataforma
 
-A aba **Uso** mostra as 10 contas com mais novas sessões de titular nos últimos
-30 dias, os 10 logins observados mais recentes e uma lista paginada por conta.
-Entradas bem-sucedidas, inclusive a primeira sessão após o cadastro, entram
-nessa contagem. Renovações, senhas incorretas e sessões de operadores ficam fora.
+A aba **Uso** combina indicadores, logins por dia, composição de vínculos do
+Telegram, ranking, logins recentes e relatório por conta. Todos usam o mesmo
+recorte de 7, 14 ou 30 dias, no horário de São Paulo, além dos filtros de
+e-mail, atividade no período e vínculo atual com o bot. Entradas
+bem-sucedidas e a primeira sessão após o cadastro contam como login.
+Renovações, senhas incorretas e sessões de operadores ficam fora da contagem.
 
-O registro de atividade começa ao ativar esta versão em cada ambiente e pode
-ter lacunas se uma gravação auxiliar falhar. Quando a conta tem somente o
-carimbo legado, o painel o identifica como **Acesso legado**, que também pode
-representar uma confirmação de senha. O painel informa quando o livro ou o
-Telegram estão indisponíveis naquele ambiente.
+O painel mostra quando a coleta começou e marca os dias sem histórico.
+Dias com cobertura e sem eventos aparecem como zero. Uma falha na gravação
+auxiliar pode deixar lacunas. A etiqueta **Acesso legado** indica o carimbo
+anterior, que também pode representar uma confirmação de senha.
 
-O livro financeiro não atribui lançamentos a autores individuais. A contagem
-é o total atual do livro da conta, consultado em leitura no schema do próprio
-assinante. A lista consulta até 10 schemas por página. As respostas mostram
-somente o identificador da conta, as datas, as contagens e o estado do vínculo
-com o bot daquele ambiente. A exclusão da conta remove os eventos vinculados.
+O relatório mostra o e-mail do titular do registro e permite ordenar por
+atividade, último login no período ou e-mail. Lançamentos são o total atual do
+livro da conta. A consulta lê até 10 schemas de assinante por página.
+A composição de Telegram usa vínculos confirmados para o bot configurado.
+
+A consulta e o CSV exigem sessão de operador. A busca segue no corpo do
+`POST /api/admin/uso/consulta`. O CSV de atividade abrange todas as contas do
+recorte, até 5.000 por exportação, e evita fórmulas em células de texto. Ele
+contém e-mail, logins no período, último login observado e estado do vínculo.
+Os arquivos são baixados no navegador. A exclusão da conta remove seus
+eventos de login do registro.
 
 Em cada ambiente, prepare um resguardo do registro e aplique
 `registro/013-uso-logins.sql` com o provisionador do próprio banco pelo executor
