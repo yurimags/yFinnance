@@ -1,11 +1,38 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { abrirCheckout, oferta } from '../src/http/cadastro.mjs';
+import { SEGREDO_MINIMO, configHospedado } from '../src/core/modo.mjs';
+import { abrirCheckout, concluir, entrar, oferta } from '../src/http/cadastro.mjs';
+import { avaliar } from '../src/http/seguranca.mjs';
 import { assinaturaDoPlano, checkoutDoPlano } from '../src/integracoes/stripe.mjs';
 
 const host = 'cadastro.exemplo.test';
 const origem = `https://${host}`;
 const priceId = 'price_teste';
+const hostAlternativo = 'yfinnance.exemplo.test';
+
+test('hosts alternativos explícitos preservam a origem canônica e o isolamento entre origens', () => {
+  const env = {
+    YF_HOSTS: host, YF_URL_CADASTRO: origem, YF_HOSTS_CADASTRO_ALTERNATIVOS: hostAlternativo,
+    DATABASE_URL: 'postgresql://localhost/teste',
+    YF_SEGREDO_PROVISIONAMENTO: 'q'.repeat(SEGREDO_MINIMO),
+    STRIPE_WEBHOOK_SECRET: 'whsec_' + 'x'.repeat(32),
+    STRIPE_SECRET_KEY: 'sk_test_fixture', STRIPE_PRICE_ID: priceId,
+  };
+  const cfg = configHospedado(env);
+  assert.equal(cfg.origemCadastro, origem);
+  assert.deepEqual(cfg.hostsCadastroAlternativos, [hostAlternativo]);
+  assert.deepEqual(cfg.hosts, [host, hostAlternativo]);
+
+  const pedido = (destino, origemPedido) => ({ method: 'POST', headers: { host: destino, origin: origemPedido } });
+  assert.equal(avaliar(pedido(hostAlternativo, `https://${hostAlternativo}`), cfg), null);
+  assert.equal(avaliar(pedido(hostAlternativo, origem), cfg)?.status, 403);
+  assert.equal(avaliar(pedido(`outro.${hostAlternativo}`, `https://outro.${hostAlternativo}`), cfg)?.status, 403);
+
+  for (const invalido of [`https://${hostAlternativo}`, `*.${hostAlternativo}`, `${hostAlternativo}:443`, `${hostAlternativo}/x`]) {
+    assert.throws(() => configHospedado({ ...env, YF_HOSTS_CADASTRO_ALTERNATIVOS: invalido }), /YF_HOSTS_CADASTRO_ALTERNATIVOS/);
+  }
+  assert.throws(() => configHospedado({ ...env, YF_URL_CADASTRO: '', YF_ASSINANTE: 'legado' }), /YF_HOSTS_CADASTRO_ALTERNATIVOS/);
+});
 
 function checkoutDeTeste() {
   const porChave = new Map();
@@ -136,7 +163,7 @@ test('oferta Básico e Plus deriva a economia de cada mensalidade e aceita somen
   const config = { priceId, precosBasico: preparar(basico, 'basico'), precosPlus: preparar(plus, 'plus'),
     precosDeCadastro: ['price_legacy'], chaveSecreta: 'rk_test_fixture', livemode: false, diasDeTeste: 3 };
   const ctx = {
-    resolvedor: { origemCadastro: origem }, registro: {}, stripe: config,
+    resolvedor: { origemCadastro: origem, hostsCadastroAlternativos: [hostAlternativo] }, registro: {}, stripe: config,
     buscarStripe: async (url) => Response.json(precos.get(new URL(url).pathname.split('/').at(-1))),
   };
   const req = { headers: { host } };
@@ -145,6 +172,12 @@ test('oferta Básico e Plus deriva a economia de cada mensalidade e aceita somen
   assert.deepEqual(r.planos.map(p => p.centavos), [...basico, ...plus]);
   assert.deepEqual(r.planos.map(p => p.economia_centavos), [0, 480, 1150, 2990, 0, 580, 1250, 4290]);
   assert.deepEqual(r.planos.map(p => p.nivel), [...Array(4).fill('basico'), ...Array(4).fill('plus')]);
+  const reqAlternativa = { headers: { host: hostAlternativo } };
+  assert.deepEqual(await oferta({ ctx, req: reqAlternativa }), { ...r, url_cadastro: `${origem}/?cadastro=1` });
+  await assert.rejects(entrar({ ctx, req: reqAlternativa, corpo: {} }), { status: 401 });
+  await assert.rejects(abrirCheckout({ ctx, req: reqAlternativa, corpo: { plano: config.precosBasico[0] } }), { status: 404 });
+  await assert.rejects(concluir({ ctx, req: reqAlternativa, corpo: {} }), { status: 404 });
+  await assert.rejects(oferta({ ctx, req: { headers: { host: 'outro.exemplo.test' } } }), { status: 404 });
   await assert.rejects(abrirCheckout({ ctx, req, corpo: { plano: 'price_legacy' } }), { status: 400 });
   for (const id of [priceId, ...config.precosBasico, ...config.precosPlus, 'price_legacy']) {
     const itens = { has_more: false, data: [{ price: { id }, quantity: 1 }] };

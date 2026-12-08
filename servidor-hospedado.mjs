@@ -170,6 +170,7 @@ async function principal() {
     resolvedor = criarResolvedor({
       dominio: config.dominioAssinantes,
       origemCadastro: config.origemCadastro,
+      hostsCadastroAlternativos: config.hostsCadastroAlternativos,
       assinanteLegado: config.assinanteLegado,
       registro,
       // Ver o mesmo ponto em `api/proxy.mjs`: sem `criarSeFaltar`, o assinante

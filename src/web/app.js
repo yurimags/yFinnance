@@ -666,9 +666,10 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
   if (checkout) senha.minLength = 10;
   const formulario = el('form', { class: 'entrada-conta' });
   const titulos = { concluir: 'Finalize sua conta', plano: 'Crie sua conta', entrar: 'Entre na sua conta' };
-  const ctas = { concluir: 'Criar conta e entrar', plano: 'Iniciar teste grátis', entrar: 'Entrar' };
+  const ctas = { concluir: 'Criar conta e entrar', plano: oferta?.url_cadastro ? 'Continuar para cadastro' : 'Iniciar teste grátis', entrar: 'Entrar' };
   const pendencias = { concluir: 'Criando sua conta…', plano: 'Abrindo o Stripe…', entrar: 'Entrando…' };
   const planos = oferta?.planos ?? (oferta?.plano ? [oferta.plano] : []);
+  const planoInicial = planos.find((plano) => plano.id === parametrosDaConta.get('plano')) ?? planos[0];
   const temPlanos = planos.length > 0;
   const dias = oferta?.dias_de_teste;
   const periodoDeTeste = dias === 1 ? '1 dia' : dias + ' dias';
@@ -691,7 +692,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
         const detalhesId = `cadastro-plano-detalhes-${i}`;
         const escolha = el('input', {
           type: 'radio', name: 'plano', value: plano.id, class: 'cadastro__radio', required: '',
-          checked: i === 0 ? '' : null, 'aria-labelledby': nomeId,
+          checked: plano === planoInicial ? '' : null, 'aria-labelledby': nomeId,
           'aria-describedby': `${detalhesId} cadastro-plano-termos`,
         });
         const economia = plano.economia_centavos > 0
@@ -756,7 +757,14 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
     erro.textContent = '';
     try {
       if (etapa === 'plano') {
-        const r = await requisitar('/api/cadastro/checkout', { metodo: 'POST', corpo: { plano: new FormData(formulario).get('plano') } });
+        const plano = new FormData(formulario).get('plano');
+        if (oferta.url_cadastro) {
+          const destino = new URL(oferta.url_cadastro);
+          destino.searchParams.set('plano', plano);
+          location.assign(destino.href);
+          return;
+        }
+        const r = await requisitar('/api/cadastro/checkout', { metodo: 'POST', corpo: { plano } });
         if (new URL(r.url).origin !== 'https://checkout.stripe.com') throw new Error('O Checkout retornou um endereço inesperado.');
         location.assign(r.url);
       } else {

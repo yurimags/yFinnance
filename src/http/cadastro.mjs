@@ -35,9 +35,11 @@ function erro(status, mensagem) {
   return Object.assign(new Error(mensagem), { status });
 }
 
-function opcoes({ ctx, req }, checkout) {
+function opcoes({ ctx, req }, { checkout, permitirHostAlternativo = false } = {}) {
   const origem = ctx.resolvedor?.origemCadastro;
-  if (!origem || !ctx.registro || req.headers.host !== new URL(origem).host) {
+  const host = req.headers.host;
+  const hostAlternativo = permitirHostAlternativo && ctx.resolvedor?.hostsCadastroAlternativos?.includes(host);
+  if (!origem || !ctx.registro || (host !== new URL(origem).host && !hostAlternativo)) {
     throw erro(404, 'cadastro indisponível neste endereço');
   }
   const { stripe } = ctx;
@@ -124,8 +126,10 @@ function conferirPrecoDeCadastro(preco, plano, esperado) {
 }
 
 export async function oferta({ ctx, req }) {
-  const { plano, ...configuracao } = opcoes({ ctx, req });
+  const { plano, ...configuracao } = opcoes({ ctx, req }, { permitirHostAlternativo: true });
   const base = { dias_de_teste: plano.diasDeTeste, teste: plano.livemode === false };
+  // A sessão de Checkout e seu cookie começam na mesma origem para a qual o Stripe retorna.
+  if (req.headers.host !== new URL(configuracao.origem).host) base.url_cadastro = configuracao.origem + '/?cadastro=1';
   const esperados = catalogo(plano);
   if (!esperados.length) {
     const preco = await stripe.consultarPreco({ ...configuracao, priceId: plano.priceId });
@@ -182,7 +186,7 @@ export async function abrirCheckout({ ctx, req, corpo }) {
 }
 
 export async function concluir({ ctx, req, corpo }) {
-  const { plano, ...configuracao } = opcoes({ ctx, req }, corpo?.checkout);
+  const { plano, ...configuracao } = opcoes({ ctx, req }, { checkout: corpo?.checkout });
   const prova = lerProva(req);
   if (!prova) throw erro(403, 'Reabra o cadastro no navegador em que iniciou o Checkout.');
   auth.validarSenha(corpo?.senha);
@@ -230,7 +234,7 @@ export async function concluir({ ctx, req, corpo }) {
 }
 
 export async function entrar({ ctx, req, corpo }) {
-  opcoes({ ctx, req });
+  opcoes({ ctx, req }, { permitirHostAlternativo: true });
   const email = String(corpo?.email ?? '').trim().toLowerCase();
   const senha = String(corpo?.senha ?? '');
   if (!email || email.length > 254 || senha.length < 1 || senha.length > 256) {

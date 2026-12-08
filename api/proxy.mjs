@@ -177,6 +177,7 @@ async function montarContexto() {
     resolvedor = criarResolvedor({
       dominio: cfg.dominioAssinantes,
       origemCadastro: cfg.origemCadastro,
+      hostsCadastroAlternativos: cfg.hostsCadastroAlternativos,
       assinanteLegado: cfg.assinanteLegado,
       registro,
       // O schema de cada assinante nasce por ESTA função, e não por uma cópia:
