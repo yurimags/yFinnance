@@ -422,9 +422,8 @@ export function consultarAssinatura({ subscriptionId, ...opcoes }) {
 const idStripe = (v) => typeof v === 'string' ? v : v?.id;
 
 /** A produção pode ter clientes live e contas novas criadas no sandbox. */
-export async function configuracaoDoCliente(assinante, stripe, { buscar } = {}) {
-  if (!stripe?.sandbox || !assinante?.stripe_subscription_id) return stripe;
-  const { sandbox } = stripe;
+export async function assinaturaDoCliente(assinante, stripe, { buscar } = {}) {
+  if (!assinante?.stripe_subscription_id) return { configuracao: stripe, assinatura: null };
   const consultar = async (configuracao) => {
     const atual = await consultarAssinatura({
       subscriptionId: assinante.stripe_subscription_id, chave: configuracao.chaveSecreta, buscar,
@@ -433,14 +432,20 @@ export async function configuracaoDoCliente(assinante, stripe, { buscar } = {}) 
       || !assinante.stripe_customer_id || idStripe(atual.customer) !== assinante.stripe_customer_id) {
       throw new ErroDeStripe('O Stripe não confirmou o vínculo desta assinatura.', { status: 502 });
     }
-    return configuracao;
+    return { configuracao, assinatura: atual };
   };
+  if (!stripe?.sandbox) return consultar(stripe);
   try {
-    return await consultar(sandbox);
+    return await consultar(stripe.sandbox);
   } catch (erro) {
     if (erro.statusDoStripe !== 404) throw erro;
     return consultar(stripe);
   }
+}
+
+export async function configuracaoDoCliente(assinante, stripe, opcoes) {
+  if (!stripe?.sandbox) return stripe;
+  return (await assinaturaDoCliente(assinante, stripe, opcoes)).configuracao;
 }
 
 /** Estado local cancelado não comprova que a cobrança remota terminou. */
@@ -517,7 +522,8 @@ export function consultarPreco({ priceId, ...opcoes }) {
 
 const retornoDoCheckout = (origem) => origem + '/?checkout={CHECKOUT_SESSION_ID}';
 
-export function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, chavePorPreco = false, ...opcoes }) {
+export function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, chavePorPreco = false,
+  retorno, cancelar, email, expira, ...opcoes }) {
   return chamar('/v1/checkout/sessions', {
     ...opcoes,
     idempotencia: 'yfinnance-cadastro-' + referencia + (chavePorPreco ? '-' + priceId : ''),
@@ -530,8 +536,10 @@ export function criarCheckout({ priceId, origem, referencia, dias, impostoAutoma
       payment_method_collection: 'if_required',
       'subscription_data[trial_period_days]': String(dias),
       'subscription_data[trial_settings][end_behavior][missing_payment_method]': 'cancel',
-      success_url: retornoDoCheckout(origem),
-      cancel_url: origem + '/?cadastro=1',
+      success_url: retorno ?? retornoDoCheckout(origem),
+      cancel_url: cancelar ?? origem + '/?cadastro=1',
+      ...(email ? { customer_email: email } : {}),
+      ...(expira ? { expires_at: String(expira) } : {}),
     },
   });
 }
@@ -543,10 +551,18 @@ export function consultarCheckout({ id, ...opcoes }) {
   return chamar('/v1/checkout/sessions/' + id + '?expand%5B%5D=line_items&expand%5B%5D=subscription', { ...opcoes, metodo: 'GET' });
 }
 
+export function expirarCheckout({ id, ...opcoes }) {
+  if (!/^cs_(?:test|live)_[A-Za-z0-9]+$/.test(String(id ?? ''))) {
+    throw new ErroDeStripe('Sessão de checkout inválida.', { status: 400 });
+  }
+  return chamar('/v1/checkout/sessions/' + id + '/expire', opcoes);
+}
+
 export function checkoutDoPlano(sessao, configuracao) {
   const itens = sessao?.line_items;
   return sessao?.livemode === configuracao.livemode && sessao?.mode === 'subscription'
-    && (!configuracao.origem || sessao.success_url === retornoDoCheckout(configuracao.origem))
+    && (!configuracao.origem && !configuracao.retorno
+      || sessao.success_url === (configuracao.retorno ?? retornoDoCheckout(configuracao.origem)))
     && itens?.has_more === false && itens.data?.length === 1
     && precoReconhecido(itens.data[0].price?.id, configuracao) && itens.data[0].quantity === 1;
 }

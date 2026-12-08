@@ -889,7 +889,10 @@ async function iniciarApp() {
       foco.focus();
     },
   })) return;
-  if (!location.hash) history.replaceState(null, '', `${location.pathname}${location.search}#/${ROTA_PADRAO}`);
+  if (!location.hash) {
+    const retorno = parametrosDaConta.get('adesao') === '1' ? 'minha-assinatura' : ROTA_PADRAO;
+    history.replaceState(null, '', `${location.pathname}${location.search}#/${retorno}`);
+  }
   await navegar(rotaAtual(), { forcar: true });
 }
 

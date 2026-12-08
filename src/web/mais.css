@@ -82,3 +82,7 @@
   .mais-tela { gap: 18px; }
   .perfil-cartao { padding: 20px; }
 }
+.mais-assinatura { display: grid; gap: .9rem; min-width: 0; }
+.mais-assinatura__precos { display: grid; gap: .5rem; padding: 0; margin: 0; list-style: none; }
+.mais-assinatura__precos li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; }
+.mais-assinatura__precos p { margin: .2rem 0; }

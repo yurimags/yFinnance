@@ -298,6 +298,10 @@ export const SEM_ASSINATURA = new Set([
    * cliente. O que ela devolve é uma URL do domínio do Stripe, e nada do banco.
    */
   '/api/cobranca/portal',
+  '/api/cobranca/minha-assinatura',
+  '/api/cobranca/adesao',
+  '/api/cobranca/adesao/concluir',
+  '/api/cobranca/adesao/encerrar',
 ]);
 
 /**

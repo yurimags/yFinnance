@@ -58,6 +58,7 @@ import * as admins from '../dominio/admin.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
 import * as cobranca from '../cobranca.mjs';
 import * as cadastro from './cadastro.mjs';
+import * as adesao from './adesao.mjs';
 import * as log from '../core/log.mjs';
 import { comCicloTenant, lerComCicloTenant } from '../core/ciclo-tenant.mjs';
 import { ambienteHospedado } from '../core/ambiente-hospedado.mjs';
@@ -691,6 +692,11 @@ rota('POST', '/api/assinaturas/provisionar', ({ db }) => assinaturas.provisionar
  * A URL de retorno é derivada do próprio subdomínio, e não configurada: uma
  * variável a mais seria mais uma coisa a divergir do `Host` real.
  */
+rota('GET', '/api/cobranca/minha-assinatura', adesao.consultarCobranca, { status: 200 });
+rota('POST', '/api/cobranca/adesao', adesao.abrirAdesao, { status: 200 });
+rota('POST', '/api/cobranca/adesao/concluir', adesao.confirmarAdesao, { status: 200 });
+rota('POST', '/api/cobranca/adesao/encerrar', adesao.encerrarAdesao, { status: 200 });
+
 rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
   if (!ctx.registro || !ctx.assinante) {
     // App local, ou hospedado de um dono só: não há assinatura a administrar.
@@ -886,6 +892,7 @@ rota('DELETE', '/api/assinante', async ({ ctx, corpo, usuario }) => {
     throw Object.assign(new Error('a assinatura foi atualizada; repita a exclusão'), { status: 409 });
   }
   await direitos.conferir(registroBloqueado, atual, usuario, 'excluir', corpo?.protocolo);
+  await adesao.conferirExclusao(ctx, atual);
   if (atual.stripe_subscription_id) {
     try {
       await stripe.cancelarAntesDeExcluir({
@@ -980,6 +987,10 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
     const e = new Error('corpo do webhook não é JSON válido');
     e.status = 400;
     throw e;
+  }
+
+  if (await adesao.tratarEventoAdesao(ctx, stripeDoEvento, evento)) {
+    return { recebido: true, __status: 200 };
   }
 
   const origemCadastro = ctx.resolvedor?.origemCadastro;
@@ -1442,6 +1453,7 @@ rota('DELETE', '/api/admin/assinantes/:tenant', async ({ ctx, params, corpo, adm
     e.status = 409;
     throw e;
   }
+  await adesao.conferirExclusao(ctx, atual);
   await stripe.cancelarAntesDeExcluir({ assinante: atual, stripe: ctx.stripe, buscar: ctx.buscarStripe ?? undefined });
 
   /**

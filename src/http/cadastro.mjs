@@ -137,6 +137,12 @@ export async function oferta({ ctx, req }) {
   return { planos, ...base };
 }
 
+export async function validarPrecoOfertado(plano, priceId, configuracao) {
+  const esperado = catalogo(plano).find((item) => item.id === priceId);
+  if (!esperado) throw erro(400, 'Selecione um plano disponível.');
+  return conferirPrecoDeCadastro(await stripe.consultarPreco({ ...configuracao, priceId }), plano, esperado);
+}
+
 export async function abrirCheckout({ ctx, req, corpo }) {
   const { plano, ...configuracao } = opcoes({ ctx, req });
   const priceId = String(corpo?.plano ?? '');

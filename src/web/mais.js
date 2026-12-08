@@ -210,18 +210,108 @@ function blocoDeAcao(titulo, texto, rotulo, executar, { secundario = false } = {
   return cartao([el('p', { texto }), acao, erro], { titulo, classe: 'mais-cartao' });
 }
 
-export function renderMinhaAssinatura(api, bloqueio) {
-  return paginaMais('Minha assinatura do yFinnance', blocoDeAcao(
-    'Portal de cobrança', 'Gerencie seu pagamento, consulte faturas ou cancele sua assinatura.',
-    'Abrir portal de cobrança', async () => {
-      const { url } = await api('/api/cobranca/portal', { metodo: 'POST' });
-      const portal = URL.parse(url);
-      if (portal?.protocol !== 'https:' || portal.username || portal.password) {
-        throw new Error('O portal de cobrança não enviou um endereço válido. Tente de novo.');
-      }
-      location.assign(portal.href);
-    },
-  ), bloqueio?.mensagem);
+const PERIODOS_ASSINATURA = {
+  day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'], year: ['ano', 'anos'],
+};
+
+function valorDaAssinatura(p) {
+  if (!Number.isSafeInteger(p.centavos) || !p.moeda || !PERIODOS_ASSINATURA[p.intervalo]) return '';
+  const valor = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: p.moeda }).format(p.centavos / 100);
+  const [unidade, plural] = PERIODOS_ASSINATURA[p.intervalo];
+  return valor + (p.intervalo_total === 1 ? ` por ${unidade}` : ` a cada ${p.intervalo_total} ${plural}`);
+}
+
+export async function renderMinhaAssinatura(api, bloqueio) {
+  const destaque = el('div', { class: 'mais-assinatura' });
+  const pagina = paginaMais('Minha assinatura do yFinnance', destaque, bloqueio?.mensagem);
+  const avisoEstado = el('p', { role: 'status', class: 'texto-suave' });
+  const aoVoltar = new URLSearchParams(location.search).get('adesao') === '1';
+
+  async function abrirPortal() {
+    const { url } = await api('/api/cobranca/portal', { metodo: 'POST' });
+    const portal = URL.parse(url);
+    if (portal?.origin !== 'https://billing.stripe.com') throw new Error('O portal de cobrança não enviou um endereço válido.');
+    location.assign(portal.href);
+  }
+
+  async function iniciar(preco) {
+    const { url } = await api('/api/cobranca/adesao', { metodo: 'POST', corpo: { plano: preco } });
+    const checkout = URL.parse(url);
+    if (checkout?.origin !== 'https://checkout.stripe.com') throw new Error('O Stripe não retornou um endereço de Checkout válido.');
+    location.assign(checkout.href);
+  }
+
+  async function carregar() {
+    const portal = (texto) => blocoDeAcao('Portal da assinatura atual', texto,
+      'Abrir portal de cobrança', abrirPortal, { secundario: true });
+    try {
+      const { atual, atual_indisponivel: indisponivel, oferta, pode_aderir: podeAderir, pendente } =
+        await api('/api/cobranca/minha-assinatura');
+      const modo = atual?.teste ? 'Assinatura atual em modo de teste' : 'Assinatura atual';
+      const atualCard = atual
+        ? portal([modo, valorDaAssinatura(atual), 'Consulte suas faturas e gerencie esta assinatura.'].filter(Boolean).join('. '))
+        : indisponivel ? portal('Não foi possível consultar o estado da assinatura no Stripe.')
+          : cartao([el('p', { texto: 'Nenhuma assinatura Stripe está vinculada à conta.' })], { titulo: 'Assinatura atual', classe: 'mais-cartao' });
+      const precos = oferta?.planos ?? (oferta?.plano ? [oferta.plano] : []);
+      const usarOpcoes = podeAderir && !pendente;
+      const opcoes = ['basico','plus'].map((nivel) => {
+        const planos = precos.filter((p) => (p.nivel ?? 'basico') === nivel);
+        if (!planos.length) return null;
+        return cartao([
+          nivel === 'plus' ? el('p', { texto: 'Inclui lançamentos pelo bot no Telegram.' }) : null,
+          el('ul', { class: 'mais-assinatura__precos' }, planos.map((p) => el('li', {}, [
+            el('div', {}, [el('strong', { texto: p.nome }), el('p', { texto: valorDaAssinatura(p) })]),
+            usarOpcoes ? botaoAcao('Escolher ' + (nivel === 'plus' ? 'Plus' : 'Básico') + ' ' + p.nome.toLowerCase(),
+              async () => {
+                avisoEstado.textContent = '';
+                try { await iniciar(p.id); } catch (e) { avisoEstado.textContent = e.message; }
+              }, { secundario: true }) : null,
+          ]))),
+        ], { titulo: nivel === 'plus' ? 'Plus' : 'Básico', classe: 'mais-cartao' });
+      });
+      const retomar = pendente?.estado === 'open' ? [
+        blocoDeAcao('Checkout em andamento', 'Confira ou continue o Checkout já aberto.', 'Retomar Checkout', () => iniciar(pendente.preco)),
+        botaoAcao('Encerrar Checkout', async () => {
+          try {
+            await api('/api/cobranca/adesao/encerrar', { metodo: 'POST' });
+            await carregar();
+          } catch (e) { avisoEstado.textContent = e.message; }
+        }, { secundario: true }),
+      ] : null;
+      const confirmar = pendente?.estado === 'complete' ? blocoDeAcao(
+        'Confirmação da adesão', 'Consulte a confirmação do Stripe para esta conta.', 'Verificar adesão', verificar,
+      ) : null;
+      destaque.replaceChildren(...[atualCard, avisoEstado, retomar ? el('div', { class: 'mais-assinatura' }, retomar) : null, confirmar,
+        el('h2', { texto: 'Planos disponíveis' }),
+        el('p', { texto: oferta?.teste
+          ? 'O catálogo de homologação é de teste.'
+          : podeAderir
+            ? `Escolha um plano para aderir no Stripe. Sua conta e seus dados serão mantidos. O teste dura ${oferta.dias_de_teste} dias.`
+            : 'Estes são os preços disponíveis para novas adesões.' }),
+        ...opcoes].filter(Boolean));
+    } catch {
+      destaque.replaceChildren(portal('Gerencie pagamentos, faturas e cancelamento.'),
+        el('p', { role: 'status', texto: 'Não foi possível carregar sua assinatura e os planos.' }),
+        botaoAcao('Tentar novamente', carregar, { secundario: true }));
+    }
+  }
+
+  async function verificar() {
+    try {
+      const { concluida } = await api('/api/cobranca/adesao/concluir', { metodo: 'POST' });
+      avisoEstado.textContent = concluida ? 'Adesão confirmada. Seus dados seguem nesta conta.' : 'A adesão ainda aguarda confirmação no Stripe.';
+      if (concluida) await carregar();
+    } catch (e) { avisoEstado.textContent = e.message; }
+  }
+
+  await carregar();
+  if (aoVoltar) {
+    const url = new URL(location.href);
+    url.searchParams.delete('adesao');
+    history.replaceState(history.state, '', url);
+    await verificar();
+  }
+  return pagina;
 }
 
 function baixarExportacao(dados) {
