@@ -1,4 +1,4 @@
-import { botao, campo, el } from './componentes.js';
+import { botao, campo, confirmar, el } from './componentes.js';
 import { criarEnvioIdempotente } from './envio-idempotente.js';
 
 const CATEGORIAS = { duvida: 'Dúvida', sugestao: 'Sugestão', problema: 'Problema', bug: 'Bug' };
@@ -37,6 +37,28 @@ function formulario(api, url, { nova = false, depoisDeEnviar }) {
   return form;
 }
 
+function formularioAvaliacao(api, url, receber) {
+  const nota = el('select', { class: 'entrada', required: true }, [
+    el('option', { value: '', texto: 'Selecione uma nota' }),
+    ...[1, 2, 3, 4, 5].map((valor) => el('option', { value: valor, texto: String(valor) })),
+  ]);
+  const comentario = el('textarea', { class: 'entrada', rows: 3, maxlength: 1000 });
+  const erro = el('p', { class: 'campo__erro', role: 'alert' });
+  const acao = el('button', { type: 'submit', class: 'botao botao--forte', texto: 'Enviar avaliação' });
+  const controles = [nota, comentario, acao];
+  return el('form', { class: 'atendimento__form', onsubmit: async (e) => {
+    e.preventDefault();
+    if (acao.disabled) return;
+    erro.textContent = '';
+    const corpo = { nota: Number(nota.value), comentario: comentario.value };
+    for (const controle of controles) controle.disabled = true;
+    try { receber(await api(url, { metodo: 'POST', corpo })); }
+    catch (e) { erro.textContent = e.message; }
+    finally { for (const controle of controles) controle.disabled = false; }
+  } }, [el('h3', { texto: 'Avalie o atendimento' }), campo('Nota de 1 a 5', nota),
+    campo('Comentário (opcional)', comentario), erro, acao]);
+}
+
 export async function renderAtendimento(api, { operador = false } = {}) {
   const base = operador ? '/api/admin/atendimento' : '/api/atendimento';
   const painel = el('div', { class: 'atendimento__painel' });
@@ -70,7 +92,7 @@ export async function renderAtendimento(api, { operador = false } = {}) {
         if (JSON.stringify(r) !== ultimo) {
           ultimo = JSON.stringify(r);
           lista.replaceChildren(...r.conversas.map((c) => el('li', {}, [
-            botao(`${CATEGORIAS[c.categoria]}${c.email ? ' · ' + c.email : ''} · ${momento.format(new Date(c.atualizada_em))}`,
+            botao(`${CATEGORIAS[c.categoria]}${c.email ? ' · ' + c.email : ''} · ${momento.format(new Date(c.atualizada_em))}${c.encerrada_em ? ' · Encerrado' : ''}`,
               () => abrir(c.protocolo), { classe: 'botao--fantasma' }),
           ])));
           fila.replaceChildren(el('h2', { texto: operador ? 'Conversas de clientes' : 'Minhas conversas' }),
@@ -104,8 +126,45 @@ export async function renderAtendimento(api, { operador = false } = {}) {
     const anteriores = botao('Ver mensagens anteriores', () => carregar({ antes: cursorAnterior }));
     anteriores.hidden = true;
     const escrever = formulario(api, url, { depoisDeEnviar: () => carregar({ depois: cursorNovo }) });
-    const atual = vista(el('div', { class: 'atendimento__painel' }, [voltar, titulo, anteriores, lista, erro, escrever]));
+    const estado = el('p', { role: 'status' });
+    const avaliacao = el('div');
+    const fechar = botao('Encerrar atendimento', async () => {
+      if (fechar.disabled) return;
+      fechar.disabled = true;
+      try {
+        if (!await confirmar('Encerrar atendimento', 'O histórico ficará disponível. Para continuar, abra outro chamado.',
+          { rotuloConfirmar: 'Encerrar atendimento' })) return;
+        const conversa = await api(url + '/encerrar', { metodo: 'POST', corpo: {} });
+        if (atual === versao) aplicarEstado(conversa);
+      } catch (e) {
+        if (atual === versao) erro.textContent = e.message;
+      } finally { fechar.disabled = false; }
+    }, { classe: 'botao--fantasma' });
+    fechar.hidden = escrever.hidden = true;
+    const atual = vista(el('div', { class: 'atendimento__painel' },
+      [voltar, titulo, estado, anteriores, lista, erro, escrever, fechar, avaliacao]));
     titulo.focus();
+
+    let encerrada = false;
+    let avaliada = false;
+
+    function mostrarAvaliacao(r) {
+      avaliada = true;
+      avaliacao.replaceChildren(el('section', { class: 'atendimento__fila' }, [
+        el('h3', { texto: 'Avaliação do atendimento' }), el('p', { texto: `Nota ${r.nota} de 5` }),
+        r.comentario ? el('p', { texto: r.comentario }) : null,
+      ]));
+    }
+
+    function aplicarEstado(conversa) {
+      if (conversa.encerrada_em && !encerrada) {
+        encerrada = true;
+        estado.textContent = 'Atendimento encerrado ' + (conversa.encerrada_por === 'equipe' ? 'pela equipe.' : 'pelo cliente.');
+        if (!operador && !conversa.avaliacao) avaliacao.append(formularioAvaliacao(api, url + '/avaliacao', mostrarAvaliacao));
+      }
+      if (conversa.avaliacao && !avaliada) mostrarAvaliacao(conversa.avaliacao);
+      escrever.hidden = fechar.hidden = encerrada;
+    }
 
     async function carregar(query = {}) {
       if (buscando) return;
@@ -114,6 +173,7 @@ export async function renderAtendimento(api, { operador = false } = {}) {
         const r = await api(url, { query });
         if (atual !== versao) return;
         titulo.textContent = CATEGORIAS[r.conversa.categoria];
+        aplicarEstado(r.conversa);
         if (query.depois === undefined) {
           cursorAnterior = r.antes;
           anteriores.hidden = cursorAnterior === null;
@@ -125,11 +185,14 @@ export async function renderAtendimento(api, { operador = false } = {}) {
           cursorNovo = Math.max(cursorNovo, Number(m.mensagem_id));
         }
         if (mudou) lista.replaceChildren(...Array.from(mensagens.values()).sort((a, b) =>
-          Number(a.mensagem_id) - Number(b.mensagem_id)).map((m) => el('li', { class: 'atendimento__mensagem' }, [
-          el('strong', { texto: m.autor === 'equipe' ? 'Equipe yFinnance' : operador ? 'Cliente' : 'Você' }),
-          el('time', { datetime: m.criada_em, texto: momento.format(new Date(m.criada_em)) }),
-          el('p', { texto: m.texto }),
-        ])));
+          Number(a.mensagem_id) - Number(b.mensagem_id)).map((m) => {
+          const propria = (m.autor === 'equipe') === operador;
+          return el('li', { class: 'atendimento__mensagem' + (propria ? ' atendimento__mensagem--enviada' : '') }, [
+            el('strong', { texto: propria ? 'Você' : operador ? 'Cliente' : 'Equipe yFinnance' }),
+            el('time', { datetime: m.criada_em, texto: momento.format(new Date(m.criada_em)) }),
+            el('p', { texto: m.texto }),
+          ]);
+        }));
         erro.textContent = '';
       } catch (e) {
         if (atual === versao) erro.textContent = e.message;

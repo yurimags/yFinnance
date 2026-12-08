@@ -100,7 +100,7 @@ async function montarContexto() {
   // A versão com os canais desligados serve antes e depois da migração.
   // Ambos exigem a migration do registro. A do tenant é própria do Instagram.
   const metaAtiva = CANAIS_META.some((canal) => configMeta(canal));
-  const pendentesRegistro = ['011-atendimento.sql', ...(metaAtiva ? [] : ['006-canais-meta.sql'])];
+  const pendentesRegistro = ['011-atendimento.sql', '012-encerramento-atendimento.sql', ...(metaAtiva ? [] : ['006-canais-meta.sql'])];
   const pendentesTenant = configMeta('instagram') ? [] : ['007-canal-instagram.sql'];
   if (protecaoHospedadaObrigatoria()) {
     configuracaoDeChaves({ obrigatoria: true });

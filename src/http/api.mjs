@@ -795,6 +795,10 @@ rota('GET', '/api/atendimento/:protocolo', ({ ctx, usuario, params, query }) =>
   atendimento.abrir(ctx.registro, params.protocolo, atendimento.cliente(ctx, usuario), query), { status: 200 });
 rota('POST', '/api/atendimento/:protocolo', ({ ctx, usuario, params, corpo }) =>
   atendimento.responder(ctx.registro, params.protocolo, atendimento.cliente(ctx, usuario), null, corpo), { status: 200 });
+rota('POST', '/api/atendimento/:protocolo/encerrar', ({ ctx, usuario, params }) =>
+  atendimento.encerrar(ctx.registro, params.protocolo, atendimento.cliente(ctx, usuario), null), { status: 200 });
+rota('POST', '/api/atendimento/:protocolo/avaliacao', ({ ctx, usuario, params, corpo }) =>
+  atendimento.avaliar(ctx.registro, params.protocolo, atendimento.cliente(ctx, usuario), corpo), { status: 200 });
 
 rota('GET', '/api/direitos', async ({ ctx, usuario }) => {
   const reg = exigirRegistro(ctx);
@@ -1130,6 +1134,8 @@ rota('GET', '/api/admin/atendimento/:protocolo', ({ ctx, params, query }) =>
   atendimento.abrir(exigirRegistro(ctx), params.protocolo, null, query), { status: 200 });
 rota('POST', '/api/admin/atendimento/:protocolo', ({ ctx, admin, params, corpo }) =>
   atendimento.responder(exigirRegistro(ctx), params.protocolo, null, admin, corpo), { status: 200 });
+rota('POST', '/api/admin/atendimento/:protocolo/encerrar', ({ ctx, admin, params }) =>
+  atendimento.encerrar(exigirRegistro(ctx), params.protocolo, null, admin), { status: 200 });
 rota('POST', '/api/admin/direitos/:protocolo/resolver', async ({ ctx, admin, params, corpo }) =>
   direitos.resolver(exigirRegistro(ctx), admin, params.protocolo, corpo), { status: 200 });
 
