@@ -297,14 +297,22 @@ export async function listar(db, filtro = {}, { incluirTotais = false, entradaCa
     if (incluirTotais) {
       // A resposta HTTP precisa da página e de todos os totais do recorte.
       // Decifra/filtra uma vez e agrega no banco; nunca envia o conjunto ao JS.
+      // Abertura padrão e intervalos por data podem ordenar e decifrar em
+      // paralelo antes da materialização. Mantém o plano da busca textual.
+      const ordemPagina = 'order by ordem ' + direcao + ', transacao_id ' + direcao;
+      const aberturaPadrao = !where && colunaOrdem === 'data' && direcao === 'desc';
+      const buscaTextual = filtro.busca && String(filtro.busca).trim();
+      const intervaloPorData = (colunaOrdem === 'data' || colunaOrdem === 'data_efetiva_caixa')
+        && filtro.de && filtro.ate && !buscaTextual;
+      const ordemRecorte = aberturaPadrao || intervaloPorData ? ordemPagina : '';
       const registros = await db.todos(
         `with filtradas as materialized (
            select transacao_id, ${colunaOrdem} as ordem, valor_centavos,
                   conta_no_resultado, categoria_tipo, categoria_essencial, categoria_id, conciliado
-             from v_transacoes ${where}
+             from v_transacoes ${where} ${ordemRecorte}
          ), pagina as (
            select transacao_id, ordem from filtradas
-            order by ordem ${direcao}, transacao_id ${direcao}
+            ${ordemPagina}
             limit ${parametroLimite} offset ${parametroDeslocamento}
          ), totais as (select ${PROJECAO_TOTAIS} from filtradas)
          select v.*, to_jsonb(totais) as __yf_totais from totais
