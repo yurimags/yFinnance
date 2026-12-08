@@ -25,6 +25,11 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import pg from 'pg';
+import { setTimeout as esperar } from 'node:timers/promises';
+import { abrir } from '../src/core/banco.mjs';
+import { pool as poolPadrao, poolCoordenacao } from '../src/core/conexao.mjs';
+import { opcoesTlsPg } from '../src/core/tls-pg.mjs';
 import { criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
 import { PLATAFORMA, RETENCAO, SEM_ASSINATURA, SEM_ORIGEM, SEM_TOKEN } from '../src/http/rotas.mjs';
@@ -307,6 +312,120 @@ test('EXCLUSÃO: erro de leitura de uma conta ainda registrada continua sendo HT
     await preparado.db.exec('ALTER VIEW contas_indisponivel_teste RENAME TO contas');
   }
   assert.equal((await ler()).status, 200);
+});
+
+
+test('EXCLUSÃO: o DELETE aguarda o snapshot de estado e conclui sem deadlock', { timeout: 30_000 }, async t => {
+  const { assinante: a, access } = await assinanteAtivo('estado-snapshot@exemplo.invalid', 'Conta efêmera');
+  const host = hostDe(a.tenant);
+  const { preparado } = await resolvedor.resolver(host);
+  const pool = new pg.Pool({ ...opcoesTlsPg(process.env.DATABASE_URL), max: 2 });
+  t.after(() => pool.end());
+  const anterior = preparado.db;
+  const db = abrir(anterior.schema, { pool });
+  preparado.db = db;
+
+  const sinal = AbortSignal.timeout(20_000);
+  const ler = () => pedir({ caminho: '/api/estado', metodo: 'GET', host, access, sinal });
+  const referencia = await ler();
+  assert.equal(referencia.status, 200);
+
+  const iniciou = Promise.withResolvers();
+  const retomar = Promise.withResolvers();
+  const todos = db.todos.bind(db);
+  const consulta = t.mock.method(db, 'todos', async (sql, ...params) => {
+    const linhas = await todos(sql, ...params);
+    if (sql === 'select chave, valor from configuracoes order by chave') {
+      iniciou.resolve();
+      await retomar.promise;
+    }
+    return linhas;
+  });
+  const leitura = ler();
+  let exclusao;
+  try {
+    await Promise.race([iniciou.promise, leitura.then(() => assert.fail('A leitura terminou antes da barreira'))]);
+    let exclusaoTerminou = false;
+    exclusao = pedir({ host, access, corpo: confirmacaoDe(a.tenant), sinal });
+    exclusao.then(() => { exclusaoTerminou = true; }, () => { exclusaoTerminou = true; });
+    let aguardavaSnapshot = false;
+    for (let i = 0; i < 300 && !exclusaoTerminou; i++) {
+      const { rows: [r] } = await poolPadrao().query(
+        "select exists (select 1 from pg_locks where locktype='advisory' and not granted and mode='ExclusiveLock' and objsubid=1 and classid::bigint=((hashtextextended($1, 0)>>32)&4294967295) and objid::bigint=(hashtextextended($1, 0)&4294967295)) as aguarda",
+        ['ciclo-tenant:' + a.tenant],
+      );
+      if (r.aguarda) { aguardavaSnapshot = true; break; }
+      await esperar(10);
+    }
+    retomar.resolve();
+    const [durante, apagada] = await Promise.all([leitura, exclusao]);
+    const depois = await ler();
+
+    t.diagnostic(JSON.stringify({ aguardavaSnapshot, leitura: durante.status, delete: apagada.status, depois: depois.status }));
+    assert.equal(apagada.status, 200, apagada.corpo);
+    assert.ok(aguardavaSnapshot, 'DELETE precisa aguardar a trava compartilhada do snapshot');
+    assert.equal(durante.status, 200, durante.corpo);
+    assert.deepEqual(durante.json.banco.linhas, referencia.json.banco.linhas);
+    assert.equal(depois.status, 404);
+    assert.equal(await existeOSchema(a.tenant), false);
+    assert.equal(await assinantes.porTenant(registro, a.tenant), null);
+  } finally {
+    retomar.resolve();
+    await Promise.allSettled([leitura, exclusao]);
+    consulta.mock.restore();
+    preparado.db = anterior;
+  }
+});
+
+
+test('EXCLUSÃO: o estado libera o runtime enquanto aguarda um DELETE já iniciado', { timeout: 30_000 }, async t => {
+  const { assinante: a, access } = await assinanteAtivo('estado-depois-exclusao@exemplo.invalid', 'Conta efêmera');
+  const host = hostDe(a.tenant);
+  const sinal = AbortSignal.timeout(20_000);
+  const ler = () => pedir({ caminho: '/api/estado', metodo: 'GET', host, access, sinal });
+  assert.equal((await ler()).status, 200);
+
+  const adquiriu = Promise.withResolvers();
+  const retomar = Promise.withResolvers();
+  const query = pg.Client.prototype.query;
+  const trava = t.mock.method(pg.Client.prototype, 'query', function (sql, ...args) {
+    const resposta = query.call(this, sql, ...args);
+    if (sql !== 'select pg_advisory_xact_lock(hashtextextended($1, 0))'
+        || args[0]?.[0] !== 'ciclo-tenant:' + a.tenant) return resposta;
+    return resposta.then(async resultado => {
+      adquiriu.resolve();
+      await retomar.promise;
+      return resultado;
+    });
+  });
+  const exclusao = pedir({ host, access, corpo: confirmacaoDe(a.tenant), sinal });
+  let leitura;
+  try {
+    await Promise.race([adquiriu.promise, exclusao.then(() => assert.fail('O DELETE terminou antes da barreira'))]);
+    let leituraTerminou = false;
+    leitura = ler();
+    leitura.then(() => { leituraTerminou = true; }, () => { leituraTerminou = true; });
+    const coordenacao = poolCoordenacao();
+    for (let i = 0; i < 300 && !leituraTerminou && coordenacao.waitingCount === 0; i++) await esperar(10);
+    const fila = coordenacao.waitingCount;
+    const runtime = poolPadrao();
+    const runtimeLivre = runtime.idleCount === runtime.totalCount && runtime.waitingCount === 0;
+    retomar.resolve();
+
+    const [apagada, durante] = await Promise.all([exclusao, leitura]);
+    const depois = await ler();
+    t.diagnostic(JSON.stringify({ fila, runtimeLivre, delete: apagada.status, leitura: durante.status, depois: depois.status }));
+    assert.equal(apagada.status, 200, apagada.corpo);
+    assert.equal(fila, 1, 'a leitura precisa aguardar o ciclo de exclusão');
+    assert.ok(runtimeLivre, 'a espera não pode reter o cliente do runtime');
+    assert.equal(depois.status, 404);
+    assert.equal(durante.status, 404, durante.corpo);
+    assert.deepEqual(durante.json, depois.json);
+  } finally {
+    retomar.resolve();
+    await Promise.allSettled([exclusao, leitura]);
+    trava.mock.restore();
+  }
 });
 
 test('EXCLUSÃO: o REENVIO não dá 500 — o subdomínio deixou de pertencer a alguém', async () => {

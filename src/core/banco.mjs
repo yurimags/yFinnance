@@ -392,9 +392,13 @@ export async function verificarIntegridade(banco, { pendentes = [] } = {}) {
 
   let versaoSchema = null;
   try {
-    const linha = await banco.um('select max(numero) as v from _migrations');
+    const consultar = (db) => db.um('select max(numero) as v from _migrations');
+    // A falha vira diagnóstico. Dentro de um snapshot, o savepoint evita
+    // que o PostgreSQL transforme o COMMIT do leitor em rollback silencioso.
+    const linha = await (estadoDe(banco) ? transacao(banco, consultar) : consultar(banco));
     versaoSchema = linha?.v === null || linha?.v === undefined ? 0 : Number(linha.v);
-  } catch {
+  } catch (e) {
+    if (estadoDe(banco) && e?.erroDeRollback) throw e;
     problemas.push({ tipo: 'conectividade', detalhe: 'não foi possível verificar o banco' });
     return { ok: false, problemas, versaoSchema: null };
   }

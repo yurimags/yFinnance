@@ -57,7 +57,7 @@ import * as stripe from '../integracoes/stripe.mjs';
 import * as cobranca from '../cobranca.mjs';
 import * as cadastro from './cadastro.mjs';
 import * as log from '../core/log.mjs';
-import { comCicloTenant } from '../core/ciclo-tenant.mjs';
+import { comCicloTenant, lerComCicloTenant } from '../core/ciclo-tenant.mjs';
 import { ambienteHospedado } from '../core/ambiente-hospedado.mjs';
 
 export const ROTAS = [];
@@ -90,7 +90,7 @@ function chaveDeParcelamento(corpo) {
 
 rota('GET', '/api/saude', () => ({ ok: true }), { status: 200 });
 
-rota('GET', '/api/estado', async ({ ctx, db }) => {
+rota('GET', '/api/estado', ({ ctx, db }) => lerComCicloTenant(ctx.tenant, db, async () => {
   const config = Object.fromEntries(
     (await db.todos('select chave, valor from configuracoes order by chave')).map((r) => [r.chave, r.valor]),
   );
@@ -159,7 +159,7 @@ rota('GET', '/api/estado', async ({ ctx, db }) => {
     },
     configuracoes: config,
   };
-}, { status: 200 });
+}), { status: 200 });
 
 rota('GET', '/api/integridade', async ({ db, ctx }) => {
   const r = await verificarIntegridade(db, { pendentes: await migracoesPendentes(db, DIR_MIGRATIONS_TENANT) });

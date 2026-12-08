@@ -291,6 +291,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `dominio.test.mjs` | contas, categorias, lançamentos, totais, audit log, FTS5 |
 | `entrypoint-hospedado.test.mjs` | o `servidor-hospedado.mjs` DE VERDADE sobe, como processo |
 | `exclusao-manual.test.mjs` | `assinante:excluir`: seco por default, 3 barreiras, sem PII |
+| `estado-transacao.test.mjs` | snapshot de `/api/estado`, RLS e diagnóstico após falha SQL |
 | `exclusao.test.mjs` | `DELETE /api/assinante`: frase, alvo e o disco conferido depois |
 | `faixas-de-entrada.test.mjs` | os três pisos de entrada: parcela, faixa de datas, controle |
 | `hospedado.test.mjs` | a pilha HTTP do modo hospedado, com as regras públicas |
