@@ -1103,3 +1103,22 @@ Telegram aprovou **24/24** com aplicação e PostgreSQL reais e Bot API simulada
 O modelo de backup aceitou um pacote sintético de 41.012.270 B e recusou 78.853.358 B, acima do teto de 40 MiB. A sentinela distinguiu excesso de tamanho, ausência e falha. A consulta do destino privado dedicado retornou 404; se o titular indicar destino já aprovado e janela de retenção, a prova seguinte é transferir e recuperar um pacote sintético de aproximadamente 79 MB, com acesso privado, SHA-256 e limite de custo conferidos. A ativação real continua condicionada a custódia e recebimento de alertas. [Prova de capacidade e operações](evidencias/lancamento-2026-12-07/backup-retomada-r9.md)
 
 O checkout `C:\financas` e a pesquisa local de hospedagem foram preservados. Sem contratação, mudança em produção ou envio de mensagem externa.
+
+
+## Retomada da R9 em 08/12/2026 — transação de estado e portões operacionais
+
+### Estado do painel
+
+O ensaio local aprovou 6/6 testes dirigidos e 61/61 regressões com o protótipo. `READ COMMITTED` misturou dados de antes e depois de um commit concorrente. `REPEATABLE READ` manteve coerência, RLS e recuperação após falha intermediária. Uma falha absorvida pela última verificação de integridade preservou o diagnóstico HTTP, mas fez PostgreSQL responder `ROLLBACK` ao `COMMIT`.
+
+**Protótipo reprovado para publicação.** Em duas execuções, uma leitura já dentro da transação provocou deadlock com a exclusão do titular e o DELETE respondeu 500. O controle em `a93817a` respondeu DELETE 200 e GET 404 após a remoção. O perfil local repetiu a redução de 75 para 27 comandos por GET. A revisão funcional local segue `a93817a` e a homologação permanece na revisão publicada `275ed4a`. [Provas, TAPs e reprodução](evidencias/lancamento-2026-12-07/validacao-retomada-r9-2026-12-08.md#get-apiestado)
+
+### Telegram
+
+A rodada local com Bot API simulada aprovou 24/24. O circuito de entrega real aguarda bot independente, chat privado de teste e autorização de envio. [Prova da rodada](evidencias/lancamento-2026-12-07/validacao-retomada-r9-2026-12-08.md#telegram)
+
+### Backup
+
+O ensaio sintético repetiu a recusa de 78.853.358 bytes pelo teto individual de 40 MiB. A próxima prova de cópia e recuperação depende de destino privado, capacidade com custo zero e janela autorizada. [Prova da rodada](evidencias/lancamento-2026-12-07/validacao-retomada-r9-2026-12-08.md#backup)
+
+O checkout original e a pesquisa de hospedagem preexistente foram preservados. A rodada teve zero deploys, pushes, mensagens reais, uploads, mudanças de credenciais e gastos.
