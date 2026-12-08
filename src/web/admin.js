@@ -27,8 +27,9 @@ import {
   confirmar, marcaY, pill, linha, pauta, kpi, kpis, caixa,
 } from './componentes.js';
 import {
-  mensagemDesativar, mensagemErroAdmin, motivoUsoIndisponivel, podeDesativar,
-  rotuloAcaoAuditoria, rotuloAssociacaoRisco, rotuloEstado, rotuloPlano, textoSessoesEncerradas,
+  dia, mensagemDesativar, mensagemErroAdmin, motivoUsoIndisponivel, podeDesativar, resumirMudancaAuditoria,
+  rotuloAcaoAuditoria, rotuloAssociacaoRisco, rotuloContextoAuditoria, rotuloEstado, rotuloEstadoDireitos,
+  rotuloEstadoRisco, rotuloPlano, textoSessoesEncerradas,
 } from './admin-dados.js';
 import { criarEnvioIdempotente } from './envio-idempotente.js';
 import { renderAtendimento } from './atendimento.js';
@@ -166,13 +167,6 @@ function quando(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleString(idiomaAtual());
-}
-
-function dia(iso) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString(idiomaAtual());
 }
 
 const limite = (valor, ilimitado = t('sem limite', 'Unlimited')) => valor == null ? ilimitado : inteiro(valor);
@@ -383,7 +377,7 @@ async function abrirDireitos() {
         { titulo: t('Usuário', 'User'), render: p => `#${p.usuario_id}` },
         { titulo: t('Pedido', 'Request'), render: p => p.tipo === 'exportar' ? t('Cópia dos dados', 'Data export') : t('Exclusão da conta', 'Account deletion') },
         { titulo: t('Criado', 'Created'), render: p => quando(p.criada_em) },
-        { titulo: t('Situação', 'Status'), render: p => ({ aberta: t('Aguardando análise', 'Awaiting review'), autorizada: t('Autorizada', 'Authorized'), recusada: t('Não autorizada', 'Declined'), concluida: t('Cópia disponibilizada', 'Export available') }[p.estado] ?? p.estado) },
+        { titulo: t('Situação', 'Status'), render: p => rotuloEstadoDireitos(p.estado) },
         { titulo: t('Ações', 'Actions'), render: p => p.estado === 'aberta' ? el('div', { class: 'acoes' }, [
           botao(t('Autorizar', 'Authorize'), () => resolver(p, 'autorizar')),
           botao(t('Recusar', 'Decline'), () => resolver(p, 'recusar'), { classe: 'botao--fantasma' }),
@@ -431,7 +425,7 @@ async function abrirRiscosCobranca({estado='pendente',antes=null}={}) {
         {titulo:t('Conta', 'Account'),render:p=>p.tenant??t('Sem vínculo local', 'No linked local account')},
         {titulo:t('Associação', 'Association'),render:p=>rotuloAssociacaoRisco(p.associacao)},
         {titulo:t('Recebido', 'Received'),render:p=>quando(p.recebido_em)},
-        {titulo:t('Situação', 'Status'),render:p=>p.estado==='revisada'?t('Revisada', 'Reviewed'):t('Pendente', 'Pending')},
+        {titulo:t('Situação', 'Status'),render:p=>rotuloEstadoRisco(p.estado)},
         {titulo:t('Revisão', 'Review'),render:p=>p.estado==='pendente'?botao(t('Revisar', 'Review'),()=>revisar(p)):el('span',{texto:p.nota})},
       ],r.riscos):el('p',{texto:t('Nenhum risco nesta seleção.', 'No risks match this selection.')}),
       ...(r.proxima_pagina?[botao(t('Próxima página', 'Next page'),()=>abrirRiscosCobranca({estado,antes:r.proxima_pagina}),{classe:'botao--fantasma'})]:[]),
@@ -831,8 +825,8 @@ async function abrirFicha(tenant) {
     { titulo: t('Quando', 'When'), render: (x) => quando(x.timestamp) },
     { titulo: t('Ação', 'Action'), render: (x) => rotuloAcaoAuditoria(x.acao) },
     { chave: 'admin_email', titulo: t('Operador', 'Operator') },
-    { titulo: t('Mudança', 'Change'), render: (x) => resumirMudanca(x) },
-    { chave: 'contexto', titulo: t('Motivo', 'Reason') },
+    { titulo: t('Mudança', 'Change'), render: resumirMudancaAuditoria },
+    { titulo: t('Detalhes', 'Details'), render: rotuloContextoAuditoria },
   ], r.trilha, { vazio: t('Nenhuma ação de administração nesta conta.', 'No administrative actions for this account.') });
 
   desenhar(el('div', {}, [
@@ -849,43 +843,6 @@ async function abrirFicha(tenant) {
     secao(t('Trilha desta conta', 'Account audit log'), trilha),
   ]));
 }
-
-/**
- * O de→para em uma linha.
- *
- * A trilha guarda a ficha INTEIRA dos dois lados, e mostrá-la crua encheria a
- * tela de campos que não mudaram. O resumo compara os dois e nomeia só o que
- * diferiu — que é a pergunta que alguém faz ao abrir a trilha.
- */
-function resumirMudanca(x) {
-  if (!x.antes && !x.depois) return '—';
-  if (!x.depois) return t('conta removida', 'Account removed');
-  if (!x.antes) return t('conta criada', 'Account created');
-
-  const rotulos = {
-    plano: t('Plano', 'Plan'),
-    licenca_fim: t('Fim da licença', 'License end'),
-    cortesia_ate: t('Cortesia até', 'Complimentary access until'),
-    suspenso: t('Suspensão', 'Suspension'),
-    estado: t('Estado', 'Status'),
-  };
-  const mudou = [];
-  for (const [chave, rotulo] of Object.entries(rotulos)) {
-    if (JSON.stringify(x.antes[chave]) !== JSON.stringify(x.depois[chave])) {
-      mudou.push(`${rotulo}: ${formatarValor(x.antes[chave], chave)} → ${formatarValor(x.depois[chave], chave)}`);
-    }
-  }
-  return mudou.length ? mudou.join(' · ') : '—';
-}
-
-const formatarValor = (v, chave) => {
-  if (v === null || v === undefined || v === '') return '—';
-  if (typeof v === 'boolean') return v ? t('sim', 'Yes') : t('não', 'No');
-  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) return dia(v);
-  if (chave === 'estado') return rotuloEstado(v);
-  if (chave === 'plano') return rotuloPlano(v);
-  return String(v);
-};
 
 // ---------------------------------------------------------------------------
 // Ações
@@ -1115,8 +1072,8 @@ async function abrirTrilha() {
         ? botao(x.alvo_tenant.slice(0, 12), () => abrirFicha(x.alvo_tenant), { classe: 'botao--mini' })
         : '—'),
     },
-    { titulo: t('Mudança', 'Change'), render: resumirMudanca },
-    { chave: 'contexto', titulo: t('Motivo', 'Reason') },
+    { titulo: t('Mudança', 'Change'), render: resumirMudancaAuditoria },
+    { titulo: t('Detalhes', 'Details'), render: rotuloContextoAuditoria },
   ];
 
   desenhar(el('div', {}, [

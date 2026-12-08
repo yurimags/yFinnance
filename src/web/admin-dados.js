@@ -9,7 +9,7 @@
  * lados para não depender disso. `ativo` chega 0/1.
  */
 
-import { t } from './idioma.js';
+import { idiomaAtual, t } from './idioma.js';
 import { inteiro } from './formato.js';
 
 const ESTADOS = new Map([
@@ -42,6 +42,8 @@ const ACOES_AUDITORIA = {
   revisar_risco_cobranca: ['Revisar risco de cobrança', 'Review billing risk'],
   'direitos:autorizar': ['Autorizar pedido do titular', 'Authorize data subject request'],
   'direitos:recusar': ['Recusar pedido do titular', 'Decline data subject request'],
+  'atendimento:responder': ['Responder conversa de suporte', 'Reply to support conversation'],
+  'atendimento:encerrar': ['Encerrar conversa de suporte', 'Close support conversation'],
 };
 
 const ASSOCIACOES_RISCO = new Map([
@@ -83,6 +85,9 @@ const ERROS_ADMIN = new Map([
   ['Confirme a conferência no Stripe e informe a nota da revisão.', 'Confirm that you checked the event in Stripe and enter a review note.'],
   ['A nota deve ter de 10 a 500 caracteres.', 'The review note must be 10 to 500 characters long.'],
   ['Risco não encontrado.', 'Risk not found.'],
+  ['Pedido inválido. Escolha uma das opções apresentadas.', 'Invalid request. Choose one of the available options.'],
+  ['este servidor não tem diretório de assinantes a apagar', 'This server has no subscriber directory to delete.'],
+  ['o `tenant` do corpo não é o da URL', 'The account ID in the request does not match the URL.'],
   ['Solicitação não encontrada.', 'Request not found.'],
   ['A situação da conta mudou. Atualize a lista.', 'The account status changed. Refresh the list.'],
   ['O prazo de retenção dos dados terminou.', 'The data retention period has ended.'],
@@ -109,6 +114,99 @@ export function rotuloPlano(id, rotulo) {
 
 export function rotuloAcaoAuditoria(id) {
   return Object.hasOwn(ACOES_AUDITORIA, id) ? t(...ACOES_AUDITORIA[id]) : id;
+}
+
+const CONTEXTOS_FIXOS = new Map([
+  ['login', ['entrada no painel', 'Signed in to the admin console']],
+  ['revisar_risco_cobranca', ['Revisão operacional; nenhuma ação financeira ou alteração de acesso automática.',
+    'Operational review. No automatic financial action or access change.']],
+]);
+
+export function rotuloContextoAuditoria({ acao, contexto }) {
+  if (!contexto) return '—';
+  // A exclusão e outras ações aceitam motivo livre. Só leia textos gerados
+  // em ações nas quais a origem do texto é conhecida, inclusive no histórico.
+  const fixo = CONTEXTOS_FIXOS.get(acao);
+  if (fixo?.[0] === contexto) return t(...fixo);
+
+  if (acao === 'criar_operador') {
+    const criado = /^operador #(\d+) criado pelo painel$/.exec(contexto);
+    if (criado) return t(contexto, 'Operator #{id} created from the admin console', { id: criado[1] });
+  }
+
+  if (acao === 'desativar_operador') {
+    const desativado = /^operador #(\d+) desativado pelo painel; (\d+) sessão\(ões\) revogada\(s\)$/.exec(contexto);
+    if (desativado) return t(contexto, 'Operator #{id} deactivated from the admin console. {sessoes}', {
+      id: desativado[1], sessoes: textoSessoesEncerradas(desativado[2]),
+    });
+  }
+
+  if (acao === 'estado') {
+    const destino = /^para (\w+)(?:: ([\s\S]+))?$/.exec(contexto);
+    if (destino && ESTADOS.has(destino[1])) {
+      const status = rotuloEstado(destino[1]);
+      return destino[2] === undefined
+        ? t('{contexto}', 'Set to {status}', { contexto, status })
+        : t('{contexto}', 'Set to {status}: {motivo}', { contexto, status, motivo: destino[2] });
+    }
+  }
+
+  return contexto;
+}
+
+const ESTADOS_DIREITOS = {
+  aberta: ['Aguardando análise', 'Awaiting review'],
+  autorizada: ['Autorizada', 'Authorized'],
+  recusada: ['Não autorizada', 'Declined'],
+  concluida: ['Cópia disponibilizada', 'Export available'],
+};
+const ESTADOS_RISCO = {
+  pendente: ['Pendente', 'Pending'],
+  revisada: ['Revisada', 'Reviewed'],
+};
+
+export function rotuloEstadoDireitos(id) {
+  return Object.hasOwn(ESTADOS_DIREITOS, id) ? t(...ESTADOS_DIREITOS[id]) : id;
+}
+
+export function rotuloEstadoRisco(id) {
+  return Object.hasOwn(ESTADOS_RISCO, id) ? t(...ESTADOS_RISCO[id]) : id;
+}
+
+export function dia(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString(idiomaAtual());
+}
+
+/** Os retratos incluem dados que não mudaram. Mostre só os campos operacionais. */
+export function resumirMudancaAuditoria({ acao, antes, depois }) {
+  if (!antes && !depois) return '—';
+  if (!depois) return t('Conta removida', 'Account removed');
+  if (!antes) return acao === 'criar_operador'
+    ? t('Operador criado', 'Operator created')
+    : t('Conta criada', 'Account created');
+
+  const simNao = (valor) => valor ? t('Sim', 'Yes') : t('Não', 'No');
+  const campos = {
+    plano: [t('Plano', 'Plan'), rotuloPlano],
+    licenca_fim: [t('Fim da licença', 'License end'), dia],
+    cortesia_ate: [t('Cortesia até', 'Complimentary access until'), dia],
+    suspenso: [t('Suspensão', 'Suspension'), simNao],
+    estado: [t('Estado', 'Status'), rotuloEstado],
+  };
+  if (acao === 'revisar_risco_cobranca') campos.estado[1] = rotuloEstadoRisco;
+  if (acao?.startsWith('direitos:')) campos.estado[1] = rotuloEstadoDireitos;
+  if (acao === 'desativar_operador') campos.ativo = [t('Operador ativo', 'Active operator'), simNao];
+
+  const exibicao = (formatar, valor) => valor == null || valor === '' ? '—' : formatar(valor);
+  const mudancas = [];
+  for (const [chave, [rotulo, formatar]] of Object.entries(campos)) {
+    if (antes[chave] !== depois[chave]) {
+      mudancas.push(`${rotulo}: ${exibicao(formatar, antes[chave])} → ${exibicao(formatar, depois[chave])}`);
+    }
+  }
+  return mudancas.length ? mudancas.join(' · ') : '—';
 }
 
 export function rotuloAssociacaoRisco(valor) {

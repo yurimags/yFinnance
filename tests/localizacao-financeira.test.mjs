@@ -124,3 +124,68 @@ test('Planejar renderiza as duas línguas e apresenta parcelas por moeda sem com
     assert.ok(!painel.textContent.includes(moeda(8375, 'BRL')));
   }
 });
+
+test('diagnósticos de OCR são localizados sem traduzir nomes próprios nem expor erros do provedor', async (t) => {
+  const { avisosDaImportacao, diagnosticoDeImportacao } = await import('../src/web/diagnosticos-importacao.js');
+  const idiomaOriginal = idiomaAtual();
+  t.after(() => definirIdioma(idiomaOriginal));
+  const previa = {
+    meta: { avisos: ['Revisão: meu extrato.pdf: Páginas sem texto legível: 2, 5.'] },
+    arquivos: [
+      { arquivo: 'Revisão: meu extrato.pdf', meta: { avisos: ['Páginas sem texto legível: 2, 5.'] } },
+      { arquivo: 'Outro.pdf', meta: { avisos: [] } },
+    ],
+  };
+  definirIdioma('pt-BR');
+  assert.deepEqual(avisosDaImportacao(previa), previa.meta.avisos);
+  definirIdioma('en-US');
+  assert.deepEqual(avisosDaImportacao(previa), ['Revisão: meu extrato.pdf: Pages without readable text: 2, 5.']);
+  assert.equal(diagnosticoDeImportacao('Confira e informe as compras no app.'),
+    'Review and enter the purchases in the app.');
+  assert.equal(diagnosticoDeImportacao('A leitura assistida falhou na validação. Confira a leitura local.'),
+    'The assisted reading could not be validated. Review the locally extracted data.');
+  assert.equal(diagnosticoDeImportacao('Resposta técnica não reconhecida do provedor'), 'Review the original document.');
+});
+
+test('importação traduz a inspeção, o motivo de duplicidade e o erro por arquivo, mantendo os dados originais', async (t) => {
+  const { diagnosticoDeImportacao, erroDaImportacao, metodoDeMapeamento } = await import('../src/web/diagnosticos-importacao.js');
+  const idiomaOriginal = idiomaAtual();
+  t.after(() => definirIdioma(idiomaOriginal));
+  const dados = {
+    erro: 'Extrato: João.pdf: este PDF está protegido por senha ou criptografado',
+    diagnostico_importacao: { arquivo: 'Extrato: João.pdf', erro: 'este PDF está protegido por senha ou criptografado' },
+  };
+  definirIdioma('pt-BR');
+  assert.equal(erroDaImportacao(dados), dados.erro);
+  assert.equal(metodoDeMapeamento('cabeçalho'), 'cabeçalho');
+  definirIdioma('en-US');
+  assert.equal(metodoDeMapeamento('cabeçalho'), 'column header');
+  assert.equal(metodoDeMapeamento('conteúdo (85%)'), 'cell contents (85%)');
+  assert.equal(diagnosticoDeImportacao('linha repetida dentro do próprio lote (igual à linha 18)'),
+    'Repeated row in this batch (matches row 18).');
+  assert.equal(diagnosticoDeImportacao('FITID Café-001 já importado'), 'FITID Café-001 was already imported.');
+  assert.equal(erroDaImportacao(dados), 'Extrato: João.pdf: This PDF is password-protected or encrypted.');
+  assert.equal(dados.diagnostico_importacao.arquivo, 'Extrato: João.pdf');
+  const desconhecido = { ...dados, diagnostico_importacao: { arquivo: 'Extrato: João.pdf', erro: null } };
+  assert.equal(erroDaImportacao(desconhecido), 'Extrato: João.pdf: Review this file before importing.');
+});
+
+test('a auditoria do titular localiza ação, campos e contexto gerado e preserva valores personalizados', async (t) => {
+  const { acaoDaAuditoria, detalheDaAuditoria, entidadeDaAuditoria, descricaoDeInvariante } = await import('../src/web/auditoria-dados.js');
+  const idiomaOriginal = idiomaAtual();
+  t.after(() => definirIdioma(idiomaOriginal));
+  const evento = { entidade: 'lote_importacao', acao: 'importar', contexto: 'importação de Fatura: Café.pdf' };
+  const nomePersonalizado = { entidade: 'conta', acao: 'criar', depois: { nome: 'lançamento manual' } };
+  const mudanca = { entidade: 'transacao', acao: 'atualizar', antes: { valor_centavos: 200, descricao: 'Revisão' } };
+  definirIdioma('pt-BR');
+  assert.equal(detalheDaAuditoria(evento), evento.contexto);
+  assert.equal(detalheDaAuditoria(mudanca), 'valor_centavos, descricao');
+  definirIdioma('en-US');
+  assert.equal(acaoDaAuditoria(evento.acao), 'Imported');
+  assert.equal(entidadeDaAuditoria(evento.entidade), 'Import batch');
+  assert.equal(detalheDaAuditoria(evento), 'Imported Fatura: Café.pdf');
+  assert.equal(detalheDaAuditoria(nomePersonalizado), 'lançamento manual');
+  assert.equal(detalheDaAuditoria(mudanca), 'Amount, Description');
+  assert.equal(descricaoDeInvariante({ nome: 'parcelamento_soma', descricao: 'O total diverge.' }),
+    'The installments must add up to the plan total.');
+});

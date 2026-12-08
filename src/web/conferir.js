@@ -8,6 +8,7 @@
  * cada botão passa por `botaoAcao`, a trava de envio único.
  */
 import { idiomaAtual, nomeCategoria, t as tr } from './idioma.js';
+import { diagnosticoDeImportacao } from './diagnosticos-importacao.js';
 import { el, aviso } from './componentes.js';
 import * as F from './formato.js';
 import { cartao, folha, vazio, botaoAcao } from './pecas.js';
@@ -159,7 +160,7 @@ export async function renderConferir() {
       linhas.set(linha, { data, descricao, valor });
       listaCompras.append(linha);
     };
-    const avisoLote = (m.previa.avisos ?? []).map((texto) => el('p', { class: 'texto-suave', texto }));
+    const avisoLote = (m.previa.avisos ?? []).map((aviso) => el('p', { class: 'texto-suave', texto: diagnosticoDeImportacao(aviso) }));
     const itens = m.previa.itens;
     if (itens.length) itens.forEach(adicionar);
     else adicionar();

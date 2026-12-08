@@ -14,6 +14,7 @@ import { tenantDaSessao } from './mais.js';
 import { abrirLancamento } from './lancamento.js';
 import { iniciarPrimeiroAcesso } from './primeiro-acesso.js';
 import { criarRenovacao } from './renovacao-sessao.js';
+import { erroDaImportacao } from './diagnosticos-importacao.js';
 import { brl, moeda, inteiro } from './formato.js';
 import { definirIdioma, erroDaApi, idiomaAtual, idiomaValido, nomeCategoria, nomeDoCiclo, periodoDeCobranca, preferenciaLocal, seletorIdioma, t } from './idioma.js';
 
@@ -138,8 +139,10 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null,
     if (controle.signal.aborted) throw e;
     return { erro: t('resposta ilegível (HTTP {status})', 'Unreadable response (HTTP {status})', { status: resp.status }) };
   });
+  const erroDoDocumento = !resp.ok && (caminho.startsWith('/api/importar/') || caminho.startsWith('/api/entrada/'))
+    ? erroDaImportacao(dados) : null;
   if (!resp.ok && resp.status !== 409) {
-    const e = new Error(erroDaApi(dados?.erro, resp.status));
+    const e = new Error(erroDoDocumento ?? erroDaApi(dados?.erro, resp.status));
     e.dados = dados;
     e.status = resp.status;
     e.campo = dados?.campo ?? null;
@@ -147,7 +150,7 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null,
     throw e;
   }
   if (resp.status === 409 && dados.erro) {
-    const e = new Error(erroDaApi(dados.erro, 409));
+    const e = new Error(erroDoDocumento ?? erroDaApi(dados.erro, 409));
     e.dados = dados;
     e.status = 409;
     e.campo = dados.campo ?? null;

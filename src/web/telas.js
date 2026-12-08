@@ -2,6 +2,8 @@
  * telas.js — as telas do app. Cada uma expõe `{ titulo, tecla, render() }`.
  */
 import { idiomaAtual, nomeCategoria, t as tr } from './idioma.js';
+import { avisosDaImportacao, diagnosticoDeImportacao, formatoDaImportacao, metodoDeMapeamento } from './diagnosticos-importacao.js';
+import { acaoDaAuditoria, descricaoDeInvariante, descricaoDeProblemaDoBanco, detalheDaAuditoria, entidadeDaAuditoria } from './auditoria-dados.js';
 import {
   el, secao, linha, pauta, botao, tabela, campo, texto, numeroInput, dataInput,
   selecao, caixa, modal, fecharModal, confirmar, aviso, listaVirtual, ALTURA_LINHA,
@@ -1389,7 +1391,7 @@ TELAS.importar = {
     const importarMarcados = botao(tr('Importar marcados', 'Import selected files'), () => {
       const escolhidos = arquivos.arquivos.filter((a) => marcados.has(a.arquivo_id));
       if (escolhidos.length === 0) { aviso(tr('Marque ao menos um arquivo.', 'Select at least one file.'), 'atencao'); return; }
-      assistenteDeImportacao(escolhidos);
+      return assistenteDeImportacao(escolhidos);
     }, { classe: 'botao--forte botao--mini' });
 
     raiz.appendChild(secao(tr('Arquivos enviados', 'Uploaded files'), arquivos.arquivos.length === 0
@@ -1406,7 +1408,7 @@ TELAS.importar = {
             },
           },
           { chave: 'nome', titulo: tr('Arquivo', 'File') },
-          { titulo: tr('Formato provável', 'Likely format'), render: (a) => marca(a.formato_provavel, 'neutra') },
+          { titulo: tr('Formato provável', 'Likely format'), render: (a) => marca(formatoDaImportacao(a.formato_provavel), 'neutra') },
           { titulo: tr('Tamanho', 'Size'), num: true, render: (a) => F.bytes(a.bytes) },
           { titulo: tr('Enviado', 'Uploaded'), render: (a) => F.instante(a.recebido_em) },
           { titulo: '', render: (a) => botao(tr('Importar', 'Import'), () => assistenteDeImportacao([a]), { classe: 'botao--mini' }) },
@@ -1420,7 +1422,7 @@ TELAS.importar = {
         { titulo: tr('Quando', 'When'), render: (l) => F.instante(l.importado_em) },
         { chave: 'arquivo', titulo: tr('Arquivo', 'File') },
         { chave: 'conta_nome', titulo: tr('Conta', 'Account') },
-        { titulo: tr('Formato', 'Format'), render: (l) => marca(l.formato, 'neutra') },
+        { titulo: tr('Formato', 'Format'), render: (l) => marca(formatoDaImportacao(l.formato), 'neutra') },
         { titulo: tr('Período', 'Period'), render: (l) => `${F.data(l.periodo_inicio)} – ${F.data(l.periodo_fim)}` },
         { chave: 'qtd_novas', titulo: tr('Importados', 'Imported'), num: true },
         { titulo: tr('Ainda no banco', 'Still saved'), num: true, render: (l) => String(l.transacoes_atuais) },
@@ -1436,7 +1438,8 @@ TELAS.importar = {
                 { rotuloConfirmar: tr('Desfazer', 'Undo'), perigo: true });
               if (!ok) return;
               const r = await api(`/api/importar/lotes/${l.lote_id}`, { metodo: 'DELETE' });
-              aviso(r.aviso ?? tr('{n} lançamento(s) removido(s).', '{n} transactions removed.', { n: r.removidas }), r.aviso ? 'atencao' : 'ok', 7000);
+              aviso(r.aviso ? diagnosticoDeImportacao(r.aviso, 'The import was undone. Check the transactions kept in your history.')
+                : tr('{n} lançamento(s) removido(s).', '{n} transactions removed.', { n: r.removidas }), r.aviso ? 'atencao' : 'ok', 7000);
               await atualizar();
             }, { classe: 'botao--perigo botao--mini' })),
         },
@@ -1530,7 +1533,7 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
 
     areaMapeamento.replaceChildren(
       r.problemas.length
-        ? el('div', { class: 'aviso aviso--erro' }, [el('strong', { texto: tr('Confira: ', 'Check: ') }), r.problemas.join(' · ')])
+        ? el('div', { class: 'aviso aviso--erro' }, [el('strong', { texto: tr('Confira: ', 'Check: ') }), r.problemas.map((p) => diagnosticoDeImportacao(p, 'Check the CSV column mapping.')).join(' · ')])
         : el('div', { class: 'aviso aviso--ok', texto: tr('Detectado: delimitador "{delimitador}", {encoding}, {n} linha(s), cabeçalho {cabecalho}.',
           'Detected: "{delimitador}" delimiter, {encoding}, {n} rows, header {cabecalho}.', {
             delimitador: r.delimitador === '\t' ? 'TAB' : r.delimitador,
@@ -1544,9 +1547,9 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
         : []),
       ...campos.map(([chave, rotulo]) => campo(rotulo, selecao(`col_${chave}`, [
         { valor: '', rotulo: tr('— não usar —', '— skip —') }, ...colunas,
-      ], r.mapeamento[chave] ?? ''), { dica: r.confianca[chave] ? tr('detectado por {metodo}', 'detected by {metodo}', { metodo: r.confianca[chave] }) : null })),
+      ], r.mapeamento[chave] ?? ''), { dica: r.confianca[chave] ? tr('detectado por {metodo}', 'detected by {metodo}', { metodo: metodoDeMapeamento(r.confianca[chave]) }) : null })),
       el('div', { class: 'rolagem' }, [tabela(
-        Array.from({ length: r.nColunas }, (_, i) => ({ chave: String(i), titulo: `col ${i}` })),
+        Array.from({ length: r.nColunas }, (_, i) => ({ chave: String(i), titulo: tr('col {n}', 'Column {n}', { n: i }) })),
         r.amostra.map((l) => Object.fromEntries(l.map((c, i) => [String(i), c]))),
         { vazio: tr('sem amostra', 'no sample') },
       )]),
@@ -1702,7 +1705,7 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
   const areaResumo = el('div', {});
   const areaMeses = el('div', { class: 'rolagem' });
   const areaTabela = el('div', { class: 'rolagem previa__lista' });
-  const avisos = previa.meta.avisos ?? [];
+  const avisos = avisosDaImportacao(previa);
   const avisosDaLeitura = varios && previa.formato.startsWith('pdf_') && avisos.length > 1
     ? [el('details', { class: 'aviso' }, [
       el('summary', { texto: tr('{n} avisos dos PDFs', '{n} PDF notices', { n: avisos.length }) }),
@@ -1757,9 +1760,9 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
     return el('section', { class: 'formulario__grupo' }, [
       el('p', { texto: [
         varios ? a.arquivo : null, d.tipo === 'fatura' ? tr('Fatura', 'Statement') : tr('Extrato', 'Activity'), d.moeda,
-        `${F.data(d.periodo.inicio)} a ${F.data(d.periodo.fim)}`,
+        tr('{inicio} a {fim}', '{inicio} to {fim}', { inicio: F.data(d.periodo.inicio), fim: F.data(d.periodo.fim) }),
       ].filter(Boolean).join(' · ') }),
-      ...d.pendencias.map((mensagem) => el('div', { class: 'aviso aviso--erro', texto: mensagem })),
+      ...d.pendencias.map((mensagem) => el('div', { class: 'aviso aviso--erro', texto: diagnosticoDeImportacao(mensagem) })),
       linhas.length ? el('div', { class: 'rolagem' }, [tabela([
         { chave: 'rotulo', titulo: tr('Total ou saldo', 'Total or balance') },
         { titulo: tr('Declarado', 'Stated'), num: true, render: (r) => valorNaConta(r.declarado_centavos) },
@@ -1913,9 +1916,10 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
 
         const descricao = [el('span', { texto: i.descricao_original })];
         if (i.duplicidade?.tipo === 'ocorrencia_no_arquivo') descricao.push(el('small', { class: 'previa__detalhe', texto: tr(' · ocorrência {id}', ' · occurrence {id}', { id: i.ocorrencia }) }));
-        if (i.parcela_numero) descricao.push(el('small', { class: 'previa__detalhe', texto: ` parcela ${i.parcela_numero}/${i.parcela_total}${i.mes_fatura ? tr(' · fatura {mes}', ' · {mes} statement', { mes: F.mesCurto(i.mes_fatura) }) : ''}` }));
+        if (i.parcela_numero) descricao.push(el('small', { class: 'previa__detalhe', texto: tr(' parcela {parcela}/{total}', ' installment {parcela}/{total}', { parcela: i.parcela_numero, total: i.parcela_total })
+          + (i.mes_fatura ? tr(' · fatura {mes}', ' · {mes} statement', { mes: F.mesCurto(i.mes_fatura) }) : '') }));
         if (varios) descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ${nomeDoArquivo.get(i.arquivo_id) ?? ''}` }));
-        if (i.categoria_sugerida) descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ${nomeCategoria(i.categoria_sugerida.categoria_id, i.categoria_sugerida.nome)}` }));
+        if (i.categoria_sugerida) descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ${nomeCategoria(i.categoria_sugerida.categoriaId ?? i.categoria_sugerida.categoria_id, i.categoria_sugerida.nome)}` }));
         if (i.situacao !== 'duplicada' && previa.requer_revisao && i.referencia) descricao.push(editar(i, i.arquivo_id));
 
         return el('tr', { class: `previa__linha previa__linha--${i.situacao}` }, [
@@ -1930,7 +1934,7 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
           el('td', {}, [marca(NATUREZA_DA_PREVIA[i.natureza] ?? i.natureza ?? '—', i.vinculo ? 'ok' : 'neutra')]),
           el('td', { class: `num ${F.classeValor(i.valor_centavos)}`, texto: valorNaConta(i.valor_centavos) }),
           el('td', { class: 'previa__motivo' }, [
-            el('span', { texto: [textoDoVinculo(i), i.motivo].filter(Boolean).join(' · ') || '—' }),
+            el('span', { texto: [textoDoVinculo(i), diagnosticoDeImportacao(i.motivo, 'Review this match.')].filter(Boolean).join(' · ') || '—' }),
             controle,
             revisaoIgualdade,
           ].filter(Boolean)),
@@ -1944,7 +1948,8 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
     ...documentos, secao(previa.conta.tipo === 'cartao_credito' ? tr('Por fatura', 'By statement') : tr('Por mês', 'By month'), areaMeses), areaTabela,
     ...(revisao ? [revisao] : []));
 
-  modal(tr('Pré-visualização · {arquivo} → {conta}', 'Preview · {arquivo} → {conta}', { arquivo: previa.arquivo, conta: previa.conta.nome }), corpo, {
+  const arquivo = varios ? tr('{n} arquivos', '{n} files', { n: F.inteiro(previa.arquivos.length) }) : previa.arquivo;
+  modal(tr('Pré-visualização · {arquivo} → {conta}', 'Preview · {arquivo} → {conta}', { arquivo, conta: previa.conta.nome }), corpo, {
     largura: '72rem',
     acoes: [
       botao(tr('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
@@ -2023,15 +2028,15 @@ TELAS.ajustes = {
       const ok = r.ok;
       areaIntegridade.replaceChildren(
         pauta([
-          linha('integrity_check', r.banco?.ok ?? ok ? 'ok' : 'FALHOU', (r.banco?.ok ?? ok) ? 'v-pos' : 'v-neg'),
-          linha('foreign_key_check', r.banco?.ok ?? ok ? 'ok' : 'FALHOU', (r.banco?.ok ?? ok) ? 'v-pos' : 'v-neg'),
-          linha(tr('Invariantes financeiras', 'Financial integrity checks'), r.invariantes ? (r.invariantes.ok ? 'ok' : `${r.invariantes.problemas.length} problema(s)`) : '—',
+          linha(tr('integrity_check', 'Database integrity'), r.banco?.ok ?? ok ? 'ok' : tr('FALHOU', 'Failed'), (r.banco?.ok ?? ok) ? 'v-pos' : 'v-neg'),
+          linha(tr('foreign_key_check', 'Foreign keys'), r.banco?.ok ?? ok ? 'ok' : tr('FALHOU', 'Failed'), (r.banco?.ok ?? ok) ? 'v-pos' : 'v-neg'),
+          linha(tr('Invariantes financeiras', 'Financial integrity checks'), r.invariantes ? (r.invariantes.ok ? 'ok' : tr('{n} problema(s)', '{n} issues', { n: F.inteiro(r.invariantes.problemas.length) })) : '—',
             r.invariantes?.ok === false ? 'v-neg' : 'v-pos'),
         ]),
         ...(r.invariantes?.problemas ?? []).map((p) => el('div', { class: 'aviso aviso--erro' }, [
-          el('strong', { texto: `${p.regra}: ` }), p.detalhe,
+          el('strong', { texto: `${p.regra}: ` }), descricaoDeInvariante(p),
         ])),
-        ...(r.banco?.problemas ?? []).map((p) => el('div', { class: 'aviso aviso--erro', texto: `${p.tipo}: ${p.detalhe}` })),
+        ...(r.banco?.problemas ?? []).map((p) => el('div', { class: 'aviso aviso--erro', texto: descricaoDeProblemaDoBanco(p) })),
       );
     };
     desenharIntegridade(info.integridade.ok ? { ok: true, banco: info.integridade } : { ok: false, banco: info.integridade });
@@ -2081,10 +2086,10 @@ TELAS.ajustes = {
     const auditoria = await api('/api/auditoria', { query: { limite: 40 } });
     raiz.appendChild(secao(tr('Auditoria', 'Audit log'), tabela([
       { titulo: tr('Quando', 'When'), render: (r) => F.instante(r.timestamp) },
-      { chave: 'entidade', titulo: tr('Entidade', 'Entity') },
-      { chave: 'acao', titulo: tr('Ação', 'Action') },
+      { titulo: tr('Entidade', 'Entity'), render: (r) => entidadeDaAuditoria(r.entidade) },
+      { titulo: tr('Ação', 'Action'), render: (r) => acaoDaAuditoria(r.acao) },
       { chave: 'entidade_id', titulo: 'ID', num: true },
-      { titulo: tr('Detalhe', 'Details'), render: (r) => resumoAuditoria(r) },
+      { titulo: tr('Detalhe', 'Details'), render: detalheDaAuditoria },
     ], auditoria.registros, { vazio: tr('Nenhuma alteração registrada ainda.', 'No changes logged yet.') }), {
       nota: tr('Append-only: o banco recusa UPDATE e DELETE nesta tabela. É o que responde "por que esse número mudou?".', 'The audit log is append-only and records the changes behind each figure.'),
     }));
@@ -2170,18 +2175,6 @@ function passo(feito, titulo, texto_) {
 }
 
 // ===========================================================================
-
-function resumoAuditoria(r) {
-  if (r.acao === 'atualizar' && r.antes) {
-    const campos = Object.keys(r.antes);
-    return campos.length ? campos.slice(0, 4).join(', ') : '—';
-  }
-  if (r.depois?.descricao) return r.depois.descricao;
-  if (r.depois?.nome) return r.depois.nome;
-  if (r.antes?.descricao) return r.antes.descricao;
-  if (r.antes?.nome) return r.antes.nome;
-  return r.contexto || '—';
-}
 
 // ===========================================================================
 // FATURAS DE CARTÃO  (regras 6.3, 6.4 e 6.5)

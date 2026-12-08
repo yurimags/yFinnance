@@ -346,3 +346,34 @@ test('TETO: a linha não pode mentir sobre o próprio tamanho', async () => {
     await fecharBanco(db);
   }
 });
+
+test('prévia de vários arquivos separa o nome do arquivo do diagnóstico exibido', async () => {
+  const s = await servidorDeTeste();
+  try {
+    const { corpo: conta } = await s.pedir('/api/contas', {
+      metodo: 'POST', corpo: { nome: 'Destino sintético', tipo: 'conta_corrente', data_saldo_inicial: '2026-01-01' },
+    });
+    const csv = await subir(s);
+    const nome = 'Revisao: extrato invalido.ofx';
+    const ofx = await subir(s, { nome, conteudo: 'extrato sintético', tipo: 'application/x-ofx' });
+    assert.equal(csv.status, 201);
+    assert.equal(ofx.status, 201);
+
+    const previa = await s.pedir('/api/importar/previa', {
+      metodo: 'POST', cabecalhos: { 'Accept-Language': 'en-US' },
+      corpo: {
+        conta_id: conta.conta_id,
+        arquivo_ids: [csv.corpo.arquivo_id, ofx.corpo.arquivo_id],
+        formato: 'csv_conta',
+      },
+    });
+    const motivo = 'o formato escolhido não corresponde à extensão do arquivo';
+    assert.equal(previa.status, 400);
+    assert.equal(previa.corpo.campo, 'arquivo_ids');
+    assert.equal(previa.corpo.erro, nome + ': ' + motivo);
+    assert.deepEqual(previa.corpo.diagnostico_importacao, { arquivo: nome, erro: motivo });
+    assert.equal((await s.pedir('/api/transacoes')).corpo.total, 0);
+  } finally {
+    await s.fechar();
+  }
+});
