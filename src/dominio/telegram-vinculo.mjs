@@ -148,8 +148,12 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
   if (comando) {
     const aceito = comando[1] && await aceitarConvite(ctx.registro, comando[1], chat);
     const vinculo = await localizar(ctx, chat, host);
-    const texto = aceito || vinculo ? 'Chat vinculado. Envie um texto, uma foto ou um PDF para revisar no yFinnance.'
-      : 'Gere um link de vínculo na sua conta do yFinnance.';
+    let texto = 'Gere um link de vínculo na sua conta do yFinnance.';
+    if (vinculo && comando[1] && !aceito) {
+      texto = 'Este chat já está vinculado a uma conta yFinnance. Para trocar de conta, desvincule o chat na conta atual e gere um novo convite.';
+    } else if (aceito || vinculo) {
+      texto = 'Chat vinculado. Envie um texto, uma foto ou um PDF para revisar no yFinnance.';
+    }
     await bot.responder(msg.chatId, texto, opcoes);
     return;
   }

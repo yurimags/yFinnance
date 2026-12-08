@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import http from 'node:http';
+import { criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
+import { criarResolvedor } from '../src/http/tenants.mjs';
+import { opcoesTlsPg } from '../src/core/tls-pg.mjs';
 import { abrir } from '../src/core/banco.mjs';
 import { criar as criarAssinante } from '../src/core/assinantes.mjs';
-import { servidorDeTeste, contaCorrente, bancoMigrado, fecharBanco } from './ajuda.mjs';
+import { servidorDeTeste, contaCorrente, bancoMigrado, fecharBanco, registroMigrado, prepararDeTeste } from './ajuda.mjs';
 import { medirImagem } from '../src/integracoes/ia-comprovantes.mjs';
 import { lerComprovante } from '../src/dominio/comprovantes.mjs';
 import { casos, imagem, pdfFatura } from '../infra/ensaiar-comprovantes.mjs';
@@ -178,4 +182,203 @@ test('Lê a fatura escaneada e conserva o campo ilegível com saída estruturada
   });
   assert.equal(leitura.estado, 'ok');
   assert.deepEqual(leitura.leitura, caso.esperado);
+});
+
+test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançamentos separados', { timeout: 45000 }, async t => {
+  const { criarServidor, escutar, fecharTudo, ENDERECO } = await import('../src/app.mjs');
+  const { criarResolvedor } = await import('../src/http/tenants.mjs');
+  const { registroMigrado, prepararDeTeste } = await import('./ajuda.mjs');
+  const http = await import('node:http');
+  const dominio = 'telegram-fixture.example.invalid';
+  const contaA = await bancoMigrado();
+  t.after(() => fecharBanco(contaA));
+  const contaB = await bancoMigrado();
+  t.after(() => fecharBanco(contaB));
+  const registroProprio = await registroMigrado();
+  t.after(() => fecharBanco(registroProprio));
+  const base = await prepararDeTeste();
+  t.after(() => fecharBanco(base.db));
+
+  const pool = new pg.Pool({ ...opcoesTlsPg(process.env.DATABASE_URL), options: '-c role=yf_runtime', max: 3 });
+  t.after(() => pool.end());
+  const registro = abrir(registroProprio.schema, { pool });
+  const clientes = [
+    { tenant: contaA.__slug, email: 'alfa@telegram.example.invalid', chat: 202001, db: abrir(contaA.schema, { pool }) },
+    { tenant: contaB.__slug, email: 'beta@telegram.example.invalid', chat: 202002, db: abrir(contaB.schema, { pool }) },
+  ];
+  for (const c of clientes) {
+    await criarAssinante(registro, { tenant: c.tenant, email: c.email, estado: 'ativa' });
+  }
+  const bancos = new Map(clientes.map(c => [c.tenant, c.db]));
+  const resolvedor = criarResolvedor({ registro, dominio, preparar: async ({ tenant }) => {
+    assert.ok(bancos.has(tenant));
+    return { db: bancos.get(tenant) };
+  } });
+
+  const variaveis = {
+    TELEGRAM_BOT_TOKEN: '000000:bot-fixture-multi',
+    TELEGRAM_BOT_USERNAME: 'YfSuiteMultiBot',
+    OPENROUTER_API_KEY: 'chave-fixture-modelo',
+    YF_OPENROUTER_MODELO: 'fixture/visao:free',
+  };
+  const ambiente = Object.fromEntries(Object.keys(variaveis).map(nome => [nome, process.env[nome]]));
+  Object.assign(process.env, variaveis);
+  t.after(() => {
+    for (const [nome, valor] of Object.entries(ambiente)) {
+      if (valor === undefined) delete process.env[nome];
+      else process.env[nome] = valor;
+    }
+  });
+  const fotos = casos.slice(0, 2).map(c => imagem(c.linhas).toBuffer('image/png'));
+  const mensagens = new Map();
+  const enviosModelo = [];
+  const destinosInesperados = [];
+  t.mock.method(globalThis, 'fetch', async (url, opcoes) => {
+    if (url !== 'https://openrouter.ai/api/v1/chat/completions') {
+      destinosInesperados.push(new URL(url).origin);
+      throw new Error('A fixture nunca usa transporte externo');
+    }
+    const pedido = JSON.parse(opcoes.body);
+    assert.equal(pedido.model, variaveis.YF_OPENROUTER_MODELO);
+    assert.deepEqual(pedido.provider, { require_parameters: true, data_collection: 'deny', zdr: true });
+    assert.equal(pedido.response_format.json_schema.strict, true);
+    enviosModelo.push(pedido.messages[0].content[1].image_url.url);
+    if (enviosModelo.length > 1) return new Response(null, { status: 429 });
+    const leitura = { valor_centavos: 2999, data: '2026-12-03', estabelecimento: 'Comprovante de teste do modelo' };
+    return Response.json({ choices: [{ message: { content: JSON.stringify(leitura) } }] });
+  });
+  let mensagensEnviadas = 10_000;
+  const { servidor } = criarServidor(base, {
+    hosts: [dominio], registro, resolvedor, telegram: { segredoWebhook: SEGREDO },
+    buscarTelegram: async (destino, opcoes = {}) => {
+      const url = new URL(destino);
+      assert.equal(url.origin, 'https://api.telegram.org');
+      if (url.pathname.endsWith('/getFile')) {
+        const indice = Number(url.searchParams.get('file_id').split('-').at(-1));
+        return Response.json({ ok: true, result: { file_path: 'fotos/' + indice + '.png', file_size: fotos[indice].length } });
+      }
+      if (url.pathname.includes('/file/')) {
+        const indice = Number(url.pathname.match(/\/(\d+)\.png$/)[1]);
+        return new Response(fotos[indice]);
+      }
+      const metodo = url.pathname.split('/').at(-1);
+      const corpo = JSON.parse(opcoes.body);
+      if (metodo === 'sendMessage') {
+        const resposta = { ...corpo, mensagemId: ++mensagensEnviadas };
+        mensagens.set(corpo.chat_id, resposta);
+        return Response.json({ ok: true, result: { message_id: resposta.mensagemId } });
+      }
+      assert.ok(['answerCallbackQuery', 'editMessageText'].includes(metodo));
+      return Response.json({ ok: true, result: true });
+    },
+  });
+  t.after(async () => { await resolvedor.fecharTudo(); await fecharTudo(servidor, base.db); });
+  const porta = await escutar(servidor, 0);
+  function pedir(c, caminho, metodo = 'GET', corpo) {
+    return new Promise((resolve, reject) => {
+      const host = c ? c.tenant + '.' + dominio : dominio;
+      const headers = { Host: host, Origin: 'https://' + host };
+      if (c?.access) headers.Authorization = 'Bearer ' + c.access;
+      if (!c) headers['X-Telegram-Bot-Api-Secret-Token'] = SEGREDO;
+      const dados = corpo === undefined ? undefined : JSON.stringify(corpo);
+      if (dados !== undefined) {
+        headers['Content-Type'] = 'application/json';
+        headers['Content-Length'] = Buffer.byteLength(dados);
+      }
+      const req = http.request({ host: ENDERECO, port: porta, path: caminho, method: metodo, headers,
+        signal: AbortSignal.timeout(15000) }, res => {
+        let texto = '';
+        res.setEncoding('utf8');
+        res.on('data', parte => { texto += parte; });
+        res.on('end', () => {
+          try { resolve({ status: res.statusCode, corpo: JSON.parse(texto) }); }
+          catch (erro) { reject(erro); }
+        });
+      });
+      req.on('error', reject);
+      req.end(dados);
+    });
+  }
+  for (const c of clientes) {
+    const cadastro = await pedir(c, '/api/auth/registrar', 'POST', {
+      email: c.email, senha: 'senha sintética da suíte de dois clientes', nome: 'Titular sintético',
+    });
+    assert.equal(cadastro.status, 201, JSON.stringify(cadastro.corpo));
+    c.access = cadastro.corpo.access;
+    c.conta = await contaCorrente(c.db, 'Conta sintética individual');
+  }
+  const [a, b] = clientes;
+  let sequencia = 7_000;
+  const chatDe = c => ({ id: c.chat, type: 'private' });
+  const entregar = async update => assert.deepEqual(await pedir(null, '/api/telegram/webhook', 'POST',
+    { update_id: ++sequencia, ...update }), { status: 200, corpo: { ok: true } });
+  const mensagem = (c, campos) => entregar({ message: {
+    message_id: sequencia + 1, date: 1796320800, chat: chatDe(c), from: { id: c.chat }, ...campos,
+  } });
+  const iniciar = (c, convite) => mensagem(c, { text: '/start ' + convite });
+  const conviteDe = async c => {
+    const r = await pedir(c, '/api/assistente/telegram/vincular', 'POST');
+    assert.equal(r.status, 200);
+    const link = new URL(r.corpo.url);
+    assert.equal(link.pathname, '/' + variaveis.TELEGRAM_BOT_USERNAME);
+    return link.searchParams.get('start');
+  };
+  const estado = async c => (await pedir(c, '/api/assistente')).corpo.telegram;
+  const lancamentos = c => c.db.todos('select conta_id, valor_centavos from transacoes order by transacao_id');
+  const pendencias = async c => (await pedir(c, '/api/entrada?situacao=pendente')).corpo.mensagens;
+
+  const conviteA = await conviteDe(a);
+  await iniciar(a, conviteA);
+  assert.match(mensagens.get(a.chat).text, /^Chat vinculado\./);
+  const conviteB = await conviteDe(b);
+  await iniciar(a, conviteB);
+  assert.match(mensagens.get(a.chat).text, /este chat já está vinculado.*desvincule/i);
+  assert.equal((await estado(a)).vinculado, true);
+  assert.equal((await estado(b)).vinculado, false);
+  await iniciar(b, conviteB);
+  assert.match(mensagens.get(b.chat).text, /^Chat vinculado\./);
+  assert.equal((await estado(b)).vinculado, true);
+
+  const role = await a.db.um('select current_user as papel, rolbypassrls from pg_roles where rolname = current_user');
+  assert.deepEqual(role, { papel: 'yf_runtime', rolbypassrls: false });
+  await Promise.all(clientes.map((c, i) => mensagem(c, { text: ['Mercado Alfa 18,50 pix 03/12/2026', 'Mercado Beta 27,40 pix 03/12/2026'][i] })));
+  const [mensagemA, mensagemB] = clientes.map(c => mensagens.get(c.chat));
+  const callback = m => m.reply_markup.inline_keyboard[1][0].callback_data;
+  for (const [c, m] of [[a, mensagemA], [b, mensagemB]]) {
+    assert.equal(new URL(m.reply_markup.inline_keyboard[0][0].url).hostname, c.tenant + '.' + dominio);
+    assert.equal((await pendencias(c)).length, 1);
+    assert.deepEqual(await lancamentos(c), []);
+  }
+  const tocar = (c, m) => entregar({ callback_query: { id: String(sequencia + 1), data: callback(m),
+    from: { id: c.chat }, message: { message_id: m.mensagemId, chat: chatDe(c) } } });
+  await tocar(b, mensagemA);
+  assert.deepEqual(await lancamentos(b), []);
+  await Promise.all([tocar(a, mensagemA), tocar(a, mensagemA), tocar(b, mensagemB)]);
+  assert.deepEqual(await lancamentos(a), [{ conta_id: a.conta.conta_id, valor_centavos: -1850 }]);
+  assert.deepEqual(await lancamentos(b), [{ conta_id: b.conta.conta_id, valor_centavos: -2740 }]);
+  assert.equal((await a.db.um('select count(*)::int as n from "' + b.db.schema + '"._yf_transacoes')).n, 0);
+  assert.equal((await b.db.um('select count(*)::int as n from "' + a.db.schema + '"._yf_transacoes')).n, 0);
+
+  assert.deepEqual(await pedir(a, '/api/assistente/telegram/ia', 'PUT', { ativa: true }), { status: 200, corpo: { ativa: true } });
+  assert.equal((await estado(b)).iaAtiva, false);
+  const foto = (c, i) => mensagem(c, { photo: [{ file_id: 'foto-' + i, file_size: fotos[i].length }] });
+  await foto(b, 0);
+  assert.equal(enviosModelo.length, 0);
+  assert.equal(Number((await pendencias(b))[0].valor_centavos), -2870);
+  await foto(a, 0);
+  assert.equal(enviosModelo.length, 1);
+  assert.equal(enviosModelo[0], 'data:image/png;base64,' + fotos[0].toString('base64'));
+  assert.equal(Number((await pendencias(a))[0].valor_centavos), -2999);
+  await foto(a, 1);
+  assert.equal(enviosModelo.length, 2);
+  assert.ok((await pendencias(a)).some(pre => Number(pre.valor_centavos) === -12090));
+  assert.equal((await lancamentos(a)).length, 1, 'fotos ainda precisam de confirmação');
+  assert.equal((await lancamentos(b)).length, 1);
+  assert.deepEqual(destinosInesperados, []);
+
+  assert.equal((await pedir(a, '/api/assistente/telegram/vinculo', 'DELETE')).status, 200);
+  assert.equal((await estado(a)).vinculado, false);
+  assert.equal((await estado(b)).vinculado, true);
+  await mensagem(b, { text: 'Padaria Beta 12,50 pix 03/12/2026' });
+  assert.equal((await pendencias(b)).length, 2);
 });
