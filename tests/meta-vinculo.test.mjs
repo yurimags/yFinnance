@@ -299,7 +299,7 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
   await entrega('whatsapp', waTexto('BSUID conflitante 32,55', { bsuid: 'BR.outroteste' }));
   assert.equal(await contagem('entrada_mensagens'), quantidadeOriginal);
 
-  const titular = await db.um('select usuario_id from usuarios where ativo limit 1');
+  const titular = await db.um("select usuario_id from usuarios where papel = 'dono' and ativo = 1");
   await definirIdioma(db, titular.usuario_id, 'en-US');
   await entrega('whatsapp', waTexto('Padaria 23,45 pix 03/12/2026', { bsuid: BSUID }));
   const previaWhats = respostas.at(-1);

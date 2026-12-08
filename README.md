@@ -280,6 +280,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `banco.test.mjs` | a camada de dados sobre Postgres: transação, SAVEPOINT, `search_path` local |
 | `camadas.test.mjs` | nenhum módulo de camada importa a raiz de `src/` (ADR-0048 §2) |
 | `cadastro-checkout.test.mjs` | seleção de planos, Checkout e credenciais Stripe por ambiente |
+| `cadastro-modo.test.mjs` | isolamento entre Stripe de teste e live antes da abertura ou reconciliação de Checkout |
 | `cartao.test.mjs` | **regras 3, 4, 5 e 10**, projeção, invariantes |
 | `cobranca.test.mjs` | idempotência do evento e entitlement **derivado** |
 | `cobranca-risco.test.mjs` | webhook de risco assinado, fila cifrada, replay, associação por IDs, revisão auditada e autorização do operador |
