@@ -403,11 +403,19 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   const previaAntesDaTroca = mensagens.get(a.chat);
   const pendenciasAntesDaTroca = (await pendencias(a)).length;
   await definirPlano(registro, a.tenant, 'basico');
+  assert.deepEqual(await estado(a), { disponivel: false, exigePlus: true, vinculado: true, iaAtiva: true });
+  assert.deepEqual(await pedir(a, '/api/assistente/telegram/ia', 'PUT', { ativa: false }),
+    { status: 200, corpo: { ativa: false } });
+  assert.equal((await estado(a)).iaAtiva, false);
+  assert.equal((await pedir(a, '/api/assistente/telegram/ia', 'PUT', { ativa: true })).status, 402);
   await mensagem(a, { text: 'Mercado após troca 42,75 pix 05/12/2026' });
   await tocar(a, previaAntesDaTroca);
   assert.equal((await pendencias(a)).length, pendenciasAntesDaTroca);
   assert.equal((await lancamentos(a)).length, 1);
   assert.equal((await pedir(a, '/api/assistente/telegram/lancamentos')).corpo.total, 1);
+  await definirPlano(registro, a.tenant, 'plus');
+  assert.equal((await estado(a)).iaAtiva, false);
+  await definirPlano(registro, a.tenant, 'basico');
   assert.equal((await pedir(a, '/api/assistente/telegram/vinculo', 'DELETE')).status, 200);
   await definirPlano(registro, a.tenant, 'plus');
   assert.equal((await estado(a)).vinculado, false);

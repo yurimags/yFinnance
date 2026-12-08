@@ -37,11 +37,12 @@ test('um Checkout legítimo pode recuperar cadastro atrasado sem duplicar ou tro
 test('o cadastro pode usar o plano live sem retirar as credenciais sandbox das contas antigas', async () => {
   const host = 'yf-cadastro.exemplo.com';
   const sandbox = { priceId: 'price_teste', chaveSecreta: 'rk_test_sintetica', livemode: false, diasDeTeste: 3 };
-  const stripe = { priceId: 'price_real', chaveSecreta: 'rk_live_sintetica', livemode: true, diasDeTeste: 3, sandbox };
+  const live = { priceId: 'price_real', chaveSecreta: 'rk_live_sintetica', livemode: true,
+    diasDeTeste: 3, cadastroLive: true, sandbox };
   const ctx = {
-    stripe, registro: {}, resolvedor: { origemCadastro: 'https://' + host },
+    stripe: sandbox, registro: {}, resolvedor: { origemCadastro: 'https://' + host },
     buscarStripe: async (url, { headers }) => {
-      const plano = stripe.cadastroLive ? stripe : sandbox;
+      const plano = ctx.stripe;
       assert.equal(new URL(url).pathname, '/v1/prices/' + plano.priceId);
       assert.equal(headers.Authorization, 'Bearer ' + plano.chaveSecreta);
       return Response.json({
@@ -52,7 +53,7 @@ test('o cadastro pode usar o plano live sem retirar as credenciais sandbox das c
   };
   const req = { headers: { host } };
   assert.equal((await oferta({ ctx, req })).teste, true);
-  stripe.cadastroLive = true;
+  ctx.stripe = live;
   assert.equal((await oferta({ ctx, req })).teste, false);
 });
 
@@ -88,10 +89,12 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
     chaveSecreta: 'rk_test_chave_ficticia', impostoAutomatico: false,
   };
   let iniciouCheckout = 0;
+  let assinaturaDisponivel = false;
   const buscarStripe = async (url, opcoes) => {
     assert.equal(opcoes.headers.Authorization, 'Bearer rk_test_chave_ficticia');
     if (url.includes('/v1/subscriptions/')) {
       return Response.json({ ...checkout.subscription, livemode: false, customer: checkout.customer,
+        status: assinaturaDisponivel ? checkout.subscription.status : 'incomplete',
         items: { has_more: false, data: [{ price: { id: priceId }, quantity: 1 }] } });
     }
     if (url.includes('/v1/prices/')) {
@@ -116,8 +119,7 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
   };
   const { servidor, ctx } = criarServidor(base, {
     modo: HOSPEDADO, hosts: [host], segredoProvisionamento: 'x'.repeat(SEGREDO_MINIMO),
-    registro, resolvedor, buscarStripe,
-    stripe: { chaveSecreta: 'rk_live_ficticia', webhookSecret: 'whsec_live_ficticio', livemode: true, sandbox: stripe },
+    registro, resolvedor, buscarStripe, stripe,
   });
   const porta = await escutar(servidor, 0);
   ctx.porta = porta;
@@ -184,6 +186,7 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
     const antesDoHook = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
     assert.equal(antesDoHook.status, 409, antesDoHook.corpo);
 
+    assinaturaDisponivel = true;
     const emailNovo = checkout.customer_details.email;
     checkout.customer_details.email = emailLegado;
     const hookLegado = await entregarWebhook(eventoDoCheckout('evt_checkout_email_legado'));
@@ -200,9 +203,39 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
 
     const concluido = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
     assert.equal(concluido.status, 201, concluido.corpo);
-    const reentrega = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
-    assert.equal(reentrega.status, 201, reentrega.corpo);
-    assert.equal(reentrega.json.destino, concluido.json.destino);
+    const live = { priceId: 'price_live', chaveSecreta: 'rk_live_ficticia', webhookSecret: 'whsec_live_ficticio',
+      livemode: true, cadastroLive: true, sandbox: stripe };
+    ctx.stripe = live;
+    try {
+      const reentrega = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
+      assert.equal(reentrega.status, 201, reentrega.corpo);
+      assert.equal(reentrega.json.destino, concluido.json.destino);
+
+      const email = 'fixture-modo-live@example.test';
+      const sessaoLive = { ...checkout, id: 'cs_live_fixture', livemode: true,
+        customer: 'cus_fixture_live', subscription: { id: 'sub_fixture_live', status: 'trialing' },
+        customer_details: { email }, line_items: { has_more: false, data: [{ price: { id: live.priceId }, quantity: 1 }] } };
+      ctx.buscarStripe = async (url, { headers }) => {
+        assert.equal(headers.Authorization, 'Bearer ' + live.chaveSecreta);
+        if (new URL(url).pathname.startsWith('/v1/checkout/sessions/')) return Response.json(sessaoLive);
+        return Response.json({ ...sessaoLive.subscription, customer: sessaoLive.customer, livemode: true,
+          items: sessaoLive.line_items });
+      };
+      for (const cadastroLive of [false, true]) {
+        ctx.stripe = { ...live, cadastroLive };
+        const evento = JSON.stringify({ id: 'evt_fixture_live_' + Number(cadastroLive),
+          type: 'checkout.session.completed', livemode: true, created: Math.floor(Date.now() / 1000),
+          data: { object: sessaoLive } });
+        const r = await pedir('/api/stripe/webhook', {
+          corpo: evento, headers: { 'Stripe-Signature': assinar(Buffer.from(evento), live.webhookSecret) },
+        });
+        assert.equal(r.status, 200, r.corpo);
+        assert.equal(Boolean(await assinantePorEmail(registro, email)), cadastroLive);
+      }
+    } finally {
+      ctx.stripe = stripe;
+      ctx.buscarStripe = buscarStripe;
+    }
     const senhaDiferente = await pedir('/api/cadastro/concluir', {
       corpo: { ...cadastro, senha: 'outra senha segura 4567' }, headers: { Cookie: cookieCadastro },
     });

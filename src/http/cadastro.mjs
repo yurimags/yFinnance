@@ -36,16 +36,34 @@ function erro(status, mensagem) {
 }
 
 function opcoes({ ctx, req }, { checkout, permitirHostAlternativo = false } = {}) {
+  const origem = origemDoCadastro({ ctx, req }, { permitirHostAlternativo });
+  const principal = ctx.stripe;
+  const id = typeof checkout === 'string' ? checkout : '';
+  // Uma sessão sandbox antiga ainda pode concluir para uma conta já registrada.
+  const retornoSandbox = id.startsWith('cs_test_') && principal?.livemode === true
+    && principal.sandbox?.livemode === false;
+  const plano = retornoSandbox ? principal.sandbox : principal;
+  if (!retornoSandbox && !permiteNovoCadastro(principal)) {
+    throw erro(503, 'Cadastro indisponível no momento.');
+  }
+  if ((id.startsWith('cs_live_') && !plano.livemode) || (id.startsWith('cs_test_') && plano.livemode)) {
+    throw erro(403, 'Não foi possível confirmar o Checkout desta conta.');
+  }
+  return { plano, origem, chave: plano.chaveSecreta, buscar: ctx.buscarStripe ?? undefined };
+}
+
+function origemDoCadastro({ ctx, req }, { permitirHostAlternativo = false } = {}) {
   const origem = ctx.resolvedor?.origemCadastro;
   const host = req.headers.host;
   const hostAlternativo = permitirHostAlternativo && ctx.resolvedor?.hostsCadastroAlternativos?.includes(host);
   if (!origem || !ctx.registro || (host !== new URL(origem).host && !hostAlternativo)) {
     throw erro(404, 'cadastro indisponível neste endereço');
   }
-  const { stripe } = ctx;
-  const sandbox = !stripe.cadastroLive || (typeof checkout === 'string' && checkout.startsWith('cs_test_'));
-  const plano = (sandbox && stripe.sandbox) || stripe;
-  return { plano, origem, chave: plano.chaveSecreta, buscar: ctx.buscarStripe ?? undefined };
+  return origem;
+}
+
+export function permiteNovoCadastro(principal, plano = principal) {
+  return plano === principal && plano?.livemode === (principal?.cadastroLive === true);
 }
 
 function cookieCadastro(prova, segundos) {
@@ -234,7 +252,7 @@ export async function concluir({ ctx, req, corpo }) {
 }
 
 export async function entrar({ ctx, req, corpo }) {
-  opcoes({ ctx, req }, { permitirHostAlternativo: true });
+  origemDoCadastro({ ctx, req }, { permitirHostAlternativo: true });
   const email = String(corpo?.email ?? '').trim().toLowerCase();
   const senha = String(corpo?.senha ?? '');
   if (!email || email.length > 254 || senha.length < 1 || senha.length > 256) {

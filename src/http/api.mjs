@@ -997,6 +997,9 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   // Cada Checkout público deve pertencer à origem que pode provisioná-lo.
   const configuracao = stripeDoEvento?.livemode === false || stripeDoEvento?.cadastroLive
     ? { ...stripeDoEvento, origem: origemCadastro } : stripeDoEvento;
+  const permitirNovoCadastro = origemCadastro
+    ? cadastro.permiteNovoCadastro(ctx.stripe, stripeDoEvento)
+    : stripeDoEvento === ctx.stripe || !ctx.stripe.cadastroLive;
   let emailLegado = null;
   if (origemCadastro && ctx.resolvedor?.assinanteLegado
     && typeof evento?.type === 'string' && evento.type.startsWith('checkout.session.')) {
@@ -1005,8 +1008,8 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   }
   const r = await cobranca.aplicarEvento(ctx.registro, evento, {
     cadastroVerificado: Boolean(origemCadastro), stripe: configuracao, buscarStripe: ctx.buscarStripe,
-    preservarContaExistente: stripeDoEvento !== ctx.stripe || stripeDoEvento?.cadastroLive === true, emailLegado,
-    permitirNovoCadastro: stripeDoEvento === ctx.stripe || !ctx.stripe.cadastroLive,
+    preservarContaExistente: !permitirNovoCadastro || stripeDoEvento !== ctx.stripe || stripeDoEvento?.cadastroLive === true,
+    emailLegado, permitirNovoCadastro,
   });
 
   /**

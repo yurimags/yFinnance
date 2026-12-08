@@ -60,18 +60,21 @@ async function travar(registro, chave) {
 }
 
 export async function estadoDoVinculo(ctx, usuario) {
-  if (precisaDePlus(ctx)) return { disponivel: false, exigePlus: true };
-  if (!habilitado(ctx) || !usuario || !ctx.tenant) return { disponivel: false };
+  const exigePlus = precisaDePlus(ctx);
+  const indisponivel = exigePlus ? { disponivel: false, exigePlus } : { disponivel: false };
+  if (!habilitado(ctx) || !usuario || !ctx.tenant) return indisponivel;
   const { assinanteId, usuarioId } = await titular(ctx, usuario);
   const r = await ctx.registro.um(
     'select chat_hash, permite_ia from telegram_vinculos where assinante_id = $1 and usuario_id = $2',
     [assinanteId, usuarioId],
   );
-  const ia = configComprovantes();
   const vinculado = chatDoBotAtual(r?.chat_hash);
+  const iaAtiva = vinculado && Boolean(r?.permite_ia);
+  if (exigePlus) return vinculado ? { ...indisponivel, vinculado, iaAtiva } : indisponivel;
+  const ia = configComprovantes();
   return {
     disponivel: true, vinculado,
-    iaDisponivel: Boolean(ia.chave && ia.modelo?.endsWith(':free')), iaAtiva: vinculado && Boolean(r?.permite_ia),
+    iaDisponivel: Boolean(ia.chave && ia.modelo?.endsWith(':free')), iaAtiva,
   };
 }
 
@@ -134,7 +137,7 @@ async function aceitarConvite(ctx, convite, chat, host) {
 }
 
 export async function mudarIA(ctx, usuario, ativa) {
-  exigirPlus(ctx);
+  if (ativa) exigirPlus(ctx);
   const { assinanteId, usuarioId } = await titular(ctx, usuario);
   const ia = configComprovantes();
   if (ativa && !(ia.chave && ia.modelo?.endsWith(':free'))) throw new ErroDeDominio('IA indisponível para este vínculo');
