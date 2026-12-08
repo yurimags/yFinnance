@@ -349,6 +349,9 @@ export function suspeitas(conteudo, nomes, metodos = METODOS_DE_BANCO, qualifica
           .replace(/"(?:[^"\\]|\\.)*"/g, '""');
         const fecha = fimDaChamada(restante, m.index + m[0].length - 1);
         const cauda = fecha === -1 ? '' : restante.slice(fecha + 1);
+        // Uma chave na mesma linha distingue a forma abreviada de método. Uma chamada
+        // solta seguida de um bloco na linha seguinte continua sendo verificada.
+        if (!ehMetodo && /(?:^|[{,])\s*(?:async)?$/.test(antes) && /^[ \t]*\{/.test(cauda)) continue;
         if (/^\s*\.\s*(then|catch|finally)\b/.test(cauda)) continue;
 
         /**
@@ -578,6 +581,7 @@ test('o portão reprova de verdade — os cinco motivos, um a um', () => {
     ['const n = listar().length;', 'membro do resultado'],
     ['for (const x of listar()) {}', 'iteração do resultado'],
     ['  achar(id);', 'chamada solta'],
+    ['  achar(id)\n  { const outro = 1; }', 'chamada solta'],
     // A forma que a O.3 produz 284 vezes.
     ['  banco.executar(sql, params);', 'chamada solta'],
     ['if (banco.um(sql, [id])) return 1;', 'condição'],
@@ -625,6 +629,8 @@ test('o portão NÃO reprova o que é legítimo — e é isso que o mantém liga
     // Já aconteceu, em 3 testes de rollback de `banco.test.mjs`.
     'await assert.rejects(achar(id), /erro/);',
     'export async function achar(id) {',
+    'const stub = { outro: 1, achar(id) { return id; } };',
+    'const stub = {\n  async achar(id) { return id; }\n};',
     'obj.achar(id);',
     'const linha = await banco.um(sql, [id]);',
     'return banco.todos(sql);',
