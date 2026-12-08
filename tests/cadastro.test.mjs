@@ -15,6 +15,7 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
   const webhookSecret = 'whsec_cadastro_ficticio';
   const checkout = {
     id: 'cs_test_cadastro123', url: 'https://checkout.stripe.com/c/pay/cs_test_cadastro123',
+    success_url: origemCadastro + '/?checkout={CHECKOUT_SESSION_ID}',
     mode: 'subscription', status: 'complete', livemode: false, payment_status: 'no_payment_required',
     customer: 'cus_cadastro', subscription: { id: 'sub_cadastro', status: 'trialing' },
     customer_details: { email: 'cadastro@exemplo.com' },
@@ -55,6 +56,7 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
       assert.equal(corpo.get('subscription_data[trial_period_days]'), '3');
       assert.equal(corpo.get('subscription_data[trial_settings][end_behavior][missing_payment_method]'), 'cancel');
       assert.equal(corpo.get('automatic_tax[enabled]'), 'false');
+      assert.equal(corpo.get('success_url'), checkout.success_url);
       checkout.client_reference_id = corpo.get('client_reference_id');
       iniciouCheckout++;
     }
@@ -105,13 +107,25 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
     const pendente = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
     assert.equal(pendente.status, 409, pendente.corpo);
 
-    const evento = JSON.stringify({
-      id: 'evt_checkout_cadastro', type: 'checkout.session.completed', livemode: false,
+    const eventoDoCheckout = (id) => JSON.stringify({
+      id, type: 'checkout.session.completed', livemode: false,
       created: Math.floor(Date.now() / 1000), data: { object: checkout },
     });
-    const hook = await pedir('/api/stripe/webhook', {
+    const entregarWebhook = (evento) => pedir('/api/stripe/webhook', {
       corpo: evento, headers: { 'Stripe-Signature': assinar(Buffer.from(evento), webhookSecret) },
     });
+
+    const retornoLocal = checkout.success_url;
+    checkout.success_url = 'https://outro-yfinnance.exemplo.com/?checkout={CHECKOUT_SESSION_ID}';
+    const hookExterno = await entregarWebhook(eventoDoCheckout('evt_checkout_outro_ambiente'));
+    assert.equal(hookExterno.status, 200, hookExterno.corpo);
+    const concluirExterno = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
+    assert.equal(concluirExterno.status, 403, concluirExterno.corpo);
+    checkout.success_url = retornoLocal;
+    const antesDoHook = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
+    assert.equal(antesDoHook.status, 409, antesDoHook.corpo);
+
+    const hook = await entregarWebhook(eventoDoCheckout('evt_checkout_cadastro'));
     assert.equal(hook.status, 200, hook.corpo);
     assert.equal(hook.json.recebido, true);
 

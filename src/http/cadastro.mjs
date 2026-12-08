@@ -102,7 +102,7 @@ export async function concluir({ ctx, req, corpo }) {
   if (!prova) throw erro(403, 'Reabra o cadastro no navegador em que iniciou o Checkout.');
   auth.validarSenha(corpo?.senha);
   const sessao = await stripe.consultarCheckout({ ...configuracao, id: corpo?.checkout });
-  if (!stripe.checkoutDoPlano(sessao, plano) || sessao.status !== 'complete'
+  if (!stripe.checkoutDoPlano(sessao, { ...plano, origem: configuracao.origem }) || sessao.status !== 'complete'
     || !tokensIguais(referencia(prova), sessao.client_reference_id)
     || !['active', 'trialing'].includes(sessao?.subscription?.status)
     || typeof sessao.customer !== 'string') {

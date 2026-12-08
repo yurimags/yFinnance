@@ -500,6 +500,8 @@ export function consultarPreco({ priceId, ...opcoes }) {
   return chamar('/v1/prices/' + encodeURIComponent(priceId) + '?expand%5B%5D=product', { ...opcoes, metodo: 'GET' });
 }
 
+const retornoDoCheckout = (origem) => origem + '/?checkout={CHECKOUT_SESSION_ID}';
+
 export function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, ...opcoes }) {
   return chamar('/v1/checkout/sessions', {
     ...opcoes,
@@ -513,7 +515,7 @@ export function criarCheckout({ priceId, origem, referencia, dias, impostoAutoma
       payment_method_collection: 'if_required',
       'subscription_data[trial_period_days]': String(dias),
       'subscription_data[trial_settings][end_behavior][missing_payment_method]': 'cancel',
-      success_url: origem + '/?checkout={CHECKOUT_SESSION_ID}',
+      success_url: retornoDoCheckout(origem),
       cancel_url: origem + '/?cadastro=1',
     },
   });
@@ -526,9 +528,10 @@ export function consultarCheckout({ id, ...opcoes }) {
   return chamar('/v1/checkout/sessions/' + id + '?expand%5B%5D=line_items&expand%5B%5D=subscription', { ...opcoes, metodo: 'GET' });
 }
 
-export function checkoutDoPlano(sessao, { priceId, livemode }) {
+export function checkoutDoPlano(sessao, { priceId, livemode, origem }) {
   const itens = sessao?.line_items;
   return sessao?.livemode === livemode && sessao?.mode === 'subscription'
+    && (!origem || sessao.success_url === retornoDoCheckout(origem))
     && itens?.has_more === false && itens.data?.length === 1
     && itens.data[0].price?.id === priceId && itens.data[0].quantity === 1;
 }

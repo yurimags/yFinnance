@@ -961,9 +961,13 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
     throw e;
   }
 
-  const cadastroVerificado = Boolean(ctx.resolvedor?.origemCadastro);
+  const origemCadastro = ctx.resolvedor?.origemCadastro;
+  // O Stripe entrega o mesmo evento a todos os webhooks do sandbox. A URL
+  // gerada pelo app determina qual projeto pode provisionar esse Checkout.
+  const configuracao = stripeDoEvento?.livemode === false
+    ? { ...stripeDoEvento, origem: origemCadastro } : stripeDoEvento;
   const r = await cobranca.aplicarEvento(ctx.registro, evento, {
-    cadastroVerificado, stripe: stripeDoEvento, buscarStripe: ctx.buscarStripe,
+    cadastroVerificado: Boolean(origemCadastro), stripe: configuracao, buscarStripe: ctx.buscarStripe,
     preservarContaExistente: stripeDoEvento !== ctx.stripe,
   });
 
