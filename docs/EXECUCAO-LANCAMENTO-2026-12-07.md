@@ -1079,3 +1079,27 @@ Com 50 mil lançamentos, as leituras locais passaram no foco e na suíte. Primei
 A prova de entrada e ciclo Stripe da sandbox foi reaproveitada. A rodada local dedicada a Telegram e operação aprovou 116 testes e mais duas regressões de expurgo e recuperação. A entrega Telegram exige bot e chat separados com autorização de teste. Backup recorrente, expurgo real, retenção das cópias, custódia recuperável fora do perfil Windows, conciliação de exclusões após o snapshot e recebimento de alerta ainda exigem destino, acesso e decisões do titular. Permanecem pendentes o instrumento aplicável às transferências, o escopo documental do OCR e o procedimento humano de suporte e recuperação sem sessão. [Matriz e ações mínimas](evidencias/lancamento-2026-12-07/matriz-funcional-r9.md)
 
 O checkout original em `C:\financas` conservou a branch e o conjunto inicial de alterações. A pesquisa local de hospedagem conservou seu SHA-256. Main permaneceu em `ec3b6c7`, a produção antiga em `5166078` e seu deploy em `dpl_ADgHw6W1mtobLLrrzaQqhR9ifFg2`. Sem contratação, compra de domínio, cobrança real, mensagem externa ou corte de produção nesta execução.
+
+## Retomada da R9 — exclusão concorrente, latência e operação
+
+Em 07/12/2026, a R9 publicada continuou em `275ed4a`. A correção local `a93817a9ad5cc590cd0dac37df056e42310fee32` foi registrada na branch candidata, com revisão independente. O código de homologação permanece na revisão anterior e a retomada não executou deploy.
+
+### Exclusão com leituras concorrentes
+
+O DELETE normal retornou 200. Na R9, três leituras que já tinham o handle retornaram 500 na contagem de usuários quando o schema foi removido. Uma quarta leitura, retomada depois da autenticação, também retornou 500 no handler. A correção responde com o mesmo 404 de uma visita posterior após confirmar a ausência do registro. Relação ausente com conta ainda registrada continuou retornando 500 genérico. O registro/schema excluído permaneceu ausente e o segundo titular conservou seu acesso.
+
+As duas regressões de corrida falharam na extração imutável da R9 e passaram na candidata. O controle 500 passou nos dois casos. A suíte integral congelada conferiu 381 arquivos e aprovou **1.395 de 1.395 testes**, sem falhas, pulos, cancelamentos ou TODOs, em 424,59 s. Node 22.23.5 e PostgreSQL 17.6 por TLS em loopback. [Prova da exclusão](evidencias/lancamento-2026-12-07/exclusao-concorrente-retomada-r9.md) · [Manifesto da suíte](evidencias/lancamento-2026-12-07/suite-local-retomada-r9.json)
+
+### Netlify
+
+A coleta hospedada executou os 23 pedidos normais previstos em cada provedor, com as próprias sessões encerradas e sem 5xx. Dados do Início em 15,07 s na Netlify e 1,33 s na Vercel. Exportação em 17,74 s e 0,53 s. Na Netlify, a primeira saúde mostrou 6,76 s de montagem do contexto. Com contexto reutilizado, a rota de estado ainda levou 9,91–10,04 s e a exportação passou 17,56 s na rota. O painel confirmou a função Netlify em Ohio, enquanto a Vercel e o Neon sintético estavam em São Paulo. O RTT entre a função e o banco precisa de medição própria.
+
+No laboratório, agrupar somente o handler de `/api/estado` em uma transação de leitura reduziu de 75 para 27 comandos PostgreSQL. Com atraso experimental de 25 ms por comando, o tempo passou de 2,35–2,38 s para 0,87–0,89 s, mantendo as respostas iguais na fixture. O protótipo fica separado da correção local da exclusão. A próxima investigação pode validar esse caminho sob falha, concorrência e RLS, e medir espera de pool, abertura da conexão e tempo SQL por fase em homologação. [Amostras hospedadas e logs](evidencias/lancamento-2026-12-07/latencia-netlify-retomada-r9.md) · [Perfil PostgreSQL](evidencias/lancamento-2026-12-07/perfil-postgres-retomada-r9.md)
+
+### Telegram e backup
+
+Telegram aprovou **24/24** com aplicação e PostgreSQL reais e Bot API simulada. A Netlify e a Vercel de homologação exibiram zero nomes `TELEGRAM` no inventário. O bot historicamente conhecido está ligado à produção antiga. O aceite de entrega exige bot separado e chat de teste autorizado. [Prova Telegram](evidencias/lancamento-2026-12-07/telegram-retomada-r9.md)
+
+O modelo de backup aceitou um pacote sintético de 41.012.270 B e recusou 78.853.358 B, acima do teto de 40 MiB. A sentinela distinguiu excesso de tamanho, ausência e falha. A consulta do destino privado dedicado retornou 404; se o titular indicar destino já aprovado e janela de retenção, a prova seguinte é transferir e recuperar um pacote sintético de aproximadamente 79 MB, com acesso privado, SHA-256 e limite de custo conferidos. A ativação real continua condicionada a custódia e recebimento de alertas. [Prova de capacidade e operações](evidencias/lancamento-2026-12-07/backup-retomada-r9.md)
+
+O checkout `C:\financas` e a pesquisa local de hospedagem foram preservados. Sem contratação, mudança em produção ou envio de mensagem externa.

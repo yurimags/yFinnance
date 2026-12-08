@@ -1,0 +1,26 @@
+{
+  "revisao": "a93817a9ad5cc590cd0dac37df056e42310fee32",
+  "base": "f088c267a927f8a545aa4f6304de79d8376c736b",
+  "fontePublicada": "275ed4ae2178fd7c7745fe115ede9a1d4497f91e",
+  "ambiente": "Node 22.23.5, PostgreSQL 17.6 local por TLS, concorrência 4",
+  "comando": "node infra/executar-suite-local-isolada.mjs",
+  "arquivosConferidos": 381,
+  "resultado": {
+    "total": 1395,
+    "aprovados": 1395,
+    "falhas": 0,
+    "pulos": 0,
+    "cancelamentos": 0,
+    "todo": 0,
+    "duracaoMs": 424587.7289
+  },
+  "tap": {
+    "local": ".vercel/evidencias-brutas-retomada-r9/suite-2026-12-08T01-14-27-184Z.tap",
+    "sha256": "9e9767b98ba7a173bd065a341d1d712c795ae74f2ee4f54bab8645b1d38086bd"
+  },
+  "foco": {
+    "local": ".vercel/retomada-r9-exclusao-green-final.tap",
+    "aprovados": 3,
+    "sha256": "bac5609a9a439e977e123c9edb77fad5791d762e5638ccf75e748d2c8d582259"
+  }
+}
