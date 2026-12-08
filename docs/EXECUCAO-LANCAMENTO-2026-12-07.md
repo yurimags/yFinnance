@@ -1131,3 +1131,10 @@ A revisão local `1ee083d` coordena o snapshot repetível de leitura com a trava
 No laboratório com duas conexões de runtime aquecidas, o p95 para obter o cliente no handler foi **0,20 ms** com um GET, **32,45 ms** com três e **116,51 ms** com oito GETs simultâneos. A espera da trava e a fila da coordenação foram medidas separadamente. **Suíte final 1.398/1.398 aprovada**, zero falhas, cancelamentos, pulos e TODOs, em 417,72 s. Os 380 arquivos conferidos por SHA-256 ficaram iguais durante a campanha. [Código, corridas, medições e reprodução](evidencias/lancamento-2026-12-07/correcao-estado-concorrente-2026-12-08.md)
 
 A homologação segue em `275ed4a`. A rodada teve zero deploys, pushes e gastos. O checkout `C:\financas`, produção, credenciais e a pesquisa preexistente foram preservados.
+
+
+## Retomada da R9 em 08/12/2026 — revisão de prontidão e controles de homologação
+
+`1ee083d` ficou apto a ensaio controlado de homologação. A revisão reconferiu a suíte integral histórica de 1.398/1.398 e o inventário de 380 arquivos. A nova rodada local aprovou 75/75 testes dirigidos e a prova adicional confirmou que o snapshot mantém a trava contra a exclusão em outro processo. Os 72 GETs do perfil local retornaram 200.
+
+Foram preparados controles para GET de estado, as duas ordens do DELETE, RLS, falhas de integridade e espera no pool. O aceite hospedado exige correlação com a revisão e o banco sintético e medição privada de empréstimo e espera de trava. A telemetria HTTP atual mede apenas as parcelas agregadas de contexto e rota. A referência publicada segue `275ed4a`. A rodada teve zero deploys, chamadas de homologação, pushes e gastos. [Roteiro, parecer e provas](evidencias/lancamento-2026-12-07/prontidao-homologacao-estado-2026-12-08.md)
