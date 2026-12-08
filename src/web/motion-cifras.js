@@ -5,7 +5,7 @@ const REAIS = /(?:[+−-][ \u00a0]*)?R\$[ \u00a0]*\d+(?:\.\d{3})*,\d{2}/g;
 const FRACIONADO = '.valor-grande__numero[aria-label]';
 const IGNORAR = [
   '.motion-cifra', '.motion-cifra-grupo', '[aria-hidden="true"]', '[role="status"]',
-  '[role="alert"]', '[aria-live]', '[contenteditable]', 'input', 'textarea',
+  '[role="alert"]', '[aria-live]', '[data-cifras-estaticas]', '[contenteditable]', 'input', 'textarea',
   'select', 'option', 'svg', 'canvas', 'script', 'style',
 ].join(', ');
 

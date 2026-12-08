@@ -7,13 +7,14 @@ import { iniciarPrimeiroAcesso } from '../src/web/primeiro-acesso.js';
 
 // Árvore DOM mínima para executar os renderizadores reais, sem rede/browser
 // instrumentado. Não substitui a prova hospedada do fluxo de cadastro.
-function comDocumento(fazer) {
+async function comDocumento(fazer) {
   const anteriores = { document: globalThis.document, localStorage: globalThis.localStorage };
   class No {
     constructor(tag) { this.tagName = tag; this.childNodes = []; this.attrs = {}; this.dataset = {}; this.style = {}; this.eventos = {}; }
     set textContent(texto) { this.texto = String(texto); this.childNodes = []; }
     get textContent() { return (this.texto ?? '') + this.childNodes.map(n => n.textContent).join(''); }
     setAttribute(k, v) { this.attrs[k] = String(v); }
+    removeAttribute(k) { delete this.attrs[k]; }
     addEventListener(k, v) { this.eventos[k] = v; }
     appendChild(n) { this.childNodes.push(n); n.parentNode = this; return n; }
     append(...nos) { nos.filter(Boolean).forEach(n => this.appendChild(n)); }
@@ -34,7 +35,7 @@ function comDocumento(fazer) {
     body: { classList: { add() {}, remove() {} } },
   };
   globalThis.localStorage = { getItem: k => memoria.get(k), setItem: (k, v) => memoria.set(k, v) };
-  try { return fazer({ lateral, area, todos, memoria }); }
+  try { return await fazer({ lateral, area, todos, memoria }); }
   finally {
     for (const [k, v] of Object.entries(anteriores)) {
       if (v === undefined) delete globalThis[k]; else globalThis[k] = v;
@@ -91,6 +92,59 @@ test('o texto do Telegram distingue falha, desligado, escuta e configuração po
   assert.match(textoDoAssistente(webhook), /ligado nas configurações.*2 lançamentos/);
   assert.match(textoDoAssistente({ ativo: true, laco: { rodando: true }, lancadas: 2 }), /2 lançamentos/);
 });
+
+test('Minha assinatura troca os dois preços juntos e envia somente o ID do plano e ciclo escolhido', () => comDocumento(async ({ todos }) => {
+  const localAnterior = globalThis.location;
+  const destinos = [];
+  globalThis.location = { search: '', assign: url => destinos.push(url) };
+  try {
+    const chamadas = [];
+    const planos = ['basico', 'plus'].flatMap((nivel, i) => [
+      { nivel, id: nivel + '-mes', intervalo: 'month', intervalo_total: 1, moeda: 'brl',
+        centavos: [1190, 1690][i], mensal_equivalente_centavos: [1190, 1690][i], economia_centavos: 0 },
+      { nivel, id: nivel + '-ano', intervalo: 'year', intervalo_total: 1, moeda: 'brl',
+        centavos: [11290, 15990][i], mensal_equivalente_centavos: [11290, 15990][i] / 12,
+        economia_centavos: [2990, 4290][i] },
+    ]);
+    const api = async (rota, opcoes) => {
+      chamadas.push([rota, opcoes]);
+      if (rota === '/api/cobranca/minha-assinatura') return {
+        atual: { teste: true, centavos: 990, moeda: 'brl', intervalo: 'month', intervalo_total: 1 },
+        oferta: { planos, dias_de_teste: 3 }, pode_aderir: true,
+      };
+      return { url: 'https://checkout.stripe.com/fixture' };
+    };
+    const pagina = await mais.renderMinhaAssinatura(api);
+    const achar = predicado => todos(pagina).find(predicado);
+    const escolher = () => todos(pagina).filter(no => no.tagName === 'button' && no.textContent.startsWith('Escolher '));
+    assert.equal(escolher().length, 2);
+    assert.match(pagina.textContent, /R\$\s11,90 por mês/);
+    assert.match(pagina.textContent, /teste grátis dura 3 dias/);
+    assert.match(pagina.textContent, /Modo de teste\. R\$\s9,90 por mês/);
+    const telegram = achar(no => no.tagName === 'tr' && no.textContent.includes('Telegram'));
+    assert.match(telegram.childNodes[1].textContent, /Indisponível/);
+    assert.match(telegram.childNodes[2].textContent, /Incluído/);
+
+    achar(no => no.tagName === 'input' && no.attrs.value === 'year-1').eventos.change();
+    assert.equal(escolher().length, 2);
+    assert.match(pagina.textContent, /R\$\s112,90 por ano.*Economize R\$\s29,90/);
+    assert.match(pagina.textContent, /R\$\s159,90 por ano.*Economize R\$\s42,90/);
+    await escolher()[1].eventos.click();
+    assert.deepEqual(chamadas.at(-1), ['/api/cobranca/adesao', { metodo: 'POST', corpo: { plano: 'plus-ano' } }]);
+    assert.deepEqual(destinos, ['https://checkout.stripe.com/fixture']);
+
+    const semAutorizacao = await mais.renderMinhaAssinatura(async rota => ({ ...await api(rota), pode_aderir: false }));
+    assert.ok(!todos(semAutorizacao).some(no => no.tagName === 'button' && no.textContent.startsWith('Escolher ')));
+    const pendente = await mais.renderMinhaAssinatura(async rota => ({
+      ...await api(rota), pendente: { estado: 'open', preco: 'plus-ano' },
+    }));
+    const botoes = todos(pendente).filter(no => no.tagName === 'button').map(no => no.textContent);
+    assert.deepEqual(botoes, ['Retomar Checkout', 'Encerrar Checkout', 'Abrir portal de cobrança']);
+  } finally {
+    if (localAnterior === undefined) delete globalThis.location;
+    else globalThis.location = localAnterior;
+  }
+}));
 
 test('a exclusão usa o tenant da sessão multi-assinante', () => {
   const sessao = (dados) => `cabecalho.${Buffer.from(JSON.stringify(dados)).toString('base64url')}.assinatura`;

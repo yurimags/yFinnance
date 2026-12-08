@@ -214,17 +214,168 @@ const PERIODOS_ASSINATURA = {
   day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'], year: ['ano', 'anos'],
 };
 
+const CICLOS_ASSINATURA = {
+  'month-1': 'Mensal', 'month-3': 'Trimestral', 'month-6': 'Semestral', 'year-1': 'Anual',
+};
+const NIVEIS_ASSINATURA = { basico: 'Básico', plus: 'Plus' };
+const RECURSOS_ASSINATURA = [
+  ['Contas e cartões', 'cartao'],
+  ['Lançamentos no app', 'extrato'],
+  ['Faturas', 'faturas'],
+  ['Relatórios', 'fluxo'],
+  ['Lançamentos pelo bot no Telegram', 'entrada', true],
+];
+
+function moedaDaAssinatura(centavos, moeda) {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: moeda }).format(centavos / 100);
+}
+
+function chaveDoCiclo({ intervalo, intervalo_total }) {
+  return `${intervalo}-${intervalo_total}`;
+}
+
 function valorDaAssinatura(p) {
   if (!Number.isSafeInteger(p.centavos) || !p.moeda || !PERIODOS_ASSINATURA[p.intervalo]) return '';
-  const valor = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: p.moeda }).format(p.centavos / 100);
   const [unidade, plural] = PERIODOS_ASSINATURA[p.intervalo];
-  return valor + (p.intervalo_total === 1 ? ` por ${unidade}` : ` a cada ${p.intervalo_total} ${plural}`);
+  const frequencia = p.intervalo_total === 1 ? `por ${unidade}` : `a cada ${p.intervalo_total} ${plural}`;
+  return `${moedaDaAssinatura(p.centavos, p.moeda)} ${frequencia}`;
+}
+
+function matrizDaAssinatura(niveis) {
+  return el('table', { class: 'mais-assinatura__matriz' }, [
+    el('colgroup', {}, [el('col'), ...niveis.map(({ nivel }) => el('col', { class: `mais-assinatura__coluna--${nivel}` }))]),
+    el('thead', {}, el('tr', {}, [
+      el('th', { scope: 'col', texto: 'Recursos' }),
+      ...niveis.map(({ nivel, nome }) => el('th', { scope: 'col', dados: { nivel }, texto: nome })),
+    ])),
+    el('tbody', {}, RECURSOS_ASSINATURA.map(([texto, simbolo, exclusivo]) =>
+      el('tr', { class: exclusivo ? 'mais-assinatura__exclusivo' : null }, [
+        el('th', { scope: 'row' }, [
+          el('span', { class: 'mais-assinatura__recurso' }, [icone(simbolo, { tamanho: 17 }), texto]),
+        ]),
+        ...niveis.map(({ nivel }) => {
+          const incluso = !exclusivo || nivel === 'plus';
+          return el('td', { dados: { nivel } }, [
+            el('span', { class: 'sr-so-leitor', texto: incluso ? 'Incluído' : 'Indisponível' }),
+            el('span', {
+              class: incluso ? 'mais-assinatura__check' : 'mais-assinatura__ausente', 'aria-hidden': 'true',
+            }, incluso ? icone('reconciliacao', { tamanho: 16 }) : '—'),
+          ]);
+        }),
+      ]))),
+  ]);
+}
+
+function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
+  const precos = oferta?.planos ?? (oferta?.plano ? [oferta.plano] : []);
+  if (!precos.length) return el('p', { role: 'status', texto: 'Os planos estão indisponíveis no momento.' });
+
+  const ciclos = new Map(Object.entries(CICLOS_ASSINATURA).filter(([chave]) => precos.some(p => chaveDoCiclo(p) === chave)));
+  for (const p of precos) {
+    const chave = chaveDoCiclo(p);
+    if (!ciclos.has(chave)) ciclos.set(chave, p.nome);
+  }
+  let ciclo = ciclos.keys().next().value;
+  const seletor = el('fieldset', { class: 'mais-assinatura__ciclos' }, el('legend', { class: 'sr-so-leitor', texto: 'Ciclo de cobrança' }));
+  const resumo = el('p', { class: 'sr-so-leitor', role: 'status', 'aria-atomic': 'true' });
+  const erro = el('p', { class: 'mais-assinatura__estado mais-assinatura__estado--escolha', role: 'alert' });
+  const niveis = Object.entries(NIVEIS_ASSINATURA).map(([nivel, nome]) => ({
+    nivel, nome, precos: precos.filter(p => (p.nivel ?? 'basico') === nivel),
+  })).filter(item => item.precos.length);
+
+  const colunas = niveis.map(({ nivel, nome, precos: precosDoNivel }) => {
+    const numero = el('strong', { class: 'mais-assinatura__numero' });
+    const unidade = el('span', { class: 'mais-assinatura__unidade' });
+    const renovacao = el('p', { class: 'mais-assinatura__renovacao' });
+    const economia = el('p', { class: 'mais-assinatura__economia' });
+    let preco;
+    const acao = podeAderir && !pendente ? botaoAcao(`Escolher ${nome}`, async () => {
+      seletor.disabled = true;
+      for (const coluna of colunas) if (coluna.acao) coluna.acao.disabled = true;
+      erro.textContent = '';
+      try {
+        await iniciar(preco.id);
+      } catch (e) {
+        erro.textContent = e.message;
+        if (document.activeElement === document.body) requestAnimationFrame(() => acao.focus());
+      } finally {
+        seletor.disabled = false;
+        for (const coluna of colunas) if (coluna.acao) coluna.acao.disabled = !coluna.disponivel();
+      }
+    }, { secundario: nivel === 'basico' }) : null;
+    if (acao) acao.className += ' mais-assinatura__escolher';
+    const atualizar = () => {
+      preco = precosDoNivel.find(p => chaveDoCiclo(p) === ciclo);
+      const total = preco ? valorDaAssinatura(preco) : '';
+      const mensal = Number.isFinite(preco?.mensal_equivalente_centavos);
+      numero.textContent = total ? moedaDaAssinatura(mensal ? preco.mensal_equivalente_centavos : preco.centavos, preco.moeda) : '—';
+      unidade.textContent = mensal ? '/mês' : '';
+      renovacao.textContent = total || 'Indisponível neste ciclo';
+      economia.textContent = preco?.economia_centavos > 0
+        ? `Economize ${moedaDaAssinatura(preco.economia_centavos, preco.moeda)}` : '';
+      if (acao) {
+        acao.disabled = !preco;
+        acao.setAttribute('aria-label', `Escolher ${nome}, ciclo ${ciclos.get(ciclo).toLowerCase()}`);
+      }
+      return `${nome}. ${renovacao.textContent}. ${economia.textContent}`;
+    };
+    return {
+      acao, atualizar, disponivel: () => Boolean(preco),
+      elemento: el('section', { class: `mais-assinatura__plano mais-assinatura__plano--${nivel}` }, [
+        el('h3', { texto: nome }),
+        el('p', { class: 'mais-assinatura__preco' }, [numero, unidade]),
+        renovacao, economia, acao,
+      ]),
+    };
+  });
+
+  for (const [valor, rotulo] of ciclos) {
+    seletor.append(el('label', { class: 'mais-assinatura__ciclo' }, [
+      el('input', {
+        class: 'sr-so-leitor', type: 'radio', name: 'ciclo-assinatura', value: valor, checked: valor === ciclo,
+        onchange: () => {
+          ciclo = valor;
+          resumo.textContent = colunas.map(coluna => coluna.atualizar()).join(' ');
+          erro.textContent = '';
+        },
+      }),
+      el('span', { texto: rotulo }),
+    ]));
+  }
+  colunas.forEach(coluna => coluna.atualizar());
+
+  const dias = oferta?.dias_de_teste;
+  const nota = oferta?.teste
+    ? 'Os preços de homologação são de teste.'
+    : podeAderir
+      ? `Sua conta e seus dados continuam os mesmos.${dias > 0 ? ` O teste grátis dura ${dias} ${dias === 1 ? 'dia' : 'dias'}.` : ''}`
+      : 'Preços para novas adesões.';
+  return el('section', {
+    class: 'mais-assinatura__comparacao', 'aria-labelledby': 'assinatura-comparar',
+    dados: { planos: niveis.length },
+  }, [
+    el('header', { class: 'mais-assinatura__topo' }, [
+      el('div', {}, [
+        el('h2', { id: 'assinatura-comparar', texto: 'Compare os planos' }),
+        el('p', { texto: nota }),
+      ]),
+      ciclos.size > 1 ? seletor : null,
+    ]),
+    resumo,
+    el('div', { class: 'mais-assinatura__planos' }, [
+      ciclos.size > 1 && precos.some(p => p.economia_centavos > 0)
+        ? el('p', { class: 'mais-assinatura__referencia', texto: 'Economia por renovação em relação à cobrança mensal.' })
+        : null,
+      ...colunas.map(coluna => coluna.elemento),
+    ]),
+    erro, matrizDaAssinatura(niveis),
+  ]);
 }
 
 export async function renderMinhaAssinatura(api, bloqueio) {
-  const destaque = el('div', { class: 'mais-assinatura' });
+  const destaque = el('div', { class: 'mais-assinatura', 'data-cifras-estaticas': '' });
   const pagina = paginaMais('Minha assinatura do yFinnance', destaque, bloqueio?.mensagem);
-  const avisoEstado = el('p', { role: 'status', class: 'texto-suave' });
+  const avisoEstado = el('p', { role: 'status', class: 'mais-assinatura__estado' });
   const aoVoltar = new URLSearchParams(location.search).get('adesao') === '1';
 
   async function abrirPortal() {
@@ -242,57 +393,53 @@ export async function renderMinhaAssinatura(api, bloqueio) {
   }
 
   async function carregar() {
-    const portal = (texto) => blocoDeAcao('Portal da assinatura atual', texto,
-      'Abrir portal de cobrança', abrirPortal, { secundario: true });
+    const contrato = (texto, comPortal = true) => el('section', { class: 'mais-assinatura__contrato' }, [
+      el('div', { class: 'mais-assinatura__contrato-texto' }, [
+        el('span', { class: 'mais-assinatura__contrato-icone' }, icone('cartao', { tamanho: 21 })),
+        el('div', {}, [
+          el('h2', { texto: 'Assinatura atual' }),
+          el('p', { texto }),
+        ]),
+      ]),
+      comPortal ? botaoAcao('Abrir portal de cobrança', abrirPortal, { secundario: true }) : null,
+    ]);
     try {
       const { atual, atual_indisponivel: indisponivel, oferta, pode_aderir: podeAderir, pendente } =
         await api('/api/cobranca/minha-assinatura');
-      const modo = atual?.teste ? 'Assinatura atual em modo de teste' : 'Assinatura atual';
-      const atualCard = atual
-        ? portal([modo, valorDaAssinatura(atual), 'Consulte suas faturas e gerencie esta assinatura.'].filter(Boolean).join('. '))
-        : indisponivel ? portal('Não foi possível consultar o estado da assinatura no Stripe.')
-          : cartao([el('p', { texto: 'Nenhuma assinatura Stripe está vinculada à conta.' })], { titulo: 'Assinatura atual', classe: 'mais-cartao' });
-      const precos = oferta?.planos ?? (oferta?.plano ? [oferta.plano] : []);
-      const usarOpcoes = podeAderir && !pendente;
-      const opcoes = ['basico','plus'].map((nivel) => {
-        const planos = precos.filter((p) => (p.nivel ?? 'basico') === nivel);
-        if (!planos.length) return null;
-        return cartao([
-          nivel === 'plus' ? el('p', { texto: 'Inclui lançamentos pelo bot no Telegram.' }) : null,
-          el('ul', { class: 'mais-assinatura__precos' }, planos.map((p) => el('li', {}, [
-            el('div', {}, [el('strong', { texto: p.nome }), el('p', { texto: valorDaAssinatura(p) })]),
-            usarOpcoes ? botaoAcao('Escolher ' + (nivel === 'plus' ? 'Plus' : 'Básico') + ' ' + p.nome.toLowerCase(),
-              async () => {
-                avisoEstado.textContent = '';
-                try { await iniciar(p.id); } catch (e) { avisoEstado.textContent = e.message; }
-              }, { secundario: true }) : null,
-          ]))),
-        ], { titulo: nivel === 'plus' ? 'Plus' : 'Básico', classe: 'mais-cartao' });
-      });
-      const retomar = pendente?.estado === 'open' ? [
-        blocoDeAcao('Checkout em andamento', 'Confira ou continue o Checkout já aberto.', 'Retomar Checkout', () => iniciar(pendente.preco)),
-        botaoAcao('Encerrar Checkout', async () => {
-          try {
-            await api('/api/cobranca/adesao/encerrar', { metodo: 'POST' });
-            await carregar();
-          } catch (e) { avisoEstado.textContent = e.message; }
-        }, { secundario: true }),
-      ] : null;
-      const confirmar = pendente?.estado === 'complete' ? blocoDeAcao(
-        'Confirmação da adesão', 'Consulte a confirmação do Stripe para esta conta.', 'Verificar adesão', verificar,
-      ) : null;
-      destaque.replaceChildren(...[atualCard, avisoEstado, retomar ? el('div', { class: 'mais-assinatura' }, retomar) : null, confirmar,
-        el('h2', { texto: 'Planos disponíveis' }),
-        el('p', { texto: oferta?.teste
-          ? 'O catálogo de homologação é de teste.'
-          : podeAderir
-            ? `Escolha um plano para aderir no Stripe. Sua conta e seus dados serão mantidos. O teste dura ${oferta.dias_de_teste} dias.`
-            : 'Estes são os preços disponíveis para novas adesões.' }),
-        ...opcoes].filter(Boolean));
+      const atualCard = atual ? contrato([
+        atual.teste ? 'Modo de teste' : NIVEIS_ASSINATURA[atual.plano],
+        valorDaAssinatura(atual), 'Gerencie pagamentos e faturas.',
+      ].filter(Boolean).join('. '))
+        : indisponivel ? contrato('Não foi possível consultar o estado da assinatura no Stripe.')
+          : contrato('Nenhuma assinatura Stripe está vinculada à conta.', false);
+      const retomar = () => iniciar(pendente.preco);
+      const encerrar = async () => {
+        avisoEstado.textContent = '';
+        try {
+          await api('/api/cobranca/adesao/encerrar', { metodo: 'POST' });
+          await carregar();
+          if (destaque.isConnected) destaque.querySelector('.mais-assinatura__ciclo input:checked')?.focus();
+        } catch (e) { avisoEstado.textContent = e.message; }
+      };
+      const emAberto = pendente?.estado === 'open';
+      const andamento = emAberto || pendente?.estado === 'complete' ? el('section', { class: 'mais-assinatura__andamento' }, [
+        el('h2', { texto: emAberto ? 'Checkout em andamento' : 'Confirmação da adesão' }),
+        el('p', { texto: emAberto
+          ? 'Retome o Checkout ou encerre a tentativa para escolher outro plano.'
+          : 'Consulte a confirmação do Stripe para esta conta.' }),
+        el('div', { class: 'mais-assinatura__andamento-acoes' }, [
+          emAberto ? botaoAcao('Retomar Checkout', retomar) : botaoAcao('Verificar adesão', verificar),
+          emAberto ? botaoAcao('Encerrar Checkout', encerrar, { secundario: true }) : null,
+        ]),
+      ]) : null;
+      destaque.replaceChildren(...[andamento, avisoEstado,
+        compararAssinaturas({ oferta, podeAderir, pendente, iniciar }), atualCard,
+      ].filter(Boolean));
     } catch {
-      destaque.replaceChildren(portal('Gerencie pagamentos, faturas e cancelamento.'),
+      destaque.replaceChildren(
         el('p', { role: 'status', texto: 'Não foi possível carregar sua assinatura e os planos.' }),
-        botaoAcao('Tentar novamente', carregar, { secundario: true }));
+        botaoAcao('Tentar novamente', carregar, { secundario: true }),
+        contrato('Gerencie pagamentos, faturas e cancelamento.'));
     }
   }
 
