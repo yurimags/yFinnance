@@ -957,7 +957,13 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   } catch (erro) {
     if (!ctx.stripe?.sandbox || erro.status !== 400) throw erro;
     stripeDoEvento = ctx.stripe.sandbox;
-    stripe.verificarAssinatura(corpo, req.headers['stripe-signature'], stripeDoEvento.webhookSecret);
+    try {
+      stripe.verificarAssinatura(corpo, req.headers['stripe-signature'], stripeDoEvento.webhookSecret);
+    } catch {
+      // O erro da segunda chave não deve ocultar a falha da validação live.
+      log.aviso('cobranca', `assinatura recusada no webhook Stripe: ${erro.message}; corpo com codificação=${Boolean(req.headers['content-encoding'])}`);
+      throw erro;
+    }
   }
 
   let evento;

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as assinantes from '../core/assinantes.mjs';
 import * as auth from '../dominio/auth.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
+import { recuperarCadastroDoStripe } from '../cobranca.mjs';
 import { transacao } from '../core/banco.mjs';
 import { cookieDeRefresh, lerCookie, tokensIguais } from './seguranca.mjs';
 
@@ -132,18 +133,22 @@ export async function concluir({ ctx, req, corpo }) {
   auth.validarSenha(corpo?.senha);
   const sessao = await stripe.consultarCheckout({ ...configuracao, id: corpo?.checkout });
   if (!stripe.checkoutDoPlano(sessao, { ...plano, origem: configuracao.origem }) || sessao.status !== 'complete'
+    || !['paid', 'no_payment_required'].includes(sessao.payment_status)
     || !tokensIguais(referencia(prova), sessao.client_reference_id)
     || !['active', 'trialing'].includes(sessao?.subscription?.status)
     || typeof sessao.customer !== 'string') {
     throw erro(403, 'Não foi possível confirmar o Checkout desta conta.');
   }
-  const conta = await assinantes.porCustomerStripe(ctx.registro, sessao.customer);
+  let conta = await assinantes.porCustomerStripe(ctx.registro, sessao.customer);
   if (!conta) {
     const email = sessao.customer_details?.email ?? sessao.customer_email;
     const existente = email && (await assinantes.porEmail(ctx.registro, email)
       ?? (await resolverEmailLegado(ctx, email))?.assinante);
-    if (existente && (ctx.stripe.sandbox || (existente.stripe_customer_id && existente.stripe_customer_id !== sessao.customer))) {
+    if (existente) {
       throw erro(409, 'Este e-mail já tem uma conta. Entre pela opção “Já tenho uma conta” ou use outro e-mail no cadastro.');
+    }
+    if (plano === ctx.stripe) {
+      conta = await recuperarCadastroDoStripe(ctx.registro, sessao, plano, { buscar: configuracao.buscar });
     }
   }
   if (!conta || conta.stripe_subscription_id !== sessao.subscription.id || !assinantes.temAcesso(conta)) {

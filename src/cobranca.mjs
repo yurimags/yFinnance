@@ -27,7 +27,7 @@
  */
 import { transacao } from './core/banco.mjs';
 import * as assinantes from './core/assinantes.mjs';
-import { interpretarEvento, reconciliarEvento } from './integracoes/stripe.mjs';
+import { assinaturaDoPlano, consultarAssinatura, interpretarEvento, reconciliarEvento } from './integracoes/stripe.mjs';
 import { agoraISO } from './core/datas.mjs';
 import * as log from './core/log.mjs';
 import {TIPOS_RISCO} from './integracoes/stripe-risco.mjs';
@@ -144,6 +144,40 @@ export function comClienteStripeBloqueado(db, customerId, executar) {
   });
 }
 
+async function travarCadastroStripe(db, customerId, email) {
+  const chaves = [customerId && 'stripe-cliente:' + customerId,
+    email && 'stripe-cadastro:' + String(email).trim().toLowerCase()].filter(Boolean).sort();
+  for (const chave of chaves) {
+    await db.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [chave]);
+  }
+}
+
+/** A sessão concluída e a prova do navegador foram conferidas pelo cadastro. */
+export async function recuperarCadastroDoStripe(db, sessao, plano, { buscar } = {}) {
+  const email = String(sessao.customer_details?.email ?? sessao.customer_email ?? '').trim().toLowerCase();
+  if (!email) return null;
+  return transacao(db, async (b) => {
+    await travarCadastroStripe(b, sessao.customer, email);
+    const atual = await assinantes.porCustomerStripe(b, sessao.customer);
+    if (atual) return atual;
+    if (await assinantes.porEmail(b, email)) return null;
+
+    // A leitura acontece depois da trava. O webhook e uma segunda conclusão
+    // veem a mesma associação, e nenhum e-mail substitui cliente ou assinatura.
+    const assinatura = await consultarAssinatura({
+      subscriptionId: sessao.subscription.id, chave: plano.chaveSecreta, buscar,
+    });
+    if (assinatura?.id !== sessao.subscription.id || assinatura.customer !== sessao.customer
+        || !['active', 'trialing'].includes(assinatura.status) || !assinaturaDoPlano(assinatura, plano)) {
+      return null;
+    }
+    const criada = await assinantes.criar(b, { email, estado: 'pendente' });
+    return assinantes.definirEstado(b, criada.tenant, 'ativa', {
+      stripe: { customerId: sessao.customer, subscriptionId: assinatura.id },
+    });
+  });
+}
+
 /**
  * Aplica UM evento já verificado. Devolve o que aconteceu, sem lançar por
  * repetição — repetir é o caso normal, não erro.
@@ -169,12 +203,7 @@ export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVe
       // estado atual no Stripe. A reserva por event_id continua sendo a PK.
       // O e-mail só coordena nascimentos simultâneos; não autoriza vínculo.
       if (intencao.aplicar) {
-        const chaves = [intencao.customerId && 'stripe-cliente:' + intencao.customerId,
-          checkout && intencao.email && 'stripe-cadastro:' + String(intencao.email).trim().toLowerCase()]
-          .filter(Boolean).sort();
-        for (const chave of chaves) {
-          await b.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [chave]);
-        }
+        await travarCadastroStripe(b, intencao.customerId, checkout && intencao.email);
       }
       /**
        * ⛔ O `insert` vem PRIMEIRO, e é isso que dá a garantia.

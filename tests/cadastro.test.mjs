@@ -11,6 +11,27 @@ import { criarResolvedor } from '../src/http/tenants.mjs';
 import { oferta } from '../src/http/cadastro.mjs';
 import { assinar } from '../src/integracoes/stripe.mjs';
 import { fecharBanco, prepararDeTeste, registroMigrado } from './ajuda.mjs';
+import { recuperarCadastroDoStripe } from '../src/cobranca.mjs';
+
+test('um Checkout legítimo pode recuperar cadastro atrasado sem duplicar ou trocar titular', async (t) => {
+  const registro = await registroMigrado();
+  t.after(() => fecharBanco(registro));
+  const sessao = { customer: 'cus_checkout', subscription: { id: 'sub_checkout' },
+    customer_details: { email: 'recuperacao@example.test' } };
+  const plano = { priceId: 'price_live', livemode: true, chaveSecreta: 'rk_live_fixture' };
+  const assinatura = { id: 'sub_checkout', customer: 'cus_checkout', livemode: true, status: 'trialing',
+    items: { has_more: false, data: [{ price: { id: plano.priceId }, quantity: 1 }] } };
+  const buscar = async () => Response.json(assinatura);
+  assert.equal(await recuperarCadastroDoStripe(registro, sessao, plano, {
+    buscar: async () => Response.json({ ...assinatura, customer: 'cus_outro' }),
+  }), null);
+  const [a, b] = await Promise.all([recuperarCadastroDoStripe(registro, sessao, plano, { buscar }),
+    recuperarCadastroDoStripe(registro, sessao, plano, { buscar })]);
+  assert.equal(a.tenant, b.tenant);
+  assert.equal(a.estado, 'ativa');
+  assert.equal(a.stripe_subscription_id, assinatura.id);
+  assert.equal(await recuperarCadastroDoStripe(registro, { ...sessao, customer: 'cus_outro' }, plano, { buscar }), null);
+});
 
 test('o cadastro pode usar o plano live sem retirar as credenciais sandbox das contas antigas', async () => {
   const host = 'yf-cadastro.exemplo.com';
