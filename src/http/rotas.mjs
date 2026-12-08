@@ -17,7 +17,8 @@ import { ROTAS, compilarRotas } from './api.mjs';
 import { habilitado as telegramVinculado } from '../dominio/telegram-vinculo.mjs';
 import { quantosUsuarios, verificarAccess, sessaoDeAccessAtiva } from '../dominio/auth.mjs';
 import { verificarSessao } from '../dominio/admin.mjs';
-import { temAcesso, retencaoVencida, RETENCAO_DIAS, limitesDoPlano } from '../core/assinantes.mjs';
+import { temAcesso, retencaoVencida, RETENCAO_DIAS, limitesDoPlano, porTenant } from '../core/assinantes.mjs';
+import { ErroDeAssinante } from './tenants.mjs';
 import * as log from '../core/log.mjs';
 import { FORMA_TENANT } from '../core/tenant.mjs';
 
@@ -555,6 +556,18 @@ function casar(caminho) {
   return encontradas;
 }
 
+async function erroDeLeitura(erro, ativo, metodo) {
+  if (erro?.code !== '42P01' || !ativo.tenant || !ativo.registro || (metodo !== 'GET' && metodo !== 'HEAD')) return erro;
+  // O handle pode ter sido resolvido antes de a exclusão remover schema e
+  // registro no mesmo commit. Confirme a ausência antes de classificar.
+  try {
+    if (await porTenant(ativo.registro, ativo.tenant) === null) return new ErroDeAssinante();
+  } catch {
+    // Sem uma confirmação do registro, preserve o erro PostgreSQL original.
+  }
+  return erro;
+}
+
 export function criarManipulador(ctx) {
   /**
    * ⛔ O MANIPULADOR VIROU `async` NA FASE O, e a razão é uma só: a resolução de
@@ -831,9 +844,10 @@ export function criarManipulador(ctx) {
       }
     }
 
+    const relancarErroDeLeitura = async (e) => { throw await erroDeLeitura(e, ativo, metodo); };
     // Agora sim, contra o banco de QUEM É. Ver o comentário lá em cima.
     const temUsuariosDoTenant = ctx.resolvedor && !dePlataforma && !deCadastro && !deAdmin
-      ? (await quantosUsuarios(ativo.db)) > 0
+      ? (await quantosUsuarios(ativo.db).catch(relancarErroDeLeitura)) > 0
       : temUsuarios;
 
     /**
@@ -913,7 +927,7 @@ export function criarManipulador(ctx) {
          */
         verificarAccess: (t) => verificarAccess(t, { tenant: ativo.tenant ?? null }),
       });
-      if (identidade.usuario && !await sessaoDeAccessAtiva(ativo.db, identidade.usuario)) {
+      if (identidade.usuario && !await sessaoDeAccessAtiva(ativo.db, identidade.usuario).catch(relancarErroDeLeitura)) {
         identidade = ehRotaDeAuth(caminho)
           ? { ok: true, usuario: null, modo: 'auth' }
           : { status: 401, motivo: 'sessão encerrada; entre de novo' };
@@ -1027,7 +1041,8 @@ export function criarManipulador(ctx) {
         if (__cookie) cabecalhos['Set-Cookie'] = __cookie;
         responder(res, __status ?? status, cabecalhos, JSON.stringify(dados, null, 2));
       })
-      .catch((e) => {
+      .catch(async (erro) => {
+        const e = await erroDeLeitura(erro, ativo, metodo);
         /**
          * ⛔ O STATUS SAI DO MESMO DISCRIMINANTE DO CORPO (ADR-0058 §4).
          *
@@ -1073,6 +1088,10 @@ export function criarManipulador(ctx) {
 
   return function manipular(req, res) {
     return interno(req, res).catch((e) => {
+      if (e instanceof ErroDeAssinante && e.status === 404) {
+        log.aviso('http', 'leitura de assinante -> 404 (requisição recusada)');
+        return responder(res, 404, cabecalhosDeDados(), JSON.stringify(corpoDoErro(e)));
+      }
       // ⛔ A mensagem vai para o LOG e não para o corpo. Este catch pega o que
       // escapou de todos os outros, e o que escapa é justamente o erro que
       // ninguém classificou — o mais provável de carregar caminho, host ou

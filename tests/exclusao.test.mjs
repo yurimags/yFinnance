@@ -99,7 +99,7 @@ const hostDe = (tenant) => `${tenant}.${DOMINIO}`;
  */
 const existeOSchema = (tenant) => schemaExiste(tenant);
 
-function pedir({ caminho = CAMINHO, metodo = 'DELETE', host, corpo, access } = {}) {
+function pedir({ caminho = CAMINHO, metodo = 'DELETE', host, corpo, access, sinal } = {}) {
   return new Promise((resolve, reject) => {
     const headers = { Host: host };
     if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `https://${host}`;
@@ -110,7 +110,7 @@ function pedir({ caminho = CAMINHO, metodo = 'DELETE', host, corpo, access } = {
       headers['Content-Type'] = 'application/json';
       headers['Content-Length'] = Buffer.byteLength(dados);
     }
-    const req = http.request({ host: ENDERECO, port: porta, path: caminho, method: metodo, headers }, (res) => {
+    const req = http.request({ host: ENDERECO, port: porta, path: caminho, method: metodo, headers, signal: sinal }, (res) => {
       let texto = '';
       res.setEncoding('utf8');
       res.on('data', (c) => { texto += c; });
@@ -192,6 +192,121 @@ test('EXCLUSÃO: o titular apaga a própria conta — o schema sai, e a linha do
   // ⛔ O DISCO, não o corpo da resposta.
   assert.equal(await existeOSchema(a.tenant), false, 'a rota respondeu 200 e o schema continua no banco');
   assert.equal(await assinantes.porTenant(registro, a.tenant), null, 'a linha do registro sobreviveu — o schema ficaria órfão');
+});
+
+test('EXCLUSÃO: leituras que já resolveram a conta durante o DELETE recebem 404', async t => {
+  const { assinante: a, access } = await assinanteAtivo('exclusao-leituras@exemplo.invalid', 'Conta para excluir');
+  const controle = await assinanteAtivo('exclusao-controle@exemplo.invalid', 'Conta preservada');
+  const host = hostDe(a.tenant);
+  const sinal = AbortSignal.timeout(20_000);
+  const lerContas = (host, access) => pedir({ caminho: '/api/contas', metodo: 'GET', host, access, sinal });
+  const antes = await lerContas(host, access);
+  assert.equal(antes.status, 200);
+  assert.deepEqual(antes.json.contas.map(c => c.nome), ['Conta para excluir']);
+
+  const caminhos = ['/api/auth/estado', '/api/contas', '/api/estado'];
+  const chegaram = Promise.withResolvers();
+  const retomar = Promise.withResolvers();
+  const resolver = resolvedor.resolver.bind(resolvedor);
+  let agendadas = 0;
+  let resolveram = 0;
+
+  // Essa barreira escolhe a ordem na fronteira HTTP/PG. O resolvedor consulta
+  // o registro real, e cada leitura e o DELETE usam o mesmo roteador e banco.
+  const fronteira = t.mock.method(resolvedor, 'resolver', async (hostname, ...args) => {
+    const aguardar = hostname === host && agendadas < caminhos.length;
+    if (aguardar) agendadas++;
+    const conta = await resolver(hostname, ...args);
+    if (aguardar) {
+      if (++resolveram === caminhos.length) chegaram.resolve();
+      await retomar.promise;
+    }
+    return conta;
+  });
+
+  const leituras = caminhos.map(caminho => pedir({ caminho, metodo: 'GET', host, access, sinal }));
+  try {
+    await Promise.race([
+      chegaram.promise,
+      ...leituras.map(leitura => leitura.then(() => assert.fail('leitura terminou antes da barreira'))),
+    ]);
+    const apagada = await pedir({ host, access, corpo: confirmacaoDe(a.tenant), sinal });
+    assert.equal(apagada.status, 200, apagada.corpo);
+    assert.equal(apagada.json.dados_apagados, true);
+    assert.equal(await assinantes.porTenant(registro, a.tenant), null);
+    assert.equal(await existeOSchema(a.tenant), false);
+
+    retomar.resolve();
+    const respostas = await Promise.all(leituras);
+    t.diagnostic(JSON.stringify({ delete: apagada.status, leituras: respostas.map((r, i) => [caminhos[i], r.status]) }));
+    const depois = await lerContas(host, access);
+    assert.equal(depois.status, 404);
+    const preservada = await lerContas(hostDe(controle.assinante.tenant), controle.access);
+    assert.equal(preservada.status, 200);
+    assert.deepEqual(preservada.json.contas.map(c => c.nome), ['Conta preservada']);
+    for (const [i, resp] of respostas.entries()) {
+      assert.equal(resp.status, 404, caminhos[i] + ': ' + resp.corpo);
+      assert.deepEqual(resp.json, depois.json);
+    }
+  } finally {
+    retomar.resolve();
+    await Promise.allSettled(leituras);
+    fronteira.mock.restore();
+  }
+});
+
+test('EXCLUSÃO: uma leitura autenticada continua recebendo o mesmo 404 após o commit da exclusão', async t => {
+  const { assinante: a, access } = await assinanteAtivo('exclusao-em-consulta@exemplo.invalid', 'Conta efêmera');
+  const host = hostDe(a.tenant);
+  const { preparado } = await resolvedor.resolver(host);
+  const chegou = Promise.withResolvers();
+  const retomar = Promise.withResolvers();
+  const sinal = AbortSignal.timeout(20_000);
+  const todos = preparado.db.todos.bind(preparado.db);
+  const consulta = t.mock.method(preparado.db, 'todos', async (...args) => {
+    chegou.resolve();
+    await retomar.promise;
+    return todos(...args);
+  });
+
+  const ler = () => pedir({ caminho: '/api/contas', metodo: 'GET', host, access, sinal });
+  const pendente = ler();
+  try {
+    // A sessão já foi verificada quando o manipulador chama a consulta real.
+    await Promise.race([chegou.promise, pendente.then(() => assert.fail('leitura terminou antes de consultar'))]);
+    const apagada = await pedir({ host, access, corpo: confirmacaoDe(a.tenant), sinal });
+    assert.equal(apagada.status, 200, apagada.corpo);
+    retomar.resolve();
+
+    const durante = await pendente;
+    const depois = await ler();
+    assert.equal(durante.status, 404, durante.corpo);
+    assert.equal(depois.status, 404, depois.corpo);
+    assert.deepEqual(durante.json, depois.json);
+  } finally {
+    retomar.resolve();
+    await Promise.allSettled([pendente]);
+    consulta.mock.restore();
+  }
+});
+
+test('EXCLUSÃO: erro de leitura de uma conta ainda registrada continua sendo HTTP 500', async () => {
+  const { assinante: a, access } = await assinanteAtivo('leitura-falha@exemplo.invalid', 'Conta existente');
+  const host = hostDe(a.tenant);
+  const ler = () => pedir({ caminho: '/api/contas', metodo: 'GET', host, access });
+  assert.equal((await ler()).status, 200);
+  const { preparado } = await resolvedor.resolver(host);
+  await preparado.db.exec('ALTER VIEW contas RENAME TO contas_indisponivel_teste');
+  try {
+    const falha = await ler();
+    assert.equal(falha.status, 500, falha.corpo);
+    assert.equal(falha.json.tipo, 'ErroInterno');
+    assert.ok(await assinantes.porTenant(registro, a.tenant));
+    assert.ok(await existeOSchema(a.tenant));
+  } finally {
+    await preparado.db.exec('ALTER VIEW contas_indisponivel_teste RENAME TO contas');
+  }
+  assert.equal((await ler()).status, 200);
 });
 
 test('EXCLUSÃO: o REENVIO não dá 500 — o subdomínio deixou de pertencer a alguém', async () => {

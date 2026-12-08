@@ -45,7 +45,7 @@ import { comCicloTenant } from '../core/ciclo-tenant.mjs';
 import { schemaExiste } from '../core/esquemas.mjs';
 
 export class ErroDeAssinante extends Error {
-  constructor(mensagem, { status = 404 } = {}) {
+  constructor(mensagem = 'não existe assinante para este endereço', { status = 404 } = {}) {
     super(mensagem);
     this.name = 'ErroDeAssinante';
     this.status = status;
@@ -194,7 +194,7 @@ export function criarResolvedor({ dominio = null, origemCadastro = null, registr
       if (!assinante) {
         // ⛔ Sem fallback. O erro NÃO ecoa o identificador: ele vem do cliente,
         // e devolvê-lo seria refletor de conteúdo (mesma regra de `ErroDeTenant`).
-        throw new ErroDeAssinante('não existe assinante para este endereço');
+        throw new ErroDeAssinante();
       }
 
       let preparado = abertos.get(tenant);
@@ -215,7 +215,7 @@ export function criarResolvedor({ dominio = null, origemCadastro = null, registr
           // A primeira leitura pode anteceder uma exclusão que aguardou o lock.
           // Sem esta releitura, criarSeFaltar ressuscitaria o schema apagado.
           assinante = await assinantes.porTenant(registro, tenant);
-          if (!assinante) throw new ErroDeAssinante('não existe assinante para este endereço');
+          if (!assinante) throw new ErroDeAssinante();
         };
         const abrirNoCiclo = async () => {
           for (;;) {
