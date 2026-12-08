@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v15**.
+`registro`. Versão atual: **v17**.
 
 | arquivo | o que traz |
 |---|---|
@@ -81,6 +81,7 @@ schema de assinante. Versão atual: **v4**
 | `014-adesao-cobranca-live.sql` | estado cifrado da adesão da conta beta à cobrança live, com referência única e exclusão em cascata |
 | `015-whatsapp-entregas.sql` | aliases de identidade WhatsApp em HMAC com RLS e metadados para correlacionar as respostas da Meta |
 | `016-idioma-checkout-adesao.sql` | idioma cifrado da tentativa de Checkout, preservado nos reenvios ao Stripe |
+| `017-confirmacao-email-cadastro.sql` | confirmação cifrada do cadastro, limites de envio, hashes do link e do cookie, vínculo com o Checkout e exclusão em cascata |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A

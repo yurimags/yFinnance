@@ -116,14 +116,15 @@ do Stripe e oferece 14 dias de teste sem cartão. Se o usuário não adicionar u
 meio de pagamento, a assinatura é cancelada ao fim do teste.
 
 O webhook valida a assinatura do evento, o ambiente e o preço do Checkout.
-A conclusão do cadastro exige a sessão do Stripe e o cookie do navegador que
-iniciou o Checkout. Depois da criação da conta, o identificador na URL escolhe
+O novo cadastro confirma o e-mail antes de abrir o Checkout. A conclusão exige
+a sessão do Stripe e o cookie do navegador que iniciou o Checkout. Depois da
+criação da conta, o identificador na URL escolhe
 o schema e o token de sessão vinculado à conta autoriza o acesso. O painel
 `/admin` usa credenciais separadas e pode conceder cortesia com prazo.
 
 O servidor conserva o modo de um assinante e o modo por subdomínio para
 instalações existentes. Veja também [Administração](docs/admin.md) e a
-[configuração de ambiente](.env.example).
+[configuração da confirmação de e-mail](docs/confirmacao-email-cadastro.md).
 
 ---
 
@@ -260,7 +261,9 @@ com um erro que fala de rede. **ADR-0064**.
 | `adaptador.test.mjs` | a fronteira da função do Vercel: as duas formas de invocação (C-24) |
 | `diagnostico-http.test.mjs` | Server-Timing restrito à homologação explícita e flag de servidor, fases contexto/rota, sem alterar cookies, CSP ou status |
 | `admin.test.mjs` | o painel de administração: sessão própria, escrita e trilha |
-| `cadastro.test.mjs` | oferta, Checkout sem cartão, webhook e sessão no cadastro público |
+| `cadastro.test.mjs` | oferta, webhook, conclusão de Checkout anterior à confirmação e acesso legado |
+| `cadastro-email.test.mjs` | confirmação, expiração, reenvio e retomada com transporte local |
+| `cadastro-modo.test.mjs` | isolamento do cadastro entre Stripe live e sandbox |
 | `admin-painel.test.mjs` | painel do operador: quem pode ser desativado, textos da confirmação e identidade Azul meia-noite |
 | `agregar.test.mjs` | as contas que a tela faz sozinha, sem passar pelo servidor |
 | `allowlist-tenant.test.mjs` | o recíproco da allowlist, agora **com** assinante |
@@ -631,9 +634,8 @@ Não existe API oficial do Nubank para pessoa física, e a `pynubank` está mort
 desde ago/2023 — o banco passou a exigir verificação facial. **Não vou tentar
 usá-la**: não funciona e cria risco de bloqueio da conta.
 
-Há dois portões que impedem a volta: nenhum identificador da Pluggy em código, e
-a lista fechada de **quatro** saídas de rede, que reprova na quinta seja qual for
-o nome dela.
+Os testes verificam a ausência de identificadores da Pluggy no código e a
+lista fechada de saídas de rede por módulo de integração.
 
 ---
 

@@ -33,6 +33,7 @@ import { poolProvisionamento } from './core/conexao.mjs';
 import { criarManipulador } from './http/rotas.mjs';
 import { verificar as verificarInvariantes } from './dominio/invariantes.mjs';
 import * as log from './core/log.mjs';
+import { criarTransporteDeCadastro } from './integracoes/email-cadastro.mjs';
 
 export const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -283,6 +284,9 @@ export function criarContexto(preparado, {
   telegram = null,
   resolvedor = null,
   buscarStripe = null,
+  emailCadastro = null,
+  enviarEmailCadastro = null,
+  agoraEmailCadastro = () => new Date(),
   buscarTelegram = null,
   loopbackHttp = false,
 } = {}) {
@@ -355,6 +359,8 @@ export function criarContexto(preparado, {
      * proibido: o conector deste ambiente está em LIVE.
      */
     buscarStripe,
+    enviarEmailCadastro: enviarEmailCadastro ?? criarTransporteDeCadastro(emailCadastro ?? undefined),
+    agoraEmailCadastro,
     /**
      * De QUEM é este schema. `null` quando não há assinante.
      *

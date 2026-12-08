@@ -942,6 +942,9 @@ rota('DELETE', '/api/assinante', async ({ ctx, corpo, usuario }) => {
 }, { status: 200 });
 
 rota('GET', '/api/cadastro/oferta', cadastro.oferta);
+rota('GET', '/api/cadastro/email', cadastro.estadoEmail, { status: 200 });
+rota('POST', '/api/cadastro/email', cadastro.solicitarEmail, { status: 202 });
+rota('POST', '/api/cadastro/email/confirmar', cadastro.confirmarEmail, { status: 200 });
 rota('POST', '/api/cadastro/checkout', cadastro.abrirCheckout);
 rota('POST', '/api/cadastro/concluir', cadastro.concluir);
 rota('POST', '/api/cadastro/entrar', cadastro.entrar, { status: 200 });

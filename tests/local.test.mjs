@@ -139,6 +139,8 @@ test('DoD — nenhuma URL externa no código, fora das saídas declaradas', () =
     // hospedado ela é o produto. Entra aqui como decisão registrada, e é por
     // isso que o portão reprovou antes desta linha existir.
     ['src/integracoes/stripe.mjs', /api\.stripe\.com/],
+    // Provedor transacional com chave restrita ao envio da confirmação.
+    ['src/integracoes/email-cadastro.mjs', /^https:\/\/api\.resend\.com\/emails$/],
     // Checkout hospedado: este endereço só valida o redirecionamento do navegador.
     ['src/http/cadastro.mjs', /^https:\/\/checkout\.stripe\.com$/],
     // As telas de adesão e assinatura validam a origem antes do redirecionamento.
@@ -194,6 +196,7 @@ test('DoD — só os módulos de integração chamam a rede', () => {
     'src/integracoes/telegram.mjs',
     'src/integracoes/ia.mjs',
     'src/integracoes/stripe.mjs',
+    'src/integracoes/email-cadastro.mjs',
     'src/integracoes/meta-mensagens.mjs',
   ]);
   const infracoes = [];

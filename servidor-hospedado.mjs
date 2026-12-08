@@ -221,6 +221,7 @@ async function principal() {
     registro,
     resolvedor,
     stripe: config.stripe,
+    emailCadastro: config.emailCadastro,
     telegram: config.telegram,
     loopbackHttp: config.loopbackHttp,
   });

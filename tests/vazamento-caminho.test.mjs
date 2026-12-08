@@ -241,7 +241,7 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
   // A varredura inclui as quatro mutações de atendimento.
   // As três mutações de adesão são exercitadas com Stripe simulado pela suíte própria.
   // A varredura cobre a atualização de idioma do usuário autenticado.
-  assert.equal(cob.total, 73, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  assert.equal(cob.total, 75, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
   assert.equal(cob.cobertas, 47, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 47`);
   assert.equal(cob.escritaCobertas, 37, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 37`);
   assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10`);
@@ -281,6 +281,8 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
     'POST /api/auth/senha',
     'POST /api/cadastro/checkout',
     'POST /api/cadastro/concluir',
+    'POST /api/cadastro/email',
+    'POST /api/cadastro/email/confirmar',
     'POST /api/cadastro/entrar',
     'POST /api/cobranca/adesao',
     'POST /api/cobranca/adesao/concluir',

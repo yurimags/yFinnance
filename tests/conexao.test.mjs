@@ -35,7 +35,7 @@ function arquivosDeSrc() {
 
 const relativo = (p) => path.relative(RAIZ, p).replace(/\\/g, '/');
 
-test('DoD — nenhum host de Postgres literal em src/; a quarta saída só existe via variável de ambiente', () => {
+test('DoD — o host de Postgres vem da configuração do ambiente', () => {
   const infracoes = [];
   for (const arquivo of arquivosDeSrc()) {
     const conteudo = fs.readFileSync(arquivo, 'utf8');
@@ -46,13 +46,13 @@ test('DoD — nenhum host de Postgres literal em src/; a quarta saída só exist
   assert.deepEqual(infracoes, [], `host de Postgres literal em código: ${infracoes.join(', ')}`);
 });
 
-test('DoD — as três saídas HTTPS declaradas continuam três (regra 9)', () => {
-  let total = 0;
+test('DoD — os hosts api.* declarados em src/ correspondem aos provedores autorizados', () => {
+  const hosts = [];
   for (const arquivo of arquivosDeSrc()) {
     const conteudo = fs.readFileSync(arquivo, 'utf8');
-    total += (conteudo.match(/https:\/\/api\./g) ?? []).length;
+    for (const [, host] of conteudo.matchAll(/https:\/\/(api\.[a-z0-9.-]+)/g)) hosts.push(host);
   }
-  assert.equal(total, 3, `esperava 3 ocorrências de "https://api." em src/, achei ${total}`);
+  assert.deepEqual(hosts.sort(), ['api.anthropic.com', 'api.resend.com', 'api.stripe.com', 'api.telegram.org']);
 });
 
 test('conexao.pool — recusa sem DATABASE_URL, em vez de conectar a lugar nenhum', () => {

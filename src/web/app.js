@@ -27,6 +27,8 @@ const parametrosDaConta = new URLSearchParams(location.search);
 const identificadorDaConta = parametrosDaConta.get('conta') ?? '';
 const prefixoDaConta = /^[a-z0-9][a-z0-9-]{2,55}$/.test(identificadorDaConta) ? '/api/t/' + identificadorDaConta : '';
 const idiomaDoCadastro = parametrosDaConta.get('idioma');
+let tokenEmailCadastro = !prefixoDaConta && parametrosDaConta.get('cadastro') === '1'
+  ? new URLSearchParams(location.hash.slice(1)).get('confirmar-email') : null;
 if (!prefixoDaConta && parametrosDaConta.get('cadastro') === '1'
     && parametrosDaConta.has('plano') && idiomaValido(idiomaDoCadastro)) definirIdioma(idiomaDoCadastro);
 
@@ -734,8 +736,15 @@ function previaDoCadastro() {
   ]);
 }
 
-function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
-  const etapa = checkout ? 'concluir' : criar ? 'plano' : 'entrar';
+function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao, pendente, tokenEmail }) {
+  const etapa = checkout ? 'concluir' : tokenEmail ? 'confirmar' : confirmacao?.confirmado ? 'checkout'
+    : pendente ? 'enviado' : criar ? 'plano' : 'entrar';
+  const reexibir = (alteracoes) => {
+    conteudo().replaceChildren(telaDeCadastro({
+      oferta, checkout, criar, cadastroFechado, confirmacao, pendente, tokenEmail, ...alteracoes,
+    }));
+    conteudo().querySelector('#cadastro-titulo')?.focus();
+  };
   const erro = el('p', { class: 'campo__erro', role: 'alert' });
   const campo = (rotulo, entrada, dica) => el('label', { class: 'campo' }, [
     el('span', { class: 'campo__rotulo', texto: rotulo }), entrada,
@@ -746,9 +755,30 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
   const nome = el('input', { type: 'text', name: 'nome', class: 'entrada', autocomplete: 'name' });
   if (checkout) senha.minLength = 10;
   const formulario = el('form', { class: 'entrada-conta' });
-  const titulos = { concluir: t('Finalize sua conta', 'Finish setting up your account'), plano: t('Crie sua conta', 'Create your account'), entrar: t('Entre na sua conta', 'Sign in to your account') };
-  const ctas = { concluir: t('Criar conta e entrar', 'Create account and sign in'), plano: oferta?.url_cadastro ? t('Continuar para cadastro', 'Continue to sign up') : t('Iniciar teste grátis', 'Start free trial'), entrar: t('Entrar', 'Sign in') };
-  const pendencias = { concluir: t('Criando sua conta…', 'Creating your account…'), plano: t('Abrindo o Stripe…', 'Opening Stripe…'), entrar: t('Entrando…', 'Signing in…') };
+  const titulos = {
+    concluir: t('Finalize sua conta', 'Finish setting up your account'),
+    plano: t('Crie sua conta', 'Create your account'),
+    entrar: t('Entre na sua conta', 'Sign in to your account'),
+    enviado: t('Verifique sua caixa de entrada', 'Check your inbox'),
+    confirmar: t('Confirme seu e-mail', 'Confirm your email'),
+    checkout: t('E-mail confirmado', 'Email confirmed'),
+  };
+  const ctas = {
+    concluir: t('Criar conta e entrar', 'Create account and sign in'),
+    plano: oferta?.url_cadastro ? t('Continuar para cadastro', 'Continue to sign up') : t('Enviar link de confirmação', 'Send confirmation link'),
+    entrar: t('Entrar', 'Sign in'),
+    enviado: t('Reenviar link', 'Resend link'),
+    confirmar: t('Confirmar e-mail', 'Confirm email'),
+    checkout: t('Continuar para o Checkout', 'Continue to Checkout'),
+  };
+  const pendencias = {
+    concluir: t('Criando sua conta…', 'Creating your account…'),
+    plano: t('Enviando o link…', 'Sending the link…'),
+    entrar: t('Entrando…', 'Signing in…'),
+    enviado: t('Reenviando o link…', 'Resending the link…'),
+    confirmar: t('Confirmando e-mail…', 'Confirming email…'),
+    checkout: t('Abrindo o Stripe…', 'Opening Stripe…'),
+  };
   const planos = oferta?.planos ?? (oferta?.plano ? [oferta.plano] : []);
   const planoInicial = planos.find((plano) => plano.id === parametrosDaConta.get('plano')) ?? planos[0];
   const temPlanos = planos.length > 0;
@@ -759,6 +789,9 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
     concluir: t('Defina seu nome e senha para acessar o yFinnance.', 'Set your name and password to access yFinnance.'),
     plano: temPlanos ? t('{periodo} grátis, sem precisar de cartão.', '{periodo} free, no card required.', { periodo: periodoDeTeste }) : null,
     entrar: t('Acesse sua conta para acompanhar suas finanças.', 'Sign in to keep track of your finances.'),
+    enviado: pendente && t('Se o endereço estiver disponível para cadastro, você receberá um link. Confira também a pasta de spam. O link vale por 30 minutos.', 'If the address is available for signup, you’ll receive a link. Check your spam folder as well. The link is valid for 30 minutes.'),
+    confirmar: t('Confirme o endereço para continuar seu cadastro.', 'Confirm your address to continue signing up.'),
+    checkout: t('Continue para revisar os detalhes da assinatura no Stripe.', 'Continue to review your subscription details in Stripe.'),
   };
   if (etapa === 'plano') {
     const seletor = seletorDeMercado(oferta, (valor) => {
@@ -814,6 +847,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
         ...grupos,
         termos,
       ]));
+      if (!oferta.url_cadastro) formulario.append(campo(t('Seu e-mail', 'Your email'), email));
     } else {
       formulario.append(el('p', { class: 'cadastro__indisponivel', role: 'status' }, [
         cadastroFechado ? t('O cadastro está fechado no momento.', 'Sign-ups are currently closed.') : t('O plano está indisponível no momento. ', 'The plan is currently unavailable. '),
@@ -825,7 +859,9 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
     }
   } else if (etapa === 'concluir') {
     formulario.append(campo(t('Seu nome', 'Your name'), nome), campo(t('Crie uma senha', 'Create a password'), senha, t('Use pelo menos 10 caracteres.', 'Use at least 10 characters.')));
-  } else formulario.append(campo(t('E-mail', 'Email'), email), campo(t('Senha', 'Password'), senha));
+  } else if (etapa === 'entrar') {
+    formulario.append(campo(t('E-mail', 'Email'), email), campo(t('Senha', 'Password'), senha));
+  }
 
   const rotuloAcao = el('span', { texto: ctas[etapa] });
   const acao = el('button', { type: 'submit', class: 'cadastro__acao' }, [rotuloAcao, icone('seta_direita', { tamanho: 21 })]);
@@ -836,7 +872,18 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
       icone('cartao', { tamanho: 17 }), t('Checkout seguro com Stripe', 'Secure checkout with Stripe'),
     ]));
   }
-  const seletor = idiomaNaEntrada(() => telaDeCadastro({ oferta, checkout, criar, cadastroFechado }));
+  const status = el('p', { class: 'cadastro__dica', role: 'status' });
+  if (etapa === 'enviado') formulario.append(status);
+  if (['enviado', 'confirmar', 'checkout'].includes(etapa)) {
+    formulario.append(el('a', {
+      class: 'cadastro__link',
+      href: '/?cadastro=1&novo=1',
+      texto: etapa === 'confirmar' ? t('Solicitar um novo link', 'Request a new link') : t('Usar outro e-mail', 'Use another email'),
+    }));
+  }
+  const seletor = idiomaNaEntrada(() => telaDeCadastro({
+    oferta, checkout, criar, cadastroFechado, confirmacao, pendente, tokenEmail,
+  }));
   formulario.addEventListener('submit', async (evento) => {
     evento.preventDefault();
     if (acao.disabled || (etapa === 'plano' && !temPlanos)) return;
@@ -854,7 +901,23 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
           location.assign(destino.href);
           return;
         }
-        const r = await requisitar('/api/cadastro/checkout', { metodo: 'POST', corpo: { plano, mercado } });
+        const pedido = { email: email.value, plano, mercado };
+        await requisitar('/api/cadastro/email', { metodo: 'POST', corpo: pedido });
+        reexibir({ pendente: pedido });
+      } else if (etapa === 'enviado') {
+        await requisitar('/api/cadastro/email', { metodo: 'POST', corpo: pendente });
+        status.textContent = t('Solicitação de reenvio recebida.', 'We received your request for another link.');
+      } else if (etapa === 'confirmar') {
+        const confirmacao = await requisitar('/api/cadastro/email/confirmar', { metodo: 'POST', corpo: { token: tokenEmail } });
+        tokenEmailCadastro = null;
+        history.replaceState(null, '', location.pathname + location.search);
+        reexibir({ confirmacao, tokenEmail: null });
+      } else if (etapa === 'checkout') {
+        const r = await requisitar('/api/cadastro/checkout', { metodo: 'POST', corpo: {} });
+        if (/^\/\?checkout=cs_(?:live|test)_[A-Za-z0-9]+$/.test(r.destino ?? '')) {
+          location.assign(r.destino);
+          return;
+        }
         if (new URL(r.url).origin !== 'https://checkout.stripe.com') throw new Error(t('O Checkout retornou um endereço inesperado.', 'Checkout returned an unexpected address.'));
         location.assign(r.url);
       } else {
@@ -884,7 +947,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
       previaDoCadastro(),
       el('section', { class: 'cadastro__painel', 'aria-labelledby': 'cadastro-titulo' }, [
         el('div', { class: 'cadastro__formulario' }, [
-          el('h1', { class: 'cadastro__titulo', id: 'cadastro-titulo', texto: titulos[etapa] }),
+          el('h1', { class: 'cadastro__titulo', id: 'cadastro-titulo', tabindex: '-1', texto: titulos[etapa] }),
           subtitulos[etapa] ? el('p', { class: 'cadastro__subtitulo', texto: subtitulos[etapa] }) : null,
           formulario,
         ]),
@@ -901,9 +964,13 @@ async function iniciar() {
     const checkout = parametrosDaConta.get('checkout');
     const criar = parametrosDaConta.get('cadastro') === '1';
     let oferta;
+    let confirmacao;
     let cadastroFechado = false;
     let cadastroDisponivel = Boolean(checkout || criar);
-    if (!checkout) {
+    if (criar && !checkout && !tokenEmailCadastro && !parametrosDaConta.has('novo')) {
+      confirmacao = await requisitar('/api/cadastro/email').catch(() => null);
+    }
+    if (!checkout && !tokenEmailCadastro && !confirmacao?.confirmado) {
       const mercado = criar && parametrosDaConta.get('mercado') === 'US' ? '?mercado=US' : '';
       try { oferta = await requisitar('/api/cadastro/oferta' + mercado); cadastroDisponivel = true; }
       catch (e) {
@@ -914,7 +981,9 @@ async function iniciar() {
     if (cadastroDisponivel) {
       document.body.classList.add('sem-casca');
       conteudo().classList.add('folha--cadastro');
-      conteudo().replaceChildren(telaDeCadastro({ oferta, checkout, criar, cadastroFechado }));
+      conteudo().replaceChildren(telaDeCadastro({
+        oferta, checkout, criar, cadastroFechado, confirmacao, tokenEmail: tokenEmailCadastro,
+      }));
       return;
     }
   }

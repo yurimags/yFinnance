@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SEGREDO_MINIMO, configHospedado } from '../src/core/modo.mjs';
-import { abrirCheckout, concluir, entrar, oferta } from '../src/http/cadastro.mjs';
+import { abrirCheckout, concluir, confirmarEmail, entrar, oferta, solicitarEmail } from '../src/http/cadastro.mjs';
+import { fecharBanco, registroMigrado } from './ajuda.mjs';
 import { avaliar } from '../src/http/seguranca.mjs';
 import { assinaturaDoPlano, checkoutDoPlano, configuracaoDoPortal, criarSessaoDePortal,
   reconciliarEvento } from '../src/integracoes/stripe.mjs';
@@ -35,138 +36,142 @@ test('hosts alternativos explícitos preservam a origem canônica e o isolamento
   assert.throws(() => configHospedado({ ...env, YF_URL_CADASTRO: '', YF_ASSINANTE: 'legado' }), /YF_HOSTS_CADASTRO_ALTERNATIVOS/);
 });
 
-function checkoutDeTeste() {
+async function checkoutDeTeste(t, { stripe, precos = new Map() } = {}) {
+  const registro = await registroMigrado();
+  t.after(() => fecharBanco(registro));
   const porChave = new Map();
   const atuais = new Map();
-  const corpos = new Map();
+  const caixas = new Map();
+  const clientes = new Map();
+  const enviados = [];
+  let emails = 0;
   const ctx = {
     resolvedor: { origemCadastro: origem },
-    registro: {},
-    stripe: { priceId, chaveSecreta: 'rk_test_fixture', livemode: false, diasDeTeste: 3 },
+    registro,
+    stripe: stripe ?? { priceId, chaveSecreta: 'rk_test_fixture', livemode: false, diasDeTeste: 3 },
+    enviarEmailCadastro: async ({ email, url }) => caixas.set(email, new URLSearchParams(new URL(url).hash.slice(1)).get('confirmar-email')),
     buscarStripe: async (url, opcoes) => {
-      if (opcoes.method === 'GET') {
-        const id = new URL(url).pathname.split('/').at(-1);
-        return Response.json(atuais.get(id));
-      }
+      const caminho = new URL(url).pathname;
+      if (caminho.startsWith('/v1/prices/')) return Response.json(precos.get(caminho.split('/').at(-1)));
+      if (opcoes.method === 'GET') return Response.json(atuais.get(caminho.split('/').at(-1)));
       const chave = opcoes.headers['Idempotency-Key'];
+      const corpo = new URLSearchParams(opcoes.body);
       assert.ok(chave);
+      if (caminho === '/v1/customers') {
+        if (!clientes.has(chave)) clientes.set(chave, { id: 'cus_teste' + (clientes.size + 1),
+          email: corpo.get('email'), livemode: ctx.stripe.livemode });
+        return Response.json(clientes.get(chave));
+      }
+
       if (!porChave.has(chave)) {
-        corpos.set(chave, opcoes.body);
-        const id = `cs_test_${porChave.size + 1}`;
-        const sessao = { id, status: 'open', url: `https://checkout.stripe.com/c/pay/${id}` };
-        porChave.set(chave, sessao);
+        enviados.push(corpo);
+        const id = `cs_${ctx.stripe.livemode ? 'live' : 'test'}_teste${porChave.size + 1}`;
+        const sessao = { id, status: 'open', url: `https://checkout.stripe.com/c/pay/${id}`,
+          currency: corpo.get('currency') ?? 'brl', customer: corpo.get('customer'),
+          client_reference_id: corpo.get('client_reference_id') };
+        porChave.set(chave, { corpo: opcoes.body, sessao });
         atuais.set(id, { ...sessao });
       }
-      assert.equal(opcoes.body, corpos.get(chave), 'o Stripe exige o mesmo corpo em uma repetição');
-      // Uma repetição de POST devolve o corpo inicial mesmo após o encerramento.
-      return Response.json(porChave.get(chave));
+      const repeticao = porChave.get(chave);
+      assert.equal(opcoes.body, repeticao.corpo, 'o Stripe exige o mesmo corpo em uma repetição');
+      return Response.json(repeticao.sessao);
     },
   };
   return {
-    abrir: (cookie, idioma) => abrirCheckout({
-      ctx, req: { headers: { host, cookie, 'accept-language': idioma } }, corpo: { plano: priceId },
-    }),
-    ultimoCorpo: () => new URLSearchParams([...corpos.values()].at(-1)),
+    ctx, enviados,
+    confirmar: async (plano = priceId, { idioma, mercado } = {}) => {
+      const email = `cadastro${++emails}@example.test`;
+      const req = { headers: { host, 'accept-language': idioma } };
+      await solicitarEmail({ ctx, req, corpo: { email, plano, mercado } });
+      const resposta = await confirmarEmail({ ctx, req, corpo: { token: caixas.get(email) } });
+      return { headers: { ...req.headers, cookie: resposta.__cookie.split(';')[0] } };
+    },
+    abrir: (req) => abrirCheckout({ ctx, req }),
+    ultimoCorpo: () => enviados.at(-1),
     encerrar: (url, status) => { atuais.get(new URL(url).pathname.split('/').at(-1)).status = status; },
     quantidade: () => atuais.size,
   };
 }
 
-function cookieDaSessao(resposta) {
-  return resposta.__cookie.split(';')[0];
-}
-
-test('o Checkout público usa o idioma selecionado e preserva o preço e a tentativa em reenvios', async () => {
-  const stripe = checkoutDeTeste();
-  const emIngles = await stripe.abrir(undefined, 'en-US');
+test('o Checkout usa o idioma confirmado e substitui apenas sessões expiradas', async (t) => {
+  const stripe = await checkoutDeTeste(t, {
+    stripe: { priceId, livemode: false, chaveSecreta: 'rk_test_fixture', diasDeTeste: 3, impostoAutomatico: true },
+  });
+  const req = await stripe.confirmar(priceId, { idioma: 'en-US' });
+  const primeiro = await stripe.abrir(req);
   assert.equal(stripe.ultimoCorpo().get('locale'), 'en');
   assert.equal(stripe.ultimoCorpo().get('line_items[0][price]'), priceId);
-  assert.deepEqual(await stripe.abrir(cookieDaSessao(emIngles), 'pt-BR'), emIngles);
-  stripe.encerrar(emIngles.url, 'expired');
-  const reaberto = await stripe.abrir(cookieDaSessao(emIngles), 'pt-BR');
-  assert.notEqual(reaberto.url, emIngles.url);
+  assert.equal(stripe.ultimoCorpo().get('customer_update[address]'), 'auto');
+
+  req.headers['accept-language'] = 'pt-BR';
+  assert.deepEqual(await stripe.abrir(req), primeiro);
+  stripe.encerrar(primeiro.url, 'expired');
+
+  const [novo, repetido] = await Promise.all([stripe.abrir(req), stripe.abrir(req)]);
+  assert.notEqual(novo.url, primeiro.url);
+  assert.deepEqual(repetido, novo);
   assert.equal(stripe.ultimoCorpo().get('locale'), 'en');
-  await stripe.abrir(undefined, 'pt-BR');
-  assert.equal(stripe.ultimoCorpo().get('locale'), 'pt-BR');
-  await stripe.abrir(undefined, 'fr-CA,fr;q=0.9');
-  assert.equal(stripe.ultimoCorpo().get('locale'), 'pt-BR');
-});
+  assert.equal(stripe.quantidade(), 2);
 
-test('uma tentativa pública anterior à localização ainda é repetida sem enviar locale', async () => {
-  const stripe = checkoutDeTeste();
-  const legado = `yf_cadastro=${'f'.repeat(64)}`;
-  const checkout = await stripe.abrir(legado, 'en-US');
-  assert.equal(stripe.ultimoCorpo().get('locale'), null);
-  assert.equal(cookieDaSessao(checkout), legado);
-});
-
-for (const status of ['complete', 'expired']) {
-  test(`Checkout ${status} é substituído no mesmo navegador, inclusive em tentativas simultâneas`, async () => {
-    const stripe = checkoutDeTeste();
-    const primeira = await stripe.abrir();
-    const cookieAnterior = cookieDaSessao(primeira);
-    assert.deepEqual(await stripe.abrir(cookieAnterior), primeira);
-    stripe.encerrar(primeira.url, status);
-
-    const [nova, repetida] = await Promise.all([stripe.abrir(cookieAnterior), stripe.abrir(cookieAnterior)]);
-    assert.notEqual(nova.url, primeira.url);
-    assert.notEqual(cookieDaSessao(nova), cookieAnterior);
-    assert.deepEqual(repetida, nova);
-    assert.deepEqual(await stripe.abrir(cookieDaSessao(nova)), nova);
-    assert.equal(stripe.quantidade(), 2);
-  });
-}
-
-test('cadastros recém-abertos sem cookie recebem Checkouts independentes', async () => {
-  const stripe = checkoutDeTeste();
-  const primeira = await stripe.abrir();
-  const segunda = await stripe.abrir();
-  assert.notEqual(primeira.url, segunda.url);
-  assert.notEqual(cookieDaSessao(primeira), cookieDaSessao(segunda));
+  stripe.encerrar(novo.url, 'complete');
+  assert.deepEqual(await stripe.abrir(req), { destino: '/?checkout=' + new URL(novo.url).pathname.split('/').at(-1) });
   assert.equal(stripe.quantidade(), 2);
 });
 
-test('quatro períodos expõem o total correto e abrem Checkouts distintos no mesmo navegador', async () => {
+test('recusa explícita do reenvio preserva o link entregue antes', async (t) => {
+  const { ctx } = await checkoutDeTeste(t);
+  const req = { headers: { host } };
+  const corpo = { email: 'reenviar@example.test', plano: priceId };
+  let agora = new Date();
+  let link;
+  ctx.agoraEmailCadastro = () => agora;
+  ctx.enviarEmailCadastro = async ({ url }) => { link = url; };
+  await solicitarEmail({ ctx, req, corpo });
+
+  agora = new Date(agora.getTime() + 61_000);
+  ctx.enviarEmailCadastro = async () => { throw Object.assign(new Error('recusado'), { entregaRecusada: true }); };
+  await assert.rejects(solicitarEmail({ ctx, req, corpo }), { status: 503 });
+  const token = new URLSearchParams(new URL(link).hash.slice(1)).get('confirmar-email');
+  assert.equal((await confirmarEmail({ ctx, req, corpo: { token } })).confirmado, true);
+  await assert.rejects(solicitarEmail({ ctx, req, corpo }), { status: 429 });
+});
+
+test('cookie anterior à confirmação de e-mail não abre um novo Checkout', async () => {
+  const ctx = { registro: {}, resolvedor: { origemCadastro: origem },
+    stripe: { priceId, livemode: false, diasDeTeste: 3 },
+    buscarStripe: async () => assert.fail('Checkout sem confirmação chamou o Stripe') };
+  const req = { headers: { host, cookie: `yf_cadastro=${'f'.repeat(64)}` } };
+  await assert.rejects(abrirCheckout({ ctx, req }), { status: 403 });
+});
+
+test('quatro períodos expõem o total correto e são preservados após confirmar o e-mail', async (t) => {
   const precos = [
     ['price_mensal', 1590, 'month', 1], ['price_trimestral', 4080, 'month', 3],
     ['price_semestral', 7950, 'month', 6], ['price_anual', 15900, 'year', 1],
   ];
-  const enviados = new Map();
   const config = { priceId, precosDeCadastro: precos.map(([id]) => id),
     chaveSecreta: 'rk_test_fixture', livemode: false, diasDeTeste: 3 };
-  const ctx = {
-    resolvedor: { origemCadastro: origem }, registro: {}, stripe: config,
-    buscarStripe: async (url, opcoes) => {
-      const path = new URL(url).pathname;
-      if (path.includes('/prices/')) {
-        const [id, unit_amount, interval, interval_count] = precos.find(([id]) => path.endsWith('/' + id));
-        return Response.json({ id, unit_amount, currency: 'brl', active: true, livemode: false,
-          recurring: { interval, interval_count, usage_type: 'licensed' },
-          product: { id: 'prod_aplicativo', name: 'yFinnance', active: true } });
-      }
-      if (opcoes.method === 'GET') return Response.json([...enviados.values()].find((s) => path.endsWith('/' + s.id)));
-      const chave = opcoes.headers['Idempotency-Key'];
-      const corpo = new URLSearchParams(opcoes.body);
-      assert.equal(corpo.get('subscription_data[trial_period_days]'), '3');
-      assert.equal(corpo.get('line_items[0][quantity]'), '1');
-      assert.ok(chave.endsWith('-' + corpo.get('line_items[0][price]')));
-      const id = `cs_test_preco${enviados.size + 1}`;
-      if (!enviados.has(chave)) enviados.set(chave, { id, status: 'open', url: `https://checkout.stripe.com/c/pay/${id}` });
-      return Response.json(enviados.get(chave));
-    },
-  };
+  const stripe = await checkoutDeTeste(t, { stripe: config, precos: new Map(
+    precos.map(([id, unit_amount, interval, interval_count]) => [id, {
+      id, unit_amount, currency: 'brl', active: true, livemode: false,
+      recurring: { interval, interval_count, usage_type: 'licensed' },
+      product: { id: 'prod_aplicativo', name: 'yFinnance', active: true },
+    }]),
+  ) });
+  const { ctx } = stripe;
   const req = { headers: { host } };
   const resposta = await oferta({ ctx, req });
   assert.deepEqual(resposta.planos.map((p) => [p.nome, p.centavos, p.economia_centavos, p.mensal_equivalente_centavos]), [
     ['Mensal', 1590, 0, 1590], ['Trimestral', 4080, 690, 1360],
     ['Semestral', 7950, 1590, 1325], ['Anual', 15900, 3180, 1325],
   ]);
-  await assert.rejects(abrirCheckout({ ctx, req, corpo: { plano: priceId } }), { status: 400 });
+  await assert.rejects(stripe.confirmar(priceId), { status: 400 });
   const urls = [];
   for (const [id] of precos) {
-    const checkout = await abrirCheckout({ ctx, req, corpo: { plano: id } });
-    req.headers.cookie = cookieDaSessao(checkout);
-    assert.deepEqual(await abrirCheckout({ ctx, req, corpo: { plano: id } }), checkout);
+    const confirmado = await stripe.confirmar(id);
+    const checkout = await stripe.abrir(confirmado);
+    assert.equal(stripe.ultimoCorpo().get('line_items[0][price]'), id);
+    assert.deepEqual(await stripe.abrir(confirmado), checkout);
     urls.push(checkout.url);
   }
   assert.equal(new Set(urls).size, 4);
@@ -195,6 +200,7 @@ test('oferta Básico e Plus deriva a economia de cada mensalidade e aceita somen
     precosDeCadastro: ['price_legacy'], chaveSecreta: 'rk_test_fixture', livemode: false, diasDeTeste: 3 };
   const ctx = {
     resolvedor: { origemCadastro: origem, hostsCadastroAlternativos: [hostAlternativo] }, registro: {}, stripe: config,
+    enviarEmailCadastro: async () => assert.fail('preço antigo não pode disparar confirmação'),
     buscarStripe: async (url) => Response.json(precos.get(new URL(url).pathname.split('/').at(-1))),
   };
   const req = { headers: { host } };
@@ -209,14 +215,14 @@ test('oferta Básico e Plus deriva a economia de cada mensalidade e aceita somen
   await assert.rejects(abrirCheckout({ ctx, req: reqAlternativa, corpo: { plano: config.precosBasico[0] } }), { status: 404 });
   await assert.rejects(concluir({ ctx, req: reqAlternativa, corpo: {} }), { status: 404 });
   await assert.rejects(oferta({ ctx, req: { headers: { host: 'outro.exemplo.test' } } }), { status: 404 });
-  await assert.rejects(abrirCheckout({ ctx, req, corpo: { plano: 'price_legacy' } }), { status: 400 });
+  await assert.rejects(solicitarEmail({ ctx, req, corpo: { plano: 'price_legacy', email: 'teste@example.test' } }), { status: 400 });
   for (const id of [priceId, ...config.precosBasico, ...config.precosPlus, 'price_legacy']) {
     const itens = { has_more: false, data: [{ price: { id }, quantity: 1 }] };
     assert.equal(assinaturaDoPlano({ livemode: false, items: itens }, config), true);
   }
 });
 
-test('oferta americana valida mercado, moeda, ciclo e trial', async () => {
+test('oferta americana valida mercado, moeda, ciclo e trial', async (t) => {
   const ciclos = [['month', 1], ['month', 3], ['month', 6], ['year', 1]];
   const valores = { brl: [[1190, 3090, 5990, 11290], [1690, 4490, 8890, 15990]],
     usd: [[499, 1399, 2599, 4499], [699, 1899, 3599, 5999]] };
@@ -233,19 +239,10 @@ test('oferta americana valida mercado, moeda, ciclo e trial', async () => {
   }
   const [precosBasico, precosPlus] = preparar('brl');
   const [precosBasicoUsd, precosPlusUsd] = preparar('usd');
-  const enviadas = [];
   const config = { priceId, precosBasico, precosPlus, precosBasicoUsd, precosPlusUsd, ofertaUsd: true,
     chaveSecreta: 'rk_test_fixture', livemode: false, diasDeTeste: 3 };
-  const ctx = {
-    resolvedor: { origemCadastro: origem, hostsCadastroAlternativos: [hostAlternativo] }, registro: {}, stripe: config,
-    buscarStripe: async (url, opcoes) => {
-      const caminho = new URL(url).pathname;
-      if (caminho.startsWith('/v1/prices/')) return Response.json(precos.get(caminho.split('/').at(-1)));
-      const pedido = new URLSearchParams(opcoes.body);
-      enviadas.push(pedido);
-      return Response.json({ status: 'open', currency: pedido.get('currency') ?? 'brl', url: 'https://checkout.stripe.com/c/pay/cs_test_us' });
-    },
-  };
+  const stripe = await checkoutDeTeste(t, { stripe: config, precos });
+  const { ctx } = stripe;
   const req = { headers: { host } };
   const br = await oferta({ ctx, req });
   const us = await oferta({ ctx, req, query: { mercado: 'US' } });
@@ -259,13 +256,13 @@ test('oferta americana valida mercado, moeda, ciclo e trial', async () => {
   }
   assert.deepEqual(us.planos.map(p => p.economia_centavos), [0, 98, 395, 1489, 0, 198, 595, 2389]);
   await assert.rejects(oferta({ ctx, req, query: { mercado: 'EUR' } }), { status: 400 });
-  await assert.rejects(abrirCheckout({ ctx, req, corpo: { plano: precosPlusUsd[0] } }), { status: 400 });
-  await assert.rejects(abrirCheckout({ ctx, req, corpo: { plano: precosPlus[0], mercado: 'US' } }), { status: 400 });
-  assert.equal(enviadas.length, 0);
+  await assert.rejects(stripe.confirmar(precosPlusUsd[0]), { status: 400 });
+  await assert.rejects(stripe.confirmar(precosPlus[0], { mercado: 'US' }), { status: 400 });
+  assert.equal(stripe.quantidade(), 0);
 
   for (const plano of [...precosBasicoUsd, ...precosPlusUsd]) {
-    await abrirCheckout({ ctx, req: { headers: { host, 'accept-language': 'en-US' } }, corpo: { plano, mercado: 'US' } });
-    const pedido = enviadas.at(-1);
+    await stripe.abrir(await stripe.confirmar(plano, { mercado: 'US', idioma: 'en-US' }));
+    const pedido = stripe.ultimoCorpo();
     assert.equal(pedido.get('line_items[0][price]'), plano);
     assert.equal(pedido.get('currency'), 'usd');
     assert.equal(pedido.get('locale'), 'en');
@@ -280,8 +277,8 @@ test('oferta americana valida mercado, moeda, ciclo e trial', async () => {
     for (const [idioma, locale] of [['pt-BR', 'pt-BR'], ['en-US', 'en']]) {
       const reqNoIdioma = { headers: { host, 'accept-language': idioma } };
       assert.equal((await oferta({ ctx, req: reqNoIdioma })).mercado, 'BR');
-      await abrirCheckout({ ctx, req: reqNoIdioma, corpo: { plano, mercado } });
-      const pedido = enviadas.at(-1);
+      await stripe.abrir(await stripe.confirmar(plano, { mercado, idioma }));
+      const pedido = stripe.ultimoCorpo();
       assert.equal(pedido.get('line_items[0][price]'), plano);
       assert.equal(pedido.get('locale'), locale);
       assert.equal(pedido.get('currency'), mercado === 'US' ? 'usd' : null);
@@ -296,7 +293,7 @@ test('oferta americana valida mercado, moeda, ciclo e trial', async () => {
   assert.equal(checkoutDoPlano({ livemode: false, mode: 'subscription', line_items: itens, currency: 'brl' }, config), false);
 
   precos.get(id).currency = 'brl';
-  await assert.rejects(abrirCheckout({ ctx, req, corpo: { plano: id, mercado: 'US' } }), { status: 503 });
+  await assert.rejects(stripe.abrir(await stripe.confirmar(id, { mercado: 'US' })), { status: 503 });
   await assert.rejects(oferta({ ctx, req, query: { mercado: 'US' } }), { status: 503 });
   assert.deepEqual(await oferta({ ctx, req }), br);
   config.ofertaUsd = false;

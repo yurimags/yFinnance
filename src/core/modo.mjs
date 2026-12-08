@@ -366,6 +366,13 @@ export function configHospedado(env = process.env) {
     }
     if (dominioAssinantes) faltando.push('YF_URL_CADASTRO e YF_DOMINIO_ASSINANTES são mutuamente exclusivos');
   }
+  const remetenteCadastro = String(env.YF_EMAIL_CADASTRO_DE ?? '').trim();
+  const chaveEmailCadastro = String(env.RESEND_API_KEY ?? '').trim();
+  if ((remetenteCadastro || chaveEmailCadastro) && (!origemCadastro || !remetenteCadastro
+      || remetenteCadastro.length > 254 || /[\r\n]/.test(remetenteCadastro)
+      || !/^re_[A-Za-z0-9_-]+$/.test(chaveEmailCadastro))) {
+    faltando.push('YF_EMAIL_CADASTRO_DE e RESEND_API_KEY exigem remetente, chave Resend e YF_URL_CADASTRO');
+  }
   const hostsCadastroAlternativos = [...new Set(String(env.YF_HOSTS_CADASTRO_ALTERNATIVOS ?? '')
     .split(',').map((host) => host.trim().toLowerCase()).filter(Boolean))];
   const nomeDns = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -449,6 +456,7 @@ export function configHospedado(env = process.env) {
     telegram: { segredoWebhook: telegramSegredo || null },
     dominioAssinantes: dominioAssinantes || null,
     origemCadastro,
+    emailCadastro: remetenteCadastro && chaveEmailCadastro ? { remetente: remetenteCadastro, chave: chaveEmailCadastro } : null,
     hostsCadastroAlternativos,
     assinante: assinante || null,
     assinanteLegado: origemCadastro ? assinanteUnico || null : null,
