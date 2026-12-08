@@ -33,6 +33,11 @@ class No {
       contains: nome => (this.className ?? '').split(/\s+/).includes(nome),
       add: nome => { if (!this.classList.contains(nome)) this.className = [this.className, nome].filter(Boolean).join(' '); },
       remove: nome => { this.className = (this.className ?? '').split(/\s+/).filter(classe => classe !== nome).join(' '); },
+      toggle: (nome, valor = !this.classList.contains(nome)) => {
+        if (valor) this.classList.add(nome);
+        else this.classList.remove(nome);
+        return valor;
+      },
     };
   }
 
@@ -44,7 +49,10 @@ class No {
   set hidden(valor) { this.toggleAttribute('hidden', valor); }
   get disabled() { return this.getAttribute('disabled') !== null; }
   set disabled(valor) { this.toggleAttribute('disabled', valor); }
-  get value() { return this.valor ?? this.getAttribute('value') ?? ''; }
+  get value() {
+    if (this.tagName === 'select') return this.valor ?? this.childNodes.find(no => no.selected)?.value ?? this.childNodes[0]?.value ?? '';
+    return this.valor ?? this.getAttribute('value') ?? '';
+  }
   set value(valor) { this.valor = String(valor); }
 
   setAttribute(k, v) { this.attrs[k] = String(v); }
@@ -80,6 +88,9 @@ class No {
     return todos(this).filter(no => seletores.split(',').some(seletor => corresponde(no, seletor.trim())));
   }
   querySelector(seletores) { return this.querySelectorAll(seletores)[0] ?? null; }
+  closest(seletor) {
+    return corresponde(this, seletor) ? this : this.parentNode?.closest(seletor) ?? null;
+  }
   contains(no) { return this === no || todos(this).includes(no); }
 }
 

@@ -304,6 +304,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `importacao-bancos.test.mjs` | Bradesco, Caixa, C6 Bank e Santander sintéticos: oito formatos por banco, ciclo completo, revisão de OCR e deduplicação entre formatos |
 | `importacao-upload.test.mjs` | o ciclo inteiro: upload, prévia, confirmar, desfazer — e o arquivo de um assinante invisível para o outro |
 | `importadores.test.mjs` | OFX, CSV, dedupe, lote atômico, desfazer |
+| `csv-nubank.test.mjs` | CSV sintético de fatura com vírgula decimal, sinais e classificação |
 | `interpretar.test.mjs` | o parser do assistente: valor, data, parcelas, sentido |
 | `isolamento.test.mjs` | **o anti-vazamento entre assinantes** (ADR-0041 §4) |
 | `limites-texto.test.mjs` | todo campo de texto livre tem teto, e a lista não envelhece |

@@ -9,17 +9,17 @@ const origem = 'http://127.0.0.1';
 let telas;
 let app;
 
-async function comTelas(responder, testar) {
+async function comTelas(responder, testar, { contas = [conta] } = {}) {
   await comDocumento(async () => {
     const anteriores = Object.fromEntries(['fetch', 'location', 'sessionStorage'].map(nome => [nome, globalThis[nome]]));
     Object.assign(globalThis, {
       location: new URL('/?conta=regressao-ui#/faturas', origem),
       sessionStorage: { getItem: () => null },
-      async fetch(caminho) {
+      async fetch(caminho, opcoes) {
         const url = new URL(caminho, origem);
         const rota = url.pathname.replace('/api/t/regressao-ui/', '/api/');
         if (rota === '/api/auth/estado') return Response.json({ precisa_criar_conta: true });
-        return responder(rota);
+        return responder(rota, opcoes);
       },
     });
     try {
@@ -27,9 +27,11 @@ async function comTelas(responder, testar) {
       app ??= await import('../src/web/app.js');
       telas ??= (await import('../src/web/telas.js')).TELAS;
       await proximaRodada();
-      app.estado.contas = [conta];
+      app.estado.contas = contas;
       await testar(telas);
     } finally {
+      const { fecharModal } = await import('../src/web/componentes.js');
+      fecharModal();
       for (const [nome, valor] of Object.entries(anteriores)) {
         if (valor === undefined) delete globalThis[nome];
         else globalThis[nome] = valor;
@@ -115,4 +117,157 @@ test('Conferir recupera a lista e mantém o Telegram oculto quando uma consulta 
       responderConsultaAnterior(Response.json({ telegram: { disponivel: false } }));
     }
   });
+});
+
+const nubankCsv = { arquivo_id: 7, nome: 'nubank.csv', formato_provavel: 'csv_conta', bytes: 80, recebido_em: '2026-12-08T15:00:00Z' };
+const nubankCartao = { ...conta, nome: 'Nubank' };
+const nubankConta = { conta_id: 2, tipo: 'conta_corrente', nome: 'Nubank' };
+const inspecaoNubank = { formato_provavel: 'csv_fatura', tipo_documento: 'fatura' };
+
+async function abrirMapeamento(telas, { lote = false, duranteInspecao } = {}) {
+  const origem = await telas.importar.render([]);
+  if (lote) {
+    for (const marcado of todos(origem).filter(no => no.getAttribute('aria-label')?.startsWith('Marcar '))) {
+      marcado.checked = true;
+      marcado.eventos.change();
+    }
+  }
+  const rotulo = lote ? 'Importar marcados' : 'Importar';
+  const abrir = todos(origem).find(no => no.tagName === 'button' && no.textContent === rotulo);
+  const abertura = clicar(abrir);
+  await duranteInspecao?.(abrir);
+  await abertura;
+  const dialogo = document.querySelector('[role="dialog"]');
+  assert.ok(dialogo, 'abre o mapeamento do arquivo enviado');
+  return dialogo;
+}
+
+function respostaDeImportacao(rota, arquivos = [nubankCsv]) {
+  if (rota === '/api/importar/arquivos') return Response.json({ arquivos });
+  if (rota === '/api/importar/lotes') return Response.json({ lotes: [] });
+  if (rota === '/api/importar/inspecionar') return Response.json(inspecaoNubank);
+}
+
+const valoresDasOpcoes = seletor => seletor.querySelectorAll('option').map(no => no.value).filter(Boolean);
+const alterarFormato = (tela, formato) => {
+  const controle = tela.querySelector('[name="formato"]');
+  controle.value = formato;
+  controle.eventos.change();
+};
+const botaoPrevia = tela => todos(tela).find(no => no.tagName === 'button' && no.textContent === 'Pré-visualizar');
+
+test('Importar distingue conta e cartão Nubank homônimos e descarta destino incompatível ao trocar formato', async () => {
+  const poupanca = { conta_id: 3, tipo: 'poupanca', nome: 'Reserva' };
+  const arquivado = { ...nubankCartao, conta_id: 4, arquivada: true };
+  await comTelas(rota => respostaDeImportacao(rota), async telas => {
+    const tela = await abrirMapeamento(telas);
+    assert.equal(tela.querySelector('[name="formato"]').value, 'csv_fatura');
+    let destino = tela.querySelector('[name="conta_id"]');
+    assert.deepEqual(valoresDasOpcoes(destino), ['1']);
+    assert.equal(destino.value, '1');
+    assert.match(destino.parentNode.textContent, /Cartão de destino.*Nubank.*cartão de crédito/i);
+
+    alterarFormato(tela, 'csv_conta');
+    destino = tela.querySelector('[name="conta_id"]');
+    assert.deepEqual(valoresDasOpcoes(destino), ['2', '3']);
+    assert.equal(destino.value, '');
+    assert.match(destino.parentNode.textContent, /Conta de destino.*Nubank.*conta corrente/i);
+    destino.value = '2';
+    destino.eventos.change?.();
+
+    alterarFormato(tela, 'ofx');
+    destino = tela.querySelector('[name="conta_id"]');
+    assert.deepEqual(valoresDasOpcoes(destino), ['1', '2', '3']);
+    assert.equal(destino.value, '2');
+
+    alterarFormato(tela, 'pdf_fatura');
+    destino = tela.querySelector('[name="conta_id"]');
+    assert.deepEqual(valoresDasOpcoes(destino), ['1']);
+    assert.equal(destino.value, '1');
+    alterarFormato(tela, 'pdf_conta');
+    assert.deepEqual(valoresDasOpcoes(tela.querySelector('[name="conta_id"]')), ['2', '3']);
+  }, { contas: [nubankCartao, nubankConta, poupanca, arquivado] });
+});
+
+test('Importar fatura sem cartão orienta o cadastro e impede prévia com conta homônima', async () => {
+  for (const contas of [[nubankConta], []]) {
+    await comTelas(rota => respostaDeImportacao(rota), async telas => {
+      const tela = await abrirMapeamento(telas);
+      const destino = tela.querySelector('[name="conta_id"]');
+      assert.deepEqual(valoresDasOpcoes(destino), []);
+      assert.equal(botaoPrevia(tela).disabled, true);
+      assert.match(tela.textContent, /Cadastre um cartão de crédito.*importar/i);
+      const cadastrar = todos(tela).find(no => no.tagName === 'button' && no.textContent === 'Cadastrar cartão');
+      await clicar(cadastrar);
+      assert.equal(document.querySelector('[role="dialog"]').querySelector('[name="tipo"]').value, 'cartao_credito');
+    }, { contas });
+  }
+});
+
+test('Importar fatura valida o mês no campo, preserva a ausência do mês e não o envia para extrato', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const previas = [];
+  await comTelas((rota, opcoes) => {
+    if (rota !== '/api/importar/previa') return respostaDeImportacao(rota);
+    previas.push(JSON.parse(opcoes.body));
+    return Response.json({ erro: 'Prévia encerrada no limite da fixture' }, { status: 422 });
+  }, async telas => {
+    const tela = await abrirMapeamento(telas);
+    const mes = tela.querySelector('[name="mes_referencia"]');
+    assert.match(mes.parentNode.textContent, /datas das compras/i);
+    mes.value = '2026-13';
+    await clicar(botaoPrevia(tela));
+    assert.equal(previas.length, 0);
+    assert.equal(document.activeElement, mes);
+    assert.equal(mes.getAttribute('aria-invalid'), 'true');
+    assert.match(tela.querySelector('[role="alert"]')?.textContent ?? '', /AAAA-MM/);
+
+    mes.value = '';
+    await clicar(botaoPrevia(tela));
+    assert.equal(previas.at(-1).mes_referencia, null);
+    mes.value = '2026-12';
+    await clicar(botaoPrevia(tela));
+    assert.equal(previas.at(-1).mes_referencia, '2026-12');
+
+    alterarFormato(tela, 'csv_conta');
+    await clicar(botaoPrevia(tela));
+    assert.equal(previas.at(-1).conta_id, 2);
+    assert.equal(previas.at(-1).mes_referencia, null);
+
+    alterarFormato(tela, 'pdf_fatura');
+    assert.match(mes.parentNode.textContent, /deduzir o mês do PDF/i);
+  }, { contas: [nubankCartao, nubankConta] });
+});
+
+test('Importar marcados mantém todos os IDs e deixa o mês de um lote de faturas por arquivo', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const arquivos = [nubankCsv, { ...nubankCsv, arquivo_id: 8, nome: 'nubank-anterior.csv' }];
+  let responderInspecao;
+  const inspecao = new Promise(resolve => { responderInspecao = resolve; });
+  const previas = [];
+  await comTelas((rota, opcoes) => {
+    if (rota === '/api/importar/inspecionar') return inspecao;
+    if (rota !== '/api/importar/previa') return respostaDeImportacao(rota, arquivos);
+    previas.push(JSON.parse(opcoes.body));
+    return Response.json({ erro: 'Prévia encerrada no limite da fixture' }, { status: 422 });
+  }, async telas => {
+    const tela = await abrirMapeamento(telas, {
+      lote: true,
+      duranteInspecao: async (abrir) => {
+        try {
+          await proximaRodada();
+          assert.equal(abrir.disabled, true);
+          assert.equal(document.querySelector('[role="dialog"]'), null);
+        } finally {
+          responderInspecao(Response.json(inspecaoNubank));
+        }
+      },
+    });
+    assert.match(tela.textContent, /Importar 2 arquivos/);
+    assert.equal(tela.querySelector('[name="mes_referencia"]'), null);
+    await clicar(botaoPrevia(tela));
+    assert.deepEqual(previas.at(-1).arquivo_ids, [7, 8]);
+    assert.equal(previas.at(-1).conta_id, 1);
+    assert.equal(previas.at(-1).mes_referencia, null);
+  }, { contas: [nubankCartao, nubankConta] });
 });
