@@ -176,6 +176,16 @@ export function configHospedado(env = process.env) {
     chaveSecreta: String(env.STRIPE_SECRET_KEY ?? '').trim(),
     priceId: String(env.STRIPE_PRICE_ID ?? '').trim(),
   };
+  const precosDeCadastro = String(env.STRIPE_CADASTRO_PRECOS ?? '').trim();
+  if (precosDeCadastro) {
+    const ids = precosDeCadastro.split(',').map((id) => id.trim());
+    if (ids.length !== 4 || new Set(ids).size !== 4
+      || ids.includes(stripe.priceId) || ids.some((id) => !/^price_[A-Za-z0-9]+$/.test(id))) {
+      faltando.push('STRIPE_CADASTRO_PRECOS exige quatro preços Stripe distintos na ordem mensal, trimestral, semestral e anual');
+    } else {
+      stripe.precosDeCadastro = ids;
+    }
+  }
   if (webhookSecrets.length === 0) {
     faltando.push('STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)');
   } else if (webhookSecrets.some(s => !/^whsec_[A-Za-z0-9_]{26,}$/.test(s))) {

@@ -668,38 +668,50 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
   const titulos = { concluir: 'Finalize sua conta', plano: 'Crie sua conta', entrar: 'Entre na sua conta' };
   const ctas = { concluir: 'Criar conta e entrar', plano: 'Iniciar teste grátis', entrar: 'Entrar' };
   const pendencias = { concluir: 'Criando sua conta…', plano: 'Abrindo o Stripe…', entrar: 'Entrando…' };
-  const plano = oferta?.plano;
+  const planos = oferta?.planos ?? (oferta?.plano ? [oferta.plano] : []);
+  const temPlanos = planos.length > 0;
   const dias = oferta?.dias_de_teste;
   const periodoDeTeste = dias === 1 ? '1 dia' : dias + ' dias';
   const subtitulos = {
     concluir: 'Defina seu nome e senha para acessar o yFinnance.',
-    plano: plano ? `${periodoDeTeste} grátis, sem precisar de cartão.` : null,
+    plano: temPlanos ? `${periodoDeTeste} grátis, sem precisar de cartão.` : null,
     entrar: 'Acesse sua conta para acompanhar suas finanças.',
   };
   if (etapa === 'plano') {
-    if (plano) {
-      const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: plano.moeda.toUpperCase() });
-      const unidades = { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'], year: ['ano', 'anos'] };
-      const unidade = unidades[plano.intervalo];
-      const periodo = plano.intervalo_total === 1 ? unidade?.[0] : plano.intervalo_total + ' ' + unidade?.[1];
-      const escolha = el('input', {
-        type: 'radio', name: 'plano', value: plano.id, class: 'cadastro__radio',
-        required: '', checked: '', 'aria-labelledby': 'cadastro-plano-nome',
-        'aria-describedby': 'cadastro-plano-preco cadastro-plano-termos',
+    if (temPlanos) {
+      const termos = el('p', { class: 'cadastro__dica', id: 'cadastro-plano-termos', texto: oferta.teste
+        ? 'O Checkout é de teste e não faz cobranças reais.'
+        : 'Após o teste, adicione um meio de pagamento para manter o acesso.' });
+      const cartoes = planos.map((plano, i) => {
+        const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: plano.moeda.toUpperCase() });
+        const unidades = { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'], year: ['ano', 'anos'] };
+        const unidade = unidades[plano.intervalo];
+        const periodo = plano.intervalo_total === 1 ? unidade?.[0] : plano.intervalo_total + ' ' + unidade?.[1];
+        const nomeId = `cadastro-plano-nome-${i}`;
+        const detalhesId = `cadastro-plano-detalhes-${i}`;
+        const escolha = el('input', {
+          type: 'radio', name: 'plano', value: plano.id, class: 'cadastro__radio', required: '',
+          checked: i === 0 ? '' : null, 'aria-labelledby': nomeId,
+          'aria-describedby': `${detalhesId} cadastro-plano-termos`,
+        });
+        const economia = plano.economia_centavos > 0
+          ? `${moeda.format(plano.mensal_equivalente_centavos / 100)}/mês · Economize ${moeda.format(plano.economia_centavos / 100)} por renovação`
+          : '';
+        return el('label', { class: 'cadastro__plano' }, [
+          el('span', { class: 'cadastro__plano-topo' }, [el('span', { id: nomeId, texto: plano.nome }), escolha]),
+          el('span', { id: detalhesId, class: 'cadastro__plano-detalhes' }, [
+            el('span', { class: 'cadastro__preco' }, [
+              el('strong', { texto: moeda.format(plano.centavos / 100) }),
+              el('span', { texto: plano.intervalo_total === 1 ? 'por ' + periodo : 'a cada ' + periodo }),
+            ]),
+            economia ? el('span', { class: 'cadastro__dica', texto: economia }) : null,
+          ]),
+        ]);
       });
       formulario.append(el('fieldset', { class: 'cadastro__planos' }, [
         el('legend', { texto: 'Escolha seu plano' }),
-        el('label', { class: 'cadastro__plano' }, [
-          el('span', { class: 'cadastro__plano-topo' }, [
-            el('span', { id: 'cadastro-plano-nome', texto: plano.nome }), escolha,
-          ]),
-          el('span', { class: 'cadastro__preco', id: 'cadastro-plano-preco' }, [
-            el('strong', { texto: moeda.format(plano.centavos / 100) }), el('span', { texto: '/ ' + periodo }),
-          ]),
-          el('span', { class: 'cadastro__dica', id: 'cadastro-plano-termos', texto: oferta.teste
-            ? 'O Checkout é de teste e não faz cobranças reais.'
-            : 'Após o teste, adicione um meio de pagamento para manter o acesso.' }),
-        ]),
+        el('div', { class: cartoes.length > 1 ? 'cadastro__grade-planos' : '' }, cartoes),
+        termos,
       ]));
     } else {
       formulario.append(el('p', { class: 'cadastro__indisponivel', role: 'status' }, [
@@ -714,7 +726,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
   const rotuloAcao = el('span', { texto: ctas[etapa] });
   const acao = el('button', { type: 'submit', class: 'cadastro__acao' }, [rotuloAcao, icone('seta_direita', { tamanho: 21 })]);
   formulario.append(erro);
-  if (etapa !== 'plano' || plano) {
+  if (etapa !== 'plano' || temPlanos) {
     formulario.append(acao);
     if (etapa === 'plano') formulario.append(el('p', { class: 'cadastro__stripe' }, [
       icone('cartao', { tamanho: 17 }), 'Checkout seguro com Stripe',
@@ -722,7 +734,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
   }
   formulario.addEventListener('submit', async (evento) => {
     evento.preventDefault();
-    if (acao.disabled || (etapa === 'plano' && !plano)) return;
+    if (acao.disabled || (etapa === 'plano' && !temPlanos)) return;
     acao.disabled = true;
     rotuloAcao.textContent = pendencias[etapa];
     erro.textContent = '';

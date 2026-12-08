@@ -457,10 +457,14 @@ export async function cancelarAntesDeExcluir({ assinante, stripe, buscar = globa
   return cancelarAssinatura(opcoes);
 }
 
-export function assinaturaDoPlano(assinatura, { priceId, livemode }) {
+function precoReconhecido(id, { priceId, precosDeCadastro }) {
+  return Boolean(id) && (id === priceId || precosDeCadastro?.includes(id) === true);
+}
+
+export function assinaturaDoPlano(assinatura, configuracao) {
   const itens = assinatura?.items;
-  return assinatura?.livemode === livemode && itens?.has_more === false
-    && itens.data?.length === 1 && itens.data[0].price?.id === priceId
+  return assinatura?.livemode === configuracao.livemode && itens?.has_more === false
+    && itens.data?.length === 1 && precoReconhecido(itens.data[0].price?.id, configuracao)
     && itens.data[0].quantity === 1;
 }
 
@@ -505,10 +509,10 @@ export function consultarPreco({ priceId, ...opcoes }) {
 
 const retornoDoCheckout = (origem) => origem + '/?checkout={CHECKOUT_SESSION_ID}';
 
-export function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, ...opcoes }) {
+export function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, chavePorPreco = false, ...opcoes }) {
   return chamar('/v1/checkout/sessions', {
     ...opcoes,
-    idempotencia: 'yfinnance-cadastro-' + referencia,
+    idempotencia: 'yfinnance-cadastro-' + referencia + (chavePorPreco ? '-' + priceId : ''),
     corpo: {
       mode: 'subscription',
       client_reference_id: referencia,
@@ -531,12 +535,12 @@ export function consultarCheckout({ id, ...opcoes }) {
   return chamar('/v1/checkout/sessions/' + id + '?expand%5B%5D=line_items&expand%5B%5D=subscription', { ...opcoes, metodo: 'GET' });
 }
 
-export function checkoutDoPlano(sessao, { priceId, livemode, origem }) {
+export function checkoutDoPlano(sessao, configuracao) {
   const itens = sessao?.line_items;
-  return sessao?.livemode === livemode && sessao?.mode === 'subscription'
-    && (!origem || sessao.success_url === retornoDoCheckout(origem))
+  return sessao?.livemode === configuracao.livemode && sessao?.mode === 'subscription'
+    && (!configuracao.origem || sessao.success_url === retornoDoCheckout(configuracao.origem))
     && itens?.has_more === false && itens.data?.length === 1
-    && itens.data[0].price?.id === priceId && itens.data[0].quantity === 1;
+    && precoReconhecido(itens.data[0].price?.id, configuracao) && itens.data[0].quantity === 1;
 }
 
 /**

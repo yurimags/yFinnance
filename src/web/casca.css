@@ -203,6 +203,11 @@ body.sem-casca .principal { margin-left: 0; }
 .cadastro__formulario .entrada { border-radius: 12px; }
 .cadastro__planos { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .cadastro__planos legend { margin-bottom: 10px; padding: 0; font-size: 16px; font-weight: 600; }
+.cadastro__grade-planos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr)); gap: 10px; }
+.cadastro__grade-planos .cadastro__plano { align-content: start; gap: 8px; padding: 12px; }
+.cadastro__grade-planos .cadastro__preco strong { font-size: 26px; }
+.cadastro__plano-detalhes { display: grid; gap: 6px; }
+.cadastro__planos > .cadastro__dica { margin: 10px 0 0; }
 .cadastro__plano {
   display: grid;
   gap: 12px;
@@ -213,6 +218,7 @@ body.sem-casca .principal { margin-left: 0; }
   cursor: pointer;
 }
 .cadastro__plano:has(:focus-visible) { outline: 2px solid var(--acao); outline-offset: 3px; }
+.cadastro__plano:has(:checked) { border-color: var(--acao); }
 .cadastro__plano-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 17px; font-weight: 700; }
 .cadastro__radio {
   appearance: none;

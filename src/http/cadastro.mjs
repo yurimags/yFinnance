@@ -9,6 +9,12 @@ import { cookieDeRefresh, lerCookie, tokensIguais } from './seguranca.mjs';
 const COOKIE_CADASTRO = 'yf_cadastro';
 const UMA_HORA = 3600;
 const provaValida = /^[a-f0-9]{64}$/;
+const PLANOS_DE_CADASTRO = [
+  { nome: 'Mensal', centavos: 1590, intervalo: 'month', total: 1, meses: 1 },
+  { nome: 'Trimestral', centavos: 4080, intervalo: 'month', total: 3, meses: 3 },
+  { nome: 'Semestral', centavos: 7950, intervalo: 'month', total: 6, meses: 6 },
+  { nome: 'Anual', centavos: 15900, intervalo: 'year', total: 1, meses: 12 },
+];
 
 function erro(status, mensagem) {
   return Object.assign(new Error(mensagem), { status });
@@ -72,32 +78,61 @@ function respostaDaSessao(ctx, conta, sessao) {
   };
 }
 
-export async function oferta({ ctx, req }) {
-  const { plano, ...configuracao } = opcoes({ ctx, req });
-  const preco = await stripe.consultarPreco({ ...configuracao, priceId: plano.priceId });
+function dadosDoPreco(preco, plano) {
   if (!preco?.active || preco.livemode !== plano.livemode || !preco.recurring
     || !Number.isSafeInteger(preco.unit_amount) || preco.unit_amount <= 0
     || typeof preco.product?.name !== 'string' || preco.product.active !== true) {
     throw erro(503, 'O plano de assinatura está indisponível.');
   }
   return {
-    plano: {
-      id: preco.id,
-      nome: preco.product.name,
-      descricao: preco.product.description ?? '',
-      centavos: preco.unit_amount,
-      moeda: preco.currency,
-      intervalo: preco.recurring.interval,
-      intervalo_total: preco.recurring.interval_count,
-    },
-    dias_de_teste: plano.diasDeTeste,
-    teste: plano.livemode === false,
+    id: preco.id,
+    nome: preco.product.name,
+    descricao: preco.product.description ?? '',
+    centavos: preco.unit_amount,
+    moeda: preco.currency,
+    intervalo: preco.recurring.interval,
+    intervalo_total: preco.recurring.interval_count,
   };
+}
+
+function conferirPrecoDeCadastro(preco, plano, indice) {
+  const dados = dadosDoPreco(preco, plano);
+  const esperado = PLANOS_DE_CADASTRO[indice];
+  if (dados.id !== plano.precosDeCadastro[indice] || dados.moeda !== 'brl'
+    || dados.centavos !== esperado.centavos || dados.intervalo !== esperado.intervalo
+    || dados.intervalo_total !== esperado.total || preco.recurring.usage_type !== 'licensed'
+    || typeof preco.product.id !== 'string') {
+    throw erro(503, 'O plano de assinatura está indisponível.');
+  }
+  return { ...dados, nome: esperado.nome,
+    economia_centavos: PLANOS_DE_CADASTRO[0].centavos * esperado.meses - dados.centavos,
+    mensal_equivalente_centavos: dados.centavos / esperado.meses };
+}
+
+export async function oferta({ ctx, req }) {
+  const { plano, ...configuracao } = opcoes({ ctx, req });
+  const base = { dias_de_teste: plano.diasDeTeste, teste: plano.livemode === false };
+  if (!plano.precosDeCadastro) {
+    const preco = await stripe.consultarPreco({ ...configuracao, priceId: plano.priceId });
+    return { plano: dadosDoPreco(preco, plano), ...base };
+  }
+  const precos = await Promise.all(plano.precosDeCadastro.map((priceId) =>
+    stripe.consultarPreco({ ...configuracao, priceId })));
+  const planos = precos.map((preco, i) => conferirPrecoDeCadastro(preco, plano, i));
+  if (!precos.every((preco) => preco.product.id === precos[0].product.id)) {
+    throw erro(503, 'Os planos de assinatura estão indisponíveis.');
+  }
+  return { planos, ...base };
 }
 
 export async function abrirCheckout({ ctx, req, corpo }) {
   const { plano, ...configuracao } = opcoes({ ctx, req });
-  if (String(corpo?.plano ?? '') !== plano.priceId) throw erro(400, 'Selecione um plano disponível.');
+  const priceId = String(corpo?.plano ?? '');
+  const indice = (plano.precosDeCadastro ?? [plano.priceId]).indexOf(priceId);
+  if (indice < 0) throw erro(400, 'Selecione um plano disponível.');
+  if (plano.precosDeCadastro) {
+    conferirPrecoDeCadastro(await stripe.consultarPreco({ ...configuracao, priceId }), plano, indice);
+  }
   const provaAnterior = lerProva(req);
   let prova = provaAnterior ?? randomBytes(32).toString('hex');
   let sessao;
@@ -105,7 +140,8 @@ export async function abrirCheckout({ ctx, req, corpo }) {
   for (let tentativa = 0; tentativa < 3; tentativa += 1) {
     const criada = await stripe.criarCheckout({
       ...configuracao,
-      priceId: plano.priceId,
+      priceId,
+      chavePorPreco: Boolean(plano.precosDeCadastro),
       referencia: referencia(prova),
       dias: plano.diasDeTeste,
       impostoAutomatico: plano.impostoAutomatico,
@@ -136,6 +172,9 @@ export async function concluir({ ctx, req, corpo }) {
     || !['paid', 'no_payment_required'].includes(sessao.payment_status)
     || !tokensIguais(referencia(prova), sessao.client_reference_id)
     || !['active', 'trialing'].includes(sessao?.subscription?.status)
+    || (plano.precosDeCadastro && !stripe.assinaturaDoPlano(sessao.subscription, {
+      priceId: sessao.line_items.data[0].price.id, livemode: plano.livemode,
+    }))
     || typeof sessao.customer !== 'string') {
     throw erro(403, 'Não foi possível confirmar o Checkout desta conta.');
   }
