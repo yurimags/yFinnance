@@ -1122,3 +1122,12 @@ A rodada local com Bot API simulada aprovou 24/24. O circuito de entrega real ag
 O ensaio sintético repetiu a recusa de 78.853.358 bytes pelo teto individual de 40 MiB. A próxima prova de cópia e recuperação depende de destino privado, capacidade com custo zero e janela autorizada. [Prova da rodada](evidencias/lancamento-2026-12-07/validacao-retomada-r9-2026-12-08.md#backup)
 
 O checkout original e a pesquisa de hospedagem preexistente foram preservados. A rodada teve zero deploys, pushes, mensagens reais, uploads, mudanças de credenciais e gastos.
+
+
+## Retomada da R9 em 08/12/2026 — correção do deadlock em /api/estado
+
+A revisão local `1ee083d` coordena o snapshot repetível de leitura com a trava exclusiva do DELETE. Quando a leitura chegou primeiro, o GET e a exclusão retornaram 200 e a próxima visita retornou 404. Quando o DELETE chegou primeiro, a leitura aguardou com o runtime livre e retornou o mesmo 404 de uma nova visita. RLS, rollback após falha intermediária e diagnóstico de integridade com commit efetivo foram conferidos.
+
+No laboratório com duas conexões de runtime aquecidas, o p95 para obter o cliente no handler foi **0,20 ms** com um GET, **32,45 ms** com três e **116,51 ms** com oito GETs simultâneos. A espera da trava e a fila da coordenação foram medidas separadamente. **Suíte final 1.398/1.398 aprovada**, zero falhas, cancelamentos, pulos e TODOs, em 417,72 s. Os 380 arquivos conferidos por SHA-256 ficaram iguais durante a campanha. [Código, corridas, medições e reprodução](evidencias/lancamento-2026-12-07/correcao-estado-concorrente-2026-12-08.md)
+
+A homologação segue em `275ed4a`. A rodada teve zero deploys, pushes e gastos. O checkout `C:\financas`, produção, credenciais e a pesquisa preexistente foram preservados.
