@@ -13,8 +13,9 @@ function locksControlados() {
  return {fila,get maxAtivos(){return maxAtivos;},liberar(){ocupada=false;proximo();},request(nome,opcoes,fn){if(typeof opcoes==='function'){fn=opcoes;opcoes={};}return new Promise((resolve,reject)=>{const p={nome,signal:opcoes.signal,fn,resolve,reject};p.abortar=()=>{const i=fila.indexOf(p);if(i>=0)fila.splice(i,1);reject(p.signal.reason??new DOMException('aborted','AbortError'));};fila.push(p);if(p.signal?.aborted)p.abortar();else p.signal?.addEventListener('abort',p.abortar,{once:true});proximo();});}};
 }
 
-function appReal({buscar,locks,tenant='teste-a',telas={},agendar,cancelarAgenda=clearTimeout}={}) {
+function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agendar,cancelarAgenda=clearTimeout}={}) {
  const original=fs.readFileSync(new URL('../src/web/app.js',import.meta.url),'utf8');
+ const idioma=fs.readFileSync(new URL('../src/web/idioma.js',import.meta.url),'utf8').replace(/^export /gm,'');
  assert.match(original,/\niniciar\(\);\s*$/);
  const codigo=original.replace(/^import\b[\s\S]*?;\r?\n/gm,'').replace(/^export /gm,'').replace(/\niniciar\(\);\s*$/,'');
  let foco=null;
@@ -30,14 +31,15 @@ function appReal({buscar,locks,tenant='teste-a',telas={},agendar,cancelarAgenda=
   focus(){foco=this;}};
  const estadoDaNavegacao={textContent:''};
  let recargas=0;const armazenado=new Map();
- const el=(tag,attrs={},filhos=[])=>({tag,attrs,filhos,setAttribute(k,v){this.attrs[k]=v;},focus(){foco=this;}});
+ const el=(tag,attrs={},filhos=[])=>({tag,attrs,filhos,setAttribute(k,v){this.attrs[k]=v;},focus(){foco=this;},
+  append(...nos){this.filhos.push(...nos);},addEventListener(){}});
  const contexto={URLSearchParams,Date,AbortController,AbortSignal,DOMException,Promise,JSON,console,
   setTimeout:agendar??((fn,ms)=>setTimeout(fn,Math.min(ms,25))),clearTimeout:cancelarAgenda,
   criarRenovacao:(fn,opcoes)=>criarRenovacao(fn,{...opcoes,esperaMs:20}),
   fetch:buscar,navigator:{locks},ROTA_PADRAO:'resumo',
   location:{search:tenant===null?'':'?conta='+tenant,hash:'',pathname:'/',origin:'https://exemplo.test',reload(){recargas++;}},
-  history:{replaceState(){}},sessionStorage:{getItem:k=>armazenado.get(k)??null,setItem:(k,v)=>armazenado.set(k,v),removeItem:k=>armazenado.delete(k)},localStorage:{getItem(){return null;}},
-  document:{body:{classList:{add(){},remove(){},contains(){return false;}}},get activeElement(){return foco;},
+  history:{replaceState(){}},sessionStorage:{getItem:k=>armazenado.get(k)??null,setItem:(k,v)=>armazenado.set(k,v),removeItem:k=>armazenado.delete(k)},localStorage:{getItem(k){return k==='yfinnance.idioma'?idiomaSalvo:null;}},
+  document:{documentElement:{},createElement:el,body:{classList:{add(){},remove(){},contains(){return false;}}},get activeElement(){return foco;},
    getElementById:id=>id==='navegacao-status'?estadoDaNavegacao:area,querySelector(){return area;}},
   window:{scrollTo(){}},TELAS:telas,resolverRota:nome=>({area:nome,tela:nome}),
   fecharModal(){},marcarArea(){},resetarIndice(){},atalhosDaArea(){return null;},atualizarAbas(){},
@@ -45,6 +47,7 @@ function appReal({buscar,locks,tenant='teste-a',telas={},agendar,cancelarAgenda=
   el,botaoAcao:texto=>el('button',{texto}),cartao:filho=>el('div',{},[filho]),marcaY:()=>el('svg'),
  };
  vm.createContext(contexto);
+ vm.runInContext(idioma,contexto);
  vm.runInContext(codigo+'\nglobalThis.appEmTeste={api,definirAcesso,estaLogado,definirExigeLogin,renovarAcesso,requisitar,iniciar,navegar};',contexto);
  return {app:contexto.appEmTeste,area,armazenado,estadoDaNavegacao,el,get foco(){return foco;},get recargas(){return recargas;}};
 }
@@ -234,6 +237,22 @@ test('a abertura distingue falta de permissão, assinatura, rede e indisponibili
   }
 });
 
+test('a abertura em inglês envia o idioma escolhido e apresenta a recuperação da sessão em inglês', async () => {
+  const pedidos = [];
+  const { app, area } = appReal({ idiomaSalvo: 'en-US', buscar: async (url, opcoes) => {
+    pedidos.push([url, opcoes.headers['Accept-Language']]);
+    return Response.json({ erro: 'sessão expirada' }, { status: 401 });
+  } });
+
+  await app.iniciar();
+
+  assert.deepEqual(pedidos, [['/api/t/teste-a/auth/estado', 'en-US']]);
+  const exibido = JSON.stringify(area.filhos);
+  assert.match(exibido, /Session expired/);
+  assert.match(exibido, /Sign in again/);
+  assert.doesNotMatch(exibido, /Sessão expirada/);
+});
+
 test('endereço comercial sem titular orienta a conclusão pelo Checkout e preserva cadastro legado', async () => {
   for (const tenant of ['teste-a', null]) {
     const pedidos = [];
@@ -301,7 +320,7 @@ test('falha de rede ao navegar pode repetir o destino sem recarregar a aplicaç�
 
   await app.navegar({ nome: 'contas', args: ['detalhe'] });
   assert.match(JSON.stringify(area.filhos), /Sem conexão com o servidor/);
-  const botao = area.filhos[0].filhos.flatMap(no=>no.filhos).find(no=>no.tag==='button');
+  const botao = area.querySelector('button');
   assert.ok(botao);
 
   falhar = false;
