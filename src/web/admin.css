@@ -11,6 +11,7 @@
 .topo .marca__sub { color: var(--marca-suave); font-size: 13px; font-weight: 500; }
 .topo :focus-visible { outline-color: var(--sobre-marca); }
 .topo__acoes { flex-wrap: wrap; gap: 6px; min-width: 0; }
+.topo__acoes .admin-idioma { min-height: var(--toque); padding-inline: 12px; background: var(--superficie); color: var(--texto); }
 .topo__acoes .hud-rotulo { color: var(--marca-suave); font-size: 14px; overflow-wrap: anywhere; min-width: 0; margin-right: 8px; }
 .topo__acoes .botao { background: transparent; color: var(--sobre-marca); border-color: transparent; border-radius: var(--canto-pilula); box-shadow: none; padding: 8px 16px; font-weight: 700; }
 .topo__acoes .botao:hover:not(:disabled) { background: var(--marca-vidro); color: var(--sobre-marca); border-color: transparent; }

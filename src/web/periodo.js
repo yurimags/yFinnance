@@ -1,4 +1,5 @@
 /** Datas civis com aritmética UTC; o relógio vem de quem chama. */
+import { idiomaAtual, t as tr } from './idioma.js';
 export const TIPOS = ['dia', 'semana', 'mes', 'ano'];
 const iso = (d) => d.toISOString().slice(0, 10);
 const data = (s) => new Date(`${s}T00:00:00Z`);
@@ -23,13 +24,27 @@ export function diasDe(p) {
 }
 const meses = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const curtos = ['jan.','fev.','mar.','abr.','mai.','jun.','jul.','ago.','set.','out.','nov.','dez.'];
+const mesEmIngles = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' });
+const mesCurtoEmIngles = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
+
+function rotuloEmIngles(p, a, b) {
+  const mes = mesEmIngles.format(a);
+  if (p.tipo === 'mes') return mes + ' ' + a.getUTCFullYear();
+  if (p.tipo === 'dia') return mes + ' ' + a.getUTCDate();
+  if (a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear()) {
+    return mes + ' ' + a.getUTCDate() + '–' + b.getUTCDate();
+  }
+  return mesCurtoEmIngles.format(a) + ' ' + a.getUTCDate() + ' – ' + mesCurtoEmIngles.format(b) + ' ' + b.getUTCDate();
+}
+
 export function rotulo(p, hojeISO) {
   const a = data(p.de), b = data(p.ate), mes = a.getUTCMonth();
   if (p.tipo === 'ano') return String(a.getUTCFullYear());
+  if (p.tipo === 'dia' && p.de === hojeISO) return tr('hoje', 'today');
+  if (p.tipo === 'dia' && p.de === somarDias(hojeISO, -1)) return tr('ontem', 'yesterday');
+  if (idiomaAtual() === 'en-US') return rotuloEmIngles(p, a, b);
   if (p.tipo === 'mes') return `${meses[mes]} de ${a.getUTCFullYear()}`;
   if (p.tipo === 'dia') {
-    if (p.de === hojeISO) return 'hoje';
-    if (p.de === somarDias(hojeISO, -1)) return 'ontem';
     return `${a.getUTCDate()} de ${meses[mes]}`;
   }
   if (mes === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear()) return `${a.getUTCDate()} a ${b.getUTCDate()} de ${meses[mes]}`;

@@ -13,7 +13,10 @@ import { opcoesTlsPg } from '../src/core/tls-pg.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { comCicloTenant } from '../src/core/ciclo-tenant.mjs';
+import { DIR_MIGRATIONS_TENANT, listarArquivos } from '../src/core/migracoes.mjs';
 import { randomUUID } from 'node:crypto';
+
+const versaoEsperada = listarArquivos(DIR_MIGRATIONS_TENANT).length;
 
 const programaFanout = `
  import assert from 'node:assert/strict';
@@ -26,7 +29,7 @@ const programaFanout = `
  const resolvedor=criarResolvedor({dominio:'fanout.invalid',registro,
   preparar:async()=>{console.log('EXCLUSIVO');await portao;return prepararTenant(tenant,{criarSeFaltar:true,silencioso:true});},
   verificarExistente:async()=>{console.log('COMPARTILHADO');await portao;return prepararTenant(tenant,{somenteLeitura:true,silencioso:true});}});
- try{const r=await resolvedor.resolver(tenant+'.fanout.invalid');assert.equal(r.tenant,tenant);assert.equal(r.preparado.versaoSchema,9);console.log('CONCLUIDO');}
+ try{const r=await resolvedor.resolver(tenant+'.fanout.invalid');assert.equal(r.tenant,tenant);assert.equal(r.preparado.versaoSchema,${versaoEsperada});console.log('CONCLUIDO');}
  finally{await resolvedor.fecharTudo();await fecharBanco(registro);await fechar();process.stdin.destroy();}
 `;
 
@@ -69,7 +72,7 @@ test('R7: validação é READ ONLY somente na transação e handle financeiro pe
   t.after(() => runtime.end());
   const preparado = await prepararTenant(financeiro.__slug, { somenteLeitura: true, silencioso: true, pool: runtime });
   t.after(() => fecharBanco(preparado.db));
-  assert.equal(preparado.versaoSchema, 9);
+  assert.equal(preparado.versaoSchema, versaoEsperada);
   assert.equal((await preparado.db.um('select current_user papel')).papel, 'yf_runtime');
   assert.deepEqual(await financeiro.um('select ultima_abertura from _saude where id=1'), saude);
   await contaCorrente(preparado.db, 'Gravável após validar');
@@ -90,7 +93,7 @@ test('R7: verificação readonly recusa schema ausente, checksum alterado e migr
   await db.executar('update _migrations set checksum=$1 where nome=$2', [ultima.checksum, ultima.nome]);
   await db.executar('delete from _migrations where nome=$1', [ultima.nome]);
   await assert.rejects(() => prepararTenant(db.__slug, { somenteLeitura: true, silencioso: true }), e => e.problemas?.some(p => p.tipo === 'migracao_pendente' && p.detalhe === ultima.nome));
-  assert.equal((await db.um('select count(*)::int n from _migrations')).n, 8, 'validação não pode aplicar a migration ausente');
+  assert.equal((await db.um('select count(*)::int n from _migrations')).n, versaoEsperada - 1, 'validação não pode aplicar a migration ausente');
 });
 
 test('R7: compartilhado reentra sob exclusivo, mas nunca promove shared para exclusive', async () => {
@@ -131,7 +134,7 @@ test('R7: fanout de schema ausente provisiona e semeia uma única vez sob exclus
     for (const f of filhos) f.liberar();await Promise.all(filhos.map(f => f.fim));
     assert.equal(filhos.flatMap(f => f.eventos).filter(e => e === 'EXCLUSIVO').length, 1);
     const db = abrir('tenant_' + a.tenant);t.after(() => fecharBanco(db));
-    assert.equal((await db.um('select count(*)::int n from _migrations')).n, 9);
+    assert.equal((await db.um('select count(*)::int n from _migrations')).n, versaoEsperada);
     assert.equal((await db.um('select count(*)::int n from categorias')).n, 62);
   } finally { for (const f of filhos) f.liberar();await Promise.allSettled(filhos.map(f => f.fim)); }
 });

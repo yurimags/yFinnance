@@ -1,7 +1,9 @@
+import { inteiro, moeda } from './formato.js';
+import { idiomaAtual, nomeDoCiclo, nomePlano, periodoDeCobranca, seletorIdioma, t } from './idioma.js';
 import { el, icone, modal, fecharModal, baixarArquivo, aviso } from './componentes.js';
 import { botaoAcao, cartao } from './pecas.js';
 import { TEMAS } from './tema.js';
-import { renderLancamentosTelegram } from './telegram-lancamentos.js';
+import { renderLancamentosCanal } from './lancamentos-canal.js';
 
 export const ROTA_TELEGRAM = '#/telegram';
 
@@ -12,37 +14,41 @@ export function linkDoTelegram(assistente, atributos = {}, filhos = []) {
 }
 
 export function conviteDoTelegram(assistente, { classe = 'resumo__convite' } = {}) {
-  const abrir = linkDoTelegram(assistente, { class: 'mais-link', texto: 'Configurar Telegram' });
+  const abrir = linkDoTelegram(assistente, { class: 'mais-link', texto: t('Configurar Telegram', 'Set up Telegram') });
   if (!abrir) return null;
   return cartao([
-    el('strong', { texto: 'Comprovantes pelo Telegram' }),
+    el('strong', { texto: t('Comprovantes pelo Telegram', 'Receipts via Telegram') }),
     abrir,
   ], { classe });
 }
 
 export function textoDoAssistente(assistente) {
-  if (typeof assistente?.ativo !== 'boolean') return 'Não foi possível consultar o assistente do Telegram.';
-  if (!assistente.ativo) return 'O assistente do Telegram está desligado.';
-  if (assistente.configurado === false) return 'O assistente do Telegram está ligado, mas falta configurar o bot.';
-  const estado = assistente.laco?.rodando ? 'ligado' : 'ligado nas configurações';
+  if (typeof assistente?.ativo !== 'boolean') return t('Não foi possível consultar o assistente do Telegram.', 'Could not check the Telegram assistant.');
+  if (!assistente.ativo) return t('O assistente do Telegram está desligado.', 'The Telegram assistant is off.');
+  if (assistente.configurado === false) return t('O assistente do Telegram está ligado, mas falta configurar o bot.', 'The Telegram assistant is on. The bot still needs to be set up.');
+  const estado = assistente.laco?.rodando ? t('ligado', 'running') : t('ligado nas configurações', 'enabled in settings');
   const n = Number(assistente.lancadas) || 0;
-  return `O assistente do Telegram está ${estado}. Já anotou ${n} ${n === 1 ? 'lançamento' : 'lançamentos'} por mensagem.`;
+  return t('O assistente do Telegram está {estado}. Já anotou {n} {tipo} por mensagem.',
+    'The Telegram assistant is {estado}. It has logged {n} {tipo} from messages.',
+    { estado, n: inteiro(n), tipo: n === 1 ? t('lançamento', 'transaction') : t('lançamentos', 'transactions') });
 }
 
-export const ORGANIZACAO_PERFIL = [
-  ['contas', 'contas', 'Contas e cartões', 'Veja saldos e organize seus cartões.'],
-  ['categorias', 'categorias', 'Categorias', 'Organize seus gastos e entradas.'],
-  ['telegram', 'entrada', 'Telegram', 'Consulte o histórico e gerencie o vínculo.'],
-  ['atendimento', 'entrada', 'Atendimento', 'Abra uma conversa com a equipe do yFinnance.'],
+const organizacaoPerfil = () => [
+  ['contas', 'contas', t('Contas e cartões', 'Accounts and cards'), t('Veja saldos e organize seus cartões.', 'See balances and manage your cards.')],
+  ['categorias', 'categorias', t('Categorias', 'Categories'), t('Organize seus gastos e entradas.', 'Organize your expenses and income.')],
+  ['telegram', 'entrada', 'Telegram', t('Consulte o histórico e gerencie o vínculo.', 'View history and manage your connection.')],
+  ['atendimento', 'entrada', t('Atendimento', 'Support'), t('Abra uma conversa com a equipe do yFinnance.', 'Start a conversation with the yFinnance team.')],
 ];
 
-const assinatura = ['minha-assinatura', 'cartao', 'Minha assinatura do yFinnance', 'Gerencie pagamentos e faturas.'];
-const dados = ['meus-dados', 'arquivo', 'Meus dados', 'Baixe seus dados ou exclua sua conta.'];
-const preferencias = [
-  dados,
-  ['aparencia', 'paleta', 'Aparência', 'Escolha como você quer ver o app.'],
+export const ORGANIZACAO_PERFIL = organizacaoPerfil();
+
+const assinatura = () => ['minha-assinatura', 'cartao', t('Minha assinatura do yFinnance', 'My yFinnance subscription'), t('Gerencie pagamentos e faturas.', 'Manage payments and invoices.')];
+const dados = () => ['meus-dados', 'arquivo', t('Meus dados', 'My data'), t('Baixe seus dados ou exclua sua conta.', 'Download your data or delete your account.')];
+const preferencias = () => [
+  dados(),
+  ['aparencia', 'paleta', t('Aparência', 'Appearance'), t('Escolha como você quer ver o app.', 'Choose how the app looks.')],
 ];
-const saida = ['sair', 'sair', 'Sair', 'Encerre a sessão neste navegador.'];
+const saida = () => ['sair', 'sair', t('Sair', 'Sign out'), t('Encerre a sessão neste navegador.', 'Sign out of this browser.')];
 
 function listaDeEntradas(itens) {
   return el('ul', { class: 'cartao mais-lista' }, itens.map(([rota, simbolo, titulo, detalhe]) =>
@@ -59,9 +65,9 @@ function listaDeEntradas(itens) {
 /** Cartão de quem está usando o app: avatar com a inicial, nome e e-mail. */
 function cartaoDoPerfil() {
   const avatar = el('span', { class: 'perfil-cartao__avatar', 'aria-hidden': 'true', texto: 'y' });
-  const nome = el('strong', { class: 'perfil-cartao__nome', texto: 'Seu perfil' });
+  const nome = el('strong', { class: 'perfil-cartao__nome', texto: t('Seu perfil', 'Your profile') });
   const email = el('span', { class: 'perfil-cartao__email', hidden: true });
-  const raiz = el('section', { class: 'perfil-cartao', 'aria-label': 'Sua conta' }, [
+  const raiz = el('section', { class: 'perfil-cartao', 'aria-label': t('Sua conta', 'Your account') }, [
     avatar, el('span', { class: 'perfil-cartao__texto' }, [nome, email]),
   ]);
   // Import tardio: mais.js também é lido pelos testes de casca, fora do navegador.
@@ -70,26 +76,51 @@ function cartaoDoPerfil() {
     const nomeCompleto = String(u?.nome ?? '').trim();
     if (nomeCompleto) {
       nome.textContent = nomeCompleto;
-      avatar.textContent = nomeCompleto.charAt(0).toLocaleUpperCase('pt-BR');
+      avatar.textContent = nomeCompleto.charAt(0).toLocaleUpperCase(idiomaAtual());
     }
     if (u?.email) { email.textContent = u.email; email.hidden = false; }
   }).catch(() => { /* sem resposta, fica o "Seu perfil" */ });
   return raiz;
 }
 
-const TITULOS_DOS_GRUPOS = ['Sua conta', 'Preferências'];
+const titulosDosGrupos = () => [t('Sua conta', 'Your account'), t('Preferências', 'Preferences')];
 
 export function renderMais(bloqueio) {
   const grupos = bloqueio
-    ? [[assinatura, ['meus-dados', 'arquivo', 'Meus dados', 'Veja as opções para baixar seus dados.'], saida]]
-    : [[...ORGANIZACAO_PERFIL, assinatura], [...preferencias, saida]];
-  const titulos = bloqueio ? ['Sua assinatura'] : TITULOS_DOS_GRUPOS;
-  return paginaMais('Perfil', [
+    ? [[assinatura(), ['meus-dados', 'arquivo', t('Meus dados', 'My data'), t('Veja as opções para baixar seus dados.', 'See your data download options.')], saida()]]
+    : [[...organizacaoPerfil(), assinatura()], [...preferencias(), saida()]];
+  const titulos = bloqueio ? [t('Sua assinatura', 'Your subscription')] : titulosDosGrupos();
+  return paginaMais(t('Perfil', 'Profile'), [
     cartaoDoPerfil(),
-    el('nav', { class: 'mais-grade', 'aria-label': 'Configurações do Perfil' }, grupos.map((itens, i) =>
+    el('nav', { class: 'mais-grade', 'aria-label': t('Configurações do Perfil', 'Profile settings') }, grupos.map((itens, i) =>
       el('section', { class: 'mais-grupo' }, [el('h2', { class: 'mais-grupo__titulo', texto: titulos[i] }), listaDeEntradas(itens)]))),
-    bloqueio ? null : el('a', { class: 'mais-link', href: '#/ajustes', texto: 'Ajustes avançados' }),
-  ], bloqueio?.mensagem ?? 'Gerencie suas contas, sua assinatura e suas preferências.');
+    controleDeIdioma(),
+    bloqueio ? null : el('a', { class: 'mais-link', href: '#/ajustes', texto: t('Ajustes avançados', 'Advanced settings') }),
+  ], bloqueio?.mensagem ?? t('Gerencie suas contas, sua assinatura e suas preferências.', 'Manage your accounts, subscription, and preferences.'));
+}
+
+function controleDeIdioma() {
+  const erro = el('p', { class: 'campo__erro', role: 'alert' });
+  const seletor = seletorIdioma(async (valor, no) => {
+    no.disabled = true;
+    erro.textContent = '';
+    try {
+      const { salvarIdiomaDoPerfil } = await import('./app.js');
+      await salvarIdiomaDoPerfil(valor);
+    } catch (e) {
+      no.value = idiomaAtual();
+      erro.textContent = e.message || t('Não foi possível salvar o idioma.', 'Could not save the language.');
+      no.disabled = false;
+      no.focus();
+    }
+  });
+  return el('div', { class: 'cartao mais-idioma' }, [
+    el('label', { class: 'campo' }, [
+      el('span', { class: 'campo__rotulo', texto: t('Idioma do app', 'App language') }),
+      seletor,
+    ]),
+    erro,
+  ]);
 }
 
 export function paginaMais(titulo, conteudo, subtitulo = null) {
@@ -104,12 +135,12 @@ export function paginaMais(titulo, conteudo, subtitulo = null) {
 
 export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
   const lancamentos = aba === 'lancamentos';
-  const abas = el('nav', { class: 'pilulas', 'aria-label': 'Telas do Telegram' }, [
-    el('a', { class: 'pilula', href: ROTA_TELEGRAM, 'aria-current': lancamentos ? null : 'page', texto: 'Vínculo' }),
-    el('a', { class: 'pilula', href: ROTA_TELEGRAM + '/lancamentos', 'aria-current': lancamentos ? 'page' : null, texto: 'Lançamentos' }),
+  const abas = el('nav', { class: 'pilulas', 'aria-label': t('Telas do Telegram', 'Telegram pages') }, [
+    el('a', { class: 'pilula', href: ROTA_TELEGRAM, 'aria-current': lancamentos ? null : 'page', texto: t('Vínculo', 'Connection') }),
+    el('a', { class: 'pilula', href: ROTA_TELEGRAM + '/lancamentos', 'aria-current': lancamentos ? 'page' : null, texto: t('Lançamentos', 'Transactions') }),
   ]);
   if (lancamentos) {
-    const lista = await renderLancamentosTelegram(chamarApi, abrirLancamento);
+    const lista = await renderLancamentosCanal(chamarApi, abrirLancamento, 'telegram');
     return paginaMais('Telegram', [abas, lista]);
   }
 
@@ -123,39 +154,39 @@ export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
     acoes.replaceChildren();
     const r = await chamarApi('/api/assistente');
     if (r.telegram?.exigePlus) {
-      status.textContent = 'O vínculo com o bot do yFinnance no Telegram está disponível no plano Plus.';
+      status.textContent = t('O vínculo com o bot do yFinnance no Telegram está disponível no plano Plus.', 'Connecting the yFinnance Telegram bot requires the Plus plan.');
       return;
     }
     if (!r.telegram?.disponivel) {
-      status.textContent = 'O bot do Telegram ainda está indisponível.';
+      status.textContent = t('O bot do Telegram ainda está indisponível.', 'The Telegram bot is currently unavailable.');
       return;
     }
     if (!r.telegram.vinculado) {
-      status.textContent = 'Abra o bot pelo link e toque em Iniciar. O link expira em 5 minutos.';
+      status.textContent = t('Abra o bot pelo link e toque em Iniciar. O link expira em 5 minutos.', 'Open the bot using the link and tap Start. The link expires in 5 minutes.');
       acoes.append(
-        botaoAcao('Gerar link de vínculo', async () => {
+        botaoAcao(t('Gerar link de vínculo', 'Create connection link'), async () => {
           const { url } = await chamarApi('/api/assistente/telegram/vincular', { metodo: 'POST' });
           acoes.querySelector('a')?.remove();
           acoes.append(el('a', { href: url, class: 'mais-link', target: '_blank', rel: 'noopener noreferrer',
-            texto: 'Abrir o bot no Telegram' }));
+            texto: t('Abrir o bot no Telegram', 'Open the bot in Telegram') }));
         }),
-        botaoAcao('Verificar vínculo', carregar, { secundario: true }),
+        botaoAcao(t('Verificar vínculo', 'Check connection'), carregar, { secundario: true }),
       );
       return;
     }
-    status.textContent = 'Chat vinculado. Envie um texto, uma foto ou um PDF e confira a prévia em Lançamentos.';
+    status.textContent = t('Chat vinculado. Envie um texto, uma foto ou um PDF e confira a prévia em Lançamentos.', 'Chat connected. Send a text, photo, or PDF and review the preview in Transactions.');
     acoes.append(
-      el('a', { href: '#/lancamentos/conferir', class: 'mais-link', texto: 'Abrir prévias' }),
-      botaoAcao('Desvincular chat', async () => {
+      el('a', { href: '#/lancamentos/conferir', class: 'mais-link', texto: t('Abrir prévias', 'Open previews') }),
+      botaoAcao(t('Desvincular chat', 'Disconnect chat'), async () => {
         await chamarApi('/api/assistente/telegram/vinculo', { metodo: 'DELETE' });
         await carregar();
       }, { secundario: true }),
     );
     if (r.telegram.iaDisponivel) {
       corpo.append(el('p', { texto: r.telegram.iaAtiva
-        ? 'Leitura de fotos pelo OpenRouter ativada.'
-        : 'O OCR local lê as fotos. Ao ativar a IA, a foto também pode ser enviada ao OpenRouter.' }));
-      corpo.append(botaoAcao(r.telegram.iaAtiva ? 'Desativar IA' : 'Ativar IA', async () => {
+        ? t('Leitura de fotos pelo OpenRouter ativada.', 'Photo reading through OpenRouter is on.')
+        : t('O OCR local lê as fotos. Ao ativar a IA, a foto também pode ser enviada ao OpenRouter.', 'Your photos are read locally using OCR. Turning on AI allows photos to be sent to OpenRouter.') }));
+      corpo.append(botaoAcao(r.telegram.iaAtiva ? t('Desativar IA', 'Turn off AI') : t('Ativar IA', 'Turn on AI'), async () => {
         await chamarApi('/api/assistente/telegram/ia', { metodo: 'PUT', corpo: { ativa: !r.telegram.iaAtiva } });
         corpo.replaceChildren(status, acoes);
         await carregar();
@@ -164,20 +195,20 @@ export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
   }
 
   await carregar();
-  return paginaMais('Telegram', [abas, cartao(corpo, { titulo: 'Chat do assistente', classe: 'mais-cartao' })]);
+  return paginaMais('Telegram', [abas, cartao(corpo, { titulo: t('Chat do assistente', 'Assistant chat'), classe: 'mais-cartao' })]);
 }
 
 const temas = {
-  claro: ['Claro', 'Fundo claro o tempo todo.'],
-  escuro: ['Escuro', 'Fundo escuro o tempo todo.'],
-  sistema: ['Seguir o sistema', 'Use o tema do seu dispositivo.'],
+  claro: [['Claro', 'Light'], ['Fundo claro o tempo todo.', 'Always use a light background.']],
+  escuro: [['Escuro', 'Dark'], ['Fundo escuro o tempo todo.', 'Always use a dark background.']],
+  sistema: [['Seguir o sistema', 'Use system settings'], ['Use o tema do seu dispositivo.', 'Follow your device’s appearance.']],
 };
 
 export function renderAparencia(atual, aoMudar) {
-  return paginaMais('Aparência', cartao(el('fieldset', { class: 'mais-temas' }, [
-    el('legend', { texto: 'Tema do app' }),
+  return paginaMais(t('Aparência', 'Appearance'), cartao(el('fieldset', { class: 'mais-temas' }, [
+    el('legend', { texto: t('Tema do app', 'App theme') }),
     ...TEMAS.map((valor) => {
-      const [rotulo, detalhe] = temas[valor];
+      const [rotulo, detalhe] = temas[valor].map(([pt, en]) => t(pt, en));
       return el('label', { class: 'mais-tema' }, [
         el('input', { type: 'radio', name: 'tema', value: valor, checked: valor === atual, onchange: () => aoMudar(valor) }),
         el('span', {}, [el('strong', { texto: rotulo }), el('span', { class: 'texto-suave', texto: detalhe })]),
@@ -210,24 +241,18 @@ function blocoDeAcao(titulo, texto, rotulo, executar, { secundario = false } = {
   return cartao([el('p', { texto }), acao, erro], { titulo, classe: 'mais-cartao' });
 }
 
-const PERIODOS_ASSINATURA = {
-  day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'], year: ['ano', 'anos'],
-};
-
-const CICLOS_ASSINATURA = {
-  'month-1': 'Mensal', 'month-3': 'Trimestral', 'month-6': 'Semestral', 'year-1': 'Anual',
-};
+const CICLOS_ASSINATURA = ['month-1', 'month-3', 'month-6', 'year-1'];
 const NIVEIS_ASSINATURA = { basico: 'Básico', plus: 'Plus' };
-const RECURSOS_ASSINATURA = [
-  ['Contas e cartões', 'cartao'],
-  ['Lançamentos no app', 'extrato'],
-  ['Faturas', 'faturas'],
-  ['Relatórios', 'fluxo'],
-  ['Lançamentos pelo bot no Telegram', 'entrada', true],
+const recursosAssinatura = () => [
+  [t('Contas e cartões', 'Accounts and cards'), 'cartao'],
+  [t('Lançamentos no app', 'Transactions in the app'), 'extrato'],
+  [t('Faturas', 'Card bills'), 'faturas'],
+  [t('Relatórios', 'Reports'), 'fluxo'],
+  [t('Lançamentos pelo bot no Telegram', 'Transactions via the Telegram bot'), 'entrada', true],
 ];
 
-function moedaDaAssinatura(centavos, moeda) {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: moeda }).format(centavos / 100);
+function moedaDaAssinatura(centavos, codigo) {
+  return moeda(centavos, codigo, { unidadeMenor: true });
 }
 
 function chaveDoCiclo({ intervalo, intervalo_total }) {
@@ -235,20 +260,19 @@ function chaveDoCiclo({ intervalo, intervalo_total }) {
 }
 
 function valorDaAssinatura(p) {
-  if (!Number.isSafeInteger(p.centavos) || !p.moeda || !PERIODOS_ASSINATURA[p.intervalo]) return '';
-  const [unidade, plural] = PERIODOS_ASSINATURA[p.intervalo];
-  const frequencia = p.intervalo_total === 1 ? `por ${unidade}` : `a cada ${p.intervalo_total} ${plural}`;
-  return `${moedaDaAssinatura(p.centavos, p.moeda)} ${frequencia}`;
+  if (!Number.isSafeInteger(p.centavos) || !p.moeda) return '';
+  const frequencia = periodoDeCobranca(p.intervalo, p.intervalo_total);
+  return frequencia ? moedaDaAssinatura(p.centavos, p.moeda) + ' ' + frequencia : '';
 }
 
 function matrizDaAssinatura(niveis) {
   return el('table', { class: 'mais-assinatura__matriz' }, [
     el('colgroup', {}, [el('col'), ...niveis.map(({ nivel }) => el('col', { class: `mais-assinatura__coluna--${nivel}` }))]),
     el('thead', {}, el('tr', {}, [
-      el('th', { scope: 'col', texto: 'Recursos' }),
+      el('th', { scope: 'col', texto: t('Recursos', 'Features') }),
       ...niveis.map(({ nivel, nome }) => el('th', { scope: 'col', dados: { nivel }, texto: nome })),
     ])),
-    el('tbody', {}, RECURSOS_ASSINATURA.map(([texto, simbolo, exclusivo]) =>
+    el('tbody', {}, recursosAssinatura().map(([texto, simbolo, exclusivo]) =>
       el('tr', { class: exclusivo ? 'mais-assinatura__exclusivo' : null }, [
         el('th', { scope: 'row' }, [
           el('span', { class: 'mais-assinatura__recurso' }, [icone(simbolo, { tamanho: 17 }), texto]),
@@ -256,7 +280,7 @@ function matrizDaAssinatura(niveis) {
         ...niveis.map(({ nivel }) => {
           const incluso = !exclusivo || nivel === 'plus';
           return el('td', { dados: { nivel } }, [
-            el('span', { class: 'sr-so-leitor', texto: incluso ? 'Incluído' : 'Indisponível' }),
+            el('span', { class: 'sr-so-leitor', texto: incluso ? t('Incluído', 'Included') : t('Indisponível', 'Unavailable') }),
             el('span', {
               class: incluso ? 'mais-assinatura__check' : 'mais-assinatura__ausente', 'aria-hidden': 'true',
             }, incluso ? icone('reconciliacao', { tamanho: 16 }) : '—'),
@@ -268,19 +292,23 @@ function matrizDaAssinatura(niveis) {
 
 function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
   const precos = oferta?.planos ?? (oferta?.plano ? [oferta.plano] : []);
-  if (!precos.length) return el('p', { role: 'status', texto: 'Os planos estão indisponíveis no momento.' });
+  if (!precos.length) return el('p', { role: 'status', texto: t('Os planos estão indisponíveis no momento.', 'Plans are currently unavailable.') });
 
-  const ciclos = new Map(Object.entries(CICLOS_ASSINATURA).filter(([chave]) => precos.some(p => chaveDoCiclo(p) === chave)));
+  const ciclos = new Map();
+  for (const chave of CICLOS_ASSINATURA) {
+    const preco = precos.find(p => chaveDoCiclo(p) === chave);
+    if (preco) ciclos.set(chave, nomeDoCiclo(preco.intervalo, preco.intervalo_total));
+  }
   for (const p of precos) {
     const chave = chaveDoCiclo(p);
     if (!ciclos.has(chave)) ciclos.set(chave, p.nome);
   }
   let ciclo = ciclos.keys().next().value;
-  const seletor = el('fieldset', { class: 'mais-assinatura__ciclos' }, el('legend', { class: 'sr-so-leitor', texto: 'Ciclo de cobrança' }));
+  const seletor = el('fieldset', { class: 'mais-assinatura__ciclos' }, el('legend', { class: 'sr-so-leitor', texto: t('Ciclo de cobrança', 'Billing cycle') }));
   const resumo = el('p', { class: 'sr-so-leitor', role: 'status', 'aria-atomic': 'true' });
   const erro = el('p', { class: 'mais-assinatura__estado mais-assinatura__estado--escolha', role: 'alert' });
   const niveis = Object.entries(NIVEIS_ASSINATURA).map(([nivel, nome]) => ({
-    nivel, nome, precos: precos.filter(p => (p.nivel ?? 'basico') === nivel),
+    nivel, nome: nomePlano(nivel, nome), precos: precos.filter(p => (p.nivel ?? 'basico') === nivel),
   })).filter(item => item.precos.length);
   const anualMaisEconomico = niveis.every(({ precos }) => {
     const anual = precos.find(p => chaveDoCiclo(p) === 'year-1');
@@ -296,7 +324,7 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
     const renovacao = el('p', { class: 'mais-assinatura__renovacao' });
     const economia = el('p', { class: 'mais-assinatura__economia' });
     let preco;
-    const acao = podeAderir && !pendente ? botaoAcao(`Escolher ${nome}`, async () => {
+    const acao = podeAderir && !pendente ? botaoAcao(t('Escolher {nome}', 'Choose {nome}', { nome }), async () => {
       seletor.disabled = true;
       for (const coluna of colunas) if (coluna.acao) coluna.acao.disabled = true;
       erro.textContent = '';
@@ -316,13 +344,13 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
       const total = preco ? valorDaAssinatura(preco) : '';
       const mensal = Number.isFinite(preco?.mensal_equivalente_centavos);
       numero.textContent = total ? moedaDaAssinatura(mensal ? preco.mensal_equivalente_centavos : preco.centavos, preco.moeda) : '—';
-      unidade.textContent = mensal ? '/mês' : '';
-      renovacao.textContent = total || 'Indisponível neste ciclo';
+      unidade.textContent = mensal ? t('/mês', '/month') : '';
+      renovacao.textContent = total || t('Indisponível neste ciclo', 'Unavailable for this billing cycle');
       economia.textContent = preco?.economia_centavos > 0
-        ? `Economize ${moedaDaAssinatura(preco.economia_centavos, preco.moeda)}` : '';
+        ? t('Economize {valor}', 'Save {valor}', { valor: moedaDaAssinatura(preco.economia_centavos, preco.moeda) }) : '';
       if (acao) {
         acao.disabled = !preco;
-        acao.setAttribute('aria-label', `Escolher ${nome}, ciclo ${ciclos.get(ciclo).toLowerCase()}`);
+        acao.setAttribute('aria-label', t('Escolher {nome}, ciclo {ciclo}', 'Choose {nome}, {ciclo} billing', { nome, ciclo: ciclos.get(ciclo).toLowerCase() }));
       }
       return `${nome}. ${renovacao.textContent}. ${economia.textContent}`;
     };
@@ -350,7 +378,7 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
         },
       }),
       el('span', {}, [rotulo, economiaAnual
-        ? el('small', { id: descricao, texto: 'Maior economia' })
+        ? el('small', { id: descricao, texto: t('Maior economia', 'Best value') })
         : null]),
     ]));
   }
@@ -358,17 +386,19 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
 
   const dias = oferta?.dias_de_teste;
   const nota = oferta?.teste
-    ? 'Os preços de homologação são de teste.'
+    ? t('Os preços de homologação são de teste.', 'These are test prices.')
     : podeAderir
-      ? `Sua conta e seus dados continuam os mesmos.${dias > 0 ? ` O teste grátis dura ${dias} ${dias === 1 ? 'dia' : 'dias'}.` : ''}`
-      : 'Preços para novas adesões.';
+      ? t('Você pode aderir ao plano com sua conta atual.', 'You can subscribe with your current account.')
+        + (dias === 1 ? t(' O teste grátis dura 1 dia.', ' The free trial lasts 1 day.') : dias > 1
+          ? t(' O teste grátis dura {dias} dias.', ' The free trial lasts {dias} days.', { dias: inteiro(dias) }) : '')
+      : t('Preços para novas adesões.', 'Prices for new subscriptions.');
   return el('section', {
     class: 'mais-assinatura__comparacao', 'aria-labelledby': 'assinatura-comparar',
     dados: { planos: niveis.length },
   }, [
     el('header', { class: 'mais-assinatura__topo' }, [
       el('div', {}, [
-        el('h2', { id: 'assinatura-comparar', texto: 'Compare os planos' }),
+        el('h2', { id: 'assinatura-comparar', texto: t('Compare os planos', 'Compare plans') }),
         el('p', { texto: nota }),
       ]),
       ciclos.size > 1 ? seletor : null,
@@ -376,7 +406,7 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
     resumo,
     el('div', { class: 'mais-assinatura__planos' }, [
       ciclos.size > 1 && precos.some(p => p.economia_centavos > 0)
-        ? el('p', { class: 'mais-assinatura__referencia', texto: 'Economia por renovação em relação à cobrança mensal.' })
+        ? el('p', { class: 'mais-assinatura__referencia', texto: t('Economia por renovação em relação à cobrança mensal.', 'Savings per renewal compared with monthly billing.') })
         : null,
       ...colunas.map(coluna => coluna.elemento),
     ]),
@@ -386,21 +416,21 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
 
 export async function renderMinhaAssinatura(api, bloqueio) {
   const destaque = el('div', { class: 'mais-assinatura', 'data-cifras-estaticas': '' });
-  const pagina = paginaMais('Minha assinatura do yFinnance', destaque, bloqueio?.mensagem);
+  const pagina = paginaMais(t('Minha assinatura do yFinnance', 'My yFinnance subscription'), destaque, bloqueio?.mensagem);
   const avisoEstado = el('p', { role: 'status', class: 'mais-assinatura__estado' });
   const aoVoltar = new URLSearchParams(location.search).get('adesao') === '1';
 
   async function abrirPortal() {
     const { url } = await api('/api/cobranca/portal', { metodo: 'POST' });
     const portal = URL.parse(url);
-    if (portal?.origin !== 'https://billing.stripe.com') throw new Error('O portal de cobrança não enviou um endereço válido.');
+    if (portal?.origin !== 'https://billing.stripe.com') throw new Error(t('O portal de cobrança não enviou um endereço válido.', 'The billing portal did not return a valid address.'));
     location.assign(portal.href);
   }
 
   async function iniciar(preco) {
     const { url } = await api('/api/cobranca/adesao', { metodo: 'POST', corpo: { plano: preco } });
     const checkout = URL.parse(url);
-    if (checkout?.origin !== 'https://checkout.stripe.com') throw new Error('O Stripe não retornou um endereço de Checkout válido.');
+    if (checkout?.origin !== 'https://checkout.stripe.com') throw new Error(t('O Stripe não retornou um endereço de Checkout válido.', 'Stripe did not return a valid Checkout address.'));
     location.assign(checkout.href);
   }
 
@@ -409,21 +439,21 @@ export async function renderMinhaAssinatura(api, bloqueio) {
       el('div', { class: 'mais-assinatura__contrato-texto' }, [
         el('span', { class: 'mais-assinatura__contrato-icone' }, icone('cartao', { tamanho: 21 })),
         el('div', {}, [
-          el('h2', { texto: 'Assinatura atual' }),
+          el('h2', { texto: t('Assinatura atual', 'Current subscription') }),
           el('p', { texto }),
         ]),
       ]),
-      comPortal ? botaoAcao('Abrir portal de cobrança', abrirPortal, { secundario: true }) : null,
+      comPortal ? botaoAcao(t('Abrir portal de cobrança', 'Open billing portal'), abrirPortal, { secundario: true }) : null,
     ]);
     try {
       const { atual, atual_indisponivel: indisponivel, oferta, pode_aderir: podeAderir, pendente } =
         await api('/api/cobranca/minha-assinatura');
       const atualCard = atual ? contrato([
-        atual.teste ? 'Modo de teste' : NIVEIS_ASSINATURA[atual.plano],
-        valorDaAssinatura(atual), 'Gerencie pagamentos e faturas.',
+        atual.teste ? t('Modo de teste', 'Test mode') : nomePlano(atual.plano, NIVEIS_ASSINATURA[atual.plano]),
+        valorDaAssinatura(atual), t('Gerencie pagamentos e faturas.', 'Manage payments and invoices.'),
       ].filter(Boolean).join('. '))
-        : indisponivel ? contrato('Não foi possível consultar o estado da assinatura no Stripe.')
-          : contrato('Nenhuma assinatura Stripe está vinculada à conta.', false);
+        : indisponivel ? contrato(t('Não foi possível consultar o estado da assinatura no Stripe.', 'Could not check your subscription status on Stripe.'))
+          : contrato(t('Nenhuma assinatura Stripe está vinculada à conta.', 'This account has no Stripe subscription.'), false);
       const retomar = () => iniciar(pendente.preco);
       const encerrar = async () => {
         avisoEstado.textContent = '';
@@ -435,13 +465,13 @@ export async function renderMinhaAssinatura(api, bloqueio) {
       };
       const emAberto = pendente?.estado === 'open';
       const andamento = emAberto || pendente?.estado === 'complete' ? el('section', { class: 'mais-assinatura__andamento' }, [
-        el('h2', { texto: emAberto ? 'Checkout em andamento' : 'Confirmação da adesão' }),
+        el('h2', { texto: emAberto ? t('Checkout em andamento', 'Checkout in progress') : t('Confirmação da adesão', 'Subscription confirmation') }),
         el('p', { texto: emAberto
-          ? 'Retome o Checkout ou encerre a tentativa para escolher outro plano.'
-          : 'Consulte a confirmação do Stripe para esta conta.' }),
+          ? t('Retome o Checkout ou encerre a tentativa para escolher outro plano.', 'Resume Checkout or end this attempt to choose another plan.')
+          : t('Consulte a confirmação do Stripe para esta conta.', 'Check Stripe’s confirmation for this account.') }),
         el('div', { class: 'mais-assinatura__andamento-acoes' }, [
-          emAberto ? botaoAcao('Retomar Checkout', retomar) : botaoAcao('Verificar adesão', verificar),
-          emAberto ? botaoAcao('Encerrar Checkout', encerrar, { secundario: true }) : null,
+          emAberto ? botaoAcao(t('Retomar Checkout', 'Resume Checkout'), retomar) : botaoAcao(t('Verificar adesão', 'Check subscription'), verificar),
+          emAberto ? botaoAcao(t('Encerrar Checkout', 'End Checkout'), encerrar, { secundario: true }) : null,
         ]),
       ]) : null;
       destaque.replaceChildren(...[andamento, avisoEstado,
@@ -449,16 +479,16 @@ export async function renderMinhaAssinatura(api, bloqueio) {
       ].filter(Boolean));
     } catch {
       destaque.replaceChildren(
-        el('p', { role: 'status', texto: 'Não foi possível carregar sua assinatura e os planos.' }),
-        botaoAcao('Tentar novamente', carregar, { secundario: true }),
-        contrato('Gerencie pagamentos, faturas e cancelamento.'));
+        el('p', { role: 'status', texto: t('Não foi possível carregar sua assinatura e os planos.', 'Could not load your subscription and plans.') }),
+        botaoAcao(t('Tentar novamente', 'Try again'), carregar, { secundario: true }),
+        contrato(t('Gerencie pagamentos, faturas e cancelamento.', 'Manage payments, invoices, and cancellation.')));
     }
   }
 
   async function verificar() {
     try {
       const { concluida } = await api('/api/cobranca/adesao/concluir', { metodo: 'POST' });
-      avisoEstado.textContent = concluida ? 'Adesão confirmada. Seus dados seguem nesta conta.' : 'A adesão ainda aguarda confirmação no Stripe.';
+      avisoEstado.textContent = concluida ? t('Adesão confirmada. Seus dados seguem nesta conta.', 'Subscription confirmed. Your data stays in this account.') : t('A adesão ainda aguarda confirmação no Stripe.', 'Stripe has yet to confirm the subscription.');
       if (concluida) await carregar();
     } catch (e) { avisoEstado.textContent = e.message; }
   }
@@ -475,18 +505,19 @@ export async function renderMinhaAssinatura(api, bloqueio) {
 
 function baixarExportacao(dados) {
   if (dados?.formato !== 'financas-export-v1' || !dados.dados || !dados.tabelas) {
-    throw new Error('A exportação chegou incompleta. Tente de novo.');
+    throw new Error(t('A exportação chegou incompleta. Tente de novo.', 'The export was incomplete. Try again.'));
   }
   const blob = new Blob([JSON.stringify(dados, null, 2) + '\n'], { type: 'application/json;charset=utf-8' });
   baixarArquivo('yfinnance-meus-dados.json', blob);
 }
 
 const FRASE = 'APAGAR MINHA CONTA';
-const EFEITO = 'Excluir a conta apaga seus dados e cancela sua assinatura. A exclusão é definitiva.';
+const efeito = () => t('Excluir a conta apaga seus dados e cancela sua assinatura. A exclusão é definitiva.', 'Deleting your account permanently erases your data and cancels your subscription.');
 let exclusaoEmCurso = false;
 
 function abrirExclusao(api, tenant, aoExcluir, protocolo = null) {
   const id = 'mais-confirmar-exclusao';
+  const fraseDaTela = t(FRASE, 'DELETE MY ACCOUNT');
   const entrada = el('input', {
     name: 'confirmacao', class: 'entrada', type: 'text', autocomplete: 'off',
     autocapitalize: 'off', spellcheck: 'false',
@@ -494,35 +525,35 @@ function abrirExclusao(api, tenant, aoExcluir, protocolo = null) {
   const erro = el('p', { class: 'campo__erro', role: 'alert' });
   const andamento = el('p', { class: 'texto-suave', role: 'status' });
   const excluir = el('button', {
-    type: 'submit', form: id, class: 'acao', texto: 'Excluir definitivamente', disabled: true,
+    type: 'submit', form: id, class: 'acao', texto: t('Excluir definitivamente', 'Delete permanently'), disabled: true,
   });
-  const cancelar = el('button', { type: 'button', class: 'acao acao--secundaria', texto: 'Cancelar', onclick: fecharModal });
-  const conferir = () => { excluir.disabled = exclusaoEmCurso || entrada.value !== FRASE; };
+  const cancelar = el('button', { type: 'button', class: 'acao acao--secundaria', texto: t('Cancelar', 'Cancel'), onclick: fecharModal });
+  const conferir = () => { excluir.disabled = exclusaoEmCurso || entrada.value !== fraseDaTela; };
   entrada.addEventListener('input', conferir);
   const formulario = el('form', { id, class: 'mais-formulario', onsubmit: async (e) => {
     e.preventDefault();
-    if (exclusaoEmCurso || entrada.value !== FRASE) return;
+    if (exclusaoEmCurso || entrada.value !== fraseDaTela) return;
     exclusaoEmCurso = true;
     conferir();
     entrada.readOnly = true;
     cancelar.disabled = true;
     janela.bloquearFechamento(true);
     erro.textContent = '';
-    andamento.textContent = 'Excluindo sua conta. Aguarde a confirmação.';
+    andamento.textContent = t('Excluindo sua conta. Aguarde a confirmação.', 'Deleting your account. Wait for confirmation.');
     excluir.setAttribute('aria-busy', 'true');
     try {
-      const r = await api('/api/assinante', { metodo: 'DELETE', corpo: { confirmacao: entrada.value, tenant,
+      const r = await api('/api/assinante', { metodo: 'DELETE', corpo: { confirmacao: FRASE, tenant,
         ...(protocolo ? { protocolo } : {}) } });
       if (!r?.excluido || !r.dados_apagados || !r.registro_apagado || r.tenant !== tenant) throw new Error();
       fecharModal();
-      aoExcluir(paginaMais('Conta excluída', cartao(
-        el('p', { texto: 'Seus dados foram apagados. Sua assinatura foi cancelada.' }), { classe: 'mais-cartao' },
+      aoExcluir(paginaMais(t('Conta excluída', 'Account deleted'), cartao(
+        el('p', { texto: t('Seus dados foram apagados. Sua assinatura foi cancelada.', 'Your data was deleted and your subscription was canceled.') }), { classe: 'mais-cartao' },
       )));
     } catch (falha) {
       const incerta = !falha.status || falha.status >= 500;
-      const conferirAcesso = 'Recarregue a página para conferir o acesso à sua conta antes de tentar de novo.';
+      const conferirAcesso = t('Recarregue a página para conferir o acesso à sua conta antes de tentar de novo.', 'Reload the page to check your account access before trying again.');
       const mensagem = incerta
-        ? `${falha.status ? falha.message : 'Não foi possível confirmar a exclusão.'} ${conferirAcesso}`
+        ? `${falha.status ? falha.message : t('Não foi possível confirmar a exclusão.', 'Could not confirm deletion.')} ${conferirAcesso}`
         : falha.message;
       if (erro.isConnected) {
         erro.textContent = mensagem;
@@ -539,12 +570,12 @@ function abrirExclusao(api, tenant, aoExcluir, protocolo = null) {
       conferir();
     }
   } }, [
-    el('p', { texto: EFEITO }),
-    el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: `Digite ${FRASE} para confirmar` }), entrada]),
+    el('p', { texto: efeito() }),
+    el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: t('Digite {frase} para confirmar', 'Type {frase} to confirm', { frase: fraseDaTela }) }), entrada]),
     andamento,
     erro,
   ]);
-  const janela = modal('Excluir sua conta', formulario, { acoes: [cancelar, excluir] });
+  const janela = modal(t('Excluir sua conta', 'Delete your account'), formulario, { acoes: [cancelar, excluir] });
 }
 
 export async function renderMeusDados(api, { tenant, aoExcluir, bloqueio }) {
@@ -558,61 +589,62 @@ export async function renderMeusDados(api, { tenant, aoExcluir, bloqueio }) {
     };
     const cartoes = ['exportar', 'excluir'].map(tipo => {
       const pedido = direitos.solicitacoes.find(p => p.tipo === tipo && p.estado !== 'recusada');
-      const titulo = tipo === 'exportar' ? 'Cópia dos seus dados' : 'Exclusão da sua conta';
+      const titulo = tipo === 'exportar' ? t('Cópia dos seus dados', 'Copy of your data') : t('Exclusão da sua conta', 'Account deletion');
       if (pedido) {
         const autorizado = ['autorizada', 'concluida'].includes(pedido.estado);
         const acao = autorizado ? (tipo === 'exportar'
-          ? botaoAcao('Baixar cópia autorizada', async () => baixarExportacao(await api('/api/direitos/exportar', { query: { protocolo: pedido.protocolo } })))
-          : botaoAcao('Excluir conta autorizada', () => abrirExclusao(api, tenant, aoExcluir, pedido.protocolo)))
-          : botaoAcao('Atualizar andamento', atualizarPedidos, { secundario: true });
+          ? botaoAcao(t('Baixar cópia autorizada', 'Download approved copy'), async () => baixarExportacao(await api('/api/direitos/exportar', { query: { protocolo: pedido.protocolo } })))
+          : botaoAcao(t('Excluir conta autorizada', 'Delete account'), () => abrirExclusao(api, tenant, aoExcluir, pedido.protocolo)))
+          : botaoAcao(t('Atualizar andamento', 'Refresh status'), atualizarPedidos, { secundario: true });
         return cartao([
-          el('p', { texto: `Protocolo: ${pedido.protocolo}` }),
-          el('p', { role: 'status', texto: autorizado ? 'Solicitação autorizada para esta sessão.' : 'Solicitação registrada. Aguarde a análise do operador e acompanhe por aqui.' }),
+          el('p', { texto: t('Protocolo: {id}', 'Request ID: {id}', { id: pedido.protocolo }) }),
+          el('p', { role: 'status', texto: autorizado ? t('Solicitação autorizada para esta sessão.', 'This request has been approved for this session.') : t('Solicitação registrada. Aguarde a análise do operador e acompanhe por aqui.', 'Your request was submitted. Check here for updates after support reviews it.') }),
           acao,
         ], { titulo, classe: 'mais-cartao' });
       }
       if (tipo === 'exportar' && !direitos.exportacao_disponivel) {
-        return cartao(el('p', { texto: 'O prazo de retenção para baixar os dados terminou.' }), { titulo });
+        return cartao(el('p', { texto: t('O prazo de retenção para baixar os dados terminou.', 'The data download retention period has ended.') }), { titulo });
       }
       return blocoDeAcao(titulo,
-        'O pedido usa sua sessão autenticada. Nenhum documento ou dado financeiro precisa ser enviado aqui.',
-        tipo === 'exportar' ? 'Solicitar uma cópia' : 'Solicitar exclusão', async () => {
+        t('O pedido usa sua sessão autenticada. Nenhum documento ou dado financeiro precisa ser enviado aqui.', 'Submit the request while signed in. No documents or financial details are required.'),
+        tipo === 'exportar' ? t('Solicitar uma cópia', 'Request a copy') : t('Solicitar exclusão', 'Request account deletion'), async () => {
           await api('/api/direitos/solicitacoes', { metodo: 'POST', corpo: { tipo } });
           await atualizarPedidos();
         });
     });
     const recusadas = direitos.solicitacoes.filter(p => p.estado === 'recusada');
-    raiz = paginaMais('Meus dados', [
-      el('p', { texto: 'Sua conta está em revisão de segurança. O acesso financeiro continua bloqueado. Registre seu pedido e acompanhe a resposta nesta mesma sessão.' }),
+    raiz = paginaMais(t('Meus dados', 'My data'), [
+      el('p', { texto: t('Sua conta está em revisão de segurança. O acesso financeiro continua bloqueado. Registre seu pedido e acompanhe a resposta nesta mesma sessão.', 'Your account is under security review, so financial features are locked. Submit your request and check the response during this session.') }),
       ...cartoes,
-      ...recusadas.map(p => el('p', { role: 'status', texto: `Protocolo ${p.protocolo}: solicitação não autorizada pelo operador. Você pode registrar um novo pedido.` })),
+      ...recusadas.map(p => el('p', { role: 'status', texto: t('Protocolo {id}: solicitação não autorizada pelo operador. Você pode registrar um novo pedido.',
+        'Support declined request {id}. You can submit a new request.', { id: p.protocolo }) })),
     ]);
     return raiz;
   }
   const exportar = blocoDeAcao(
-    'Baixar uma cópia', 'Leve seus lançamentos e outros dados em um arquivo JSON.',
-    'Baixar meus dados', async () => {
+    t('Baixar uma cópia', 'Download a copy'), t('Leve seus lançamentos e outros dados em um arquivo JSON.', 'Get your transactions and other data in a JSON file.'),
+    t('Baixar meus dados', 'Download my data'), async () => {
       const dados = tenant ? await api('/api/direitos/exportar') : await api('/api/exportar', { metodo: 'POST' });
       baixarExportacao(dados);
     },
   );
   const encerrar = cartao([
-    el('p', { texto: EFEITO }),
-    tenant ? el('button', { type: 'button', class: 'acao acao--secundaria', texto: 'Excluir minha conta', onclick: () => {
-      if (exclusaoEmCurso) aviso('Seu pedido de exclusão está em andamento.', 'atencao');
+    el('p', { texto: efeito() }),
+    tenant ? el('button', { type: 'button', class: 'acao acao--secundaria', texto: t('Excluir minha conta', 'Delete my account'), onclick: () => {
+      if (exclusaoEmCurso) aviso(t('Seu pedido de exclusão está em andamento.', 'Your account deletion request is in progress.'), 'atencao');
       else abrirExclusao(api, tenant, aoExcluir);
-    } }) : el('p', { class: 'texto-suave', texto: 'A exclusão pelo app está disponível na sua conta com assinatura.' }),
-  ], { titulo: 'Excluir conta', classe: 'mais-cartao mais-cartao--excluir' });
-  return paginaMais('Meus dados', [
-    direitos.exportacao_disponivel ? exportar : el('p', { texto: 'O prazo de retenção para baixar os dados terminou.' }),
+    } }) : el('p', { class: 'texto-suave', texto: t('A exclusão pelo app está disponível na sua conta com assinatura.', 'In-app account deletion is available for subscription accounts.') }),
+  ], { titulo: t('Excluir conta', 'Delete account'), classe: 'mais-cartao mais-cartao--excluir' });
+  return paginaMais(t('Meus dados', 'My data'), [
+    direitos.exportacao_disponivel ? exportar : el('p', { texto: t('O prazo de retenção para baixar os dados terminou.', 'The data download retention period has ended.') }),
     encerrar,
-    bloqueio ? el('a', { class: 'mais-link', href: '#/minha-assinatura', texto: 'Ir para minha assinatura' }) : null,
+    bloqueio ? el('a', { class: 'mais-link', href: '#/minha-assinatura', texto: t('Ir para minha assinatura', 'Go to my subscription') }) : null,
   ], bloqueio?.mensagem);
 }
 
 export function renderSair(sair, abrirConta) {
-  return paginaMais('Sair', [
-    blocoDeAcao('Encerrar sessão', 'Você pode entrar de novo a qualquer momento.', 'Sair da minha conta', sair),
-    abrirConta ? el('button', { type: 'button', class: 'acao acao--secundaria', texto: 'Senha e sessões', onclick: abrirConta }) : null,
+  return paginaMais(t('Sair', 'Sign out'), [
+    blocoDeAcao(t('Encerrar sessão', 'End session'), t('Você pode entrar de novo a qualquer momento.', 'You can sign in again at any time.'), t('Sair da minha conta', 'Sign out of my account'), sair),
+    abrirConta ? el('button', { type: 'button', class: 'acao acao--secundaria', texto: t('Senha e sessões', 'Password and sessions'), onclick: abrirConta }) : null,
   ]);
 }

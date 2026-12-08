@@ -6,6 +6,8 @@
  * estragar a marcação por acidente.
  */
 import { indiceDaColuna } from './agregar.js';
+import { percentual } from './formato.js';
+import { idiomaAtual, t } from './idioma.js';
 
 /**
  * Movimento é decoração. A consulta é relida a cada chamada, porque a
@@ -221,7 +223,7 @@ export function botao(rotulo, aoClicar, { classe = '', titulo = null, desabilita
  * pode virar dez requisições repetidas a cada passada do cursor.
  */
 export function tabela(colunas, linhas, {
-  vazio = 'Nada aqui ainda.', aoClicarLinha = null, detalhe = null, previa = null,
+  vazio = t('Nada aqui ainda.', 'Nothing here yet.'), aoClicarLinha = null, detalhe = null, previa = null,
 } = {}) {
   if (linhas.length === 0) return el('p', { class: 'tabela__vazia', texto: vazio });
   const corpo = el('tbody', {});
@@ -303,10 +305,10 @@ function ligarDetalhe(tr, corpo, dados, qtdColunas, { detalhe, previa }) {
     if (!abrindo || carregado) return;
 
     carregado = true;
-    area.replaceChildren(el('p', { class: 'detalhe__estado', texto: 'Carregando lançamentos…' }));
+    area.replaceChildren(el('p', { class: 'detalhe__estado', texto: t('Carregando lançamentos…', 'Loading transactions…') }));
     try {
       const no = await detalhe(dados);
-      area.replaceChildren(no ?? el('p', { class: 'detalhe__estado', texto: 'Nenhum lançamento.' }));
+      area.replaceChildren(no ?? el('p', { class: 'detalhe__estado', texto: t('Nenhum lançamento.', 'No transactions.') }));
     } catch (e) {
       // Sem `carregado = false` o erro ficaria colado para sempre; fechar e
       // reabrir tem de ser uma tentativa nova.
@@ -406,12 +408,12 @@ let focoAnterior = null;
 
 const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) {
+export function modal(titulo, conteudo, { acoes = [], largura = '38rem', aoFechar = null } = {}) {
   fecharModal();
 
   const corpo = el('div', { class: 'modal__corpo' }, [].concat(conteudo));
   const fecharPeloUsuario = () => { if (!botaoFechar.disabled) fecharModal(); };
-  const botaoFechar = el('button', { type: 'button', class: 'modal__fechar', texto: '✕', 'aria-label': 'Fechar', onclick: fecharPeloUsuario });
+  const botaoFechar = el('button', { type: 'button', class: 'modal__fechar', texto: '✕', 'aria-label': t('Fechar', 'Close'), onclick: fecharPeloUsuario });
   const caixaModal = el('div', { class: 'modal__caixa', role: 'dialog', 'aria-modal': 'true', 'aria-label': titulo, tabindex: '-1', estilo: { maxWidth: largura } }, [
     el('div', { class: 'modal__cabecalho' }, [
       el('h3', { class: 'modal__titulo', texto: titulo }),
@@ -429,7 +431,7 @@ export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) 
 
   document.body.appendChild(fundo);
   document.body.classList.add('travado');
-  modalAberto = { fundo, caixa: caixaModal, fecharPeloUsuario };
+  modalAberto = { fundo, caixa: caixaModal, fecharPeloUsuario, aoFechar };
 
   const focavel = caixaModal.querySelector('input, select, textarea, button:not(.modal__fechar)');
   (focavel ?? caixaModal).focus?.();
@@ -443,14 +445,16 @@ export function modal(titulo, conteudo, { acoes = [], largura = '38rem' } = {}) 
 export function fecharModal() {
   if (!modalAberto) return;
 
-  modalAberto.fundo.remove();
+  const { fundo, aoFechar } = modalAberto;
   modalAberto = null;
+  fundo.remove();
   document.body.classList.remove('travado');
   // `isConnected`: o elemento de origem pode ter sido substituído pelo
   // redesenho da tela enquanto o modal estava aberto.
   if (focoAnterior?.isConnected) focoAnterior.focus?.();
   else document.getElementById('conteudo')?.focus?.();
   focoAnterior = null;
+  aoFechar?.();
 }
 
 globalThis.document?.addEventListener('keydown', (e) => {
@@ -486,13 +490,16 @@ globalThis.document?.addEventListener('keydown', (e) => {
  * Confirmação com backup implícito. Restrição 2.7: o app nunca apaga sem
  * confirmação explícita, e a mensagem diz exatamente o que vai sumir.
  */
-export function confirmar(titulo, mensagem, { rotuloConfirmar = 'Confirmar', perigo = false } = {}) {
+export function confirmar(titulo, mensagem, { rotuloConfirmar = t('Confirmar', 'Confirm'), perigo = false } = {}) {
   return new Promise((resolve) => {
+    let confirmado = false;
     const acoes = [
-      botao('Cancelar', () => { fecharModal(); resolve(false); }, { classe: 'botao--fantasma' }),
-      botao(rotuloConfirmar, () => { fecharModal(); resolve(true); }, { classe: perigo ? 'botao--perigo' : 'botao--forte' }),
+      botao(t('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
+      botao(rotuloConfirmar, () => { confirmado = true; fecharModal(); }, { classe: perigo ? 'botao--perigo' : 'botao--forte' }),
     ];
-    modal(titulo, el('p', { class: 'modal__texto', texto: mensagem }), { acoes, largura: '30rem' });
+    modal(titulo, el('p', { class: 'modal__texto', texto: mensagem }), {
+      acoes, largura: '30rem', aoFechar: () => resolve(confirmado),
+    });
   });
 }
 
@@ -579,7 +586,7 @@ export function barra(fracao, { classe = '', rotulo = null } = {}) {
  * `pontos`: `{ rotulo, titulo, acima, abaixo, dica: [{ rotulo, valor, classe }] }`.
  * A escala sai do maior valor absoluto da série, como antes.
  */
-export function graficoDeBarras(pontos, { aria = 'Gráfico de barras' } = {}) {
+export function graficoDeBarras(pontos, { aria = t('Gráfico de barras', 'Bar chart') } = {}) {
   const n = pontos.length;
   const maximo = Math.max(1, ...pontos.map((p) => Math.max(Math.abs(p.acima ?? 0), Math.abs(p.abaixo ?? 0))));
   const altura = (v) => `${(Math.abs(v ?? 0) / maximo) * 100}%`;
@@ -596,7 +603,7 @@ export function graficoDeBarras(pontos, { aria = 'Gráfico de barras' } = {}) {
   const caixa = el('div', {
     class: 'grafico',
     tabindex: '0',
-    'aria-label': `${aria}. Use as setas para percorrer os períodos.`,
+    'aria-label': t('{aria}. Use as setas para percorrer os períodos.', '{aria}. Use the arrow keys to move between periods.', { aria }),
   }, [faixa, dica]);
 
   let ativo = -1;
@@ -696,19 +703,20 @@ export function marca(texto, tipo = '') {
  * os números que estão à vista (o arquivo não pode divergir do que eu vejo), e
  * nenhuma resposta da API precisa deixar de ser JSON.
  *
- * O separador é `;` e o decimal é vírgula — é o que o Excel em pt-BR abre sem
- * perguntar nada. `﻿` é o BOM: sem ele, acentuação vira lixo no Excel.
+ * Separador e decimal seguem o idioma do relatório. O BOM preserva acentos
+ * na abertura em planilhas. `﻿` é o BOM: sem ele, acentuação vira lixo no Excel.
  */
 export function baixarCsv(nomeArquivo, colunas, linhas) {
+  const separador = t(';', ',');
   const escapar = (v) => {
     if (v === null || v === undefined) return '';
     const s = String(v);
-    return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    return (/["\n\r]/.test(s) || s.includes(separador)) ? `"${s.replace(/"/g, '""')}"` : s;
   };
 
   const corpo = [
-    colunas.map((c) => escapar(c.titulo)).join(';'),
-    ...linhas.map((l) => colunas.map((c) => escapar(c.valor(l))).join(';')),
+    colunas.map((c) => escapar(c.titulo)).join(separador),
+    ...linhas.map((l) => colunas.map((c) => escapar(c.valor(l))).join(separador)),
   ].join('\r\n');
 
   const blob = new Blob([`﻿${corpo}`], { type: 'text/csv;charset=utf-8' });
@@ -724,13 +732,13 @@ export function baixarArquivo(nomeArquivo, blob) {
   URL.revokeObjectURL(url);
 }
 
-/** Centavos → "1234,56" para célula de CSV. Sem símbolo, sem milhar. */
+/** Centavos em duas casas para a célula do CSV, com o separador decimal do idioma. */
 export function csvValor(centavos) {
   if (centavos === null || centavos === undefined) return '';
   const n = Number(centavos);
   const sinal = n < 0 ? '-' : '';
   const abs = Math.abs(n);
-  return `${sinal}${Math.trunc(abs / 100)},${String(abs % 100).padStart(2, '0')}`;
+  return `${sinal}${Math.trunc(abs / 100)}${idiomaAtual() === 'en-US' ? '.' : ','}${String(abs % 100).padStart(2, '0')}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -812,7 +820,7 @@ export function kpis(cartoes) {
  * redesenhada inteira a cada navegação — guardar fora duraria mais que o
  * controle e reapareceria trocado na tela seguinte.
  */
-export function segmentado(opcoes, valorInicial, aoMudar, { aria = 'Formato' } = {}) {
+export function segmentado(opcoes, valorInicial, aoMudar, { aria = t('Formato', 'Format') } = {}) {
   const botoes = [];
   const caixa = el('div', { class: 'segmentado', role: 'group', 'aria-label': aria });
   for (const o of opcoes) {
@@ -894,7 +902,7 @@ export const PALETA = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'va
  * `fatias`: `{ nome, valor, pct? }`. `valor` é sempre positivo (módulo).
  */
 export function rosca(fatias, {
-  formatar = String, rotuloCentro = 'Total', aoClicar = null, aria = 'Participação por categoria',
+  formatar = String, rotuloCentro = 'Total', aoClicar = null, aria = t('Participação por categoria', 'Breakdown by category'),
 } = {}) {
   const total = fatias.reduce((a, f) => a + Math.abs(f.valor), 0);
   const R = 52;
@@ -937,7 +945,7 @@ export function rosca(fatias, {
       el('span', { class: 'rosca__cor', estilo: { background: cor } }),
       el('span', { class: 'rosca__nome', texto: f.nome }),
       el('span', { class: 'rosca__valor', texto: formatar(Math.abs(f.valor)) }),
-      el('span', { class: 'rosca__pct', texto: `${(fracao * 100).toFixed(1).replace('.', ',')}%` }),
+      el('span', { class: 'rosca__pct', texto: percentual(fracao, 1, 1) }),
     ]);
     itens.push(item);
   });
@@ -975,7 +983,7 @@ let seqGradiente = 0;
  * pixel".
  */
 export function graficoDeArea(pontos, series, {
-  formatar = String, formatarEixo = null, modo = 'area', altura = 240, aria = 'Série temporal',
+  formatar = String, formatarEixo = null, modo = 'area', altura = 240, aria = t('Série temporal', 'Time series'),
 } = {}) {
   const L = 760;
   const A = altura;
@@ -1045,7 +1053,7 @@ export function graficoDeArea(pontos, series, {
   const desenho = svg('svg', { class: 'area__svg', viewBox: `0 0 ${L} ${A}`, role: 'img', 'aria-label': aria }, filhos);
   const caixa = el('div', {
     class: 'area', tabindex: '0',
-    'aria-label': `${aria}. Use as setas para percorrer os períodos.`,
+    'aria-label': t('{aria}. Use as setas para percorrer os períodos.', '{aria}. Use the arrow keys to move between periods.', { aria }),
   }, [desenho, dica]);
 
   let ativo = -1;
@@ -1255,7 +1263,7 @@ export function cartaoDie(conteudo, { marcacao = null, estado = null, classe = '
  *
  * @param etapas `[{ rotulo, estado }]` — estado: 'vencida' · 'atual' · 'espera'
  */
-export function trilha(etapas, { aria = 'Progresso' } = {}) {
+export function trilha(etapas, { aria = t('Progresso', 'Progress') } = {}) {
   const n = etapas.length;
   const largura = 100;
   const passo = n > 1 ? largura / (n - 1) : 0;

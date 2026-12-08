@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v14**.
+`registro`. Versão atual: **v15**.
 
 | arquivo | o que traz |
 |---|---|
@@ -79,6 +79,7 @@ schema de assinante. Versão atual: **v4**
 | `012-encerramento-atendimento.sql` | encerramento e avaliação cifrada de conversas |
 | `013-uso-logins.sql` | eventos de início de sessão por conta, índices para logins recentes e consulta por conta, RLS forçada e exclusão em cascata com o assinante |
 | `014-adesao-cobranca-live.sql` | estado cifrado da adesão da conta beta à cobrança live, com referência única e exclusão em cascata |
+| `015-idioma-checkout-adesao.sql` | idioma cifrado da tentativa de Checkout, preservado nos reenvios ao Stripe |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A
@@ -90,7 +91,7 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 ## Migrations — `tenant`
 
 `src/migrations-pg/tenant/` · aplicado **uma vez por assinante**, dentro de
-`tenant_<slug>`. Versão atual: **v9**
+`tenant_<slug>`. Versão atual: **v10**
 
 | arquivo | o que traz |
 |---|---|
@@ -103,6 +104,7 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 | `007-canal-instagram.sql` | admite Instagram no gatilho da view cifrada de entrada, sem regravar os dados |
 | `008-extrato-pdf.sql` | admite `pdf_conta` nas funções que validam e cifram lotes e lançamentos de extratos importados |
 | `009-idempotencia-parcelamentos.sql` | pedidos por usuário, operação e chave, com impressão do corpo e resposta cifrados; reserva e efeito na mesma transação, RLS forçada e replay persistente |
+| `010-idioma-usuario.sql` | preferência de idioma cifrada por usuário, protegida por RLS e removida junto com o usuário |
 
 ⚠️ A numeração de cada conjunto é **independente** e começa em `001`. Os três
 têm um `001-inicial.sql`, e é por isso que `_migrations` ganhou a coluna `alvo`:
@@ -249,6 +251,7 @@ e na exportação de quem não tem nada com isso. Há portão em
 | `_migrations` | o histórico deste schema |
 | `_saude` | uma linha só (`check (id = 1)`): quando o schema nasceu, e a última abertura |
 | `usuarios` | o titular e os membros. `papel in ('dono', 'membro')` |
+| `preferencias_usuario` | idioma opcional do usuário, `pt-BR` ou `en-US`, em uma linha cifrada própria |
 | `sessoes` | refresh por família, com `token_hash` — nunca o token |
 | `categorias` | árvore. `tipo in ('despesa', 'receita', 'transferencia', 'investimento')` |
 | `contas` | `tipo in ('conta_corrente', 'cartao_credito', 'dinheiro', 'investimento', 'poupanca', 'outro')` |

@@ -512,6 +512,7 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
     return JSON.parse(r.corpo);
   };
 
+  await chamar('PUT /api/auth/idioma', '/api/auth/idioma', { idioma: 'en-US' }, 'PUT');
   const atendimento = await chamar('POST /api/atendimento', '/api/atendimento', {
     categoria: 'duvida', texto: 'Conversa de teste da varredura.', chave_idempotencia: randomUUID(),
   });

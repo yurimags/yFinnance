@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { transacao } from '../core/banco.mjs';
 import { configuracaoDeChaves } from '../core/chaves-dados.mjs';
-import { formatarBRL } from '../core/money.mjs';
+import { mensagensDoChat, textoDaPrevia } from './mensagens-chat.mjs';
 import * as bot from '../integracoes/telegram.mjs';
 import { configComprovantes } from '../integracoes/ia-comprovantes.mjs';
 import { abrirContaDoChat, titularDoChat } from './vinculo-chat.mjs';
@@ -159,31 +159,18 @@ async function localizar(ctx, chat, host) {
   );
   const destino = r && !precisaDePlus(ctx, r.plano) ? await abrirContaDoChat(ctx, r, host) : null;
   if (!destino) return null;
-  const { db, url } = destino;
+  const { db, url, idioma } = destino;
   url.hash = '/lancamentos/conferir';
-  return { db, geracao: r.geracao, permiteIA: r.permite_ia, url: url.toString() };
+  return { db, idioma, geracao: r.geracao, permiteIA: r.permite_ia, url: url.toString() };
 }
 
 function botoesDaPrevia(m, vinculo) {
-  const botoes = [[{ text: 'Revisar no yFinnance', url: vinculo.url }]];
+  const texto = mensagensDoChat(vinculo.idioma);
+  const botoes = [[{ text: texto.revisar, url: vinculo.url }]];
   if (m.situacao === 'pendente' && m.previa?.tipo !== 'lote' && m.valor_centavos && m.conta_id && m.data_sugerida && m.descricao) {
-    botoes.push([{ text: 'Confirmar lançamento', callback_data: 'c:' + m.entrada_id + ':' + vinculo.geracao }]);
+    botoes.push([{ text: texto.confirmar, callback_data: 'c:' + m.entrada_id + ':' + vinculo.geracao }]);
   }
   return botoes;
-}
-
-function textoDaPrevia(m) {
-  if (m.situacao === 'lancada') return 'Este comprovante já foi confirmado.';
-  if (m.situacao === 'descartada') return 'Este comprovante já foi descartado.';
-  if (m.previa?.tipo === 'lote') {
-    const n = m.previa.itens.length;
-    return n ? 'Prévia da fatura com ' + n + ' compra(s). Revise e confirme o lote no yFinnance.'
-      : 'Fatura recebida. Abra o yFinnance para informar as compras.';
-  }
-  const valor = m.valor_centavos == null ? 'Valor a preencher' : formatarBRL(Number(m.valor_centavos));
-  return ['Prévia' + (m.duplicada ? ' já registrada' : ''), valor,
-    m.descricao || 'Descrição a preencher', m.data_sugerida || 'Data a preencher',
-    m.conta_nome || 'Conta a escolher'].join('\n');
 }
 
 export async function atenderVinculado(ctx, update, { host, buscar, preparar }) {
@@ -195,11 +182,12 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
   if (comando) {
     const aceito = comando[1] && await aceitarConvite(ctx, comando[1], chat, host);
     const vinculo = await localizar(ctx, chat, host);
-    let texto = 'Gere um link de vínculo na sua conta do yFinnance.';
+    const mensagens = mensagensDoChat(vinculo?.idioma);
+    let texto = mensagens.convite;
     if (vinculo && comando[1] && !aceito) {
-      texto = 'Este chat já está vinculado a uma conta yFinnance. Para trocar de conta, desvincule o chat na conta atual e gere um novo convite.';
+      texto = mensagens.jaVinculado;
     } else if (vinculo) {
-      texto = 'Chat vinculado. Envie um texto, uma foto ou um PDF para revisar no yFinnance.';
+      texto = mensagens.vinculado;
     }
     await bot.responder(msg.chatId, texto, opcoes);
     return;
@@ -217,25 +205,25 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
     } catch (erro) {
       if (erro.status === 409) {
         const atual = await entrada.porId(vinculo.db, Number(id));
-        await bot.editarMensagem(msg.chatId, msg.messageId, textoDaPrevia(atual), opcoes)
+        await bot.editarMensagem(msg.chatId, msg.messageId, textoDaPrevia(atual, vinculo.idioma), opcoes)
           .catch((e) => { if (!e.message.includes('message is not modified')) throw e; });
         return;
       }
       if (!(erro instanceof ErroDeDominio)) throw erro;
-      await bot.responder(msg.chatId, 'Revise os dados no yFinnance antes de confirmar.', { ...opcoes, botoes: botoesDaPrevia(m, vinculo) });
+      await bot.responder(msg.chatId, mensagensDoChat(vinculo.idioma).reviseAntes, { ...opcoes, botoes: botoesDaPrevia(m, vinculo) });
       return;
     }
-    await bot.editarMensagem(msg.chatId, msg.messageId, 'Lançamento confirmado no yFinnance.', opcoes);
+    await bot.editarMensagem(msg.chatId, msg.messageId, mensagensDoChat(vinculo.idioma).confirmado, opcoes);
     return;
   }
 
   if (!vinculo) return;
   if (msg.fileSize > bot.LIMITE_ANEXO) {
-    await bot.responder(msg.chatId, 'Envie uma imagem ou um PDF de até 8 MB.', opcoes);
+    await bot.responder(msg.chatId, mensagensDoChat(vinculo.idioma).arquivoGrande, opcoes);
     return;
   }
   const previa = await preparar(vinculo.db, msg, { buscar, permiteIA: vinculo.permiteIA });
   const atual = await localizar(ctx, chat, host);
   if (atual?.geracao !== vinculo.geracao) return;
-  await bot.responder(msg.chatId, textoDaPrevia(previa), { ...opcoes, botoes: botoesDaPrevia(previa, vinculo) });
+  await bot.responder(msg.chatId, textoDaPrevia(previa, atual.idioma), { ...opcoes, botoes: botoesDaPrevia(previa, atual) });
 }

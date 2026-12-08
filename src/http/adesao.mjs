@@ -27,7 +27,7 @@ async function titular(ctx, usuario) {
   if (!conta || !pessoa?.ativo || pessoa.email.toLowerCase() !== conta.email.toLowerCase()) {
     throw erro(403, 'Somente o titular da conta pode fazer a adesão.');
   }
-  return conta;
+  return { conta, pessoa };
 }
 
 function corresponde(conta, tentativa) {
@@ -78,10 +78,10 @@ export async function consultarCobranca({ ctx, req, usuario }) {
   return { atual, pode_aderir: podeAderir, pendente, oferta: catalogo };
 }
 
-export function abrirAdesao({ ctx, usuario, corpo }) {
+export function abrirAdesao({ ctx, usuario, corpo, req }) {
   if (!habilitada(ctx)) throw erro(404, 'A adesão live está indisponível neste ambiente.');
   return comCicloTenant(ctx.tenant, async () => {
-    const conta = await titular(ctx, usuario);
+    const { conta, pessoa } = await titular(ctx, usuario);
     semSuspensao(conta);
     const { assinatura } = await stripe.assinaturaDoCliente(conta, ctx.stripe, { buscar: ctx.buscarStripe ?? undefined });
     if (!assinatura || assinatura.livemode) throw erro(409, 'Esta conta não tem uma assinatura beta a migrar.');
@@ -104,9 +104,12 @@ export function abrirAdesao({ ctx, usuario, corpo }) {
     if (tentativa && preco !== tentativa.preco_id) throw erro(409, 'Retome a adesão do plano já escolhido.');
     await validarPrecoOfertado(ctx.stripe, preco, configuracaoLive(ctx));
     if (!tentativa) {
+      const locale = stripe.localeDoApp(req?.headers?.['accept-language'])
+        ?? stripe.localeDoApp(pessoa.idioma) ?? 'pt-BR';
       tentativa = await ctx.registro.um(`insert into adesoes_cobranca
-        (referencia,assinante_id,preco_id,cliente_sandbox,assinatura_sandbox,criada_em) values ($1,$2,$3,$4,$5,$6) returning *`,
-      [randomUUID(), conta.assinante_id, preco, conta.stripe_customer_id, conta.stripe_subscription_id, new Date().toISOString()]);
+        (referencia,assinante_id,preco_id,cliente_sandbox,assinatura_sandbox,criada_em,locale_checkout)
+        values ($1,$2,$3,$4,$5,$6,$7) returning *`,
+      [randomUUID(), conta.assinante_id, preco, conta.stripe_customer_id, conta.stripe_subscription_id, new Date().toISOString(), locale]);
     }
     const expira = Math.floor(Date.parse(tentativa.criada_em) / 1000) + DUAS_HORAS;
     if (expira <= Math.floor(Date.now() / 1000)) throw erro(409, 'A primeira tentativa ainda precisa ser verificada pelo atendimento.');
@@ -114,6 +117,7 @@ export function abrirAdesao({ ctx, usuario, corpo }) {
       ...configuracaoLive(ctx), priceId: tentativa.preco_id, referencia: MARCA + tentativa.referencia,
       dias: ctx.stripe.diasDeTeste, impostoAutomatico: ctx.stripe.impostoAutomatico,
       email: conta.email, expira, retorno: retorno(ctx, conta.tenant), cancelar: retorno(ctx, conta.tenant),
+      locale: tentativa.locale_checkout,
     });
     if (sessao.status !== 'open' || !/^cs_live_[A-Za-z0-9]+$/.test(sessao.id)) {
       throw erro(502, 'O Stripe não retornou uma sessão live aberta.');
@@ -127,7 +131,7 @@ export function abrirAdesao({ ctx, usuario, corpo }) {
 export function encerrarAdesao({ ctx, usuario }) {
   if (!habilitada(ctx)) throw erro(404, 'A adesão live está indisponível neste ambiente.');
   return comCicloTenant(ctx.tenant, async () => {
-    const conta = await titular(ctx, usuario);
+    const { conta } = await titular(ctx, usuario);
     const tentativa = await tentativaDaConta(ctx.registro, conta);
     if (!tentativa) return { encerrada: true };
     if (!corresponde(conta, tentativa) || tentativa.concluida_em || !tentativa.checkout_id) {
@@ -178,7 +182,7 @@ async function aplicar(ctx, conta, tentativa, sessao) {
 export function confirmarAdesao({ ctx, usuario }) {
   if (!habilitada(ctx)) throw erro(404, 'A adesão live está indisponível neste ambiente.');
   return comCicloTenant(ctx.tenant, async () => {
-    const conta = await titular(ctx, usuario);
+    const { conta } = await titular(ctx, usuario);
     const tentativa = await tentativaDaConta(ctx.registro, conta);
     if (tentativa?.concluida_em) return { concluida: true };
     if (!tentativa?.checkout_id) return { concluida: false };

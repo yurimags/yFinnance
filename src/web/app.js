@@ -14,6 +14,8 @@ import { tenantDaSessao } from './mais.js';
 import { abrirLancamento } from './lancamento.js';
 import { iniciarPrimeiroAcesso } from './primeiro-acesso.js';
 import { criarRenovacao } from './renovacao-sessao.js';
+import { brl, moeda, inteiro } from './formato.js';
+import { definirIdioma, erroDaApi, idiomaAtual, idiomaValido, nomeCategoria, nomeDoCiclo, periodoDeCobranca, preferenciaLocal, seletorIdioma, t } from './idioma.js';
 
 // ---------------------------------------------------------------------------
 // Token de sessão (ADR-0003: vem no fragmento, não na query)
@@ -63,7 +65,7 @@ const renovarAcesso = criarRenovacao(async () => {
   try {
     const r = await requisitar('/api/auth/refresh', { metodo: 'POST' });
     if (typeof r?.access !== 'string' || !r.access || !Number.isFinite(Date.parse(r.expira_em ?? ''))) {
-      throw Object.assign(new Error('O servidor não confirmou a renovação da sessão. Tente novamente.'), { status: 502 });
+      throw Object.assign(new Error(t('O servidor não confirmou a renovação da sessão. Tente novamente.', 'The server could not confirm your session. Try again.')), { status: 502 });
     }
     definirAcesso(r);
     return true;
@@ -103,7 +105,7 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null,
 
   const opcoes = {
     method: metodo,
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', 'Accept-Language': idiomaAtual() },
     cache: 'no-store',
     // O cookie do refresh é `SameSite=Strict` e `Path=/api/auth`; sem
     // `credentials`, o `fetch` não o envia nem para a própria origem.
@@ -130,21 +132,23 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null,
   try {
   const resp = await fetch(url, opcoes).catch((e) => {
     if (controle.signal.aborted) throw e;
-    throw Object.assign(new Error('Não foi possível conectar ao servidor.', { cause: e }), { status: 0, codigo: 'rede' });
+    throw Object.assign(new Error(t('Não foi possível conectar ao servidor.', 'Could not connect to the server.'), { cause: e }), { status: 0, codigo: 'rede' });
   });
   const dados = await resp.json().catch((e) => {
     if (controle.signal.aborted) throw e;
-    return { erro: `resposta ilegível (HTTP ${resp.status})` };
+    return { erro: t('resposta ilegível (HTTP {status})', 'Unreadable response (HTTP {status})', { status: resp.status }) };
   });
   if (!resp.ok && resp.status !== 409) {
-    const e = new Error(dados?.erro ?? `HTTP ${resp.status}`);
+    const e = new Error(erroDaApi(dados?.erro, resp.status));
+    e.dados = dados;
     e.status = resp.status;
     e.campo = dados?.campo ?? null;
     e.assinatura = dados?.assinatura ?? null;
     throw e;
   }
   if (resp.status === 409 && dados.erro) {
-    const e = new Error(dados.erro);
+    const e = new Error(erroDaApi(dados.erro, 409));
+    e.dados = dados;
     e.status = 409;
     e.campo = dados.campo ?? null;
     throw e;
@@ -153,8 +157,10 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null,
   } catch (e) {
     if (controle.signal.aborted) {
       const escrita = !['GET', 'HEAD'].includes(metodo);
-      throw Object.assign(new Error('O servidor não respondeu em 45s. '
-        + (escrita ? 'A operação pode ter sido concluída. Confira os dados antes de tentar novamente.' : 'Tente novamente.')),
+      throw Object.assign(new Error(escrita
+        ? t('O servidor não respondeu em 45s. A operação pode ter sido concluída. Confira os dados antes de tentar novamente.',
+          'The server did not respond within 45 seconds. Your changes may have been saved. Check your data before trying again.')
+        : t('O servidor não respondeu em 45s. Tente novamente.', 'The server did not respond within 45 seconds. Try again.')),
       { status: 0, codigo: 'tempo_requisicao', resultadoIncerto: escrita });
     }
     throw e;
@@ -171,7 +177,7 @@ async function requisitar(caminho, { metodo = 'GET', corpo = null, query = null,
  */
 export async function api(caminho, opcoes = {}) {
   if (exigeLogin && !await garantirAcesso()) {
-    throw Object.assign(new Error('Sua sessão expirou ou é inválida. Faça login novamente.'), { status: 401 });
+    throw Object.assign(new Error(t('Sua sessão expirou ou é inválida. Faça login novamente.', 'Your session expired or is invalid. Sign in again.')), { status: 401 });
   }
   return requisitar(caminho, opcoes);
 }
@@ -226,17 +232,17 @@ export function categoriaPorId(id) {
 
 /** Opções de categoria com hierarquia visível no <select>. */
 export function opcoesCategoria({ incluirVazio = true, tipos = null } = {}) {
-  const opcoes = incluirVazio ? [{ valor: '', rotulo: '— sem categoria —' }] : [];
+  const opcoes = incluirVazio ? [{ valor: '', rotulo: t('— sem categoria —', '— no category —') }] : [];
   for (const raiz of estado.arvore) {
     if (tipos && !tipos.includes(raiz.tipo)) continue;
-    opcoes.push({ valor: raiz.categoria_id, rotulo: raiz.nome });
-    for (const f of raiz.filhas) opcoes.push({ valor: f.categoria_id, rotulo: `    ${f.nome}` });
+    opcoes.push({ valor: raiz.categoria_id, rotulo: nomeCategoria(raiz.categoria_id, raiz.nome) });
+    for (const f of raiz.filhas) opcoes.push({ valor: f.categoria_id, rotulo: `    ${nomeCategoria(f.categoria_id, f.nome)}` });
   }
   return opcoes;
 }
 
 export function opcoesConta({ incluirVazio = false, apenasAtivas = true, tipos = null } = {}) {
-  const opcoes = incluirVazio ? [{ valor: '', rotulo: '— todas as contas —' }] : [];
+  const opcoes = incluirVazio ? [{ valor: '', rotulo: t('— todas as contas —', '— all accounts —') }] : [];
   for (const c of estado.contas) {
     if (apenasAtivas && c.arquivada) continue;
     if (tipos && !tipos.includes(c.tipo)) continue;
@@ -284,7 +290,8 @@ export async function navegar(rota, { preservarModal = false } = {}) {
   marcarArea(destino.area);
   const area = conteudo();
   area.setAttribute('aria-busy', 'true');
-  anunciarNavegacao(`${preservarModal ? 'Atualizando' : 'Carregando'} ${tela.titulo}…`);
+  anunciarNavegacao(preservarModal ? t('Atualizando {tela}…', 'Updating {tela}…', { tela: tela.titulo })
+    : t('Carregando {tela}…', 'Loading {tela}…', { tela: tela.titulo }));
 
   try {
     resetarIndice();
@@ -344,19 +351,19 @@ export async function atualizar() {
   await navegar(rotaAtual(), { preservarModal: true });
 }
 
-const ERROS_DE_ACESSO = {
-  401: ['Sessão expirada', 'Entre na sua conta para continuar.'],
-  402: ['Assinatura sem acesso', 'Consulte o estado da sua assinatura.'],
-  403: ['Acesso negado', 'Você não tem permissão para abrir esta página.'],
-  404: ['Página indisponível', 'Não foi possível encontrar a página solicitada.'],
-};
+const errosDeAcesso = () => ({
+  401: [t('Sessão expirada', 'Session expired'), t('Entre na sua conta para continuar.', 'Sign in to continue.')],
+  402: [t('Assinatura sem acesso', 'Subscription access unavailable'), t('Consulte o estado da sua assinatura.', 'Check your subscription status.')],
+  403: [t('Acesso negado', 'Access denied'), t('Você não tem permissão para abrir esta página.', 'You do not have permission to open this page.')],
+  404: [t('Página indisponível', 'Page unavailable'), t('Não foi possível encontrar a página solicitada.', 'The requested page could not be found.')],
+});
 
 function telaDeErro(e, { abertura = false, repetir } = {}) {
-  let texto = ERROS_DE_ACESSO[e.status];
-  if (abertura && e.status === 404) texto = ['Conta indisponível', 'Confira o endereço da sua conta.'];
-  if (e.status >= 500) texto = ['Serviço indisponível', 'Tente novamente em instantes.'];
-  if (e.codigo === 'rede') texto = ['Sem conexão com o servidor', 'Verifique sua conexão e tente novamente.'];
-  const [titulo, mensagem] = texto ?? ['Não foi possível carregar a tela', e.message];
+  let texto = errosDeAcesso()[e.status];
+  if (abertura && e.status === 404) texto = [t('Conta indisponível', 'Account unavailable'), t('Confira o endereço da sua conta.', 'Check your account address.')];
+  if (e.status >= 500) texto = [t('Serviço indisponível', 'Service unavailable'), t('Tente novamente em instantes.', 'Try again shortly.')];
+  if (e.codigo === 'rede') texto = [t('Sem conexão com o servidor', 'Cannot connect to the server'), t('Verifique sua conexão e tente novamente.', 'Check your connection and try again.')];
+  const [titulo, mensagem] = texto ?? [t('Não foi possível carregar a tela', 'Could not load the page'), e.message];
   const entrar = e.status === 401;
   return el('section', { class: 'secao tela-erro' }, [
     el('div', { class: 'secao__corpo' }, [
@@ -365,8 +372,9 @@ function telaDeErro(e, { abertura = false, repetir } = {}) {
         el('p', { class: 'aviso aviso--erro', texto: mensagem }),
         e.status ? el('p', { class: 'secao__nota', texto: `HTTP ${e.status}` }) : null,
       ]),
+      abertura ? idiomaNaEntrada(() => telaDeErro(e, { abertura, repetir })) : null,
       el('button', {
-        type: 'button', class: 'botao', texto: entrar ? 'Entrar novamente' : 'Tentar novamente',
+        type: 'button', class: 'botao', texto: entrar ? t('Entrar novamente', 'Sign in again') : t('Tentar novamente', 'Try again'),
         'data-repetir-navegacao': !entrar && repetir ? '' : null,
         onclick: !entrar && repetir ? repetir : () => location.reload(),
       }),
@@ -418,7 +426,7 @@ export function finalizarExclusao(tela) {
   anunciarNavegacao('');
   area.replaceChildren(tela);
   history.replaceState(null, '', location.pathname);
-  document.title = 'Conta excluída · yFinnance';
+  document.title = t('Conta excluída · yFinnance', 'Account deleted · yFinnance');
   const titulo = tela.querySelector('h1');
   titulo.tabIndex = -1;
   titulo.focus();
@@ -434,29 +442,29 @@ export async function menuDaConta() {
   const nova = el('input', { type: 'password', class: 'entrada', autocomplete: 'new-password' });
   const erro = el('p', { class: 'campo__erro' });
 
-  modal('Sua conta', el('div', { class: 'formulario' }, [
+  modal(t('Sua conta', 'Your account'), el('div', { class: 'formulario' }, [
     el('div', { class: 'pauta' }, [
       el('div', { class: 'linha' }, [
-        el('span', { class: 'linha__rotulo', texto: 'E-mail' }),
+        el('span', { class: 'linha__rotulo', texto: t('E-mail', 'Email') }),
         el('span', { class: 'linha__valor linha__valor--esq', texto: eu?.usuario?.email ?? '—' }),
       ]),
       el('div', { class: 'linha' }, [
-        el('span', { class: 'linha__rotulo', texto: 'Sessões abertas' }),
+        el('span', { class: 'linha__rotulo', texto: t('Sessões abertas', 'Active sessions') }),
         el('span', { class: 'linha__valor', texto: String(abertas.length) }),
       ]),
     ]),
-    el('h4', { class: 'secao__titulo', texto: 'Trocar a senha' }),
-    el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: 'Senha atual' }), atual]),
+    el('h4', { class: 'secao__titulo', texto: t('Trocar a senha', 'Change your password') }),
+    el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: t('Senha atual', 'Current password') }), atual]),
     el('label', { class: 'campo' }, [
-      el('span', { class: 'campo__rotulo', texto: 'Nova senha' }), nova,
-      el('span', { class: 'campo__dica', texto: 'Trocar a senha encerra TODAS as sessões, inclusive esta — você entra de novo em seguida.' }),
+      el('span', { class: 'campo__rotulo', texto: t('Nova senha', 'New password') }), nova,
+      el('span', { class: 'campo__dica', texto: t('Trocar a senha encerra TODAS as sessões, inclusive esta — você entra de novo em seguida.', 'Changing your password signs you out of every session, including this one. You can sign in again afterward.') }),
     ]),
     erro,
   ]), {
     largura: '28rem',
     acoes: [
       el('button', {
-        type: 'button', class: 'botao botao--perigo', texto: 'Sair',
+        type: 'button', class: 'botao botao--perigo', texto: t('Sair', 'Sign out'),
         onclick: async (e) => {
           const acao = e.currentTarget;
           acao.disabled = true;
@@ -468,9 +476,9 @@ export async function menuDaConta() {
           }
         },
       }),
-      el('button', { type: 'button', class: 'botao botao--fantasma', texto: 'Fechar', onclick: fecharModal }),
+      el('button', { type: 'button', class: 'botao botao--fantasma', texto: t('Fechar', 'Close'), onclick: fecharModal }),
       el('button', {
-        type: 'button', class: 'botao botao--forte', texto: 'Trocar senha',
+        type: 'button', class: 'botao botao--forte', texto: t('Trocar senha', 'Change password'),
         onclick: async () => {
           erro.textContent = '';
           try {
@@ -551,14 +559,14 @@ function atalhos() {
 function mostrarAtalhos() {
   import('./componentes.js').then(({ modal, el: e2 }) => {
     const linhas = [
-      ['N', 'novo lançamento'],
-      ['/', 'buscar'],
-      ['G depois a tecla', 'ir para a tela'],
-      ['Esc', 'fechar janela'],
-      ['?', 'esta ajuda'],
+      ['N', t('novo lançamento', 'New transaction')],
+      ['/', t('buscar', 'Search')],
+      [t('G depois a tecla', 'G then the key'), t('ir para a tela', 'Open a page')],
+      ['Esc', t('fechar janela', 'Close window')],
+      ['?', t('esta ajuda', 'Show this help')],
       ...ORDEM_TELAS.filter((n) => TELAS[n].tecla).map((n) => [`G ${TELAS[n].tecla}`, TELAS[n].titulo]),
     ];
-    modal('Atalhos de teclado', e2('div', { class: 'pauta' }, linhas.map(([k, v]) => e2('div', { class: 'linha' }, [
+    modal(t('Atalhos de teclado', 'Keyboard shortcuts'), e2('div', { class: 'pauta' }, linhas.map(([k, v]) => e2('div', { class: 'linha' }, [
       e2('span', { class: 'linha__rotulo', texto: v }),
       e2('span', { class: 'linha__valor', texto: k }),
     ]))), { largura: '28rem' });
@@ -576,6 +584,70 @@ function mostrarAtalhos() {
  * depois de `recarregarBase()`, que precisa de sessão. A tela que dá a sessão
  * não pode depender dela.
  */
+function localizarPagina() {
+  const textos = [
+    ['.pular', t('Pular para o conteúdo', 'Skip to content')],
+    ['#conteudo .carregando', t('Preparando suas contas…', 'Getting your accounts ready…')],
+  ];
+  for (const [seletor, texto] of textos) {
+    const no = document.querySelector(seletor);
+    if (no) no.textContent = texto;
+  }
+  const rotulos = [
+    ['.lateral .marca', t('yFinnance, ir para o Resumo', 'yFinnance, go to Home')],
+    ['#menu', t('Navegação principal', 'Main navigation')],
+    ['#conteudo', t('Conteúdo da tela', 'Page content')],
+    ['.barra-inferior', t('Navegação principal no celular', 'Mobile navigation')],
+  ];
+  for (const [seletor, rotulo] of rotulos) document.querySelector(seletor)?.setAttribute('aria-label', rotulo);
+}
+
+function idiomaNaEntrada(montar) {
+  return seletorIdioma((valor) => {
+    const anterior = conteudo().querySelector('form');
+    const campos = ['email', 'nome', 'senha', 'plano'];
+    const valores = anterior ? new FormData(anterior) : null;
+    definirIdioma(valor);
+    localizarPagina();
+    conteudo().replaceChildren(montar());
+    const atual = conteudo().querySelector('form');
+    if (atual && valores) {
+      for (const nome of campos) {
+        const campo = atual.elements.namedItem(nome);
+        if (campo && valores.has(nome)) campo.value = valores.get(nome);
+      }
+    }
+    conteudo().querySelector('select[name="idioma"]')?.focus();
+  });
+}
+
+export async function salvarIdiomaDoPerfil(idioma) {
+  if (!idiomaValido(idioma)) return;
+  if (estaLogado()) {
+    await api('/api/auth/idioma', { metodo: 'PUT', corpo: { idioma } });
+  }
+  definirIdioma(idioma);
+  if (estado.assinaturaBloqueada) {
+    estado.assinaturaBloqueada.mensagem = erroDaApi(estado.assinaturaBloqueada.mensagemOriginal, 402);
+  }
+  localizarPagina();
+  montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.() });
+  atualizarAssistenteNaLateral();
+  await navegar('mais');
+  conteudo().querySelector('select[name="idioma"]')?.focus();
+}
+
+async function carregarIdiomaDaConta() {
+  if (!estaLogado()) return;
+  const eu = await api('/api/auth/eu').catch(() => null);
+  const idioma = eu?.usuario?.idioma;
+  if (idiomaValido(idioma)) {
+    definirIdioma(idioma);
+  } else if (eu?.usuario && preferenciaLocal()) {
+    await api('/api/auth/idioma', { metodo: 'PUT', corpo: { idioma: idiomaAtual() } }).catch(() => null);
+  }
+}
+
 function telaDeEntrada({ criar }) {
   const ofereceCadastro = !criar && !prefixoDaConta && location.origin === 'https://yfinnance.vercel.app';
   const erro = el('p', { class: 'campo__erro' });
@@ -583,7 +655,9 @@ function telaDeEntrada({ criar }) {
   const senha = el('input', { type: 'password', name: 'senha', class: 'entrada', autocomplete: criar ? 'new-password' : 'current-password', required: 'required' });
   const nome = el('input', { type: 'text', name: 'nome', class: 'entrada', autocomplete: 'name' });
 
+  const seletor = idiomaNaEntrada(() => telaDeEntrada({ criar }));
   const enviar = async () => {
+    seletor.disabled = true;
     erro.textContent = '';
     try {
       const r = await requisitar(criar ? '/api/auth/registrar' : '/api/auth/login', {
@@ -597,10 +671,10 @@ function telaDeEntrada({ criar }) {
       erro.textContent = e.message;
       senha.value = '';
       senha.focus();
-    }
+    } finally { seletor.disabled = false; }
   };
 
-  const acao = botaoAcao(criar ? 'Criar conta e entrar' : 'Entrar', async (ev) => {
+  const acao = botaoAcao(criar ? t('Criar conta e entrar', 'Create account and sign in') : t('Entrar', 'Sign in'), async (ev) => {
     ev.preventDefault();
     if (formulario.reportValidity()) await enviar();
   }, { largo: true });
@@ -609,11 +683,11 @@ function telaDeEntrada({ criar }) {
     class: 'entrada-conta',
     onsubmit: (ev) => { ev.preventDefault(); acao.click(); },
   }, [
-    el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: 'E-mail' }), email]),
-    criar ? el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: 'Nome' }), nome]) : null,
+    el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: t('E-mail', 'Email') }), email]),
+    criar ? el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: t('Nome', 'Name') }), nome]) : null,
     el('label', { class: 'campo' }, [
-      el('span', { class: 'campo__rotulo', texto: 'Senha' }), senha,
-      criar ? el('span', { class: 'campo__dica', texto: 'Use pelo menos 10 caracteres. Uma frase é mais fácil de lembrar.' }) : null,
+      el('span', { class: 'campo__rotulo', texto: t('Senha', 'Password') }), senha,
+      criar ? el('span', { class: 'campo__dica', texto: t('Use pelo menos 10 caracteres. Uma frase é mais fácil de lembrar.', 'Use at least 10 characters. A passphrase is easier to remember.') }) : null,
     ]),
     erro, acao,
   ]);
@@ -622,31 +696,32 @@ function telaDeEntrada({ criar }) {
   return el('div', { class: 'entrar' }, [
     el('div', { class: 'entrar__conteudo' }, [
       el('div', { class: 'entrar__marca' }, [marcaY({ tamanho: 56 }), el('span', { texto: 'yFinnance' })]),
-      el('h1', { class: 'entrar__titulo', texto: criar ? 'Crie a sua conta' : 'Entre na sua conta' }),
-      el('p', { class: 'entrar__sub', texto: criar ? 'Comece a cuidar do seu dinheiro, um passo de cada vez.' : 'Que bom ter você por aqui. Vamos olhar suas contas?' }),
+      el('h1', { class: 'entrar__titulo', texto: criar ? t('Crie a sua conta', 'Create your account') : t('Entre na sua conta', 'Sign in to your account') }),
+      el('p', { class: 'entrar__sub', texto: criar ? t('Comece a cuidar do seu dinheiro, um passo de cada vez.', 'Start managing your money one step at a time.') : t('Que bom ter você por aqui. Vamos olhar suas contas?', 'Welcome back. Ready to check your finances?') }),
+      seletor,
       cartao(formulario, { classe: 'entrar__cartao' }),
       ofereceCadastro ? el('a', {
         class: 'botao entrar__cadastro',
         href: '/?cadastro=1',
-        texto: 'Criar conta',
+        texto: t('Criar conta', 'Create account'),
       }) : null,
-      el('p', { class: 'entrar__rodape', texto: 'Seu dinheiro com mais clareza.' }),
+      el('p', { class: 'entrar__rodape', texto: t('Seu dinheiro com mais clareza.', 'See your finances more clearly.') }),
     ]),
   ]);
 }
 
 function previaDoCadastro() {
   return el('section', { class: 'cadastro__previa' }, [
-    el('h2', { texto: 'Suas finanças em ordem.' }),
-    el('p', { texto: 'Acompanhe suas contas, organize os gastos e planeje o mês em um só lugar.' }),
+    el('h2', { texto: t('Suas finanças em ordem.', 'Get your finances organized.') }),
+    el('p', { texto: t('Acompanhe suas contas, organize os gastos e planeje o mês em um só lugar.', 'Track your accounts, organize spending, and plan your month in one place.') }),
     el('div', { class: 'cadastro__exemplo', 'aria-hidden': 'true' }, [
       el('div', { class: 'cadastro__exemplo-topo' }, [
-        el('span', { texto: 'Visão do mês' }),
-        el('span', { class: 'cadastro__exemplo-legenda', texto: 'Exemplo' }),
+        el('span', { texto: t('Visão do mês', 'Monthly overview') }),
+        el('span', { class: 'cadastro__exemplo-legenda', texto: t('Exemplo', 'Example') }),
       ]),
       el('p', { class: 'cadastro__exemplo-saldo' }, [
-        el('span', { texto: 'Saldo disponível' }),
-        el('strong', { texto: 'R$ 2.480,00' }),
+        el('span', { texto: t('Saldo disponível', 'Available balance') }),
+        el('strong', { texto: brl(248000) }),
       ]),
       el('div', { class: 'cadastro__grafico' }, [1, 2, 3, 4, 5, 6, 7, 8].map(() => el('span'))),
     ]),
@@ -665,29 +740,27 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
   const nome = el('input', { type: 'text', name: 'nome', class: 'entrada', autocomplete: 'name' });
   if (checkout) senha.minLength = 10;
   const formulario = el('form', { class: 'entrada-conta' });
-  const titulos = { concluir: 'Finalize sua conta', plano: 'Crie sua conta', entrar: 'Entre na sua conta' };
-  const ctas = { concluir: 'Criar conta e entrar', plano: oferta?.url_cadastro ? 'Continuar para cadastro' : 'Iniciar teste grátis', entrar: 'Entrar' };
-  const pendencias = { concluir: 'Criando sua conta…', plano: 'Abrindo o Stripe…', entrar: 'Entrando…' };
+  const titulos = { concluir: t('Finalize sua conta', 'Finish setting up your account'), plano: t('Crie sua conta', 'Create your account'), entrar: t('Entre na sua conta', 'Sign in to your account') };
+  const ctas = { concluir: t('Criar conta e entrar', 'Create account and sign in'), plano: oferta?.url_cadastro ? 'Continuar para cadastro' : t('Iniciar teste grátis', 'Start free trial'), entrar: t('Entrar', 'Sign in') };
+  const pendencias = { concluir: t('Criando sua conta…', 'Creating your account…'), plano: t('Abrindo o Stripe…', 'Opening Stripe…'), entrar: t('Entrando…', 'Signing in…') };
   const planos = oferta?.planos ?? (oferta?.plano ? [oferta.plano] : []);
   const planoInicial = planos.find((plano) => plano.id === parametrosDaConta.get('plano')) ?? planos[0];
   const temPlanos = planos.length > 0;
   const dias = oferta?.dias_de_teste;
-  const periodoDeTeste = dias === 1 ? '1 dia' : dias + ' dias';
+  const periodoDeTeste = dias === 1 ? t('1 dia', '1 day') : t('{dias} dias', '{dias} days', { dias: inteiro(dias) });
   const subtitulos = {
-    concluir: 'Defina seu nome e senha para acessar o yFinnance.',
-    plano: temPlanos ? `${periodoDeTeste} grátis, sem precisar de cartão.` : null,
-    entrar: 'Acesse sua conta para acompanhar suas finanças.',
+    concluir: t('Defina seu nome e senha para acessar o yFinnance.', 'Set your name and password to access yFinnance.'),
+    plano: temPlanos ? t('{periodo} grátis, sem precisar de cartão.', '{periodo} free, no card required.', { periodo: periodoDeTeste }) : null,
+    entrar: t('Acesse sua conta para acompanhar suas finanças.', 'Sign in to keep track of your finances.'),
   };
   if (etapa === 'plano') {
     if (temPlanos) {
       const termos = el('p', { class: 'cadastro__dica', id: 'cadastro-plano-termos', texto: oferta.teste
-        ? 'O Checkout é de teste e não faz cobranças reais.'
-        : 'Após o teste, adicione um meio de pagamento para manter o acesso.' });
+        ? t('O Checkout é de teste e não faz cobranças reais.', 'This is a test checkout. You won’t be charged.')
+        : t('Após o teste, adicione um meio de pagamento para manter o acesso.', 'After the trial, add a payment method to keep access.') });
       const cartoes = planos.map((plano, i) => {
-        const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: plano.moeda.toUpperCase() });
-        const unidades = { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'], year: ['ano', 'anos'] };
-        const unidade = unidades[plano.intervalo];
-        const periodo = plano.intervalo_total === 1 ? unidade?.[0] : plano.intervalo_total + ' ' + unidade?.[1];
+        const formatarPreco = (centavos) => moeda(centavos, plano.moeda, { unidadeMenor: true });
+        const periodo = periodoDeCobranca(plano.intervalo, plano.intervalo_total);
         const nomeId = `cadastro-plano-nome-${i}`;
         const detalhesId = `cadastro-plano-detalhes-${i}`;
         const escolha = el('input', {
@@ -696,18 +769,18 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
           'aria-describedby': `${detalhesId} cadastro-plano-termos`,
         });
         const economia = plano.economia_centavos > 0
-          ? `Economize ${moeda.format(plano.economia_centavos / 100)} por renovação` : '';
+          ? t('Economize {valor} por renovação', 'Save {valor} per renewal', { valor: formatarPreco(plano.economia_centavos) }) : '';
         if (plano.nivel) escolha.setAttribute('aria-labelledby', `cadastro-nivel-${plano.nivel} ${nomeId}`);
         return el('label', { class: 'cadastro__plano' }, [
-          el('span', { class: 'cadastro__plano-topo' }, [el('span', { id: nomeId, texto: plano.nome }), escolha]),
+          el('span', { class: 'cadastro__plano-topo' }, [el('span', { id: nomeId, texto: nomeDoCiclo(plano.intervalo, plano.intervalo_total, plano.nome) }), escolha]),
           el('span', { id: detalhesId, class: 'cadastro__plano-detalhes' }, [
             el('span', { class: 'cadastro__preco' }, [
-              el('strong', { texto: moeda.format(plano.centavos / 100) }),
-              el('span', { texto: plano.intervalo_total === 1 ? 'por ' + periodo : 'a cada ' + periodo }),
+              el('strong', { texto: formatarPreco(plano.centavos) }),
+              el('span', { texto: periodo }),
             ]),
             economia ? el('span', { class: 'cadastro__dica', texto: economia }) : null,
             plano.nivel && plano.intervalo === 'year' ? el('span', {
-              class: 'cadastro__maior-economia', texto: 'Maior economia',
+              class: 'cadastro__maior-economia', texto: t('Maior economia', 'Best value'),
             }) : null,
           ]),
         ]);
@@ -715,30 +788,30 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
       const grade = (itens) => el('div', { class: itens.length > 1 ? 'cadastro__grade-planos' : '' }, itens);
       const grupos = planos[0].nivel ? ['basico', 'plus'].map((nivel) => {
         const id = `cadastro-nivel-${nivel}`;
-        const comum = 'Gerencie contas e cartões, registre lançamentos no app, acompanhe faturas e consulte relatórios.';
+        const comum = t('Gerencie contas e cartões, registre lançamentos no app, acompanhe faturas e consulte relatórios.', 'Manage accounts and cards, log transactions in the app, track card bills, and view reports.');
         return el('section', { class: 'cadastro__oferta', 'aria-labelledby': id }, [
-          el('h2', { id, texto: nivel === 'plus' ? 'Plus' : 'Básico' }),
+          el('h2', { id, texto: nivel === 'plus' ? 'Plus' : t('Básico', 'Basic') }),
           el('p', { class: 'cadastro__dica', texto: comum }),
           nivel === 'plus' ? el('p', {
-            class: 'cadastro__beneficio-plus', texto: 'Registre lançamentos pelo bot do yFinnance no Telegram.',
+            class: 'cadastro__beneficio-plus', texto: t('Registre lançamentos pelo bot do yFinnance no Telegram.', 'Log transactions through the yFinnance Telegram bot.'),
           }) : null,
           grade(cartoes.filter((_, i) => planos[i].nivel === nivel)),
         ]);
       }) : [grade(cartoes)];
       formulario.append(el('fieldset', { class: 'cadastro__planos' }, [
-        el('legend', { texto: 'Escolha seu plano' }),
+        el('legend', { texto: t('Escolha seu plano', 'Choose a plan') }),
         ...grupos,
         termos,
       ]));
     } else {
       formulario.append(el('p', { class: 'cadastro__indisponivel', role: 'status' }, [
-        cadastroFechado ? 'O cadastro está fechado no momento.' : 'O plano está indisponível no momento. ',
-        cadastroFechado ? null : el('a', { class: 'cadastro__link', href: '/?cadastro=1', texto: 'Tentar novamente' }),
+        cadastroFechado ? t('O cadastro está fechado no momento.', 'Sign-ups are currently closed.') : t('O plano está indisponível no momento. ', 'The plan is currently unavailable. '),
+        cadastroFechado ? null : el('a', { class: 'cadastro__link', href: '/?cadastro=1', texto: t('Tentar novamente', 'Try again') }),
       ]));
     }
   } else if (etapa === 'concluir') {
-    formulario.append(campo('Seu nome', nome), campo('Crie uma senha', senha, 'Use pelo menos 10 caracteres.'));
-  } else formulario.append(campo('E-mail', email), campo('Senha', senha));
+    formulario.append(campo(t('Seu nome', 'Your name'), nome), campo(t('Crie uma senha', 'Create a password'), senha, t('Use pelo menos 10 caracteres.', 'Use at least 10 characters.')));
+  } else formulario.append(campo(t('E-mail', 'Email'), email), campo(t('Senha', 'Password'), senha));
 
   const rotuloAcao = el('span', { texto: ctas[etapa] });
   const acao = el('button', { type: 'submit', class: 'cadastro__acao' }, [rotuloAcao, icone('seta_direita', { tamanho: 21 })]);
@@ -746,13 +819,14 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
   if (etapa !== 'plano' || temPlanos) {
     formulario.append(acao);
     if (etapa === 'plano') formulario.append(el('p', { class: 'cadastro__stripe' }, [
-      icone('cartao', { tamanho: 17 }), 'Checkout seguro com Stripe',
+      icone('cartao', { tamanho: 17 }), t('Checkout seguro com Stripe', 'Secure checkout with Stripe'),
     ]));
   }
+  const seletor = idiomaNaEntrada(() => telaDeCadastro({ oferta, checkout, criar, cadastroFechado }));
   formulario.addEventListener('submit', async (evento) => {
     evento.preventDefault();
     if (acao.disabled || (etapa === 'plano' && !temPlanos)) return;
-    acao.disabled = true;
+    seletor.disabled = acao.disabled = true;
     rotuloAcao.textContent = pendencias[etapa];
     erro.textContent = '';
     try {
@@ -765,18 +839,18 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
           return;
         }
         const r = await requisitar('/api/cadastro/checkout', { metodo: 'POST', corpo: { plano } });
-        if (new URL(r.url).origin !== 'https://checkout.stripe.com') throw new Error('O Checkout retornou um endereço inesperado.');
+        if (new URL(r.url).origin !== 'https://checkout.stripe.com') throw new Error(t('O Checkout retornou um endereço inesperado.', 'Checkout returned an unexpected address.'));
         location.assign(r.url);
       } else {
         const r = await requisitar('/api/cadastro/' + etapa, {
           metodo: 'POST', corpo: checkout ? { checkout, nome: nome.value, senha: senha.value } : { email: email.value, senha: senha.value },
         });
-        if (!/^\/\?conta=[a-z0-9][a-z0-9-]{2,55}$/.test(r.destino)) throw new Error('O aplicativo retornou um endereço inesperado.');
+        if (!/^\/\?conta=[a-z0-9][a-z0-9-]{2,55}$/.test(r.destino)) throw new Error(t('O aplicativo retornou um endereço inesperado.', 'The app returned an unexpected address.'));
         location.assign(r.destino);
       }
     } catch (e) { erro.textContent = e.message; }
     finally {
-      acao.disabled = false;
+      seletor.disabled = acao.disabled = false;
       rotuloAcao.textContent = ctas[etapa];
     }
   });
@@ -784,9 +858,10 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
   return el('div', { class: 'cadastro' }, [
     el('header', { class: 'cadastro__topo' }, [
       el('a', { href: '/', class: 'cadastro__marca' }, [marcaY({ tamanho: 37 }), 'yFinnance']),
+      seletor,
       el('a', {
         href: entrando ? '/?cadastro=1' : '/', class: 'cadastro__link cadastro__alternar',
-        texto: entrando ? 'Criar conta' : 'Já tenho uma conta',
+        texto: entrando ? t('Criar conta', 'Create account') : t('Já tenho uma conta', 'I already have an account'),
       }),
     ]),
     el('div', { class: 'cadastro__corpo' }, [
@@ -805,6 +880,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
 async function iniciar() {
   try {
   aplicar(preferenciaDeTema());
+  localizarPagina();
   if (!prefixoDaConta) {
     const checkout = parametrosDaConta.get('checkout');
     const criar = parametrosDaConta.get('cadastro') === '1';
@@ -831,8 +907,9 @@ async function iniciar() {
     document.body.classList.add('sem-casca');
     conteudo().replaceChildren(el('section', { class: 'secao tela-erro' }, [
       el('div', { class: 'secao__corpo' }, [
-        el('h1', { class: 'secao__titulo', texto: 'Conclua o cadastro pelo Checkout' }),
-        el('p', { class: 'secao__nota', texto: 'Abra o link de conclusão do Checkout no mesmo navegador em que iniciou a assinatura.' }),
+        el('h1', { class: 'secao__titulo', texto: t('Conclua o cadastro pelo Checkout', 'Finish signing up through Checkout') }),
+        el('p', { class: 'secao__nota', texto: t('Abra o link de conclusão do Checkout no mesmo navegador em que iniciou a assinatura.', 'Open the Checkout completion link in the same browser you used to start your subscription.') }),
+        seletorIdioma((valor) => { definirIdioma(valor); void iniciar(); }),
       ]),
     ]));
     return;
@@ -857,6 +934,8 @@ async function iniciarApp() {
     conteudo().replaceChildren(telaDeErro({ status: 401 }));
     return;
   }
+  await carregarIdiomaDaConta();
+  localizarPagina();
   document.body.classList.remove('sem-casca');
   montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.() });
   if (!eventosInstalados) {
@@ -872,7 +951,9 @@ async function iniciarApp() {
   try { await recarregarBase(); }
   catch (e) {
     if (e.status === 402 && estaLogado()) {
-      estado.assinaturaBloqueada = { estado: e.assinatura, mensagem: e.message };
+      estado.assinaturaBloqueada = {
+        estado: e.assinatura, mensagem: e.message, mensagemOriginal: e.dados?.erro,
+      };
       document.body.classList.add('sem-casca');
       await navegar(rotaAtual());
     } else {
@@ -887,7 +968,7 @@ async function iniciarApp() {
     area: conteudo(), estado, api, tenant: tenantAtual(), abrirLancamento,
     aoConcluir: async () => {
       try { await recarregarBase(); }
-      catch { aviso('Não deu para atualizar as contas. Recarregue a página para tentar novamente.', 'erro'); }
+      catch { aviso(t('Não deu para atualizar as contas. Recarregue a página para tentar novamente.', 'Could not update your accounts. Reload the page to try again.'), 'erro'); }
       document.body.classList.remove('sem-casca', 'primeiro-acesso-ativo');
       history.replaceState(null, '', '#/resumo');
       await navegar('resumo');
@@ -913,12 +994,12 @@ async function iniciarApp() {
 function barraDeEstado() {
   const i = estado.info;
   return [
-    el('span', { title: i.integridade.ok ? 'Banco íntegro' : 'Falha na verificação de integridade' }, [
+    el('span', { title: i.integridade.ok ? t('Banco íntegro', 'Database healthy') : t('Falha na verificação de integridade', 'Database integrity check failed') }, [
       el('span', { class: `pip ${i.integridade.ok ? 'pip--ok' : 'pip--erro'}` }),
-      i.integridade.ok ? 'Íntegro' : 'Problema',
+      i.integridade.ok ? t('Íntegro', 'Healthy') : t('Problema', 'Issue'),
     ]),
-    el('span', { texto: `${i.banco.linhas.transacoes} lanç.` }),
-    el('span', { texto: `${i.banco.linhas.contas} conta(s)` }),
+    el('span', { texto: t('{n} lanç.', '{n} transactions', { n: inteiro(i.banco.linhas.transacoes) }) }),
+    el('span', { texto: t('{n} conta(s)', '{n} accounts', { n: inteiro(i.banco.linhas.contas) }) }),
   ];
 }
 

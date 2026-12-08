@@ -280,6 +280,7 @@ const idDeEntrada = (valor) => {
 const publico = (u) => (u ? {
   usuario_id: u.usuario_id, email: u.email, nome: u.nome, papel: u.papel,
   ativo: u.ativo, ultimo_acesso_em: u.ultimo_acesso_em, criado_em: u.criado_em,
+  idioma: u.idioma ?? null,
 } : null);
 
 /**
@@ -299,11 +300,27 @@ export async function quantosUsuarios(db) {
 
 export async function porEmail(db, email) {
   const alvo = String(email ?? '').trim().toLowerCase();
-  return comIds(await db.um('select * from usuarios where email = $1', [alvo]));
+  return comIds(await db.um(`select u.*, p.idioma from usuarios u
+    left join preferencias_usuario p using (usuario_id) where u.email = $1`, [alvo]));
 }
 
 export async function porId(db, id) {
-  return comIds(await db.um('select * from usuarios where usuario_id = $1', [idDeEntrada(id)]));
+  return comIds(await db.um(`select u.*, p.idioma from usuarios u
+    left join preferencias_usuario p using (usuario_id) where u.usuario_id = $1`, [idDeEntrada(id)]));
+}
+
+export function definirIdioma(db, id, idioma) {
+  if (idioma !== 'pt-BR' && idioma !== 'en-US') {
+    throw new ErroDeDominio('idioma inválido', { campo: 'idioma' });
+  }
+  const usuarioId = idDeEntrada(id);
+  return transacao(db, async (b) => {
+    await b.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`idioma:${b.schema}:${usuarioId}`]);
+    const existente = await b.um('update preferencias_usuario set idioma = $1 where usuario_id = $2 returning idioma',
+      [idioma, usuarioId]);
+    return existente ?? b.um('insert into preferencias_usuario (usuario_id, idioma) values ($1, $2) returning idioma',
+      [usuarioId, idioma]);
+  });
 }
 
 /**

@@ -9,6 +9,7 @@
  *
  * Parcelamentos usam a mesma chave e o mesmo congelamento do lançamento simples.
  */
+import { t as tr } from './idioma.js';
 import * as F from './formato.js';
 
 const CAMPOS = ['valor', 'descricao', 'sentido', 'categoria_id', 'conta_id', 'data', 'data_caixa', 'metodo', 'parcelas', 'observacao', 'contraparte', 'tags', 'conciliado'];
@@ -103,10 +104,10 @@ export function criarLancamento({ api, uuid, hojeISO, contas, transacao = null, 
 
   /** Monta o pedido a partir dos campos; erro de forma volta antes da rede. */
   function montar() {
-    if (dados.conta_id == null) throw Object.assign(new Error('Crie uma conta antes de lançar. Sem conta, não há onde o dinheiro entrar ou sair.'), { campo: 'conta_id' });
+    if (dados.conta_id == null) throw Object.assign(new Error(tr('Crie uma conta antes de lançar. Sem conta, não há onde o dinheiro entrar ou sair.', 'Add an account before recording a transaction so there is a place for the money to move in or out.')), { campo: 'conta_id' });
     let centavos;
-    try { centavos = Math.abs(F.paraCentavos(dados.valor)); } catch (e) { throw Object.assign(new Error(`Valor: ${e.message}.`), { campo: 'valor' }); }
-    if (centavos === 0) throw Object.assign(new Error('Informe um valor maior que zero.'), { campo: 'valor' });
+    try { centavos = Math.abs(F.paraCentavos(dados.valor)); } catch (e) { throw Object.assign(new Error(tr('Valor: {erro}.', 'Amount: {erro}.', { erro: e.message })), { campo: 'valor' }); }
+    if (centavos === 0) throw Object.assign(new Error(tr('Informe um valor maior que zero.', 'Enter an amount greater than zero.')), { campo: 'valor' });
     const valor = dados.sentido === 'entrada' ? centavos : -centavos;
     const comuns = {
       categoria_id: dados.categoria_id == null ? null : Number(dados.categoria_id),
@@ -133,7 +134,7 @@ export function criarLancamento({ api, uuid, hojeISO, contas, transacao = null, 
 
     const n = Number(String(dados.parcelas).trim() || '1');
     if (!/^\d+$/.test(String(dados.parcelas).trim() || '1') || n < 1 || n > 99) {
-      throw Object.assign(new Error('Parcelas: use 1 (à vista) ou um número inteiro de 2 a 99.'), { campo: 'parcelas' });
+      throw Object.assign(new Error(tr('Parcelas: use 1 (à vista) ou um número inteiro de 2 a 99.', 'Use 1 for a single payment or a whole number from 2 to 99 for installments.')), { campo: 'parcelas' });
     }
     if (n > 1) {
       return {
@@ -170,11 +171,11 @@ export function criarLancamento({ api, uuid, hojeISO, contas, transacao = null, 
       if (pedido.tipo === 'simples' || pedido.tipo === 'parcelamento') {
         pendente = pedido;
         return falhar(ehSessao(e)
-          ? 'Sua sessão precisa ser renovada. Entre de novo e toque em Tentar de novo: o reenvio usa o mesmo lançamento e não duplica.'
-          : 'Não deu para confirmar se o lançamento foi gravado. Tente de novo: o reenvio usa o mesmo lançamento e não duplica.');
+          ? tr('Sua sessão precisa ser renovada. Entre de novo e toque em Tentar de novo: o reenvio usa o mesmo lançamento e não duplica.', 'Sign in again to renew your session, then choose Try again. Retrying will use the same transaction and avoid duplicates.')
+          : tr('Não deu para confirmar se o lançamento foi gravado. Tente de novo: o reenvio usa o mesmo lançamento e não duplica.', 'Could not confirm that the transaction was saved. Try again to use the same transaction and avoid duplicates.'));
       }
       incerto = true;
-      return falhar('Não deu para confirmar se a alteração foi gravada. Tente de novo.');
+      return falhar(tr('Não deu para confirmar se a alteração foi gravada. Tente de novo.', 'Could not confirm that your changes were saved. Try again.'));
     }
   }
 

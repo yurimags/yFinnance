@@ -1,3 +1,5 @@
+import { idiomaAtual } from './idioma.js';
+
 export function progressoOrcamento(item) {
   const { disponivel_centavos: disponivel, gasto_centavos: gasto, restante_centavos: restante } = item;
   const fracao = disponivel > 0 ? gasto / disponivel : Number(gasto > 0);
@@ -41,20 +43,20 @@ export function recorrenciasDoMes(assinaturas, projecoes, linhas, hoje) {
     .filter(({ assinatura, vinculado, valorMes }) => vinculado || valorMes !== 0
       || (assinatura.ativa === 1 && (!assinatura.data_fim || assinatura.data_fim >= hoje)))
     .sort((a, b) => (a.vencimento ?? '9999').localeCompare(b.vencimento ?? '9999')
-      || a.assinatura.nome?.localeCompare(b.assinatura.nome, 'pt-BR') || 0);
+      || a.assinatura.nome?.localeCompare(b.assinatura.nome, idiomaAtual()) || 0);
   return { itens, total: itens.reduce((soma, i) => soma + i.valorMes, 0) };
 }
 
 export function parcelasPorMes(detalhes, hoje) {
   const grupos = new Map();
-  for (const { parcelamento_id: id, descricao, parcelas } of detalhes) {
+  for (const { parcelamento_id: id, descricao, conta_id, parcelas } of detalhes) {
     for (const parcela of parcelas) {
       if (parcela.data <= hoje) continue;
       const mes = parcela.data.slice(0, 7);
       const grupo = grupos.get(mes) ?? { mes, total: 0, itens: [] };
       const valor = -parcela.valor_centavos;
       grupo.total += valor;
-      grupo.itens.push({ ...parcela, id, descricao, valor });
+      grupo.itens.push({ ...parcela, id, descricao, valor, ...(conta_id == null ? {} : { conta_id }) });
       grupos.set(mes, grupo);
     }
   }

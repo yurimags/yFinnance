@@ -38,6 +38,8 @@ test('adesão do titular beta usa o Checkout confirmado no mesmo tenant e não a
   });
   let sessao;
   let sessoesCriadas = 0;
+  let perderPrimeiraResposta = true;
+  const sessoesPorChave = new Map();
   const ctx = {
     registro, db, tenant, stripe, assinante: anterior, resolvedor: { origemCadastro: origem },
     buscarStripe: async (url, opcoes) => {
@@ -72,7 +74,14 @@ test('adesão do titular beta usa o Checkout confirmado no mesmo tenant e não a
       assert.equal(corpo.get('customer_email'), email);
       assert.equal(corpo.get('subscription_data[trial_period_days]'), '3');
       assert.equal(corpo.get('line_items[0][price]'), 'price_p1');
-      assert.match(opcoes.headers['Idempotency-Key'], /yf-adesao/);
+      const chave = opcoes.headers['Idempotency-Key'];
+      assert.match(chave, /yf-adesao/);
+      if (sessoesPorChave.has(chave)) {
+        assert.equal(opcoes.body, sessoesPorChave.get(chave), 'retomada usa os parâmetros originais no Stripe');
+        return Response.json(sessao);
+      }
+      sessoesPorChave.set(chave, opcoes.body);
+      assert.equal(corpo.get('locale'), sessoesCriadas === 0 ? 'en' : 'pt-BR');
       sessoesCriadas++;
       sessao = {
         id: 'cs_live_' + sessoesCriadas, mode: 'subscription', livemode: true, status: 'open',
@@ -80,11 +89,16 @@ test('adesão do titular beta usa o Checkout confirmado no mesmo tenant e não a
         client_reference_id: corpo.get('client_reference_id'), customer_email: email,
         line_items: { has_more: false, data: [{ quantity: 1, price: { id: 'price_p1' } }] },
       };
+      if (perderPrimeiraResposta) {
+        perderPrimeiraResposta = false;
+        throw new TypeError('resposta do Stripe perdida');
+      }
       return Response.json(sessao);
     },
   };
   const req = { headers: { host: new URL(origem).host } };
   const arg = { ctx, usuario, req, corpo: { plano: 'price_p1' } };
+  const argIngles = { ...arg, req: { headers: { ...req.headers, 'accept-language': 'en-US' } } };
   const leitura = await consultarCobranca(arg);
   assert.equal(leitura.atual.teste, true);
   assert.equal(leitura.atual.centavos, 990);
@@ -92,6 +106,7 @@ test('adesão do titular beta usa o Checkout confirmado no mesmo tenant e não a
   assert.equal(leitura.pode_aderir, true);
   await assert.rejects(abrirAdesao({ ...arg, usuario: { sub: 100_000_000 } }), { status: 403 });
   await assert.rejects(async () => abrirAdesao({ ...arg, ctx: { ...ctx, stripe: { ...stripe, livemode: false } } }), { status: 404 });
+  await assert.rejects(abrirAdesao(argIngles), /resposta do Stripe perdida/);
   const paralelas = await Promise.all([abrirAdesao(arg), abrirAdesao(arg)]);
   assert.deepEqual(paralelas[0], paralelas[1]);
   assert.equal(sessoesCriadas, 1);

@@ -9,7 +9,7 @@ import { cookieDeRefresh, lerCookie, tokensIguais } from './seguranca.mjs';
 
 const COOKIE_CADASTRO = 'yf_cadastro';
 const UMA_HORA = 3600;
-const provaValida = /^[a-f0-9]{64}$/;
+const formatoDaProva = /^([a-f0-9]{64})(?:\.(en|pt-BR))?$/;
 const PLANOS_DE_CADASTRO = [
   { nome: 'Mensal', centavos: 1590, intervalo: 'month', total: 1, meses: 1 },
   { nome: 'Trimestral', centavos: 4080, intervalo: 'month', total: 3, meses: 3 },
@@ -48,14 +48,15 @@ function opcoes({ ctx, req }, { checkout, permitirHostAlternativo = false } = {}
   return { plano, origem, chave: plano.chaveSecreta, buscar: ctx.buscarStripe ?? undefined };
 }
 
-function cookieCadastro(prova, segundos) {
-  return COOKIE_CADASTRO + '=' + prova + '; Path=/api/cadastro; HttpOnly; Secure; SameSite=Strict; Max-Age=' + segundos;
+function cookieCadastro(prova, locale, segundos) {
+  const valor = locale ? prova + '.' + locale : prova;
+  return COOKIE_CADASTRO + '=' + valor + '; Path=/api/cadastro; HttpOnly; Secure; SameSite=Strict; Max-Age=' + segundos;
 }
 
 function lerProva(req) {
   try {
-    const prova = lerCookie(req, COOKIE_CADASTRO);
-    return provaValida.test(prova ?? '') ? prova : null;
+    const partes = formatoDaProva.exec(lerCookie(req, COOKIE_CADASTRO) ?? '');
+    return partes ? { prova: partes[1], locale: partes[2] } : null;
   } catch {
     return null;
   }
@@ -156,8 +157,14 @@ export async function abrirCheckout({ ctx, req, corpo }) {
   if (esperado) {
     conferirPrecoDeCadastro(await stripe.consultarPreco({ ...configuracao, priceId }), plano, esperado);
   }
-  const provaAnterior = lerProva(req);
-  let prova = provaAnterior ?? randomBytes(32).toString('hex');
+  const tentativaAnterior = lerProva(req);
+  let prova = tentativaAnterior?.prova ?? randomBytes(32).toString('hex');
+  // Repetições precisam manter o payload associado à chave do Stripe. Cookies
+  // anteriores à localização identificam tentativas cujo payload omitiu locale.
+  // Reaberturas derivadas do mesmo cookie conservam a escolha nele registrada.
+  const locale = tentativaAnterior
+    ? tentativaAnterior.locale
+    : stripe.localeDoApp(req.headers['accept-language']) ?? 'pt-BR';
   let sessao;
 
   for (let tentativa = 0; tentativa < 3; tentativa += 1) {
@@ -168,9 +175,10 @@ export async function abrirCheckout({ ctx, req, corpo }) {
       referencia: referencia(prova),
       dias: plano.diasDeTeste,
       impostoAutomatico: plano.impostoAutomatico,
+      locale,
     });
     // O POST idempotente pode devolver o corpo inicial de uma sessão já encerrada.
-    sessao = provaAnterior || tentativa > 0
+    sessao = tentativaAnterior || tentativa > 0
       ? await stripe.consultarCheckout({ ...configuracao, id: criada.id }) : criada;
     if (!['complete', 'expired'].includes(sessao?.status)) break;
 
@@ -182,12 +190,12 @@ export async function abrirCheckout({ ctx, req, corpo }) {
   let url;
   try { url = new URL(sessao?.url); } catch { throw erro(502, 'O Stripe não retornou o Checkout.'); }
   if (url.origin !== 'https://checkout.stripe.com') throw erro(502, 'O Stripe não retornou o Checkout.');
-  return { url: url.href, __cookie: cookieCadastro(prova, UMA_HORA) };
+  return { url: url.href, __cookie: cookieCadastro(prova, locale, UMA_HORA) };
 }
 
 export async function concluir({ ctx, req, corpo }) {
   const { plano, ...configuracao } = opcoes({ ctx, req }, { checkout: corpo?.checkout });
-  const prova = lerProva(req);
+  const prova = lerProva(req)?.prova;
   if (!prova) throw erro(403, 'Reabra o cadastro no navegador em que iniciou o Checkout.');
   auth.validarSenha(corpo?.senha);
   const sessao = await stripe.consultarCheckout({ ...configuracao, id: corpo?.checkout });

@@ -1,3 +1,5 @@
+import { t } from './idioma.js';
+
 /** Uma chave por formulário; o corpo permanece o mesmo até resposta conclusiva. */
 export function criarEnvioIdempotente(api, url, uuid = () => crypto.randomUUID()) {
   const chave = uuid();
@@ -11,7 +13,8 @@ export function criarEnvioIdempotente(api, url, uuid = () => crypto.randomUUID()
       .catch((e) => {
         if ([400, 404, 409, 422].includes(e?.status)) pendente = null;
         else {
-          throw Object.assign(new Error('Não deu para confirmar a gravação. Tente de novo neste formulário: o reenvio mantém os mesmos dados e não duplica.'),
+          throw Object.assign(new Error(t('Não deu para confirmar a gravação. Tente de novo neste formulário: o reenvio mantém os mesmos dados e não duplica.',
+            'Could not confirm the save. Retry in this form to resend the same data without duplicating it.')),
             { status: e?.status, cause: e });
         }
         throw e;

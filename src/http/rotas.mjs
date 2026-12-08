@@ -53,6 +53,7 @@ const ESTATICOS = new Map([
 for (const [nome, tipo] of [
   ['base.css', 'text/css; charset=utf-8'],
   ['periodo.js', 'text/javascript; charset=utf-8'],
+  ['idioma.js', 'text/javascript; charset=utf-8'],
   ['tema.js', 'text/javascript; charset=utf-8'],
   ['pecas.js', 'text/javascript; charset=utf-8'],
   ['pecas.css', 'text/css; charset=utf-8'],
@@ -79,7 +80,7 @@ for (const [nome, tipo] of [
   ['motion-interface.css', 'text/css; charset=utf-8'],
   ['motion-periodo.css', 'text/css; charset=utf-8'],
   ['lancamento-estado.js', 'text/javascript; charset=utf-8'],
-  ['telegram-lancamentos.js', 'text/javascript; charset=utf-8'],
+  ['lancamentos-canal.js', 'text/javascript; charset=utf-8'],
   ['envio-idempotente.js', 'text/javascript; charset=utf-8'],
   ['renovacao-sessao.js', 'text/javascript; charset=utf-8'],
   ['lancamento.js', 'text/javascript; charset=utf-8'],
@@ -270,6 +271,8 @@ export const SEM_ORIGEM = new Set(['/api/stripe/webhook', '/api/telegram/webhook
  *   · `logout`             — nunca se recusa alguém a sair;
  *   · `/api/auth/eu`       — é ela que a interface usa para saber quem está
  *                            logado e desenhar o aviso.
+ *   · `/api/auth/idioma`   — permite ajustar o idioma também na recuperação
+ *                            da cobrança. Continua exigindo sessão ativa.
  *
  * ⚠️ **`/api/auth/registrar` fica de FORA de propósito.** Criar o dono de um
  * banco é o começo do uso, e assinatura vencida não começa uso novo.
@@ -287,6 +290,7 @@ export const SEM_ASSINATURA = new Set([
   '/api/auth/refresh',
   '/api/auth/logout',
   '/api/auth/eu',
+  '/api/auth/idioma',
   /**
    * ⛔ O PORTAL DE COBRANÇA (Fase D, ADR-0045).
    *

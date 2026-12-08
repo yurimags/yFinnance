@@ -522,8 +522,14 @@ export function consultarPreco({ priceId, ...opcoes }) {
 
 const retornoDoCheckout = (origem) => origem + '/?checkout={CHECKOUT_SESSION_ID}';
 
+export function localeDoApp(idioma) {
+  if (idioma === 'en-US') return 'en';
+  if (idioma === 'pt-BR') return 'pt-BR';
+  return null;
+}
+
 export function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, chavePorPreco = false,
-  retorno, cancelar, email, expira, ...opcoes }) {
+  retorno, cancelar, email, expira, locale, ...opcoes }) {
   return chamar('/v1/checkout/sessions', {
     ...opcoes,
     idempotencia: 'yfinnance-cadastro-' + referencia + (chavePorPreco ? '-' + priceId : ''),
@@ -538,6 +544,7 @@ export function criarCheckout({ priceId, origem, referencia, dias, impostoAutoma
       'subscription_data[trial_settings][end_behavior][missing_payment_method]': 'cancel',
       success_url: retorno ?? retornoDoCheckout(origem),
       cancel_url: cancelar ?? origem + '/?cadastro=1',
+      ...(locale ? { locale } : {}),
       ...(email ? { customer_email: email } : {}),
       ...(expira ? { expires_at: String(expira) } : {}),
     },
@@ -573,10 +580,10 @@ export function checkoutDoPlano(sessao, configuracao) {
  * Existe para que este app nunca precise de tela de cobrança própria. Toda tela
  * de cobrança que não existe é uma superfície de PCI que não existe.
  */
-export function criarSessaoDePortal({ chave, customerId, retornoUrl, ...resto } = {}) {
+export function criarSessaoDePortal({ chave, customerId, retornoUrl, locale, ...resto } = {}) {
   return chamar('/v1/billing_portal/sessions', {
     chave,
-    corpo: { customer: String(customerId ?? ''), return_url: String(retornoUrl ?? '') },
+    corpo: { customer: String(customerId ?? ''), return_url: String(retornoUrl ?? ''), ...(locale ? { locale } : {}) },
     ...resto,
   });
 }

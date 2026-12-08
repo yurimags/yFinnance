@@ -1237,4 +1237,11 @@ test('PAINEL DE USO: filtros, série com lacunas, ordenação e CSV do recorte c
   assert.ok(arquivo.json.csv.includes('"\'=1+' + prefixo));
   assert.ok(arquivo.json.csv.includes(registros.at(-1).email));
   assert.ok(registros.every((r) => !arquivo.json.csv.includes(r.tenant)));
+  assert.match(arquivo.json.csv, /^"E-mail";"Logins em 7 dias"/);
+  const emIngles = await consulta({ modo: 'csv', idioma: 'en-US' });
+  assert.equal(emIngles.status, 200, emIngles.corpo);
+  assert.match(emIngles.json.csv, /^"Email";"Logins in 7 days"/);
+  assert.match(emIngles.json.csv, /"Connected"/);
+  assert.ok(emIngles.json.csv.includes(registros.at(-1).email));
+
 });

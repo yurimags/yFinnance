@@ -333,7 +333,7 @@ test('ENTITLEMENT: sem assinatura, o LOGIN continua funcionando', async () => {
   assert.equal((await pedir({ caminho: '/api/contas', host: hostDe(elisa.tenant), access: entrada.json.access })).status, 402);
 });
 
-test('ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 7 caminhos', () => {
+test('ENTITLEMENT: `SEM_ASSINATURA` tem exatamente os caminhos de autenticação, cobrança e saúde', () => {
   /**
    * ⚠️ Acrescentar uma linha aqui entrega o produto a quem não paga. Como em
    * `allowlist.test.mjs`, a lista pretendida é declarada NO TESTE — derivar de
@@ -343,6 +343,7 @@ test('ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 7 caminhos', () => {
   assert.deepEqual([...SEM_ASSINATURA].sort(), [
     '/api/auth/estado',
     '/api/auth/eu',
+    '/api/auth/idioma',
     '/api/auth/login',
     '/api/auth/logout',
     '/api/auth/refresh',
@@ -353,6 +354,10 @@ test('ENTITLEMENT: `SEM_ASSINATURA` tem exatamente estes 7 caminhos', () => {
      * de quem teve o cartão recusado. Ele continua exigindo access token, e o
      * `customer` do Stripe sai do registro, nunca do cliente.
      */
+    '/api/cobranca/adesao',
+    '/api/cobranca/adesao/concluir',
+    '/api/cobranca/adesao/encerrar',
+    '/api/cobranca/minha-assinatura',
     '/api/cobranca/portal',
     '/api/saude',
   ]);

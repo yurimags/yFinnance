@@ -1,5 +1,6 @@
+import { t } from './idioma.js';
 import { el, icone, marcaY } from './componentes.js';
-import { hojeISO, paraCentavos } from './formato.js';
+import { hojeISO, paraCampo, paraCentavos } from './formato.js';
 import { cartao } from './pecas.js';
 
 const temContaAtiva = (contas) => contas.some((c) => !c.arquivada);
@@ -16,11 +17,11 @@ export function etapaInicial({ guardada, contas, transacoes }) {
 }
 
 export function dadosPrimeiraConta(nome, saldo, hoje) {
-  if (!nome.trim()) throw Object.assign(new Error('Informe o nome da conta.'), { campo: 'nome' });
+  if (!nome.trim()) throw Object.assign(new Error(t('Informe o nome da conta.', 'Enter an account name.')), { campo: 'nome' });
   let centavos;
   try { centavos = paraCentavos(saldo); }
   catch (e) {
-    throw Object.assign(new Error(`Confira o saldo: ${e.message}.`), { campo: 'saldo_inicial_centavos' });
+    throw Object.assign(new Error(t('Confira o saldo: {erro}.', 'Check the balance. {erro}', { erro: e.message })), { campo: 'saldo_inicial_centavos' });
   }
   return { nome: nome.trim(), tipo: 'conta_corrente', saldo_inicial_centavos: centavos, data_saldo_inicial: hoje, moeda: 'BRL' };
 }
@@ -36,7 +37,7 @@ function tela(passo, titulo, descricao, corpo) {
       el('div', { class: 'primeiro-acesso__faixa' }, [
         el('header', { class: 'primeiro-acesso__topo' }, [
           el('div', { class: 'primeiro-acesso__marca' }, [marcaY({ tamanho: 42 }), 'yFinnance']),
-          el('p', { class: 'primeiro-acesso__passo', texto: `Passo ${passo} de 3` }),
+          el('p', { class: 'primeiro-acesso__passo', texto: t('Passo {passo} de 3', 'Step {passo} of 3', { passo }) }),
         ]),
         el('div', { class: 'primeiro-acesso__trilho', 'aria-hidden': 'true' }, [1, 2, 3].map((n) =>
           el('span', { class: n <= passo ? 'primeiro-acesso__etapa primeiro-acesso__etapa--feita' : 'primeiro-acesso__etapa' }))),
@@ -49,11 +50,11 @@ function tela(passo, titulo, descricao, corpo) {
 }
 
 function formularioConta(salvar, pular) {
-  const nome = el('input', { class: 'entrada', name: 'nome', required: true, placeholder: 'Ex.: Minha conta do dia a dia' });
-  const saldo = el('input', { class: 'entrada', name: 'saldo_inicial_centavos', inputmode: 'decimal', required: true, value: '0,00' });
+  const nome = el('input', { class: 'entrada', name: 'nome', required: true, placeholder: t('Ex.: Minha conta do dia a dia', 'e.g. Everyday checking') });
+  const saldo = el('input', { class: 'entrada', name: 'saldo_inicial_centavos', inputmode: 'decimal', required: true, value: paraCampo(0) });
   const erro = el('p', { class: 'campo__erro', role: 'alert', id: 'primeiro-acesso-erro' });
-  const enviar = el('button', { type: 'submit', class: 'acao', texto: 'Criar conta' });
-  const ignorar = botao('Pular', pular, true);
+  const enviar = el('button', { type: 'submit', class: 'acao', texto: t('Criar conta', 'Create account') });
+  const ignorar = botao(t('Pular', 'Skip'), pular, true);
   const controles = [nome, saldo, enviar, ignorar];
   const rotulo = (texto, entrada) => el('label', { class: 'campo' }, [
     el('span', { class: 'campo__rotulo', texto }), entrada,
@@ -84,8 +85,8 @@ function formularioConta(salvar, pular) {
       foco?.focus();
     }
   } }, [
-    rotulo('Nome da conta', nome),
-    rotulo('Saldo atual em reais', saldo),
+    rotulo(t('Nome da conta', 'Account name'), nome),
+    rotulo(t('Saldo atual em reais', 'Current balance in BRL'), saldo),
     erro,
     el('div', { class: 'primeiro-acesso__acoes' }, [enviar, ignorar]),
   ]);
@@ -95,7 +96,7 @@ function formularioConta(salvar, pular) {
 async function criarPrimeiraConta(api, dados) {
   try {
     const conta = await api('/api/contas', { metodo: 'POST', corpo: dados });
-    if (!conta?.conta_id) throw new Error('Não deu para confirmar a criação da conta.');
+    if (!conta?.conta_id) throw new Error(t('Não deu para confirmar a criação da conta.', 'Could not confirm that the account was created.'));
     return conta;
   } catch (e) {
     // A lista permite recuperar uma gravação cuja resposta se perdeu.
@@ -105,7 +106,7 @@ async function criarPrimeiraConta(api, dados) {
       && Object.entries(dados).every(([campo, valor]) => c[campo] === valor));
     if (conta) return conta;
     if (lista && e.status === 409) throw e;
-    throw new Error('Não deu para confirmar a criação. Confira o nome e tente novamente.');
+    throw new Error(t('Não deu para confirmar a criação. Confira o nome e tente novamente.', 'Could not confirm account creation. Check the name and try again.'));
   }
 }
 
@@ -117,7 +118,7 @@ export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamen
   if (!etapa) return false;
 
   document.body.classList.add('sem-casca', 'primeiro-acesso-ativo');
-  document.title = 'Primeiro acesso · yFinnance';
+  document.title = t('Primeiro acesso · yFinnance', 'Getting started · yFinnance');
   mostrar(etapa);
   return true;
 
@@ -133,8 +134,8 @@ export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamen
   function mostrar(passo) {
     guardar(passo);
     if (passo === 'conta') {
-      apresentar(tela(1, 'Onde está o seu dinheiro?',
-        'Cadastre uma conta e diga quanto você tem nela hoje.', formularioConta(async (dados) => {
+      apresentar(tela(1, t('Onde está o seu dinheiro?', 'Where do you keep your money?'),
+        t('Cadastre uma conta e diga quanto você tem nela hoje.', 'Add an account and enter its current balance.'), formularioConta(async (dados) => {
           const conta = await criarPrimeiraConta(api, dados);
           estado.contas = [...estado.contas.filter((c) => c.conta_id !== conta.conta_id), conta];
           mostrar('gasto');
@@ -147,10 +148,10 @@ export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamen
         abrirLancamento(null, { aoAvancar: () => mostrar('whatsapp') });
         return;
       }
-      apresentar(tela(2, 'Lance um gasto de hoje', 'Você precisa de uma conta para registrar um gasto.', [
+      apresentar(tela(2, t('Lance um gasto de hoje', 'Log an expense from today'), t('Você precisa de uma conta para registrar um gasto.', 'Add an account before logging an expense.'), [
         el('div', { class: 'primeiro-acesso__acoes' }, [
-          botao('Criar conta', () => mostrar('conta')),
-          botao('Pular', () => mostrar('whatsapp'), true),
+          botao(t('Criar conta', 'Create account'), () => mostrar('conta')),
+          botao(t('Pular', 'Skip'), () => mostrar('whatsapp'), true),
         ]),
       ]));
       return;
@@ -162,12 +163,12 @@ export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamen
       pular.disabled = true;
       void aoConcluir();
     };
-    const continuar = botao('Ir para o Início', terminar);
-    const pular = botao('Pular', terminar, true);
-    apresentar(tela(3, 'Sua conta está pronta', 'Organize seu dinheiro no seu ritmo.', [
+    const continuar = botao(t('Ir para o Início', 'Go to Home'), terminar);
+    const pular = botao(t('Pular', 'Skip'), terminar, true);
+    apresentar(tela(3, t('Sua conta está pronta', 'Your account is ready'), t('Organize seu dinheiro no seu ritmo.', 'Manage your money at your own pace.'), [
       el('div', { class: 'primeiro-acesso__convite' }, [
         icone('reconciliacao', { tamanho: 36 }),
-        el('p', { texto: 'No Início você acompanha suas contas, seus gastos e os próximos passos.' }),
+        el('p', { texto: t('No Início você acompanha suas contas, seus gastos e os próximos passos.', 'On Home you can see your accounts, spending, and what to do next.') }),
       ]),
       el('div', { class: 'primeiro-acesso__acoes' }, [continuar, pular]),
     ]));

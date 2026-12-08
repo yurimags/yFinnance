@@ -361,11 +361,21 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   await iniciar(b, conviteB);
   assert.match(mensagens.get(b.chat).text, /^Chat vinculado\./);
   assert.equal((await estado(b)).vinculado, true);
+  assert.deepEqual(await pedir(b, '/api/auth/idioma', 'PUT', { idioma: 'en-US' }),
+    { status: 200, corpo: { idioma: 'en-US' } });
+
 
   const role = await a.db.um('select current_user as papel, rolbypassrls from pg_roles where rolname = current_user');
   assert.deepEqual(role, { papel: 'yf_runtime', rolbypassrls: false });
   await Promise.all(clientes.map((c, i) => mensagem(c, { text: ['Mercado Alfa 18,50 pix 03/12/2026', 'Mercado Beta 27,40 pix 03/12/2026'][i] })));
   const [mensagemA, mensagemB] = clientes.map(c => mensagens.get(c.chat));
+  assert.match(mensagemA.text, /^Prévia/);
+  assert.match(mensagemB.text, /^Preview/);
+  assert.match(mensagemB.text, /R\$27\.40/);
+  assert.match(mensagemB.text, /12\/03\/2026/);
+  assert.equal(mensagemB.reply_markup.inline_keyboard[0][0].text, 'Review in yFinnance');
+  assert.equal(mensagemB.reply_markup.inline_keyboard[1][0].text, 'Confirm transaction');
+
   const callback = m => m.reply_markup.inline_keyboard[1][0].callback_data;
   for (const [c, m] of [[a, mensagemA], [b, mensagemB]]) {
     assert.equal(new URL(m.reply_markup.inline_keyboard[0][0].url).hostname, c.tenant + '.' + dominio);

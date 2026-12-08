@@ -3,6 +3,7 @@
  * Os totais vêm sempre do servidor; aqui só se completa a série, se escolhe
  * o selo e se decide o que mostrar.
  */
+import { idiomaAtual, t as tr } from './idioma.js';
 import { diasDe, contem, anterior, granularidade, TIPOS } from './periodo.js';
 import { brl } from './formato.js';
 
@@ -10,6 +11,8 @@ export { indicesDosRotulos } from './pecas.js';
 
 const SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const DIA_EM_INGLES = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
+const MES_EM_INGLES = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 const gasto = (p) => Math.abs(Math.min(0, Number(p?.saidas ?? 0)));
 
 /** Barras do período: magnitude das saídas, com os vazios preenchidos. Dia não tem gráfico. */
@@ -18,19 +21,26 @@ export function completarSerie(periodo, pontos, hojeISO) {
   if (periodo.tipo === 'dia') return [];
   if (periodo.tipo === 'ano') {
     const ano = periodo.de.slice(0, 4);
-    return MESES.map((rotulo, i) => {
+    return MESES.map((mes, i) => {
       const chave = `${ano}-${String(i + 1).padStart(2, '0')}`;
+      const rotulo = idiomaAtual() === 'en-US' ? MES_EM_INGLES.format(new Date(chave + '-01T00:00:00Z')) : mes;
       return { rotulo, centavos: gasto(porChave.get(chave)), hoje: chave === hojeISO.slice(0, 7) };
     });
   }
   return diasDe(periodo).map((dia, i) => ({
-    rotulo: periodo.tipo === 'semana' ? SEMANA[i] : String(Number(dia.slice(8))),
+    rotulo: periodo.tipo !== 'semana' ? String(Number(dia.slice(8)))
+      : idiomaAtual() === 'en-US' ? DIA_EM_INGLES.format(new Date(dia + 'T00:00:00Z')) : SEMANA[i],
     centavos: gasto(porChave.get(dia)),
     hoje: dia === hojeISO,
   }));
 }
 
-const ANTERIOR = { dia: 'no dia anterior', semana: 'na semana anterior', mes: 'no mês anterior', ano: 'no ano anterior' };
+const ANTERIOR = {
+  get dia() { return tr('no dia anterior', 'the previous day'); },
+  get semana() { return tr('na semana anterior', 'the previous week'); },
+  get mes() { return tr('no mês anterior', 'the previous month'); },
+  get ano() { return tr('no ano anterior', 'the previous year'); },
+};
 
 /**
  * O selo do cartão principal. Em Mês com orçamento cadastrado, o restante é o
@@ -42,15 +52,15 @@ export function seloDoPeriodo({ periodo, atual, anterior, orcamento }) {
   if (periodo.tipo === 'mes' && s?.itens?.length > 0) {
     const resto = Number(s.total_restante_centavos);
     return resto < 0
-      ? { texto: `Passou ${brl(-resto)} do planejado`, tom: 'alerta' }
-      : { texto: `Sobram ${brl(resto)} do planejado`, tom: 'bom' };
+      ? { texto: tr('Passou {valor} do planejado', '{valor} over budget', { valor: brl(-resto) }), tom: 'alerta' }
+      : { texto: tr('Sobram {valor} do planejado', '{valor} left in the budget', { valor: brl(resto) }), tom: 'bom' };
   }
   const quando = ANTERIOR[periodo.tipo];
   const diferenca = Number(atual) - Number(anterior);
-  if (diferenca === 0) return { texto: `Mesmo gasto que ${quando}`, tom: 'neutro' };
+  if (diferenca === 0) return { texto: tr('Mesmo gasto que {quando}', 'Same spending as {quando}', { quando }), tom: 'neutro' };
   return diferenca < 0
-    ? { texto: `${brl(-diferenca)} a menos que ${quando}`, tom: 'bom' }
-    : { texto: `${brl(diferenca)} a mais que ${quando}`, tom: 'neutro' };
+    ? { texto: tr('{valor} a menos que {quando}', '{valor} less than {quando}', { valor: brl(-diferenca), quando }), tom: 'bom' }
+    : { texto: tr('{valor} a mais que {quando}', '{valor} more than {quando}', { valor: brl(diferenca), quando }), tom: 'neutro' };
 }
 
 /** O saldo é o de hoje; num período que não contém hoje, ele não aparece. */

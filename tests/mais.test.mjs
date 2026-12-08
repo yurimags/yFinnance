@@ -71,7 +71,7 @@ test('lateral começa sem propaganda e relê capacidade efetiva sem manter convi
 test('passo legado whatsapp retoma conclusão neutra e conclui sem rede ou convite indisponível', () => comDocumento(({ area, todos, memoria }) => {
   let concluido = 0;
   assert.equal(iniciarPrimeiroAcesso({ area, estado: { contas: [], info: { banco: { linhas: { transacoes: 0 } } } },
-    tenant: 'teste-ui', api() { throw Error('a conclusão não precisa consultar canal'); },
+    tenant: 'teste-ui', api: () => { throw Error('a conclusão não precisa consultar canal'); },
     abrirLancamento() { throw Error('não retoma um gasto'); }, aoConcluir() { concluido++; } }), true);
   assert.match(area.textContent, /Passo 3 de 3/);
   assert.match(area.textContent, /Sua conta está pronta/);

@@ -6,6 +6,7 @@
  * diz. Botão e Enter passam pelo mesmo `botaoAcao`, que é a trava de envio
  * único do lado da tela.
  */
+import { nomeCategoria, t as tr } from './idioma.js';
 import { el, aviso } from './componentes.js';
 import * as F from './formato.js';
 import { folha, botaoAcao } from './pecas.js';
@@ -14,20 +15,24 @@ import { api, estado, atualizar } from './app.js';
 import { formularioParcelarLancamento, detalheDoParcelamento } from './telas.js';
 
 const PAUSA_DA_SUGESTAO = 250;
-const METODOS = [['', 'Não informado'], ['pix', 'Pix'], ['debito', 'Débito'], ['credito', 'Crédito'], ['boleto', 'Boleto'], ['ted', 'TED'], ['dinheiro', 'Dinheiro'], ['transferencia_interna', 'Transferência entre contas']];
+const metodos = () => [
+  ['', tr('Não informado', 'Not specified')], ['pix', 'Pix'], ['debito', tr('Débito', 'Debit')],
+  ['credito', tr('Crédito', 'Credit')], ['boleto', 'Boleto'], ['ted', 'TED'],
+  ['dinheiro', tr('Dinheiro', 'Cash')], ['transferencia_interna', tr('Transferência entre contas', 'Transfer between accounts')],
+];
 const TIPOS_DO_SENTIDO = { saida: ['despesa', 'investimento'], entrada: ['receita', 'investimento'] };
 
-const nomeDaCategoria = (id) => estado.categorias.find((c) => c.categoria_id === Number(id))?.nome ?? null;
+const nomeDaCategoria = (id) => nomeCategoria(id, estado.categorias.find((c) => c.categoria_id === Number(id))?.nome ?? null);
 
 function opcoesDeCategoria(sentido, atual) {
   const tipos = TIPOS_DO_SENTIDO[sentido];
-  const opcoes = [el('option', { value: '', texto: 'Sem categoria' })];
+  const opcoes = [el('option', { value: '', texto: tr('Sem categoria', 'Uncategorized') })];
   for (const raiz of estado.arvore ?? []) {
     if (!tipos.includes(raiz.tipo)) continue;
     const filhas = (raiz.filhas ?? []).filter((f) => !f.arquivada || f.categoria_id === atual);
     if (raiz.arquivada && raiz.categoria_id !== atual && !filhas.length) continue;
-    opcoes.push(el('option', { value: String(raiz.categoria_id), texto: raiz.nome }));
-    for (const f of filhas) opcoes.push(el('option', { value: String(f.categoria_id), texto: `${raiz.nome} › ${f.nome}` }));
+    opcoes.push(el('option', { value: String(raiz.categoria_id), texto: nomeCategoria(raiz.categoria_id, raiz.nome) }));
+    for (const f of filhas) opcoes.push(el('option', { value: String(f.categoria_id), texto: `${nomeCategoria(raiz.categoria_id, raiz.nome)} › ${nomeCategoria(f.categoria_id, f.nome)}` }));
   }
   return opcoes;
 }
@@ -41,9 +46,9 @@ function campo(rotulo, controle, { dica = null, classe = '' } = {}) {
 }
 
 function semConta() {
-  const d = folha('Novo lançamento', el('div', { class: 'lancamento' }, [
-    el('p', { texto: 'Para lançar, crie antes a conta ou o cartão de onde o dinheiro sai ou entra.' }),
-    el('a', { class: 'acao acao--larga', href: '#/contas', texto: 'Ir para Contas', onclick: (e) => { e.currentTarget.closest('dialog')?.close(); } }),
+  const d = folha(tr('Novo lançamento', 'New transaction'), el('div', { class: 'lancamento' }, [
+    el('p', { texto: tr('Para lançar, crie antes a conta ou o cartão de onde o dinheiro sai ou entra.', 'Add the account or card first so you can record where the money came from or went.') }),
+    el('a', { class: 'acao acao--larga', href: '#/contas', texto: tr('Ir para Contas', 'Go to Accounts'), onclick: (e) => { e.currentTarget.closest('dialog')?.close(); } }),
   ]));
   d.classList.add('folha-lancamento--novo');
   return d;
@@ -64,24 +69,24 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
   let pausa = null;
 
   const entrada = (nome, valor, extra = {}) => el('input', { name: nome, value: valor ?? '', autocomplete: 'off', class: 'entrada', ...extra });
-  const valor = entrada('valor', l.dados.valor, { inputmode: 'decimal', placeholder: '0,00', class: 'entrada lancamento__valor-campo', 'aria-describedby': 'lanc-erro' });
-  const descricao = entrada('descricao', l.dados.descricao, { placeholder: 'Ex.: mercado do bairro', enterkeyhint: 'done' });
+  const valor = entrada('valor', l.dados.valor, { inputmode: 'decimal', placeholder: F.paraCampo(0), class: 'entrada lancamento__valor-campo', 'aria-describedby': 'lanc-erro' });
+  const descricao = entrada('descricao', l.dados.descricao, { placeholder: tr('Ex.: mercado do bairro', 'E.g. neighborhood grocery store'), enterkeyhint: 'done' });
   const pilula = el('button', { type: 'button', class: 'lancamento__categoria', 'aria-expanded': 'false' });
   const seletorCategoria = el('select', { name: 'categoria_id', class: 'entrada' });
-  const caixaCategoria = el('div', { class: 'lancamento__escolha', hidden: true }, [campo('Categoria', seletorCategoria)]);
+  const caixaCategoria = el('div', { class: 'lancamento__escolha', hidden: true }, [campo(tr('Categoria', 'Category'), seletorCategoria)]);
   const conta = el('select', { name: 'conta_id', class: 'entrada' }, estado.contas
     .filter((c) => !c.arquivada || c.conta_id === l.dados.conta_id)
     .map((c) => el('option', { value: String(c.conta_id), texto: c.nome, selected: c.conta_id === l.dados.conta_id })));
   const sentido = el('select', { name: 'sentido', class: 'entrada' }, [
-    el('option', { value: 'saida', texto: 'Saída (gasto)', selected: l.dados.sentido === 'saida' }),
-    el('option', { value: 'entrada', texto: 'Entrada (dinheiro que chegou)', selected: l.dados.sentido === 'entrada' }),
+    el('option', { value: 'saida', texto: tr('Saída (gasto)', 'Outflow (expense)'), selected: l.dados.sentido === 'saida' }),
+    el('option', { value: 'entrada', texto: tr('Entrada (dinheiro que chegou)', 'Inflow (money received)'), selected: l.dados.sentido === 'entrada' }),
   ]);
   const data = entrada('data', l.dados.data, { type: 'date' });
   const dataCaixa = entrada('data_caixa', l.dados.data_caixa, { type: 'date' });
-  const metodo = el('select', { name: 'metodo', class: 'entrada' }, METODOS.map(([v, r]) => el('option', { value: v, texto: r, selected: v === (l.dados.metodo ?? '') })));
+  const metodo = el('select', { name: 'metodo', class: 'entrada' }, metodos().map(([v, r]) => el('option', { value: v, texto: r, selected: v === (l.dados.metodo ?? '') })));
   const parcelas = entrada('parcelas', l.dados.parcelas, { inputmode: 'numeric' });
-  const contraparte = entrada('contraparte', l.dados.contraparte, { placeholder: 'Quem recebeu ou pagou' });
-  const tags = entrada('tags', l.dados.tags.join(', '), { placeholder: 'Separadas por vírgula' });
+  const contraparte = entrada('contraparte', l.dados.contraparte, { placeholder: tr('Quem recebeu ou pagou', 'Who paid or received the money') });
+  const tags = entrada('tags', l.dados.tags.join(', '), { placeholder: tr('Separadas por vírgula', 'Separate with commas') });
   const observacao = el('textarea', { name: 'observacao', class: 'entrada', rows: 3, texto: l.dados.observacao });
   const conciliado = el('input', { type: 'checkbox', name: 'conciliado', checked: l.dados.conciliado });
   const erro = el('p', { id: 'lanc-erro', class: 'lancamento__erro', role: 'alert' });
@@ -91,10 +96,10 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
     seletorCategoria.replaceChildren(...opcoesDeCategoria(l.dados.sentido, l.dados.categoria_id));
     seletorCategoria.value = l.dados.categoria_id == null ? '' : String(l.dados.categoria_id);
     const s = l.estado();
-    const nome = l.dados.categoria_id == null ? null : (s.sugestao?.nome ?? nomeDaCategoria(l.dados.categoria_id));
+    const nome = l.dados.categoria_id == null ? null : (s.sugestao ? nomeCategoria(s.sugestao.categoria_id, s.sugestao.nome) : nomeDaCategoria(l.dados.categoria_id));
     pilula.replaceChildren(
-      el('span', { class: 'lancamento__categoria-rotulo', texto: s.sugestao && !s.categoriaManual ? 'Categoria sugerida' : 'Categoria' }),
-      el('strong', { texto: nome ?? (s.categoriaManual ? 'Sem categoria' : 'Escolher categoria') }),
+      el('span', { class: 'lancamento__categoria-rotulo', texto: s.sugestao && !s.categoriaManual ? tr('Categoria sugerida', 'Suggested category') : tr('Categoria', 'Category') }),
+      el('strong', { texto: nome ?? (s.categoriaManual ? tr('Sem categoria', 'Uncategorized') : tr('Escolher categoria', 'Choose a category')) }),
     );
   };
   const pedirSugestao = () => {
@@ -115,7 +120,7 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
   };
   ligar(valor, 'valor');
   ligar(descricao, 'descricao', undefined, pedirSugestao);
-  ligar(conta, 'conta_id', (c) => Number(c.value));
+  ligar(conta, 'conta_id', (c) => Number(c.value), desenharMoeda);
   ligar(sentido, 'sentido', undefined, () => { desenharRotuloDoValor(); desenharCategoria(); pedirSugestao(); });
   ligar(data, 'data');
   ligar(dataCaixa, 'data_caixa');
@@ -148,10 +153,10 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
   };
 
   const rotuloDoValor = el('label', { for: 'lanc-valor', class: 'lancamento__valor-rotulo' });
-  const desenharRotuloDoValor = () => { rotuloDoValor.textContent = l.dados.sentido === 'entrada' ? 'Quanto entrou?' : 'Quanto foi?'; };
+  const desenharRotuloDoValor = () => { rotuloDoValor.textContent = l.dados.sentido === 'entrada' ? tr('Quanto entrou?', 'How much came in?') : tr('Quanto foi?', 'How much was it?'); };
   desenharRotuloDoValor();
 
-  const rotulo = l.edicao ? 'Salvar' : 'Lançar';
+  const rotulo = l.edicao ? tr('Salvar', 'Save') : tr('Lançar', 'Add');
   const enviar = botaoAcao(rotulo, async () => {
     const pular = aoAvancar ? d.querySelector('.folha-modal__topo button') : null;
     if (pular) pular.disabled = true;
@@ -159,9 +164,9 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
     const aberta = d.isConnected && d.open;
     if (r.ok) {
       if (aberta) d.close();
-      aviso(r.tipo === 'edicao' ? 'Lançamento atualizado.'
-        : r.tipo === 'parcelamento' ? `Parcelamento criado: ${r.resposta.parcelas?.length ?? l.dados.parcelas} parcelas, uma por mês.`
-          : 'Lançamento registrado.');
+      aviso(r.tipo === 'edicao' ? tr('Lançamento atualizado.', 'Transaction updated.')
+        : r.tipo === 'parcelamento' ? tr('Parcelamento criado: {quantidade} parcelas, uma por mês.', 'Installment plan created with {quantidade} installments, one per month.', { quantidade: r.resposta.parcelas?.length ?? l.dados.parcelas })
+          : tr('Lançamento registrado.', 'Transaction added.'));
       if (!aoAvancar) await atualizar();
       return;
     }
@@ -170,41 +175,41 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
     // Folha fechada durante o envio: o erro ainda precisa chegar à pessoa.
     if (!aberta) { aviso(r.erro, 'erro'); return; }
     const s = l.estado();
-    if (s.pendente) { travar(); enviar.textContent = 'Tentar de novo'; }
-    else { destravar(); enviar.textContent = s.incerto ? 'Já conferi, lançar de novo' : rotulo; }
+    if (s.pendente) { travar(); enviar.textContent = tr('Tentar de novo', 'Try again'); }
+    else { destravar(); enviar.textContent = s.incerto ? tr('Já conferi, lançar de novo', 'I\'ve checked. Add again') : rotulo; }
     mostrarErro(r);
     if (aoAvancar && s.pendente) requestAnimationFrame(() => { if (d.open) enviar.focus(); });
   }, { largo: true });
 
   const mais = el('details', { class: 'lancamento__mais', open: mostrarParcelas }, [
-    el('summary', { texto: 'Mais opções' }),
+    el('summary', { texto: tr('Mais opções', 'More options') }),
     el('div', { class: 'lancamento__grade' }, [
-      campo('Data', data, { dica: 'Quando o gasto aconteceu. Compra no cartão usa a data da compra.' }),
-      campo('Conta', conta),
-      campo('Entrada ou saída', sentido),
-      campo('Como pagou', metodo),
-      l.edicao ? null : campo('Parcelas', parcelas, { dica: 'A partir de 2, o valor acima é o total e cada parcela cai no seu mês.' }),
-      campo('Data de caixa', dataCaixa, { dica: 'Quando o dinheiro sai da conta. Vazio é igual à data.' }),
-      campo('Contraparte', contraparte),
+      campo(tr('Data', 'Date'), data, { dica: tr('Quando o gasto aconteceu. Compra no cartão usa a data da compra.', 'When the expense happened. For card purchases, use the purchase date.') }),
+      campo(tr('Conta', 'Account'), conta),
+      campo(tr('Entrada ou saída', 'Inflow or outflow'), sentido),
+      campo(tr('Como pagou', 'Payment method'), metodo),
+      l.edicao ? null : campo(tr('Parcelas', 'Installments'), parcelas, { dica: tr('A partir de 2, o valor acima é o total e cada parcela cai no seu mês.', 'For 2 or more installments, enter the total above. One installment is recorded each month.') }),
+      campo(tr('Data de caixa', 'Cash date'), dataCaixa, { dica: tr('Quando o dinheiro sai da conta. Vazio é igual à data.', 'When money moves in or out of the account. Leave blank to use the transaction date.') }),
+      campo(tr('Contraparte', 'Payee or payer'), contraparte),
       campo('Tags', tags),
-      campo('Observação', observacao, { classe: 'lancamento__campo--largo' }),
-      el('label', { class: 'lancamento__marcar' }, [conciliado, ' Conferido com o extrato']),
+      campo(tr('Observação', 'Note'), observacao, { classe: 'lancamento__campo--largo' }),
+      el('label', { class: 'lancamento__marcar' }, [conciliado, tr(' Conferido com o extrato', ' Reconciled with the statement')]),
     ]),
   ]);
 
   const notaParcela = t?.parcelamento_id ? el('p', { class: 'texto-suave', texto:
-    `Parcela ${t.parcela_numero}/${t.parcela_total}. Valor, data, conta e parcelas mudam no parcelamento, para a soma continuar igual ao total da compra.` }) : null;
+    tr('Parcela {numero}/{total}. Valor, data, conta e parcelas mudam no parcelamento, para a soma continuar igual ao total da compra.', 'Installment {numero}/{total}. To keep the total equal to the purchase amount, change the amount, date, account, or installments from the installment plan.', { numero: t.parcela_numero, total: t.parcela_total }) }) : null;
 
   const rodape = el('div', { class: 'lancamento__acoes' });
   const acoesDeEdicao = () => {
     if (!l.edicao) return [enviar];
-    const excluir = el('button', { type: 'button', class: 'acao acao--secundaria', texto: 'Excluir', onclick: () => {
-      rodape.replaceChildren(el('div', { class: 'lancamento__confirmar', role: 'group', 'aria-label': 'Confirmar exclusão' }, [
-        el('p', { texto: `Excluir "${t.descricao}" de ${F.brl(t.valor_centavos)} em ${F.data(t.data)}? Isso não pode ser desfeito.` }),
-        el('button', { type: 'button', class: 'acao acao--secundaria', texto: 'Cancelar', onclick: () => { rodape.replaceChildren(...acoesDeEdicao()); excluir.focus(); } }),
-        botaoAcao('Excluir de vez', async () => {
+    const excluir = el('button', { type: 'button', class: 'acao acao--secundaria', texto: tr('Excluir', 'Delete'), onclick: () => {
+      rodape.replaceChildren(el('div', { class: 'lancamento__confirmar', role: 'group', 'aria-label': tr('Confirmar exclusão', 'Confirm deletion') }, [
+        el('p', { texto: tr('Excluir "{descricao}" de {valor} em {data}? Isso não pode ser desfeito.', 'Delete "{descricao}" for {valor} on {data}? This action is permanent.', { descricao: t.descricao, valor: F.moeda(t.valor_centavos, moedaDaConta()), data: F.data(t.data) }) }),
+        el('button', { type: 'button', class: 'acao acao--secundaria', texto: tr('Cancelar', 'Cancel'), onclick: () => { rodape.replaceChildren(...acoesDeEdicao()); excluir.focus(); } }),
+        botaoAcao(tr('Excluir de vez', 'Delete permanently'), async () => {
           await api(`/api/transacoes/${t.transacao_id}`, { metodo: 'DELETE' });
-          d.close(); aviso('Lançamento excluído.'); await atualizar();
+          d.close(); aviso(tr('Lançamento excluído.', 'Transaction deleted.')); await atualizar();
         }),
       ]));
       rodape.querySelector('.lancamento__confirmar button')?.focus();
@@ -213,21 +218,28 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
       enviar,
       el('div', { class: 'lancamento__secundarias' }, [
         t.parcelamento_id
-          ? el('button', { type: 'button', class: 'acao acao--secundaria', texto: 'Ver parcelamento', onclick: () => { d.close(); detalheDoParcelamento(t.parcelamento_id); } })
-          : el('button', { type: 'button', class: 'acao acao--secundaria', texto: 'Parcelar', onclick: () => { d.close(); formularioParcelarLancamento(t); } }),
+          ? el('button', { type: 'button', class: 'acao acao--secundaria', texto: tr('Ver parcelamento', 'View installment plan'), onclick: () => { d.close(); detalheDoParcelamento(t.parcelamento_id); } })
+          : el('button', { type: 'button', class: 'acao acao--secundaria', texto: tr('Parcelar', 'Split into installments'), onclick: () => { d.close(); formularioParcelarLancamento(t); } }),
         excluir,
       ]),
     ];
   };
   rodape.replaceChildren(...acoesDeEdicao());
 
+  const moeda = el('span', { class: 'lancamento__moeda', 'aria-hidden': 'true' });
+  function moedaDaConta() {
+    return estado.contas.find((c) => Number(c.conta_id) === Number(l.dados.conta_id))?.moeda ?? 'BRL';
+  }
+  function desenharMoeda() { moeda.textContent = F.simboloMoeda(moedaDaConta()); }
+  desenharMoeda();
+
   const corpo = el('div', { class: 'lancamento' }, [
-    aoAvancar ? el('p', { id: 'primeiro-acesso-etapa', class: 'primeiro-acesso__passo', texto: 'Passo 2 de 3' }) : null,
+    aoAvancar ? el('p', { id: 'primeiro-acesso-etapa', class: 'primeiro-acesso__passo', texto: tr('Passo 2 de 3', 'Step 2 of 3') }) : null,
     el('div', { class: 'lancamento__valor' }, [
       rotuloDoValor,
-      el('div', { class: 'lancamento__valor-linha' }, [el('span', { class: 'lancamento__moeda', 'aria-hidden': 'true', texto: 'R$' }), valor]),
+      el('div', { class: 'lancamento__valor-linha' }, [moeda, valor]),
     ]),
-    campo('Descrição', descricao),
+    campo(tr('Descrição', 'Description'), descricao),
     pilula, caixaCategoria,
     notaParcela,
     mais,
@@ -247,9 +259,9 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
   });
 
   const aoNavegar = () => d.close();
-  const titulo = aoAvancar ? 'Lance um gasto de hoje' : l.edicao ? 'Editar lançamento' : 'Novo lançamento';
+  const titulo = aoAvancar ? tr('Lance um gasto de hoje', 'Add an expense from today') : l.edicao ? tr('Editar lançamento', 'Edit transaction') : tr('Novo lançamento', 'New transaction');
   const d = folha(titulo, corpo, {
-    rotuloFechar: aoAvancar ? 'Pular' : 'Fechar',
+    rotuloFechar: aoAvancar ? tr('Pular', 'Skip') : tr('Fechar', 'Close'),
     aoFechar: () => {
       l.fechar();
       clearTimeout(pausa);

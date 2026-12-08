@@ -15,10 +15,11 @@ export async function abrirContaDoChat(ctx, vinculo, host) {
   const resolvido = ctx.resolvedor ? await ctx.resolvedor.resolverChatVinculado(vinculo.tenant) : null;
   if (ctx.resolvedor && !temAcesso(resolvido?.assinante)) return null;
   const db = resolvido?.preparado.db ?? ctx.db;
-  if (!(await porId(db, vinculo.usuario_id))?.ativo) return null;
+  const usuario = await porId(db, vinculo.usuario_id);
+  if (!usuario?.ativo) return null;
   const origem = ctx.resolvedor?.origemCadastro
     ?? 'https://' + (ctx.resolvedor?.dominio ? vinculo.tenant + '.' + ctx.resolvedor.dominio : host);
   const url = new URL(origem);
   if (ctx.resolvedor?.origemCadastro) url.searchParams.set('conta', vinculo.tenant);
-  return { db, url };
+  return { db, url, idioma: usuario.idioma === 'en-US' ? 'en-US' : 'pt-BR' };
 }

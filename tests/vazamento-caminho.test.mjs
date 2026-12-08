@@ -240,9 +240,10 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
   // em direitos-assinante.test.mjs; não fabricamos um pedido nessa varredura.
   // A varredura inclui as quatro mutações de atendimento.
   // As três mutações de adesão são exercitadas com Stripe simulado pela suíte própria.
-  assert.equal(cob.total, 72, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
-  assert.equal(cob.cobertas, 46, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 46`);
-  assert.equal(cob.escritaCobertas, 36, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 36`);
+  // A varredura cobre a atualização de idioma do usuário autenticado.
+  assert.equal(cob.total, 73, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  assert.equal(cob.cobertas, 47, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 47`);
+  assert.equal(cob.escritaCobertas, 37, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 37`);
   assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10`);
   assert.equal(cob.exclusaoTotal, 13, 'os DELETEs de vínculo são exercitados nas suítes dos canais');
 

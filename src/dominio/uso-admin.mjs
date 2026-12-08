@@ -239,16 +239,22 @@ function celulaCsv(valor) {
   return '"' + seguro.replaceAll('"', '""') + '"';
 }
 
-function csvDeAtividade(linhas, dias) {
-  const formato = new Intl.DateTimeFormat('pt-BR', {
+function csvDeAtividade(linhas, dias, idioma) {
+  const ingles = idioma === 'en-US';
+  const formato = new Intl.DateTimeFormat(ingles ? 'en-US' : 'pt-BR', {
     timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short',
   });
-  const cabecalho = ['E-mail', 'Logins em ' + dias + ' dias', 'Último login observado (São Paulo)', 'Vínculo Telegram'];
+  const cabecalho = ingles
+    ? ['Email', 'Logins in ' + dias + ' days', 'Last observed login (São Paulo)', 'Telegram connection']
+    : ['E-mail', 'Logins em ' + dias + ' dias', 'Último login observado (São Paulo)', 'Vínculo Telegram'];
+  const [semEmail, indisponivel, vinculado, semVinculo] = ingles
+    ? ['Account owner email unavailable', 'Unavailable', 'Connected', 'Not connected']
+    : ['Titular sem e-mail disponível', 'Indisponível', 'Vinculado', 'Sem vínculo'];
   const dados = linhas.map(({ email, logins, ultimo_login_em, telegram_vinculado }) => [
-    email ?? 'Titular sem e-mail disponível',
+    email ?? semEmail,
     logins,
     ultimo_login_em ? formato.format(ultimo_login_em) : '',
-    telegram_vinculado === null ? 'Indisponível' : telegram_vinculado ? 'Vinculado' : 'Sem vínculo',
+    telegram_vinculado === null ? indisponivel : telegram_vinculado ? vinculado : semVinculo,
   ]);
   return [cabecalho, ...dados].map((linha) => linha.map(celulaCsv).join(';')).join('\r\n');
 }
@@ -260,7 +266,7 @@ export async function consultarPainel(ctx, registro, corpo, agora = new Date()) 
     if (modo === 'csv') {
       const linhas = await registro.todos(CSV_DO_RELATORIO, [...base, ordem, '0', LIMITE_CSV + 1]);
       if (linhas.length > LIMITE_CSV) throw new ErroDeAdmin('Refine os filtros para exportar até 5.000 contas.');
-      return { csv: csvDeAtividade(linhas, dias) };
+      return { csv: csvDeAtividade(linhas, dias, corpo?.idioma) };
     }
 
     const obterPagina = (b) => b.todos(PAGINA_DO_RELATORIO, [...base, ordem, depois, TAMANHO_DA_PAGINA + 1]);

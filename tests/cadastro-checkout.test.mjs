@@ -37,6 +37,7 @@ test('hosts alternativos explícitos preservam a origem canônica e o isolamento
 function checkoutDeTeste() {
   const porChave = new Map();
   const atuais = new Map();
+  const corpos = new Map();
   const ctx = {
     resolvedor: { origemCadastro: origem },
     registro: {},
@@ -49,17 +50,22 @@ function checkoutDeTeste() {
       const chave = opcoes.headers['Idempotency-Key'];
       assert.ok(chave);
       if (!porChave.has(chave)) {
+        corpos.set(chave, opcoes.body);
         const id = `cs_test_${porChave.size + 1}`;
         const sessao = { id, status: 'open', url: `https://checkout.stripe.com/c/pay/${id}` };
         porChave.set(chave, sessao);
         atuais.set(id, { ...sessao });
       }
+      assert.equal(opcoes.body, corpos.get(chave), 'o Stripe exige o mesmo corpo em uma repetição');
       // Uma repetição de POST devolve o corpo inicial mesmo após o encerramento.
       return Response.json(porChave.get(chave));
     },
   };
   return {
-    abrir: (cookie) => abrirCheckout({ ctx, req: { headers: { host, cookie } }, corpo: { plano: priceId } }),
+    abrir: (cookie, idioma) => abrirCheckout({
+      ctx, req: { headers: { host, cookie, 'accept-language': idioma } }, corpo: { plano: priceId },
+    }),
+    ultimoCorpo: () => new URLSearchParams([...corpos.values()].at(-1)),
     encerrar: (url, status) => { atuais.get(new URL(url).pathname.split('/').at(-1)).status = status; },
     quantidade: () => atuais.size,
   };
@@ -68,6 +74,30 @@ function checkoutDeTeste() {
 function cookieDaSessao(resposta) {
   return resposta.__cookie.split(';')[0];
 }
+
+test('o Checkout público usa o idioma selecionado e preserva o preço e a tentativa em reenvios', async () => {
+  const stripe = checkoutDeTeste();
+  const emIngles = await stripe.abrir(undefined, 'en-US');
+  assert.equal(stripe.ultimoCorpo().get('locale'), 'en');
+  assert.equal(stripe.ultimoCorpo().get('line_items[0][price]'), priceId);
+  assert.deepEqual(await stripe.abrir(cookieDaSessao(emIngles), 'pt-BR'), emIngles);
+  stripe.encerrar(emIngles.url, 'expired');
+  const reaberto = await stripe.abrir(cookieDaSessao(emIngles), 'pt-BR');
+  assert.notEqual(reaberto.url, emIngles.url);
+  assert.equal(stripe.ultimoCorpo().get('locale'), 'en');
+  await stripe.abrir(undefined, 'pt-BR');
+  assert.equal(stripe.ultimoCorpo().get('locale'), 'pt-BR');
+  await stripe.abrir(undefined, 'fr-CA,fr;q=0.9');
+  assert.equal(stripe.ultimoCorpo().get('locale'), 'pt-BR');
+});
+
+test('uma tentativa pública anterior à localização ainda é repetida sem enviar locale', async () => {
+  const stripe = checkoutDeTeste();
+  const legado = `yf_cadastro=${'f'.repeat(64)}`;
+  const checkout = await stripe.abrir(legado, 'en-US');
+  assert.equal(stripe.ultimoCorpo().get('locale'), null);
+  assert.equal(cookieDaSessao(checkout), legado);
+});
 
 for (const status of ['complete', 'expired']) {
   test(`Checkout ${status} é substituído no mesmo navegador, inclusive em tentativas simultâneas`, async () => {

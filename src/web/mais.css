@@ -47,6 +47,8 @@
 .mais-voltar:hover { color: var(--texto); text-decoration: none; background: var(--superficie-2); }
 
 .mais-cartao { width: min(100%, 40rem); }
+.mais-idioma { justify-self: start; }
+.mais-idioma .campo__erro:empty { display: none; }
 .mais-cartao > p { margin: 0; color: var(--texto-medio); }
 .mais-cartao > .acao { margin-top: 18px; }
 .mais-cartao > [hidden] { display: none; }

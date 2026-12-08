@@ -1,6 +1,7 @@
 /**
  * telas.js — as telas do app. Cada uma expõe `{ titulo, tecla, render() }`.
  */
+import { idiomaAtual, nomeCategoria, t as tr } from './idioma.js';
 import {
   el, secao, linha, pauta, botao, tabela, campo, texto, numeroInput, dataInput,
   selecao, caixa, modal, fecharModal, confirmar, aviso, listaVirtual, ALTURA_LINHA,
@@ -31,21 +32,21 @@ export const TELAS = {};
 /** Quatro áreas; telas secundárias continuam acessíveis por favorito. */
 export const ORDEM_TELAS = ['painel', 'transacoes', 'orcamentos', 'mais', 'relatorios', 'assinaturas', 'categorias', 'ajustes', 'faturas', 'importar', 'fluxo', 'contas'];
 export const GRUPOS_MENU = [
-  { titulo: 'Início', telas: ['painel'] },
-  { titulo: 'Extrato', telas: ['transacoes'] },
-  { titulo: 'Planejar', telas: ['orcamentos'] },
-  { titulo: 'Perfil', telas: ['mais'] },
+  { get titulo() { return tr('Início', 'Home'); }, telas: ['painel'] },
+  { get titulo() { return tr('Extrato', 'Activity'); }, telas: ['transacoes'] },
+  { get titulo() { return tr('Planejar', 'Plan'); }, telas: ['orcamentos'] },
+  { get titulo() { return tr('Perfil', 'Profile'); }, telas: ['mais'] },
 ];
-TELAS.mais = { titulo: 'Perfil', tecla: 'M', icone: 'ajustes', render: () => renderMais(estado.assinaturaBloqueada) };
-TELAS['minha-assinatura'] = { titulo: 'Minha assinatura do yFinnance', render: () => renderMinhaAssinatura(api, estado.assinaturaBloqueada) };
+TELAS.mais = { get titulo() { return tr('Perfil', 'Profile'); }, tecla: 'M', icone: 'ajustes', render: () => renderMais(estado.assinaturaBloqueada) };
+TELAS['minha-assinatura'] = { get titulo() { return tr('Minha assinatura do yFinnance', 'My yFinnance subscription'); }, render: () => renderMinhaAssinatura(api, estado.assinaturaBloqueada) };
 TELAS['meus-dados'] = {
-  titulo: 'Meus dados',
+  get titulo() { return tr('Meus dados', 'My data'); },
   render: () => renderMeusDados(api, { tenant: tenantAtual(), aoExcluir: finalizarExclusao, bloqueio: estado.assinaturaBloqueada }),
 };
-TELAS.sair = { titulo: 'Sair', render: () => renderSair(sair, estaLogado() && !estado.assinaturaBloqueada ? menuDaConta : null) };
+TELAS.sair = { get titulo() { return tr('Sair', 'Sign out'); }, render: () => renderSair(sair, estaLogado() && !estado.assinaturaBloqueada ? menuDaConta : null) };
 TELAS.telegram = { titulo: 'Telegram', render: ([aba] = []) => renderTelegram(api, { aba, abrirLancamento }) };
-TELAS.atendimento = { titulo: 'Atendimento', render: () => renderAtendimento(api) };
-TELAS.aparencia = { titulo: 'Aparência', render: () => renderAparencia(preferenciaDeTema(), definirTema) };
+TELAS.atendimento = { get titulo() { return tr('Atendimento', 'Support'); }, render: () => renderAtendimento(api) };
+TELAS.aparencia = { get titulo() { return tr('Aparência', 'Appearance'); }, render: () => renderAparencia(preferenciaDeTema(), definirTema) };
 
 /**
  * Usa uma tela como VISTA de outra.
@@ -68,13 +69,39 @@ async function comoVista(tela, args = []) {
 
 const q = (raiz, nome) => raiz.querySelector(`[name="${nome}"]`);
 const val = (raiz, nome) => q(raiz, nome)?.value?.trim() ?? '';
+const moedaDaConta = (id) => contaPorId(id)?.moeda ?? 'BRL';
+const moedaDaLinha = (linha) => moedaDaConta(linha.conta_id);
+const categoriaDe = (categoria) => nomeCategoria(categoria.categoria_id, categoria.nome);
+const categoriaDoOrcamento = (item) => nomeCategoria(item.categoria_id, item.categoria_nome);
+
+function categoriaPaiDoOrcamento(item) {
+  const categoria = estado.categorias.find((c) => Number(c.categoria_id) === Number(item.categoria_id));
+  return nomeCategoria(categoria?.categoria_pai_id, item.categoria_pai_nome);
+}
+
+function categoriaDoRelatorio(item, fallback = tr('Sem categoria', 'Uncategorized')) {
+  return item.categoria_id == null ? fallback : nomeCategoria(item.categoria_id, item.categoria);
+}
+
+function dadosDoAlertaDePreco(alerta, assinaturas) {
+  const assinatura = assinaturas.find((item) => item.assinatura_id === alerta.assinatura_id);
+  const moeda = moedaDaConta(assinatura?.conta_id);
+  const variacao = alerta.sentido === 'aumento' ? tr('aumento', 'increase') : tr('redução', 'decrease');
+  return {
+    titulo: tr('{nome}: {variacao} de {valor}. ', '{nome}: {valor} {variacao}. ', {
+      nome: alerta.nome, variacao, valor: F.moeda(Math.abs(alerta.diferenca_centavos), moeda),
+    }),
+    esperado: F.moeda(alerta.esperado_centavos, moeda),
+    cobrado: F.moeda(alerta.observado_centavos, moeda),
+  };
+}
 
 /** Lê valor monetário de um campo, com erro legível em vez de NaN silencioso. */
 function lerValor(raiz, nome, { obrigatorio = true } = {}) {
   const bruto = val(raiz, nome);
   if (!bruto) {
     if (!obrigatorio) return null;
-    throw new Error('informe o valor');
+    throw new Error(tr('informe o valor', 'enter an amount'));
   }
   return F.paraCentavos(bruto);
 }
@@ -86,9 +113,9 @@ function lerValor(raiz, nome, { obrigatorio = true } = {}) {
 /** "Bom dia" / "Boa tarde" / "Boa noite", pelo relógio local. */
 function saudacao() {
   const h = new Date().getHours();
-  if (h < 12) return 'Bom dia';
-  if (h < 18) return 'Boa tarde';
-  return 'Boa noite';
+  if (h < 12) return tr('Bom dia', 'Good morning');
+  if (h < 18) return tr('Boa tarde', 'Good afternoon');
+  return tr('Boa noite', 'Good evening');
 }
 
 /**
@@ -106,14 +133,14 @@ function pilulaDeVariacao(atual, anterior, { bomSubir = true } = {}) {
   if (!Number.isFinite(v)) return null;
   const subiu = v > 0;
   const tom = Math.abs(v) < 0.005 ? '' : (subiu === bomSubir ? 'pos' : 'neg');
-  return { texto: `${subiu ? '+' : '−'}${(Math.abs(v) * 100).toFixed(1).replace('.', ',')}%`, tom };
+  return { texto: `${subiu ? '+' : '−'}${F.decimal(Math.abs(v) * 100, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`, tom };
 }
 
 TELAS.painel = {
-  titulo: 'Início',
+  get titulo() { return tr('Início', 'Home'); },
   tecla: 'P',
   icone: 'painel',
-  dica: 'Como você está no dia, na semana, no mês e no ano',
+  get dica() { return tr('Como você está no dia, na semana, no mês e no ano', 'Your finances by day, week, month, and year'); },
   render: renderResumo,
   /** O painel anterior, mantido até a limpeza para não perder o que ele sabe fazer. */
   async renderAntigo() {
@@ -151,17 +178,17 @@ TELAS.painel = {
       `${F.mesExtenso(mes)} · ${rotuloRegime()}`,
       el('div', { class: 'cab__acoes' }, [
         seletorDeRegime(),
-        botao('Novo lançamento', () => TELAS.transacoes.novo(), { classe: 'botao--forte' }),
+        botao(tr('Novo lançamento', 'New transaction'), () => TELAS.transacoes.novo(), { classe: 'botao--forte' }),
       ]),
     ));
 
     if (semContas) {
-      raiz.appendChild(secao('Comece por aqui', vazioNaoMontado(
-        'Nenhuma conta ainda',
-        'Cadastre a conta onde seu dinheiro fica. Depois dá para importar o extrato, conectar o banco ou lançar pelo assistente do Telegram.',
+      raiz.appendChild(secao(tr('Comece por aqui', 'Start here'), vazioNaoMontado(
+        tr('Nenhuma conta ainda', 'No accounts yet'),
+        tr('Cadastre a conta onde seu dinheiro fica. Depois dá para importar o extrato, conectar o banco ou lançar pelo assistente do Telegram.', 'Add the account where you keep your money. Then import a statement, connect your bank, or add transactions through the Telegram assistant.'),
         {
-          linha: 'rede não montada · 0 contas · 0 lançamentos',
-          acao: botao('Criar conta', () => irPara('contas'), { classe: 'botao--forte' }),
+          linha: tr('rede não montada · 0 contas · 0 lançamentos', 'no accounts set up · 0 accounts · 0 transactions'),
+          acao: botao(tr('Criar conta', 'Add account'), () => irPara('contas'), { classe: 'botao--forte' }),
         },
       )));
       return raiz;
@@ -172,29 +199,29 @@ TELAS.painel = {
     // -----------------------------------------------------------------------
     raiz.appendChild(kpis([
       kpi({
-        rotulo: 'Saldo consolidado', centavos: saldoBRL, formatar: (v) => F.brl(v),
+        rotulo: tr('Saldo consolidado', 'Consolidated balance'), centavos: saldoBRL, formatar: (v) => F.brl(v),
         icone: 'cifrao', tom: 'marca',
         nota: `${consolidado.BRL?.contas ?? contasAtivas.length} conta(s)`,
         aoClicar: () => irPara('contas'),
       }),
       kpi({
-        rotulo: 'Entradas do mês', centavos: doMes.entradas, formatar: (v) => F.brl(v),
+        rotulo: tr('Entradas do mês', 'Monthly inflows'), centavos: doMes.entradas, formatar: (v) => F.brl(v),
         icone: 'seta_baixo', tom: 'pos',
         delta: pilulaDeVariacao(doMes.entradas, doAnterior.entradas, { bomSubir: true }),
-        nota: `contra ${F.brl(doAnterior.entradas)} no mês anterior`,
+        nota: tr('contra {v} no mês anterior', 'compared with {v} last month', { v: F.brl(doAnterior.entradas) }),
       }),
       kpi({
-        rotulo: 'Saídas do mês', centavos: doMes.saidas, formatar: (v) => F.brl(v),
+        rotulo: tr('Saídas do mês', 'Monthly outflows'), centavos: doMes.saidas, formatar: (v) => F.brl(v),
         icone: 'seta_cima', tom: 'neg',
         delta: pilulaDeVariacao(doMes.saidas, doAnterior.saidas, { bomSubir: false }),
-        nota: `contra ${F.brl(doAnterior.saidas)} no mês anterior`,
+        nota: tr('contra {v} no mês anterior', 'compared with {v} last month', { v: F.brl(doAnterior.saidas) }),
       }),
       kpi({
-        rotulo: 'Resultado do mês', centavos: doMes.resultado, formatar: (v) => F.brl(v),
+        rotulo: tr('Resultado do mês', 'Monthly net cash flow'), centavos: doMes.resultado, formatar: (v) => F.brl(v),
         icone: 'alvo', tom: doMes.resultado < 0 ? 'aten' : 'info',
         nota: doMes.sem_categoria > 0
-          ? el('span', { class: 'pill pill--aten', texto: `${doMes.sem_categoria} sem categoria` })
-          : `${doMes.quantidade} lançamento(s)`,
+          ? el('span', { class: 'pill pill--aten', texto: tr('{n} sem categoria', '{n} uncategorized', { n: doMes.sem_categoria }) })
+          : tr('{n} lançamento(s)', '{n} transactions', { n: doMes.quantidade }),
         aoClicar: doMes.sem_categoria > 0 ? () => irPara('transacoes/sem-categoria') : null,
       }),
     ]));
@@ -203,8 +230,8 @@ TELAS.painel = {
     // Fluxo de caixa + rosca de categorias
     // -----------------------------------------------------------------------
     const SERIES = [
-      { chave: 'entradas', rotulo: 'Entradas', cor: 'var(--positivo)' },
-      { chave: 'despesas', rotulo: 'Saídas', cor: 'var(--negativo)' },
+      { chave: 'entradas', rotulo: tr('Entradas', 'Inflows'), cor: 'var(--positivo)' },
+      { chave: 'despesas', rotulo: tr('Saídas', 'Outflows'), cor: 'var(--negativo)' },
     ];
     const pontos = serie.map((s) => ({
       rotulo: F.mesCurto(s.mes),
@@ -217,24 +244,24 @@ TELAS.painel = {
       modo,
       formatar: (v) => F.brl(v),
       formatarEixo: (v) => F.brlCurto(v),
-      aria: 'Entradas e saídas dos últimos 12 meses',
+      aria: tr('Entradas e saídas dos últimos 12 meses', 'Inflows and outflows for the last 12 months'),
     }));
     desenharFluxo('area');
 
     const totalCategorias = porCategoria.reduce((a, b) => a + b.total, 0);
 
     raiz.appendChild(el('div', { class: 'grade grade--2' }, [
-      secao('Fluxo de caixa', [areaGrafico, legenda(SERIES)], {
+      secao(tr('Fluxo de caixa', 'Cash flow'), [areaGrafico, legenda(SERIES)], {
         acoes: segmentado(
-          [{ valor: 'area', rotulo: 'Área' }, { valor: 'linha', rotulo: 'Linha' }, { valor: 'barra', rotulo: 'Barra' }],
-          'area', desenharFluxo, { aria: 'Formato do gráfico' },
+          [{ valor: 'area', rotulo: tr('Área', 'Area') }, { valor: 'linha', rotulo: tr('Linha', 'Line') }, { valor: 'barra', rotulo: tr('Barra', 'Bar') }],
+          'area', desenharFluxo, { aria: tr('Formato do gráfico', 'Chart type') },
         ),
       }),
-      secao('Gastos por categoria', porCategoria.length === 0
-        ? vazio('Nada categorizado neste mês', 'Categorize seus lançamentos para ver esta análise.')
+      secao(tr('Gastos por categoria', 'Spending by category'), porCategoria.length === 0
+        ? vazio(tr('Nada categorizado neste mês', 'No categorized spending this month'), tr('Categorize seus lançamentos para ver esta análise.', 'Categorize your transactions to see this report.'))
         : rosca(porCategoria.map((c) => ({ nome: c.categoria, valor: c.total })), {
           formatar: (v) => F.brl(v),
-          rotuloCentro: 'Total de saídas',
+          rotuloCentro: tr('Total de saídas', 'Total outflows'),
           aoClicar: () => irPara('relatorios'),
         })),
     ]));
@@ -243,43 +270,43 @@ TELAS.painel = {
     // Contas + últimos lançamentos
     // -----------------------------------------------------------------------
     raiz.appendChild(el('div', { class: 'grade grade--2' }, [
-      secao('Suas contas', tabela([
-        { chave: 'nome', titulo: 'Conta' },
-        { chave: 'tipo', titulo: 'Tipo', render: (c) => rotuloTipoConta(c.tipo) },
-        { titulo: 'Saldo', num: true, render: (c) => el('span', { class: `destaque ${F.classeValor(c.saldo_centavos)}`, texto: F.brl(c.saldo_centavos) }) },
-        { chave: 'qtd_transacoes', titulo: 'Lanç.', num: true },
+      secao(tr('Suas contas', 'Your accounts'), tabela([
+        { chave: 'nome', titulo: tr('Conta', 'Account') },
+        { chave: 'tipo', titulo: tr('Tipo', 'Type'), render: (c) => rotuloTipoConta(c.tipo) },
+        { titulo: tr('Saldo', 'Balance'), num: true, render: (c) => el('span', { class: `destaque ${F.classeValor(c.saldo_centavos)}`, texto: F.moeda(c.saldo_centavos, c.moeda ?? 'BRL') }) },
+        { chave: 'qtd_transacoes', titulo: tr('Lanç.', 'Transactions'), num: true },
       ], contasAtivas, { aoClicarLinha: (c) => irPara(`transacoes/conta/${c.conta_id}`) })),
 
-      secao('Últimos lançamentos', recentes.linhas.length === 0
-        ? vazio('Nenhum lançamento ainda', 'Importe um extrato ou lance o primeiro à mão.')
+      secao(tr('Últimos lançamentos', 'Recent transactions'), recentes.linhas.length === 0
+        ? vazio(tr('Nenhum lançamento ainda', 'No transactions yet'), tr('Importe um extrato ou lance o primeiro à mão.', 'Import a statement or add your first transaction manually.'))
         : movimentos(recentes.linhas.map((t) => movimento({
           titulo: t.descricao,
-          meta: `${F.data(estado.regime === 'caixa' ? (t.data_caixa ?? t.data) : t.data)} · ${t.categoria_nome ?? 'Sem categoria'} · ${t.conta_nome}`,
-          valor: F.brl(t.valor_centavos, { sinal: 'sempre' }),
+          meta: `${F.data(estado.regime === 'caixa' ? (t.data_caixa ?? t.data) : t.data)} · ${nomeCategoria(t.categoria_id, t.categoria_nome ?? tr('Sem categoria', 'Uncategorized'))} · ${t.conta_nome}`,
+          valor: F.moeda(t.valor_centavos, moedaDaLinha(t), { sinal: 'sempre' }),
           positivo: t.valor_centavos > 0,
           aoClicar: () => irPara('transacoes'),
         }))), {
-        acoes: botao('Ver todos', () => irPara('transacoes'), { classe: 'botao--fantasma botao--mini' }),
+        acoes: botao(tr('Ver todos', 'View all'), () => irPara('transacoes'), { classe: 'botao--fantasma botao--mini' }),
       }),
     ]));
 
     // -----------------------------------------------------------------------
     // Detalhe do mês e alertas
     // -----------------------------------------------------------------------
-    raiz.appendChild(secao(`Resultado de ${F.mesExtenso(mes)} em detalhe`, [
+    raiz.appendChild(secao(tr('Resultado de {mes} em detalhe', 'Net cash flow for {mes}', { mes: F.mesExtenso(mes) }), [
       pauta([
-        linha('Lançamentos', String(doMes.quantidade)),
-        linha('Essenciais', F.brl(doMes.essenciais)),
-        linha('Discricionários', F.brl(doMes.discricionarios)),
-        linha('Sem categoria', String(doMes.sem_categoria), doMes.sem_categoria > 0 ? 'v-aten' : ''),
-        linha('Não conciliados', String(doMes.nao_conciliadas)),
-        linha('Maior categoria', porCategoria[0] ? `${porCategoria[0].categoria} · ${F.percentual(porCategoria[0].total, totalCategorias)}` : '—'),
+        linha(tr('Lançamentos', 'Transactions'), String(doMes.quantidade)),
+        linha(tr('Essenciais', 'Essential'), F.brl(doMes.essenciais)),
+        linha(tr('Discricionários', 'Discretionary'), F.brl(doMes.discricionarios)),
+        linha(tr('Sem categoria', 'Uncategorized'), String(doMes.sem_categoria), doMes.sem_categoria > 0 ? 'v-aten' : ''),
+        linha(tr('Não conciliados', 'Unreconciled'), String(doMes.nao_conciliadas)),
+        linha(tr('Maior categoria', 'Top category'), porCategoria[0] ? `${porCategoria[0].categoria} · ${F.percentual(porCategoria[0].total, totalCategorias)}` : '—'),
       ]),
-    ], { nota: 'Transferências entre contas e pagamentos de fatura ficam fora destes totais (regras 6.2 e 6.3).' }));
+    ], { nota: tr('Transferências entre contas e pagamentos de fatura ficam fora destes totais (regras 6.2 e 6.3).', 'These totals exclude transfers between accounts and card payments.') }));
 
     const alertas = montarAlertas(doMes);
     alertas.push(...await alertasDeRecorrencia());
-    if (alertas.length) raiz.appendChild(secao('Atenção', el('div', { class: 'alertas' }, alertas)));
+    if (alertas.length) raiz.appendChild(secao(tr('Atenção', 'Needs attention'), el('div', { class: 'alertas' }, alertas)));
 
     return raiz;
   },
@@ -299,46 +326,47 @@ async function alertasDeRecorrencia() {
   ]);
 
   for (const a of assinaturas?.alertas.aumentos ?? []) {
+    const { titulo, esperado, cobrado } = dadosDoAlertaDePreco(a, assinaturas.assinaturas ?? []);
     blocos.push(el('div', { class: 'alerta alerta--atencao' }, [
-      el('strong', { texto: `${a.nome}: ${a.sentido === 'aumento' ? 'aumento' : 'redução'} de ${F.brl(Math.abs(a.diferenca_centavos))}. ` }),
-      `Esperado ${F.brl(a.esperado_centavos)}, cobrado ${F.brl(a.observado_centavos)}.`,
-      botao('Ver', () => irPara('assinaturas'), { classe: 'botao--fantasma botao--mini' }),
+      el('strong', { texto: titulo }),
+      tr('Esperado {esperado}, cobrado {cobrado}.', 'Expected {esperado}, charged {cobrado}.', { esperado, cobrado }),
+      botao(tr('Ver', 'View'), () => irPara('assinaturas'), { classe: 'botao--fantasma botao--mini' }),
     ]));
   }
   for (const z of assinaturas?.alertas.zumbis ?? []) {
     blocos.push(el('div', { class: 'alerta alerta--erro' }, [
-      el('strong', { texto: `${z.nome}: cobrança ${z.atraso_dias} dias atrasada. ` }),
-      'Ou você cancelou e esqueceu de desativar, ou o extrato do período não foi importado.',
-      botao('Ver', () => irPara('assinaturas'), { classe: 'botao--fantasma botao--mini' }),
+      el('strong', { texto: tr('{nome}: cobrança {n} dias atrasada. ', '{nome}: charge is {n} days overdue. ', { nome: z.nome, n: z.atraso_dias }) }),
+      tr('Ou você cancelou e esqueceu de desativar, ou o extrato do período não foi importado.', 'The subscription may be canceled or the statement for this period may still need to be imported.'),
+      botao(tr('Ver', 'View'), () => irPara('assinaturas'), { classe: 'botao--fantasma botao--mini' }),
     ]));
   }
   for (const o of orcamento?.estourados ?? []) {
     blocos.push(el('div', { class: 'alerta alerta--erro' }, [
-      el('strong', { texto: `Orçamento de ${o.categoria_nome} estourado em ${F.brl(Math.abs(o.restante_centavos))}. ` }),
+      el('strong', { texto: tr('Orçamento de {nome} estourado em {v}. ', 'The budget for {nome} is {v} over the limit. ', { nome: categoriaDoOrcamento(o), v: F.brl(Math.abs(o.restante_centavos)) }) }),
       `Gasto ${F.brl(-o.gasto_centavos)} de ${F.brl(o.disponivel_centavos)}.`,
-      botao('Ver', () => irPara('orcamentos'), { classe: 'botao--fantasma botao--mini' }),
+      botao(tr('Ver', 'View'), () => irPara('orcamentos'), { classe: 'botao--fantasma botao--mini' }),
     ]));
   }
   for (const o of orcamento?.acelerados ?? []) {
     blocos.push(el('div', { class: 'alerta alerta--atencao' }, [
-      el('strong', { texto: `${o.categoria_nome} está acelerado: ` }),
-      `${F.percentual(o.gasto_centavos, o.disponivel_centavos)} do orçamento com `
-      + `${F.percentual(orcamento.fracao_do_mes, 1)} do mês decorrido. Faltam ${orcamento.dias_restantes} dias.`,
-      botao('Ver', () => irPara('orcamentos'), { classe: 'botao--fantasma botao--mini' }),
+      el('strong', { texto: tr('{nome} está acelerado: ', '{nome} is ahead of its budget pace: ', { nome: categoriaDoOrcamento(o) }) }),
+      tr('{gasto} do orçamento com ', '{gasto} of the budget used with ', { gasto: F.percentual(o.gasto_centavos, o.disponivel_centavos) })
+      + tr('{tempo} do mês decorrido. Faltam {dias} dias.', '{tempo} of the month elapsed. {dias} days remain.', { tempo: F.percentual(orcamento.fracao_do_mes, 1), dias: orcamento.dias_restantes }),
+      botao(tr('Ver', 'View'), () => irPara('orcamentos'), { classe: 'botao--fantasma botao--mini' }),
     ]));
   }
   if (caixa?.primeiro_mes_negativo) {
     blocos.push(el('div', { class: 'alerta alerta--erro' }, [
-      el('strong', { texto: `Saldo negativo previsto em ${F.mesExtenso(caixa.primeiro_mes_negativo)}. ` }),
-      `No pior mês da projeção o saldo chega a ${F.brl(caixa.menor_saldo_centavos)}.`,
-      botao('Ver fluxo', () => irPara('fluxo'), { classe: 'botao--fantasma botao--mini' }),
+      el('strong', { texto: tr('Saldo negativo previsto em {mes}. ', 'Negative balance projected for {mes}. ', { mes: F.mesExtenso(caixa.primeiro_mes_negativo) }) }),
+      tr('No pior mês da projeção o saldo chega a {saldo}.', 'The lowest projected balance is {saldo}.', { saldo: F.brl(caixa.menor_saldo_centavos) }),
+      botao(tr('Ver fluxo', 'View cash flow'), () => irPara('fluxo'), { classe: 'botao--fantasma botao--mini' }),
     ]));
   }
   if (caixa?.atrasado_centavos) {
     blocos.push(el('div', { class: 'alerta alerta--erro' }, [
-      el('strong', { texto: `${F.brl(caixa.atrasado_centavos)} em faturas vencidas e não pagas. ` }),
+      el('strong', { texto: tr('{total} em faturas vencidas e não pagas. ', '{total} in overdue unpaid statements. ', { total: F.brl(caixa.atrasado_centavos) }) }),
       `${caixa.faturas_vencidas.length} fatura(s).`,
-      botao('Ver faturas', () => irPara('faturas'), { classe: 'botao--fantasma botao--mini' }),
+      botao(tr('Ver faturas', 'View statements'), () => irPara('faturas'), { classe: 'botao--fantasma botao--mini' }),
     ]));
   }
   return blocos;
@@ -348,15 +376,15 @@ function montarAlertas(t) {
   const lista = [];
   if (t.sem_categoria > 0) {
     lista.push(el('div', { class: 'alerta alerta--atencao' }, [
-      el('strong', { texto: `${t.sem_categoria} lançamento(s) sem categoria. ` }),
-      'Relatórios por categoria ficam incompletos até você classificá-los.',
-      botao('Ver', () => irPara('transacoes/sem-categoria'), { classe: 'botao--fantasma botao--mini' }),
+      el('strong', { texto: tr('{n} lançamento(s) sem categoria. ', '{n} uncategorized transactions. ', { n: t.sem_categoria }) }),
+      tr('Relatórios por categoria ficam incompletos até você classificá-los.', 'Categorize these transactions to complete the category reports.'),
+      botao(tr('Ver', 'View'), () => irPara('transacoes/sem-categoria'), { classe: 'botao--fantasma botao--mini' }),
     ]));
   }
   if (t.resultado < 0) {
     lista.push(el('div', { class: 'alerta alerta--erro' }, [
-      el('strong', { texto: `Resultado negativo no mês: ${F.brl(t.resultado)}. ` }),
-      'As saídas superaram as entradas neste período.',
+      el('strong', { texto: tr('Resultado negativo no mês: {valor}. ', 'Negative net cash flow this month: {valor}. ', { valor: F.brl(t.resultado) }) }),
+      tr('As saídas superaram as entradas neste período.', 'Outflows exceeded inflows in this period.'),
     ]));
   }
   return lista;
@@ -384,7 +412,7 @@ async function topCategorias(mes) {
   });
   const mapa = new Map();
   for (const t of r.linhas) {
-    const nome = t.categoria_nome ?? 'Sem categoria';
+    const nome = nomeCategoria(t.categoria_id, t.categoria_nome ?? tr('Sem categoria', 'Uncategorized'));
     const atual = mapa.get(nome) ?? { categoria: nome, total: 0, quantidade: 0, linhas: [] };
     atual.total += Math.abs(t.valor_centavos);
     atual.quantidade += 1;
@@ -408,7 +436,7 @@ function previaDeContrapartes(linhas, { titulo, positivo = false } = {}) {
   const grupos = A.porContraparte(linhas);
   const cabeca = el('div', { class: 'cp__titulo', texto: titulo });
   if (grupos.length === 0) {
-    return el('div', {}, [cabeca, el('div', { class: 'cp__rodape', texto: 'Nenhum lançamento.' })]);
+    return el('div', {}, [cabeca, el('div', { class: 'cp__rodape', texto: tr('Nenhum lançamento.', 'No transactions.') })]);
   }
 
   const total = A.somaAbsoluta(linhas);
@@ -428,8 +456,8 @@ function previaDeContrapartes(linhas, { titulo, positivo = false } = {}) {
     el('div', {
       class: 'cp__rodape',
       texto: resto.length
-        ? `+ ${resto.length} outra(s) · ${F.brl(restoTotal)}. Clique para ver os ${linhas.length} lançamentos.`
-        : `${linhas.length} lançamento(s). Clique para ver todos.`,
+        ? tr('+ {n} outra(s) · {valor}. Clique para ver os {total} lançamentos.', '+ {n} others · {valor}. View all {total} transactions.', { n: resto.length, valor: F.brl(restoTotal), total: linhas.length })
+        : tr('{n} lançamento(s). Clique para ver todos.', '{n} transactions. View all.', { n: linhas.length }),
     }),
   ]);
 }
@@ -442,22 +470,22 @@ function detalheDeLancamentos(linhas, { esperadoCentavos = null, esperadoQuantid
 
   return el('div', {}, [
     el('div', { class: 'detalhe__resumo' }, [
-      el('span', {}, [`${linhas.length} lançamento(s) · `, el('strong', { texto: F.brl(A.somaAbsoluta(linhas)) })]),
+      el('span', {}, [tr('{n} lançamento(s) · ', '{n} transactions · ', { n: linhas.length }), el('strong', { texto: F.brl(A.somaAbsoluta(linhas)) })]),
       el('span', {}, [`${grupos.length} contraparte(s)`]),
       grupos[0] ? el('span', {}, ['maior: ', el('strong', { texto: `${grupos[0].nome} — ${F.brl(grupos[0].total)}` })]) : null,
     ]),
     // O aviso é a razão de `conferir` existir: agregado e lista são DUAS
     // consultas, e se um dia discordarem a tela diz, em vez de exibir uma
     // lista plausível que não explica o total ao lado dela.
-    ...problemas.map((p) => el('p', { class: 'detalhe__aviso', texto: `⚠ Detalhe divergente: ${p}.` })),
+    ...problemas.map((p) => el('p', { class: 'detalhe__aviso', texto: tr('⚠ Detalhe divergente: {problema}.', '⚠ Transaction details do not match: {problema}.', { problema: p }) })),
     tabela([
-      { titulo: 'Data', render: (t) => F.data(estado.regime === 'caixa' ? (t.data_caixa ?? t.data) : t.data) },
-      { titulo: 'Para quem', render: (t) => A.paraQuem(t) },
-      { titulo: 'Descrição', render: (t) => t.descricao },
-      { titulo: 'Conta', chave: 'conta_nome' },
-      { titulo: 'Categoria', render: (t) => t.categoria_nome ?? '—' },
-      { titulo: 'Valor', num: true, render: (t) => el('span', { class: F.classeValor(t.valor_centavos), texto: F.brl(t.valor_centavos) }) },
-    ], ordenadas, { aoClicarLinha: (t) => formularioTransacao(t), vazio: 'Nenhum lançamento no recorte.' }),
+      { titulo: tr('Data', 'Date'), render: (t) => F.data(estado.regime === 'caixa' ? (t.data_caixa ?? t.data) : t.data) },
+      { titulo: tr('Para quem', 'Payee'), render: (t) => A.paraQuem(t) },
+      { titulo: tr('Descrição', 'Description'), render: (t) => t.descricao },
+      { titulo: tr('Conta', 'Account'), chave: 'conta_nome' },
+      { titulo: tr('Categoria', 'Category'), render: (t) => nomeCategoria(t.categoria_id, t.categoria_nome ?? '—') },
+      { titulo: tr('Valor', 'Amount'), num: true, render: (t) => el('span', { class: F.classeValor(t.valor_centavos), texto: F.moeda(t.valor_centavos, moedaDaLinha(t)) }) },
+    ], ordenadas, { aoClicarLinha: (t) => formularioTransacao(t), vazio: tr('Nenhum lançamento no recorte.', 'No transactions match these filters.') }),
   ]);
 }
 
@@ -515,16 +543,16 @@ const selecionadas = new Set();
  * continuam valendo porque nenhum deles colide com os nomes das vistas.
  */
 const VISTAS_MOVIMENTO = [
-  { valor: 'lancamentos', rotulo: 'Lançamentos' },
-  { valor: 'faturas', rotulo: 'Faturas' },
-  { valor: 'importar', rotulo: 'Importar' },
+  { valor: 'lancamentos', get rotulo() { return tr('Lançamentos', 'Transactions'); } },
+  { valor: 'faturas', get rotulo() { return tr('Faturas', 'Card statements'); } },
+  { valor: 'importar', get rotulo() { return tr('Importar', 'Import'); } },
 ];
 
 TELAS.transacoes = {
-  titulo: 'Extrato',
+  get titulo() { return tr('Extrato', 'Activity'); },
   tecla: 'L',
   icone: 'transacoes',
-  dica: 'Lançamentos, faturas do cartão e importação',
+  get dica() { return tr('Lançamentos, faturas do cartão e importação', 'Transactions, card statements, and imports'); },
   novo: () => formularioTransacao(null),
 
   async render(args) {
@@ -553,7 +581,7 @@ TELAS.transacoes = {
 
     selecionadas.clear();
     const raiz = el('div', {});
-    raiz.appendChild(cabecalhoDeTela('Movimento', 'Filtro composto, busca full-text e edição em lote',
+    raiz.appendChild(cabecalhoDeTela(tr('Movimento', 'Activity'), tr('Filtro composto, busca full-text e edição em lote', 'Combined filters, full-text search, and bulk editing'),
       el('div', { class: 'cab__acoes' }, [
         seletorDeRegime(),
         botao('Novo  (N)', () => formularioTransacao(null), { classe: 'botao--forte' }),
@@ -568,11 +596,11 @@ TELAS.transacoes = {
     const areaTabela = el('div', {});
     const areaLote = el('div', { class: 'barra-lote oculto' });
 
-    raiz.appendChild(secao('Filtro', areaFiltro));
-    raiz.appendChild(secao('Totais do filtro', areaTotais, {
-      nota: 'Transferências e pagamentos de fatura estão excluídos destes totais.',
+    raiz.appendChild(secao(tr('Filtro', 'Filter'), areaFiltro));
+    raiz.appendChild(secao(tr('Totais do filtro', 'Filtered totals'), areaTotais, {
+      nota: tr('Transferências e pagamentos de fatura estão excluídos destes totais.', 'These totals exclude transfers and card payments.'),
     }));
-    raiz.appendChild(secao('Lançamentos', [areaLote, areaTabela]));
+    raiz.appendChild(secao(tr('Lançamentos', 'Transactions'), [areaLote, areaTabela]));
 
     areaFiltro.appendChild(montarFiltro(async () => { await recarregar(); }));
 
@@ -600,52 +628,52 @@ TELAS.transacoes = {
       const t = cache.totais ?? {};
       areaResumo.replaceChildren(
         kpi({
-          rotulo: 'Entradas no filtro', centavos: t.entradas ?? 0, formatar: (v) => F.brl(v),
+          rotulo: tr('Entradas no filtro', 'Filtered inflows'), centavos: t.entradas ?? 0, formatar: (v) => F.brl(v),
           icone: 'seta_baixo', tom: 'pos',
         }),
         kpi({
-          rotulo: 'Saídas no filtro', centavos: t.saidas ?? 0, formatar: (v) => F.brl(v),
+          rotulo: tr('Saídas no filtro', 'Filtered outflows'), centavos: t.saidas ?? 0, formatar: (v) => F.brl(v),
           icone: 'seta_cima', tom: 'neg',
         }),
         kpi({
-          rotulo: 'Resultado', centavos: t.resultado ?? 0, formatar: (v) => F.brl(v),
+          rotulo: tr('Resultado', 'Net cash flow'), centavos: t.resultado ?? 0, formatar: (v) => F.brl(v),
           icone: 'alvo', tom: (t.resultado ?? 0) < 0 ? 'aten' : 'info',
-          nota: `${t.quantidade ?? 0} lançamento(s)`,
+          nota: tr('{n} lançamento(s)', '{n} transactions', { n: t.quantidade ?? 0 }),
         }),
         kpi({
-          rotulo: 'Precisam de atenção', texto: String((t.sem_categoria ?? 0) + (t.nao_conciliadas ?? 0)),
+          rotulo: tr('Precisam de atenção', 'Need attention'), texto: String((t.sem_categoria ?? 0) + (t.nao_conciliadas ?? 0)),
           icone: 'sino', tom: (t.sem_categoria ?? 0) > 0 ? 'aten' : 'marca',
-          nota: `${t.sem_categoria ?? 0} sem categoria · ${t.nao_conciliadas ?? 0} não conciliados`,
+          nota: tr('{semCategoria} sem categoria · {naoConciliadas} não conciliados', '{semCategoria} uncategorized · {naoConciliadas} unreconciled', { semCategoria: t.sem_categoria ?? 0, naoConciliadas: t.nao_conciliadas ?? 0 }),
         }),
       );
       areaTotais.replaceChildren(pauta([
-        linha('Lançamentos', String(t.quantidade ?? 0)),
-        linha('Entradas', F.brl(t.entradas), 'v-pos'),
-        linha('Saídas', F.brl(t.saidas), 'v-neg'),
-        linha('Resultado', F.brl(t.resultado), `destaque ${F.classeValor(t.resultado)}`),
-        linha('Sem categoria', String(t.sem_categoria ?? 0)),
-        linha('Não conciliados', String(t.nao_conciliadas ?? 0)),
+        linha(tr('Lançamentos', 'Transactions'), String(t.quantidade ?? 0)),
+        linha(tr('Entradas', 'Inflows'), F.brl(t.entradas), 'v-pos'),
+        linha(tr('Saídas', 'Outflows'), F.brl(t.saidas), 'v-neg'),
+        linha(tr('Resultado', 'Net cash flow'), F.brl(t.resultado), `destaque ${F.classeValor(t.resultado)}`),
+        linha(tr('Sem categoria', 'Uncategorized'), String(t.sem_categoria ?? 0)),
+        linha(tr('Não conciliados', 'Unreconciled'), String(t.nao_conciliadas ?? 0)),
       ]));
     }
 
     function desenharTabela() {
       if (cache.total === 0) {
         areaTabela.replaceChildren(vazio(
-          'Nenhum lançamento com este filtro',
-          'Ajuste o filtro acima, ou registre o primeiro lançamento.',
-          botao('Novo lançamento', () => formularioTransacao(null), { classe: 'botao--forte' }),
+          tr('Nenhum lançamento com este filtro', 'No transactions match this filter'),
+          tr('Ajuste o filtro acima, ou registre o primeiro lançamento.', 'Change the filter or add your first transaction.'),
+          botao(tr('Novo lançamento', 'New transaction'), () => formularioTransacao(null), { classe: 'botao--forte' }),
         ));
         return;
       }
 
       const cabecalho = el('div', { class: 'lv__cabecalho' }, [
         el('span', { class: 'lv__c-sel' }, [caixaTodas()]),
-        colunaOrdenavel('Data', 'data'),
-        colunaOrdenavel('Descrição', 'descricao'),
-        colunaOrdenavel('Categoria', 'categoria'),
-        colunaOrdenavel('Conta', 'conta'),
-        el('span', { class: 'lv__c-metodo', texto: 'Método' }),
-        colunaOrdenavel('Valor', 'valor', true),
+        colunaOrdenavel(tr('Data', 'Date'), 'data'),
+        colunaOrdenavel(tr('Descrição', 'Description'), 'descricao'),
+        colunaOrdenavel(tr('Categoria', 'Category'), 'categoria'),
+        colunaOrdenavel(tr('Conta', 'Account'), 'conta'),
+        el('span', { class: 'lv__c-metodo', texto: tr('Método', 'Method') }),
+        colunaOrdenavel(tr('Valor', 'Amount'), 'valor', true),
       ]);
 
       const lista = listaVirtual({
@@ -661,7 +689,7 @@ TELAS.transacoes = {
       areaTabela.replaceChildren(
         cabecalho,
         lista.no,
-        el('p', { class: 'lv__rodape', texto: `${cache.total} lançamento(s) · ${cache.carregadas} carregado(s)` }),
+        el('p', { class: 'lv__rodape', texto: tr('{total} lançamento(s) · {carregadas} carregado(s)', '{total} transactions · {carregadas} loaded', { total: cache.total, carregadas: cache.carregadas }) }),
       );
 
       let carregando = false;
@@ -695,7 +723,7 @@ TELAS.transacoes = {
     }
 
     function caixaTodas() {
-      const c = el('input', { type: 'checkbox', class: 'caixa', title: 'Selecionar as carregadas' });
+      const c = el('input', { type: 'checkbox', class: 'caixa', title: tr('Selecionar as carregadas', 'Select loaded transactions') });
       c.addEventListener('change', () => {
         selecionadas.clear();
         if (c.checked) for (const t of cache.linhas) selecionadas.add(t.transacao_id);
@@ -728,7 +756,7 @@ TELAS.transacoes = {
        * informação em dois lugares, e o `title` nativo aparece com um segundo
        * de atraso justamente quando o retículo já respondeu.
        */
-      const naOrigem = t.descricao_original !== t.descricao ? ` · extrato: ${t.descricao_original}` : '';
+      const naOrigem = t.descricao_original !== t.descricao ? tr(' · extrato: {descricao}', ' · statement: {descricao}', { descricao: t.descricao_original }) : '';
       const linhaNo = el('div', {
         class: `lv__linha ${t.conta_no_resultado === 0 ? 'lv__linha--transferencia' : ''}`.trim(),
         onclick: () => formularioTransacao(t),
@@ -742,16 +770,16 @@ TELAS.transacoes = {
           t.conciliado ? marca('✓', 'ok') : null,
           ...(t.tags ?? []).map((tg) => marca(tg.nome)),
         ]),
-        el('span', { class: 'lv__c-categoria', texto: t.categoria_nome ?? '—' }),
+        el('span', { class: 'lv__c-categoria', texto: nomeCategoria(t.categoria_id, t.categoria_nome ?? '—') }),
         el('span', { class: 'lv__c-conta', texto: t.conta_nome }),
         el('span', { class: 'lv__c-metodo', texto: t.metodo ?? '—' }),
-        el('span', { class: `lv__c-valor num ${F.classeValor(t.valor_centavos)}`, texto: F.brl(t.valor_centavos) }),
+        el('span', { class: `lv__c-valor num ${F.classeValor(t.valor_centavos)}`, texto: F.moeda(t.valor_centavos, moedaDaLinha(t)) }),
       ]);
 
       return alvoDoReticulo(
         linhaNo,
-        `${t.conta_nome} · ${t.categoria_nome ?? 'sem categoria'}${naOrigem}`,
-        F.brl(t.valor_centavos),
+        `${t.conta_nome} · ${nomeCategoria(t.categoria_id, t.categoria_nome ?? tr('sem categoria', 'uncategorized'))}${naOrigem}`,
+        F.moeda(t.valor_centavos, moedaDaLinha(t)),
       );
     }
 
@@ -759,11 +787,11 @@ TELAS.transacoes = {
       areaLote.classList.toggle('oculto', selecionadas.size === 0);
       if (selecionadas.size === 0) return;
       areaLote.replaceChildren(
-        el('span', { class: 'barra-lote__texto', texto: `${selecionadas.size} selecionado(s)` }),
-        botao('Categorizar', () => loteCategorizar(recarregar), { classe: 'botao--mini' }),
-        botao('Conciliar', () => loteMudar({ conciliado: 1 }, recarregar), { classe: 'botao--mini' }),
-        botao('Desconciliar', () => loteMudar({ conciliado: 0 }, recarregar), { classe: 'botao--mini' }),
-        botao('Limpar seleção', () => { selecionadas.clear(); atualizarLote(); desenharTabela(); }, { classe: 'botao--fantasma botao--mini' }),
+        el('span', { class: 'barra-lote__texto', texto: tr('{n} selecionado(s)', '{n} selected', { n: F.inteiro(selecionadas.size) }) }),
+        botao(tr('Categorizar', 'Categorize'), () => loteCategorizar(recarregar), { classe: 'botao--mini' }),
+        botao(tr('Conciliar', 'Reconcile'), () => loteMudar({ conciliado: 1 }, recarregar), { classe: 'botao--mini' }),
+        botao(tr('Desconciliar', 'Unreconcile'), () => loteMudar({ conciliado: 0 }, recarregar), { classe: 'botao--mini' }),
+        botao(tr('Limpar seleção', 'Clear selection'), () => { selecionadas.clear(); atualizarLote(); desenharTabela(); }, { classe: 'botao--fantasma botao--mini' }),
       );
     }
 
@@ -776,7 +804,7 @@ TELAS.transacoes = {
 function abasDoMovimento(atual) {
   return el('div', { class: 'abas' }, [
     segmentado(VISTAS_MOVIMENTO, atual, (v) => irPara(v === 'lancamentos' ? 'transacoes' : `transacoes/${v}`),
-      { aria: 'Vista do movimento' }),
+      { aria: tr('Vista do movimento', 'Activity view') }),
   ]);
 }
 
@@ -792,7 +820,7 @@ async function movimentoEmOutraVista(vista, args) {
   const { no, acoes, subtitulo } = await comoVista(tela, args);
   return el('div', { class: `lancamentos lancamentos--${vista}` }, [
     el('div', { class: 'lancamentos__topo' }, [
-      el('h1', { class: 'lancamentos__titulo', texto: 'Lançamentos' }),
+      el('h1', { class: 'lancamentos__titulo', texto: tr('Lançamentos', 'Transactions') }),
       acoes ? el('div', { class: 'lancamentos__acoes' }, [acoes]) : null,
     ]),
     abasDeLancamentos(vista, { pendentes: estado.pendentesConferir }),
@@ -818,7 +846,7 @@ function montarFiltro(aoMudar) {
     aoMudar();
   };
 
-  const buscaInput = texto('busca', filtro.busca, { placeholder: 'buscar em descrição, contraparte, observação…' });
+  const buscaInput = texto('busca', filtro.busca, { placeholder: tr('buscar em descrição, contraparte, observação…', 'Search descriptions, payees, or notes…') });
   let debounce;
   buscaInput.addEventListener('input', () => {
     clearTimeout(debounce);
@@ -827,23 +855,23 @@ function montarFiltro(aoMudar) {
 
   form.append(
     campo('Busca  (/)', buscaInput),
-    campo('Conta', selecao('conta_id', opcoesConta({ incluirVazio: true }), filtro.conta_id, { onchange: aplicar })),
-    campo('Categoria', selecao('categoria_id', [{ valor: '', rotulo: '— todas —' }, ...opcoesCategoria({ incluirVazio: false })], filtro.categoria_id, { onchange: aplicar })),
-    campo('De', dataInput('de', filtro.de, { onchange: aplicar })),
-    campo('Até', dataInput('ate', filtro.ate, { onchange: aplicar })),
-    campo('Sentido', selecao('sentido', [
-      { valor: '', rotulo: '— ambos —' }, { valor: 'saida', rotulo: 'Saídas' }, { valor: 'entrada', rotulo: 'Entradas' },
+    campo(tr('Conta', 'Account'), selecao('conta_id', opcoesConta({ incluirVazio: true }), filtro.conta_id, { onchange: aplicar })),
+    campo(tr('Categoria', 'Category'), selecao('categoria_id', [{ valor: '', rotulo: tr('— todas —', '— all —') }, ...opcoesCategoria({ incluirVazio: false })], filtro.categoria_id, { onchange: aplicar })),
+    campo(tr('De', 'From'), dataInput('de', filtro.de, { onchange: aplicar })),
+    campo(tr('Até', 'To'), dataInput('ate', filtro.ate, { onchange: aplicar })),
+    campo(tr('Sentido', 'Direction'), selecao('sentido', [
+      { valor: '', rotulo: tr('— ambos —', '— both —') }, { valor: 'saida', rotulo: tr('Saídas', 'Outflows') }, { valor: 'entrada', rotulo: tr('Entradas', 'Inflows') },
     ], filtro.sentido, { onchange: aplicar })),
-    campo('Conciliação', selecao('conciliado', [
-      { valor: '', rotulo: '— todos —' }, { valor: '1', rotulo: 'Conciliados' }, { valor: '0', rotulo: 'Não conciliados' },
+    campo(tr('Conciliação', 'Reconciliation'), selecao('conciliado', [
+      { valor: '', rotulo: tr('— todos —', '— all —') }, { valor: '1', rotulo: tr('Conciliados', 'Reconciled') }, { valor: '0', rotulo: tr('Não conciliados', 'Unreconciled') },
     ], filtro.conciliado, { onchange: aplicar })),
-    campo('Origem', selecao('origem', [
-      { valor: '', rotulo: '— todas —' },
+    campo(tr('Origem', 'Source'), selecao('origem', [
+      { valor: '', rotulo: tr('— todas —', '— all —') },
       ...['manual', 'ofx', 'csv_conta', 'csv_fatura', 'pdf_fatura', 'recorrencia'].map((o) => ({ valor: o, rotulo: o })),
     ], filtro.origem, { onchange: aplicar })),
     el('div', { class: 'filtro__acoes' }, [
-      caixa('sem_categoria', filtro.sem_categoria, 'Só sem categoria'),
-      botao('Limpar', () => {
+      caixa('sem_categoria', filtro.sem_categoria, tr('Só sem categoria', 'Uncategorized only')),
+      botao(tr('Limpar', 'Clear'), () => {
         Object.assign(filtro, { conta_id: '', categoria_id: '', de: '', ate: '', busca: '', sentido: '', conciliado: '', origem: '', sem_categoria: false });
         aoMudar();
         navegar(rotaAtual(), { forcar: true });
@@ -858,17 +886,17 @@ function montarFiltro(aoMudar) {
 /** Edição em lote; a lista nova passa o próprio conjunto de selecionados. */
 export async function loteMudar(mudancas, recarregar, ids = selecionadas) {
   await api('/api/transacoes/lote', { metodo: 'POST', corpo: { ids: [...ids], mudancas } });
-  aviso(`${ids.size} lançamento(s) atualizado(s).`);
+  aviso(tr('{n} lançamento(s) atualizado(s).', '{n} transactions updated.', { n: F.inteiro(ids.size) }));
   ids.clear();
   await recarregar();
 }
 
 export function loteCategorizar(recarregar, ids = selecionadas) {
   const sel = selecao('categoria_id', opcoesCategoria(), '');
-  modal('Categorizar em lote', campo('Categoria', sel, { dica: `${ids.size} lançamento(s) serão alterados.` }), {
+  modal(tr('Categorizar em lote', 'Bulk categorize'), campo(tr('Categoria', 'Category'), sel, { dica: tr('{n} lançamento(s) serão alterados.', '{n} transactions will be updated.', { n: F.inteiro(ids.size) }) }), {
     acoes: [
-      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-      botao('Aplicar', async () => {
+      botao(tr('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
+      botao(tr('Aplicar', 'Apply'), async () => {
         const id = sel.value ? Number(sel.value) : null;
         fecharModal();
         await loteMudar({ categoria_id: id }, recarregar, ids);
@@ -901,27 +929,31 @@ export function formularioParcelarLancamento(t) {
 
   corpo.append(
     el('p', { class: 'modal__texto', texto:
-      `${F.brl(t.valor_centavos)} passa a ser o TOTAL de "${t.descricao}", e ${F.data(t.data)} vira a `
-      + 'competência da primeira parcela. O lançamento à vista é substituído pelas parcelas.' }),
-    campo('Dividido em quantas vezes?', texto('numero_parcelas', '2', { inputmode: 'numeric', autocomplete: 'off' })),
+      tr('{valor} passa a ser o TOTAL de "{descricao}", e {data} vira a competência da primeira parcela. O lançamento à vista é substituído pelas parcelas.',
+        '{valor} becomes the total for "{descricao}", with the first installment on {data}. The installments replace the original transaction.',
+        { valor: F.moeda(t.valor_centavos, moedaDaLinha(t)), descricao: t.descricao, data: F.data(t.data) }) }),
+    campo(tr('Dividido em quantas vezes?', 'How many installments?'), texto('numero_parcelas', '2', { inputmode: 'numeric', autocomplete: 'off' })),
     previa,
   );
 
   const verParcelas = () => {
     const n = Number(val(corpo, 'numero_parcelas'));
     if (!Number.isInteger(n) || n < 2 || n > 99) {
-      previa.textContent = 'Informe um inteiro entre 2 e 99.';
+      previa.textContent = tr('Informe um inteiro entre 2 e 99.', 'Enter a whole number from 2 to 99.');
       return;
     }
     const partes = F.ratear(t.valor_centavos, n);
     const base = partes[0];
     const iguais = partes.filter((p) => p === base).length;
     const quanto = iguais === n
-      ? `${n}× de ${F.brl(Math.abs(base))}`
-      : `${iguais}× de ${F.brl(Math.abs(base))} e ${n - iguais}× de ${F.brl(Math.abs(partes[n - 1]))}`;
+      ? tr('{n}× de {valor}', '{n} × {valor}', { n, valor: F.moeda(Math.abs(base), moedaDaLinha(t)) })
+      : tr('{n}× de {base} e {resto}× de {ultima}', '{n} × {base} and {resto} × {ultima}', { n: iguais, base: F.moeda(Math.abs(base), moedaDaLinha(t)), resto: n - iguais, ultima: F.moeda(Math.abs(partes[n - 1]), moedaDaLinha(t)) });
     const mesInicial = t.data.slice(0, 7);
-    previa.textContent = `${quanto}, de ${F.mesCurto(mesInicial)} a `
-      + `${F.mesCurto(F.somarMesesNoMes(mesInicial, n - 1))}. A soma fecha exata em ${F.brl(t.valor_centavos)}.`;
+    previa.textContent = tr('{quanto}, de {de} a {ate}. A soma fecha exata em {total}.',
+      '{quanto}, from {de} to {ate}. Total: {total}.', {
+        quanto, de: F.mesCurto(mesInicial), ate: F.mesCurto(F.somarMesesNoMes(mesInicial, n - 1)),
+        total: F.moeda(t.valor_centavos, moedaDaLinha(t)),
+      });
   };
   verParcelas();
   q(corpo, 'numero_parcelas').addEventListener('input', verParcelas);
@@ -930,14 +962,14 @@ export function formularioParcelarLancamento(t) {
     const n = Number(val(corpo, 'numero_parcelas'));
     const p = await enviar(() => ({ numero_parcelas: n }));
     fecharModal();
-    aviso(`Dividido em ${p.parcelas.length} parcelas, somando ${F.brl(p.soma_parcelas)}.`);
+    aviso(tr('Dividido em {n} parcelas, somando {valor}.', 'Split into {n} installments totaling {valor}.', { n: p.parcelas.length, valor: F.moeda(p.soma_parcelas, moedaDaLinha(t)) }));
     await atualizar();
   };
 
-  const m = modal('Parcelar lançamento', corpo, {
+  const m = modal(tr('Parcelar lançamento', 'Split transaction into installments'), corpo, {
     acoes: [
-      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-      botao('Parcelar', salvar, { classe: 'botao--forte' }),
+      botao(tr('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
+      botao(tr('Parcelar', 'Split into installments'), salvar, { classe: 'botao--forte' }),
     ],
   });
   m.corpo.addEventListener('keydown', (e) => {
@@ -950,41 +982,41 @@ export function formularioParcelarLancamento(t) {
 // ===========================================================================
 
 TELAS.contas = {
-  titulo: 'Contas e cartões',
+  get titulo() { return tr('Contas e cartões', 'Accounts and cards'); },
   tecla: 'C',
   async render() {
     const raiz = el('div', {});
-    raiz.appendChild(cabecalhoDeTela('Contas e cartões', 'Onde o dinheiro está',
-      botao('Nova conta', () => formularioConta(null), { classe: 'botao--forte' })));
+    raiz.appendChild(cabecalhoDeTela(tr('Contas e cartões', 'Accounts and cards'), tr('Onde o dinheiro está', 'Where you keep your money'),
+      botao(tr('Nova conta', 'Add account'), () => formularioConta(null), { classe: 'botao--forte' })));
 
     const ativas = estado.contas.filter((c) => !c.arquivada);
     const arquivadas = estado.contas.filter((c) => c.arquivada);
 
-    raiz.appendChild(secao('Ativas', ativas.length === 0
-      ? vazio('Nenhuma conta ativa', 'Cadastre uma conta ou cartão para acompanhar seus saldos e lançamentos.',
-        botao('Criar primeira conta', () => formularioConta(null), { classe: 'botao--forte' }))
+    raiz.appendChild(secao(tr('Ativas', 'Active accounts'), ativas.length === 0
+      ? vazio(tr('Nenhuma conta ativa', 'No active accounts'), tr('Cadastre uma conta ou cartão para acompanhar seus saldos e lançamentos.', 'Add an account or card to track your balances and transactions.'),
+        botao(tr('Criar primeira conta', 'Add your first account'), () => formularioConta(null), { classe: 'botao--forte' }))
       : tabela([
-        { chave: 'nome', titulo: 'Conta' },
-        { titulo: 'Tipo', render: (c) => rotuloTipoConta(c.tipo) },
-        { titulo: 'Saldo inicial', num: true, render: (c) => F.brl(c.saldo_inicial_centavos) },
-        { titulo: 'Saldo atual', num: true, render: (c) => el('span', { class: `destaque ${F.classeValor(c.saldo_centavos)}`, texto: F.brl(c.saldo_centavos) }) },
-        { chave: 'qtd_transacoes', titulo: 'Lanç.', num: true },
+        { chave: 'nome', titulo: tr('Conta', 'Account') },
+        { titulo: tr('Tipo', 'Type'), render: (c) => rotuloTipoConta(c.tipo) },
+        { titulo: tr('Saldo inicial', 'Opening balance'), num: true, render: (c) => F.moeda(c.saldo_inicial_centavos, c.moeda ?? 'BRL') },
+        { titulo: tr('Saldo atual', 'Current balance'), num: true, render: (c) => el('span', { class: `destaque ${F.classeValor(c.saldo_centavos)}`, texto: F.moeda(c.saldo_centavos, c.moeda ?? 'BRL') }) },
+        { chave: 'qtd_transacoes', titulo: tr('Lanç.', 'Transactions'), num: true },
         { titulo: '', render: (c) => el('div', { class: 'acoes-linha' }, [
-          botao('Ver', () => irPara(`transacoes/conta/${c.conta_id}`), { classe: 'botao--fantasma botao--mini' }),
-          botao('Editar', () => formularioConta(c), { classe: 'botao--fantasma botao--mini' }),
+          botao(tr('Ver', 'View'), () => irPara(`transacoes/conta/${c.conta_id}`), { classe: 'botao--fantasma botao--mini' }),
+          botao(tr('Editar', 'Edit'), () => formularioConta(c), { classe: 'botao--fantasma botao--mini' }),
         ]) },
       ], ativas)));
 
     if (arquivadas.length) {
-      raiz.appendChild(secao('Arquivadas', tabela([
-        { chave: 'nome', titulo: 'Conta' },
-        { titulo: 'Saldo', num: true, render: (c) => F.brl(c.saldo_centavos) },
-        { titulo: '', render: (c) => botao('Reativar', async () => {
+      raiz.appendChild(secao(tr('Arquivadas', 'Archived accounts'), tabela([
+        { chave: 'nome', titulo: tr('Conta', 'Account') },
+        { titulo: tr('Saldo', 'Balance'), num: true, render: (c) => F.moeda(c.saldo_centavos, c.moeda ?? 'BRL') },
+        { titulo: '', render: (c) => botao(tr('Reativar', 'Restore'), async () => {
           await api(`/api/contas/${c.conta_id}`, { metodo: 'PUT', corpo: { arquivada: 0 } });
-          aviso('Conta reativada.');
+          aviso(tr('Conta reativada.', 'Account restored.'));
           await atualizar();
         }, { classe: 'botao--fantasma botao--mini' }) },
-      ], arquivadas), { nota: 'Conta arquivada some das telas mas mantém todo o histórico.' }));
+      ], arquivadas), { nota: tr('Conta arquivada some das telas mas mantém todo o histórico.', 'Archived accounts are hidden from your dashboard. Their full history is kept.') }));
     }
 
     return raiz;
@@ -997,36 +1029,36 @@ export function formularioConta(c, tipoInicial = 'conta_corrente') {
   const camposCartao = el('div', { class: 'formulario__grupo oculto' });
 
   const selTipo = selecao('tipo', [
-    { valor: 'conta_corrente', rotulo: 'Conta corrente' },
-    { valor: 'cartao_credito', rotulo: 'Cartão de crédito' },
-    { valor: 'dinheiro', rotulo: 'Dinheiro' },
-    { valor: 'poupanca', rotulo: 'Poupança' },
-    { valor: 'investimento', rotulo: 'Investimento' },
-    { valor: 'outro', rotulo: 'Outro' },
+    { valor: 'conta_corrente', rotulo: tr('Conta corrente', 'Checking account') },
+    { valor: 'cartao_credito', rotulo: tr('Cartão de crédito', 'Credit card') },
+    { valor: 'dinheiro', rotulo: tr('Dinheiro', 'Cash') },
+    { valor: 'poupanca', rotulo: tr('Poupança', 'Savings account') },
+    { valor: 'investimento', rotulo: tr('Investimento', 'Investment') },
+    { valor: 'outro', rotulo: tr('Outro', 'Other') },
   ], c?.tipo ?? tipoInicial);
 
   const alternar = () => camposCartao.classList.toggle('oculto', selTipo.value !== 'cartao_credito');
   selTipo.addEventListener('change', alternar);
 
   camposCartao.append(
-    campo('Dia do fechamento', texto('dia_fechamento', c?.dia_fechamento ?? '', { inputmode: 'numeric', placeholder: '20' }), {
-      dica: 'Dia em que a fatura fecha. Compras depois disso caem na fatura seguinte.',
+    campo(tr('Dia do fechamento', 'Statement closing day'), texto('dia_fechamento', c?.dia_fechamento ?? '', { inputmode: 'numeric', placeholder: '20' }), {
+      dica: tr('Dia em que a fatura fecha. Compras depois disso caem na fatura seguinte.', 'Purchases made after this day appear on the next statement.'),
     }),
-    campo('Dia do vencimento', texto('dia_vencimento', c?.dia_vencimento ?? '', { inputmode: 'numeric', placeholder: '27' })),
-    campo('Limite total', numeroInput('limite_total_centavos', c?.limite_total_centavos ? F.paraCampo(c.limite_total_centavos) : '', { placeholder: '5.000,00' })),
+    campo(tr('Dia do vencimento', 'Payment due day'), texto('dia_vencimento', c?.dia_vencimento ?? '', { inputmode: 'numeric', placeholder: '27' })),
+    campo(tr('Limite total', 'Credit limit'), numeroInput('limite_total_centavos', c?.limite_total_centavos ? F.paraCampo(c.limite_total_centavos) : '', { placeholder: F.paraCampo(500000) })),
   );
 
   corpo.append(
-    campo('Nome', texto('nome', c?.nome ?? '', { placeholder: 'Nubank — Conta' })),
-    campo('Tipo', selTipo),
-    campo('Instituição', texto('instituicao', c?.instituicao ?? '', { placeholder: 'Nubank' })),
-    campo('Saldo inicial', numeroInput('saldo_inicial_centavos', c ? F.paraCampo(c.saldo_inicial_centavos) : '0,00'), {
-      dica: 'O saldo na data abaixo. Todo saldo posterior é calculado a partir daqui.',
+    campo(tr('Nome', 'Name'), texto('nome', c?.nome ?? '', { placeholder: tr('Nubank — Conta', 'E.g. Everyday checking') })),
+    campo(tr('Tipo', 'Type'), selTipo),
+    campo(tr('Instituição', 'Institution'), texto('instituicao', c?.instituicao ?? '', { placeholder: tr('Nubank', 'E.g. your bank') })),
+    campo(tr('Saldo inicial', 'Opening balance'), numeroInput('saldo_inicial_centavos', c ? F.paraCampo(c.saldo_inicial_centavos) : F.paraCampo(0)), {
+      dica: tr('O saldo na data abaixo. Todo saldo posterior é calculado a partir daqui.', 'The balance on the date below. Later balances are calculated from it.'),
     }),
-    campo('Data do saldo inicial', dataInput('data_saldo_inicial', c?.data_saldo_inicial ?? F.hojeISO())),
-    campo('Moeda', texto('moeda', c?.moeda ?? 'BRL', { maxlength: '3' })),
+    campo(tr('Data do saldo inicial', 'Opening balance date'), dataInput('data_saldo_inicial', c?.data_saldo_inicial ?? F.hojeISO())),
+    campo(tr('Moeda', 'Currency'), texto('moeda', c?.moeda ?? 'BRL', { maxlength: '3' })),
     camposCartao,
-    edicao ? caixa('arquivada', !!c.arquivada, 'Arquivada') : null,
+    edicao ? caixa('arquivada', !!c.arquivada, tr('Arquivada', 'Archived')) : null,
   );
   alternar();
 
@@ -1049,30 +1081,30 @@ export function formularioConta(c, tipoInicial = 'conta_corrente') {
     if (edicao) await api(`/api/contas/${c.conta_id}`, { metodo: 'PUT', corpo: dados });
     else await api('/api/contas', { metodo: 'POST', corpo: dados });
     fecharModal();
-    aviso(edicao ? 'Conta atualizada.' : 'Conta criada.');
+    aviso(edicao ? tr('Conta atualizada.', 'Account updated.') : tr('Conta criada.', 'Account added.'));
     await atualizar();
   };
 
-  modal(edicao ? 'Editar conta' : 'Nova conta', corpo, {
+  modal(edicao ? tr('Editar conta', 'Edit account') : tr('Nova conta', 'Add account'), corpo, {
     acoes: [
-      edicao && c.qtd_transacoes === 0 ? botao('Excluir', async () => {
-        const ok = await confirmar('Excluir conta', `A conta "${c.nome}" será removida. Ela não tem lançamentos.`, { rotuloConfirmar: 'Excluir', perigo: true });
+      edicao && c.qtd_transacoes === 0 ? botao(tr('Excluir', 'Delete'), async () => {
+        const ok = await confirmar(tr('Excluir conta', 'Delete account'), tr('A conta "{nome}" será removida. Ela não tem lançamentos.', 'Delete "{nome}"? The account has no transactions.', { nome: c.nome }), { rotuloConfirmar: tr('Excluir', 'Delete'), perigo: true });
         if (!ok) return;
         await api(`/api/contas/${c.conta_id}`, { metodo: 'DELETE' });
         fecharModal();
-        aviso('Conta excluída.');
+        aviso(tr('Conta excluída.', 'Account deleted.'));
         await atualizar();
       }, { classe: 'botao--perigo' }) : null,
-      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-      botao('Salvar', salvar, { classe: 'botao--forte' }),
+      botao(tr('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
+      botao(tr('Salvar', 'Save'), salvar, { classe: 'botao--forte' }),
     ].filter(Boolean),
   });
 }
 
 function rotuloTipoConta(tipo) {
   return {
-    conta_corrente: 'Conta corrente', cartao_credito: 'Cartão de crédito', dinheiro: 'Dinheiro',
-    investimento: 'Investimento', poupanca: 'Poupança', outro: 'Outro',
+    conta_corrente: tr('Conta corrente', 'Checking account'), cartao_credito: tr('Cartão de crédito', 'Credit card'), dinheiro: tr('Dinheiro', 'Cash'),
+    investimento: tr('Investimento', 'Investment'), poupanca: tr('Poupança', 'Savings account'), outro: tr('Outro', 'Other'),
   }[tipo] ?? tipo;
 }
 
@@ -1100,16 +1132,16 @@ function rotuloTipoConta(tipo) {
  *      as de sistema ficam na última.
  */
 const TIPOS_CATEGORIA = [
-  { valor: 'despesa', rotulo: 'Despesas' },
-  { valor: 'receita', rotulo: 'Receitas' },
-  { valor: 'sistema', rotulo: 'Sistema' },
+  { valor: 'despesa', get rotulo() { return tr('Despesas', 'Expenses'); } },
+  { valor: 'receita', get rotulo() { return tr('Receitas', 'Income'); } },
+  { valor: 'sistema', get rotulo() { return tr('Sistema', 'System'); } },
 ];
 
 TELAS.categorias = {
-  titulo: 'Categorias',
+  get titulo() { return tr('Categorias', 'Categories'); },
   tecla: 'T',
   icone: 'categorias',
-  dica: 'Para onde o dinheiro vai, e como você o classifica',
+  get dica() { return tr('Para onde o dinheiro vai, e como você o classifica', 'See where your money goes and how you categorize it'); },
 
   async render(args) {
     const tipo = TIPOS_CATEGORIA.some((t) => t.valor === args[0]) ? args[0] : 'despesa';
@@ -1144,7 +1176,7 @@ TELAS.categorias = {
       const total = valorDe(raizCat.categoria_id) + filhas.reduce((a, f) => a + f.total, 0);
       const qtd = qtdDe(raizCat.categoria_id) + filhas.reduce((a, f) => a + f.qtd, 0);
       return { ...raizCat, filhas, total, qtd };
-    }).sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
+    }).sort((a, b) => b.total - a.total || categoriaDe(a).localeCompare(categoriaDe(b), idiomaAtual()));
 
     const totalGeral = comTotais.reduce((a, c) => a + c.total, 0);
     const maior = comTotais[0]?.total || 1;
@@ -1153,51 +1185,51 @@ TELAS.categorias = {
     const semUso = estado.categorias.filter((c) => !c.arquivada && !c.sistema && qtdDe(c.categoria_id) === 0).length;
 
     const raiz = el('div', {});
-    raiz.appendChild(cabecalhoDeTela('Categorias', `${F.mesExtenso(mes)} · ${rotuloRegime()}`,
+    raiz.appendChild(cabecalhoDeTela(tr('Categorias', 'Categories'), `${F.mesExtenso(mes)} · ${rotuloRegime()}`,
       el('div', { class: 'cab__acoes' }, [
         seletorDeRegime(),
-        botao('Nova categoria', () => formularioCategoria(null), { classe: 'botao--forte' }),
+        botao(tr('Nova categoria', 'Add category'), () => formularioCategoria(null), { classe: 'botao--forte' }),
       ])));
 
     raiz.appendChild(el('div', { class: 'abas' }, [
-      segmentado(TIPOS_CATEGORIA, tipo, (v) => irPara(`categorias/${v}`), { aria: 'Tipo de categoria' }),
+      segmentado(TIPOS_CATEGORIA, tipo, (v) => irPara(`categorias/${v}`), { aria: tr('Tipo de categoria', 'Category type') }),
     ]));
 
     raiz.appendChild(kpis([
       kpi({
-        rotulo: tipo === 'receita' ? 'Entradas do mês' : 'Movimentado no mês',
+        rotulo: tipo === 'receita' ? tr('Entradas do mês', 'Monthly inflows') : tr('Movimentado no mês', 'Activity this month'),
         centavos: totalGeral, formatar: (v) => F.brl(v),
         icone: 'cifrao', tom: tipo === 'receita' ? 'pos' : 'marca',
-        nota: `em ${usadas} categoria(s)`,
+        nota: tr('em {n} categoria(s)', 'in {n} categories', { n: usadas }),
       }),
       kpi({
-        rotulo: 'Maior categoria', texto: comTotais[0]?.nome ?? '—',
+        rotulo: tr('Maior categoria', 'Top category'), texto: comTotais[0] ? categoriaDe(comTotais[0]) : '—',
         icone: 'alvo', tom: 'info',
         nota: comTotais[0] ? `${F.brl(comTotais[0].total)} · ${F.percentual(comTotais[0].total, totalGeral)}` : null,
       }),
       kpi({
-        rotulo: 'Categorias cadastradas', texto: String(todas),
+        rotulo: tr('Categorias cadastradas', 'Saved categories'), texto: String(todas),
         icone: 'categorias', tom: 'info',
-        nota: `${estado.arvore.length} grupo(s) de primeiro nível`,
+        nota: tr('{n} grupo(s) de primeiro nível', '{n} top-level groups', { n: estado.arvore.length }),
       }),
       kpi({
-        rotulo: 'Sem uso neste mês', texto: String(semUso),
+        rotulo: tr('Sem uso neste mês', 'Unused this month'), texto: String(semUso),
         icone: 'sino', tom: semUso > 12 ? 'aten' : 'info',
-        nota: 'candidatas a arquivar',
+        nota: tr('candidatas a arquivar', 'could be archived'),
       }),
     ]));
 
     if (comTotais.length === 0) {
-      raiz.appendChild(secao('Nada aqui', vazio('Nenhuma categoria deste tipo',
-        'Crie a primeira para começar a classificar seus lançamentos.',
-        botao('Nova categoria', () => formularioCategoria(null), { classe: 'botao--forte' }))));
+      raiz.appendChild(secao(tr('Nada aqui', 'Nothing here'), vazio(tr('Nenhuma categoria deste tipo', 'No categories of this type'),
+        tr('Crie a primeira para começar a classificar seus lançamentos.', 'Add a category to start organizing your transactions.'),
+        botao(tr('Nova categoria', 'Add category'), () => formularioCategoria(null), { classe: 'botao--forte' }))));
       return raiz;
     }
 
     raiz.appendChild(secao(rotuloTipoCategoria(tipo === 'sistema' ? 'transferencia' : tipo),
       el('div', { class: 'cats' }, comTotais.map((c) => fichaDeCategoria(c, { maior, totalGeral }))), {
-      nota: 'Ordenadas pelo que movimentaram no mês. Clique no nome para editar, ou na etiqueta de uma '
-        + 'subcategoria para ver os lançamentos dela.',
+      nota: tr('Ordenadas pelo que movimentaram no mês. Clique no nome para editar, ou na etiqueta de uma ', 'Sorted by this month\'s activity. Choose a name to edit the category or select a ')
+        + tr('subcategoria para ver os lançamentos dela.', 'subcategory to view its transactions.'),
     }));
 
     return raiz;
@@ -1214,58 +1246,58 @@ function fichaDeCategoria(c, { maior, totalGeral }) {
     el('div', { class: 'cat__cab' }, [
       el('button', {
         type: 'button', class: 'cat__nome', onclick: () => formularioCategoria(c),
-        title: 'Editar esta categoria',
-      }, [c.nome]),
-      c.essencial ? pill('essencial', 'info') : null,
-      c.sistema ? pill('sistema', '') : null,
+        title: tr('Editar esta categoria', 'Edit this category'),
+      }, [categoriaDe(c)]),
+      c.essencial ? pill(tr('essencial', 'essential'), 'info') : null,
+      c.sistema ? pill(tr('sistema', 'system'), '') : null,
       el('span', { class: 'cat__valor' }, [
         el('strong', { texto: F.brl(c.total) }),
         el('span', { class: 'cat__pct', texto: totalGeral > 0 ? ` · ${F.percentual(c.total, totalGeral)}` : '' }),
       ]),
     ]),
-    barra(fracao, { rotulo: `${F.percentual(c.total, totalGeral)} do período` }),
+    barra(fracao, { rotulo: tr('{pct} do período', '{pct} of the period total', { pct: F.percentual(c.total, totalGeral) }) }),
     el('div', { class: 'cat__meta' }, [
-      `${c.qtd} lançamento(s)`,
-      c.filhas.length ? ` · ${c.filhas.length} subcategoria(s)` : ' · sem subcategorias',
+      tr('{n} lançamento(s)', '{n} transactions', { n: c.qtd }),
+      c.filhas.length ? tr(' · {n} subcategoria(s)', ' · {n} subcategories', { n: c.filhas.length }) : tr(' · sem subcategorias', ' · no subcategories'),
     ]),
     usadas.length || paradas.length ? el('div', { class: 'cat__filhas' }, [
       ...usadas.map((f) => el('button', {
-        type: 'button', class: 'cat-ficha', title: `Ver lançamentos de ${f.nome}`,
+        type: 'button', class: 'cat-ficha', title: tr('Ver lançamentos de {nome}', 'View transactions for {nome}', { nome: categoriaDe(f) }),
         onclick: () => irPara(`transacoes/categoria/${f.categoria_id}`),
       }, [
-        el('span', { texto: f.nome }),
+        el('span', { texto: categoriaDe(f) }),
         el('span', { class: 'cat-ficha__valor', texto: F.brl(f.total) }),
       ])),
       // As paradas ficam por último e apagadas: elas existem no cadastro e não
       // aconteceram no mês. Escondê-las faria a pessoa recriar uma categoria
       // que já existe.
       ...paradas.map((f) => el('button', {
-        type: 'button', class: 'cat-ficha cat-ficha--parada', title: 'Sem lançamentos no período — clique para editar',
+        type: 'button', class: 'cat-ficha cat-ficha--parada', title: tr('Sem lançamentos no período — clique para editar', 'No transactions in this period. Select to edit.'),
         onclick: () => formularioCategoria(f),
-      }, [el('span', { texto: f.nome })])),
+      }, [el('span', { texto: categoriaDe(f) })])),
     ]) : null,
   ]);
 }
 
 function rotuloTipoCategoria(tipo) {
-  return { despesa: 'Despesas', receita: 'Receitas', investimento: 'Investimentos', transferencia: 'Transferências (sistema)' }[tipo] ?? tipo;
+  return { despesa: tr('Despesas', 'Expenses'), receita: tr('Receitas', 'Income'), investimento: tr('Investimentos', 'Investments'), transferencia: tr('Transferências (sistema)', 'Transfers (system)') }[tipo] ?? tipo;
 }
 
 function formularioCategoria(c) {
   const edicao = !!c;
   const corpo = el('div', { class: 'formulario' });
-  const raizes = estado.arvore.map((r) => ({ valor: r.categoria_id, rotulo: r.nome }));
+  const raizes = estado.arvore.map((r) => ({ valor: r.categoria_id, rotulo: categoriaDe(r) }));
 
   corpo.append(
-    campo('Nome', texto('nome', c?.nome ?? '')),
-    campo('Tipo', selecao('tipo', [
-      { valor: 'despesa', rotulo: 'Despesa' }, { valor: 'receita', rotulo: 'Receita' },
-      { valor: 'investimento', rotulo: 'Investimento' }, { valor: 'transferencia', rotulo: 'Transferência' },
+    campo(tr('Nome', 'Name'), texto('nome', c?.nome ?? '')),
+    campo(tr('Tipo', 'Type'), selecao('tipo', [
+      { valor: 'despesa', rotulo: tr('Despesa', 'Expense') }, { valor: 'receita', rotulo: tr('Receita', 'Income') },
+      { valor: 'investimento', rotulo: tr('Investimento', 'Investment') }, { valor: 'transferencia', rotulo: tr('Transferência', 'Transfer') },
     ], c?.tipo ?? 'despesa', { disabled: c?.sistema ? 'disabled' : null })),
-    campo('Categoria pai', selecao('categoria_pai_id', [{ valor: '', rotulo: '— nível principal —' }, ...raizes], c?.categoria_pai_id ?? '')),
-    caixa('essencial', !!c?.essencial, 'Gasto essencial (não discricionário)'),
-    edicao ? caixa('arquivada', !!c.arquivada, 'Arquivada') : null,
-    c?.sistema ? el('p', { class: 'campo__dica', texto: 'Categoria de sistema: o tipo é fixo porque as regras 6.2 e 6.3 dependem dele. O nome pode mudar.' }) : null,
+    campo(tr('Categoria pai', 'Parent category'), selecao('categoria_pai_id', [{ valor: '', rotulo: tr('— nível principal —', '— top level —') }, ...raizes], c?.categoria_pai_id ?? '')),
+    caixa('essencial', !!c?.essencial, tr('Gasto essencial (não discricionário)', 'Essential expense (non-discretionary)')),
+    edicao ? caixa('arquivada', !!c.arquivada, tr('Arquivada', 'Archived')) : null,
+    c?.sistema ? el('p', { class: 'campo__dica', texto: tr('Categoria de sistema: o tipo é fixo porque as regras 6.2 e 6.3 dependem dele. O nome pode mudar.', 'This system category has a fixed type. You can change its name.') }) : null,
   );
 
   const salvar = async () => {
@@ -1279,21 +1311,21 @@ function formularioCategoria(c) {
     if (edicao) await api(`/api/categorias/${c.categoria_id}`, { metodo: 'PUT', corpo: dados });
     else await api('/api/categorias', { metodo: 'POST', corpo: dados });
     fecharModal();
-    aviso('Categoria salva.');
+    aviso(tr('Categoria salva.', 'Category saved.'));
     await atualizar();
   };
 
-  modal(edicao ? 'Editar categoria' : 'Nova categoria', corpo, {
+  modal(edicao ? tr('Editar categoria', 'Edit category') : tr('Nova categoria', 'Add category'), corpo, {
     acoes: [
-      edicao && !c.sistema && c.qtd_transacoes === 0 ? botao('Excluir', async () => {
-        const ok = await confirmar('Excluir categoria', `"${c.nome}" será removida.`, { rotuloConfirmar: 'Excluir', perigo: true });
+      edicao && !c.sistema && c.qtd_transacoes === 0 ? botao(tr('Excluir', 'Delete'), async () => {
+        const ok = await confirmar(tr('Excluir categoria', 'Delete category'), tr('"{nome}" será removida.', 'Delete "{nome}"?', { nome: categoriaDe(c) }), { rotuloConfirmar: tr('Excluir', 'Delete'), perigo: true });
         if (!ok) return;
         await api(`/api/categorias/${c.categoria_id}`, { metodo: 'DELETE' });
         fecharModal();
         await atualizar();
       }, { classe: 'botao--perigo' }) : null,
-      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-      botao('Salvar', salvar, { classe: 'botao--forte' }),
+      botao(tr('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
+      botao(tr('Salvar', 'Save'), salvar, { classe: 'botao--forte' }),
     ].filter(Boolean),
     largura: '32rem',
   });
@@ -1304,9 +1336,9 @@ function formularioCategoria(c) {
 // ===========================================================================
 
 TELAS.importar = {
-  titulo: 'Importar',
+  get titulo() { return tr('Importar', 'Import'); },
   tecla: 'I',
-  dica: 'OFX, CSV e PDF de fatura',
+  get dica() { return tr('OFX, CSV e PDF de fatura', 'OFX, CSV, and PDF statements'); },
   async render() {
     const [arquivos, lotes] = await Promise.all([
       api('/api/importar/arquivos'),
@@ -1314,8 +1346,8 @@ TELAS.importar = {
     ]);
 
     const raiz = el('div', {});
-    raiz.appendChild(cabecalhoDeTela('Importar', 'Nada entra no banco sem você confirmar',
-      botao('Atualizar lista', () => atualizar())));
+    raiz.appendChild(cabecalhoDeTela(tr('Importar', 'Import'), tr('Nada entra no banco sem você confirmar', 'Review and confirm before saving transactions'),
+      botao(tr('Atualizar lista', 'Refresh list'), () => atualizar())));
 
     /**
      * ⛔ Os bytes sobem pela rota de upload e passam a ser endereçados por id
@@ -1324,11 +1356,11 @@ TELAS.importar = {
      */
     const seletor = el('input', {
       type: 'file', multiple: 'multiple', accept: '.ofx,.qfx,.csv,.txt,.pdf', class: 'importar__arquivos',
-      'aria-label': 'Arquivos do banco',
+      'aria-label': tr('Arquivos do banco', 'Bank files'),
     });
-    const enviar = botao('Enviar arquivos', async () => {
+    const enviar = botao(tr('Enviar arquivos', 'Upload files'), async () => {
       const lista = [...(seletor.files ?? [])];
-      if (lista.length === 0) { aviso('Escolha ao menos um arquivo.', 'atencao'); return; }
+      if (lista.length === 0) { aviso(tr('Escolha ao menos um arquivo.', 'Select at least one file.'), 'atencao'); return; }
       let enviados = 0;
       for (const arquivo of lista) {
         const formulario = new FormData();
@@ -1340,71 +1372,71 @@ TELAS.importar = {
           aviso(`${arquivo.name}: ${e.message}`, 'erro', 8000);
         }
       }
-      if (enviados) aviso(`${enviados} arquivo(s) enviado(s). Marque os da mesma conta ou cartão e importe.`);
+      if (enviados) aviso(tr('{n} arquivo(s) enviado(s). Marque os da mesma conta ou cartão e importe.', '{n} files uploaded. Select files from the same account or card to import.', { n: enviados }));
       await atualizar();
     }, { classe: 'botao--forte' });
 
-    raiz.appendChild(secao('Enviar extratos e faturas', [
+    raiz.appendChild(secao(tr('Enviar extratos e faturas', 'Upload bank and card statements'), [
       el('div', { class: 'aviso' }, [
-        'Exporte do app do banco o extrato (OFX ou CSV) ou a fatura do cartão (CSV ou PDF). ',
-        'Pode enviar vários meses de uma vez. ',
-        el('strong', { texto: 'Toda importação passa por uma pré-visualização, e você escolhe linha a linha o que entra.' }),
+        tr('Exporte do app do banco o extrato (OFX ou CSV) ou a fatura do cartão (CSV ou PDF). ', 'Export a bank statement (OFX or CSV) or a card statement (CSV or PDF) from your bank. '),
+        tr('Pode enviar vários meses de uma vez. ', 'You can upload several months at once. '),
+        el('strong', { texto: tr('Toda importação passa por uma pré-visualização, e você escolhe linha a linha o que entra.', 'Preview each import and choose which rows to save.') }),
       ]),
       el('div', { class: 'importar__envio' }, [seletor, enviar]),
-    ], { nota: 'Extensões aceitas: .ofx, .qfx, .csv, .txt e .pdf. Os arquivos ficam guardados por 30 dias para a importação; os lançamentos ficam.' }));
+    ], { nota: tr('Extensões aceitas: .ofx, .qfx, .csv, .txt e .pdf. Os arquivos ficam guardados por 30 dias para a importação; os lançamentos ficam.', 'Accepted extensions include .ofx, .qfx, .csv, .txt, and .pdf. Files are kept for 30 days. Imported transactions stay in your history.') }));
 
     const marcados = new Set();
-    const importarMarcados = botao('Importar marcados', () => {
+    const importarMarcados = botao(tr('Importar marcados', 'Import selected files'), () => {
       const escolhidos = arquivos.arquivos.filter((a) => marcados.has(a.arquivo_id));
-      if (escolhidos.length === 0) { aviso('Marque ao menos um arquivo.', 'atencao'); return; }
+      if (escolhidos.length === 0) { aviso(tr('Marque ao menos um arquivo.', 'Select at least one file.'), 'atencao'); return; }
       assistenteDeImportacao(escolhidos);
     }, { classe: 'botao--forte botao--mini' });
 
-    raiz.appendChild(secao('Arquivos enviados', arquivos.arquivos.length === 0
-      ? vazio('Nenhum arquivo enviado',
-        'Envie acima o extrato ou a fatura exportados pelo banco. Vários meses da mesma conta entram numa importação só.')
+    raiz.appendChild(secao(tr('Arquivos enviados', 'Uploaded files'), arquivos.arquivos.length === 0
+      ? vazio(tr('Nenhum arquivo enviado', 'No files uploaded'),
+        tr('Envie acima o extrato ou a fatura exportados pelo banco. Vários meses da mesma conta entram numa importação só.', 'Upload an exported statement above. You can import several months from the same account at once.'))
       : [
         tabela([
           {
             titulo: '',
             render: (a) => {
-              const c = el('input', { type: 'checkbox', class: 'caixa', 'aria-label': `Marcar ${a.nome}` });
+              const c = el('input', { type: 'checkbox', class: 'caixa', 'aria-label': tr('Marcar {nome}', 'Select {nome}', { nome: a.nome }) });
               c.addEventListener('change', () => { if (c.checked) marcados.add(a.arquivo_id); else marcados.delete(a.arquivo_id); });
               return c;
             },
           },
-          { chave: 'nome', titulo: 'Arquivo' },
-          { titulo: 'Formato provável', render: (a) => marca(a.formato_provavel, 'neutra') },
-          { titulo: 'Tamanho', num: true, render: (a) => F.bytes(a.bytes) },
-          { titulo: 'Enviado', render: (a) => F.instante(a.recebido_em) },
-          { titulo: '', render: (a) => botao('Importar', () => assistenteDeImportacao([a]), { classe: 'botao--mini' }) },
+          { chave: 'nome', titulo: tr('Arquivo', 'File') },
+          { titulo: tr('Formato provável', 'Likely format'), render: (a) => marca(a.formato_provavel, 'neutra') },
+          { titulo: tr('Tamanho', 'Size'), num: true, render: (a) => F.bytes(a.bytes) },
+          { titulo: tr('Enviado', 'Uploaded'), render: (a) => F.instante(a.recebido_em) },
+          { titulo: '', render: (a) => botao(tr('Importar', 'Import'), () => assistenteDeImportacao([a]), { classe: 'botao--mini' }) },
         ], arquivos.arquivos),
         el('div', { class: 'importar__acoes' }, [importarMarcados]),
       ]));
 
-    raiz.appendChild(secao('Histórico de importações', lotes.lotes.length === 0
-      ? vazio('Nenhuma importação ainda', 'O histórico aparece aqui, e cada lote pode ser desfeito com um clique.')
+    raiz.appendChild(secao(tr('Histórico de importações', 'Import history'), lotes.lotes.length === 0
+      ? vazio(tr('Nenhuma importação ainda', 'No imports yet'), tr('O histórico aparece aqui, e cada lote pode ser desfeito com um clique.', 'Your imports appear here. You can undo each batch.'))
       : tabela([
-        { titulo: 'Quando', render: (l) => F.instante(l.importado_em) },
-        { chave: 'arquivo', titulo: 'Arquivo' },
-        { chave: 'conta_nome', titulo: 'Conta' },
-        { titulo: 'Formato', render: (l) => marca(l.formato, 'neutra') },
-        { titulo: 'Período', render: (l) => `${F.data(l.periodo_inicio)} – ${F.data(l.periodo_fim)}` },
-        { chave: 'qtd_novas', titulo: 'Importados', num: true },
-        { titulo: 'Ainda no banco', num: true, render: (l) => String(l.transacoes_atuais) },
+        { titulo: tr('Quando', 'When'), render: (l) => F.instante(l.importado_em) },
+        { chave: 'arquivo', titulo: tr('Arquivo', 'File') },
+        { chave: 'conta_nome', titulo: tr('Conta', 'Account') },
+        { titulo: tr('Formato', 'Format'), render: (l) => marca(l.formato, 'neutra') },
+        { titulo: tr('Período', 'Period'), render: (l) => `${F.data(l.periodo_inicio)} – ${F.data(l.periodo_fim)}` },
+        { chave: 'qtd_novas', titulo: tr('Importados', 'Imported'), num: true },
+        { titulo: tr('Ainda no banco', 'Still saved'), num: true, render: (l) => String(l.transacoes_atuais) },
         {
           titulo: '',
           render: (l) => (l.desfeito_em
-            ? marca('desfeito', 'neutra')
-            : botao('Desfazer', async () => {
-              const ok = await confirmar('Desfazer importação',
-                `Os ${l.transacoes_atuais} lançamento(s) do arquivo "${l.arquivo}" serão removidos. `
-                + 'Pagamentos de fatura e transferências que este lote pareou voltam a ficar soltos. '
-                + 'Lançamentos que você editou depois de importar serão mantidos.',
-                { rotuloConfirmar: 'Desfazer', perigo: true });
+            ? marca(tr('desfeito', 'undone'), 'neutra')
+            : botao(tr('Desfazer', 'Undo'), async () => {
+              const ok = await confirmar(tr('Desfazer importação', 'Undo import'),
+                tr('Os {n} lançamento(s) do arquivo "{arquivo}" serão removidos. ', 'The {n} transactions from "{arquivo}" will be removed. ', { n: l.transacoes_atuais, arquivo: l.arquivo })
+                + tr('Pagamentos de fatura e transferências que este lote pareou voltam a ficar soltos. ', 'Card payments and transfers matched in this batch will be unlinked. ')
+                + tr('Lançamentos que você editou depois de importar serão mantidos.', 'Transactions you edited after importing will stay in your history.'),
+                { rotuloConfirmar: tr('Desfazer', 'Undo'), perigo: true });
               if (!ok) return;
               const r = await api(`/api/importar/lotes/${l.lote_id}`, { metodo: 'DELETE' });
-              aviso(r.aviso ?? `${r.removidas} lançamento(s) removido(s).`, r.aviso ? 'atencao' : 'ok', 7000);
+              aviso(r.aviso ?? tr('{n} lançamento(s) removido(s).', '{n} transactions removed.', { n: r.removidas }), r.aviso ? 'atencao' : 'ok', 7000);
               await atualizar();
             }, { classe: 'botao--perigo botao--mini' })),
         },
@@ -1417,8 +1449,8 @@ TELAS.importar = {
 async function assistenteDeImportacao(arquivosEscolhidos) {
   const contas = opcoesConta();
   if (contas.length === 0) {
-    modal('Nenhuma conta cadastrada', el('p', { class: 'modal__texto', texto: 'Crie a conta de destino antes de importar.' }), {
-      acoes: [botao('Ir para Contas', () => { fecharModal(); irPara('contas'); }, { classe: 'botao--forte' })],
+    modal(tr('Nenhuma conta cadastrada', 'No accounts saved'), el('p', { class: 'modal__texto', texto: tr('Crie a conta de destino antes de importar.', 'Add the destination account before importing.') }), {
+      acoes: [botao(tr('Ir para Contas', 'Go to Accounts'), () => { fecharModal(); irPara('contas'); }, { classe: 'botao--forte' })],
     });
     return;
   }
@@ -1437,11 +1469,11 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
   const areaPdf = el('div', { class: 'formulario__grupo oculto' });
 
   const selFormato = selecao('formato', [
-    { valor: 'ofx', rotulo: 'OFX — extrato' },
-    { valor: 'csv_conta', rotulo: 'CSV — extrato de conta' },
-    { valor: 'csv_fatura', rotulo: 'CSV — fatura de cartão' },
-    { valor: 'pdf_fatura', rotulo: 'PDF — fatura de cartão' },
-    { valor: 'pdf_conta', rotulo: 'PDF — extrato de conta' },
+    { valor: 'ofx', rotulo: tr('OFX — extrato', 'OFX — bank statement') },
+    { valor: 'csv_conta', rotulo: tr('CSV — extrato de conta', 'CSV — bank statement') },
+    { valor: 'csv_fatura', rotulo: tr('CSV — fatura de cartão', 'CSV — card statement') },
+    { valor: 'pdf_fatura', rotulo: tr('PDF — fatura de cartão', 'PDF — card statement') },
+    { valor: 'pdf_conta', rotulo: tr('PDF — extrato de conta', 'PDF — bank statement') },
   ], formatoInicial);
 
   // Fatura vai para o cartão: a conta de destino já sugere o primeiro cartão.
@@ -1471,11 +1503,11 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
     el('p', {
       class: 'campo__dica',
       texto: varios
-        ? 'O layout do CSV varia entre bancos. O app propõe o mapeamento pelo primeiro arquivo e usa o mesmo nos outros: envie juntos só arquivos do mesmo banco.'
-        : 'O layout do CSV varia entre bancos e entre exportações. O app propõe o mapeamento, você confirma.',
+        ? tr('O layout do CSV varia entre bancos. O app propõe o mapeamento pelo primeiro arquivo e usa o mesmo nos outros: envie juntos só arquivos do mesmo banco.', 'CSV columns vary by bank. The app suggests a mapping from the first file and reuses it for the rest, so upload files from the same bank together.')
+        : tr('O layout do CSV varia entre bancos e entre exportações. O app propõe o mapeamento, você confirma.', 'CSV columns vary by bank and export. Review and confirm the suggested mapping.'),
     }),
     areaMapeamento,
-    botao('Detectar colunas', async () => {
+    botao(tr('Detectar colunas', 'Detect columns'), async () => {
       if (inspecao?.mapeamento) desenharMapeamento(inspecao);
     }, { classe: 'botao--mini' }),
   );
@@ -1488,31 +1520,35 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
     temCabecalhoAtual = r.temCabecalho;
     const colunas = Array.from({ length: r.nColunas }, (_, i) => ({
       valor: String(i),
-      rotulo: `${i}: ${r.cabecalho[i] ?? `(coluna ${i + 1})`}`,
+      rotulo: `${i}: ${r.cabecalho[i] ?? tr('(coluna {n})', '(column {n})', { n: i + 1 })}`,
     }));
     const campos = [
-      ['data', 'Data', true], ['descricao', 'Descrição', true], ['valor', 'Valor', false],
-      ['entrada', 'Entrada (se separado)', false], ['saida', 'Saída (se separado)', false],
-      ['identificador', 'Identificador', false], ['contraparte', 'Contraparte', false], ['parcela', 'Parcela', false],
+      ['data', tr('Data', 'Date'), true], ['descricao', tr('Descrição', 'Description'), true], ['valor', tr('Valor', 'Amount'), false],
+      ['entrada', tr('Entrada (se separado)', 'Inflow (if separate)'), false], ['saida', tr('Saída (se separado)', 'Outflow (if separate)'), false],
+      ['identificador', tr('Identificador', 'Identifier'), false], ['contraparte', tr('Contraparte', 'Payee or payer'), false], ['parcela', tr('Parcela', 'Installment'), false],
     ];
 
     areaMapeamento.replaceChildren(
       r.problemas.length
-        ? el('div', { class: 'aviso aviso--erro' }, [el('strong', { texto: 'Confira: ' }), r.problemas.join(' · ')])
-        : el('div', { class: 'aviso aviso--ok', texto: `Detectado: delimitador "${r.delimitador === '\t' ? 'TAB' : r.delimitador}", ${r.encoding}, ${r.totalLinhas} linha(s), cabeçalho ${r.temCabecalho ? 'sim' : 'não'}.` }),
+        ? el('div', { class: 'aviso aviso--erro' }, [el('strong', { texto: tr('Confira: ', 'Check: ') }), r.problemas.join(' · ')])
+        : el('div', { class: 'aviso aviso--ok', texto: tr('Detectado: delimitador "{delimitador}", {encoding}, {n} linha(s), cabeçalho {cabecalho}.',
+          'Detected: "{delimitador}" delimiter, {encoding}, {n} rows, header {cabecalho}.', {
+            delimitador: r.delimitador === '\t' ? 'TAB' : r.delimitador,
+            encoding: r.encoding, n: F.inteiro(r.totalLinhas), cabecalho: r.temCabecalho ? tr('sim', 'present') : tr('não', 'absent'),
+          }) }),
       ...(r.datasAmbiguas > 0
         ? [el('div', { class: 'aviso' }, [
-          el('strong', { texto: `${r.datasAmbiguas} data(s) ambíguas. ` }),
-          '03/08 pode ser 3 de agosto ou 8 de março. O app está lendo como pt-BR (dia primeiro) — confira na pré-visualização.',
+          el('strong', { texto: tr('{n} data(s) ambíguas. ', '{n} ambiguous dates. ', { n: r.datasAmbiguas }) }),
+          tr('03/08 pode ser 3 de agosto ou 8 de março. O app está lendo como pt-BR (dia primeiro) — confira na pré-visualização.', '03/08 can mean August 3 or March 8. The importer reads it as day first. Check the result in the preview.'),
         ])]
         : []),
       ...campos.map(([chave, rotulo]) => campo(rotulo, selecao(`col_${chave}`, [
-        { valor: '', rotulo: '— não usar —' }, ...colunas,
-      ], r.mapeamento[chave] ?? ''), { dica: r.confianca[chave] ? `detectado por ${r.confianca[chave]}` : null })),
+        { valor: '', rotulo: tr('— não usar —', '— skip —') }, ...colunas,
+      ], r.mapeamento[chave] ?? ''), { dica: r.confianca[chave] ? tr('detectado por {metodo}', 'detected by {metodo}', { metodo: r.confianca[chave] }) : null })),
       el('div', { class: 'rolagem' }, [tabela(
         Array.from({ length: r.nColunas }, (_, i) => ({ chave: String(i), titulo: `col ${i}` })),
         r.amostra.map((l) => Object.fromEntries(l.map((c, i) => [String(i), c]))),
-        { vazio: 'sem amostra' },
+        { vazio: tr('sem amostra', 'no sample') },
       )]),
     );
   }
@@ -1520,11 +1556,11 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
   areaPdf.append(varios
     ? el('p', {
       class: 'campo__dica',
-      texto: 'Com várias faturas, cada uma usa o mês de referência que ela mesma declara. Se o app não achar o mês de alguma, importe essa fatura sozinha e informe o mês.',
+      texto: tr('Com várias faturas, cada uma usa o mês de referência que ela mesma declara. Se o app não achar o mês de alguma, importe essa fatura sozinha e informe o mês.', 'Each statement uses its stated month. If the app cannot find one, import that statement by itself and enter the month.'),
     })
-    : campo('Mês de referência da fatura', texto('mes_referencia', '', { placeholder: 'AAAA-MM (ex.: 2026-08)' }), {
-      dica: 'A fatura costuma omitir o ano nos lançamentos, e é o mês dela que diz em que fatura cada parcela cai. '
-        + 'Deixe vazio para o app tentar deduzir do texto — e confira o resultado.',
+    : campo(tr('Mês de referência da fatura', 'Statement month'), texto('mes_referencia', '', { placeholder: tr('AAAA-MM (ex.: 2026-08)', 'YYYY-MM (e.g. 2026-08)') }), {
+      dica: tr('A fatura costuma omitir o ano nos lançamentos, e é o mês dela que diz em que fatura cada parcela cai. ', 'Statements often omit the year from transactions. The statement month helps identify which installments are included. ')
+        + tr('Deixe vazio para o app tentar deduzir do texto — e confira o resultado.', 'Leave it blank to detect the month from the text, then verify the result.'),
     }));
 
   /**
@@ -1537,20 +1573,20 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
    */
   corpo.append(
     trilha([
-      { rotulo: 'arquivo', estado: 'vencida' },
-      { rotulo: 'mapear', estado: 'atual' },
-      { rotulo: 'conferir', estado: 'espera' },
-      { rotulo: 'importar', estado: 'espera' },
-    ], { aria: 'Etapas da importação' }),
-    campo(varios ? `Arquivos (${lista.length})` : 'Arquivo',
+      { rotulo: tr('arquivo', 'file'), estado: 'vencida' },
+      { rotulo: tr('mapear', 'map columns'), estado: 'atual' },
+      { rotulo: tr('conferir', 'review'), estado: 'espera' },
+      { rotulo: tr('importar', 'import'), estado: 'espera' },
+    ], { aria: tr('Etapas da importação', 'Import steps') }),
+    campo(varios ? tr('Arquivos ({n})', 'Files ({n})', { n: F.inteiro(lista.length) }) : tr('Arquivo', 'File'),
       el('ul', { class: 'importar__lista' }, lista.map((a) => el('li', { texto: a.nome })))),
     // `append` escreveria `null` como texto: o aviso entra só quando existe.
     ...(formatos.size > 1
-      ? [el('div', { class: 'aviso' }, ['Os arquivos marcados parecem ser de formatos diferentes. Importe juntos só extratos ou faturas da mesma conta.'])]
+      ? [el('div', { class: 'aviso' }, [tr('Os arquivos marcados parecem ser de formatos diferentes. Importe juntos só extratos ou faturas da mesma conta.', 'The selected files appear to have different formats. Import statements from the same account together.')])]
       : []),
-    campo('Conta ou cartão de destino', selConta),
-    campo('Formato', selFormato),
-    caixa('inverter_sinal', formatoInicial === 'csv_fatura', 'Inverter sinal (fatura lista compra como positivo)'),
+    campo(tr('Conta ou cartão de destino', 'Destination account or card'), selConta),
+    campo(tr('Formato', 'Format'), selFormato),
+    caixa('inverter_sinal', formatoInicial === 'csv_fatura', tr('Inverter sinal (fatura lista compra como positivo)', 'Reverse sign (the statement lists purchases as positive)')),
     areaCsv,
     areaPdf,
   );
@@ -1578,21 +1614,29 @@ async function assistenteDeImportacao(arquivosEscolhidos) {
     telaDePrevia(previa, parametros);
   };
 
-  modal(varios ? `Importar ${lista.length} arquivos` : `Importar ${primeiro.nome}`, corpo, {
+  modal(varios ? tr('Importar {n} arquivos', 'Import {n} files', { n: F.inteiro(lista.length) }) : tr('Importar {nome}', 'Import {nome}', { nome: primeiro.nome }), corpo, {
     acoes: [
-      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-      botao('Pré-visualizar', gerarPrevia, { classe: 'botao--forte' }),
+      botao(tr('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
+      botao(tr('Pré-visualizar', 'Preview'), gerarPrevia, { classe: 'botao--forte' }),
     ],
     largura: '48rem',
   });
 }
 
-const SITUACAO_DA_PREVIA = { nova: 'nova', suspeita: 'suspeita', duplicada: 'já existe' };
+const SITUACAO_DA_PREVIA = {
+  get nova() { return tr('nova', 'new'); },
+  get suspeita() { return tr('suspeita', 'possible duplicate'); },
+  get duplicada() { return tr('já existe', 'already exists'); },
+};
 
 const NATUREZA_DA_PREVIA = {
-  compra: 'compra', parcela: 'parcela', estorno: 'estorno', pix_enviado: 'Pix enviado',
-  pix_recebido: 'Pix recebido', transferencia: 'transferência', pagamento_fatura: 'pagamento de fatura',
-  credito: 'entrada', debito: 'saída',
+  get compra() { return tr('compra', 'purchase'); },
+  get parcela() { return tr('parcela', 'installment'); },
+  get estorno() { return tr('estorno', 'refund'); },
+  get pix_enviado() { return tr('Pix enviado', 'Pix sent'); },
+  get pix_recebido() { return tr('Pix recebido', 'Pix received'); }, get transferencia() { return tr('transferência', 'transfer'); }, get pagamento_fatura() { return tr('pagamento de fatura', 'card payment'); },
+  get credito() { return tr('entrada', 'inflow'); },
+  get debito() { return tr('saída', 'outflow'); },
 };
 
 /** O que a importação fará com o vínculo do item, em uma frase. */
@@ -1600,21 +1644,23 @@ function textoDoVinculo(i) {
   const v = i.vinculo;
   if (!v) {
     if (i.natureza === 'pagamento_fatura' && i.situacao !== 'duplicada') {
-      return 'fica fora de receitas e despesas; escolha o par para ligar à fatura';
+      return tr('fica fora de receitas e despesas; escolha o par para ligar à fatura', 'excluded from income and expenses. Choose a match to link it to the card statement.');
     }
     return '';
   }
   if (v.tipo === 'pagamento_fatura') {
     return v.transacao_id
-      ? `completa o pagamento já lançado em ${v.conta_nome} (fatura ${F.mesCurto(v.mes_referencia)})`
-      : `paga a fatura ${F.mesCurto(v.mes_referencia)} com ${v.conta_nome}`;
+      ? tr('completa o pagamento já lançado em {conta} (fatura {mes})', 'completes a payment recorded in {conta} ({mes} statement)', { conta: v.conta_nome, mes: F.mesCurto(v.mes_referencia) })
+      : tr('paga a fatura {mes} com {conta}', 'pays the {mes} statement from {conta}', { mes: F.mesCurto(v.mes_referencia), conta: v.conta_nome });
   }
-  if (v.tipo === 'transferencia') return `transferência com ${v.conta_nome} (${F.data(v.data)})`;
-  if (v.tipo === 'estorno') return `estorna "${v.descricao}" de ${F.data(v.data)}`;
+  if (v.tipo === 'transferencia') return tr('transferência com {conta} ({data})', 'transfer with {conta} ({data})', { conta: v.conta_nome, data: F.data(v.data) });
+  if (v.tipo === 'estorno') return tr('estorna "{descricao}" de {data}', 'refunds "{descricao}" from {data}', { descricao: v.descricao, data: F.data(v.data) });
   return '';
 }
 
 function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = null) {
+  const moedaDestino = previa.conta.moeda ?? moedaDaLinha(previa.conta);
+  const valorNaConta = (centavos) => F.moeda(centavos, moedaDestino);
   // Compras iguais continuam visíveis; uma ocorrência sem identidade suficiente
   // só pode ser marcada depois de conferir se é distinta ou repetida.
   const itens = marcarRepetidas(previa.itens);
@@ -1647,11 +1693,11 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
 
   const corpo = el('div', {}, [
     trilha([
-      { rotulo: 'arquivo', estado: 'vencida' },
-      { rotulo: 'mapear', estado: 'vencida' },
-      { rotulo: 'conferir', estado: 'atual' },
-      { rotulo: 'importar', estado: 'espera' },
-    ], { aria: 'Etapas da importação' }),
+      { rotulo: tr('arquivo', 'file'), estado: 'vencida' },
+      { rotulo: tr('mapear', 'map columns'), estado: 'vencida' },
+      { rotulo: tr('conferir', 'review'), estado: 'atual' },
+      { rotulo: tr('importar', 'import'), estado: 'espera' },
+    ], { aria: tr('Etapas da importação', 'Import steps') }),
   ]);
   const areaResumo = el('div', {});
   const areaMeses = el('div', { class: 'rolagem' });
@@ -1659,17 +1705,18 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
   const avisos = previa.meta.avisos ?? [];
   const avisosDaLeitura = varios && previa.formato.startsWith('pdf_') && avisos.length > 1
     ? [el('details', { class: 'aviso' }, [
-      el('summary', { texto: `${avisos.length} avisos dos PDFs` }),
+      el('summary', { texto: tr('{n} avisos dos PDFs', '{n} PDF notices', { n: avisos.length }) }),
       el('ul', {}, avisos.map((texto) => el('li', { texto }))),
     ])]
     : avisos.map((texto) => el('div', { class: 'aviso', texto }));
 
-  const localDaLinha = (r) => r.pagina ? `página ${r.pagina}, linha ${r.linha}` : `linha ${r.linha}`;
+  const localDaLinha = (r) => r.pagina ? tr('página {pag}, linha {linha}', 'page {pag}, line {linha}', { pag: r.pagina, linha: r.linha })
+    : tr('linha {linha}', 'line {linha}', { linha: r.linha });
   const rotulosTotais = {
-    entradas_centavos: 'Total de entradas', saidas_centavos: 'Total de saídas',
-    fatura_centavos: 'Total da fatura', saldo_inicial_centavos: 'Saldo inicial', saldo_final_centavos: 'Saldo final',
+    entradas_centavos: tr('Total de entradas', 'Total inflows'), saidas_centavos: tr('Total de saídas', 'Total outflows'),
+    fatura_centavos: tr('Total da fatura', 'Statement total'), saldo_inicial_centavos: tr('Saldo inicial', 'Opening balance'), saldo_final_centavos: tr('Saldo final', 'Closing balance'),
   };
-  const rotulosCampos = { data: 'data', descricao_original: 'descrição', valor_centavos: 'valor' };
+  const rotulosCampos = { data: tr('data', 'date'), descricao_original: tr('descrição', 'description'), valor_centavos: tr('valor', 'amount') };
   const editar = (linha, arquivoId) => {
     const referencia = linha.referencia;
     if (!parametros || !referencia) return null;
@@ -1677,11 +1724,11 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
     const descricao = texto('descricao_revisada', linha.descricao_original);
     const valor = numeroInput('valor_revisado', F.paraCampo(linha.valor_centavos));
     return el('details', {}, [
-      el('summary', { texto: 'Editar ' + localDaLinha(referencia) }),
+      el('summary', { texto: tr('Editar {referencia}', 'Edit {referencia}', { referencia: localDaLinha(referencia) }) }),
       el('div', { class: 'formulario' }, [
-        campo('Data', data), campo('Descrição', descricao),
-        campo('Valor com sinal', valor, { dica: 'Use sinal negativo para saída ou compra.' }),
-        botao('Atualizar prévia', async () => {
+        campo(tr('Data', 'Date'), data), campo(tr('Descrição', 'Description'), descricao),
+        campo(tr('Valor com sinal', 'Signed amount'), valor, { dica: tr('Use sinal negativo para saída ou compra.', 'Use a negative amount for an outflow or purchase.') }),
+        botao(tr('Atualizar prévia', 'Update preview'), async () => {
           const revisoes = parametros.revisoes ?? {};
           const chave = (referencia.pagina ?? 0) + ':' + referencia.linha;
           await refazer(escolhas, {
@@ -1709,28 +1756,28 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
     }));
     return el('section', { class: 'formulario__grupo' }, [
       el('p', { texto: [
-        varios ? a.arquivo : null, d.tipo === 'fatura' ? 'Fatura' : 'Extrato', d.moeda,
+        varios ? a.arquivo : null, d.tipo === 'fatura' ? tr('Fatura', 'Statement') : tr('Extrato', 'Activity'), d.moeda,
         `${F.data(d.periodo.inicio)} a ${F.data(d.periodo.fim)}`,
       ].filter(Boolean).join(' · ') }),
       ...d.pendencias.map((mensagem) => el('div', { class: 'aviso aviso--erro', texto: mensagem })),
       linhas.length ? el('div', { class: 'rolagem' }, [tabela([
-        { chave: 'rotulo', titulo: 'Total ou saldo' },
-        { titulo: 'Declarado', num: true, render: (r) => F.brl(r.declarado_centavos) },
-        { titulo: 'Calculado', num: true, render: (r) => F.brl(r.calculado_centavos) },
-        { titulo: 'Diferença', num: true, render: (r) => F.brl(r.diferenca_centavos) },
+        { chave: 'rotulo', titulo: tr('Total ou saldo', 'Total or balance') },
+        { titulo: tr('Declarado', 'Stated'), num: true, render: (r) => valorNaConta(r.declarado_centavos) },
+        { titulo: tr('Calculado', 'Calculated'), num: true, render: (r) => valorNaConta(r.calculado_centavos) },
+        { titulo: tr('Diferença', 'Difference'), num: true, render: (r) => valorNaConta(r.diferenca_centavos) },
       ], linhas)]) : null,
       ...d.ilegiveis.map((i) => el('div', {}, [
         el('p', { texto: [
           localDaLinha(i.referencia),
           i.descricao_original,
-          'Campos ilegíveis: ' + i.campos.map((c) => rotulosCampos[c]).join(', '),
+          tr('Campos ilegíveis: ', 'Unreadable fields: ') + i.campos.map((c) => rotulosCampos[c]).join(', '),
         ].filter(Boolean).join(' · ') }),
         editar(i, a.arquivo_id),
       ])),
     ].filter(Boolean));
   });
   const revisao = previa.requer_revisao
-    ? caixa('revisado', false, 'Conferi os campos e os totais. Quero importar as linhas marcadas.')
+    ? caixa('revisado', false, tr('Conferi os campos e os totais. Quero importar as linhas marcadas.', 'I checked the fields and totals and want to import the selected rows.'))
     : null;
 
   const somaMarcada = () => {
@@ -1744,58 +1791,58 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
   };
 
   areaMeses.replaceChildren(tabela([
-    { titulo: previa.conta.tipo === 'cartao_credito' ? 'Fatura' : 'Mês', render: (m) => F.mesCurto(m.mes) },
-    { chave: 'novas', titulo: 'Novas', num: true },
-    { titulo: 'Já existem', num: true, render: (m) => String(m.duplicadas) },
-    { chave: 'suspeitas', titulo: 'Suspeitas', num: true },
-    { titulo: 'Entradas', num: true, render: (m) => F.brl(m.entradas_centavos) },
-    { titulo: 'Saídas', num: true, render: (m) => F.brl(m.saidas_centavos) },
-  ], previa.meses ?? [], { vazio: 'nenhum lançamento lido' }));
+    { titulo: previa.conta.tipo === 'cartao_credito' ? tr('Fatura', 'Statement') : tr('Mês', 'Month'), render: (m) => F.mesCurto(m.mes) },
+    { chave: 'novas', titulo: tr('Novas', 'New'), num: true },
+    { titulo: tr('Já existem', 'Already saved'), num: true, render: (m) => String(m.duplicadas) },
+    { chave: 'suspeitas', titulo: tr('Suspeitas', 'Possible duplicates'), num: true },
+    { titulo: tr('Entradas', 'Inflows'), num: true, render: (m) => valorNaConta(m.entradas_centavos) },
+    { titulo: tr('Saídas', 'Outflows'), num: true, render: (m) => valorNaConta(m.saidas_centavos) },
+  ], previa.meses ?? [], { vazio: tr('nenhum lançamento lido', 'no transactions found') }));
 
   function desenhar() {
     const soma = somaMarcada();
     const vinc = previa.resumo.vinculos ?? {};
     areaResumo.replaceChildren(...[
       el('div', { class: 'previa__resumo' }, [
-        el('span', { class: 'previa__n previa__n--nova' }, [el('strong', { texto: String(previa.resumo.novas) }), ' novas']),
-        el('span', { class: 'previa__n previa__n--dup' }, [el('strong', { texto: String(jaExistem) }), ` já ${jaExistem === 1 ? 'existe' : 'existem'} (ignoradas)`]),
-        el('span', { class: 'previa__n previa__n--dup' }, [el('strong', { texto: String(repetidas) }), ` ${repetidas === 1 ? 'repetida' : 'repetidas'} no arquivo (ignoradas)`]),
-        el('span', { class: 'previa__n previa__n--sus' }, [el('strong', { texto: String(previa.resumo.suspeitas) }), ' possíveis duplicatas (você decide)']),
-        el('span', { class: 'previa__n' }, [el('strong', { texto: String(aceitos.size) }), ' marcadas para importar']),
+        el('span', { class: 'previa__n previa__n--nova' }, [el('strong', { texto: String(previa.resumo.novas) }), tr(' novas', ' new')]),
+        el('span', { class: 'previa__n previa__n--dup' }, [el('strong', { texto: String(jaExistem) }), tr(jaExistem === 1 ? ' já existe (ignoradas)' : ' já existem (ignoradas)', ' already saved (skipped)')]),
+        el('span', { class: 'previa__n previa__n--dup' }, [el('strong', { texto: String(repetidas) }), tr(repetidas === 1 ? ' repetida no arquivo (ignoradas)' : ' repetidas no arquivo (ignoradas)', ' repeated in the file (skipped)')]),
+        el('span', { class: 'previa__n previa__n--sus' }, [el('strong', { texto: String(previa.resumo.suspeitas) }), tr(' possíveis duplicatas (você decide)', ' possible duplicates for review')]),
+        el('span', { class: 'previa__n' }, [el('strong', { texto: String(aceitos.size) }), tr(' marcadas para importar', ' selected for import')]),
       ]),
       el('div', { class: 'previa__resumo' }, [
-        el('span', { class: 'previa__n' }, ['Período ', el('strong', { texto: `${F.data(previa.periodo.inicio)} a ${F.data(previa.periodo.fim)}` })]),
-        el('span', { class: 'previa__n' }, ['Marcadas: entradas ', el('strong', { class: F.classeValor(soma.entradas), texto: F.brl(soma.entradas) })]),
-        el('span', { class: 'previa__n' }, ['saídas ', el('strong', { class: F.classeValor(soma.saidas), texto: F.brl(soma.saidas) })]),
-        el('span', { class: 'previa__n' }, ['líquido ', el('strong', { class: F.classeValor(soma.entradas + soma.saidas), texto: F.brl(soma.entradas + soma.saidas) })]),
+        el('span', { class: 'previa__n' }, [tr('Período ', 'Period '), el('strong', { texto: tr('{de} a {ate}', '{de} to {ate}', { de: F.data(previa.periodo.inicio), ate: F.data(previa.periodo.fim) }) })]),
+        el('span', { class: 'previa__n' }, [tr('Marcadas: entradas ', 'Selected inflows '), el('strong', { class: F.classeValor(soma.entradas), texto: valorNaConta(soma.entradas) })]),
+        el('span', { class: 'previa__n' }, [tr('saídas ', 'outflows '), el('strong', { class: F.classeValor(soma.saidas), texto: valorNaConta(soma.saidas) })]),
+        el('span', { class: 'previa__n' }, [tr('líquido ', 'net '), el('strong', { class: F.classeValor(soma.entradas + soma.saidas), texto: valorNaConta(soma.entradas + soma.saidas) })]),
       ]),
       (vinc.pagamentos_de_fatura || vinc.transferencias || vinc.estornos)
         ? el('div', { class: 'aviso aviso--ok' }, [
-          el('strong', { texto: 'Vínculos encontrados: ' }),
+          el('strong', { texto: tr('Vínculos encontrados: ', 'Matches found: ') }),
           [
-            vinc.pagamentos_de_fatura ? `${vinc.pagamentos_de_fatura} pagamento(s) de fatura ligado(s) ao cartão` : null,
-            vinc.transferencias ? `${vinc.transferencias} transferência(s) entre contas suas` : null,
-            vinc.estornos ? `${vinc.estornos} estorno(s) ligado(s) à compra` : null,
+            vinc.pagamentos_de_fatura ? tr('{n} pagamento(s) de fatura ligado(s) ao cartão', '{n} payments matched to card statements', { n: vinc.pagamentos_de_fatura }) : null,
+            vinc.transferencias ? tr('{n} transferência(s) entre contas suas', '{n} transfers between your accounts', { n: vinc.transferencias }) : null,
+            vinc.estornos ? tr('{n} estorno(s) ligado(s) à compra', '{n} refunds matched to purchases', { n: vinc.estornos }) : null,
           ].filter(Boolean).join(' · '),
           '. Pagamento de fatura e transferência ficam fora de receitas e despesas: as compras do cartão já são a despesa.',
         ])
         : null,
       previa.lacunas?.length
         ? el('div', { class: 'aviso' }, [
-          el('strong', { texto: 'Meses sem nenhum lançamento: ' }),
+          el('strong', { texto: tr('Meses sem nenhum lançamento: ', 'Months with no transactions: ') }),
           previa.lacunas.map((m) => F.mesCurto(m)).join(', '),
-          '. Se houve movimento nesses meses, falta um arquivo.',
+          tr('. Se houve movimento nesses meses, falta um arquivo.', '. If these months had transactions, a statement file is missing.'),
         ])
         : null,
       ...(previa.arquivos ?? []).filter((a) => a.ja_importado?.length).map((a) => el('div', { class: 'aviso' }, [
-        el('strong', { texto: `${varios ? a.arquivo : 'Este arquivo'} já foi importado antes. ` }),
-        `Última vez em ${F.instante(a.ja_importado[0].importado_em)}, com ${a.ja_importado[0].qtd_novas} lançamento(s).`,
+        el('strong', { texto: tr('{arquivo} já foi importado antes. ', '{arquivo} has been imported before. ', { arquivo: varios ? a.arquivo : tr('Este arquivo', 'This file') }) }),
+        tr('Última vez em {data}, com {n} lançamento(s).', 'Last imported on {data}, with {n} transactions.', { data: F.instante(a.ja_importado[0].importado_em), n: a.ja_importado[0].qtd_novas }),
       ])),
       repetidas
         ? el('div', { class: 'aviso previa__repetidas' }, [
-          el('strong', { texto: `${repetidas} ${repetidas === 1 ? 'linha aparece repetida' : 'linhas aparecem repetidas'} no lote. ` }),
-          'Uma cópia repetida não é um lançamento que já existia: só a primeira entra. '
-          + 'Extratos que se sobrepõem caem aqui. Se foram mesmo duas compras iguais, lance a outra à mão depois de importar.',
+          el('strong', { texto: tr(repetidas === 1 ? '{n} linha aparece repetida no lote. ' : '{n} linhas aparecem repetidas no lote. ', repetidas === 1 ? '{n} row is repeated in this batch. ' : '{n} rows are repeated in this batch. ', { n: F.inteiro(repetidas) }) }),
+          tr('Uma cópia repetida não é um lançamento que já existia: só a primeira entra. ', 'Only the first copy of a transaction repeated within the batch will be imported.')
+          + tr('Extratos que se sobrepõem caem aqui. Se foram mesmo duas compras iguais, lance a outra à mão depois de importar.', ' This can happen when statements overlap. If the purchases were separate, add the other one manually after importing.'),
         ])
         : null,
     ].filter(Boolean));
@@ -1804,7 +1851,7 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
     areaTabela.replaceChildren(el('table', { class: 'tabela' }, [
       el('thead', {}, [el('tr', {}, [
         el('th', {}, [(() => {
-          const c = el('input', { type: 'checkbox', class: 'caixa', title: 'Marcar/desmarcar todas as importáveis' });
+          const c = el('input', { type: 'checkbox', class: 'caixa', title: tr('Marcar/desmarcar todas as importáveis', 'Select or deselect all importable rows') });
           c.checked = aceitos.size > 0;
           c.addEventListener('change', () => {
             aceitos.clear();
@@ -1813,9 +1860,9 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
           });
           return c;
         })()]),
-        el('th', { texto: 'Situação' }), el('th', { texto: 'Data' }), el('th', { texto: 'Descrição' }),
-        el('th', { texto: 'Tipo' }),
-        el('th', { class: 'num', texto: 'Valor' }), el('th', { texto: 'Vínculo e motivo' }),
+        el('th', { texto: tr('Situação', 'Status') }), el('th', { texto: tr('Data', 'Date') }), el('th', { texto: tr('Descrição', 'Description') }),
+        el('th', { texto: tr('Tipo', 'Type') }),
+        el('th', { class: 'num', texto: tr('Valor', 'Amount') }), el('th', { texto: tr('Vínculo e motivo', 'Match and reason') }),
       ])]),
       el('tbody', {}, itens.map((i) => {
         const c = el('input', { type: 'checkbox', class: 'caixa' });
@@ -1833,7 +1880,7 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
         if (i.situacao !== 'duplicada' && parametros) {
           if (i.natureza === 'pagamento_fatura' && i.opcoes?.length) {
             const sel = selecao(`par_${i.indice}`, [
-              { valor: '', rotulo: '— sem vínculo —' },
+              { valor: '', rotulo: tr('— sem vínculo —', '— no match —') },
               ...i.opcoes.map((o) => ({ valor: o.conta_id, rotulo: o.nome })),
             ], i.vinculo?.conta_id ?? '');
             sel.addEventListener('change', () => {
@@ -1842,9 +1889,9 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
             });
             controle = sel;
           } else if (i.vinculo) {
-            controle = botao('Não ligar', () => refazer({ ...escolhas, [i.hash_dedupe]: { ...escolhas[i.hash_dedupe], recusar: true } }), { classe: 'botao--mini botao--fantasma' });
+            controle = botao(tr('Não ligar', 'Unlink'), () => refazer({ ...escolhas, [i.hash_dedupe]: { ...escolhas[i.hash_dedupe], recusar: true } }), { classe: 'botao--mini botao--fantasma' });
           } else if (escolhas[i.hash_dedupe]?.recusar) {
-            controle = botao('Ligar de novo', () => {
+            controle = botao(tr('Ligar de novo', 'Relink'), () => {
               const novas = { ...escolhas };
               novas[i.hash_dedupe] = { ...novas[i.hash_dedupe] };
               delete novas[i.hash_dedupe].recusar;
@@ -1855,9 +1902,9 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
         }
 
         const revisaoIgualdade = i.duplicidade && parametros ? selecao(`duplicidade_${i.indice}`, [
-          { valor: '', rotulo: 'Conferir compra igual…' },
-          { valor: 'distinta', rotulo: 'São compras diferentes: importar esta ocorrência' },
-          { valor: 'repetida', rotulo: 'É a mesma compra: não importar esta ocorrência' },
+          { valor: '', rotulo: tr('Conferir compra igual…', 'Review matching purchase…') },
+          { valor: 'distinta', rotulo: tr('São compras diferentes: importar esta ocorrência', 'Separate purchases: import this row') },
+          { valor: 'repetida', rotulo: tr('É a mesma compra: não importar esta ocorrência', 'Same purchase: skip this row') },
         ], i.duplicidade.decisao ?? '') : null;
         revisaoIgualdade?.addEventListener('change', () => {
           const novas = { ...escolhas, [i.chave_revisao]: { ...escolhas[i.chave_revisao], duplicidade: revisaoIgualdade.value } };
@@ -1865,23 +1912,23 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
         });
 
         const descricao = [el('span', { texto: i.descricao_original })];
-        if (i.duplicidade?.tipo === 'ocorrencia_no_arquivo') descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ocorrência ${i.ocorrencia}` }));
-        if (i.parcela_numero) descricao.push(el('small', { class: 'previa__detalhe', texto: ` parcela ${i.parcela_numero}/${i.parcela_total}${i.mes_fatura ? ` · fatura ${F.mesCurto(i.mes_fatura)}` : ''}` }));
+        if (i.duplicidade?.tipo === 'ocorrencia_no_arquivo') descricao.push(el('small', { class: 'previa__detalhe', texto: tr(' · ocorrência {id}', ' · occurrence {id}', { id: i.ocorrencia }) }));
+        if (i.parcela_numero) descricao.push(el('small', { class: 'previa__detalhe', texto: ` parcela ${i.parcela_numero}/${i.parcela_total}${i.mes_fatura ? tr(' · fatura {mes}', ' · {mes} statement', { mes: F.mesCurto(i.mes_fatura) }) : ''}` }));
         if (varios) descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ${nomeDoArquivo.get(i.arquivo_id) ?? ''}` }));
-        if (i.categoria_sugerida) descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ${i.categoria_sugerida.nome}` }));
+        if (i.categoria_sugerida) descricao.push(el('small', { class: 'previa__detalhe', texto: ` · ${nomeCategoria(i.categoria_sugerida.categoria_id, i.categoria_sugerida.nome)}` }));
         if (i.situacao !== 'duplicada' && previa.requer_revisao && i.referencia) descricao.push(editar(i, i.arquivo_id));
 
         return el('tr', { class: `previa__linha previa__linha--${i.situacao}` }, [
           el('td', {}, [c]),
-          el('td', {}, [marca(i.duplicidade?.pendente ? 'conferir igualdade' : i.repetidaNoArquivo ? 'repetida no lote' : (SITUACAO_DA_PREVIA[i.situacao] ?? i.situacao),
+          el('td', {}, [marca(i.duplicidade?.pendente ? tr('conferir igualdade', 'review match') : i.repetidaNoArquivo ? tr('repetida no lote', 'repeated in this batch') : (SITUACAO_DA_PREVIA[i.situacao] ?? i.situacao),
             i.situacao === 'nova' ? 'ok' : i.situacao === 'suspeita' ? 'atencao' : 'neutra')]),
           // A parcela k>1 é gravada no mês da fatura dela; a data da compra fica ao lado.
           el('td', {}, i.data_gravada && i.data_gravada !== i.data
-            ? [F.data(i.data_gravada), el('small', { class: 'previa__detalhe', texto: ` compra em ${F.data(i.data)}` })]
+            ? [F.data(i.data_gravada), el('small', { class: 'previa__detalhe', texto: tr(' compra em {data}', ' purchase on {data}', { data: F.data(i.data) }) })]
             : [F.data(i.data)]),
           el('td', {}, descricao),
           el('td', {}, [marca(NATUREZA_DA_PREVIA[i.natureza] ?? i.natureza ?? '—', i.vinculo ? 'ok' : 'neutra')]),
-          el('td', { class: `num ${F.classeValor(i.valor_centavos)}`, texto: F.brl(i.valor_centavos) }),
+          el('td', { class: `num ${F.classeValor(i.valor_centavos)}`, texto: valorNaConta(i.valor_centavos) }),
           el('td', { class: 'previa__motivo' }, [
             el('span', { texto: [textoDoVinculo(i), i.motivo].filter(Boolean).join(' · ') || '—' }),
             controle,
@@ -1894,17 +1941,17 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
 
   desenhar();
   corpo.append(areaResumo, ...avisosDaLeitura,
-    ...documentos, secao(previa.conta.tipo === 'cartao_credito' ? 'Por fatura' : 'Por mês', areaMeses), areaTabela,
+    ...documentos, secao(previa.conta.tipo === 'cartao_credito' ? tr('Por fatura', 'By statement') : tr('Por mês', 'By month'), areaMeses), areaTabela,
     ...(revisao ? [revisao] : []));
 
-  modal(`Pré-visualização · ${previa.arquivo} → ${previa.conta.nome}`, corpo, {
+  modal(tr('Pré-visualização · {arquivo} → {conta}', 'Preview · {arquivo} → {conta}', { arquivo: previa.arquivo, conta: previa.conta.nome }), corpo, {
     largura: '72rem',
     acoes: [
-      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-      botao('Importar marcadas', async () => {
-        if (aceitos.size === 0) { aviso('Nada marcado para importar.', 'atencao'); return; }
+      botao(tr('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
+      botao(tr('Importar marcadas', 'Import selected rows'), async () => {
+        if (aceitos.size === 0) { aviso(tr('Nada marcado para importar.', 'No rows selected for import.'), 'atencao'); return; }
         const revisado = q(corpo, 'revisado')?.checked ?? false;
-        if (previa.requer_revisao && !revisado) { aviso('Confirme a revisão dos documentos antes de importar.', 'atencao'); return; }
+        if (previa.requer_revisao && !revisado) { aviso(tr('Confirme a revisão dos documentos antes de importar.', 'Confirm that you reviewed the documents before importing.'), 'atencao'); return; }
         const r = await api('/api/importar/confirmar', {
           metodo: 'POST',
           corpo: {
@@ -1919,7 +1966,10 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
         // toca por padrão. É a única ação do app que grava dezenas de linhas
         // de uma vez, e ela merece o próprio timbre.
         const lotes = r.lotes?.length ?? 1;
-        aviso(`${r.gravadas} lançamento(s) importado(s) em "${r.conta}"${lotes > 1 ? `, em ${lotes} lotes` : ''}.`);
+        aviso(tr('{n} lançamento(s) importado(s) em "{conta}"{lotes}.', '{n} transactions imported into "{conta}"{lotes}.', {
+          n: F.inteiro(r.gravadas), conta: r.conta, lotes: lotes > 1
+            ? tr(', em {n} lotes', ', in {n} batches', { n: F.inteiro(lotes) }) : '',
+        }));
         // A malha recebe o volume novo: mais lançamentos no mês, mais motas.
         await atualizar();
       }, { classe: 'botao--forte' }),
@@ -1932,15 +1982,15 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
 // ===========================================================================
 
 TELAS.ajustes = {
-  titulo: 'Ajustes',
+  get titulo() { return tr('Ajustes', 'Settings'); },
   tecla: 'A',
   icone: 'ajustes',
-  dica: 'Contas, assistente, backups e manutenção',
+  get dica() { return tr('Contas, assistente, backups e manutenção', 'Accounts, assistant, backups, and maintenance'); },
   async render() {
     const info = await api('/api/estado');
     const raiz = el('div', {});
-    raiz.appendChild(cabecalhoDeTela('Ajustes', 'Contas, assistente, backups e manutenção',
-      botao('Nova conta', () => formularioConta(null), { classe: 'botao--forte' })));
+    raiz.appendChild(cabecalhoDeTela(tr('Ajustes', 'Settings'), tr('Contas, assistente, backups e manutenção', 'Accounts, assistant, backups, and maintenance'),
+      botao(tr('Nova conta', 'Add account'), () => formularioConta(null), { classe: 'botao--forte' })));
 
     // Contas vêm primeiro: é o único bloco desta tela que se mexe com alguma
     // frequência, e era uma aba inteira antes. O resto aqui é manutenção.
@@ -1949,21 +1999,21 @@ TELAS.ajustes = {
 
     raiz.appendChild(await secaoDoAssistente());
 
-    raiz.appendChild(secao('Banco de dados', [
+    raiz.appendChild(secao(tr('Banco de dados', 'Database'), [
       pauta([
-        linha('Versão do schema', `v${info.banco.versao_schema}`),
-        linha('Tamanho', F.bytes(info.banco.bytes)),
-        linha('Contas', String(info.banco.linhas.contas)),
-        linha('Lançamentos', String(info.banco.linhas.transacoes)),
-        linha('Categorias', String(info.banco.linhas.categorias)),
+        linha(tr('Versão do schema', 'Schema version'), `v${info.banco.versao_schema}`),
+        linha(tr('Tamanho', 'Size'), F.bytes(info.banco.bytes)),
+        linha(tr('Contas', 'Accounts'), String(info.banco.linhas.contas)),
+        linha(tr('Lançamentos', 'Transactions'), String(info.banco.linhas.transacoes)),
+        linha(tr('Categorias', 'Categories'), String(info.banco.linhas.categorias)),
         // `null` = modo hospedado, onde o caminho do volume não é para o titular
         // ver (ADR-0049 §1). O rótulo continua, dizendo por quê — sumir com a
         // linha faria a tela parecer quebrada.
-        linha('Arquivo', info.banco.caminho ?? 'no servidor', 'linha__valor--esq v-fraco'),
+        linha(tr('Arquivo', 'File'), info.banco.caminho ?? tr('no servidor', 'on the server'), 'linha__valor--esq v-fraco'),
       ]),
       tabela([
         { chave: 'nome', titulo: 'Migration' },
-        { titulo: 'Aplicada em', render: (m) => F.instante(m.aplicada_em) },
+        { titulo: tr('Aplicada em', 'Applied on'), render: (m) => F.instante(m.aplicada_em) },
         { chave: 'duracao_ms', titulo: 'ms', num: true },
       ], info.banco.migracoes),
     ]));
@@ -1975,7 +2025,7 @@ TELAS.ajustes = {
         pauta([
           linha('integrity_check', r.banco?.ok ?? ok ? 'ok' : 'FALHOU', (r.banco?.ok ?? ok) ? 'v-pos' : 'v-neg'),
           linha('foreign_key_check', r.banco?.ok ?? ok ? 'ok' : 'FALHOU', (r.banco?.ok ?? ok) ? 'v-pos' : 'v-neg'),
-          linha('Invariantes financeiras', r.invariantes ? (r.invariantes.ok ? 'ok' : `${r.invariantes.problemas.length} problema(s)`) : '—',
+          linha(tr('Invariantes financeiras', 'Financial integrity checks'), r.invariantes ? (r.invariantes.ok ? 'ok' : `${r.invariantes.problemas.length} problema(s)`) : '—',
             r.invariantes?.ok === false ? 'v-neg' : 'v-pos'),
         ]),
         ...(r.invariantes?.problemas ?? []).map((p) => el('div', { class: 'aviso aviso--erro' }, [
@@ -1986,57 +2036,57 @@ TELAS.ajustes = {
     };
     desenharIntegridade(info.integridade.ok ? { ok: true, banco: info.integridade } : { ok: false, banco: info.integridade });
 
-    raiz.appendChild(secao('Integridade', [
+    raiz.appendChild(secao(tr('Integridade', 'Integrity'), [
       areaIntegridade,
       el('div', { class: 'acoes' }, [
-        botao('Verificar tudo agora', async () => {
+        botao(tr('Verificar tudo agora', 'Check integrity now'), async () => {
           const r = await api('/api/integridade');
           desenharIntegridade(r);
-          aviso(r.ok ? 'Zero inconsistências.' : 'Foram encontradas inconsistências.', r.ok ? 'ok' : 'erro');
+          aviso(r.ok ? tr('Zero inconsistências.', 'No inconsistencies found.') : tr('Foram encontradas inconsistências.', 'Inconsistencies were found.'), r.ok ? 'ok' : 'erro');
         }, { classe: 'botao--forte' }),
       ]),
-    ], { nota: 'Roda PRAGMA integrity_check, foreign_key_check e todas as invariantes financeiras do app.' }));
+    ], { nota: tr('Roda PRAGMA integrity_check, foreign_key_check e todas as invariantes financeiras do app.', 'Runs PRAGMA integrity_check, foreign_key_check, and the app\'s financial integrity checks.') }));
 
     raiz.appendChild(info.backups.disponivel === false
-      ? secao('Backups', el('p', { class: 'secao__nota', texto: 'As cópias de segurança são cuidadas pelo operador do serviço.' }))
+      ? secao('Backups', el('p', { class: 'secao__nota', texto: tr('As cópias de segurança são cuidadas pelo operador do serviço.', 'The service operator manages backups.') }))
       : secao('Backups', [
       pauta([
-        linha('Nesta abertura', info.backups.ultimo_automatico ?? 'não foi preciso', info.backups.ultimo_automatico ? 'v-pos' : 'v-fraco'),
-        linha('Backups de rotina', String(info.backups.total_rotina)),
-        linha('Pré-migração', String(info.backups.pre_migracao.length)),
-        linha('Pasta', info.backups.diretorio ?? 'no servidor', 'linha__valor--esq v-fraco'),
+        linha(tr('Nesta abertura', 'On this startup'), info.backups.ultimo_automatico ?? tr('não foi preciso', 'not needed'), info.backups.ultimo_automatico ? 'v-pos' : 'v-fraco'),
+        linha(tr('Backups de rotina', 'Routine backups'), String(info.backups.total_rotina)),
+        linha(tr('Pré-migração', 'Before migrations'), String(info.backups.pre_migracao.length)),
+        linha(tr('Pasta', 'Folder'), info.backups.diretorio ?? tr('no servidor', 'on the server'), 'linha__valor--esq v-fraco'),
       ]),
-      tabela([{ chave: 'nome', titulo: 'Arquivo' }, { titulo: 'Tamanho', num: true, render: (b) => F.bytes(b.bytes) }], info.backups.rotina),
+      tabela([{ chave: 'nome', titulo: tr('Arquivo', 'File') }, { titulo: tr('Tamanho', 'Size'), num: true, render: (b) => F.bytes(b.bytes) }], info.backups.rotina),
       el('div', { class: 'acoes' }, [
-        botao('Gerar backup', async () => {
+        botao(tr('Gerar backup', 'Create backup'), async () => {
           const r = await api('/api/backup', { metodo: 'POST' });
-          aviso(`Backup ${r.criado} gerado.`);
+          aviso(tr('Backup {arquivo} gerado.', 'Backup {arquivo} created.', { arquivo: r.criado }));
           await atualizar();
         }, { classe: 'botao--forte' }),
-        botao('Exportar JSON', async () => {
+        botao(tr('Exportar JSON', 'Export JSON'), async () => {
           const r = await api('/api/exportar', { metodo: 'POST' });
-          aviso(`Exportação ${r.criado} gerada em dados/backups.`);
+          aviso(tr('Exportação {arquivo} gerada em dados/backups.', 'Export {arquivo} saved in dados/backups.', { arquivo: r.criado }));
         }),
       ]),
-    ], { nota: 'VACUUM INTO copia um snapshot consistente mesmo com o app aberto. Rotação: 30 recentes + 12 mensais, e nunca apaga o mais novo.' }));
+    ], { nota: tr('VACUUM INTO copia um snapshot consistente mesmo com o app aberto. Rotação: 30 recentes + 12 mensais, e nunca apaga o mais novo.', 'VACUUM INTO creates a consistent snapshot while the app is open. It keeps 30 recent and 12 monthly backups, including the latest.') }));
 
-    raiz.appendChild(secao('Preferências', pauta([
+    raiz.appendChild(secao(tr('Preferências', 'Preferences'), pauta([
       el('div', { class: 'linha' }, [
-        el('span', { class: 'linha__rotulo', texto: 'Regime padrão' }),
+        el('span', { class: 'linha__rotulo', texto: tr('Regime padrão', 'Default accounting method') }),
         el('span', { class: 'linha__valor' }, [seletorDeRegime()]),
       ]),
       ...Object.entries(info.configuracoes).filter(([k]) => !k.startsWith('categoria_')).map(([k, v]) => linha(k.replace(/_/g, ' '), v)),
     ])));
 
     const auditoria = await api('/api/auditoria', { query: { limite: 40 } });
-    raiz.appendChild(secao('Auditoria', tabela([
-      { titulo: 'Quando', render: (r) => F.instante(r.timestamp) },
-      { chave: 'entidade', titulo: 'Entidade' },
-      { chave: 'acao', titulo: 'Ação' },
+    raiz.appendChild(secao(tr('Auditoria', 'Audit log'), tabela([
+      { titulo: tr('Quando', 'When'), render: (r) => F.instante(r.timestamp) },
+      { chave: 'entidade', titulo: tr('Entidade', 'Entity') },
+      { chave: 'acao', titulo: tr('Ação', 'Action') },
       { chave: 'entidade_id', titulo: 'ID', num: true },
-      { titulo: 'Detalhe', render: (r) => resumoAuditoria(r) },
-    ], auditoria.registros, { vazio: 'Nenhuma alteração registrada ainda.' }), {
-      nota: 'Append-only: o banco recusa UPDATE e DELETE nesta tabela. É o que responde "por que esse número mudou?".',
+      { titulo: tr('Detalhe', 'Details'), render: (r) => resumoAuditoria(r) },
+    ], auditoria.registros, { vazio: tr('Nenhuma alteração registrada ainda.', 'No changes logged yet.') }), {
+      nota: tr('Append-only: o banco recusa UPDATE e DELETE nesta tabela. É o que responde "por que esse número mudou?".', 'The audit log is append-only and records the changes behind each figure.'),
     }));
 
     return raiz;
@@ -2053,59 +2103,59 @@ TELAS.ajustes = {
  */
 async function secaoDoAssistente() {
   const e = await api('/api/assistente').catch(() => null);
-  if (!e) return secao('Assistente', el('p', { class: 'secao__nota', texto: 'Não foi possível ler o estado do assistente.' }));
+  if (!e) return secao(tr('Assistente', 'Assistant'), el('p', { class: 'secao__nota', texto: tr('Não foi possível ler o estado do assistente.', 'Could not load assistant status.') }));
 
   const ligar = async (chave, valor) => {
     await api(`/api/configuracoes/${chave}`, { metodo: 'PUT', corpo: { valor: valor ? '1' : '0' } });
-    aviso(valor ? 'Ligado. Reinicie o app para o assistente subir.' : 'Desligado.', 'ok');
+    aviso(valor ? tr('Ligado. Reinicie o app para o assistente subir.', 'Enabled. Restart the app to start the assistant.') : tr('Desligado.', 'Disabled.'), 'ok');
     await atualizar();
   };
 
   const estadoGeral = e.laco?.rodando ? 'ok' : e.ativo ? 'atencao' : 'neutra';
 
-  return secao('Assistente do Telegram', [
+  return secao(tr('Assistente do Telegram', 'Telegram assistant'), [
     el('div', { class: 'detalhe__resumo' }, [
       el('span', {}, [
-        marca(e.laco?.rodando ? 'no ar' : 'parado', estadoGeral), ' ',
-        e.laco?.rodando ? 'Ligado e escutando o Telegram'
-          : e.ativo ? `Ligado nas configurações, mas parado: ${e.laco?.motivo ?? 'motivo desconhecido'}`
-            : 'Desligado — nada sai desta máquina',
+        marca(e.laco?.rodando ? tr('no ar', 'online') : tr('parado', 'offline'), estadoGeral), ' ',
+        e.laco?.rodando ? tr('Ligado e escutando o Telegram', 'Enabled and listening for Telegram messages')
+          : e.ativo ? tr('Ligado nas configurações, mas parado: {motivo}', 'Enabled in settings but currently stopped: {motivo}', { motivo: e.laco?.motivo ?? tr('motivo desconhecido', 'unknown reason') })
+            : tr('Desligado — nada sai desta máquina', 'Disabled. This device sends no messages.'),
       ]),
     ]),
     pauta([
-      linha('Token do bot', e.temToken ? 'configurado' : 'ausente no .env', e.temToken ? 'v-pos' : 'v-aten'),
-      linha('Chat autorizado', e.temChat ? 'configurado' : 'ausente no .env', e.temChat ? 'v-pos' : 'v-aten'),
-      linha('Leitura de foto por IA', e.ia.pronta ? 'ligada' : e.ia.ligada ? 'ligada, sem chave' : 'desligada',
+      linha(tr('Token do bot', 'Bot token'), e.temToken ? tr('configurado', 'configured') : tr('ausente no .env', 'missing from .env'), e.temToken ? 'v-pos' : 'v-aten'),
+      linha(tr('Chat autorizado', 'Authorized chat'), e.temChat ? tr('configurado', 'configured') : tr('ausente no .env', 'missing from .env'), e.temChat ? 'v-pos' : 'v-aten'),
+      linha(tr('Leitura de foto por IA', 'AI photo recognition'), e.ia.pronta ? tr('ligada', 'enabled') : e.ia.ligada ? tr('ligada, sem chave', 'enabled, key missing') : tr('desligada', 'disabled'),
         e.ia.pronta ? 'v-pos' : e.ia.ligada ? 'v-aten' : 'v-fraco'),
-      linha('Lançadas pelo assistente', String(e.lancadas ?? 0)),
+      linha(tr('Lançadas pelo assistente', 'Added by the assistant'), String(e.lancadas ?? 0)),
     ]),
     el('div', { class: 'acoes' }, [
-      botao(e.ativo ? 'Desligar assistente' : 'Ligar assistente',
+      botao(e.ativo ? tr('Desligar assistente', 'Disable assistant') : tr('Ligar assistente', 'Enable assistant'),
         () => ligar('assistente_ativo', !e.ativo),
         { classe: e.ativo ? 'botao--perigo' : 'botao--forte' }),
-      botao(e.ia.ligada ? 'Desligar leitura por IA' : 'Ligar leitura por IA',
+      botao(e.ia.ligada ? tr('Desligar leitura por IA', 'Disable AI recognition') : tr('Ligar leitura por IA', 'Enable AI recognition'),
         () => ligar('assistente_ia', !e.ia.ligada), { classe: 'botao--fantasma' }),
-      botao('Como configurar', () => ajudaDoAssistente(e), { classe: 'botao--fantasma' }),
+      botao(tr('Como configurar', 'Setup instructions'), () => ajudaDoAssistente(e), { classe: 'botao--fantasma' }),
     ]),
   ], {
-    nota: 'Vincule seu chat no Perfil. Envie texto ou comprovante e confira a prévia antes de confirmar.',
+    nota: tr('Vincule seu chat no Perfil. Envie texto ou comprovante e confira a prévia antes de confirmar.', 'Link your chat in Profile. Send a message or receipt and review the preview before confirming.'),
   });
 }
 
 function ajudaDoAssistente(estado) {
-  modal('Ligar o assistente do Telegram', el('div', {}, [
-    el('p', { class: 'secao__nota', texto: 'O vínculo é feito no Perfil e precisa estar disponível para sua conta.' }),
+  modal(tr('Ligar o assistente do Telegram', 'Enable the Telegram assistant'), el('div', {}, [
+    el('p', { class: 'secao__nota', texto: tr('O vínculo é feito no Perfil e precisa estar disponível para sua conta.', 'Link your chat in Profile if the feature is available for your account.') }),
     el('div', { class: 'passos' }, [
-      passo(false, 'Abra Perfil e Telegram',
-        'Se a conexão estiver disponível, gere um link de vínculo para sua conta.'),
-      passo(false, 'Abra o link no Telegram',
-        'Toque em Iniciar antes de o convite expirar. Volte ao app para verificar o vínculo.'),
-      passo(false, 'Envie e confira',
-        'Envie um texto, uma foto ou um PDF suportado e confira a prévia antes de confirmar.'),
-      passo(false, 'Revogue quando quiser',
-        'Use Desvincular chat no Perfil para impedir novos envios por esse vínculo.'),
+      passo(false, tr('Abra Perfil e Telegram', 'Open Profile, then Telegram'),
+        tr('Se a conexão estiver disponível, gere um link de vínculo para sua conta.', 'Generate a link for your account when the connection is available.')),
+      passo(false, tr('Abra o link no Telegram', 'Open the link in Telegram'),
+        tr('Toque em Iniciar antes de o convite expirar. Volte ao app para verificar o vínculo.', 'Tap Start before the invitation expires. Return to the app to verify the connection.')),
+      passo(false, tr('Envie e confira', 'Send and review'),
+        tr('Envie um texto, uma foto ou um PDF suportado e confira a prévia antes de confirmar.', 'Send a message, photo, or supported PDF and review the preview before confirming.')),
+      passo(false, tr('Revogue quando quiser', 'Revoke access at any time'),
+        tr('Use Desvincular chat no Perfil para impedir novos envios por esse vínculo.', 'Unlink the chat in Profile to stop new messages from using this connection.')),
     ]),
-    el('p', { class: 'aviso', texto: 'Mensagens e anexos passam pelo Telegram e pelo servidor do yFinnance. O OCR lê documentos no servidor, sem um modelo externo. IA externa permanece separada e depende de disponibilidade e autorização. Desvincular não apaga o histórico do Telegram.' }),
+    el('p', { class: 'aviso', texto: tr('Mensagens e anexos passam pelo Telegram e pelo servidor do yFinnance. O OCR lê documentos no servidor, sem um modelo externo. IA externa permanece separada e depende de disponibilidade e autorização. Desvincular não apaga o histórico do Telegram.', 'Messages and attachments pass through Telegram and the yFinnance server. Our server reads documents with OCR. External AI is a separate feature subject to availability and authorization. Unlinking keeps your Telegram history.') }),
   ]), { largura: '40rem' });
 }
 
@@ -2145,33 +2195,40 @@ function cartoes() {
 }
 
 const ROTULO_STATUS = {
-  aberta: 'aberta', fechada: 'fechada', paga: 'paga', futura_projetada: 'projeção',
+  get aberta() { return tr('aberta', 'open'); },
+  get fechada() { return tr('fechada', 'closed'); },
+  get paga() { return tr('paga', 'paid'); },
+  get vencida() { return tr('vencida', 'overdue'); },
+  get futura_projetada() { return tr('projeção', 'projected'); },
 };
 const MARCA_STATUS = {
   aberta: 'atencao', fechada: '', paga: 'ok', futura_projetada: 'neutra',
 };
 const ROTULO_CONFIANCA = {
-  realizado: 'realizado', alta: 'certeza alta', media: 'estimativa', vazio: 'sem lançamentos',
+  get realizado() { return tr('realizado', 'actual'); },
+  get alta() { return tr('certeza alta', 'high confidence'); },
+  get media() { return tr('estimativa', 'estimate'); },
+  get vazio() { return tr('sem lançamentos', 'no transactions'); },
 };
 const MARCA_CONFIANCA = {
   realizado: 'ok', alta: '', media: 'atencao', vazio: 'neutra',
 };
 
 TELAS.faturas = {
-  titulo: 'Faturas',
+  get titulo() { return tr('Faturas', 'Card statements'); },
   tecla: 'F',
-  dica: 'Faturas do cartão, parcelamentos e projeção de 12 meses',
+  get dica() { return tr('Faturas do cartão, parcelamentos e projeção de 12 meses', 'Card statements, installment plans, and 12-month forecast'); },
 
   async render(args) {
     const lista = cartoes();
     const raiz = el('div', {});
 
     if (lista.length === 0) {
-      raiz.appendChild(cabecalhoDeTela('Faturas', 'Cartão de crédito'));
-      raiz.appendChild(secao('Nenhum cartão', vazio(
-        'Você ainda não cadastrou um cartão de crédito',
-        'A fatura precisa do dia de fechamento e do dia de vencimento para saber em qual mês cada compra cai.',
-        botao('Cadastrar cartão', () => formularioConta(null, 'cartao_credito'), { classe: 'botao--forte' }),
+      raiz.appendChild(cabecalhoDeTela(tr('Faturas', 'Card statements'), tr('Cartão de crédito', 'Credit card')));
+      raiz.appendChild(secao(tr('Nenhum cartão', 'No cards'), vazio(
+        tr('Você ainda não cadastrou um cartão de crédito', 'You haven\'t added a credit card yet'),
+        tr('A fatura precisa do dia de fechamento e do dia de vencimento para saber em qual mês cada compra cai.', 'Enter a closing day and a payment due day so each purchase appears on the right monthly statement.'),
+        botao(tr('Cadastrar cartão', 'Add card'), () => formularioConta(null, 'cartao_credito'), { classe: 'botao--forte' }),
       )));
       return raiz;
     }
@@ -2181,21 +2238,22 @@ TELAS.faturas = {
     if (Number.isInteger(pedido) && lista.some((c) => c.conta_id === pedido)) cartaoAtual = pedido;
     if (!lista.some((c) => c.conta_id === cartaoAtual)) cartaoAtual = lista[0].conta_id;
     const conta = contaPorId(cartaoAtual);
+    const valor = (centavos) => F.moeda(centavos, conta.moeda ?? 'BRL');
 
     const seletor = selecao('cartao', lista.map((c) => ({ valor: c.conta_id, rotulo: c.nome })), cartaoAtual);
     seletor.addEventListener('change', () => irPara(`faturas/${seletor.value}`));
 
     raiz.appendChild(cabecalhoDeTela(
-      'Faturas',
-      `${conta.nome} · fecha dia ${conta.dia_fechamento}, vence dia ${conta.dia_vencimento} · ${rotuloRegime()}`,
+      tr('Faturas', 'Card statements'),
+      tr('{conta} · fecha dia {fecha}, vence dia {vence} · {regime}', '{conta} · closes on day {fecha}, due on day {vence} · {regime}', { conta: conta.nome, fecha: conta.dia_fechamento, vence: conta.dia_vencimento, regime: rotuloRegime() }),
       el('div', { class: 'cab__acoes' }, [
         lista.length > 1 ? seletor : null,
-        botao('Vincular compras', async () => {
+        botao(tr('Vincular compras', 'Link purchases'), async () => {
           const r = await api('/api/faturas/vincular', { metodo: 'POST', corpo: { conta_id: cartaoAtual } });
-          aviso(r.vinculadas === 0 ? 'Tudo já estava vinculado.' : `${r.vinculadas} lançamento(s) vinculados à fatura certa.`);
+          aviso(r.vinculadas === 0 ? tr('Tudo já estava vinculado.', 'All purchases were already linked.') : tr('{n} lançamento(s) vinculados à fatura certa.', '{n} transactions matched to the right statement.', { n: r.vinculadas }));
           await atualizar();
-        }, { classe: 'botao--fantasma', titulo: 'Recalcula em qual fatura cai cada compra deste cartão' }),
-        botao('Novo parcelamento', () => formularioParcelamento(null, cartaoAtual), { classe: 'botao--forte' }),
+        }, { classe: 'botao--fantasma', titulo: tr('Recalcula em qual fatura cai cada compra deste cartão', 'Match each card purchase to its statement again') }),
+        botao(tr('Novo parcelamento', 'Add installment plan'), () => formularioParcelamento(null, cartaoAtual), { classe: 'botao--forte' }),
       ].filter(Boolean)),
     ));
 
@@ -2215,72 +2273,72 @@ TELAS.faturas = {
 
     raiz.appendChild(kpis([
       kpi({
-        rotulo: 'Fatura aberta', centavos: Math.abs(aberta?.total_centavos ?? 0), formatar: (v) => F.brl(v),
+        rotulo: tr('Fatura aberta', 'Open statement'), centavos: Math.abs(aberta?.total_centavos ?? 0), formatar: valor,
         icone: 'faturas', tom: 'marca',
-        nota: aberta ? `fecha em ${F.data(aberta.data_fechamento)}` : 'nenhuma fatura aberta',
+        nota: aberta ? tr('fecha em {data}', 'closes on {data}', { data: F.data(aberta.data_fechamento) }) : tr('nenhuma fatura aberta', 'no open statement'),
       }),
       kpi({
-        rotulo: 'Vencido em aberto', centavos: atrasado, formatar: (v) => F.brl(v),
+        rotulo: tr('Vencido em aberto', 'Overdue and unpaid'), centavos: atrasado, formatar: valor,
         icone: 'sino', tom: atrasado > 0 ? 'neg' : 'info',
-        nota: `${vencidas.length} fatura(s) vencida(s)`,
+        nota: tr('{n} fatura(s) vencida(s)', '{n} overdue statements', { n: vencidas.length }),
       }),
       kpi({
-        rotulo: 'Limite usado', centavos: usado, formatar: (v) => F.brl(v),
+        rotulo: tr('Limite usado', 'Credit used'), centavos: usado, formatar: valor,
         icone: 'cartao', tom: limite > 0 && usado / limite > 0.8 ? 'aten' : 'info',
         delta: limite > 0 ? { texto: F.percentual(usado, limite), tom: usado / limite > 0.8 ? 'neg' : '' } : null,
-        nota: limite > 0 ? `de ${F.brl(limite)}` : 'limite não cadastrado',
+        nota: limite > 0 ? tr('de {limite}', 'of {limite}', { limite: valor(limite) }) : tr('limite não cadastrado', 'no credit limit set'),
       }),
       kpi({
-        rotulo: 'Parcelamentos ativos', texto: String(parcelamentos.filter((p) => p.parcelas_futuras > 0).length),
+        rotulo: tr('Parcelamentos ativos', 'Active installment plans'), texto: String(parcelamentos.filter((p) => p.parcelas_futuras > 0).length),
         icone: 'transacoes', tom: 'info',
-        nota: `${F.brl(parcelamentos.reduce((s, p) => s + Math.abs(p.restante_centavos ?? 0), 0))} a pagar`,
+        nota: tr('{saldo} a pagar', '{saldo} outstanding', { saldo: valor(parcelamentos.reduce((s, p) => s + Math.abs(p.restante_centavos ?? 0), 0)) }),
       }),
     ]));
 
-    raiz.appendChild(secao('Linha do tempo', linhaDoTempo(faturas, projecao), {
-      nota: 'A compra entra na fatura do mês em que ela fecha. Depois do dia do fechamento, cai na seguinte '
-        + '(regra 6.4). Pagar a fatura NÃO é despesa: a despesa foi a compra (regra 6.3).',
+    raiz.appendChild(secao(tr('Linha do tempo', 'Timeline'), linhaDoTempo(faturas, projecao, valor), {
+      nota: tr('A compra entra na fatura do mês em que ela fecha. Depois do dia do fechamento, cai na seguinte ', 'A purchase appears on the statement for the month it closes. Purchases after the closing day appear on the next statement. ')
+        + tr('(regra 6.4). Pagar a fatura NÃO é despesa: a despesa foi a compra (regra 6.3).', 'The expense is recorded when you make the purchase. The payment transfers money to the card.'),
     }));
 
-    raiz.appendChild(secao('Próximos 12 meses', tabelaDeProjecao(projecao), {
-      nota: 'Realizado é o que já aconteceu. Agendado são parcelas já cadastradas — certeza alta. '
-        + 'Estimado vem de assinaturas e é projeção. As três colunas são disjuntas: nada entra duas vezes.',
+    raiz.appendChild(secao(tr('Próximos 12 meses', 'Next 12 months'), tabelaDeProjecao(projecao, valor), {
+      nota: tr('Realizado é o que já aconteceu. Agendado são parcelas já cadastradas — certeza alta. ', 'Actual amounts have already been recorded. Scheduled amounts come from saved installment plans. ')
+        + tr('Estimado vem de assinaturas e é projeção. As três colunas são disjuntas: nada entra duas vezes.', 'Estimates come from expected subscriptions. Each charge appears in one column.'),
     }));
 
-    raiz.appendChild(secao('Parcelamentos', parcelamentos.length === 0
-      ? vazio('Nenhum parcelamento neste cartão',
-        'Cadastre uma compra parcelada e o app distribui as parcelas mês a mês, cada uma na sua fatura.',
-        botao('Novo parcelamento', () => formularioParcelamento(null, cartaoAtual), { classe: 'botao--forte' }))
+    raiz.appendChild(secao(tr('Parcelamentos', 'Installment plans'), parcelamentos.length === 0
+      ? vazio(tr('Nenhum parcelamento neste cartão', 'No installment plans on this card'),
+        tr('Cadastre uma compra parcelada e o app distribui as parcelas mês a mês, cada uma na sua fatura.', 'Add a purchase in installments to include each installment in its monthly statement.'),
+        botao(tr('Novo parcelamento', 'Add installment plan'), () => formularioParcelamento(null, cartaoAtual), { classe: 'botao--forte' }))
       : tabela([
-        { chave: 'descricao', titulo: 'Compra' },
-        { titulo: 'Total', num: true, render: (p) => el('span', { class: F.classeValor(p.valor_total_centavos), texto: F.brl(p.valor_total_centavos) }) },
-        { titulo: 'Parcelas', num: true, render: (p) => `${p.numero_parcelas}×` },
-        { titulo: 'Primeira', render: (p) => F.data(p.data_primeira_parcela) },
-        { titulo: 'A vencer', num: true, render: (p) => `${p.parcelas_futuras}` },
-        { titulo: 'Falta pagar', num: true, render: (p) => el('span', { class: F.classeValor(p.restante_centavos), texto: F.brl(p.restante_centavos) }) },
-        { chave: 'categoria_nome', titulo: 'Categoria' },
+        { chave: 'descricao', titulo: tr('Compra', 'Purchase') },
+        { titulo: 'Total', num: true, render: (p) => el('span', { class: F.classeValor(p.valor_total_centavos), texto: valor(p.valor_total_centavos) }) },
+        { titulo: tr('Parcelas', 'Installments'), num: true, render: (p) => `${p.numero_parcelas}×` },
+        { titulo: tr('Primeira', 'First'), render: (p) => F.data(p.data_primeira_parcela) },
+        { titulo: tr('A vencer', 'Upcoming'), num: true, render: (p) => `${p.parcelas_futuras}` },
+        { titulo: tr('Falta pagar', 'Outstanding'), num: true, render: (p) => el('span', { class: F.classeValor(p.restante_centavos), texto: valor(p.restante_centavos) }) },
+        { titulo: tr('Categoria', 'Category'), render: (item) => nomeCategoria(item.categoria_id, item.categoria_nome ?? '—') },
         {
           titulo: '',
           render: (p) => el('div', { class: 'acoes-linha' }, [
-            botao('Ver', () => detalheDoParcelamento(p.parcelamento_id), { classe: 'botao--fantasma botao--mini' }),
-            botao('Editar', () => formularioParcelamento(p, cartaoAtual), { classe: 'botao--fantasma botao--mini' }),
+            botao(tr('Ver', 'View'), () => detalheDoParcelamento(p.parcelamento_id), { classe: 'botao--fantasma botao--mini' }),
+            botao(tr('Editar', 'Edit'), () => formularioParcelamento(p, cartaoAtual), { classe: 'botao--fantasma botao--mini' }),
           ]),
         },
       ], parcelamentos), {
-      nota: 'Editar um parcelamento propaga somente para as parcelas futuras e ainda não conciliadas. '
-        + 'O passado nunca é reescrito.',
+      nota: tr('Editar um parcelamento propaga somente para as parcelas futuras e ainda não conciliadas. ', 'Editing an installment plan updates future, unreconciled installments. ')
+        + tr('O passado nunca é reescrito.', 'Past installments remain in the transaction history.'),
     }));
 
     const naoAgrupados = await api('/api/parcelamentos/nao-agrupados', { query: { conta_id: cartaoAtual } });
     if (naoAgrupados.grupos.length) {
-      raiz.appendChild(secao('Parcelas importadas ainda sem agrupamento', tabela([
-        { chave: 'descricao_original', titulo: 'Descrição no extrato' },
-        { titulo: 'Encontradas', num: true, render: (g) => `${g.encontradas} de ${g.parcela_total}` },
-        { titulo: 'Período', render: (g) => `${F.data(g.primeira)} – ${F.data(g.ultima)}` },
-        { titulo: 'Soma', num: true, render: (g) => el('span', { class: F.classeValor(g.soma), texto: F.brl(g.soma) }) },
+      raiz.appendChild(secao(tr('Parcelas importadas ainda sem agrupamento', 'Ungrouped imported installments'), tabela([
+        { chave: 'descricao_original', titulo: tr('Descrição no extrato', 'Statement description') },
+        { titulo: tr('Encontradas', 'Found'), num: true, render: (g) => tr('{n} de {total}', '{n} of {total}', { n: g.encontradas, total: g.parcela_total }) },
+        { titulo: tr('Período', 'Period'), render: (g) => `${F.data(g.primeira)} – ${F.data(g.ultima)}` },
+        { titulo: tr('Soma', 'Sum'), num: true, render: (g) => el('span', { class: F.classeValor(g.soma), texto: valor(g.soma) }) },
       ], naoAgrupados.grupos), {
-        nota: 'Estes lançamentos foram importados com "n/N" na descrição mas não pertencem a um parcelamento '
-          + 'cadastrado. Cadastrar o parcelamento faz a projeção enxergar as parcelas que ainda não vieram.',
+        nota: tr('Estes lançamentos foram importados com "n/N" na descrição mas não pertencem a um parcelamento ', 'These imported transactions have “n/N” in the description and are missing an installment plan. ')
+          + tr('cadastrado. Cadastrar o parcelamento faz a projeção enxergar as parcelas que ainda não vieram.', 'Add the plan to include the remaining installments in the forecast.'),
       }));
     }
 
@@ -2292,7 +2350,7 @@ TELAS.faturas = {
  * A linha do tempo é a tela principal do cartão: passadas, a atual e as
  * projetadas, na mesma régua, com o total de cada uma.
  */
-function linhaDoTempo(faturas, projecao) {
+function linhaDoTempo(faturas, projecao, valor) {
   // Mês projetado e VAZIO não entra na linha do tempo: doze linhas de
   // "R$ 0,00 — sem lançamentos" empurram para fora da tela justamente as
   // faturas que interessam. A tabela de projeção logo abaixo já mostra os
@@ -2317,23 +2375,23 @@ function linhaDoTempo(faturas, projecao) {
     .sort((a, b) => (a.mes_referencia < b.mes_referencia ? 1 : -1));
 
   if (linhas.length === 0) {
-    return vazio('Nenhuma fatura ainda',
-      'Importe o extrato do cartão ou lance uma compra, e a fatura do mês aparece aqui.',
-      botao('Importar', () => irPara('importar'), { classe: 'botao--forte' }));
+    return vazio(tr('Nenhuma fatura ainda', 'No statements yet'),
+      tr('Importe o extrato do cartão ou lance uma compra, e a fatura do mês aparece aqui.', 'Import a card statement or add a purchase to see the month\'s statement here.'),
+      botao(tr('Importar', 'Import'), () => irPara('importar'), { classe: 'botao--forte' }));
   }
 
   const limite = projecao.conta.limite_total_centavos;
   const maior = Math.max(1, ...linhas.map((f) => Math.abs(f.total_centavos)));
 
   return tabela([
-    { titulo: 'Mês', render: (f) => F.mesExtenso(f.mes_referencia) },
-    { titulo: 'Fecha', render: (f) => F.data(f.data_fechamento) },
-    { titulo: 'Vence', render: (f) => F.data(f.data_vencimento) },
+    { titulo: tr('Mês', 'Month'), render: (f) => F.mesExtenso(f.mes_referencia) },
+    { titulo: tr('Fecha', 'Closes'), render: (f) => F.data(f.data_fechamento) },
+    { titulo: tr('Vence', 'Due'), render: (f) => F.data(f.data_vencimento) },
     {
-      titulo: 'Situação',
+      titulo: tr('Situação', 'Status'),
       render: (f) => el('span', { class: 'acoes-linha' }, [
         marca(ROTULO_STATUS[f.status] ?? f.status, MARCA_STATUS[f.status] ?? ''),
-        f.__projetada ? marca('sem lançamentos', 'neutra') : null,
+        f.__projetada ? marca(tr('sem lançamentos', 'no transactions'), 'neutra') : null,
       ].filter(Boolean)),
     },
     {
@@ -2341,75 +2399,75 @@ function linhaDoTempo(faturas, projecao) {
       num: true,
       render: (f) => el('span', {
         class: `destaque ${F.classeValor(f.total_centavos)}`,
-        texto: F.brl(f.total_centavos),
+        texto: valor(f.total_centavos),
       }),
     },
-    { titulo: 'Lanç.', num: true, render: (f) => (f.__projetada ? '—' : String(f.qtd_lancamentos)) },
+    { titulo: tr('Lanç.', 'Transactions'), num: true, render: (f) => (f.__projetada ? '—' : String(f.qtd_lancamentos)) },
     {
-      titulo: limite ? 'Do limite' : 'Proporção',
+      titulo: limite ? tr('Do limite', 'Of credit limit') : tr('Proporção', 'Share'),
       render: (f) => barra(Math.abs(f.total_centavos) / (limite || maior), {
-        rotulo: limite ? F.percentual(Math.abs(f.total_centavos), limite) : F.brl(f.total_centavos),
+        rotulo: limite ? F.percentual(Math.abs(f.total_centavos), limite) : valor(f.total_centavos),
         classe: limite && Math.abs(f.total_centavos) > limite * 0.9 ? 'barra--erro' : '',
       }),
     },
     {
-      titulo: 'Pago',
+      titulo: tr('Pago', 'Paid'),
       num: true,
       render: (f) => (f.pagamento_transacao_id
-        ? el('span', { class: 'v-pos', texto: F.brl(f.total_pago_centavos) })
+        ? el('span', { class: 'v-pos', texto: valor(f.total_pago_centavos) })
         : el('span', { class: 'v-fraco', texto: '—' })),
     },
     {
       titulo: '',
       render: (f) => (f.__projetada ? null : el('div', { class: 'acoes-linha' }, [
-        botao('Abrir', () => detalheDaFatura(f.fatura_id), { classe: 'botao--fantasma botao--mini' }),
+        botao(tr('Abrir', 'Open'), () => detalheDaFatura(f.fatura_id), { classe: 'botao--fantasma botao--mini' }),
         f.pagamento_transacao_id
-          ? botao('Desfazer pagto.', async () => {
-            const ok = await confirmar('Desfazer pagamento',
-              `As duas pernas do pagamento da fatura ${F.mesExtenso(f.mes_referencia)} serão removidas. `
-              + 'A dívida do cartão volta a aparecer.', { rotuloConfirmar: 'Desfazer', perigo: true });
+          ? botao(tr('Desfazer pagto.', 'Undo payment'), async () => {
+            const ok = await confirmar(tr('Desfazer pagamento', 'Undo payment'),
+              tr('As duas pernas do pagamento da fatura {mes} serão removidas. ', 'Both transactions for the {mes} statement payment will be removed. ', { mes: F.mesExtenso(f.mes_referencia) })
+              + tr('A dívida do cartão volta a aparecer.', 'The outstanding card balance will return.'), { rotuloConfirmar: tr('Desfazer', 'Undo'), perigo: true });
             if (!ok) return;
             await api(`/api/faturas/${f.fatura_id}/pagamento`, { metodo: 'DELETE' });
-            aviso('Pagamento desfeito.');
+            aviso(tr('Pagamento desfeito.', 'Payment undone.'));
             await atualizar();
           }, { classe: 'botao--fantasma botao--mini' })
           // Fatura que ainda não fechou não se paga: o valor ainda vai mudar.
           // "aberta" continua pagável — pagar adiantado é comum.
           : f.status === 'futura_projetada'
             ? null
-            : botao('Pagar', () => formularioPagamento(f), { classe: 'botao--forte botao--mini' }),
+            : botao(tr('Pagar', 'Pay'), () => formularioPagamento(f), { classe: 'botao--forte botao--mini' }),
       ].filter(Boolean))),
     },
   ], linhas);
 }
 
-function tabelaDeProjecao(projecao) {
+function tabelaDeProjecao(projecao, valor) {
   return tabela([
-    { titulo: 'Mês', render: (p) => F.mesCurto(p.mes_referencia) },
-    { titulo: 'Vence', render: (p) => F.data(p.data_vencimento) },
-    { titulo: 'Realizado', num: true, render: (p) => el('span', { class: F.classeValor(p.realizado_centavos), texto: F.brl(p.realizado_centavos) }) },
-    { titulo: 'Agendado', num: true, render: (p) => el('span', { class: F.classeValor(p.agendado_centavos), texto: F.brl(p.agendado_centavos) }) },
-    { titulo: 'Estimado', num: true, render: (p) => el('span', { class: `v-fraco ${F.classeValor(p.estimado_centavos)}`, texto: F.brl(p.estimado_centavos) }) },
+    { titulo: tr('Mês', 'Month'), render: (p) => F.mesCurto(p.mes_referencia) },
+    { titulo: tr('Vence', 'Due'), render: (p) => F.data(p.data_vencimento) },
+    { titulo: tr('Realizado', 'Actual'), num: true, render: (p) => el('span', { class: F.classeValor(p.realizado_centavos), texto: valor(p.realizado_centavos) }) },
+    { titulo: tr('Agendado', 'Scheduled'), num: true, render: (p) => el('span', { class: F.classeValor(p.agendado_centavos), texto: valor(p.agendado_centavos) }) },
+    { titulo: tr('Estimado', 'Estimated'), num: true, render: (p) => el('span', { class: `v-fraco ${F.classeValor(p.estimado_centavos)}`, texto: valor(p.estimado_centavos) }) },
     {
-      titulo: 'Previsto',
+      titulo: tr('Previsto', 'Forecast'),
       num: true,
-      render: (p) => el('span', { class: `destaque ${F.classeValor(p.total_previsto_centavos)}`, texto: F.brl(p.total_previsto_centavos) }),
+      render: (p) => el('span', { class: `destaque ${F.classeValor(p.total_previsto_centavos)}`, texto: valor(p.total_previsto_centavos) }),
     },
     {
-      titulo: 'Confiança',
+      titulo: tr('Confiança', 'Confidence'),
       render: (p) => marca(ROTULO_CONFIANCA[p.confianca] ?? p.confianca, MARCA_CONFIANCA[p.confianca] ?? ''),
     },
     {
-      titulo: 'Composição',
+      titulo: tr('Composição', 'Breakdown'),
       render: (p) => {
         const n = p.componentes.parcelas.length;
         const a = p.componentes.assinaturas.length;
         if (n === 0 && a === 0) return '—';
         const partes = [];
-        if (n) partes.push(`${n} parcela(s)`);
-        if (a) partes.push(`${a} assinatura(s)`);
+        if (n) partes.push(tr('{n} parcela(s)', '{n} installments', { n }));
+        if (a) partes.push(tr('{n} assinatura(s)', '{n} subscriptions', { n: a }));
         return el('span', {
-          title: p.componentes.parcelas.map((x) => `${x.descricao} ${x.parcela} — ${F.brl(x.valor_centavos)}`).join('\n'),
+          title: p.componentes.parcelas.map((x) => `${x.descricao} ${x.parcela} — ${valor(x.valor_centavos)}`).join('\n'),
           texto: partes.join(' · '),
         });
       },
@@ -2419,45 +2477,46 @@ function tabelaDeProjecao(projecao) {
 
 async function detalheDaFatura(faturaId) {
   const f = await api(`/api/faturas/${faturaId}`);
+  const valor = (centavos) => F.moeda(centavos, moedaDaLinha(f));
   const corpo = el('div', {});
 
   corpo.appendChild(pauta([
-    linha('Fechamento', F.data(f.data_fechamento)),
-    linha('Vencimento', F.data(f.data_vencimento)),
-    linha('Situação', ROTULO_STATUS[f.status] ?? f.status),
-    linha('Lançamentos', String(f.qtd_lancamentos)),
-    linha('Total', F.brl(f.total_centavos), `destaque ${F.classeValor(f.total_centavos)}`),
-    linha('Sendo em parcelas', F.brl(f.total_parcelas_centavos)),
-    f.pagamento_transacao_id ? linha('Pago em', F.data(f.pagamento?.data)) : null,
-    f.pagamento_transacao_id ? linha('Valor pago', F.brl(f.total_pago_centavos), 'v-pos') : null,
+    linha(tr('Fechamento', 'Closing date'), F.data(f.data_fechamento)),
+    linha(tr('Vencimento', 'Due date'), F.data(f.data_vencimento)),
+    linha(tr('Situação', 'Status'), ROTULO_STATUS[f.status] ?? f.status),
+    linha(tr('Lançamentos', 'Transactions'), String(f.qtd_lancamentos)),
+    linha('Total', valor(f.total_centavos), `destaque ${F.classeValor(f.total_centavos)}`),
+    linha(tr('Sendo em parcelas', 'Of which in installments'), valor(f.total_parcelas_centavos)),
+    f.pagamento_transacao_id ? linha(tr('Pago em', 'Paid on'), F.data(f.pagamento?.data)) : null,
+    f.pagamento_transacao_id ? linha(tr('Valor pago', 'Amount paid'), valor(f.total_pago_centavos), 'v-pos') : null,
   ].filter(Boolean)));
 
   if (f.parcelas.length) {
-    corpo.appendChild(el('h4', { class: 'secao__titulo', texto: 'Parcelas que compõem esta fatura' }));
+    corpo.appendChild(el('h4', { class: 'secao__titulo', texto: tr('Parcelas que compõem esta fatura', 'Installments on this statement') }));
     corpo.appendChild(tabela([
-      { chave: 'compra', titulo: 'Compra' },
-      { titulo: 'Parcela', render: (p) => `${p.parcela_numero}/${p.parcela_total}` },
-      { titulo: 'Total da compra', num: true, render: (p) => F.brl(p.valor_total_centavos) },
-      { titulo: 'Nesta fatura', num: true, render: (p) => el('span', { class: F.classeValor(p.valor_centavos), texto: F.brl(p.valor_centavos) }) },
+      { chave: 'compra', titulo: tr('Compra', 'Purchase') },
+      { titulo: tr('Parcela', 'Installment'), render: (p) => `${p.parcela_numero}/${p.parcela_total}` },
+      { titulo: tr('Total da compra', 'Purchase total'), num: true, render: (p) => valor(p.valor_total_centavos) },
+      { titulo: tr('Nesta fatura', 'On this statement'), num: true, render: (p) => el('span', { class: F.classeValor(p.valor_centavos), texto: valor(p.valor_centavos) }) },
     ], f.parcelas));
   }
 
-  corpo.appendChild(el('h4', { class: 'secao__titulo', texto: 'Todos os lançamentos' }));
+  corpo.appendChild(el('h4', { class: 'secao__titulo', texto: tr('Todos os lançamentos', 'All transactions') }));
   corpo.appendChild(tabela([
-    { titulo: 'Data', render: (t) => F.data(t.data) },
-    { chave: 'descricao', titulo: 'Descrição' },
-    { chave: 'categoria_nome', titulo: 'Categoria' },
-    { titulo: 'Valor', num: true, render: (t) => el('span', { class: F.classeValor(t.valor_centavos), texto: F.brl(t.valor_centavos) }) },
-  ], f.lancamentos, { vazio: 'Nenhum lançamento nesta fatura ainda.' }));
+    { titulo: tr('Data', 'Date'), render: (t) => F.data(t.data) },
+    { chave: 'descricao', titulo: tr('Descrição', 'Description') },
+    { titulo: tr('Categoria', 'Category'), render: (item) => nomeCategoria(item.categoria_id, item.categoria_nome ?? '—') },
+    { titulo: tr('Valor', 'Amount'), num: true, render: (t) => el('span', { class: F.classeValor(t.valor_centavos), texto: valor(t.valor_centavos) }) },
+  ], f.lancamentos, { vazio: tr('Nenhum lançamento nesta fatura ainda.', 'There are no transactions on this statement yet.') }));
 
-  modal(`Fatura de ${F.mesExtenso(f.mes_referencia)} — ${f.conta_nome}`, corpo, {
+  modal(tr('Fatura de {mes} — {conta}', '{mes} statement — {conta}', { mes: F.mesExtenso(f.mes_referencia), conta: f.conta_nome }), corpo, {
     largura: '54rem',
     acoes: [
-      botao('Ver na lista de lançamentos', () => {
+      botao(tr('Ver na lista de lançamentos', 'View in transactions'), () => {
         fecharModal();
         irPara(`transacoes/conta/${f.conta_id}`);
       }, { classe: 'botao--fantasma' }),
-      f.pagamento_transacao_id ? null : botao('Registrar pagamento', () => formularioPagamento(f), { classe: 'botao--forte' }),
+      f.pagamento_transacao_id ? null : botao(tr('Registrar pagamento', 'Record payment'), () => formularioPagamento(f), { classe: 'botao--forte' }),
     ].filter(Boolean),
   });
 }
@@ -2467,40 +2526,41 @@ async function detalheDaFatura(faturaId) {
  * de despesas não vai mudar — é a regra que mais confunde em app financeiro.
  */
 function formularioPagamento(f) {
+  const valor = (centavos) => F.moeda(centavos, moedaDaLinha(f));
   const origens = opcoesConta({ incluirVazio: false }).filter((o) => {
     const c = contaPorId(o.valor);
     return c && c.tipo !== 'cartao_credito';
   });
 
   if (origens.length === 0) {
-    aviso('Cadastre uma conta corrente para registrar o pagamento da fatura.', 'erro');
+    aviso(tr('Cadastre uma conta corrente para registrar o pagamento da fatura.', 'Add a checking account to record the card payment.'), 'erro');
     return;
   }
 
   const corpo = el('div', { class: 'formulario' });
   corpo.append(
-    campo('Conta de origem', selecao('conta_origem_id', origens, origens[0].valor), {
-      dica: 'De onde o dinheiro saiu para pagar a fatura.',
+    campo(tr('Conta de origem', 'Pay from'), selecao('conta_origem_id', origens, origens[0].valor), {
+      dica: tr('De onde o dinheiro saiu para pagar a fatura.', 'The account used to pay the card statement.'),
     }),
-    campo('Data do pagamento', dataInput('data', f.data_vencimento)),
-    campo('Valor pago', numeroInput('valor_centavos', F.paraCampo(Math.abs(f.total_centavos))), {
-      dica: 'Por padrão, o total da fatura. Mude se você pagou parcial ou com juros.',
+    campo(tr('Data do pagamento', 'Payment date'), dataInput('data', f.data_vencimento)),
+    campo(tr('Valor pago', 'Amount paid'), numeroInput('valor_centavos', F.paraCampo(Math.abs(f.total_centavos))), {
+      dica: tr('Por padrão, o total da fatura. Mude se você pagou parcial ou com juros.', 'Defaults to the statement total. Adjust it for a partial payment or interest.'),
     }),
-    campo('Forma', selecao('metodo', [
+    campo(tr('Forma', 'Payment method'), selecao('metodo', [
       { valor: 'boleto', rotulo: 'Boleto' },
       { valor: 'pix', rotulo: 'Pix' },
-      { valor: 'debito', rotulo: 'Débito automático' },
+      { valor: 'debito', rotulo: tr('Débito automático', 'Automatic debit') },
       { valor: 'ted', rotulo: 'TED' },
     ], 'boleto')),
     el('p', { class: 'secao__nota', texto:
-      'Isto NÃO é uma despesa. O pagamento é uma transferência da conta de origem para o cartão — a despesa '
-      + 'foi cada compra, no mês em que ela aconteceu. O total de despesas do mês não vai mudar (regra 6.3).' }),
+      tr('Isto NÃO é uma despesa. O pagamento é uma transferência da conta de origem para o cartão — a despesa ', 'The payment transfers money from the selected account to the card. ')
+      + tr('foi cada compra, no mês em que ela aconteceu. O total de despesas do mês não vai mudar (regra 6.3).', 'Each purchase counts toward expenses in the month it occurred.') }),
   );
 
-  modal(`Pagar a fatura de ${F.mesExtenso(f.mes_referencia)}`, corpo, {
+  modal(tr('Pagar a fatura de {mes}', 'Pay the {mes} statement', { mes: F.mesExtenso(f.mes_referencia) }), corpo, {
     acoes: [
-      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-      botao('Registrar pagamento', async () => {
+      botao(tr('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
+      botao(tr('Registrar pagamento', 'Record payment'), async () => {
         const r = await api(`/api/faturas/${f.fatura_id}/pagamento`, {
           metodo: 'POST',
           corpo: {
@@ -2512,8 +2572,8 @@ function formularioPagamento(f) {
         });
         fecharModal();
         aviso(r.diferenca_centavos === 0
-          ? 'Pagamento registrado. A fatura está quitada.'
-          : `Pagamento registrado. Diferença de ${F.brl(r.diferenca_centavos)} em relação ao total.`,
+          ? tr('Pagamento registrado. A fatura está quitada.', 'Payment recorded. The statement is fully paid.')
+          : tr('Pagamento registrado. Diferença de {valor} em relação ao total.', 'Payment recorded. Difference from the statement total: {valor}.', { valor: valor(r.diferenca_centavos) }),
         r.diferenca_centavos === 0 ? 'ok' : 'atencao');
         await atualizar();
       }, { classe: 'botao--forte' }),
@@ -2524,35 +2584,36 @@ function formularioPagamento(f) {
 export async function detalheDoParcelamento(id, visivel = () => true) {
   const p = await api(`/api/parcelamentos/${id}`);
   if (!visivel()) return;
+  const valor = (centavos) => F.moeda(centavos, moedaDaLinha(p));
   const corpo = el('div', {});
 
   corpo.appendChild(pauta([
-    linha('Total da compra', F.brl(p.valor_total_centavos), `destaque ${F.classeValor(p.valor_total_centavos)}`),
-    linha('Parcelas', `${p.numero_parcelas}×`),
-    linha('Soma das parcelas', F.brl(p.soma_parcelas),
+    linha(tr('Total da compra', 'Purchase total'), valor(p.valor_total_centavos), `destaque ${F.classeValor(p.valor_total_centavos)}`),
+    linha(tr('Parcelas', 'Installments'), `${p.numero_parcelas}×`),
+    linha(tr('Soma das parcelas', 'Sum of installments'), valor(p.soma_parcelas),
       p.soma_parcelas === p.valor_total_centavos ? 'v-pos' : 'v-neg'),
-    linha('Primeira', F.data(p.data_primeira_parcela)),
+    linha(tr('Primeira', 'First'), F.data(p.data_primeira_parcela)),
   ]));
 
   if (p.soma_parcelas !== p.valor_total_centavos) {
     corpo.appendChild(el('div', { class: 'aviso aviso--erro' }, [
-      el('strong', { texto: 'A soma das parcelas não fecha com o total. ' }),
-      'Isto é um defeito, não um arredondamento. Rode "Verificar integridade" em Ajustes.',
+      el('strong', { texto: tr('A soma das parcelas não fecha com o total. ', 'The installments do not add up to the purchase total. ') }),
+      tr('Isto é um defeito, não um arredondamento. Rode "Verificar integridade" em Ajustes.', 'Run “Check integrity” in Settings to investigate the discrepancy.'),
     ]));
   }
 
   corpo.appendChild(tabela([
     { titulo: '#', render: (x) => `${x.parcela_numero}/${x.parcela_total}` },
-    { titulo: 'Competência', render: (x) => F.data(x.data) },
-    { titulo: 'Fatura', render: (x) => (x.fatura_mes ? F.mesCurto(x.fatura_mes) : '—') },
-    { titulo: 'Caixa', render: (x) => F.data(x.data_caixa) },
-    { titulo: 'Valor', num: true, render: (x) => el('span', { class: F.classeValor(x.valor_centavos), texto: F.brl(x.valor_centavos) }) },
-    { titulo: 'Conferida', render: (x) => (x.conciliado ? marca('sim', 'ok') : marca('não', 'neutra')) },
+    { titulo: tr('Competência', 'Accrual date'), render: (x) => F.data(x.data) },
+    { titulo: tr('Fatura', 'Statement'), render: (x) => (x.fatura_mes ? F.mesCurto(x.fatura_mes) : '—') },
+    { titulo: tr('Caixa', 'Cash date'), render: (x) => F.data(x.data_caixa) },
+    { titulo: tr('Valor', 'Amount'), num: true, render: (x) => el('span', { class: F.classeValor(x.valor_centavos), texto: valor(x.valor_centavos) }) },
+    { titulo: tr('Conferida', 'Reconciled'), render: (x) => (x.conciliado ? marca(tr('sim', 'yes'), 'ok') : marca(tr('não', 'no'), 'neutra')) },
   ], p.parcelas));
 
   modal(p.descricao, corpo, {
     largura: '48rem',
-    acoes: [botao('Fechar', fecharModal, { classe: 'botao--fantasma' })],
+    acoes: [botao(tr('Fechar', 'Close'), fecharModal, { classe: 'botao--fantasma' })],
   });
 }
 
@@ -2563,27 +2624,27 @@ function formularioParcelamento(p, contaId) {
 
   if (edicao) {
     corpo.append(
-      campo('Descrição', texto('descricao', p.descricao)),
-      campo('Categoria', selecao('categoria_id', opcoesCategoria(), p.categoria_id ?? '')),
-      campo('Observação', texto('observacao', p.observacao ?? '')),
+      campo(tr('Descrição', 'Description'), texto('descricao', p.descricao)),
+      campo(tr('Categoria', 'Category'), selecao('categoria_id', opcoesCategoria(), p.categoria_id ?? '')),
+      campo(tr('Observação', 'Note'), texto('observacao', p.observacao ?? '')),
       el('p', { class: 'secao__nota', texto:
-        'Valor, número de parcelas e data não são editáveis: mudá-los reescreveria o passado. '
-        + 'A edição propaga apenas para as parcelas futuras e ainda não conciliadas (regra 6.5).' }),
+        tr('Valor, número de parcelas e data não são editáveis: mudá-los reescreveria o passado. ', 'The amount, installment count, and date are fixed to preserve past transactions. ')
+        + tr('A edição propaga apenas para as parcelas futuras e ainda não conciliadas (regra 6.5).', 'Changes apply to future, unreconciled installments.') }),
     );
   } else {
     corpo.append(
-      campo('Descrição', texto('descricao', '', { placeholder: 'Notebook' })),
-      campo('Conta', selecao('conta_id', opcoesConta({ incluirVazio: false }), contaId)),
-      campo('Valor total da compra', numeroInput('valor_total_centavos', '', { placeholder: '3.000,00' }), {
-        dica: 'O valor cheio. O app divide em parcelas e garante que a soma feche exata.',
+      campo(tr('Descrição', 'Description'), texto('descricao', '', { placeholder: tr('Notebook', 'Laptop') })),
+      campo(tr('Conta', 'Account'), selecao('conta_id', opcoesConta({ incluirVazio: false }), contaId)),
+      campo(tr('Valor total da compra', 'Total purchase amount'), numeroInput('valor_total_centavos', '', { placeholder: F.paraCampo(300000) }), {
+        dica: tr('O valor cheio. O app divide em parcelas e garante que a soma feche exata.', 'Enter the full amount. The installments will add up to that amount.'),
       }),
-      campo('Número de parcelas', texto('numero_parcelas', '', { inputmode: 'numeric', placeholder: '10' })),
-      campo('Data da primeira parcela', dataInput('data_primeira_parcela', F.hojeISO())),
-      campo('Categoria', selecao('categoria_id', opcoesCategoria(), '')),
-      campo('Observação', texto('observacao', '')),
+      campo(tr('Número de parcelas', 'Number of installments'), texto('numero_parcelas', '', { inputmode: 'numeric', placeholder: '10' })),
+      campo(tr('Data da primeira parcela', 'First installment date'), dataInput('data_primeira_parcela', F.hojeISO())),
+      campo(tr('Categoria', 'Category'), selecao('categoria_id', opcoesCategoria(), '')),
+      campo(tr('Observação', 'Note'), texto('observacao', '')),
       el('p', { class: 'secao__nota', texto:
-        'O total NÃO entra como despesa do mês da compra. Cada parcela é despesa do seu próprio mês, '
-        + 'e num cartão cada uma cai na fatura correspondente (regra 6.5).' }),
+        tr('O total NÃO entra como despesa do mês da compra. Cada parcela é despesa do seu próprio mês, ', 'Each installment is recorded as an expense in its own month. ')
+        + tr('e num cartão cada uma cai na fatura correspondente (regra 6.5).', 'Card installments appear on the corresponding monthly statement.') }),
     );
   }
 
@@ -2598,7 +2659,7 @@ function formularioParcelamento(p, contaId) {
         },
       });
       fecharModal();
-      aviso(`Atualizado. ${r.propagadas} parcela(s) futuras alteradas, ${r.preservadas} preservadas.`);
+      aviso(tr('Atualizado. {alteradas} parcela(s) futuras alteradas, {preservadas} preservadas.', 'Updated. {alteradas} future installments changed, {preservadas} kept as recorded.', { alteradas: r.propagadas, preservadas: r.preservadas }));
     } else {
       await enviar(() => ({
           descricao: val(corpo, 'descricao'),
@@ -2610,26 +2671,26 @@ function formularioParcelamento(p, contaId) {
           observacao: val(corpo, 'observacao'),
       }));
       fecharModal();
-      aviso('Parcelamento criado, com uma parcela por mês.');
+      aviso(tr('Parcelamento criado, com uma parcela por mês.', 'Installment plan added with one installment per month.'));
     }
     await atualizar();
   };
 
-  modal(edicao ? 'Editar parcelamento' : 'Novo parcelamento', corpo, {
+  modal(edicao ? tr('Editar parcelamento', 'Edit installment plan') : tr('Novo parcelamento', 'Add installment plan'), corpo, {
     acoes: [
-      edicao ? botao('Excluir', async () => {
-        const ok = await confirmar('Excluir parcelamento',
-          `As ${p.numero_parcelas} parcelas de "${p.descricao}" serão removidas. `
-          + 'Parcelas já conferidas com o extrato impedem a exclusão.',
-          { rotuloConfirmar: 'Excluir tudo', perigo: true });
+      edicao ? botao(tr('Excluir', 'Delete'), async () => {
+        const ok = await confirmar(tr('Excluir parcelamento', 'Delete installment plan'),
+          tr('As {n} parcelas de "{descricao}" serão removidas. ', 'The {n} installments for "{descricao}" will be removed. ', { n: p.numero_parcelas, descricao: p.descricao })
+          + tr('Parcelas já conferidas com o extrato impedem a exclusão.', 'A plan with reconciled installments cannot be deleted.'),
+          { rotuloConfirmar: tr('Excluir tudo', 'Delete all'), perigo: true });
         if (!ok) return;
         await api(`/api/parcelamentos/${p.parcelamento_id}`, { metodo: 'DELETE' });
         fecharModal();
-        aviso('Parcelamento excluído.');
+        aviso(tr('Parcelamento excluído.', 'Installment plan deleted.'));
         await atualizar();
       }, { classe: 'botao--perigo' }) : null,
-      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-      botao('Salvar', salvar, { classe: 'botao--forte' }),
+      botao(tr('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
+      botao(tr('Salvar', 'Save'), salvar, { classe: 'botao--forte' }),
     ].filter(Boolean),
   });
 }
@@ -2639,15 +2700,15 @@ function formularioParcelamento(p, contaId) {
 // ===========================================================================
 
 const RELATORIOS_UI = [
-  { nome: 'por_categoria', titulo: 'Gasto por categoria', dica: 'Para onde o dinheiro foi, com as subcategorias somando no pai' },
-  { nome: 'receita_para_categoria', titulo: 'Da receita para o gasto', dica: 'Quanto entrou, quanto saiu e a taxa de poupança' },
-  { nome: 'serie_temporal', titulo: 'Evolução no tempo', dica: 'Entradas, saídas e média móvel' },
-  { nome: 'essencial_discricionario', titulo: 'Essencial vs. discricionário', dica: 'Quanto do gasto é indispensável' },
-  { nome: 'comparativo', titulo: 'Comparativo com o período anterior', dica: 'O que subiu, o que caiu, o que é novo' },
-  { nome: 'contrapartes', titulo: 'Maiores contrapartes', dica: 'Onde você mais gasta' },
-  { nome: 'dia_da_semana', titulo: 'Por dia da semana', dica: 'A semana começa no domingo' },
+  { nome: 'por_categoria', get titulo() { return tr('Gasto por categoria', 'Spending by category'); }, get dica() { return tr('Para onde o dinheiro foi, com as subcategorias somando no pai', 'See your spending, with subcategories rolled into their parent categories'); } },
+  { nome: 'receita_para_categoria', get titulo() { return tr('Da receita para o gasto', 'Income and spending'); }, get dica() { return tr('Quanto entrou, quanto saiu e a taxa de poupança', 'Inflows, outflows, and savings rate'); } },
+  { nome: 'serie_temporal', get titulo() { return tr('Evolução no tempo', 'Trends over time'); }, get dica() { return tr('Entradas, saídas e média móvel', 'Inflows, outflows, and moving average'); } },
+  { nome: 'essencial_discricionario', get titulo() { return tr('Essencial vs. discricionário', 'Essential vs. discretionary'); }, get dica() { return tr('Quanto do gasto é indispensável', 'See how much of your spending is essential'); } },
+  { nome: 'comparativo', get titulo() { return tr('Comparativo com o período anterior', 'Comparison with the previous period'); }, get dica() { return tr('O que subiu, o que caiu, o que é novo', 'See what increased, decreased, or appeared'); } },
+  { nome: 'contrapartes', get titulo() { return tr('Maiores contrapartes', 'Top payees'); }, get dica() { return tr('Onde você mais gasta', 'See where you spend the most'); } },
+  { nome: 'dia_da_semana', get titulo() { return tr('Por dia da semana', 'By day of the week'); }, get dica() { return tr('A semana começa no domingo', 'Weeks start on Sunday'); } },
   // A oitava é a projeção, que vinha de uma aba própria (`TELAS.fluxo`).
-  { nome: 'fluxo', titulo: 'Projeção de caixa (12 meses)', dica: 'Quanto vou ter na conta nos próximos meses' },
+  { nome: 'fluxo', get titulo() { return tr('Projeção de caixa (12 meses)', 'Cash flow forecast (12 months)'); }, get dica() { return tr('Quanto vou ter na conta nos próximos meses', 'See how much cash you may have in the coming months'); } },
 ];
 
 /** O seletor de relatório, usado pela tela normal e pela vista de projeção. */
@@ -2665,9 +2726,9 @@ function seletorDeRelatorio(contexto = null) {
 const filtroRelatorio = { relatorio: 'por_categoria', de: null, ate: null, conta_id: '' };
 
 TELAS.relatorios = {
-  titulo: 'Relatórios',
+  get titulo() { return tr('Relatórios', 'Reports'); },
   tecla: 'E',
-  dica: 'As sete análises, todas respeitando o regime ativo',
+  get dica() { return tr('As sete análises, todas respeitando o regime ativo', 'Seven reports based on the selected accounting method'); },
 
   async render(args) {
     // Vindo de "Ver mais análises" no Resumo: o período escolhido lá manda aqui,
@@ -2683,7 +2744,7 @@ TELAS.relatorios = {
       filtroRelatorio.relatorio = 'fluxo';
       const { no, acoes, subtitulo } = await comoVista(TELAS.fluxo, []);
       const raiz = el('div', {});
-      raiz.appendChild(cabecalhoDeTela('Relatórios', subtitulo, acoes));
+      raiz.appendChild(cabecalhoDeTela(tr('Relatórios', 'Reports'), subtitulo, acoes));
       raiz.appendChild(el('div', { class: 'abas' }, [seletorDeRelatorio(contexto)]));
       raiz.appendChild(no);
       return raiz;
@@ -2696,10 +2757,11 @@ TELAS.relatorios = {
     const ate = contexto?.ate ?? filtroRelatorio.ate;
 
     const escolhido = RELATORIOS_UI.find((r) => r.nome === filtroRelatorio.relatorio);
+    const contaId = filtroRelatorio.conta_id;
     const raiz = el('div', {});
 
-    raiz.appendChild(cabecalhoDeTela('Relatórios',
-      `${escolhido.titulo} · ${F.data(de)} a ${F.data(ate)} · ${rotuloRegime()}`,
+    raiz.appendChild(cabecalhoDeTela(tr('Relatórios', 'Reports'),
+      tr('{titulo} · {de} a {ate} · {regime}', '{titulo} · {de} to {ate} · {regime}', { titulo: escolhido.titulo, de: F.data(de), ate: F.data(ate), regime: rotuloRegime() }),
       seletorDeRegime()));
 
     // --- filtro -------------------------------------------------------------
@@ -2708,21 +2770,21 @@ TELAS.relatorios = {
     selRelatorio.className = 'entrada';
 
     formulario.append(
-      campo('Relatório', selRelatorio),
-      campo('De', dataInput('de', de)),
-      campo('Até', dataInput('ate', ate)),
-      campo('Conta', selecao('conta_id', opcoesConta({ incluirVazio: true }), filtroRelatorio.conta_id)),
+      campo(tr('Relatório', 'Report'), selRelatorio),
+      campo(tr('De', 'From'), dataInput('de', de)),
+      campo(tr('Até', 'To'), dataInput('ate', ate)),
+      campo(tr('Conta', 'Account'), selecao('conta_id', opcoesConta({ incluirVazio: true }), filtroRelatorio.conta_id)),
     );
 
     const atalhos = el('div', { class: 'filtro__acoes' }, [
-      botao('Mês atual', () => aplicarPeriodo(`${mes}-01`, ultimoDiaDoMesTela(mes)), { classe: 'botao--fantasma botao--mini' }),
-      botao('Mês anterior', () => {
+      botao(tr('Mês atual', 'This month'), () => aplicarPeriodo(`${mes}-01`, ultimoDiaDoMesTela(mes)), { classe: 'botao--fantasma botao--mini' }),
+      botao(tr('Mês anterior', 'Previous month'), () => {
         const m = F.somarMesesNoMes(mes, -1);
         aplicarPeriodo(`${m}-01`, ultimoDiaDoMesTela(m));
       }, { classe: 'botao--fantasma botao--mini' }),
-      botao('Ano', () => aplicarPeriodo(`${mes.slice(0, 4)}-01-01`, `${mes.slice(0, 4)}-12-31`), { classe: 'botao--fantasma botao--mini' }),
-      botao('12 meses', () => aplicarPeriodo(`${F.somarMesesNoMes(mes, -11)}-01`, ultimoDiaDoMesTela(mes)), { classe: 'botao--fantasma botao--mini' }),
-      botao('Aplicar', () => {
+      botao(tr('Ano', 'Year'), () => aplicarPeriodo(`${mes.slice(0, 4)}-01-01`, `${mes.slice(0, 4)}-12-31`), { classe: 'botao--fantasma botao--mini' }),
+      botao(tr('12 meses', '12 months'), () => aplicarPeriodo(`${F.somarMesesNoMes(mes, -11)}-01`, ultimoDiaDoMesTela(mes)), { classe: 'botao--fantasma botao--mini' }),
+      botao(tr('Aplicar', 'Apply'), () => {
         filtroRelatorio.de = val(formulario, 'de');
         filtroRelatorio.ate = val(formulario, 'ate');
         filtroRelatorio.conta_id = val(formulario, 'conta_id');
@@ -2741,7 +2803,7 @@ TELAS.relatorios = {
       else navegar(rotaAtual(), { forcar: true });
     }
 
-    raiz.appendChild(secao('Recorte', [formulario, atalhos], { nota: escolhido.dica }));
+    raiz.appendChild(secao(tr('Recorte', 'Filters'), [formulario, atalhos], { nota: escolhido.dica }));
 
     // --- resultado ----------------------------------------------------------
     const dados = await api(`/api/relatorios/${filtroRelatorio.relatorio}`, {
@@ -2749,11 +2811,11 @@ TELAS.relatorios = {
         de,
         ate,
         regime: estado.regime,
-        conta_id: filtroRelatorio.conta_id || undefined,
+        conta_id: contaId || undefined,
       },
     });
 
-    raiz.appendChild(desenharRelatorio(dados, escolhido));
+    raiz.appendChild(desenharRelatorio(dados, { ...escolhido, moeda: moedaDaConta(contaId) }));
     return raiz;
   },
 };
@@ -2768,16 +2830,16 @@ function ultimoDiaDoMesTela(mesRef) {
 
 /** Cabeçalho comum: o regime SEMPRE visível, e o botão de CSV. */
 function comExportacao(dados, titulo, colunas, linhas, conteudo) {
-  const acoes = botao('Exportar CSV', () => {
+  const acoes = botao(tr('Exportar CSV', 'Export CSV'), () => {
     baixarCsv(`${dados.relatorio}-${dados.periodo.inicio}-a-${dados.periodo.fim}.csv`, colunas, linhas);
-    aviso(`${linhas.length} linha(s) exportadas.`);
+    aviso(tr('{n} linha(s) exportadas.', '{n} rows exported.', { n: linhas.length }));
   }, { classe: 'botao--fantasma', desabilitado: linhas.length === 0 });
 
   return secao(titulo, conteudo, {
     acoes,
-    nota: `Regime de ${dados.regime === 'caixa' ? 'caixa' : 'competência'} · `
-      + `${F.data(dados.periodo.inicio)} a ${F.data(dados.periodo.fim)}. `
-      + 'Transferências entre contas e pagamentos de fatura ficam fora (regras 6.2 e 6.3).',
+    nota: tr('Regime de {metodo} · ', 'Accounting method: {metodo} · ', { metodo: dados.regime === 'caixa' ? tr('caixa', 'cash basis') : tr('competência', 'accrual basis') })
+      + tr('{de} a {ate}. ', '{de} to {ate}. ', { de: F.data(dados.periodo.inicio), ate: F.data(dados.periodo.fim) })
+      + tr('Transferências entre contas e pagamentos de fatura ficam fora (regras 6.2 e 6.3).', 'This report excludes transfers between accounts and credit card payments.'),
   });
 }
 
@@ -2790,7 +2852,7 @@ function desenharRelatorio(d, meta) {
     case 'comparativo': return relatorioComparativo(d, meta);
     case 'contrapartes': return relatorioContrapartes(d, meta);
     case 'dia_da_semana': return relatorioDiaDaSemana(d, meta);
-    default: return vazio('Relatório desconhecido', d.relatorio);
+    default: return vazio(tr('Relatório desconhecido', 'Unknown report'), d.relatorio);
   }
 }
 
@@ -2812,6 +2874,7 @@ function gastosDaCategoria(d, i) {
 }
 
 function relatorioPorCategoria(d, meta) {
+  const valor = (centavos) => F.moeda(centavos, meta.moeda);
   const planas = [];
   for (const i of d.itens) {
     planas.push({ ...i, nivel: 0 });
@@ -2819,30 +2882,30 @@ function relatorioPorCategoria(d, meta) {
   }
 
   const conteudo = d.itens.length === 0
-    ? vazio('Nenhum gasto no período', 'Ajuste o recorte acima ou importe seus lançamentos.')
+    ? vazio(tr('Nenhum gasto no período', 'No spending in this period'), tr('Ajuste o recorte acima ou importe seus lançamentos.', 'Adjust the filters or import your transactions.'))
     : [
-      pauta([linha('Total gasto', F.brl(-d.total_gasto_centavos), 'destaque v-neg')]),
+      pauta([linha(tr('Total gasto', 'Total spent'), valor(-d.total_gasto_centavos), 'destaque v-neg')]),
       tabela([
         {
-          titulo: 'Categoria',
+          titulo: tr('Categoria', 'Category'),
           render: (i) => (i.nivel === 1
-            ? el('span', { class: 'cat-filha' }, [el('span', { class: 'v-fraco', texto: '↳ ' }), i.categoria])
-            : el('strong', { texto: i.categoria })),
+            ? el('span', { class: 'cat-filha' }, [el('span', { class: 'v-fraco', texto: '↳ ' }), categoriaDoRelatorio(i)])
+            : el('strong', { texto: categoriaDoRelatorio(i) })),
         },
-        { titulo: 'Total', num: true, render: (i) => el('span', { class: 'v-neg', texto: F.brl(-i.gasto_centavos) }) },
-        { titulo: 'Lanç.', num: true, render: (i) => String(i.quantidade) },
+        { titulo: 'Total', num: true, render: (i) => el('span', { class: 'v-neg', texto: valor(-i.gasto_centavos) }) },
+        { titulo: tr('Lanç.', 'Transactions'), num: true, render: (i) => String(i.quantidade) },
         {
-          titulo: 'Média',
+          titulo: tr('Média', 'Average'),
           num: true,
-          render: (i) => F.brl(-Math.round(i.gasto_centavos / Math.max(1, i.quantidade))),
+          render: (i) => valor(-Math.round(i.gasto_centavos / Math.max(1, i.quantidade))),
         },
         {
-          titulo: 'Participação',
+          titulo: tr('Participação', 'Share'),
           render: (i) => barra(i.participacao, { rotulo: F.percentual(i.gasto_centavos, d.total_gasto_centavos, 1) }),
         },
         { titulo: '', render: (i) => (i.nivel === 0 && i.essencial ? marca('essencial', 'ok') : '') },
       ], planas, {
-        previa: async (i) => previaDeContrapartes(await gastosDaCategoria(d, i), { titulo: i.categoria }),
+        previa: async (i) => previaDeContrapartes(await gastosDaCategoria(d, i), { titulo: categoriaDoRelatorio(i) }),
         detalhe: async (i) => detalheDeLancamentos(await gastosDaCategoria(d, i), {
           // Só o VALOR é conferido. `quantidade` neste relatório é `count(*)`
           // do grupo inteiro — inclui os lançamentos POSITIVOS da categoria
@@ -2854,10 +2917,10 @@ function relatorioPorCategoria(d, meta) {
     ];
 
   return comExportacao(d, meta.titulo, [
-    { titulo: 'Categoria', valor: (i) => (i.nivel === 1 ? `  ${i.categoria}` : i.categoria) },
-    { titulo: 'Gasto', valor: (i) => csvValor(i.gasto_centavos) },
-    { titulo: 'Lançamentos', valor: (i) => i.quantidade },
-    { titulo: 'Participação', valor: (i) => (i.participacao * 100).toFixed(1).replace('.', ',') },
+    { titulo: tr('Categoria', 'Category'), valor: (i) => (i.nivel === 1 ? `  ${categoriaDoRelatorio(i)}` : categoriaDoRelatorio(i)) },
+    { titulo: tr('Gasto', 'Spent'), valor: (i) => csvValor(i.gasto_centavos) },
+    { titulo: tr('Lançamentos', 'Transactions'), valor: (i) => i.quantidade },
+    { titulo: tr('Participação', 'Share'), valor: (i) => F.decimal(i.participacao * 100, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }) },
   ], planas, conteudo);
 }
 
@@ -2880,41 +2943,42 @@ function entradasOuSaidas(d, linhaAgregada, sentido) {
 }
 
 function relatorioReceita(d, meta) {
+  const valor = (centavos) => F.moeda(centavos, meta.moeda);
   const conteudo = [
     pauta([
-      linha('Entrou', F.brl(d.total_receita_centavos), 'destaque v-pos'),
-      linha('Saiu', F.brl(-d.total_gasto_centavos), 'destaque v-neg'),
-      linha('Sobrou', F.brl(d.nao_gasto_centavos), `destaque ${F.classeValor(d.nao_gasto_centavos)}`),
-      linha('Taxa de poupança', d.taxa_de_poupanca === null ? '—' : F.percentual(d.taxa_de_poupanca, 1, 1),
+      linha(tr('Entrou', 'Money in'), valor(d.total_receita_centavos), 'destaque v-pos'),
+      linha(tr('Saiu', 'Money out'), valor(-d.total_gasto_centavos), 'destaque v-neg'),
+      linha(tr('Sobrou', 'Amount left'), valor(d.nao_gasto_centavos), `destaque ${F.classeValor(d.nao_gasto_centavos)}`),
+      linha(tr('Taxa de poupança', 'Savings rate'), d.taxa_de_poupanca === null ? '—' : F.percentual(d.taxa_de_poupanca, 1, 1),
         d.taxa_de_poupanca > 0 ? 'v-pos' : 'v-neg'),
     ]),
-    el('p', { class: 'secao__nota', texto: d.observacao }),
-    el('h4', { class: 'secao__titulo', texto: 'De onde veio' }),
+    el('p', { class: 'secao__nota', texto: d.observacao ? tr('Proporção, não rastreamento: o extrato não diz qual receita pagou qual gasto.', 'The statement shows overall proportions. It does not trace individual expenses to specific sources of income.') : null }),
+    el('h4', { class: 'secao__titulo', texto: tr('De onde veio', 'Where it came from') }),
     tabela([
-      { chave: 'categoria', titulo: 'Origem' },
-      { titulo: 'Total', num: true, render: (r) => el('span', { class: 'v-pos', texto: F.brl(r.total_centavos) }) },
-      { titulo: 'Lanç.', num: true, render: (r) => String(r.quantidade) },
-      { titulo: 'Do total', render: (r) => barra(r.total_centavos / (d.total_receita_centavos || 1), { rotulo: F.percentual(r.total_centavos, d.total_receita_centavos) }) },
+      { titulo: tr('Origem', 'Source'), render: (r) => categoriaDoRelatorio(r, tr('Outras entradas', 'Other inflows')) },
+      { titulo: 'Total', num: true, render: (r) => el('span', { class: 'v-pos', texto: valor(r.total_centavos) }) },
+      { titulo: tr('Lanç.', 'Transactions'), num: true, render: (r) => String(r.quantidade) },
+      { titulo: tr('Do total', 'Of total'), render: (r) => barra(r.total_centavos / (d.total_receita_centavos || 1), { rotulo: F.percentual(r.total_centavos, d.total_receita_centavos) }) },
     ], d.receitas, {
-      vazio: 'Nenhuma entrada no período.',
-      previa: async (r) => previaDeContrapartes(await entradasOuSaidas(d, r, 'entrada'), { titulo: `${r.categoria} — quem pagou`, positivo: true }),
+      vazio: tr('Nenhuma entrada no período.', 'No inflows in this period.'),
+      previa: async (r) => previaDeContrapartes(await entradasOuSaidas(d, r, 'entrada'), { titulo: tr('{categoria} — quem pagou', '{categoria} — payers', { categoria: categoriaDoRelatorio(r, tr('Outras entradas', 'Other inflows')) }), positivo: true }),
       detalhe: async (r) => detalheDeLancamentos(await entradasOuSaidas(d, r, 'entrada'), {
         esperadoCentavos: r.total_centavos, esperadoQuantidade: r.quantidade,
       }),
     }),
-    el('h4', { class: 'secao__titulo', texto: 'Para onde foi' }),
+    el('h4', { class: 'secao__titulo', texto: tr('Para onde foi', 'Where it went') }),
     tabela([
-      { chave: 'categoria', titulo: 'Destino' },
-      { titulo: 'Total', num: true, render: (g) => el('span', { class: 'v-neg', texto: F.brl(-g.total_centavos) }) },
-      { titulo: 'Lanç.', num: true, render: (g) => String(g.quantidade) },
+      { titulo: tr('Destino', 'Destination'), render: (g) => categoriaDoRelatorio(g) },
+      { titulo: 'Total', num: true, render: (g) => el('span', { class: 'v-neg', texto: valor(-g.total_centavos) }) },
+      { titulo: tr('Lanç.', 'Transactions'), num: true, render: (g) => String(g.quantidade) },
       {
-        titulo: 'Da receita',
+        titulo: tr('Da receita', 'Of income'),
         render: (g) => (g.fracao_da_receita === null ? '—'
           : barra(g.fracao_da_receita, { rotulo: F.percentual(g.total_centavos, d.total_receita_centavos, 1) })),
       },
     ], d.gastos, {
-      vazio: 'Nenhuma saída no período.',
-      previa: async (g) => previaDeContrapartes(await entradasOuSaidas(d, g, 'saida'), { titulo: `${g.categoria} — quem recebeu` }),
+      vazio: tr('Nenhuma saída no período.', 'No outflows in this period.'),
+      previa: async (g) => previaDeContrapartes(await entradasOuSaidas(d, g, 'saida'), { titulo: tr('{categoria} — quem recebeu', '{categoria} — payees', { categoria: categoriaDoRelatorio(g) }) }),
       detalhe: async (g) => detalheDeLancamentos(await entradasOuSaidas(d, g, 'saida'), {
         // Aqui as DUAS conferências valem: neste relatório o `count(*)` já
         // vem filtrado pelo sinal, ao contrário do `por_categoria`.
@@ -2924,10 +2988,10 @@ function relatorioReceita(d, meta) {
   ];
 
   return comExportacao(d, meta.titulo, [
-    { titulo: 'Tipo', valor: (l) => l.tipo },
-    { titulo: 'Categoria', valor: (l) => l.categoria },
+    { titulo: tr('Tipo', 'Type'), valor: (l) => l.tipo === 'entrada' ? tr('entrada', 'inflow') : tr('saída', 'outflow') },
+    { titulo: tr('Categoria', 'Category'), valor: (l) => categoriaDoRelatorio(l, l.tipo === 'entrada' ? tr('Outras entradas', 'Other inflows') : undefined) },
     { titulo: 'Total', valor: (l) => csvValor(l.total_centavos) },
-    { titulo: 'Lançamentos', valor: (l) => l.quantidade },
+    { titulo: tr('Lançamentos', 'Transactions'), valor: (l) => l.quantidade },
   ], [
     ...d.receitas.map((r) => ({ ...r, tipo: 'entrada' })),
     ...d.gastos.map((g) => ({ ...g, tipo: 'saída', total_centavos: -g.total_centavos })),
@@ -2935,8 +2999,9 @@ function relatorioReceita(d, meta) {
 }
 
 function relatorioSerie(d, meta) {
+  const valor = (centavos) => F.moeda(centavos, meta.moeda);
   const conteudo = d.pontos.length === 0
-    ? vazio('Nada no período', 'Ajuste o recorte acima.')
+    ? vazio(tr('Nada no período', 'No activity in this period'), tr('Ajuste o recorte acima.', 'Adjust the filters above.'))
     : [
       graficoDeBarras(d.pontos.map((p) => ({
         rotulo: p.periodo.length === 7 ? F.mesCurto(p.periodo) : F.dataCurta(p.periodo),
@@ -2944,178 +3009,185 @@ function relatorioSerie(d, meta) {
         acima: p.entradas,
         abaixo: p.saidas,
         dica: [
-          { rotulo: 'Entradas', valor: F.brl(p.entradas), classe: 'v-pos' },
-          { rotulo: 'Saídas', valor: F.brl(p.saidas), classe: 'v-neg' },
-          { rotulo: 'Resultado', valor: F.brl(p.resultado), classe: F.classeValor(p.resultado) },
-          { rotulo: 'Média móvel', valor: F.brl(p.media_movel_saidas) },
-          { rotulo: 'Lançamentos', valor: String(p.quantidade) },
+          { rotulo: tr('Entradas', 'Inflows'), valor: valor(p.entradas), classe: 'v-pos' },
+          { rotulo: tr('Saídas', 'Outflows'), valor: valor(p.saidas), classe: 'v-neg' },
+          { rotulo: tr('Resultado', 'Net cash flow'), valor: valor(p.resultado), classe: F.classeValor(p.resultado) },
+          { rotulo: tr('Média móvel', 'Moving average'), valor: valor(p.media_movel_saidas) },
+          { rotulo: tr('Lançamentos', 'Transactions'), valor: String(p.quantidade) },
         ],
-      })), { aria: 'Entradas e saídas ao longo do tempo' }),
+      })), { aria: tr('Entradas e saídas ao longo do tempo', 'Inflows and outflows over time') }),
       tabela([
-        { titulo: 'Período', render: (p) => (p.periodo.length === 7 ? F.mesExtenso(p.periodo) : F.data(p.periodo)) },
-        { titulo: 'Entradas', num: true, render: (p) => el('span', { class: 'v-pos', texto: F.brl(p.entradas) }) },
-        { titulo: 'Saídas', num: true, render: (p) => el('span', { class: 'v-neg', texto: F.brl(p.saidas) }) },
-        { titulo: 'Resultado', num: true, render: (p) => el('span', { class: `destaque ${F.classeValor(p.resultado)}`, texto: F.brl(p.resultado) }) },
-        { titulo: 'Média móvel (saídas)', num: true, render: (p) => el('span', { class: 'v-fraco', texto: F.brl(p.media_movel_saidas) }) },
-        { titulo: 'Lanç.', num: true, render: (p) => String(p.quantidade) },
+        { titulo: tr('Período', 'Period'), render: (p) => (p.periodo.length === 7 ? F.mesExtenso(p.periodo) : F.data(p.periodo)) },
+        { titulo: tr('Entradas', 'Inflows'), num: true, render: (p) => el('span', { class: 'v-pos', texto: valor(p.entradas) }) },
+        { titulo: tr('Saídas', 'Outflows'), num: true, render: (p) => el('span', { class: 'v-neg', texto: valor(p.saidas) }) },
+        { titulo: tr('Resultado', 'Net cash flow'), num: true, render: (p) => el('span', { class: `destaque ${F.classeValor(p.resultado)}`, texto: valor(p.resultado) }) },
+        { titulo: tr('Média móvel (saídas)', 'Moving average (outflows)'), num: true, render: (p) => el('span', { class: 'v-fraco', texto: valor(p.media_movel_saidas) }) },
+        { titulo: tr('Lanç.', 'Transactions'), num: true, render: (p) => String(p.quantidade) },
       ], d.pontos),
     ];
 
   return comExportacao(d, meta.titulo, [
-    { titulo: 'Período', valor: (p) => p.periodo },
-    { titulo: 'Entradas', valor: (p) => csvValor(p.entradas) },
-    { titulo: 'Saídas', valor: (p) => csvValor(p.saidas) },
-    { titulo: 'Resultado', valor: (p) => csvValor(p.resultado) },
-    { titulo: 'Média móvel saídas', valor: (p) => csvValor(p.media_movel_saidas) },
+    { titulo: tr('Período', 'Period'), valor: (p) => p.periodo },
+    { titulo: tr('Entradas', 'Inflows'), valor: (p) => csvValor(p.entradas) },
+    { titulo: tr('Saídas', 'Outflows'), valor: (p) => csvValor(p.saidas) },
+    { titulo: tr('Resultado', 'Net cash flow'), valor: (p) => csvValor(p.resultado) },
+    { titulo: tr('Média móvel saídas', 'Outflow moving average'), valor: (p) => csvValor(p.media_movel_saidas) },
   ], d.pontos, conteudo);
 }
 
 function relatorioEssencial(d, meta) {
+  const valor = (centavos) => F.moeda(centavos, meta.moeda);
   const fatias = [
-    { rotulo: 'Essencial', valor: d.essencial_centavos, fracao: d.fracao_essencial, classe: 'barra--ok' },
-    { rotulo: 'Discricionário', valor: d.discricionario_centavos, fracao: d.fracao_discricionaria, classe: 'barra--atencao' },
-    { rotulo: 'Não classificado', valor: d.nao_classificado_centavos, fracao: d.fracao_nao_classificada, classe: 'barra--erro' },
+    { rotulo: tr('Essencial', 'Essential'), valor: d.essencial_centavos, fracao: d.fracao_essencial, classe: 'barra--ok' },
+    { rotulo: tr('Discricionário', 'Discretionary'), valor: d.discricionario_centavos, fracao: d.fracao_discricionaria, classe: 'barra--atencao' },
+    { rotulo: tr('Não classificado', 'Unclassified'), valor: d.nao_classificado_centavos, fracao: d.fracao_nao_classificada, classe: 'barra--erro' },
   ];
 
   const conteudo = [
     pauta([
-      linha('Essencial', F.brl(-d.essencial_centavos), 'destaque'),
-      linha('Discricionário', F.brl(-d.discricionario_centavos), 'destaque'),
-      linha('Não classificado', F.brl(-d.nao_classificado_centavos), d.nao_classificado_centavos > 0 ? 'v-aten' : ''),
-      linha('Receita do período', F.brl(d.receita_centavos), 'v-pos'),
-      linha('A receita cobre o essencial', d.cobertura_do_essencial === null ? '—' : `${String(d.cobertura_do_essencial).replace('.', ',')}×`,
+      linha(tr('Essencial', 'Essential'), valor(-d.essencial_centavos), 'destaque'),
+      linha(tr('Discricionário', 'Discretionary'), valor(-d.discricionario_centavos), 'destaque'),
+      linha(tr('Não classificado', 'Unclassified'), valor(-d.nao_classificado_centavos), d.nao_classificado_centavos > 0 ? 'v-aten' : ''),
+      linha(tr('Receita do período', 'Income for the period'), valor(d.receita_centavos), 'v-pos'),
+      linha(tr('A receita cobre o essencial', 'Income covers essential spending'), d.cobertura_do_essencial === null ? '—' : `${F.decimal(d.cobertura_do_essencial, { maximumFractionDigits: 4 })}×`,
         d.cobertura_do_essencial >= 1 ? 'v-pos' : 'v-neg'),
     ]),
     el('div', {}, fatias.map((f) => el('div', {}, [
-      linha(f.rotulo, `${F.brl(-f.valor)} · ${F.percentual(f.fracao, 1, 1)}`),
+      linha(f.rotulo, `${valor(-f.valor)} · ${F.percentual(f.fracao, 1, 1)}`),
       barra(f.fracao, { classe: f.classe, rotulo: f.rotulo }),
     ]))),
     d.nao_classificado_centavos > 0
       ? el('div', { class: 'alerta alerta--atencao' }, [
-        el('strong', { texto: `${F.brl(-d.nao_classificado_centavos)} sem categoria. ` }),
-        'Gasto sem categoria não é essencial nem discricionário — jogá-lo em "discricionário" inflaria justamente o número que você usa para decidir onde cortar.',
-        botao('Categorizar', () => irPara('transacoes/sem-categoria'), { classe: 'botao--fantasma botao--mini' }),
+        el('strong', { texto: tr('{v} sem categoria. ', '{v} uncategorized. ', { v: valor(-d.nao_classificado_centavos) }) }),
+        tr('Gasto sem categoria não é essencial nem discricionário — jogá-lo em "discricionário" inflaria justamente o número que você usa para decidir onde cortar.', 'Uncategorized spending is shown separately so the discretionary total reflects only expenses classified as discretionary.'),
+        botao(tr('Categorizar', 'Categorize'), () => irPara('transacoes/sem-categoria'), { classe: 'botao--fantasma botao--mini' }),
       ])
       : null,
-    el('h4', { class: 'secao__titulo', texto: 'Mês a mês' }),
+    el('h4', { class: 'secao__titulo', texto: tr('Mês a mês', 'Month by month') }),
     tabela([
-      { titulo: 'Mês', render: (m) => F.mesExtenso(m.mes) },
-      { titulo: 'Essencial', num: true, render: (m) => F.brl(-m.essencial) },
-      { titulo: 'Discricionário', num: true, render: (m) => F.brl(-m.discricionario) },
-      { titulo: 'Não classificado', num: true, render: (m) => F.brl(-m.nao_classificado) },
+      { titulo: tr('Mês', 'Month'), render: (m) => F.mesExtenso(m.mes) },
+      { titulo: tr('Essencial', 'Essential'), num: true, render: (m) => valor(-m.essencial) },
+      { titulo: tr('Discricionário', 'Discretionary'), num: true, render: (m) => valor(-m.discricionario) },
+      { titulo: tr('Não classificado', 'Unclassified'), num: true, render: (m) => valor(-m.nao_classificado) },
       {
-        titulo: 'Fração essencial',
+        titulo: tr('Fração essencial', 'Essential share'),
         render: (m) => {
           const t = m.essencial + m.discricionario + m.nao_classificado;
           return barra(t > 0 ? m.essencial / t : 0, { rotulo: F.percentual(m.essencial, t, 1), classe: 'barra--ok' });
         },
       },
-    ], d.por_mes, { vazio: 'Um mês só no recorte.' }),
+    ], d.por_mes, { vazio: tr('Um mês só no recorte.', 'Only one month in this period.') }),
   ];
 
   return comExportacao(d, meta.titulo, [
-    { titulo: 'Mês', valor: (m) => m.mes },
-    { titulo: 'Essencial', valor: (m) => csvValor(m.essencial) },
-    { titulo: 'Discricionário', valor: (m) => csvValor(m.discricionario) },
-    { titulo: 'Não classificado', valor: (m) => csvValor(m.nao_classificado) },
+    { titulo: tr('Mês', 'Month'), valor: (m) => m.mes },
+    { titulo: tr('Essencial', 'Essential'), valor: (m) => csvValor(m.essencial) },
+    { titulo: tr('Discricionário', 'Discretionary'), valor: (m) => csvValor(m.discricionario) },
+    { titulo: tr('Não classificado', 'Unclassified'), valor: (m) => csvValor(m.nao_classificado) },
   ], d.por_mes, conteudo);
 }
 
 function relatorioComparativo(d, meta) {
+  const valor = (centavos) => F.moeda(centavos, meta.moeda);
   const conteudo = [
     pauta([
-      linha('Período atual', F.brl(-d.total_atual_centavos), 'destaque v-neg'),
-      linha('Período anterior', F.brl(-d.total_anterior_centavos)),
-      linha('Variação', F.brl(-d.variacao_centavos, { sinal: 'sempre' }), `destaque ${d.variacao_centavos > 0 ? 'v-neg' : 'v-pos'}`),
-      linha('Variação %', d.variacao_pct === null ? '—' : `${String(d.variacao_pct).replace('.', ',')}%`),
-      linha('Comparando com', `${F.data(d.periodo_anterior.inicio)} a ${F.data(d.periodo_anterior.fim)}`),
+      linha(tr('Período atual', 'Current period'), valor(-d.total_atual_centavos), 'destaque v-neg'),
+      linha(tr('Período anterior', 'Previous period'), valor(-d.total_anterior_centavos)),
+      linha(tr('Variação', 'Change'), valor(-d.variacao_centavos, { sinal: 'sempre' }), `destaque ${d.variacao_centavos > 0 ? 'v-neg' : 'v-pos'}`),
+      linha(tr('Variação %', 'Change %'), d.variacao_pct === null ? '—' : `${F.decimal(d.variacao_pct, { maximumFractionDigits: 2 })}%`),
+      linha(tr('Comparando com', 'Compared with'), `${F.data(d.periodo_anterior.inicio)} a ${F.data(d.periodo_anterior.fim)}`),
     ]),
     tabela([
-      { chave: 'categoria', titulo: 'Categoria' },
-      { titulo: 'Atual', num: true, render: (i) => F.brl(-i.atual_centavos) },
-      { titulo: 'Anterior', num: true, render: (i) => F.brl(-i.anterior_centavos) },
+      { titulo: tr('Categoria', 'Category'), render: (i) => categoriaDoRelatorio(i) },
+      { titulo: tr('Atual', 'Current'), num: true, render: (i) => valor(-i.atual_centavos) },
+      { titulo: tr('Anterior', 'Previous'), num: true, render: (i) => valor(-i.anterior_centavos) },
       {
-        titulo: 'Variação',
+        titulo: tr('Variação', 'Change'),
         num: true,
         render: (i) => el('span', {
           class: `destaque ${i.variacao_centavos > 0 ? 'v-neg' : i.variacao_centavos < 0 ? 'v-pos' : ''}`,
-          texto: F.brl(-i.variacao_centavos, { sinal: 'sempre' }),
+          texto: valor(-i.variacao_centavos, { sinal: 'sempre' }),
         }),
       },
       {
         titulo: '%',
         num: true,
-        render: (i) => (i.variacao_pct === null ? '—' : `${String(i.variacao_pct).replace('.', ',')}%`),
+        render: (i) => (i.variacao_pct === null ? '—' : `${F.decimal(i.variacao_pct, { maximumFractionDigits: 2, useGrouping: false })}%`),
       },
       {
         titulo: '',
-        render: (i) => (i.novo ? marca('novo', 'atencao') : i.sumiu ? marca('sumiu', 'neutra') : ''),
+        render: (i) => (i.novo ? marca(tr('novo', 'new'), 'atencao') : i.sumiu ? marca(tr('sumiu', 'no longer active'), 'neutra') : ''),
       },
-    ], d.itens, { vazio: 'Nada a comparar nos dois períodos.' }),
+    ], d.itens, { vazio: tr('Nada a comparar nos dois períodos.', 'No activity to compare.') }),
   ];
 
   return comExportacao(d, meta.titulo, [
-    { titulo: 'Categoria', valor: (i) => i.categoria },
-    { titulo: 'Atual', valor: (i) => csvValor(i.atual_centavos) },
-    { titulo: 'Anterior', valor: (i) => csvValor(i.anterior_centavos) },
-    { titulo: 'Variação', valor: (i) => csvValor(i.variacao_centavos) },
-    { titulo: 'Variação %', valor: (i) => (i.variacao_pct === null ? '' : String(i.variacao_pct).replace('.', ',')) },
+    { titulo: tr('Categoria', 'Category'), valor: (i) => categoriaDoRelatorio(i) },
+    { titulo: tr('Atual', 'Current'), valor: (i) => csvValor(i.atual_centavos) },
+    { titulo: tr('Anterior', 'Previous'), valor: (i) => csvValor(i.anterior_centavos) },
+    { titulo: tr('Variação', 'Change'), valor: (i) => csvValor(i.variacao_centavos) },
+    { titulo: tr('Variação %', 'Change %'), valor: (i) => (i.variacao_pct === null ? '' : F.decimal(i.variacao_pct, { maximumFractionDigits: 2, useGrouping: false })) },
   ], d.itens, conteudo);
 }
 
 function relatorioContrapartes(d, meta) {
+  const valor = (centavos) => F.moeda(centavos, meta.moeda);
   const conteudo = tabela([
-    { chave: 'quem', titulo: 'Contraparte' },
-    { titulo: 'Total', num: true, render: (i) => el('span', { class: 'v-neg', texto: F.brl(-i.total_centavos) }) },
-    { titulo: 'Vezes', num: true, render: (i) => String(i.quantidade) },
-    { titulo: 'Média', num: true, render: (i) => F.brl(-i.media_centavos) },
-    { titulo: 'Primeira', render: (i) => F.data(i.primeira) },
-    { titulo: 'Última', render: (i) => F.data(i.ultima) },
-    { titulo: 'Participação', render: (i) => barra(i.participacao, { rotulo: F.percentual(i.total_centavos, d.total_gasto_centavos, 1) }) },
-  ], d.itens, { vazio: 'Nenhum gasto no período.' });
+    { chave: 'quem', titulo: tr('Contraparte', 'Payee or payer') },
+    { titulo: 'Total', num: true, render: (i) => el('span', { class: 'v-neg', texto: valor(-i.total_centavos) }) },
+    { titulo: tr('Vezes', 'Occurrences'), num: true, render: (i) => String(i.quantidade) },
+    { titulo: tr('Média', 'Average'), num: true, render: (i) => valor(-i.media_centavos) },
+    { titulo: tr('Primeira', 'First'), render: (i) => F.data(i.primeira) },
+    { titulo: tr('Última', 'Last'), render: (i) => F.data(i.ultima) },
+    { titulo: tr('Participação', 'Share'), render: (i) => barra(i.participacao, { rotulo: F.percentual(i.total_centavos, d.total_gasto_centavos, 1) }) },
+  ], d.itens, { vazio: tr('Nenhum gasto no período.', 'No spending in this period.') });
 
   return comExportacao(d, meta.titulo, [
-    { titulo: 'Contraparte', valor: (i) => i.quem },
+    { titulo: tr('Contraparte', 'Payee or payer'), valor: (i) => i.quem },
     { titulo: 'Total', valor: (i) => csvValor(i.total_centavos) },
-    { titulo: 'Vezes', valor: (i) => i.quantidade },
-    { titulo: 'Média', valor: (i) => csvValor(i.media_centavos) },
-    { titulo: 'Primeira', valor: (i) => i.primeira },
-    { titulo: 'Última', valor: (i) => i.ultima },
+    { titulo: tr('Vezes', 'Occurrences'), valor: (i) => i.quantidade },
+    { titulo: tr('Média', 'Average'), valor: (i) => csvValor(i.media_centavos) },
+    { titulo: tr('Primeira', 'First'), valor: (i) => i.primeira },
+    { titulo: tr('Última', 'Last'), valor: (i) => i.ultima },
   ], d.itens, conteudo);
 }
 
+const DIA_DA_SEMANA_INGLES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const diaDoRelatorio = (i) => idiomaAtual() === 'en-US' ? DIA_DA_SEMANA_INGLES[i.dia_indice] ?? i.dia : i.dia;
+
 function relatorioDiaDaSemana(d, meta) {
+  const valor = (centavos) => F.moeda(centavos, meta.moeda);
   const maximo = Math.max(1, ...d.itens.map((i) => i.total_centavos));
   const conteudo = [
-    el('div', { class: 'grafico-barras', role: 'img', 'aria-label': 'Gasto por dia da semana' },
+    el('div', { class: 'grafico-barras', role: 'img', 'aria-label': tr('Gasto por dia da semana', 'Spending by day of the week') },
       d.itens.map((i) => el('div', {
         class: 'gb__coluna',
-        title: `${i.dia}\nTotal ${F.brl(-i.total_centavos)}\n${i.quantidade} lançamento(s) em ${i.dias_com_movimento} dia(s)`,
+        title: tr('{dia}\nTotal {total}\n{n} lançamento(s) em {dias} dia(s)', '{dia}\nTotal {total}\n{n} transactions across {dias} days', { dia: diaDoRelatorio(i), total: valor(-i.total_centavos), n: i.quantidade, dias: i.dias_com_movimento }),
       }, [
         el('div', { class: 'gb__acima' }, [el('div', { class: 'gb__barra gb__barra--neg', estilo: { height: `${(i.total_centavos / maximo) * 100}%` } })]),
         el('div', { class: 'gb__eixo' }),
         el('div', { class: 'gb__abaixo' }),
-        el('div', { class: 'gb__rotulo', texto: i.dia.slice(0, 3) }),
+        el('div', { class: 'gb__rotulo', texto: diaDoRelatorio(i).slice(0, 3) }),
       ]))),
     tabela([
-      { chave: 'dia', titulo: 'Dia' },
-      { titulo: 'Total', num: true, render: (i) => el('span', { class: 'v-neg', texto: F.brl(-i.total_centavos) }) },
-      { titulo: 'Lanç.', num: true, render: (i) => String(i.quantidade) },
-      { titulo: 'Dias com movimento', num: true, render: (i) => String(i.dias_com_movimento) },
-      { titulo: 'Média por dia', num: true, render: (i) => F.brl(-i.media_por_ocorrencia_centavos) },
-      { titulo: 'Participação', render: (i) => barra(i.participacao, { rotulo: F.percentual(i.total_centavos, d.total_gasto_centavos, 1) }) },
+      { titulo: tr('Dia', 'Day'), render: diaDoRelatorio },
+      { titulo: 'Total', num: true, render: (i) => el('span', { class: 'v-neg', texto: valor(-i.total_centavos) }) },
+      { titulo: tr('Lanç.', 'Transactions'), num: true, render: (i) => String(i.quantidade) },
+      { titulo: tr('Dias com movimento', 'Days with activity'), num: true, render: (i) => String(i.dias_com_movimento) },
+      { titulo: tr('Média por dia', 'Average per day'), num: true, render: (i) => valor(-i.media_por_ocorrencia_centavos) },
+      { titulo: tr('Participação', 'Share'), render: (i) => barra(i.participacao, { rotulo: F.percentual(i.total_centavos, d.total_gasto_centavos, 1) }) },
     ], d.itens),
     el('p', { class: 'secao__nota', texto:
-      '"Média por dia" divide pelo número de dias daquele nome que tiveram movimento. Sem isso, um recorte com '
-      + '5 sábados e 4 domingos faria sábado parecer mais caro só por ser mais frequente.' }),
+      tr('"Média por dia" divide pelo número de dias daquele nome que tiveram movimento. Sem isso, um recorte com ', '“Average per day” divides total spending by the number of dates on that weekday with activity. ')
+      + tr('5 sábados e 4 domingos faria sábado parecer mais caro só por ser mais frequente.', 'This accounts for periods with more occurrences of one weekday than another.') }),
   ];
 
   return comExportacao(d, meta.titulo, [
-    { titulo: 'Dia', valor: (i) => i.dia },
+    { titulo: tr('Dia', 'Day'), valor: diaDoRelatorio },
     { titulo: 'Total', valor: (i) => csvValor(i.total_centavos) },
-    { titulo: 'Lançamentos', valor: (i) => i.quantidade },
-    { titulo: 'Dias com movimento', valor: (i) => i.dias_com_movimento },
-    { titulo: 'Média por dia', valor: (i) => csvValor(i.media_por_ocorrencia_centavos) },
+    { titulo: tr('Lançamentos', 'Transactions'), valor: (i) => i.quantidade },
+    { titulo: tr('Dias com movimento', 'Days with activity'), valor: (i) => i.dias_com_movimento },
+    { titulo: tr('Média por dia', 'Average per day'), valor: (i) => csvValor(i.media_por_ocorrencia_centavos) },
   ], d.itens, conteudo);
 }
 
@@ -3124,73 +3196,73 @@ function relatorioDiaDaSemana(d, meta) {
 // ===========================================================================
 
 TELAS.fluxo = {
-  titulo: 'Fluxo de caixa',
+  get titulo() { return tr('Fluxo de caixa', 'Cash flow'); },
   tecla: 'X',
-  dica: 'Quanto vou ter na conta nos próximos meses',
+  get dica() { return tr('Quanto vou ter na conta nos próximos meses', 'See how much cash you may have in the coming months'); },
 
   async render() {
     const r = await api('/api/fluxo', { query: { meses: 12 } });
     const raiz = el('div', {});
 
-    raiz.appendChild(cabecalhoDeTela('Fluxo de caixa',
-      `Projeção de 12 meses a partir de ${F.data(r.hoje)} · saldo líquido`));
+    raiz.appendChild(cabecalhoDeTela(tr('Fluxo de caixa', 'Cash flow'),
+      tr('Projeção de 12 meses a partir de {data} · saldo líquido', '12-month forecast starting {data} · net balance', { data: F.data(r.hoje) })));
 
     raiz.appendChild(kpis([
       kpi({
-        rotulo: 'Saldo líquido hoje', centavos: r.saldo_inicial_centavos, formatar: (v) => F.brl(v),
+        rotulo: tr('Saldo líquido hoje', 'Net balance today'), centavos: r.saldo_inicial_centavos, formatar: (v) => F.brl(v),
         icone: 'cifrao', tom: r.saldo_inicial_centavos < 0 ? 'neg' : 'marca',
-        nota: `${r.contas.length} conta(s) de caixa`,
+        nota: tr('{n} conta(s) de caixa', '{n} cash accounts', { n: r.contas.length }),
       }),
       kpi({
-        rotulo: 'Menor saldo previsto', centavos: r.menor_saldo_centavos, formatar: (v) => F.brl(v),
+        rotulo: tr('Menor saldo previsto', 'Lowest projected balance'), centavos: r.menor_saldo_centavos, formatar: (v) => F.brl(v),
         icone: 'seta_baixo', tom: r.menor_saldo_centavos < 0 ? 'neg' : 'pos',
-        nota: 'no pior mês dos próximos 12',
+        nota: tr('no pior mês dos próximos 12', 'over the next 12 months'),
       }),
       kpi({
-        rotulo: 'Primeiro mês negativo',
+        rotulo: tr('Primeiro mês negativo', 'First month with a negative balance'),
         texto: r.primeiro_mes_negativo ? F.mesExtenso(r.primeiro_mes_negativo) : 'nenhum',
         icone: 'alvo', tom: r.primeiro_mes_negativo ? 'aten' : 'pos',
-        nota: r.primeiro_mes_negativo ? 'o saldo fica negativo aí' : 'a projeção não fica negativa',
+        nota: r.primeiro_mes_negativo ? tr('o saldo fica negativo aí', 'the balance goes below zero then') : tr('a projeção não fica negativa', 'the projected balance stays at or above zero'),
       }),
       kpi({
-        rotulo: 'Faturas vencidas', centavos: r.atrasado_centavos, formatar: (v) => F.brl(v),
+        rotulo: tr('Faturas vencidas', 'Overdue statements'), centavos: r.atrasado_centavos, formatar: (v) => F.brl(v),
         icone: 'sino', tom: r.atrasado_centavos === 0 ? 'info' : 'neg',
-        nota: r.atrasado_centavos === 0 ? 'nada em atraso' : `${r.faturas_vencidas.length} fatura(s)`,
+        nota: r.atrasado_centavos === 0 ? tr('nada em atraso', 'nothing overdue') : `${r.faturas_vencidas.length} fatura(s)`,
       }),
     ]));
 
-    raiz.appendChild(secao('Ponto de partida', [
+    raiz.appendChild(secao(tr('Ponto de partida', 'Starting point'), [
       r.contas.length ? tabela([
-        { chave: 'nome', titulo: 'Conta' },
-        { titulo: 'Saldo', num: true, render: (c) => el('span', { class: F.classeValor(c.saldo_centavos), texto: F.brl(c.saldo_centavos) }) },
+        { chave: 'nome', titulo: tr('Conta', 'Account') },
+        { titulo: tr('Saldo', 'Balance'), num: true, render: (c) => el('span', { class: F.classeValor(c.saldo_centavos), texto: F.moeda(c.saldo_centavos, c.moeda ?? 'BRL') }) },
       ], r.contas) : null,
     ], {
-      nota: 'Cartão de crédito não entra no saldo líquido: o saldo dele é dívida, não caixa. A dívida aparece '
-        + 'no fluxo pelas compras, na data de vencimento da fatura em que cada uma caiu.',
+      nota: tr('Cartão de crédito não entra no saldo líquido: o saldo dele é dívida, não caixa. A dívida aparece ', 'Net balance includes available cash. ')
+        + tr('no fluxo pelas compras, na data de vencimento da fatura em que cada uma caiu.', 'Card purchases appear in the forecast on the date their statement payment is due.'),
     }));
 
     if (r.primeiro_mes_negativo) {
       raiz.appendChild(el('div', { class: 'alerta alerta--erro' }, [
-        el('strong', { texto: `Saldo negativo previsto em ${F.mesExtenso(r.primeiro_mes_negativo)}. ` }),
-        `No pior mês da projeção o saldo chega a ${F.brl(r.menor_saldo_centavos)}.`,
+        el('strong', { texto: tr('Saldo negativo previsto em {mes}. ', 'Negative balance projected for {mes}. ', { mes: F.mesExtenso(r.primeiro_mes_negativo) }) }),
+        tr('No pior mês da projeção o saldo chega a {valor}.', 'The lowest projected balance is {valor}.', { valor: F.brl(r.menor_saldo_centavos) }),
       ]));
     }
 
-    raiz.appendChild(secao('Mês a mês', [
+    raiz.appendChild(secao(tr('Mês a mês', 'Month by month'), [
       graficoDeSaldo(r.projecoes),
       tabela([
-        { titulo: 'Mês', render: (p) => F.mesCurto(p.mes_referencia) },
-        { titulo: 'Saldo inicial', num: true, render: (p) => F.brl(p.saldo_inicial_centavos) },
-        { titulo: 'Entradas', num: true, render: (p) => el('span', { class: 'v-pos', texto: F.brl(p.entradas_agendadas_centavos) }) },
-        { titulo: 'Saídas', num: true, render: (p) => el('span', { class: 'v-neg', texto: F.brl(p.saidas_agendadas_centavos) }) },
-        { titulo: 'Assinaturas', num: true, render: (p) => el('span', { class: `v-fraco ${F.classeValor(p.estimado_centavos)}`, texto: F.brl(p.estimado_centavos) }) },
+        { titulo: tr('Mês', 'Month'), render: (p) => F.mesCurto(p.mes_referencia) },
+        { titulo: tr('Saldo inicial', 'Opening balance'), num: true, render: (p) => F.brl(p.saldo_inicial_centavos) },
+        { titulo: tr('Entradas', 'Inflows'), num: true, render: (p) => el('span', { class: 'v-pos', texto: F.brl(p.entradas_agendadas_centavos) }) },
+        { titulo: tr('Saídas', 'Outflows'), num: true, render: (p) => el('span', { class: 'v-neg', texto: F.brl(p.saidas_agendadas_centavos) }) },
+        { titulo: tr('Assinaturas', 'Subscriptions'), num: true, render: (p) => el('span', { class: `v-fraco ${F.classeValor(p.estimado_centavos)}`, texto: F.brl(p.estimado_centavos) }) },
         {
-          titulo: 'Atrasado',
+          titulo: tr('Atrasado', 'Overdue'),
           num: true,
           render: (p) => (p.atrasado_centavos === 0 ? '—' : el('span', { class: 'v-neg', texto: F.brl(p.atrasado_centavos) })),
         },
         {
-          titulo: 'Saldo final',
+          titulo: tr('Saldo final', 'Closing balance'),
           num: true,
           render: (p) => el('span', {
             class: `destaque ${F.classeValor(p.saldo_final_centavos)}`,
@@ -3198,25 +3270,25 @@ TELAS.fluxo = {
           }),
         },
         {
-          titulo: 'Confiança',
+          titulo: tr('Confiança', 'Confidence'),
           render: (p) => marca(ROTULO_CONFIANCA[p.confianca] ?? p.confianca, MARCA_CONFIANCA[p.confianca] ?? ''),
         },
       ], r.projecoes),
     ], {
-      nota: 'Entradas e saídas são o que JÁ está lançado com data de caixa naquele mês — parcelas, compras de '
-        + 'cartão a vencer, lançamentos futuros. Assinaturas são estimativa. As colunas não se sobrepõem: '
-        + 'uma compra no cartão aparece uma vez só, no vencimento da fatura.',
+      nota: tr('Entradas e saídas são o que JÁ está lançado com data de caixa naquele mês — parcelas, compras de ', 'Inflows and outflows are recorded transactions with a cash date that month, including installments, upcoming card purchases, and future transactions. ')
+        + tr('cartão a vencer, lançamentos futuros. Assinaturas são estimativa. As colunas não se sobrepõem: ', 'Subscriptions are estimates. ')
+        + tr('uma compra no cartão aparece uma vez só, no vencimento da fatura.', 'Each card purchase appears on its statement\'s due date.'),
     }));
 
     if (r.faturas_vencidas.length) {
-      raiz.appendChild(secao('Faturas vencidas e não pagas', tabela([
-        { chave: 'conta_nome', titulo: 'Cartão' },
-        { titulo: 'Fatura', render: (f) => F.mesExtenso(f.mes_referencia) },
-        { titulo: 'Venceu em', render: (f) => F.data(f.data_vencimento) },
+      raiz.appendChild(secao(tr('Faturas vencidas e não pagas', 'Overdue unpaid statements'), tabela([
+        { chave: 'conta_nome', titulo: tr('Cartão', 'Card') },
+        { titulo: tr('Fatura', 'Statement'), render: (f) => F.mesExtenso(f.mes_referencia) },
+        { titulo: tr('Venceu em', 'Was due on'), render: (f) => F.data(f.data_vencimento) },
         { titulo: 'Total', num: true, render: (f) => el('span', { class: 'v-neg', texto: F.brl(f.total_centavos) }) },
-        { titulo: '', render: () => botao('Ir para faturas', () => irPara('faturas'), { classe: 'botao--fantasma botao--mini' }) },
+        { titulo: '', render: () => botao(tr('Ir para faturas', 'Go to card statements'), () => irPara('faturas'), { classe: 'botao--fantasma botao--mini' }) },
       ], r.faturas_vencidas), {
-        nota: 'Elas entram no primeiro mês da projeção, porque o dinheiro ainda vai sair — não somem por já terem vencido.',
+        nota: tr('Elas entram no primeiro mês da projeção, porque o dinheiro ainda vai sair — não somem por já terem vencido.', 'The forecast includes overdue card payments in its first month because the money is still due.'),
       }));
     }
 
@@ -3231,10 +3303,10 @@ function graficoDeSaldo(projecoes) {
     acima: Math.max(0, p.saldo_final_centavos),
     abaixo: Math.min(0, p.saldo_final_centavos),
     dica: [
-      { rotulo: 'Saldo final', valor: F.brl(p.saldo_final_centavos), classe: F.classeValor(p.saldo_final_centavos) },
-      { rotulo: 'Variação', valor: F.brl(p.variacao_centavos), classe: F.classeValor(p.variacao_centavos) },
+      { rotulo: tr('Saldo final', 'Closing balance'), valor: F.brl(p.saldo_final_centavos), classe: F.classeValor(p.saldo_final_centavos) },
+      { rotulo: tr('Variação', 'Change'), valor: F.brl(p.variacao_centavos), classe: F.classeValor(p.variacao_centavos) },
     ],
-  })), { aria: 'Saldo projetado dos próximos 12 meses' });
+  })), { aria: tr('Saldo projetado dos próximos 12 meses', 'Projected balance for the next 12 months') });
 }
 
 // ===========================================================================
@@ -3242,32 +3314,35 @@ function graficoDeSaldo(projecoes) {
 // ===========================================================================
 
 TELAS.planos = {
-  titulo: 'Planejar',
+  get titulo() { return tr('Planejar', 'Plan'); },
   render: () => renderPlanos({
-    api, regime: estado.regime,
+    api, regime: estado.regime, categoriaPai: categoriaPaiDoOrcamento, moedaDaConta,
     editarOrcamento: formularioOrcamento,
     editarAssinatura: () => formularioAssinatura(null, {}, { tipo: 'despesa' }),
     abrirAssinatura: detalheDaAssinatura,
     abrirParcelamento: detalheDoParcelamento,
     primeiraParcela: estado.contas.some((c) => !c.arquivada)
-      ? { rotulo: 'Registrar compra parcelada', abrir: () => abrirLancamento(null, { mostrarParcelas: true }) }
-      : { rotulo: 'Criar uma conta', abrir: () => formularioConta(null) },
+      ? { rotulo: tr('Registrar compra parcelada', 'Add purchase in installments'), abrir: () => abrirLancamento(null, { mostrarParcelas: true }) }
+      : { rotulo: tr('Criar uma conta', 'Add an account'), abrir: () => formularioConta(null) },
   }),
 };
 
 let mesOrcamento = null;
 
 const ROTULO_SITUACAO = {
-  no_ritmo: 'no ritmo', acelerado: 'acelerado', no_limite: 'no limite', estourado: 'estourado',
+  get no_ritmo() { return tr('no ritmo', 'on track'); },
+  get acelerado() { return tr('acelerado', 'ahead of pace'); },
+  get no_limite() { return tr('no limite', 'at limit'); },
+  get estourado() { return tr('estourado', 'over budget'); },
 };
 const MARCA_SITUACAO = {
   no_ritmo: 'ok', acelerado: 'atencao', no_limite: 'atencao', estourado: 'erro',
 };
 
 TELAS.orcamentos = {
-  titulo: 'Orçamentos',
+  get titulo() { return tr('Orçamentos', 'Budgets'); },
   tecla: 'O',
-  dica: 'Teto de gasto por categoria, com alerta de ritmo',
+  get dica() { return tr('Teto de gasto por categoria, com alerta de ritmo', 'Spending limits by category with alerts when spending is ahead of pace'); },
 
   async render(args) {
     if (args[0] && /^\d{4}-\d{2}$/.test(args[0])) mesOrcamento = args[0];
@@ -3283,18 +3358,18 @@ TELAS.orcamentos = {
     const seletor = selecao('mes', opcoesMes, mes);
     seletor.addEventListener('change', () => irPara(`orcamentos/${seletor.value}`));
 
-    raiz.appendChild(cabecalhoDeTela('Orçamentos', `${F.mesExtenso(mes)} · ${rotuloRegime()}`,
+    raiz.appendChild(cabecalhoDeTela(tr('Orçamentos', 'Budgets'), `${F.mesExtenso(mes)} · ${rotuloRegime()}`,
       el('div', { class: 'cab__acoes' }, [
         seletor,
-        botao('Copiar do mês anterior', async () => {
+        botao(tr('Copiar do mês anterior', 'Copy from previous month'), async () => {
           const r = await api('/api/orcamentos/copiar', {
             metodo: 'POST',
             corpo: { de: F.somarMesesNoMes(mes, -1), para: mes },
           });
-          aviso(`${r.copiados} orçamento(s) copiados, ${r.ignorados} já existiam.`);
+          aviso(tr('{n} orçamento(s) copiados, {existentes} já existiam.', '{n} budgets copied, {existentes} already existed.', { n: r.copiados, existentes: r.ignorados }));
           await atualizar();
         }, { classe: 'botao--fantasma' }),
-        botao('Definir orçamento', () => formularioOrcamento(null, mes), { classe: 'botao--forte' }),
+        botao(tr('Definir orçamento', 'Set budget'), () => formularioOrcamento(null, mes), { classe: 'botao--forte' }),
       ])));
 
     const pct = situacao.total_orcado_centavos > 0
@@ -3306,61 +3381,61 @@ TELAS.orcamentos = {
     const acelerado = pct > situacao.fracao_do_mes + 0.15;
     raiz.appendChild(kpis([
       kpi({
-        rotulo: 'Orçado no mês', centavos: situacao.total_orcado_centavos, formatar: (v) => F.brl(v),
+        rotulo: tr('Orçado no mês', 'Budgeted this month'), centavos: situacao.total_orcado_centavos, formatar: (v) => F.brl(v),
         icone: 'orcamentos', tom: 'marca',
       }),
       kpi({
-        rotulo: 'Gasto até agora', centavos: -situacao.total_gasto_centavos, formatar: (v) => F.brl(v),
+        rotulo: tr('Gasto até agora', 'Spent so far'), centavos: -situacao.total_gasto_centavos, formatar: (v) => F.brl(v),
         icone: 'seta_cima', tom: 'neg',
         delta: situacao.total_orcado_centavos > 0
           ? { texto: F.percentual(situacao.total_gasto_centavos, situacao.total_orcado_centavos), tom: pct > 1 ? 'neg' : acelerado ? 'aten' : 'pos' }
           : null,
-        nota: `mês ${F.percentual(situacao.fracao_do_mes, 1)} decorrido`,
+        nota: tr('mês {percentual} decorrido', '{percentual} of the month elapsed', { percentual: F.percentual(situacao.fracao_do_mes, 1) }),
       }),
       kpi({
-        rotulo: 'Restante', centavos: situacao.total_restante_centavos, formatar: (v) => F.brl(v),
+        rotulo: tr('Restante', 'Remaining'), centavos: situacao.total_restante_centavos, formatar: (v) => F.brl(v),
         icone: 'alvo', tom: situacao.total_restante_centavos < 0 ? 'aten' : 'pos',
-        nota: `${situacao.dias_restantes} dia(s) até o fim do mês`,
+        nota: tr('{dias} dia(s) até o fim do mês', '{dias} days until the end of the month', { dias: situacao.dias_restantes }),
       }),
       kpi({
-        rotulo: 'Gasto fora de orçamento', centavos: -situacao.gasto_sem_orcamento_centavos, formatar: (v) => F.brl(v),
+        rotulo: tr('Gasto fora de orçamento', 'Unbudgeted spending'), centavos: -situacao.gasto_sem_orcamento_centavos, formatar: (v) => F.brl(v),
         icone: 'sino', tom: situacao.gasto_sem_orcamento_centavos > 0 ? 'aten' : 'info',
-        nota: 'em categorias sem teto definido',
+        nota: tr('em categorias sem teto definido', 'in categories without a spending limit'),
       }),
     ]));
 
-    raiz.appendChild(secao('Resumo do mês', [
+    raiz.appendChild(secao(tr('Resumo do mês', 'Monthly summary'), [
       situacao.total_orcado_centavos > 0
-        ? barra(pct, { rotulo: `${F.percentual(situacao.total_gasto_centavos, situacao.total_orcado_centavos)} do orçamento`, classe: pct > 1 ? 'barra--erro' : pct > situacao.fracao_do_mes + 0.15 ? 'barra--atencao' : 'barra--ok' })
+        ? barra(pct, { rotulo: tr('{pct} do orçamento', '{pct} of the budget', { pct: F.percentual(situacao.total_gasto_centavos, situacao.total_orcado_centavos) }), classe: pct > 1 ? 'barra--erro' : pct > situacao.fracao_do_mes + 0.15 ? 'barra--atencao' : 'barra--ok' })
         : null,
     ], {
-      nota: 'Transferências e pagamento de fatura ficam de fora do gasto (regras 6.2 e 6.3). '
-        + '"Gasto fora de orçamento" é o que você gastou em categorias que não têm teto definido — sem essa linha, '
-        + 'um mês dentro do orçamento pode ter estourado por fora dele.',
+      nota: tr('Transferências e pagamento de fatura ficam de fora do gasto (regras 6.2 e 6.3). ', 'Spending excludes transfers and card payments. ')
+        + tr('"Gasto fora de orçamento" é o que você gastou em categorias que não têm teto definido — sem essa linha, ', '“Unbudgeted spending” tracks categories without a spending limit. ')
+        + tr('um mês dentro do orçamento pode ter estourado por fora dele.', 'It shows expenses beyond the categories in your budget.'),
     }));
 
-    raiz.appendChild(secao('Por categoria', situacao.itens.length === 0
-      ? vazio('Nenhum orçamento neste mês',
-        'Defina um teto para as categorias que você quer controlar. O app avisa quando o ritmo de gasto passa o ritmo do mês.',
+    raiz.appendChild(secao(tr('Por categoria', 'By category'), situacao.itens.length === 0
+      ? vazio(tr('Nenhum orçamento neste mês', 'No budget this month'),
+        tr('Defina um teto para as categorias que você quer controlar. O app avisa quando o ritmo de gasto passa o ritmo do mês.', 'Set a limit for the categories you want to track. You’ll get a notice when spending is ahead of pace for the month.'),
         botao('Definir o primeiro', () => formularioOrcamento(null, mes), { classe: 'botao--forte' }))
       : tabela([
         {
-          titulo: 'Categoria',
+          titulo: tr('Categoria', 'Category'),
           render: (i) => (i.categoria_pai_nome
-            ? el('span', {}, [el('span', { class: 'v-fraco', texto: `${i.categoria_pai_nome} · ` }), i.categoria_nome])
-            : i.categoria_nome),
+            ? el('span', {}, [el('span', { class: 'v-fraco', texto: `${categoriaPaiDoOrcamento(i)} · ` }), categoriaDoOrcamento(i)])
+            : categoriaDoOrcamento(i)),
         },
-        { titulo: 'Orçado', num: true, render: (i) => F.brl(i.orcado_centavos) },
+        { titulo: tr('Orçado', 'Budgeted'), num: true, render: (i) => F.brl(i.orcado_centavos) },
         {
-          titulo: 'Rollover',
+          titulo: tr('Rollover', 'Carryover'),
           num: true,
           render: (i) => (i.rollover !== 1 ? '—'
             : el('span', { class: F.classeValor(i.rollover_centavos), texto: F.brl(i.rollover_centavos, { sinal: 'sempre' }) })),
         },
-        { titulo: 'Disponível', num: true, render: (i) => F.brl(i.disponivel_centavos) },
-        { titulo: 'Gasto', num: true, render: (i) => el('span', { class: 'v-neg', texto: F.brl(-i.gasto_centavos) }) },
+        { titulo: tr('Disponível', 'Available'), num: true, render: (i) => F.brl(i.disponivel_centavos) },
+        { titulo: tr('Gasto', 'Spent'), num: true, render: (i) => el('span', { class: 'v-neg', texto: F.brl(-i.gasto_centavos) }) },
         {
-          titulo: 'Restante',
+          titulo: tr('Restante', 'Remaining'),
           num: true,
           render: (i) => el('span', {
             class: `destaque ${i.restante_centavos < 0 ? 'v-neg' : 'v-pos'}`,
@@ -3368,9 +3443,9 @@ TELAS.orcamentos = {
           }),
         },
         {
-          titulo: 'Ritmo',
+          titulo: tr('Ritmo', 'Pace'),
           render: (i) => barra(i.fracao_gasta ?? 1.2, {
-            rotulo: `${F.percentual(i.gasto_centavos, i.disponivel_centavos)} gasto · ${F.percentual(situacao.fracao_do_mes, 1)} do mês`,
+            rotulo: tr('{gasto} gasto · {tempo} do mês', '{gasto} spent · {tempo} of the month', { gasto: F.percentual(i.gasto_centavos, i.disponivel_centavos), tempo: F.percentual(situacao.fracao_do_mes, 1) }),
             classe: i.situacao === 'estourado' ? 'barra--erro' : i.situacao === 'acelerado' ? 'barra--atencao' : 'barra--ok',
           }),
         },
@@ -3378,8 +3453,8 @@ TELAS.orcamentos = {
         {
           titulo: '',
           render: (i) => el('div', { class: 'acoes-linha' }, [
-            botao('Editar', () => formularioOrcamento(i, mes), { classe: 'botao--fantasma botao--mini' }),
-            botao('Ver gastos', () => irPara(`transacoes/categoria/${i.categoria_id}`), { classe: 'botao--fantasma botao--mini' }),
+            botao(tr('Editar', 'Edit'), () => formularioOrcamento(i, mes), { classe: 'botao--fantasma botao--mini' }),
+            botao(tr('Ver gastos', 'View spending'), () => irPara(`transacoes/categoria/${i.categoria_id}`), { classe: 'botao--fantasma botao--mini' }),
           ]),
         },
       ], situacao.itens)));
@@ -3394,29 +3469,29 @@ function formularioOrcamento(item, mes) {
 
   const despesas = opcoesCategoria({ incluirVazio: false, tipos: ['despesa'] });
   corpo.append(
-    campo('Categoria', selecao('categoria_id', despesas, item?.categoria_id ?? despesas[0]?.valor ?? '', { disabled: edicao || undefined }), {
-      dica: 'Orçar uma categoria pai cobre as filhas dela.',
+    campo(tr('Categoria', 'Category'), selecao('categoria_id', despesas, item?.categoria_id ?? despesas[0]?.valor ?? '', { disabled: edicao || undefined }), {
+      dica: tr('Orçar uma categoria pai cobre as filhas dela.', 'A parent category\'s budget includes its subcategories.'),
     }),
-    campo('Mês', texto('mes', item?.mes ?? mes, { placeholder: '2026-02', pattern: '\\d{4}-\\d{2}' })),
-    campo('Valor do teto', numeroInput('valor_centavos', item ? F.paraCampo(item.orcado_centavos) : '', { placeholder: '800,00' })),
-    caixa('rollover', item?.rollover === 1, 'Levar a sobra (ou o estouro) para o mês seguinte'),
-    campo('Observação', texto('observacao', item?.observacao ?? '')),
+    campo(tr('Mês', 'Month'), texto('mes', item?.mes ?? mes, { placeholder: '2026-02', pattern: '\\d{4}-\\d{2}' })),
+    campo(tr('Valor do teto', 'Spending limit'), numeroInput('valor_centavos', item ? F.paraCampo(item.orcado_centavos) : '', { placeholder: F.paraCampo(80000) })),
+    caixa('rollover', item?.rollover === 1, tr('Levar a sobra (ou o estouro) para o mês seguinte', 'Carry unused or overspent amounts into the next month')),
+    campo(tr('Observação', 'Note'), texto('observacao', item?.observacao ?? '')),
   );
 
-  modal(edicao ? `Orçamento de ${item.categoria_nome}` : 'Definir orçamento', corpo, {
+  modal(edicao ? tr('Orçamento de {nome}', 'Budget for {nome}', { nome: categoriaDoOrcamento(item) }) : tr('Definir orçamento', 'Set budget'), corpo, {
     acoes: [
-      edicao ? botao('Remover', async () => {
-        const ok = await confirmar('Remover orçamento',
-          `O teto de ${item.categoria_nome} em ${F.mesExtenso(item.mes)} será removido. Os lançamentos ficam.`,
-          { rotuloConfirmar: 'Remover', perigo: true });
+      edicao ? botao(tr('Remover', 'Remove'), async () => {
+        const ok = await confirmar(tr('Remover orçamento', 'Remove budget'),
+          tr('O teto de {nome} em {mes} será removido. Os lançamentos ficam.', 'Remove the limit for {nome} in {mes}? Existing transactions will stay in your history.', { nome: categoriaDoOrcamento(item), mes: F.mesExtenso(item.mes) }),
+          { rotuloConfirmar: tr('Remover', 'Remove'), perigo: true });
         if (!ok) return;
         await api(`/api/orcamentos/${item.orcamento_id}`, { metodo: 'DELETE' });
         fecharModal();
-        aviso('Orçamento removido.');
+        aviso(tr('Orçamento removido.', 'Budget removed.'));
         await atualizar();
       }, { classe: 'botao--perigo' }) : null,
-      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-      botao('Salvar', async () => {
+      botao(tr('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
+      botao(tr('Salvar', 'Save'), async () => {
         await api('/api/orcamentos', {
           metodo: 'PUT',
           corpo: {
@@ -3428,7 +3503,7 @@ function formularioOrcamento(item, mes) {
           },
         });
         fecharModal();
-        aviso('Orçamento salvo.');
+        aviso(tr('Orçamento salvo.', 'Budget saved.'));
         await atualizar();
       }, { classe: 'botao--forte' }),
     ].filter(Boolean),
@@ -3440,15 +3515,19 @@ function formularioOrcamento(item, mes) {
 // ===========================================================================
 
 const ROTULO_PERIODICIDADE = {
-  semanal: 'semanal', mensal: 'mensal', bimestral: 'bimestral',
-  trimestral: 'trimestral', semestral: 'semestral', anual: 'anual',
+  get semanal() { return tr('semanal', 'weekly'); },
+  get mensal() { return tr('mensal', 'monthly'); },
+  get bimestral() { return tr('bimestral', 'every two months'); },
+  get trimestral() { return tr('trimestral', 'quarterly'); },
+  get semestral() { return tr('semestral', 'twice a year'); },
+  get anual() { return tr('anual', 'yearly'); },
 };
 
 TELAS.assinaturas = {
-  titulo: 'Recorrências',
+  get titulo() { return tr('Recorrências', 'Recurring transactions'); },
   tecla: 'S',
   icone: 'assinaturas',
-  dica: 'Salário e assinaturas: o que entra e o que sai todo mês',
+  get dica() { return tr('Salário e assinaturas: o que entra e o que sai todo mês', 'Income and expenses that recur monthly, including salaries and subscriptions'); },
 
   async render(args = []) {
     const [{ assinaturas, alertas }, projecao, naoCadastradas] = await Promise.all([
@@ -3463,19 +3542,19 @@ TELAS.assinaturas = {
 
     const raiz = el('div', {});
     raiz.appendChild(cabecalhoDeTela(
-      'Recorrências',
-      ehRenda ? 'O que entra todo mês: salário e outras rendas' : 'O que sai da conta todo mês sem você pedir',
-      botao(ehRenda ? 'Nova renda' : 'Nova assinatura',
+      tr('Recorrências', 'Recurring transactions'),
+      ehRenda ? tr('O que entra todo mês: salário e outras rendas', 'Monthly inflows such as salary and other income') : tr('O que sai da conta todo mês sem você pedir', 'Expenses charged automatically each month'),
+      botao(ehRenda ? tr('Nova renda', 'Add income') : tr('Nova assinatura', 'Add subscription'),
         () => formularioAssinatura(null, {}, { tipo: ehRenda ? 'renda' : 'despesa' }),
         { classe: 'botao--forte' }),
     ));
 
     raiz.appendChild(el('div', { class: 'abas' }, [
       segmentado(
-        [{ valor: 'renda', rotulo: 'Renda' }, { valor: 'assinaturas', rotulo: 'Assinaturas' }],
+        [{ valor: 'renda', rotulo: tr('Renda', 'Income') }, { valor: 'assinaturas', rotulo: tr('Assinaturas', 'Subscriptions') }],
         vista,
         (v) => irPara(v === 'renda' ? 'assinaturas/renda' : 'assinaturas'),
-        { aria: 'Tipo de recorrência' },
+        { aria: tr('Tipo de recorrência', 'Recurrence type') },
       ),
     ]));
 
@@ -3487,56 +3566,59 @@ TELAS.assinaturas = {
 
     raiz.appendChild(kpis([
       kpi({
-        rotulo: 'Custo por mês', centavos: mensalEquivalente, formatar: (v) => F.brl(v),
+        rotulo: tr('Custo por mês', 'Monthly cost'), centavos: mensalEquivalente, formatar: (v) => F.brl(v),
         icone: 'assinaturas', tom: 'neg',
         nota: `${ativas.length} assinatura(s) ativa(s)`,
       }),
       kpi({
-        rotulo: 'No ano', centavos: mensalEquivalente * 12, formatar: (v) => F.brl(v),
+        rotulo: tr('No ano', 'Annual total'), centavos: mensalEquivalente * 12, formatar: (v) => F.brl(v),
         icone: 'cifrao', tom: 'aten',
-        nota: 'se nada mudar de preço',
+        nota: tr('se nada mudar de preço', 'at current prices'),
       }),
       kpi({
-        rotulo: 'A mais cara', texto: maisCara?.nome ?? '—',
+        rotulo: tr('A mais cara', 'Highest cost'), texto: maisCara?.nome ?? '—',
         icone: 'alvo', tom: 'info',
-        nota: maisCara ? `${F.brl(custoMensalizado(maisCara))} por mês` : null,
+        nota: maisCara ? tr('{valor} por mês', '{valor} per month', { valor: F.moeda(custoMensalizado(maisCara), moedaDaLinha(maisCara)) }) : null,
       }),
       kpi({
-        rotulo: 'Precisam de atenção', texto: String(alertas.total),
+        rotulo: tr('Precisam de atenção', 'Need attention'), texto: String(alertas.total),
         icone: 'sino', tom: alertas.total > 0 ? 'aten' : 'info',
-        nota: `${alertas.aumentos.length} mudou de preço · ${alertas.zumbis.length} sumiu`,
+        nota: tr('{mudou} mudou de preço · {sumiu} sumiu', '{mudou} price changes · {sumiu} missed charges', { mudou: alertas.aumentos.length, sumiu: alertas.zumbis.length }),
       }),
     ]));
 
     if (alertas.total > 0) {
       const blocos = [];
       for (const a of alertas.aumentos) {
+        const { titulo, esperado, cobrado } = dadosDoAlertaDePreco(a, daVista);
         blocos.push(el('div', { class: 'alerta alerta--atencao' }, [
-          el('strong', { texto: `${a.nome}: ${a.sentido === 'aumento' ? 'aumento' : 'redução'} de ${F.brl(Math.abs(a.diferenca_centavos))}. ` }),
-          `Esperado ${F.brl(a.esperado_centavos)}, cobrado ${F.brl(a.observado_centavos)} em ${F.data(a.data)}`
-          + (a.variacao_pct === null ? '' : ` (${String(a.variacao_pct).replace('.', ',')}%)`),
-          botao('Ver histórico', () => detalheDaAssinatura(a.assinatura_id), { classe: 'botao--fantasma botao--mini' }),
+          el('strong', { texto: titulo }),
+          tr('Esperado {esperado}, cobrado {cobrado} em {data}', 'Expected {esperado}, charged {cobrado} on {data}', {
+            esperado, cobrado, data: F.data(a.data),
+          })
+          + (a.variacao_pct === null ? '' : ` (${F.decimal(a.variacao_pct, { maximumFractionDigits: 2 })}%)`),
+          botao(tr('Ver histórico', 'View history'), () => detalheDaAssinatura(a.assinatura_id), { classe: 'botao--fantasma botao--mini' }),
         ]));
       }
       for (const z of alertas.zumbis) {
         blocos.push(el('div', { class: 'alerta alerta--erro' }, [
-          el('strong', { texto: `${z.nome}: cobrança não apareceu. ` }),
+          el('strong', { texto: tr('{nome}: cobrança não apareceu. ', '{nome}: charge not found. ', { nome: z.nome }) }),
           z.nunca_observada
-            ? `Nenhuma cobrança foi observada desde o cadastro. A esperada era ${F.data(z.esperada_em)}, ${z.atraso_dias} dias atrás.`
-            : `A cobrança de ${F.data(z.esperada_em)} está ${z.atraso_dias} dias atrasada. A última foi em ${F.data(z.ultima_cobranca)}.`,
-          botao('Ver', () => detalheDaAssinatura(z.assinatura_id), { classe: 'botao--fantasma botao--mini' }),
+            ? tr('Nenhuma cobrança foi observada desde o cadastro. A esperada era {data}, {dias} dias atrás.', 'No charge has been recorded since setup. One was expected on {data}, {dias} days ago.', { data: F.data(z.esperada_em), dias: z.atraso_dias })
+            : tr('A cobrança de {data} está {dias} dias atrasada. A última foi em {ultima}.', 'The charge due on {data} is {dias} days late. The previous charge was on {ultima}.', { data: F.data(z.esperada_em), dias: z.atraso_dias, ultima: F.data(z.ultima_cobranca) }),
+          botao(tr('Ver', 'View'), () => detalheDaAssinatura(z.assinatura_id), { classe: 'botao--fantasma botao--mini' }),
         ]));
       }
-      raiz.appendChild(secao('Atenção', el('div', { class: 'alertas' }, blocos), {
-        nota: 'O alerta de aumento só dispara quando a diferença estoura as duas tolerâncias, a absoluta e a '
-          + 'percentual. O de zumbi aparece quando o ciclo esperado passou e nada foi cobrado — ou você cancelou '
-          + 'e esqueceu de desativar aqui, ou o extrato do período ainda não foi importado.',
+      raiz.appendChild(secao(tr('Atenção', 'Needs attention'), el('div', { class: 'alertas' }, blocos), {
+        nota: tr('O alerta de aumento só dispara quando a diferença estoura as duas tolerâncias, a absoluta e a ', 'Price increase alerts require the change to exceed both the amount and percentage thresholds. ')
+          + tr('percentual. O de zumbi aparece quando o ciclo esperado passou e nada foi cobrado — ou você cancelou ', 'A missed charge appears if the expected billing date passed without a matching charge. ')
+          + tr('e esqueceu de desativar aqui, ou o extrato do período ainda não foi importado.', 'Check whether the subscription ended or the statement still needs to be imported.'),
       }));
     }
 
-    raiz.appendChild(secao('Cadastradas', daVista.length === 0
-      ? vazio('Nenhuma assinatura',
-        'Cadastre suas cobranças recorrentes e o app projeta os próximos 12 meses, avisa quando o preço muda e quando uma cobrança some.',
+    raiz.appendChild(secao(tr('Cadastradas', 'Saved recurring charges'), daVista.length === 0
+      ? vazio(tr('Nenhuma assinatura', 'No subscriptions'),
+        tr('Cadastre suas cobranças recorrentes e o app projeta os próximos 12 meses, avisa quando o preço muda e quando uma cobrança some.', 'Add recurring charges to forecast the next 12 months and get alerts about price changes or missed charges.'),
         botao('Cadastrar a primeira', () => formularioAssinatura(null, {}, { tipo: 'despesa' }), { classe: 'botao--forte' }))
       : [
         // Eram DEZ colunas, e nove delas eu não leio ao passar o olho: o que se
@@ -3548,41 +3630,41 @@ TELAS.assinaturas = {
           [...daVista].sort((a, b) => b.ativa - a.ativa || custoMensalizado(b) - custoMensalizado(a))
             .map((a) => fichaDeAssinatura(a))),
       ], {
-      nota: 'Assinatura PROJETA cobrança; ela não cria lançamento. O gasto só existe quando a cobrança aparece '
-        + 'de verdade no extrato e é vinculada aqui.',
+      nota: tr('Assinatura PROJETA cobrança; ela não cria lançamento. O gasto só existe quando a cobrança aparece ', 'Subscriptions create forecasts. Actual expenses appear when the charge is recorded ')
+        + tr('de verdade no extrato e é vinculada aqui.', 'on the statement and linked here.'),
     }));
 
     const comItens = projecao.projecoes.filter((p) => p.total_centavos !== 0);
     if (comItens.length) {
-      raiz.appendChild(secao('Cobranças previstas', tabela([
-        { titulo: 'Mês', render: (p) => F.mesExtenso(p.mes_referencia) },
+      raiz.appendChild(secao(tr('Cobranças previstas', 'Expected charges'), tabela([
+        { titulo: tr('Mês', 'Month'), render: (p) => F.mesExtenso(p.mes_referencia) },
         { titulo: 'Total', num: true, render: (p) => el('span', { class: 'v-neg', texto: F.brl(p.total_centavos) }) },
         {
-          titulo: 'Cobranças',
+          titulo: tr('Cobranças', 'Charges'),
           render: (p) => el('span', {
             title: p.itens.map((i) => `${i.nome} — ${F.data(i.data_prevista)} — ${F.brl(i.valor_centavos)}`).join('\n'),
             texto: p.itens.map((i) => i.nome + (i.vezes > 1 ? ` ×${i.vezes}` : '')).join(', '),
           }),
         },
       ], comItens), {
-        nota: 'Um mês cuja cobrança já foi observada não aparece: ela deixou de ser previsão e virou lançamento.',
+        nota: tr('Um mês cuja cobrança já foi observada não aparece: ela deixou de ser previsão e virou lançamento.', 'A charge leaves the forecast once it has been recorded as a transaction.'),
       }));
     }
 
     if (naoCadastradas.candidatas.length) {
-      raiz.appendChild(secao('Parece assinatura e não está cadastrada', tabela([
-        { chave: 'descricao', titulo: 'Descrição no extrato' },
-        { chave: 'meses', titulo: 'Meses distintos', num: true },
-        { chave: 'ocorrencias', titulo: 'Ocorrências', num: true },
+      raiz.appendChild(secao(tr('Parece assinatura e não está cadastrada', 'Possible unsaved subscriptions'), tabela([
+        { chave: 'descricao', titulo: tr('Descrição no extrato', 'Statement description') },
+        { chave: 'meses', titulo: tr('Meses distintos', 'Distinct months'), num: true },
+        { chave: 'ocorrencias', titulo: tr('Ocorrências', 'Occurrences'), num: true },
         {
-          titulo: 'Faixa de valor',
+          titulo: tr('Faixa de valor', 'Amount range'),
           num: true,
           render: (c) => (c.menor === c.maior ? F.brl(c.menor) : `${F.brl(c.maior)} – ${F.brl(c.menor)}`),
         },
-        { titulo: 'Última', render: (c) => F.data(c.ultima) },
+        { titulo: tr('Última', 'Last'), render: (c) => F.data(c.ultima) },
         {
           titulo: '',
-          render: (c) => botao('Cadastrar', () => formularioAssinatura(null, {
+          render: (c) => botao(tr('Cadastrar', 'Add'), () => formularioAssinatura(null, {
             nome: c.descricao,
             conta_id: c.conta_id,
             valor_centavos: c.maior,
@@ -3590,8 +3672,8 @@ TELAS.assinaturas = {
           }), { classe: 'botao--forte botao--mini' }),
         },
       ], naoCadastradas.candidatas), {
-        nota: 'O mesmo lançamento em 3 meses distintos ou mais, sem assinatura cadastrada. Cadastrar faz a '
-          + 'projeção e os alertas passarem a enxergá-lo.',
+        nota: tr('O mesmo lançamento em 3 meses distintos ou mais, sem assinatura cadastrada. Cadastrar faz a ', 'Similar transactions in at least 3 different months may be recurring. ')
+          + tr('projeção e os alertas passarem a enxergá-lo.', 'Add them as a subscription to include them in forecasts and alerts.'),
       }));
     }
 
@@ -3617,37 +3699,37 @@ function vistaDeRenda(raiz, rendas) {
 
   raiz.appendChild(kpis([
     kpi({
-      rotulo: 'Renda mensal', centavos: mensal, formatar: (v) => F.brl(v),
+      rotulo: tr('Renda mensal', 'Monthly income'), centavos: mensal, formatar: (v) => F.brl(v),
       icone: 'seta_baixo', tom: 'pos',
-      nota: `${ativas.length} fonte(s) de renda`,
+      nota: tr('{n} fonte(s) de renda', '{n} income sources', { n: ativas.length }),
     }),
     kpi({
-      rotulo: 'No ano', centavos: mensal * 12, formatar: (v) => F.brl(v),
+      rotulo: tr('No ano', 'Annual total'), centavos: mensal * 12, formatar: (v) => F.brl(v),
       icone: 'cifrao', tom: 'info',
-      nota: 'se nada mudar',
+      nota: tr('se nada mudar', 'if current income continues'),
     }),
     kpi({
-      rotulo: 'Próxima entrada do mês', texto: proxima ? `dia ${proxima.dia}` : '—',
+      rotulo: tr('Próxima entrada do mês', 'Next inflow this month'), texto: proxima ? tr('dia {dia}', 'day {dia}', { dia: proxima.dia }) : '—',
       icone: 'faturas', tom: 'marca',
-      nota: proxima ? `${proxima.nome} · ${F.brl(proxima.valor)}` : 'nenhuma renda cadastrada',
+      nota: proxima ? `${proxima.nome} · ${F.brl(proxima.valor)}` : tr('nenhuma renda cadastrada', 'no income sources saved'),
     }),
     kpi({
-      rotulo: 'Lançadas sozinhas', texto: String(automaticas),
+      rotulo: tr('Lançadas sozinhas', 'Recorded automatically'), texto: String(automaticas),
       icone: 'assinaturas', tom: automaticas > 0 ? 'aten' : 'info',
-      nota: automaticas > 0 ? 'entram sem esperar o extrato' : 'todas esperam o extrato',
+      nota: automaticas > 0 ? tr('entram sem esperar o extrato', 'recorded on the expected date') : tr('todas esperam o extrato', 'all are recorded from statements'),
     }),
   ]));
 
-  raiz.appendChild(secao('Suas rendas', rendas.length === 0
-    ? vazio('Nenhuma renda cadastrada',
-      'Cadastre seu salário com o dia em que ele cai. O app passa a contar essa entrada na projeção dos '
-      + 'próximos 12 meses — e, se você quiser, lança sozinho no dia certo.',
-      botao('Cadastrar salário', () => formularioAssinatura(null, {}, { tipo: 'renda' }), { classe: 'botao--forte' }))
+  raiz.appendChild(secao(tr('Suas rendas', 'Your income sources'), rendas.length === 0
+    ? vazio(tr('Nenhuma renda cadastrada', 'No income sources saved'),
+      tr('Cadastre seu salário com o dia em que ele cai. O app passa a contar essa entrada na projeção dos ', 'Add your salary and payday to include it in the forecast for the ')
+      + tr('próximos 12 meses — e, se você quiser, lança sozinho no dia certo.', 'next 12 months. You can also record it automatically on payday.'),
+      botao(tr('Cadastrar salário', 'Add salary'), () => formularioAssinatura(null, {}, { tipo: 'renda' }), { classe: 'botao--forte' }))
     : el('div', { class: 'assinaturas' },
       [...rendas].sort((a, b) => b.ativa - a.ativa || custoMensalizado(b) - custoMensalizado(a))
         .map((r) => fichaDeAssinatura(r))), {
-    nota: 'A renda entra na projeção de caixa dos próximos 12 meses (Relatórios → Projeção). '
-      + 'Marcar "lançar automaticamente" faz o app criar o lançamento no dia — útil para quem não importa extrato.',
+    nota: tr('A renda entra na projeção de caixa dos próximos 12 meses (Relatórios → Projeção). ', 'Income is included in the 12-month cash flow forecast under Reports. ')
+      + tr('Marcar "lançar automaticamente" faz o app criar o lançamento no dia — útil para quem não importa extrato.', 'Choose automatic recording if you want the app to add it on payday and you do not import the statement.'),
   }));
 
   return raiz;
@@ -3671,28 +3753,28 @@ function fichaDeAssinatura(a) {
     type: 'button',
     class: `assinatura ${ehRenda ? 'assinatura--renda' : ''} ${a.ativa === 1 ? '' : 'assinatura--inativa'}`.trim().replace(/\s+/g, ' '),
     onclick: () => detalheDaAssinatura(a.assinatura_id),
-    title: ehRenda ? 'Ver histórico desta renda' : 'Ver histórico de preço e cobranças',
+    title: ehRenda ? tr('Ver histórico desta renda', 'View income history') : tr('Ver histórico de preço e cobranças', 'View pricing and billing history'),
   }, [
     el('span', { class: 'assinatura__icone' }, [icone(ehRenda ? 'seta_baixo' : 'assinaturas', { tamanho: 17 })]),
     el('span', { class: 'assinatura__corpo' }, [
       el('span', { class: 'assinatura__nome' }, [
         a.nome,
         a.ativa === 1 ? null : pill('inativa', ''),
-        a.lancar_automatico === 1 ? pill('lança sozinho', 'marca') : null,
-        mudouDePreco ? pill(ehRenda ? 'valor mudou' : 'mudou de preço', 'aten') : null,
+        a.lancar_automatico === 1 ? pill(tr('lança sozinho', 'automatic recording'), 'marca') : null,
+        mudouDePreco ? pill(ehRenda ? tr('valor mudou', 'amount changed') : tr('mudou de preço', 'price changed'), 'aten') : null,
       ]),
       el('span', { class: 'assinatura__meta', texto: [
-        ehRenda ? `todo dia ${dia}` : ROTULO_PERIODICIDADE[a.periodicidade] ?? a.periodicidade,
+        ehRenda ? tr('todo dia {dia}', 'day {dia} of each month', { dia }) : ROTULO_PERIODICIDADE[a.periodicidade] ?? a.periodicidade,
         a.conta_nome,
-        a.categoria_nome ?? 'sem categoria',
-        a.ultima_cobranca ? `última em ${F.data(a.ultima_cobranca)}` : (ehRenda ? 'ainda não recebida' : 'nunca cobrada'),
+        nomeCategoria(a.categoria_id, a.categoria_nome ?? tr('sem categoria', 'uncategorized')),
+        a.ultima_cobranca ? tr('última em {data}', 'last recorded on {data}', { data: F.data(a.ultima_cobranca) }) : (ehRenda ? tr('ainda não recebida', 'not yet received') : tr('nunca cobrada', 'not yet charged')),
       ].filter(Boolean).join(' · ') }),
     ]),
     el('span', { class: 'assinatura__valores' }, [
-      el('span', { class: `assinatura__valor ${F.classeValor(a.valor_centavos)}`, texto: F.brl(a.valor_centavos) }),
+      el('span', { class: `assinatura__valor ${F.classeValor(a.valor_centavos)}`, texto: F.moeda(a.valor_centavos, moedaDaLinha(a)) }),
       a.periodicidade === 'mensal'
         ? null
-        : el('span', { class: 'assinatura__mensal', texto: `${F.brl(mensal)}/mês` }),
+        : el('span', { class: 'assinatura__mensal', texto: tr('{valor}/mês', '{valor}/month', { valor: F.moeda(mensal, moedaDaLinha(a)) }) }),
     ]),
   ]);
 }
@@ -3706,42 +3788,45 @@ function custoMensalizado(a) {
 async function detalheDaAssinatura(id, visivel = () => true) {
   const a = await api(`/api/assinaturas/${id}`);
   if (!visivel()) return;
+  const valor = (centavos, opcoes) => F.moeda(centavos, moedaDaLinha(a), opcoes);
   const corpo = el('div', {});
 
   corpo.appendChild(pauta([
-    linha('Valor esperado', F.brl(a.valor_centavos), `destaque ${F.classeValor(a.valor_centavos)}`),
-    linha('Ciclo', ROTULO_PERIODICIDADE[a.periodicidade] ?? a.periodicidade),
-    linha('Cobrada em', a.conta_nome),
-    linha('Dia da cobrança', String(a.dia_cobranca ?? '—')),
-    linha('Início', F.data(a.data_inicio)),
-    linha('Término', a.data_fim ? F.data(a.data_fim) : 'sem previsão'),
-    linha('Tolerância', `${F.brl(a.tolerancia_centavos)} e ${a.tolerancia_pct}%`),
+    linha(tr('Valor esperado', 'Expected amount'), valor(a.valor_centavos), `destaque ${F.classeValor(a.valor_centavos)}`),
+    linha(tr('Ciclo', 'Billing cycle'), ROTULO_PERIODICIDADE[a.periodicidade] ?? a.periodicidade),
+    linha(tr('Cobrada em', 'Charged to'), a.conta_nome),
+    linha(tr('Dia da cobrança', 'Billing day'), String(a.dia_cobranca ?? '—')),
+    linha(tr('Início', 'Home'), F.data(a.data_inicio)),
+    linha(tr('Término', 'End date'), a.data_fim ? F.data(a.data_fim) : tr('sem previsão', 'no end date set')),
+    linha(tr('Tolerância', 'Threshold'), tr('{valor} e {pct}', '{valor} and {pct}', {
+      valor: valor(a.tolerancia_centavos), pct: `${F.decimal(a.tolerancia_pct, { maximumFractionDigits: 2 })}%`,
+    })),
   ]));
 
-  corpo.appendChild(el('h4', { class: 'secao__titulo', texto: 'Histórico de preço' }));
+  corpo.appendChild(el('h4', { class: 'secao__titulo', texto: tr('Histórico de preço', 'Price history') }));
   if (a.historico.length === 0) {
-    corpo.appendChild(vazio('Nenhuma cobrança observada ainda',
-      'Quando a cobrança aparecer no extrato, vincule-a aqui e o histórico começa.'));
+    corpo.appendChild(vazio(tr('Nenhuma cobrança observada ainda', 'No charges recorded yet'),
+      tr('Quando a cobrança aparecer no extrato, vincule-a aqui e o histórico começa.', 'Link a charge here when it appears on your statement to start the history.')));
   } else {
-    corpo.appendChild(graficoDePreco(a.historico, a.valor_centavos));
+    corpo.appendChild(graficoDePreco(a.historico, a.valor_centavos, valor));
     corpo.appendChild(tabela([
-      { titulo: 'Data', render: (h) => F.data(h.data) },
-      { chave: 'descricao', titulo: 'Descrição' },
-      { titulo: 'Valor', num: true, render: (h) => el('span', { class: F.classeValor(h.valor_centavos), texto: F.brl(h.valor_centavos) }) },
+      { titulo: tr('Data', 'Date'), render: (h) => F.data(h.data) },
+      { chave: 'descricao', titulo: tr('Descrição', 'Description') },
+      { titulo: tr('Valor', 'Amount'), num: true, render: (h) => el('span', { class: F.classeValor(h.valor_centavos), texto: valor(h.valor_centavos) }) },
       {
-        titulo: 'Contra o esperado',
+        titulo: tr('Contra o esperado', 'Compared with expected'),
         num: true,
         render: (h) => {
           const d = h.valor_centavos - a.valor_centavos;
-          return d === 0 ? '—' : el('span', { class: F.classeValor(d), texto: F.brl(d, { sinal: 'sempre' }) });
+          return d === 0 ? '—' : el('span', { class: F.classeValor(d), texto: valor(d, { sinal: 'sempre' }) });
         },
       },
       {
         titulo: '',
-        render: (h) => botao('Desvincular', async () => {
+        render: (h) => botao(tr('Desvincular', 'Unlink'), async () => {
           await api('/api/assinaturas/desvincular', { metodo: 'POST', corpo: { transacao_id: h.transacao_id } });
           fecharModal();
-          aviso('Cobrança desvinculada. O lançamento continua no extrato.');
+          aviso(tr('Cobrança desvinculada. O lançamento continua no extrato.', 'Charge unlinked. The transaction remains in your history.'));
           await atualizar();
         }, { classe: 'botao--fantasma botao--mini' }),
       },
@@ -3749,17 +3834,17 @@ async function detalheDaAssinatura(id, visivel = () => true) {
   }
 
   if (a.candidatas.length) {
-    corpo.appendChild(el('h4', { class: 'secao__titulo', texto: 'Cobranças que parecem ser desta assinatura' }));
+    corpo.appendChild(el('h4', { class: 'secao__titulo', texto: tr('Cobranças que parecem ser desta assinatura', 'Possible charges for this subscription') }));
     corpo.appendChild(tabela([
-      { titulo: 'Data', render: (t) => F.data(t.data) },
-      { chave: 'descricao', titulo: 'Descrição' },
-      { titulo: 'Valor', num: true, render: (t) => el('span', { class: F.classeValor(t.valor_centavos), texto: F.brl(t.valor_centavos) }) },
+      { titulo: tr('Data', 'Date'), render: (t) => F.data(t.data) },
+      { chave: 'descricao', titulo: tr('Descrição', 'Description') },
+      { titulo: tr('Valor', 'Amount'), num: true, render: (t) => el('span', { class: F.classeValor(t.valor_centavos), texto: F.moeda(t.valor_centavos, moedaDaLinha(t)) }) },
       {
         titulo: '',
-        render: (t) => botao('Vincular', async () => {
+        render: (t) => botao(tr('Vincular', 'Link'), async () => {
           await api(`/api/assinaturas/${a.assinatura_id}/vincular`, { metodo: 'POST', corpo: { transacao_id: t.transacao_id } });
           fecharModal();
-          aviso('Cobrança vinculada.');
+          aviso(tr('Cobrança vinculada.', 'Charge linked.'));
           await atualizar();
         }, { classe: 'botao--forte botao--mini' }),
       },
@@ -3768,20 +3853,22 @@ async function detalheDaAssinatura(id, visivel = () => true) {
 
   modal(a.nome, corpo, {
     largura: '52rem',
-    acoes: [botao('Editar', () => formularioAssinatura(a), { classe: 'botao--fantasma' })],
+    acoes: [botao(tr('Editar', 'Edit'), () => formularioAssinatura(a), { classe: 'botao--fantasma' })],
   });
 }
 
 /** Gráfico do preço observado ao longo do tempo, contra a linha do esperado. */
-function graficoDePreco(historico, esperado) {
+function graficoDePreco(historico, esperado, valor) {
   const valores = historico.map((h) => Math.abs(h.valor_centavos));
   const maximo = Math.max(Math.abs(esperado), ...valores);
-  return el('div', { class: 'grafico-barras', role: 'img', 'aria-label': 'Preço observado ao longo do tempo' },
+  return el('div', { class: 'grafico-barras', role: 'img', 'aria-label': tr('Preço observado ao longo do tempo', 'Recorded price over time') },
     historico.map((h) => {
       const v = Math.abs(h.valor_centavos);
       return el('div', {
         class: 'gb__coluna',
-        title: `${F.data(h.data)}\nCobrado ${F.brl(h.valor_centavos)}\nEsperado ${F.brl(esperado)}`,
+        title: tr('{data}\nCobrado {cobrado}\nEsperado {esperado}', '{data}\nCharged {cobrado}\nExpected {esperado}', {
+          data: F.data(h.data), cobrado: valor(h.valor_centavos), esperado: valor(esperado),
+        }),
       }, [
         el('div', { class: 'gb__acima' }, [
           el('div', {
@@ -3802,50 +3889,50 @@ function formularioAssinatura(a, preenchido = {}, { tipo = null } = {}) {
   const corpo = el('div', { class: 'formulario' });
 
   const auto = caixa('lancar_automatico', a?.lancar_automatico === 1,
-    ehRenda ? 'Lançar automaticamente no dia' : 'Lançar automaticamente (não recomendado para cartão)');
+    ehRenda ? tr('Lançar automaticamente no dia', 'Record automatically on payday') : tr('Lançar automaticamente (não recomendado para cartão)', 'Record automatically (not recommended for cards)'));
 
   corpo.append(
-    campo(ehRenda ? 'De onde vem' : 'Nome',
-      texto('nome', a?.nome ?? preenchido.nome ?? '', { placeholder: ehRenda ? 'Salário' : 'Streaming' })),
-    campo(ehRenda ? 'Cai em qual conta' : 'Conta',
+    campo(ehRenda ? tr('De onde vem', 'Income source') : tr('Nome', 'Name'),
+      texto('nome', a?.nome ?? preenchido.nome ?? '', { placeholder: ehRenda ? tr('Salário', 'Salary') : 'Streaming' })),
+    campo(ehRenda ? tr('Cai em qual conta', 'Deposit account') : tr('Conta', 'Account'),
       selecao('conta_id', opcoesConta({ incluirVazio: false }), a?.conta_id ?? preenchido.conta_id ?? ''), {
         dica: ehRenda
-          ? 'A conta onde o dinheiro entra.'
-          : 'Onde a cobrança cai. No cartão, ela entra na fatura do mês correspondente.',
+          ? tr('A conta onde o dinheiro entra.', 'The account that receives this income.')
+          : tr('Onde a cobrança cai. No cartão, ela entra na fatura do mês correspondente.', 'The account charged. Card charges appear on the corresponding month\'s statement.'),
       }),
-    campo(ehRenda ? 'Quanto você recebe' : 'Valor esperado', numeroInput('valor_centavos',
+    campo(ehRenda ? tr('Quanto você recebe', 'Amount received') : tr('Valor esperado', 'Expected amount'), numeroInput('valor_centavos',
       a ? F.paraCampo(Math.abs(a.valor_centavos)) : preenchido.valor_centavos ? F.paraCampo(Math.abs(preenchido.valor_centavos)) : '',
-      { placeholder: ehRenda ? '4.500,00' : '39,90' }), {
-      dica: ehRenda ? 'Valor líquido, o que de fato cai na conta.' : null,
+      { placeholder: F.paraCampo(ehRenda ? 450000 : 3990) }), {
+      dica: ehRenda ? tr('Valor líquido, o que de fato cai na conta.', 'The net amount deposited in your account.') : null,
     }),
-    campo('Ciclo', selecao('periodicidade', Object.entries(ROTULO_PERIODICIDADE).map(([valor, rotulo]) => ({ valor, rotulo })), a?.periodicidade ?? 'mensal')),
-    campo(ehRenda ? 'Dia do recebimento' : 'Dia da cobrança',
+    campo(tr('Ciclo', 'Billing cycle'), selecao('periodicidade', Object.entries(ROTULO_PERIODICIDADE).map(([valor, rotulo]) => ({ valor, rotulo })), a?.periodicidade ?? 'mensal')),
+    campo(ehRenda ? tr('Dia do recebimento', 'Payday') : tr('Dia da cobrança', 'Billing day'),
       texto('dia_cobranca', a?.dia_cobranca ?? '', { inputmode: 'numeric', placeholder: ehRenda ? '5' : '15' }), {
-        dica: 'Vazio usa o dia da data de início. Dia 31 satura no fim do mês (fevereiro vira 28).',
+        dica: tr('Vazio usa o dia da data de início. Dia 31 satura no fim do mês (fevereiro vira 28).', 'Leave blank to use the day of the start date. If a month has fewer days, the charge falls on its last day.'),
       }),
-    campo(ehRenda ? 'Recebe desde' : 'Início', dataInput('data_inicio', a?.data_inicio ?? preenchido.data_inicio ?? F.hojeISO())),
-    campo('Término', dataInput('data_fim', a?.data_fim ?? ''), { dica: 'Vazio = sem previsão de fim.' }),
-    campo('Categoria', selecao('categoria_id', opcoesCategoria({ tipos: [ehRenda ? 'receita' : 'despesa'] }), a?.categoria_id ?? '')),
-    campo('Tolerância em reais', numeroInput('tolerancia_centavos', F.paraCampo(a?.tolerancia_centavos ?? 100)), {
+    campo(ehRenda ? tr('Recebe desde', 'First payment date') : tr('Início', 'Home'), dataInput('data_inicio', a?.data_inicio ?? preenchido.data_inicio ?? F.hojeISO())),
+    campo(tr('Término', 'End date'), dataInput('data_fim', a?.data_fim ?? ''), { dica: tr('Vazio = sem previsão de fim.', 'Leave blank if there is no planned end date.') }),
+    campo(tr('Categoria', 'Category'), selecao('categoria_id', opcoesCategoria({ tipos: [ehRenda ? 'receita' : 'despesa'] }), a?.categoria_id ?? '')),
+    campo(tr('Tolerância em reais', 'Amount threshold'), numeroInput('tolerancia_centavos', F.paraCampo(a?.tolerancia_centavos ?? 100)), {
       dica: ehRenda
-        ? 'Só avisa que o valor mudou se a diferença estourar esta E a percentual abaixo.'
-        : 'O alerta de aumento só dispara se a diferença estourar esta E a percentual abaixo.',
+        ? tr('Só avisa que o valor mudou se a diferença estourar esta E a percentual abaixo.', 'An amount change alert requires both thresholds to be exceeded.')
+        : tr('O alerta de aumento só dispara se a diferença estourar esta E a percentual abaixo.', 'A price increase alert requires both thresholds to be exceeded.'),
     }),
-    campo('Tolerância percentual', texto('tolerancia_pct', String(a?.tolerancia_pct ?? 5), { inputmode: 'numeric' })),
-    campo('Observação', texto('observacao', a?.observacao ?? '')),
+    campo(tr('Tolerância percentual', 'Percentage threshold'), texto('tolerancia_pct', String(a?.tolerancia_pct ?? 5), { inputmode: 'numeric' })),
+    campo(tr('Observação', 'Note'), texto('observacao', a?.observacao ?? '')),
     el('div', { class: 'formulario__grupo' }, [
       auto,
       el('p', { class: 'campo__dica', texto: ehRenda
-        ? 'Ligado: no dia do recebimento o app cria o lançamento sozinho, sem esperar o extrato. '
-          + '⚠️ Se você IMPORTA extrato, deixe desligado — o salário entraria duas vezes, uma pelo app e outra pelo arquivo do banco.'
-        : '⚠️ Só ligue se você não importa extrato desta conta. Com importação, a cobrança entraria duas vezes.' }),
+        ? tr('Ligado: no dia do recebimento o app cria o lançamento sozinho, sem esperar o extrato. ', 'Automatic recording adds the transaction on payday. ')
+          + tr('⚠️ Se você IMPORTA extrato, deixe desligado — o salário entraria duas vezes, uma pelo app e outra pelo arquivo do banco.', '⚠️ Turn it off when importing statements to avoid duplicate salary transactions.')
+        : tr('⚠️ Só ligue se você não importa extrato desta conta. Com importação, a cobrança entraria duas vezes.', '⚠️ Turn this on only if you do not import this account\'s statements. Importing and automatic recording together can duplicate the charge.') }),
     ]),
-    edicao ? caixa('ativa', a.ativa === 1, 'Ativa') : null,
+    edicao ? caixa('ativa', a.ativa === 1, tr('Ativa', 'Active')) : null,
     el('p', { class: 'secao__nota', texto: ehRenda
-      ? 'A renda entra na projeção dos próximos 12 meses assim que for salva. Ela só vira lançamento de verdade '
-        + 'quando o dinheiro aparecer no extrato — ou no dia certo, se você ligar o lançamento automático acima.'
-      : 'Cadastrar uma assinatura NÃO cria lançamento nenhum e não muda nenhum total. Ela projeta a cobrança; '
-        + 'o gasto só existe quando a cobrança aparecer de verdade.' }),
+      ? tr('A renda entra na projeção dos próximos 12 meses assim que for salva. Ela só vira lançamento de verdade ', 'Saved income appears in the forecast for the next 12 months. It becomes a transaction ')
+        + tr('quando o dinheiro aparecer no extrato — ou no dia certo, se você ligar o lançamento automático acima.', 'when the deposit appears on the statement or on payday with automatic recording.')
+      : tr('Cadastrar uma assinatura NÃO cria lançamento nenhum e não muda nenhum total. Ela projeta a cobrança; ', 'Saved subscriptions add expected charges to the forecast. ')
+        + tr('o gasto só existe quando a cobrança aparecer de verdade.', 'Actual spending changes when the charge is recorded.') }),
   );
 
   const dados = () => ({
@@ -3866,24 +3953,24 @@ function formularioAssinatura(a, preenchido = {}, { tipo = null } = {}) {
   });
 
   const titulo = edicao
-    ? (ehRenda ? 'Editar renda' : 'Editar assinatura')
-    : (ehRenda ? 'Nova renda' : 'Nova assinatura');
+    ? (ehRenda ? tr('Editar renda', 'Edit income') : tr('Editar assinatura', 'Edit subscription'))
+    : (ehRenda ? tr('Nova renda', 'Add income') : tr('Nova assinatura', 'Add subscription'));
 
   modal(titulo, corpo, {
     acoes: [
-      edicao ? botao('Excluir', async () => {
-        const ok = await confirmar('Excluir assinatura',
-          `"${a.nome}" será removida. As ${a.cobrancas_observadas} cobrança(s) já observadas CONTINUAM no extrato — `
-          + 'elas são gastos que aconteceram. Só o vínculo é desfeito.',
-          { rotuloConfirmar: 'Excluir', perigo: true });
+      edicao ? botao(tr('Excluir', 'Delete'), async () => {
+        const ok = await confirmar(tr('Excluir assinatura', 'Delete subscription'),
+          tr('"{nome}" será removida. As {n} cobrança(s) já observadas CONTINUAM no extrato — ', 'Delete "{nome}"? The {n} recorded charges will stay in your history. ', { nome: a.nome, n: a.cobrancas_observadas })
+          + tr('elas são gastos que aconteceram. Só o vínculo é desfeito.', 'Only the links to the subscription are removed.'),
+          { rotuloConfirmar: tr('Excluir', 'Delete'), perigo: true });
         if (!ok) return;
         await api(`/api/assinaturas/${a.assinatura_id}`, { metodo: 'DELETE' });
         fecharModal();
-        aviso('Assinatura excluída. As cobranças observadas foram preservadas.');
+        aviso(tr('Assinatura excluída. As cobranças observadas foram preservadas.', 'Subscription deleted. Recorded charges stay in your history.'));
         await atualizar();
       }, { classe: 'botao--perigo' }) : null,
-      botao('Cancelar', fecharModal, { classe: 'botao--fantasma' }),
-      botao('Salvar', async () => {
+      botao(tr('Cancelar', 'Cancel'), fecharModal, { classe: 'botao--fantasma' }),
+      botao(tr('Salvar', 'Save'), async () => {
         if (edicao) await api(`/api/assinaturas/${a.assinatura_id}`, { metodo: 'PUT', corpo: dados() });
         else await api('/api/assinaturas', { metodo: 'POST', corpo: dados() });
 
@@ -3897,8 +3984,8 @@ function formularioAssinatura(a, preenchido = {}, { tipo = null } = {}) {
 
         fecharModal();
         aviso(provisionadas > 0
-          ? `Salvo. ${provisionadas} lançamento(s) já provisionado(s).`
-          : (edicao ? 'Atualizado.' : 'Criado. Nenhum lançamento foi gerado.'));
+          ? tr('Salvo. {n} lançamento(s) já provisionado(s).', 'Saved. {n} transactions already created.', { n: provisionadas })
+          : (edicao ? tr('Atualizado.', 'Updated.') : tr('Criado. Nenhum lançamento foi gerado.', 'Saved. No transactions were created.')));
         await atualizar();
       }, { classe: 'botao--forte' }),
     ].filter(Boolean),
@@ -3932,17 +4019,17 @@ export function cabecalhoDeTela(titulo, subtitulo, acoes = null) {
   ]);
 }
 
-export function rotuloRegime() {
-  return estado.regime === 'caixa' ? 'regime de caixa' : 'regime de competência';
+export function rotuloRegime(regime = estado.regime) {
+  return regime === 'caixa' ? tr('regime de caixa', 'cash basis') : tr('regime de competência', 'accrual basis');
 }
 
 export function seletorDeRegime() {
   const s = selecao('regime', [
-    { valor: 'competencia', rotulo: 'Regime: competência' },
-    { valor: 'caixa', rotulo: 'Regime: caixa' },
+    { valor: 'competencia', rotulo: tr('Regime: competência', 'Method: accrual') },
+    { valor: 'caixa', rotulo: tr('Regime: caixa', 'Method: cash') },
   ], estado.regime, { class: 'entrada entrada--regime' });
   s.addEventListener('change', () => definirRegime(s.value));
-  s.title = 'Competência: quando o gasto aconteceu. Caixa: quando o dinheiro saiu da conta.';
+  s.title = tr('Competência: quando o gasto aconteceu. Caixa: quando o dinheiro saiu da conta.', 'Accrual uses the transaction date. Cash uses the date money moves in or out of the account.');
   return s;
 }
 

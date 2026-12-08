@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { podeDesativar, mensagemDesativar, textoSessoesEncerradas } from '../src/web/admin-dados.js';
+import {
+  mensagemDesativar, mensagemErroAdmin, podeDesativar, rotuloAcaoAuditoria,
+  rotuloAssociacaoRisco, rotuloEstado, rotuloPlano, textoSessoesEncerradas,
+} from '../src/web/admin-dados.js';
+import { definirIdioma } from '../src/web/idioma.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ler = (nome) => fs.readFileSync(path.join(RAIZ, 'src', 'web', nome), 'utf8');
@@ -68,4 +72,29 @@ test('admin.js nomeia as colunas como a tabela espera e desativa pela rota exist
   const semComentarios = js.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const frases = semComentarios.match(/(['`])[^'`\n]*\S\s[—–]\s\S[^'`\n]*\1/g) ?? [];
   assert.deepEqual(frases, [], 'texto de interface com travessão');
+});
+
+test('rótulos administrativos seguem o idioma e mantêm valores personalizados', () => {
+  try {
+    definirIdioma('en-US');
+    assert.equal(rotuloEstado('inadimplente'), 'Past due');
+    assert.equal(rotuloPlano('ilimitado', 'Ilimitado'), 'Unlimited');
+    assert.equal(rotuloPlano('ilimitado', 'Ilimitado anual'), 'Ilimitado anual');
+    assert.equal(rotuloAcaoAuditoria('licenca:revogar'), 'Revoke license');
+    assert.equal(rotuloAssociacaoRisco('Consulta Stripe 403; conferir objeto no Workbench antes de revisar'),
+      'Stripe lookup returned 403. Check the object in Workbench before reviewing.');
+    assert.match(mensagemDesativar(bia), /^bia@exemplo.com will lose access/);
+    assert.equal(textoSessoesEncerradas(1234), '1,234 sessions ended.');
+    assert.equal(mensagemErroAdmin('e-mail ou senha incorretos', 401), 'Incorrect email or password.');
+    assert.equal(mensagemErroAdmin('falha desconhecida', 503), 'Could not complete the request (error 503).');
+
+    definirIdioma('pt-BR');
+    assert.equal(rotuloEstado('inadimplente'), 'inadimplente');
+    assert.equal(rotuloPlano('ilimitado', 'Ilimitado'), 'Ilimitado');
+    assert.equal(rotuloAcaoAuditoria('licenca:revogar'), 'Revogar licença');
+    assert.equal(mensagemErroAdmin('e-mail ou senha incorretos', 401), 'e-mail ou senha incorretos');
+    assert.equal(mensagemErroAdmin('falha desconhecida', 503), 'falha desconhecida');
+  } finally {
+    definirIdioma('pt-BR');
+  }
 });
