@@ -12,7 +12,7 @@ import { TIPOS, periodoDe, anterior, proximo, rotulo as rotuloDoPeriodo } from '
 import { cartao, valorGrande, pilulas, selo, indicadorOrcamento, barraDeGasto, barrasDoPeriodo, linhaDeLista, vazio, botaoOlho, aplicarOcultos } from './pecas.js';
 import { criarLeitorResumo, lerTipoGuardado } from './resumo-dados.js';
 import { api, estado } from './app.js';
-import { conviteDoTelegram, linkDoTelegram } from './mais.js';
+import { conviteDoTelegram, conviteDoWhatsApp, linkDoTelegram } from './mais.js';
 import { formularioTransacao, TELAS } from './telas.js';
 
 const CHAVE = 'financas.periodo';
@@ -167,6 +167,7 @@ function desenhar(d, hoje) {
   return [
     el('div', { class: 'resumo__coluna' }, [principal, d.orcamento ? indicadorOrcamento(d.orcamento) : null, numeros, cartaoDeDestaque(d, p, hoje), categorias]),
     el('div', { class: 'resumo__coluna' }, [grafico, recentes, cartaoDosCartoes(), conviteDoTelegram(d.assistente),
+      conviteDoWhatsApp(d.assistente),
       link('Ver mais análises', `#/relatorios/por_categoria/periodo/${p.tipo}/${intervalo}`, 'resumo__link resumo__analises')]),
   ];
 }
@@ -181,6 +182,7 @@ function semContas(assistente, eu) {
         ? 'Criar uma conta' : 'Criar sua primeira conta' }),
     })),
     conviteDoTelegram(assistente),
+    conviteDoWhatsApp(assistente),
   ]);
 }
 

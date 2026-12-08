@@ -13,10 +13,12 @@ async function comDocumento(fazer) {
     constructor(tag) { this.tagName = tag; this.childNodes = []; this.attrs = {}; this.dataset = {}; this.style = {}; this.eventos = {}; }
     set textContent(texto) { this.texto = String(texto); this.childNodes = []; }
     get textContent() { return (this.texto ?? '') + this.childNodes.map(n => n.textContent).join(''); }
+    get lastChild() { return this.childNodes.at(-1) ?? null; }
     setAttribute(k, v) { this.attrs[k] = String(v); }
     removeAttribute(k) { delete this.attrs[k]; }
     addEventListener(k, v) { this.eventos[k] = v; }
     appendChild(n) { this.childNodes.push(n); n.parentNode = this; return n; }
+    insertBefore(n, ref) { this.childNodes.splice(this.childNodes.indexOf(ref), 0, n); n.parentNode = this; return n; }
     append(...nos) { nos.filter(Boolean).forEach(n => this.appendChild(n)); }
     replaceChildren(...nos) { this.texto = ''; this.childNodes = []; this.append(...nos); }
     remove() { this.parentNode.childNodes = this.parentNode.childNodes.filter(n => n !== this); }
@@ -56,22 +58,23 @@ test('os pontos de entrada do assistente oferecem somente o Telegram disponível
   assert.equal(mais.linkDoTelegram(assistente, { texto: 'Abrir' }).attrs.href, '#/telegram');
 }));
 
-test('lateral começa sem propaganda e relê capacidade efetiva sem manter convite obsoleto', () => comDocumento(({ lateral, todos }) => {
+test('lateral só oferece os canais liberados para a conta e remove convites obsoletos', () => comDocumento(({ lateral, todos }) => {
   montarCasca({ aoNovoLancamento() {} });
-  const links = () => todos(lateral).filter(n => n.attrs.href === '#/telegram');
-  assert.equal(links().length, 0, 'capacidade ainda não consultada não é disponibilidade');
-  mostrarAssistenteNaLateral({ telegram: { disponivel: true } });
-  assert.equal(links().length, 1);
-  mostrarAssistenteNaLateral({ telegram: { disponivel: false }, ativo: true });
-  assert.equal(links().length, 0);
+  const links = () => todos(lateral).filter(n => n.tagName === 'a').map(n => n.attrs.href);
+  assert.deepEqual(links(), []);
+  mostrarAssistenteNaLateral({ telegram: { disponivel: true }, whatsapp: { disponivel: true } });
+  assert.deepEqual(links(), ['#/telegram']);
+  mostrarAssistenteNaLateral({ whatsapp: { exibivel: true, disponivel: true }, instagram: { exibivel: true, disponivel: true } });
+  assert.deepEqual(links(), ['#/whatsapp']);
   mostrarAssistenteNaLateral(null);
-  assert.equal(links().length, 0);
+  assert.deepEqual(links(), []);
 }));
 
 test('passo legado whatsapp retoma conclusão neutra e conclui sem rede ou convite indisponível', () => comDocumento(({ area, todos, memoria }) => {
   let concluido = 0;
+  const consultaInesperada = () => { throw Error('a conclusão não precisa consultar canal'); };
   assert.equal(iniciarPrimeiroAcesso({ area, estado: { contas: [], info: { banco: { linhas: { transacoes: 0 } } } },
-    tenant: 'teste-ui', api() { throw Error('a conclusão não precisa consultar canal'); },
+    tenant: 'teste-ui', api: consultaInesperada,
     abrirLancamento() { throw Error('não retoma um gasto'); }, aoConcluir() { concluido++; } }), true);
   assert.match(area.textContent, /Passo 3 de 3/);
   assert.match(area.textContent, /Sua conta está pronta/);
@@ -163,12 +166,75 @@ test('a exclusão usa o tenant da sessão multi-assinante', () => {
   }
 });
 
-test('Perfil oferece acesso à tela do Telegram e oculta os canais Meta', () => {
-  for (const canal of ['whatsapp', 'instagram']) {
-    assert.ok(!ORGANIZACAO_PERFIL.some(([rota]) => rota === canal));
-  }
+test('Perfil oferece WhatsApp só após a liberação explícita e mantém Instagram oculto', () => comDocumento(async ({ todos }) => {
   assert.match(ORGANIZACAO_PERFIL.find(([rota]) => rota === 'telegram')[3], /histórico/);
-});
+  const rotas = async (whatsapp) => {
+    const perfil = await mais.renderMais(null, async () => ({ whatsapp, instagram: { exibivel: true, disponivel: true } }));
+    return todos(perfil).map(n => n.attrs.href);
+  };
+  for (const whatsapp of [undefined, { disponivel: true }, { exibivel: 'true', disponivel: true }]) {
+    assert.ok(!(await rotas(whatsapp)).includes('#/whatsapp'));
+  }
+  const visiveis = await rotas({ exibivel: true, disponivel: false, exigePlus: true });
+  assert.ok(visiveis.includes('#/whatsapp'), 'a conta no Básico ainda pode abrir o histórico');
+  assert.ok(!visiveis.includes('#/instagram'));
+}));
+
+test('atalho direto para WhatsApp indisponível não consulta histórico', () => comDocumento(async () => {
+  await assert.rejects(mais.renderWhatsApp(async (rota) => {
+    assert.equal(rota, '/api/assistente');
+    return { whatsapp: { disponivel: true } };
+  }, { aba: 'lancamentos' }), { status: 404 });
+}));
+
+test('WhatsApp vincula no Plus e permite revogar no Básico sem perder o acesso ao histórico', () => comDocumento(async ({ todos }) => {
+  const url = 'https://wa.me/10000000000?text=convite-sintetico';
+  const whatsapp = { exibivel: true, disponivel: true, vinculado: false };
+  const api = async (rota, opcoes) => {
+    if (rota === '/api/assistente') return { whatsapp };
+    if (rota === '/api/assistente/whatsapp/vincular' && opcoes.metodo === 'POST') return { url };
+    if (rota === '/api/assistente/whatsapp/vinculo' && opcoes.metodo === 'DELETE') {
+      whatsapp.vinculado = false;
+      return { vinculado: false };
+    }
+    throw new Error('Rota inesperada');
+  };
+  const tela = await mais.renderWhatsApp(api);
+  const botao = (pagina, nome) => todos(pagina).find(n => n.tagName === 'button' && n.textContent === nome);
+  await botao(tela, 'Gerar link de vínculo').eventos.click();
+  const link = todos(tela).find(n => n.attrs.href === url);
+  assert.equal(link.textContent, 'Abrir no WhatsApp');
+  assert.equal(link.attrs.rel, 'noopener noreferrer');
+  assert.equal(link.focado, true);
+
+  whatsapp.vinculado = true;
+  await botao(tela, 'Verificar vínculo').eventos.click();
+  assert.ok(todos(tela).some(n => n.attrs.href === '#/lancamentos/conferir'));
+
+  whatsapp.disponivel = false;
+  whatsapp.exigePlus = true;
+  const basico = await mais.renderWhatsApp(api);
+  assert.match(basico.textContent, /plano Plus/);
+  assert.equal(botao(basico, 'Gerar link de vínculo'), undefined);
+  await botao(basico, 'Desvincular chat').eventos.click();
+  assert.equal(botao(basico, 'Desvincular chat'), undefined);
+  assert.ok(todos(basico).some(n => n.attrs.href === '#/whatsapp/lancamentos'));
+}));
+
+test('histórico do WhatsApp no Básico abre o lançamento no mesmo editor do extrato', (t) => comDocumento(async ({ todos }) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const lancamento = { transacao_id: 11, descricao: 'Café de teste', data: '2026-12-08', valor_centavos: -500 };
+  const abertos = [];
+  const tela = await mais.renderWhatsApp(async (rota) => {
+    if (rota === '/api/assistente') return { whatsapp: { exibivel: true, exigePlus: true, vinculado: false } };
+    if (rota === '/api/assistente/whatsapp/lancamentos') return { total: 1, linhas: [lancamento] };
+    throw new Error('Rota inesperada');
+  }, { aba: 'lancamentos', abrirLancamento: t => abertos.push(t.transacao_id) });
+  const editar = todos(tela).find(n => n.attrs['aria-label'] === 'Editar lançamento Café de teste');
+  assert.equal(editar.tagName, 'button');
+  editar.eventos.click();
+  assert.deepEqual(abertos, [11]);
+}));
 
 test('Tela do Telegram oferece vínculo só no Plus e mantém o acesso ao histórico no Básico', () => comDocumento(async ({ todos }) => {
   const carregar = (telegram) => mais.renderTelegram(async (rota) => {

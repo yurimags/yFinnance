@@ -12,7 +12,7 @@ import * as F from './formato.js';
 import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
 import { renderPlanos } from './planos.js';
-import { renderMais, renderTelegram, renderAparencia, renderMinhaAssinatura, renderMeusDados, renderSair } from './mais.js';
+import { renderMais, renderTelegram, renderWhatsApp, renderAparencia, renderMinhaAssinatura, renderMeusDados, renderSair } from './mais.js';
 import { renderAtendimento } from './atendimento.js';
 import { abrirLancamento } from './lancamento.js';
 import { criarEnvioIdempotente } from './envio-idempotente.js';
@@ -36,7 +36,7 @@ export const GRUPOS_MENU = [
   { titulo: 'Planejar', telas: ['orcamentos'] },
   { titulo: 'Perfil', telas: ['mais'] },
 ];
-TELAS.mais = { titulo: 'Perfil', tecla: 'M', icone: 'ajustes', render: () => renderMais(estado.assinaturaBloqueada) };
+TELAS.mais = { titulo: 'Perfil', tecla: 'M', icone: 'ajustes', render: () => renderMais(estado.assinaturaBloqueada, api) };
 TELAS['minha-assinatura'] = { titulo: 'Minha assinatura do yFinnance', render: () => renderMinhaAssinatura(api, estado.assinaturaBloqueada) };
 TELAS['meus-dados'] = {
   titulo: 'Meus dados',
@@ -44,6 +44,7 @@ TELAS['meus-dados'] = {
 };
 TELAS.sair = { titulo: 'Sair', render: () => renderSair(sair, estaLogado() && !estado.assinaturaBloqueada ? menuDaConta : null) };
 TELAS.telegram = { titulo: 'Telegram', render: ([aba] = []) => renderTelegram(api, { aba, abrirLancamento }) };
+TELAS.whatsapp = { titulo: 'WhatsApp', render: ([aba] = []) => renderWhatsApp(api, { aba, abrirLancamento }) };
 TELAS.atendimento = { titulo: 'Atendimento', render: () => renderAtendimento(api) };
 TELAS.aparencia = { titulo: 'Aparência', render: () => renderAparencia(preferenciaDeTema(), definirTema) };
 

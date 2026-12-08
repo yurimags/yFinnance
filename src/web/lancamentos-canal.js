@@ -5,7 +5,9 @@ import { cartao, linhaDeLista, vazio } from './pecas.js';
 const TAMANHO_PAGINA = 40;
 const INTERVALO_ATUALIZACAO = 12_000;
 
-export async function renderLancamentosTelegram(api, abrirLancamento) {
+const ROTULOS = { telegram: 'do Telegram', whatsapp: 'do WhatsApp' };
+
+export async function renderLancamentosCanal(api, abrirLancamento, canal) {
   let pagina = 0;
   let versao = 0;
   let dadosAnteriores = '';
@@ -30,7 +32,7 @@ export async function renderLancamentosTelegram(api, abrirLancamento) {
       lista.setAttribute('aria-busy', 'true');
     }
     try {
-      const dados = await api('/api/assistente/telegram/lancamentos', {
+      const dados = await api('/api/assistente/' + canal + '/lancamentos', {
         query: { limite: TAMANHO_PAGINA, deslocamento: destino * TAMANHO_PAGINA },
       });
       if (pedido !== versao || (emSegundoPlano && (!raiz.isConnected || document.querySelector('dialog[open]')))) return;
@@ -41,15 +43,16 @@ export async function renderLancamentosTelegram(api, abrirLancamento) {
       const assinatura = JSON.stringify(dados.linhas);
       if (assinatura !== dadosAnteriores) {
         dadosAnteriores = assinatura;
-        lista.replaceChildren(dados.linhas.length ? el('ul', { class: 'telegram-lancamentos__lista' }, dados.linhas.map((t) => {
+        lista.replaceChildren(dados.linhas.length ? el('ul', { class: 'lancamentos-canal__lista' }, dados.linhas.map((t) => {
           const valor = Number(t.valor_centavos);
           const linha = linhaDeLista({
             titulo: t.descricao, detalhe: [dataCurta(t.data), t.conta_nome, t.categoria_nome].filter(Boolean).join(' · '),
             valor: Math.abs(valor), entrada: valor > 0, aoClicar: () => abrirLancamento(t),
           });
-          linha.setAttribute('aria-label', `Editar lançamento ${t.descricao}`);
+          const acao = t.pagamento_de_fatura_id ? 'Ver pagamento de fatura' : 'Editar lançamento';
+          linha.setAttribute('aria-label', `${acao} ${t.descricao}`);
           return el('li', {}, [linha]);
-        })) : vazio({ titulo: 'Nenhum lançamento do Telegram' }));
+        })) : vazio({ titulo: 'Nenhum lançamento ' + ROTULOS[canal] }));
       }
       paginas.hidden = totalPaginas === 1;
       anterior.disabled = pagina === 0;
@@ -59,7 +62,7 @@ export async function renderLancamentosTelegram(api, abrirLancamento) {
       retry.hidden = true;
     } catch {
       if (pedido === versao && !emSegundoPlano) {
-        aviso.textContent = 'Não foi possível carregar os lançamentos do Telegram.';
+        aviso.textContent = 'Não foi possível carregar os lançamentos ' + ROTULOS[canal] + '.';
         retry.hidden = false;
       }
     } finally {

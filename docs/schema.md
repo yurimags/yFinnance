@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v14**.
+`registro`. Versão atual: **v15**.
 
 | arquivo | o que traz |
 |---|---|
@@ -79,6 +79,7 @@ schema de assinante. Versão atual: **v4**
 | `012-encerramento-atendimento.sql` | encerramento e avaliação cifrada de conversas |
 | `013-uso-logins.sql` | eventos de início de sessão por conta, índices para logins recentes e consulta por conta, RLS forçada e exclusão em cascata com o assinante |
 | `014-adesao-cobranca-live.sql` | estado cifrado da adesão da conta beta à cobrança live, com referência única e exclusão em cascata |
+| `015-whatsapp-entregas.sql` | aliases de identidade WhatsApp em HMAC com RLS e metadados para correlacionar as respostas da Meta |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A
