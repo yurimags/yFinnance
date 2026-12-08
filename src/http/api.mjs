@@ -709,8 +709,9 @@ rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
     throw e;
   }
 
+  const configuracao = await stripe.configuracaoDoCliente(ctx.assinante, ctx.stripe, { buscar: ctx.buscarStripe });
   const sessao = await stripe.criarSessaoDePortal({
-    chave: ctx.stripe?.chaveSecreta ?? '',
+    chave: configuracao?.chaveSecreta ?? '',
     customerId,
     retornoUrl: ctx.resolvedor.origemCadastro
       ? ctx.resolvedor.origemCadastro + '/?conta=' + ctx.tenant
@@ -940,7 +941,14 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
 
   // `verificarAssinatura` lança 400 para corpo que não confere e 500 para
   // configuração faltando — a distinção é o que decide se o Stripe reenvia.
-  stripe.verificarAssinatura(corpo, req.headers['stripe-signature'], segredo);
+  let stripeDoEvento = ctx.stripe;
+  try {
+    stripe.verificarAssinatura(corpo, req.headers['stripe-signature'], segredo);
+  } catch (erro) {
+    if (!ctx.stripe?.sandbox || erro.status !== 400) throw erro;
+    stripeDoEvento = ctx.stripe.sandbox;
+    stripe.verificarAssinatura(corpo, req.headers['stripe-signature'], stripeDoEvento.webhookSecret);
+  }
 
   let evento;
   try {
@@ -955,7 +963,8 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
 
   const cadastroVerificado = Boolean(ctx.resolvedor?.origemCadastro);
   const r = await cobranca.aplicarEvento(ctx.registro, evento, {
-    cadastroVerificado, stripe: ctx.stripe, buscarStripe: ctx.buscarStripe,
+    cadastroVerificado, stripe: stripeDoEvento, buscarStripe: ctx.buscarStripe,
+    preservarContaExistente: stripeDoEvento !== ctx.stripe,
   });
 
   /**

@@ -321,6 +321,22 @@ export function configHospedado(env = process.env) {
   stripe.diasDeTeste = 3;
   stripe.impostoAutomatico = String(env.STRIPE_AUTOMATIC_TAX ?? '').trim() === '1';
 
+  const chaveSandbox = String(env.STRIPE_SANDBOX_SECRET_KEY ?? '').trim();
+  const precoSandbox = String(env.STRIPE_SANDBOX_PRICE_ID ?? '').trim();
+  const webhookSandbox = String(env.STRIPE_SANDBOX_WEBHOOK_SECRET ?? '').trim();
+  if (origemCadastro && (chaveSandbox || precoSandbox || webhookSandbox)) {
+    const priceId = precoSandbox;
+    const webhookSecret = webhookSandbox;
+    if (!/^(?:sk|rk)_test_/.test(chaveSandbox) || !/^price_[A-Za-z0-9]+$/.test(priceId)
+      || !/^whsec_[A-Za-z0-9_]{26,}$/.test(webhookSecret) || !stripe.livemode) {
+      faltando.push('o cadastro sandbox exige chave Stripe de teste, preço, segredo de webhook e origem de cadastro no ambiente live');
+    }
+    stripe.sandbox = {
+      chaveSecreta: chaveSandbox, priceId, webhookSecret, livemode: false,
+      diasDeTeste: stripe.diasDeTeste, impostoAutomatico: false,
+    };
+  }
+
   const assinante = urlCadastro ? '' : String(env.YF_ASSINANTE ?? '').trim().toLowerCase();
   if (assinante && dominioAssinantes) {
     faltando.push(

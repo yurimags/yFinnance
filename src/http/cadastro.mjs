@@ -18,7 +18,8 @@ function opcoes({ ctx, req }) {
   if (!origem || !ctx.registro || req.headers.host !== new URL(origem).host) {
     throw erro(404, 'cadastro indisponível neste endereço');
   }
-  return { origem, chave: ctx.stripe.chaveSecreta, buscar: ctx.buscarStripe ?? undefined };
+  const plano = ctx.stripe.sandbox ?? ctx.stripe;
+  return { plano, origem, chave: plano.chaveSecreta, buscar: ctx.buscarStripe ?? undefined };
 }
 
 function cookieCadastro(prova, segundos) {
@@ -56,8 +57,9 @@ function respostaDaSessao(ctx, conta, sessao) {
 }
 
 export async function oferta({ ctx, req }) {
-  const preco = await stripe.consultarPreco({ ...opcoes({ ctx, req }), priceId: ctx.stripe.priceId });
-  if (!preco?.active || preco.livemode !== ctx.stripe.livemode || !preco.recurring
+  const { plano, ...configuracao } = opcoes({ ctx, req });
+  const preco = await stripe.consultarPreco({ ...configuracao, priceId: plano.priceId });
+  if (!preco?.active || preco.livemode !== plano.livemode || !preco.recurring
     || !Number.isSafeInteger(preco.unit_amount) || preco.unit_amount <= 0
     || typeof preco.product?.name !== 'string' || preco.product.active !== true) {
     throw erro(503, 'O plano de assinatura está indisponível.');
@@ -72,20 +74,21 @@ export async function oferta({ ctx, req }) {
       intervalo: preco.recurring.interval,
       intervalo_total: preco.recurring.interval_count,
     },
-    dias_de_teste: ctx.stripe.diasDeTeste,
+    dias_de_teste: plano.diasDeTeste,
+    teste: plano.livemode === false,
   };
 }
 
 export async function abrirCheckout({ ctx, req, corpo }) {
-  const configuracao = opcoes({ ctx, req });
-  if (String(corpo?.plano ?? '') !== ctx.stripe.priceId) throw erro(400, 'Selecione um plano disponível.');
+  const { plano, ...configuracao } = opcoes({ ctx, req });
+  if (String(corpo?.plano ?? '') !== plano.priceId) throw erro(400, 'Selecione um plano disponível.');
   const prova = lerProva(req) ?? randomBytes(32).toString('hex');
   const sessao = await stripe.criarCheckout({
     ...configuracao,
-    priceId: ctx.stripe.priceId,
+    priceId: plano.priceId,
     referencia: referencia(prova),
-    dias: ctx.stripe.diasDeTeste,
-    impostoAutomatico: ctx.stripe.impostoAutomatico,
+    dias: plano.diasDeTeste,
+    impostoAutomatico: plano.impostoAutomatico,
   });
   let url;
   try { url = new URL(sessao?.url); } catch { throw erro(502, 'O Stripe não retornou o Checkout.'); }
@@ -94,18 +97,25 @@ export async function abrirCheckout({ ctx, req, corpo }) {
 }
 
 export async function concluir({ ctx, req, corpo }) {
-  const configuracao = opcoes({ ctx, req });
+  const { plano, ...configuracao } = opcoes({ ctx, req });
   const prova = lerProva(req);
   if (!prova) throw erro(403, 'Reabra o cadastro no navegador em que iniciou o Checkout.');
   auth.validarSenha(corpo?.senha);
   const sessao = await stripe.consultarCheckout({ ...configuracao, id: corpo?.checkout });
-  if (!stripe.checkoutDoPlano(sessao, ctx.stripe) || sessao.status !== 'complete'
+  if (!stripe.checkoutDoPlano(sessao, plano) || sessao.status !== 'complete'
     || !tokensIguais(referencia(prova), sessao.client_reference_id)
     || !['active', 'trialing'].includes(sessao?.subscription?.status)
     || typeof sessao.customer !== 'string') {
     throw erro(403, 'Não foi possível confirmar o Checkout desta conta.');
   }
   const conta = await assinantes.porCustomerStripe(ctx.registro, sessao.customer);
+  if (!conta) {
+    const email = sessao.customer_details?.email ?? sessao.customer_email;
+    const existente = email && await assinantes.porEmail(ctx.registro, email);
+    if (existente && (ctx.stripe.sandbox || (existente.stripe_customer_id && existente.stripe_customer_id !== sessao.customer))) {
+      throw erro(409, 'Este e-mail já tem uma conta. Entre pela opção “Já tenho uma conta” ou use outro e-mail no cadastro.');
+    }
+  }
   if (!conta || conta.stripe_subscription_id !== sessao.subscription.id || !assinantes.temAcesso(conta)) {
     throw erro(409, 'O Stripe ainda está confirmando a assinatura. Tente novamente em instantes.');
   }

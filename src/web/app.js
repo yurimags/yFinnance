@@ -696,7 +696,9 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
           el('span', { class: 'cadastro__preco', id: 'cadastro-plano-preco' }, [
             el('strong', { texto: moeda.format(plano.centavos / 100) }), el('span', { texto: '/ ' + periodo }),
           ]),
-          el('span', { class: 'cadastro__dica', id: 'cadastro-plano-termos', texto: 'Após o teste, adicione um meio de pagamento para manter o acesso.' }),
+          el('span', { class: 'cadastro__dica', id: 'cadastro-plano-termos', texto: oferta.teste
+            ? 'O Checkout é de teste e não faz cobranças reais.'
+            : 'Após o teste, adicione um meio de pagamento para manter o acesso.' }),
         ]),
       ]));
     } else {

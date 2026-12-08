@@ -37,6 +37,7 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
   };
   let iniciouCheckout = 0;
   const buscarStripe = async (url, opcoes) => {
+    assert.equal(opcoes.headers.Authorization, 'Bearer rk_test_chave_ficticia');
     if (url.includes('/v1/subscriptions/')) {
       return Response.json({ ...checkout.subscription, livemode: false, customer: checkout.customer,
         items: { has_more: false, data: [{ price: { id: priceId }, quantity: 1 }] } });
@@ -61,7 +62,8 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
   };
   const { servidor, ctx } = criarServidor(base, {
     modo: HOSPEDADO, hosts: [host], segredoProvisionamento: 'x'.repeat(SEGREDO_MINIMO),
-    registro, resolvedor, stripe, buscarStripe,
+    registro, resolvedor, buscarStripe,
+    stripe: { chaveSecreta: 'rk_live_ficticia', webhookSecret: 'whsec_live_ficticio', livemode: true, sandbox: stripe },
   });
   const porta = await escutar(servidor, 0);
   ctx.porta = porta;
@@ -132,6 +134,16 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
     assert.ok(renovado.json.access);
     const contas = await pedir('/api/t/' + tenant + '/contas', { headers: { Authorization: 'Bearer ' + renovado.json.access } });
     assert.equal(contas.status, 200, contas.corpo);
+    const clienteOriginal = checkout.customer;
+    checkout.customer = 'cus_cadastro_duplicado';
+    try {
+      const duplicado = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
+      assert.equal(duplicado.status, 409, duplicado.corpo);
+      assert.match(duplicado.json.erro, /Este e-mail já tem uma conta/);
+    } finally {
+      checkout.customer = clienteOriginal;
+    }
+
     const retornou = await pedir('/api/cadastro/entrar', { corpo: { email: checkout.customer_details.email, senha: cadastro.senha } });
     assert.equal(retornou.status, 200, retornou.corpo);
     assert.equal(retornou.json.destino, concluido.json.destino);

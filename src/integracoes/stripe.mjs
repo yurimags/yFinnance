@@ -421,12 +421,32 @@ export function consultarAssinatura({ subscriptionId, ...opcoes }) {
 
 const idStripe = (v) => typeof v === 'string' ? v : v?.id;
 
+/** A produção pode ter clientes live e contas novas criadas no sandbox. */
+export async function configuracaoDoCliente(assinante, stripe, { buscar } = {}) {
+  if (!stripe?.sandbox || !assinante?.stripe_subscription_id) return stripe;
+  const { sandbox } = stripe;
+  try {
+    const atual = await consultarAssinatura({
+      subscriptionId: assinante.stripe_subscription_id, chave: sandbox.chaveSecreta, buscar,
+    });
+    if (atual?.id !== assinante.stripe_subscription_id || atual.livemode !== false
+      || !assinante.stripe_customer_id || idStripe(atual.customer) !== assinante.stripe_customer_id) {
+      throw new ErroDeStripe('O Stripe não confirmou o vínculo desta assinatura.', { status: 502 });
+    }
+    return sandbox;
+  } catch (erro) {
+    if (erro.statusDoStripe !== 404) throw erro;
+    return stripe;
+  }
+}
+
 /** Estado local cancelado não comprova que a cobrança remota terminou. */
 export async function cancelarAntesDeExcluir({ assinante, stripe, buscar = globalThis.fetch }) {
   if (!assinante?.stripe_subscription_id) return { semAssinatura: true };
-  const opcoes = { chave: stripe?.chaveSecreta, subscriptionId: assinante.stripe_subscription_id, buscar };
+  const configuracao = await configuracaoDoCliente(assinante, stripe, { buscar });
+  const opcoes = { chave: configuracao?.chaveSecreta, subscriptionId: assinante.stripe_subscription_id, buscar };
   const atual = await consultarAssinatura(opcoes);
-  if (atual?.id !== assinante.stripe_subscription_id || atual?.livemode !== stripe?.livemode
+  if (atual?.id !== assinante.stripe_subscription_id || atual?.livemode !== configuracao?.livemode
     || !assinante.stripe_customer_id || idStripe(atual.customer) !== assinante.stripe_customer_id) {
     throw new ErroDeStripe('Não foi possível confirmar o vínculo da assinatura para cancelar.', { status: 502 });
   }

@@ -80,7 +80,7 @@ function ehEventoRepetido(e) {
  * e-mail no Stripe, e aí o e-mail apontaria para o assinante errado enquanto o
  * `customer_id` — que não muda — apontaria para o certo.
  */
-async function acharAssinante(db, intencao, { cadastroVerificado, checkout }) {
+async function acharAssinante(db, intencao, { cadastroVerificado, checkout, preservarContaExistente }) {
   if (intencao.subscriptionId) {
     const porAssinatura = await db.um(
       'select * from assinantes where stripe_subscription_id = $1',
@@ -126,7 +126,7 @@ async function acharAssinante(db, intencao, { cadastroVerificado, checkout }) {
         && intencao.customerId
         && porEmail.stripe_customer_id !== intencao.customerId
         && (cadastroVerificado || porEmail.estado === 'ativa');
-      if (vinculadoAOutro) return { ...porEmail, [CONFLITO_DE_VINCULO]: true };
+      if (vinculadoAOutro || preservarContaExistente) return { ...porEmail, [CONFLITO_DE_VINCULO]: true };
       return porEmail;
     }
   }
@@ -151,7 +151,7 @@ export function comClienteStripeBloqueado(db, customerId, executar) {
  * `{ novo: false }` significa "já processado antes": a rota responde 200 e não
  * reprocessa. Responder erro aqui faria o Stripe reenviar para sempre.
  */
-export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVerificado = false, stripe = null, buscarStripe = undefined } = {}) {
+export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVerificado = false, stripe = null, buscarStripe = undefined, preservarContaExistente = false } = {}) {
   if (TIPOS_RISCO.includes(evento?.type)) return aplicarRisco(db, evento, {stripe,buscarStripe});
   let intencao = interpretarEvento(evento);
   const checkout = intencao.tipo === 'checkout.session.completed' || intencao.tipo === 'checkout.session.async_payment_succeeded';
@@ -210,7 +210,7 @@ export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVe
         }
       }
 
-      let assinante = await acharAssinante(b, intencao, { cadastroVerificado, checkout });
+      let assinante = await acharAssinante(b, intencao, { cadastroVerificado, checkout, preservarContaExistente });
 
       if (assinante?.[CONFLITO_DE_VINCULO]) {
         // Registrado COM o tenant: é por ele que o operador acha de quem é a
