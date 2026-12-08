@@ -8,8 +8,31 @@ import { criar as criarAssinante, porEmail as assinantePorEmail } from '../src/c
 import { novoIdDeTenant } from '../src/core/tenant.mjs';
 import { registrar_ } from '../src/dominio/auth.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
+import { oferta } from '../src/http/cadastro.mjs';
 import { assinar } from '../src/integracoes/stripe.mjs';
 import { fecharBanco, prepararDeTeste, registroMigrado } from './ajuda.mjs';
+
+test('o cadastro pode usar o plano live sem retirar as credenciais sandbox das contas antigas', async () => {
+  const host = 'yf-cadastro.exemplo.com';
+  const sandbox = { priceId: 'price_teste', chaveSecreta: 'rk_test_sintetica', livemode: false, diasDeTeste: 3 };
+  const stripe = { priceId: 'price_real', chaveSecreta: 'rk_live_sintetica', livemode: true, diasDeTeste: 3, sandbox };
+  const ctx = {
+    stripe, registro: {}, resolvedor: { origemCadastro: 'https://' + host },
+    buscarStripe: async (url, { headers }) => {
+      const plano = stripe.cadastroLive ? stripe : sandbox;
+      assert.equal(new URL(url).pathname, '/v1/prices/' + plano.priceId);
+      assert.equal(headers.Authorization, 'Bearer ' + plano.chaveSecreta);
+      return Response.json({
+        id: plano.priceId, active: true, livemode: plano.livemode, unit_amount: 990, currency: 'brl',
+        recurring: { interval: 'month', interval_count: 1 }, product: { name: 'Essencial', active: true },
+      });
+    },
+  };
+  const req = { headers: { host } };
+  assert.equal((await oferta({ ctx, req })).teste, true);
+  stripe.cadastroLive = true;
+  assert.equal((await oferta({ ctx, req })).teste, false);
+});
 
 test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e renovação da sessão', async () => {
   const host = 'yf-cadastro.exemplo.com';

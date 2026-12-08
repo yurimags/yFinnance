@@ -12,7 +12,7 @@ import { TIPOS, periodoDe, anterior, proximo, rotulo as rotuloDoPeriodo } from '
 import { cartao, valorGrande, pilulas, selo, indicadorOrcamento, barraDeGasto, barrasDoPeriodo, linhaDeLista, vazio, botaoOlho, aplicarOcultos } from './pecas.js';
 import { criarLeitorResumo, lerTipoGuardado } from './resumo-dados.js';
 import { api, estado } from './app.js';
-import { conviteDoWhatsApp, linkDoWhatsApp } from './mais.js';
+import { conviteDoTelegram, linkDoTelegram } from './mais.js';
 import { formularioTransacao, TELAS } from './telas.js';
 
 const CHAVE = 'financas.periodo';
@@ -53,7 +53,7 @@ function topoInicio(eu, assistente) {
       el('a', { class: 'inicio-avatar tocavel', href: '#/mais', 'aria-label': 'Abrir o Perfil', texto: inicial }),
       el('div', { class: 'inicio-topo__acoes' }, [
         botaoOlho({ classe: 'inicio-topo__botao' }),
-        linkDoWhatsApp(assistente, { class: 'inicio-topo__botao tocavel', 'aria-label': 'Assistente por mensagem' }, [icone('sino', { tamanho: 22 })]),
+        linkDoTelegram(assistente, { class: 'inicio-topo__botao tocavel', 'aria-label': 'Configurar Telegram' }, [icone('sino', { tamanho: 22 })]),
       ]),
     ]),
     el('h1', { class: 'resumo__saudacao inicio-ola', texto: nome ? `Olá, ${nome}` : 'Olá!' }),
@@ -166,7 +166,7 @@ function desenhar(d, hoje) {
 
   return [
     el('div', { class: 'resumo__coluna' }, [principal, d.orcamento ? indicadorOrcamento(d.orcamento) : null, numeros, cartaoDeDestaque(d, p, hoje), categorias]),
-    el('div', { class: 'resumo__coluna' }, [grafico, recentes, cartaoDosCartoes(), conviteDoWhatsApp(d.assistente),
+    el('div', { class: 'resumo__coluna' }, [grafico, recentes, cartaoDosCartoes(), conviteDoTelegram(d.assistente),
       link('Ver mais análises', `#/relatorios/por_categoria/periodo/${p.tipo}/${intervalo}`, 'resumo__link resumo__analises')]),
   ];
 }
@@ -180,7 +180,7 @@ function semContas(assistente, eu) {
       acao: el('a', { class: 'acao', href: '#/contas', texto: estado.contas.length
         ? 'Criar uma conta' : 'Criar sua primeira conta' }),
     })),
-    conviteDoWhatsApp(assistente),
+    conviteDoTelegram(assistente),
   ]);
 }
 

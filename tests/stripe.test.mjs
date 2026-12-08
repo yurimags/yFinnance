@@ -33,6 +33,7 @@ import {
   TIPOS_TRATADOS,
   chamar,
   criarSessaoDePortal,
+  configuracaoDoCliente,
   ErroDeStripe,
   TOLERANCIA_S,
   BASE,
@@ -388,6 +389,22 @@ test('PORTAL: a sessão do portal leva o cliente e a URL de volta, e nada mais',
   await criarSessaoDePortal({ chave: 'sk_test_x', customerId: 'cus_1', retornoUrl: 'https://exemplo.com/', buscar });
   assert.equal(chamadas[0].url, `${BASE}/v1/billing_portal/sessions`);
   assert.equal(chamadas[0].opcoes.body, 'customer=cus_1&return_url=https%3A%2F%2Fexemplo.com%2F');
+});
+
+test('PORTAL: na configuração dupla, só escolhe um modo com vínculo confirmado', async () => {
+  const sandbox = { chaveSecreta: 'rk_test_sintetica', livemode: false };
+  const live = { chaveSecreta: 'rk_live_sintetica', livemode: true, sandbox };
+  const assinante = { stripe_subscription_id: 'sub_1', stripe_customer_id: 'cus_1' };
+  for (const esperado of [sandbox, live]) {
+    const buscar = async (_url, { headers }) => headers.Authorization === 'Bearer ' + esperado.chaveSecreta
+      ? Response.json({ id: 'sub_1', customer: 'cus_1', livemode: esperado.livemode })
+      : Response.json({}, { status: 404 });
+    assert.equal(await configuracaoDoCliente(assinante, live, { buscar }), esperado);
+  }
+  const buscar = async (_url, { headers }) => headers.Authorization === 'Bearer ' + sandbox.chaveSecreta
+    ? Response.json({}, { status: 404 })
+    : Response.json({ id: 'sub_1', customer: 'cus_outro', livemode: true });
+  await assert.rejects(configuracaoDoCliente(assinante, live, { buscar }), /não confirmou o vínculo/);
 });
 
 test('REDE: sem `fetch` disponível, o erro é nosso (500) e não uma exceção crua', async () => {

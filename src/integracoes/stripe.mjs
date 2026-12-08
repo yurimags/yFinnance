@@ -425,18 +425,21 @@ const idStripe = (v) => typeof v === 'string' ? v : v?.id;
 export async function configuracaoDoCliente(assinante, stripe, { buscar } = {}) {
   if (!stripe?.sandbox || !assinante?.stripe_subscription_id) return stripe;
   const { sandbox } = stripe;
-  try {
+  const consultar = async (configuracao) => {
     const atual = await consultarAssinatura({
-      subscriptionId: assinante.stripe_subscription_id, chave: sandbox.chaveSecreta, buscar,
+      subscriptionId: assinante.stripe_subscription_id, chave: configuracao.chaveSecreta, buscar,
     });
-    if (atual?.id !== assinante.stripe_subscription_id || atual.livemode !== false
+    if (atual?.id !== assinante.stripe_subscription_id || atual.livemode !== configuracao.livemode
       || !assinante.stripe_customer_id || idStripe(atual.customer) !== assinante.stripe_customer_id) {
       throw new ErroDeStripe('O Stripe não confirmou o vínculo desta assinatura.', { status: 502 });
     }
-    return sandbox;
+    return configuracao;
+  };
+  try {
+    return await consultar(sandbox);
   } catch (erro) {
     if (erro.statusDoStripe !== 404) throw erro;
-    return stripe;
+    return consultar(stripe);
   }
 }
 

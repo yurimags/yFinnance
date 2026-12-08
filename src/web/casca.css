@@ -37,10 +37,9 @@ body.sem-casca .tela-erro { width: min(520px, calc(100% - 32px)); margin: 32px a
 .lateral-acoes { display: grid; gap: 16px; margin-top: auto; padding-top: 32px; }
 .lateral-acoes .acao { background: var(--branco); color: var(--meia-noite); font-size: 15px; }
 .lateral-acoes .acao:hover { background: var(--meia-noite-claro); }
-.convite-whatsapp { padding: 18px; font-size: 13.5px; color: var(--lateral-suave); background: var(--marca-vidro); box-shadow: none; border-radius: 20px; }
-.convite-whatsapp strong { display: block; margin-bottom: 4px; color: var(--sobre-lateral); font-family: var(--letra-destaque); font-size: 14.5px; font-weight: 700; }
-.convite-whatsapp p { margin: 0 0 4px; line-height: 1.45; }
-.convite-whatsapp .mais-link { min-height: 36px; color: var(--sobre-lateral); font-size: 13.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.convite-telegram { padding: 18px; font-size: 13.5px; color: var(--lateral-suave); background: var(--marca-vidro); box-shadow: none; border-radius: 20px; }
+.convite-telegram strong { display: block; margin-bottom: 4px; color: var(--sobre-lateral); font-family: var(--letra-destaque); font-size: 14.5px; font-weight: 700; }
+.convite-telegram .mais-link { min-height: 36px; color: var(--sobre-lateral); font-size: 13.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .barra-inferior { display: none; }
 body.sem-casca .lateral, body.sem-casca .barra-inferior { display: none; }
 body.sem-casca .principal { margin-left: 0; }

@@ -42,26 +42,26 @@ function comDocumento(fazer) {
   }
 }
 
-test('canal ausente, falso ou ilegível não convida WhatsApp; true conserva o convite', () => comDocumento(({ todos }) => {
-  for (const assistente of [undefined, null, {}, { ativo: true }, { whatsapp: {} },
-    { whatsapp: { disponivel: false } }, { whatsapp: { disponivel: 'true' } }]) {
-    assert.equal(mais.conviteDoWhatsApp(assistente), null);
-    assert.equal(mais.linkDoWhatsApp(assistente, { texto: 'Abrir' }), null);
+test('os pontos de entrada do assistente oferecem somente o Telegram disponível', () => comDocumento(({ todos }) => {
+  for (const assistente of [undefined, null, {}, { whatsapp: { disponivel: true }, instagram: { disponivel: true } },
+    { telegram: { disponivel: false } }, { telegram: { disponivel: 'true' } }]) {
+    assert.equal(mais.conviteDoTelegram(assistente), null);
+    assert.equal(mais.linkDoTelegram(assistente, { texto: 'Abrir' }), null);
   }
-  const assistente = { whatsapp: { disponivel: true } };
-  const convite = mais.conviteDoWhatsApp(assistente);
-  assert.match(convite.textContent, /WhatsApp/);
-  assert.ok(todos(convite).some(n => n.attrs.href === '#/whatsapp'));
-  assert.equal(mais.linkDoWhatsApp(assistente, { texto: 'Abrir' }).attrs.href, '#/whatsapp');
+  const assistente = { telegram: { disponivel: true } };
+  const convite = mais.conviteDoTelegram(assistente);
+  assert.match(convite.textContent, /Telegram/);
+  assert.ok(todos(convite).some(n => n.attrs.href === '#/telegram'));
+  assert.equal(mais.linkDoTelegram(assistente, { texto: 'Abrir' }).attrs.href, '#/telegram');
 }));
 
 test('lateral começa sem propaganda e relê capacidade efetiva sem manter convite obsoleto', () => comDocumento(({ lateral, todos }) => {
   montarCasca({ aoNovoLancamento() {} });
-  const links = () => todos(lateral).filter(n => n.attrs.href === '#/whatsapp');
+  const links = () => todos(lateral).filter(n => n.attrs.href === '#/telegram');
   assert.equal(links().length, 0, 'capacidade ainda não consultada não é disponibilidade');
-  mostrarAssistenteNaLateral({ whatsapp: { disponivel: true } });
+  mostrarAssistenteNaLateral({ telegram: { disponivel: true } });
   assert.equal(links().length, 1);
-  mostrarAssistenteNaLateral({ whatsapp: { disponivel: false }, ativo: true });
+  mostrarAssistenteNaLateral({ telegram: { disponivel: false }, ativo: true });
   assert.equal(links().length, 0);
   mostrarAssistenteNaLateral(null);
   assert.equal(links().length, 0);
@@ -100,14 +100,9 @@ test('a exclusão usa o tenant da sessão multi-assinante', () => {
   }
 });
 
-test('Perfil mantém os canais Meta visíveis sem prometer vínculo neste lançamento', () => {
-  // Conteúdo público da navegação: o adiamento não pode apagar o canal nem
-  // trocar o convite funcional do Telegram pelo aviso dos canais futuros.
+test('Perfil oferece o vínculo do Telegram e oculta os canais Meta', () => {
   for (const canal of ['whatsapp', 'instagram']) {
-    const entrada = ORGANIZACAO_PERFIL.find(([rota]) => rota === canal);
-    assert.ok(entrada, `o canal ${canal} sumiu da navegação`);
-    assert.match(entrada[3], /Indisponível neste lançamento/);
-    assert.doesNotMatch(entrada[3], /Vincule|envie comprovantes/i);
+    assert.ok(!ORGANIZACAO_PERFIL.some(([rota]) => rota === canal));
   }
   assert.match(ORGANIZACAO_PERFIL.find(([rota]) => rota === 'telegram')[3], /Vincule um chat/);
 });

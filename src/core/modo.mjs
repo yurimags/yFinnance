@@ -320,6 +320,10 @@ export function configHospedado(env = process.env) {
   stripe.livemode = stripe.chaveSecreta.includes('_live_');
   stripe.diasDeTeste = 3;
   stripe.impostoAutomatico = String(env.STRIPE_AUTOMATIC_TAX ?? '').trim() === '1';
+  stripe.cadastroLive = String(env.STRIPE_CADASTRO_LIVE ?? '').trim() === '1';
+  if (stripe.cadastroLive && (!origemCadastro || !stripe.livemode)) {
+    faltando.push('STRIPE_CADASTRO_LIVE exige chave Stripe live e origem de cadastro');
+  }
 
   const chaveSandbox = String(env.STRIPE_SANDBOX_SECRET_KEY ?? '').trim();
   const precoSandbox = String(env.STRIPE_SANDBOX_PRICE_ID ?? '').trim();

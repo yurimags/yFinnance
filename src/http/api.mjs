@@ -698,18 +698,18 @@ rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
   }
 
   const customerId = ctx.assinante.stripe_customer_id;
-  if (!customerId) {
+  if (!customerId || (ctx.stripe?.sandbox && !ctx.assinante.stripe_subscription_id)) {
     /**
      * Assinante criado no registro e ainda sem `customer` do Stripe. Acontece
      * na janela entre `checkout.session.completed` e o primeiro evento de
      * assinatura, e é 409 e não 500: não é defeito, é cedo demais.
      */
-    const e = new Error('ainda não há cliente do Stripe associado a esta conta; tente em alguns instantes');
+    const e = new Error('O Stripe ainda não confirmou a assinatura desta conta. Tente em alguns instantes.');
     e.status = 409;
     throw e;
   }
 
-  const configuracao = await stripe.configuracaoDoCliente(ctx.assinante, ctx.stripe, { buscar: ctx.buscarStripe });
+  const configuracao = await stripe.configuracaoDoCliente(ctx.assinante, ctx.stripe, { buscar: ctx.buscarStripe ?? undefined });
   const sessao = await stripe.criarSessaoDePortal({
     chave: configuracao?.chaveSecreta ?? '',
     customerId,
@@ -962,19 +962,19 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   }
 
   const origemCadastro = ctx.resolvedor?.origemCadastro;
-  // O Stripe entrega o mesmo evento a todos os webhooks do sandbox. A URL
-  // gerada pelo app determina qual projeto pode provisionar esse Checkout.
-  const configuracao = stripeDoEvento?.livemode === false
+  // Cada Checkout público deve pertencer à origem que pode provisioná-lo.
+  const configuracao = stripeDoEvento?.livemode === false || stripeDoEvento?.cadastroLive
     ? { ...stripeDoEvento, origem: origemCadastro } : stripeDoEvento;
   let emailLegado = null;
-  if (configuracao?.livemode === false && ctx.resolvedor?.assinanteLegado
+  if (origemCadastro && ctx.resolvedor?.assinanteLegado
     && typeof evento?.type === 'string' && evento.type.startsWith('checkout.session.')) {
     const { email } = stripe.interpretarEvento(evento);
     if (await cadastro.resolverEmailLegado(ctx, email)) emailLegado = email.trim().toLowerCase();
   }
   const r = await cobranca.aplicarEvento(ctx.registro, evento, {
     cadastroVerificado: Boolean(origemCadastro), stripe: configuracao, buscarStripe: ctx.buscarStripe,
-    preservarContaExistente: stripeDoEvento !== ctx.stripe, emailLegado,
+    preservarContaExistente: stripeDoEvento !== ctx.stripe || stripeDoEvento?.cadastroLive === true, emailLegado,
+    permitirNovoCadastro: stripeDoEvento === ctx.stripe || !ctx.stripe.cadastroLive,
   });
 
   /**

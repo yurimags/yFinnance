@@ -151,7 +151,7 @@ export function comClienteStripeBloqueado(db, customerId, executar) {
  * `{ novo: false }` significa "já processado antes": a rota responde 200 e não
  * reprocessa. Responder erro aqui faria o Stripe reenviar para sempre.
  */
-export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVerificado = false, stripe = null, buscarStripe = undefined, preservarContaExistente = false, emailLegado = null } = {}) {
+export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVerificado = false, stripe = null, buscarStripe = undefined, preservarContaExistente = false, emailLegado = null, permitirNovoCadastro = true } = {}) {
   if (TIPOS_RISCO.includes(evento?.type)) return aplicarRisco(db, evento, {stripe,buscarStripe});
   let intencao = interpretarEvento(evento);
   const checkout = intencao.tipo === 'checkout.session.completed' || intencao.tipo === 'checkout.session.async_payment_succeeded';
@@ -244,7 +244,7 @@ export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVe
        * e nunca usou, e faria a entrega do webhook depender de DDL, que é o
        * oposto de "responda rápido".
        */
-      if (!assinante && intencao.estado === 'ativa' && intencao.email && checkout) {
+      if (permitirNovoCadastro && !assinante && intencao.estado === 'ativa' && intencao.email && checkout) {
         if (emailLegado === String(intencao.email).trim().toLowerCase()) {
           await b.executar('update stripe_eventos set motivo = $1 where event_id = $2', ['e-mail de uma conta existente', intencao.id]);
           return { ...intencao, novo: true, aplicado: false, tenant: null };

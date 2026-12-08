@@ -2,22 +2,19 @@ import { el, icone, modal, fecharModal, baixarArquivo, aviso } from './component
 import { botaoAcao, cartao } from './pecas.js';
 import { TEMAS } from './tema.js';
 
-export const CONVITE_WHATSAPP = 'Confira no Perfil se o WhatsApp está disponível para sua conta.';
-export const ROTA_WHATSAPP = '#/whatsapp';
 export const ROTA_TELEGRAM = '#/telegram';
 
 /** Disponibilidade vem de /api/assistente; ausência/falha nunca é convite. */
-export function linkDoWhatsApp(assistente, atributos = {}, filhos = []) {
-  return assistente?.whatsapp?.disponivel === true
-    ? el('a', { ...atributos, href: ROTA_WHATSAPP }, filhos) : null;
+export function linkDoTelegram(assistente, atributos = {}, filhos = []) {
+  return assistente?.telegram?.disponivel === true
+    ? el('a', { ...atributos, href: ROTA_TELEGRAM }, filhos) : null;
 }
 
-export function conviteDoWhatsApp(assistente, { classe = 'resumo__convite' } = {}) {
-  const abrir = linkDoWhatsApp(assistente, { class: 'mais-link', texto: 'Ver disponibilidade do WhatsApp' });
+export function conviteDoTelegram(assistente, { classe = 'resumo__convite' } = {}) {
+  const abrir = linkDoTelegram(assistente, { class: 'mais-link', texto: 'Configurar Telegram' });
   if (!abrir) return null;
   return cartao([
-    el('strong', { texto: 'Seu dinheiro, por mensagem' }),
-    el('p', { texto: CONVITE_WHATSAPP }),
+    el('strong', { texto: 'Comprovantes pelo Telegram' }),
     abrir,
   ], { classe });
 }
@@ -35,8 +32,6 @@ export const ORGANIZACAO_PERFIL = [
   ['contas', 'contas', 'Contas e cartões', 'Veja saldos e organize seus cartões.'],
   ['categorias', 'categorias', 'Categorias', 'Organize seus gastos e entradas.'],
   ['telegram', 'entrada', 'Telegram', 'Vincule um chat para enviar comprovantes.'],
-  ['whatsapp', 'entrada', 'WhatsApp', 'Indisponível neste lançamento.'],
-  ['instagram', 'entrada', 'Instagram', 'Indisponível neste lançamento.'],
 ];
 
 const assinatura = ['minha-assinatura', 'cartao', 'Minha assinatura do yFinnance', 'Gerencie pagamentos e faturas.'];
@@ -103,60 +98,6 @@ export function paginaMais(titulo, conteudo, subtitulo = null) {
     ]),
     ...[].concat(conteudo),
   ]);
-}
-
-export async function renderCanalMeta(chamarApi, canal) {
-  const nome = canal === 'whatsapp' ? 'WhatsApp' : 'Instagram';
-  const status = el('p', { role: 'status' });
-  const convite = el('div', { class: 'lancamento' });
-  const acoes = el('div', { class: 'conferir__acoes' });
-
-  async function carregar() {
-    convite.replaceChildren();
-    acoes.replaceChildren();
-    const assistente = await chamarApi('/api/assistente').catch(() => null);
-    if (!assistente) {
-      status.textContent = 'Não foi possível consultar o vínculo.';
-      acoes.append(botaoAcao('Tentar de novo', carregar, { secundario: true }));
-      return;
-    }
-    if (!assistente[canal]?.disponivel) {
-      status.textContent = 'A conexão com o ' + nome + ' está indisponível.';
-      return;
-    }
-    if (assistente[canal].vinculado) {
-      status.textContent = 'Chat vinculado. Envie o comprovante e confirme a prévia no yFinnance.';
-      acoes.append(
-        el('a', { href: '#/transacoes/conferir', class: 'mais-link', texto: 'Abrir prévias' }),
-        el('a', { href: '#/transacoes/importar', class: 'mais-link', texto: 'Importar arquivo' }),
-        botaoAcao('Desvincular chat', async () => {
-          await chamarApi('/api/assistente/' + canal + '/vinculo', { metodo: 'DELETE' });
-          await carregar();
-        }, { secundario: true }),
-      );
-      return;
-    }
-    status.textContent = 'Emita um convite para vincular o chat à sua conta.';
-    acoes.append(
-      botaoAcao('Gerar convite', async () => {
-        const r = await chamarApi('/api/assistente/' + canal + '/vincular', { metodo: 'POST' });
-        const dica = canal === 'instagram' ? 'Copie o comando abaixo e envie no chat em até cinco minutos.'
-          : 'Abra o chat e envie a mensagem preenchida em até cinco minutos.';
-        convite.replaceChildren(
-          el('p', { texto: dica }),
-          canal === 'instagram' ? el('input', { type: 'text', readonly: '',
-            value: r.comando, 'aria-label': 'Comando de vínculo' }) : null,
-          el('a', { href: r.url, class: 'mais-link', target: '_blank', rel: 'noopener noreferrer',
-            texto: 'Abrir o chat no ' + nome }),
-        );
-      }),
-      botaoAcao('Verificar vínculo', carregar, { secundario: true }),
-      el('a', { href: '#/transacoes/importar', class: 'mais-link', texto: 'Importar arquivo' }),
-    );
-  }
-
-  await carregar();
-  return paginaMais(nome, cartao([status, convite, acoes], { titulo: 'Chat do assistente', classe: 'mais-cartao' }));
 }
 
 export async function renderTelegram(chamarApi) {

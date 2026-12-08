@@ -13,12 +13,14 @@ function erro(status, mensagem) {
   return Object.assign(new Error(mensagem), { status });
 }
 
-function opcoes({ ctx, req }) {
+function opcoes({ ctx, req }, checkout) {
   const origem = ctx.resolvedor?.origemCadastro;
   if (!origem || !ctx.registro || req.headers.host !== new URL(origem).host) {
     throw erro(404, 'cadastro indisponível neste endereço');
   }
-  const plano = ctx.stripe.sandbox ?? ctx.stripe;
+  const { stripe } = ctx;
+  const sandbox = !stripe.cadastroLive || (typeof checkout === 'string' && checkout.startsWith('cs_test_'));
+  const plano = (sandbox && stripe.sandbox) || stripe;
   return { plano, origem, chave: plano.chaveSecreta, buscar: ctx.buscarStripe ?? undefined };
 }
 
@@ -124,7 +126,7 @@ export async function abrirCheckout({ ctx, req, corpo }) {
 }
 
 export async function concluir({ ctx, req, corpo }) {
-  const { plano, ...configuracao } = opcoes({ ctx, req });
+  const { plano, ...configuracao } = opcoes({ ctx, req }, corpo?.checkout);
   const prova = lerProva(req);
   if (!prova) throw erro(403, 'Reabra o cadastro no navegador em que iniciou o Checkout.');
   auth.validarSenha(corpo?.senha);

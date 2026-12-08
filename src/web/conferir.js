@@ -12,7 +12,7 @@ import * as F from './formato.js';
 import { cartao, folha, vazio, botaoAcao } from './pecas.js';
 import { api, estado, atualizar } from './app.js';
 import { abasDeLancamentos } from './lancamentos.js';
-import { linkDoWhatsApp, ROTA_TELEGRAM } from './mais.js';
+import { linkDoTelegram, ROTA_TELEGRAM } from './mais.js';
 
 const CANAIS = { telegram: 'pelo Telegram', whatsapp: 'pelo WhatsApp', instagram: 'pelo Instagram', manual: 'pelo app' };
 
@@ -262,7 +262,7 @@ export async function renderConferir() {
         : cartao(vazio({
           titulo: 'Nada para conferir',
           texto: 'Quando o assistente tiver dúvida sobre uma mensagem sua, ela aparece aqui para você confirmar.',
-          acao: linkDoWhatsApp(assistente, { class: 'acao acao--secundaria', texto: 'Conectar o WhatsApp' }),
+          acao: linkDoTelegram(assistente, { class: 'acao acao--secundaria', texto: 'Configurar Telegram' }),
         })));
     } catch (e) {
       if (minha !== versao) return;
