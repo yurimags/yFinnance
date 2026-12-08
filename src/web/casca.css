@@ -206,6 +206,11 @@ body.sem-casca .principal { margin-left: 0; }
 .cadastro__grade-planos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr)); gap: 10px; }
 .cadastro__grade-planos .cadastro__plano { align-content: start; gap: 8px; padding: 12px; }
 .cadastro__grade-planos .cadastro__preco strong { font-size: 26px; }
+.cadastro__oferta { display: grid; gap: .65rem; padding: .9rem 0; }
+.cadastro__oferta + .cadastro__oferta { border-top: 1px solid var(--linha); margin-top: .25rem; }
+.cadastro__oferta :is(h2, p) { margin: 0; }
+.cadastro__beneficio-plus { font-weight: 600; }
+.cadastro__maior-economia { justify-self: start; padding: .2rem .5rem; border-radius: .5rem; background: var(--acao); color: var(--sobre-acao); font-size: .8rem; }
 .cadastro__plano-detalhes { display: grid; gap: 6px; }
 .cadastro__planos > .cadastro__dica { margin: 10px 0 0; }
 .cadastro__plano {

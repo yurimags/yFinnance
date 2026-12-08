@@ -186,6 +186,22 @@ export function configHospedado(env = process.env) {
       stripe.precosDeCadastro = ids;
     }
   }
+  const basico = String(env.STRIPE_BASICO_PRECOS ?? '').trim();
+  const plus = String(env.STRIPE_PLUS_PRECOS ?? '').trim();
+  if (basico || plus) {
+    const separar = (texto) => texto.split(',').map((id) => id.trim());
+    const precosBasico = separar(basico);
+    const precosPlus = separar(plus);
+    const anteriores = [stripe.priceId, ...(stripe.precosDeCadastro ?? [])];
+    const ids = [...precosBasico, ...precosPlus, ...anteriores];
+    if (precosBasico.length !== 4 || precosPlus.length !== 4 || new Set(ids).size !== ids.length
+      || ids.some((id) => !/^price_[A-Za-z0-9]+$/.test(id))) {
+      faltando.push('STRIPE_BASICO_PRECOS e STRIPE_PLUS_PRECOS exigem quatro IDs distintos por plano, na ordem mensal, trimestral, semestral e anual');
+    } else {
+      stripe.precosBasico = precosBasico;
+      stripe.precosPlus = precosPlus;
+    }
+  }
   if (webhookSecrets.length === 0) {
     faltando.push('STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)');
   } else if (webhookSecrets.some(s => !/^whsec_[A-Za-z0-9_]{26,}$/.test(s))) {

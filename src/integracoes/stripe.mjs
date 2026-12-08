@@ -457,8 +457,15 @@ export async function cancelarAntesDeExcluir({ assinante, stripe, buscar = globa
   return cancelarAssinatura(opcoes);
 }
 
-function precoReconhecido(id, { priceId, precosDeCadastro }) {
-  return Boolean(id) && (id === priceId || precosDeCadastro?.includes(id) === true);
+export function planoDoPreco(id, configuracao) {
+  if (configuracao.precosPlus?.includes(id)) return 'plus';
+  if (configuracao.precosBasico?.includes(id)) return 'basico';
+  return null;
+}
+
+function precoReconhecido(id, configuracao) {
+  return Boolean(id) && (id === configuracao.priceId || configuracao.precosDeCadastro?.includes(id) === true
+    || planoDoPreco(id, configuracao) !== null);
 }
 
 export function assinaturaDoPlano(assinatura, configuracao) {
@@ -500,7 +507,8 @@ export async function reconciliarEvento(evento, configuracao, { buscar = globalT
     // Dashboard. Ignorar o evento conservaria acesso ao plano abandonado.
     return { ...intencao, estado: 'pendente', estadoAtualDoStripe: true, motivo: 'assinatura fora do plano configurado' };
   }
-  return { ...intencao, estado: estadoDeStatus(assinatura.status), estadoAtualDoStripe: true };
+  return { ...intencao, estado: estadoDeStatus(assinatura.status), estadoAtualDoStripe: true,
+    planoStripe: planoDoPreco(assinatura.items.data[0].price.id, configuracao) };
 }
 
 export function consultarPreco({ priceId, ...opcoes }) {

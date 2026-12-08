@@ -36,6 +36,14 @@ export function habilitado(ctx) {
     && /^[a-z][a-z0-9_]{4,31}$/i.test(usuario ?? '') && /^(\d+:)?$/.test(prefixoDoBot()));
 }
 
+function precisaDePlus(ctx, plano = ctx.assinante?.plano) {
+  return Boolean(ctx.stripe?.precosPlus) && plano !== 'plus';
+}
+
+function exigirPlus(ctx) {
+  if (precisaDePlus(ctx)) throw new ErroDeDominio('O vínculo com o Telegram está disponível no plano Plus.', { status: 402 });
+}
+
 async function titular(ctx, usuario) {
   if (!habilitado(ctx) || !ctx.tenant) throw new ErroDeDominio('Telegram indisponível', { status: 404 });
   return titularDoChat(ctx, usuario, 'Telegram');
@@ -46,6 +54,7 @@ async function travar(registro, chave) {
 }
 
 export async function estadoDoVinculo(ctx, usuario) {
+  if (precisaDePlus(ctx)) return { disponivel: false, exigePlus: true };
   if (!habilitado(ctx) || !usuario || !ctx.tenant) return { disponivel: false };
   const { assinanteId, usuarioId } = await titular(ctx, usuario);
   const r = await ctx.registro.um(
@@ -61,6 +70,7 @@ export async function estadoDoVinculo(ctx, usuario) {
 }
 
 export async function convidar(ctx, usuario) {
+  exigirPlus(ctx);
   const { assinanteId, usuarioId } = await titular(ctx, usuario);
   const convite = randomBytes(24).toString('base64url');
   await transacao(ctx.registro, async (b) => {
@@ -94,15 +104,17 @@ async function aceitarConvite(ctx, convite, chat, host) {
   const { registro } = ctx;
   const conviteHash = hashConvite(convite);
   const alvo = await registro.um(
-    `select v.assinante_id, v.usuario_id, v.expira_em, a.tenant from telegram_vinculos v
+    `select v.assinante_id, v.usuario_id, v.expira_em, a.tenant, a.plano from telegram_vinculos v
        join assinantes a on a.assinante_id = v.assinante_id where v.convite_hash = $1`, [conviteHash],
   );
-  if (!alvo || alvo.expira_em <= new Date().toISOString() || !await abrirContaDoChat(ctx, alvo, host)) return false;
+  if (!alvo || precisaDePlus(ctx, alvo.plano) || alvo.expira_em <= new Date().toISOString()
+    || !await abrirContaDoChat(ctx, alvo, host)) return false;
   try {
     return await transacao(registro, async (b) => {
       await travar(b, alvo.assinante_id);
-      const r = await b.um('select expira_em from telegram_vinculos where convite_hash = $1', [conviteHash]);
-      if (!r || r.expira_em <= new Date().toISOString()) return false;
+      const r = await b.um(`select v.expira_em, a.plano from telegram_vinculos v
+        join assinantes a using (assinante_id) where v.convite_hash = $1`, [conviteHash]);
+      if (!r || precisaDePlus(ctx, r.plano) || r.expira_em <= new Date().toISOString()) return false;
       const efeito = await b.executar(
         'update telegram_vinculos set chat_hash = $1, convite_hash = null, expira_em = null where convite_hash = $2',
         [chat, conviteHash],
@@ -116,6 +128,7 @@ async function aceitarConvite(ctx, convite, chat, host) {
 }
 
 export async function mudarIA(ctx, usuario, ativa) {
+  exigirPlus(ctx);
   const { assinanteId, usuarioId } = await titular(ctx, usuario);
   const ia = configComprovantes();
   if (ativa && !(ia.chave && ia.modelo?.endsWith(':free'))) throw new ErroDeDominio('IA indisponível para este vínculo');
@@ -135,10 +148,10 @@ export async function mudarIA(ctx, usuario, ativa) {
 
 async function localizar(ctx, chat, host) {
   const r = await ctx.registro.um(
-    `select v.usuario_id, v.geracao, v.permite_ia, a.tenant from telegram_vinculos v
+    `select v.usuario_id, v.geracao, v.permite_ia, a.tenant, a.plano from telegram_vinculos v
        join assinantes a on a.assinante_id = v.assinante_id where v.chat_hash = $1`, [chat],
   );
-  const destino = await abrirContaDoChat(ctx, r, host);
+  const destino = r && !precisaDePlus(ctx, r.plano) ? await abrirContaDoChat(ctx, r, host) : null;
   if (!destino) return null;
   const { db, url } = destino;
   url.hash = '/lancamentos/conferir';

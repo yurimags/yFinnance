@@ -695,8 +695,8 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
           'aria-describedby': `${detalhesId} cadastro-plano-termos`,
         });
         const economia = plano.economia_centavos > 0
-          ? `${moeda.format(plano.mensal_equivalente_centavos / 100)}/mês · Economize ${moeda.format(plano.economia_centavos / 100)} por renovação`
-          : '';
+          ? `Economize ${moeda.format(plano.economia_centavos / 100)} por renovação` : '';
+        if (plano.nivel) escolha.setAttribute('aria-labelledby', `cadastro-nivel-${plano.nivel} ${nomeId}`);
         return el('label', { class: 'cadastro__plano' }, [
           el('span', { class: 'cadastro__plano-topo' }, [el('span', { id: nomeId, texto: plano.nome }), escolha]),
           el('span', { id: detalhesId, class: 'cadastro__plano-detalhes' }, [
@@ -705,12 +705,28 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
               el('span', { texto: plano.intervalo_total === 1 ? 'por ' + periodo : 'a cada ' + periodo }),
             ]),
             economia ? el('span', { class: 'cadastro__dica', texto: economia }) : null,
+            plano.nivel && plano.intervalo === 'year' ? el('span', {
+              class: 'cadastro__maior-economia', texto: 'Maior economia',
+            }) : null,
           ]),
         ]);
       });
+      const grade = (itens) => el('div', { class: itens.length > 1 ? 'cadastro__grade-planos' : '' }, itens);
+      const grupos = planos[0].nivel ? ['basico', 'plus'].map((nivel) => {
+        const id = `cadastro-nivel-${nivel}`;
+        const comum = 'Gerencie contas e cartões, registre lançamentos no app, acompanhe faturas e consulte relatórios.';
+        return el('section', { class: 'cadastro__oferta', 'aria-labelledby': id }, [
+          el('h2', { id, texto: nivel === 'plus' ? 'Plus' : 'Básico' }),
+          el('p', { class: 'cadastro__dica', texto: comum }),
+          nivel === 'plus' ? el('p', {
+            class: 'cadastro__beneficio-plus', texto: 'Registre lançamentos pelo bot do yFinnance no Telegram.',
+          }) : null,
+          grade(cartoes.filter((_, i) => planos[i].nivel === nivel)),
+        ]);
+      }) : [grade(cartoes)];
       formulario.append(el('fieldset', { class: 'cadastro__planos' }, [
         el('legend', { texto: 'Escolha seu plano' }),
-        el('div', { class: cartoes.length > 1 ? 'cadastro__grade-planos' : '' }, cartoes),
+        ...grupos,
         termos,
       ]));
     } else {

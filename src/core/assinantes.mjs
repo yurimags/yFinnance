@@ -92,6 +92,14 @@ export const RETENCAO_DIAS = 90;
  * o plano, e nada mais.
  */
 export const PLANOS = Object.freeze({
+  basico: Object.freeze({
+    rotulo: 'Básico',
+    limites: Object.freeze({ contas: 10, transacoes: 20_000 }),
+  }),
+  plus: Object.freeze({
+    rotulo: 'Plus',
+    limites: Object.freeze({ contas: 10, transacoes: 20_000 }),
+  }),
   essencial: Object.freeze({
     rotulo: 'Essencial',
     limites: Object.freeze({ contas: 10, transacoes: 20_000 }),
@@ -324,6 +332,9 @@ export async function criar(db, { email, tenant = null, estado = 'pendente' } = 
  */
 export async function definirEstado(db, tenant, estado, { agora = new Date(), eventoEm = null, stripe = {}, estadoAtualDoStripe = false } = {}) {
   if (!ESTADOS.includes(estado)) throw new ErroDeAssinatura(`estado desconhecido: ${estado}`, { campo: 'estado' });
+  if (stripe.plano != null && !ehPlano(stripe.plano)) {
+    throw new ErroDeAssinatura('plano de cobrança desconhecido', { campo: 'plano' });
+  }
 
   return transacao(db, async (b) => {
     const a = await b.um('select * from assinantes where tenant = $1 for update', [String(tenant)]);
@@ -356,14 +367,14 @@ export async function definirEstado(db, tenant, estado, { agora = new Date(), ev
               stripe_customer_id = coalesce($4, stripe_customer_id),
               stripe_subscription_id = coalesce($5, stripe_subscription_id),
               ultimo_evento_em = coalesce($6, ultimo_evento_em),
-              atualizado_em = $7
+              atualizado_em = $7, plano = coalesce($9, plano)
         where tenant = $8
        returning *`,
       [
         estado, graca, retencao,
         stripe.customerId ?? null, stripe.subscriptionId ?? null,
         eventoEm && a.ultimo_evento_em ? (eventoEm > a.ultimo_evento_em ? eventoEm : a.ultimo_evento_em) : eventoEm,
-        iso, a.tenant,
+        iso, a.tenant, stripe.plano ?? null,
       ],
     );
   });

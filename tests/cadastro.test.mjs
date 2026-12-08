@@ -18,9 +18,9 @@ test('um Checkout legítimo pode recuperar cadastro atrasado sem duplicar ou tro
   t.after(() => fecharBanco(registro));
   const sessao = { customer: 'cus_checkout', subscription: { id: 'sub_checkout' },
     customer_details: { email: 'recuperacao@example.test' } };
-  const plano = { priceId: 'price_live', livemode: true, chaveSecreta: 'rk_live_fixture' };
+  const plano = { priceId: 'price_live', precosPlus: ['price_plus'], livemode: true, chaveSecreta: 'rk_live_fixture' };
   const assinatura = { id: 'sub_checkout', customer: 'cus_checkout', livemode: true, status: 'trialing',
-    items: { has_more: false, data: [{ price: { id: plano.priceId }, quantity: 1 }] } };
+    items: { has_more: false, data: [{ price: { id: 'price_plus' }, quantity: 1 }] } };
   const buscar = async () => Response.json(assinatura);
   assert.equal(await recuperarCadastroDoStripe(registro, sessao, plano, {
     buscar: async () => Response.json({ ...assinatura, customer: 'cus_outro' }),
@@ -29,6 +29,7 @@ test('um Checkout legítimo pode recuperar cadastro atrasado sem duplicar ou tro
     recuperarCadastroDoStripe(registro, sessao, plano, { buscar })]);
   assert.equal(a.tenant, b.tenant);
   assert.equal(a.estado, 'ativa');
+  assert.equal(a.plano, 'plus');
   assert.equal(a.stripe_subscription_id, assinatura.id);
   assert.equal(await recuperarCadastroDoStripe(registro, { ...sessao, customer: 'cus_outro' }, plano, { buscar }), null);
 });

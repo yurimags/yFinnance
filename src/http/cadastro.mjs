@@ -15,6 +15,20 @@ const PLANOS_DE_CADASTRO = [
   { nome: 'Semestral', centavos: 7950, intervalo: 'month', total: 6, meses: 6 },
   { nome: 'Anual', centavos: 15900, intervalo: 'year', total: 1, meses: 12 },
 ];
+const PRECOS_BASICOS = [1190, 3090, 5990, 11290];
+const PRECOS_PLUS = [1690, 4490, 8890, 15990];
+
+function catalogo(plano) {
+  const ofertas = (ids, valores, nivel) => ids.map((id, i) => ({
+    ...PLANOS_DE_CADASTRO[i], id, centavos: valores[i], mensal: valores[0], nivel,
+  }));
+  if (plano.precosPlus && plano.precosBasico) {
+    return [...ofertas(plano.precosBasico, PRECOS_BASICOS, 'basico'),
+      ...ofertas(plano.precosPlus, PRECOS_PLUS, 'plus')];
+  }
+  return plano.precosDeCadastro
+    ? ofertas(plano.precosDeCadastro, PLANOS_DE_CADASTRO.map((p) => p.centavos), null) : [];
+}
 
 function erro(status, mensagem) {
   return Object.assign(new Error(mensagem), { status });
@@ -95,43 +109,41 @@ function dadosDoPreco(preco, plano) {
   };
 }
 
-function conferirPrecoDeCadastro(preco, plano, indice) {
+function conferirPrecoDeCadastro(preco, plano, esperado) {
   const dados = dadosDoPreco(preco, plano);
-  const esperado = PLANOS_DE_CADASTRO[indice];
-  if (dados.id !== plano.precosDeCadastro[indice] || dados.moeda !== 'brl'
+  if (dados.id !== esperado.id || dados.moeda !== 'brl'
     || dados.centavos !== esperado.centavos || dados.intervalo !== esperado.intervalo
     || dados.intervalo_total !== esperado.total || preco.recurring.usage_type !== 'licensed'
     || typeof preco.product.id !== 'string') {
     throw erro(503, 'O plano de assinatura está indisponível.');
   }
-  return { ...dados, nome: esperado.nome,
-    economia_centavos: PLANOS_DE_CADASTRO[0].centavos * esperado.meses - dados.centavos,
+  return { ...dados, nome: esperado.nome, ...(esperado.nivel ? { nivel: esperado.nivel } : {}),
+    economia_centavos: esperado.mensal * esperado.meses - dados.centavos,
     mensal_equivalente_centavos: dados.centavos / esperado.meses };
 }
 
 export async function oferta({ ctx, req }) {
   const { plano, ...configuracao } = opcoes({ ctx, req });
   const base = { dias_de_teste: plano.diasDeTeste, teste: plano.livemode === false };
-  if (!plano.precosDeCadastro) {
+  const esperados = catalogo(plano);
+  if (!esperados.length) {
     const preco = await stripe.consultarPreco({ ...configuracao, priceId: plano.priceId });
     return { plano: dadosDoPreco(preco, plano), ...base };
   }
-  const precos = await Promise.all(plano.precosDeCadastro.map((priceId) =>
+  const precos = await Promise.all(esperados.map(({ id: priceId }) =>
     stripe.consultarPreco({ ...configuracao, priceId })));
-  const planos = precos.map((preco, i) => conferirPrecoDeCadastro(preco, plano, i));
-  if (!precos.every((preco) => preco.product.id === precos[0].product.id)) {
-    throw erro(503, 'Os planos de assinatura estão indisponíveis.');
-  }
+  const planos = precos.map((preco, i) => conferirPrecoDeCadastro(preco, plano, esperados[i]));
   return { planos, ...base };
 }
 
 export async function abrirCheckout({ ctx, req, corpo }) {
   const { plano, ...configuracao } = opcoes({ ctx, req });
   const priceId = String(corpo?.plano ?? '');
-  const indice = (plano.precosDeCadastro ?? [plano.priceId]).indexOf(priceId);
-  if (indice < 0) throw erro(400, 'Selecione um plano disponível.');
-  if (plano.precosDeCadastro) {
-    conferirPrecoDeCadastro(await stripe.consultarPreco({ ...configuracao, priceId }), plano, indice);
+  const esperados = catalogo(plano);
+  const esperado = esperados.find((item) => item.id === priceId);
+  if (esperados.length ? !esperado : priceId !== plano.priceId) throw erro(400, 'Selecione um plano disponível.');
+  if (esperado) {
+    conferirPrecoDeCadastro(await stripe.consultarPreco({ ...configuracao, priceId }), plano, esperado);
   }
   const provaAnterior = lerProva(req);
   let prova = provaAnterior ?? randomBytes(32).toString('hex');
@@ -141,7 +153,7 @@ export async function abrirCheckout({ ctx, req, corpo }) {
     const criada = await stripe.criarCheckout({
       ...configuracao,
       priceId,
-      chavePorPreco: Boolean(plano.precosDeCadastro),
+      chavePorPreco: Boolean(esperado),
       referencia: referencia(prova),
       dias: plano.diasDeTeste,
       impostoAutomatico: plano.impostoAutomatico,
@@ -172,7 +184,7 @@ export async function concluir({ ctx, req, corpo }) {
     || !['paid', 'no_payment_required'].includes(sessao.payment_status)
     || !tokensIguais(referencia(prova), sessao.client_reference_id)
     || !['active', 'trialing'].includes(sessao?.subscription?.status)
-    || (plano.precosDeCadastro && !stripe.assinaturaDoPlano(sessao.subscription, {
+    || ((plano.precosDeCadastro || plano.precosPlus) && !stripe.assinaturaDoPlano(sessao.subscription, {
       priceId: sessao.line_items.data[0].price.id, livemode: plano.livemode,
     }))
     || typeof sessao.customer !== 'string') {

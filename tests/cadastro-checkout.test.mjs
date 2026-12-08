@@ -119,3 +119,35 @@ test('quatro períodos expõem o total correto e abrem Checkouts distintos no me
     assert.equal(assinaturaDoPlano({ livemode: true, items: itens }, config), false);
   }
 });
+
+test('oferta Básico e Plus deriva a economia de cada mensalidade e aceita somente os preços novos', async () => {
+  const periodos = [['month', 1], ['month', 3], ['month', 6], ['year', 1]];
+  const basico = [1190, 3090, 5990, 11290];
+  const plus = [1690, 4490, 8890, 15990];
+  const precos = new Map();
+  const preparar = (lista, nome) => lista.map((unit_amount, i) => {
+    const id = `price_${nome}${i}`;
+    const [interval, interval_count] = periodos[i];
+    precos.set(id, { id, unit_amount, currency: 'brl', active: true, livemode: false,
+      recurring: { interval, interval_count, usage_type: 'licensed' },
+      product: { id: 'prod_validado', name: 'yFinnance', active: true } });
+    return id;
+  });
+  const config = { priceId, precosBasico: preparar(basico, 'basico'), precosPlus: preparar(plus, 'plus'),
+    precosDeCadastro: ['price_legacy'], chaveSecreta: 'rk_test_fixture', livemode: false, diasDeTeste: 3 };
+  const ctx = {
+    resolvedor: { origemCadastro: origem }, registro: {}, stripe: config,
+    buscarStripe: async (url) => Response.json(precos.get(new URL(url).pathname.split('/').at(-1))),
+  };
+  const req = { headers: { host } };
+  const r = await oferta({ ctx, req });
+  assert.equal(r.dias_de_teste, 3);
+  assert.deepEqual(r.planos.map(p => p.centavos), [...basico, ...plus]);
+  assert.deepEqual(r.planos.map(p => p.economia_centavos), [0, 480, 1150, 2990, 0, 580, 1250, 4290]);
+  assert.deepEqual(r.planos.map(p => p.nivel), [...Array(4).fill('basico'), ...Array(4).fill('plus')]);
+  await assert.rejects(abrirCheckout({ ctx, req, corpo: { plano: 'price_legacy' } }), { status: 400 });
+  for (const id of [priceId, ...config.precosBasico, ...config.precosPlus, 'price_legacy']) {
+    const itens = { has_more: false, data: [{ price: { id }, quantity: 1 }] };
+    assert.equal(assinaturaDoPlano({ livemode: false, items: itens }, config), true);
+  }
+});

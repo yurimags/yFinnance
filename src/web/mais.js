@@ -122,6 +122,10 @@ export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
     corpo.replaceChildren(status, acoes);
     acoes.replaceChildren();
     const r = await chamarApi('/api/assistente');
+    if (r.telegram?.exigePlus) {
+      status.textContent = 'O vínculo com o bot do yFinnance no Telegram está disponível no plano Plus.';
+      return;
+    }
     if (!r.telegram?.disponivel) {
       status.textContent = 'O bot do Telegram ainda está indisponível.';
       return;

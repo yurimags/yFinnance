@@ -163,6 +163,14 @@ test('Vincula por sessão, revisa texto e comprovantes e confirma a fatura uma v
   assert.equal(await quantidade('arquivos_importados'), 2);
   assert.equal(await quantidade('transacoes'), 5);
 
+  s.ctx.stripe = { ...s.ctx.stripe, precosPlus: ['price_plus_fixture'] };
+  assert.equal((await viaSessao('assistente/telegram/vincular', 'POST')).status, 402);
+  assert.equal((await viaSessao('assistente/telegram/ia', 'PUT', { ativa: true })).status, 402);
+  const recebidas = await quantidade('entrada_mensagens');
+  await entregar(mensagem({ text: 'Mercado 41,77 pix 03/12/2026' }));
+  assert.equal(await quantidade('entrada_mensagens'), recebidas);
+  assert.equal((await s.pedir('/api/assistente/telegram/lancamentos')).corpo.total, 5);
+  s.ctx.stripe = undefined;
   assert.equal((await viaSessao('assistente/telegram/vinculo', 'DELETE')).status, 200);
   assert.equal(await estado(), false);
   await entregar(mensagem({ text: 'Mercado 62,23' }));

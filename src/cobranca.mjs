@@ -27,7 +27,7 @@
  */
 import { transacao } from './core/banco.mjs';
 import * as assinantes from './core/assinantes.mjs';
-import { assinaturaDoPlano, consultarAssinatura, interpretarEvento, reconciliarEvento } from './integracoes/stripe.mjs';
+import { assinaturaDoPlano, consultarAssinatura, interpretarEvento, planoDoPreco, reconciliarEvento } from './integracoes/stripe.mjs';
 import { agoraISO } from './core/datas.mjs';
 import * as log from './core/log.mjs';
 import {TIPOS_RISCO} from './integracoes/stripe-risco.mjs';
@@ -173,7 +173,8 @@ export async function recuperarCadastroDoStripe(db, sessao, plano, { buscar } = 
     }
     const criada = await assinantes.criar(b, { email, estado: 'pendente' });
     return assinantes.definirEstado(b, criada.tenant, 'ativa', {
-      stripe: { customerId: sessao.customer, subscriptionId: assinatura.id },
+      stripe: { customerId: sessao.customer, subscriptionId: assinatura.id,
+        plano: planoDoPreco(assinatura.items.data[0].price.id, plano) },
     });
   });
 }
@@ -293,7 +294,8 @@ export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVe
         agora,
         eventoEm: intencao.eventoEm,
         estadoAtualDoStripe: intencao.estadoAtualDoStripe === true,
-        stripe: { customerId: intencao.customerId ?? null, subscriptionId: intencao.subscriptionId ?? null },
+        stripe: { customerId: intencao.customerId ?? null, subscriptionId: intencao.subscriptionId ?? null,
+          plano: intencao.planoStripe ?? (stripe?.precosPlus && intencao.estadoAtualDoStripe && assinante.plano === 'plus' ? 'basico' : null) },
       });
 
       // `ignorado` é o descarte por ordem, feito por `definirEstado`. A linha
