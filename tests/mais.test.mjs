@@ -149,10 +149,10 @@ test('Minha assinatura seleciona a oferta USD e envia mercado e Price do ciclo e
     seletor.value = 'US';
     await seletor.eventos.change();
     assert.equal(chamadas.at(-1)[0], '/api/cobranca/minha-assinatura?mercado=US');
-    assert.match(pagina.textContent, /\$4\.99/);
+    assert.match(pagina.textContent, /US\$\s4,99/);
     assert.doesNotMatch(pagina.textContent, /R\$\s11,90/);
     achar(no => no.tagName === 'input' && no.attrs.value === 'year-1').eventos.change();
-    assert.match(pagina.textContent, /\$44\.99 por ano/);
+    assert.match(pagina.textContent, /US\$\s44,99 por ano/);
     await achar(no => no.tagName === 'button' && no.textContent === 'Escolher Básico').eventos.click();
     assert.deepEqual(chamadas.at(-1), ['/api/cobranca/adesao', { metodo: 'POST', corpo: { plano: 'us-year', mercado: 'US' } }]);
   } finally {

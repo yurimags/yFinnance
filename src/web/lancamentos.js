@@ -8,6 +8,7 @@
  * folha da parte 2 (`abrirLancamento`); este arquivo não tem formulário de
  * lançamento.
  */
+import { nomeCategoria, t as tr } from './idioma.js';
 import { el, icone } from './componentes.js';
 import * as F from './formato.js';
 import { cartao, folha, vazio, siglaDe, botaoAcao } from './pecas.js';
@@ -25,21 +26,21 @@ const PAUSA_DA_BUSCA = 250;
 let filtro = { ...FILTRO_PADRAO };
 
 const ABAS = [
-  { id: 'tudo', rotulo: 'Tudo', rota: '#/transacoes' },
-  { id: 'faturas', rotulo: 'Faturas', rota: '#/transacoes/faturas' },
-  { id: 'importar', rotulo: 'Importar', rota: '#/transacoes/importar' },
-  { id: 'conferir', rotulo: 'Conferir', rota: '#/transacoes/conferir' },
+  { id: 'tudo', get rotulo() { return tr('Tudo', 'All'); }, rota: '#/transacoes' },
+  { id: 'faturas', get rotulo() { return tr('Faturas', 'Card statements'); }, rota: '#/transacoes/faturas' },
+  { id: 'importar', get rotulo() { return tr('Importar', 'Import'); }, rota: '#/transacoes/importar' },
+  { id: 'conferir', get rotulo() { return tr('Conferir', 'Review'); }, rota: '#/transacoes/conferir' },
 ];
 
 /** Abas em pílula. Navegam por URL, então o voltar do navegador funciona. */
 export function abasDeLancamentos(atual, { pendentes = 0 } = {}) {
   const n = Number(pendentes) || 0;
   const visiveis = ABAS.filter((a) => a.id !== 'conferir' || n > 0 || atual === 'conferir');
-  return el('nav', { class: 'lancamentos__abas pilulas', 'aria-label': 'Vistas do Extrato', dados: { atual } }, visiveis.map((a) => el('a', {
+  return el('nav', { class: 'lancamentos__abas pilulas', 'aria-label': tr('Vistas do Extrato', 'Activity views'), dados: { atual } }, visiveis.map((a) => el('a', {
     class: 'pilula',
     href: a.rota,
     'aria-current': a.id === atual ? 'page' : null,
-    'aria-label': a.id === 'conferir' && n > 0 ? `Conferir, ${n} pendente${n === 1 ? '' : 's'}` : null,
+    'aria-label': a.id === 'conferir' && n > 0 ? tr('Conferir, {quantidade} pendente' + (n === 1 ? '' : 's'), 'Review, {quantidade} pending', { quantidade: F.inteiro(n) }) : null,
   }, [a.rotulo, a.id === 'conferir' && n > 0 ? el('span', { class: 'lancamentos__contagem', 'aria-hidden': 'true', texto: n > 99 ? '99+' : String(n) }) : null])));
 }
 
@@ -50,16 +51,16 @@ export function atualizarAbas(pendentes) {
   }
 }
 
-const METODOS = { pix: 'Pix', debito: 'Débito', credito: 'Crédito', boleto: 'Boleto', ted: 'TED', dinheiro: 'Dinheiro', transferencia_interna: 'Transferência' };
+const METODOS = { pix: 'Pix', get debito() { return tr('Débito', 'Debit'); }, get credito() { return tr('Crédito', 'Credit'); }, boleto: 'Boleto', ted: 'TED', get dinheiro() { return tr('Dinheiro', 'Cash'); }, get transferencia_interna() { return tr('Transferência', 'Transfer'); } };
 
 function detalheDoItem(t, { comData, regime }) {
   const partes = [];
   if (comData) partes.push(F.dataCurta(regime === 'caixa' ? (t.data_caixa ?? t.data) : t.data));
-  partes.push(t.categoria_nome ?? 'Sem categoria');
+  partes.push(nomeCategoria(t.categoria_id, t.categoria_nome ?? tr('Sem categoria', 'Uncategorized')));
   const origem = origemDoItem(t, contaPorId(t.conta_id));
   if (origem) partes.push(origem);
-  if (t.parcela_total) partes.push(`parcela ${t.parcela_numero} de ${t.parcela_total}`);
-  if (t.conta_no_resultado === 0) partes.push('transferência');
+  if (t.parcela_total) partes.push(tr('parcela {numero} de {total}', 'installment {numero} of {total}', { numero: t.parcela_numero, total: t.parcela_total }));
+  if (t.conta_no_resultado === 0) partes.push(tr('transferência', 'transfer'));
   return partes.join(' · ');
 }
 
@@ -67,7 +68,7 @@ function itemDaLista(t, { comData, regime, selecionadas, aoMarcar }) {
   const valor = Number(t.valor_centavos ?? 0);
   const entrada = valor > 0;
   const marcar = el('input', {
-    type: 'checkbox', class: 'lanc-item__marcar', 'aria-label': `Selecionar ${t.descricao}`,
+    type: 'checkbox', class: 'lanc-item__marcar', 'aria-label': tr('Selecionar {descricao}', 'Select {descricao}', { descricao: t.descricao }),
     checked: selecionadas.has(t.transacao_id),
   });
   marcar.addEventListener('change', () => aoMarcar(t.transacao_id, marcar.checked));
@@ -75,13 +76,13 @@ function itemDaLista(t, { comData, regime, selecionadas, aoMarcar }) {
   return el('li', { class: 'lancamentos__item' }, [
     el('label', { class: 'lanc-item__caixa' }, [marcar]),
     el('button', { type: 'button', class: 'lanc-item', dados: { id: t.transacao_id }, onclick: () => abrirLancamento(t) }, [
-      el('span', { class: 'lanc-item__sigla', 'aria-hidden': 'true', texto: siglaDe(t.categoria_nome ?? t.descricao ?? '') }),
+      el('span', { class: 'lanc-item__sigla', 'aria-hidden': 'true', texto: siglaDe(nomeCategoria(t.categoria_id, t.categoria_nome ?? t.descricao ?? '')) }),
       el('span', { class: 'lanc-item__texto' }, [
         el('strong', { class: 'lanc-item__titulo', texto: t.descricao }),
         el('span', { class: 'lanc-item__detalhe', texto: detalheDoItem(t, { comData, regime }) }),
       ]),
       el('span', { class: 'lanc-item__extra', texto: conta }),
-      el('span', { class: `lanc-item__valor num ${entrada ? 'valor-entrada' : ''}`.trim(), texto: `${entrada ? '+ ' : ''}${F.brl(Math.abs(valor))}` }),
+      el('span', { class: `lanc-item__valor num ${entrada ? 'valor-entrada' : ''}`.trim(), texto: `${entrada ? '+ ' : ''}${F.moeda(Math.abs(valor), contaPorId(t.conta_id)?.moeda ?? 'BRL')}` }),
     ]),
   ]);
 }
@@ -95,15 +96,15 @@ const campo = (rotulo, controle) => el('div', { class: 'lancamento__campo' }, [e
 
 /** A folha de filtros. Aplicar devolve o filtro novo; a busca e a ordenação não mudam aqui. */
 function abrirFiltros(atual, aoAplicar) {
-  const conta = selecao('conta_id', opcoesConta({ incluirVazio: true, apenasAtivas: false }).map((o) => (o.valor === '' ? { ...o, rotulo: 'Todas as contas' } : o)), atual.conta_id);
-  const categoria = selecao('categoria_id', [{ valor: '', rotulo: 'Todas as categorias' }, ...opcoesCategoria({ incluirVazio: false })], atual.categoria_id);
-  const sentido = selecao('sentido', [{ valor: '', rotulo: 'Entradas e saídas' }, { valor: 'saida', rotulo: 'Só saídas' }, { valor: 'entrada', rotulo: 'Só entradas' }], atual.sentido);
+  const conta = selecao('conta_id', opcoesConta({ incluirVazio: true, apenasAtivas: false }).map((o) => (o.valor === '' ? { ...o, rotulo: tr('Todas as contas', 'All accounts') } : o)), atual.conta_id);
+  const categoria = selecao('categoria_id', [{ valor: '', rotulo: tr('Todas as categorias', 'All categories') }, ...opcoesCategoria({ incluirVazio: false })], atual.categoria_id);
+  const sentido = selecao('sentido', [{ valor: '', rotulo: tr('Entradas e saídas', 'Inflows and outflows') }, { valor: 'saida', rotulo: tr('Só saídas', 'Outflows only') }, { valor: 'entrada', rotulo: tr('Só entradas', 'Inflows only') }], atual.sentido);
   const origem = selecao('origem', [
-    { valor: '', rotulo: 'Qualquer origem' }, { valor: 'manual', rotulo: 'Feito à mão ou pelo assistente' },
-    { valor: 'ofx', rotulo: 'Arquivo OFX' }, { valor: 'csv_conta', rotulo: 'Extrato CSV' }, { valor: 'csv_fatura', rotulo: 'Fatura CSV' },
-    { valor: 'pdf_fatura', rotulo: 'Fatura PDF' }, { valor: 'recorrencia', rotulo: 'Recorrente' },
+    { valor: '', rotulo: tr('Qualquer origem', 'Any source') }, { valor: 'manual', rotulo: tr('Feito à mão ou pelo assistente', 'Entered manually or by an assistant') },
+    { valor: 'ofx', rotulo: tr('Arquivo OFX', 'OFX file') }, { valor: 'csv_conta', rotulo: tr('Extrato CSV', 'CSV bank statement') }, { valor: 'csv_fatura', rotulo: tr('Fatura CSV', 'CSV card statement') },
+    { valor: 'pdf_fatura', rotulo: tr('Fatura PDF', 'PDF card statement') }, { valor: 'recorrencia', rotulo: tr('Recorrente', 'Recurring') },
   ], atual.origem);
-  const conferido = selecao('conciliado', [{ valor: '', rotulo: 'Conferidos ou não' }, { valor: '1', rotulo: 'Só conferidos' }, { valor: '0', rotulo: 'Só não conferidos' }], atual.conciliado);
+  const conferido = selecao('conciliado', [{ valor: '', rotulo: tr('Conferidos ou não', 'Reconciled or unreconciled') }, { valor: '1', rotulo: tr('Só conferidos', 'Reconciled only') }, { valor: '0', rotulo: tr('Só não conferidos', 'Unreconciled only') }], atual.conciliado);
   const de = el('input', { type: 'date', name: 'de', id: 'filtro-de', class: 'entrada', value: atual.de });
   const ate = el('input', { type: 'date', name: 'ate', id: 'filtro-ate', class: 'entrada', value: atual.ate });
   const semCategoria = el('input', { type: 'checkbox', name: 'sem_categoria', id: 'filtro-sem-categoria', checked: Boolean(atual.sem_categoria) });
@@ -112,24 +113,24 @@ function abrirFiltros(atual, aoAplicar) {
   const aplicar = (novo) => { d.close(); aoAplicar(novo); };
   const conteudo = el('div', { class: 'lancamento lancamentos-filtros' }, [
     el('div', { class: 'lancamento__grade' }, [
-      campo('Conta', conta), campo('Categoria', categoria), campo('Entrada ou saída', sentido), campo('Origem', origem),
-      campo('De', de), campo('Até', ate), campo('Conferência', conferido),
-      el('label', { class: 'lancamento__marcar', for: 'filtro-sem-categoria' }, [semCategoria, 'Só lançamentos sem categoria']),
+      campo(tr('Conta', 'Account'), conta), campo(tr('Categoria', 'Category'), categoria), campo(tr('Entrada ou saída', 'Inflow or outflow'), sentido), campo(tr('Origem', 'Source'), origem),
+      campo(tr('De', 'From'), de), campo(tr('Até', 'To'), ate), campo(tr('Conferência', 'Reconciliation'), conferido),
+      el('label', { class: 'lancamento__marcar', for: 'filtro-sem-categoria' }, [semCategoria, tr('Só lançamentos sem categoria', 'Uncategorized transactions only')]),
     ]),
     el('div', { class: 'lancamento__secundarias' }, [
-      botaoAcao('Limpar filtros', () => aplicar({ ...FILTRO_PADRAO, busca: atual.busca, ordenar_por: atual.ordenar_por, ordem: atual.ordem }), { secundario: true }),
-      botaoAcao('Aplicar', () => aplicar({
+      botaoAcao(tr('Limpar filtros', 'Clear filters'), () => aplicar({ ...FILTRO_PADRAO, busca: atual.busca, ordenar_por: atual.ordenar_por, ordem: atual.ordem }), { secundario: true }),
+      botaoAcao(tr('Aplicar', 'Apply'), () => aplicar({
         ...atual, conta_id: conta.value, categoria_id: categoria.value, sentido: sentido.value, origem: origem.value,
         conciliado: conferido.value, de: de.value, ate: ate.value, sem_categoria: semCategoria.checked,
       })),
     ]),
   ]);
-  d = folha('Filtros', conteudo);
+  d = folha(tr('Filtros', 'Filters'), conteudo);
   d.classList.add('folha-filtros');
   return d;
 }
 
-const ORDENACOES = [{ chave: 'data', rotulo: 'Data' }, { chave: 'descricao', rotulo: 'Descrição' }, { chave: 'valor', rotulo: 'Valor' }];
+const ORDENACOES = [{ chave: 'data', get rotulo() { return tr('Data', 'Date'); } }, { chave: 'descricao', get rotulo() { return tr('Descrição', 'Description'); } }, { chave: 'valor', get rotulo() { return tr('Valor', 'Amount'); } }];
 
 export async function renderLancamentos(args = []) {
   filtro = filtroDosArgs(args, filtro);
@@ -144,18 +145,18 @@ export async function renderLancamentos(args = []) {
   const raiz = el('div', { class: 'lancamentos' });
   const busca = el('input', {
     type: 'search', name: 'busca', class: 'entrada lancamentos__busca-campo', value: filtro.busca,
-    placeholder: 'Buscar lançamentos', 'aria-label': 'Buscar por descrição ou por quem recebeu', autocomplete: 'off', enterkeyhint: 'search',
+    placeholder: tr('Buscar lançamentos', 'Search transactions'), 'aria-label': tr('Buscar por descrição ou por quem recebeu', 'Search by description or payee'), autocomplete: 'off', enterkeyhint: 'search',
   });
   const botaoFiltros = el('button', { type: 'button', class: 'acao acao--secundaria lancamentos__filtros', 'aria-haspopup': 'dialog' });
   const ativos = el('div', { class: 'lancamentos__ativos' });
   const totais = el('div', { class: 'lancamentos__totais-area' });
-  const ordem = el('div', { class: 'lancamentos__ordem', role: 'group', 'aria-label': 'Ordenar por' });
+  const ordem = el('div', { class: 'lancamentos__ordem', role: 'group', 'aria-label': tr('Ordenar por', 'Sort by') });
   const lista = el('div', { class: 'lancamentos__lista' });
   const rodape = el('div', { class: 'lancamentos__rodape' });
-  const lote = el('div', { class: 'lancamentos__lote', role: 'region', 'aria-label': 'Ações nos selecionados', hidden: true });
+  const lote = el('div', { class: 'lancamentos__lote', role: 'region', 'aria-label': tr('Ações nos selecionados', 'Actions for selected transactions'), hidden: true });
 
   raiz.append(
-    el('div', { class: 'lancamentos__topo' }, [el('h1', { class: 'lancamentos__titulo', texto: 'Extrato' })]),
+    el('div', { class: 'lancamentos__topo' }, [el('h1', { class: 'lancamentos__titulo', texto: tr('Extrato', 'Activity') })]),
     abasDeLancamentos('tudo', { pendentes: estado.pendentesConferir }),
     el('div', { class: 'lancamentos__busca' }, [el('div', { class: 'lancamentos__busca-caixa' }, [icone('lupa', { tamanho: 20 }), busca]), botaoFiltros]),
     ativos, totais, ordem, lote, lista, rodape,
@@ -190,9 +191,9 @@ export async function renderLancamentos(args = []) {
   function desenharControles() {
     const foco = focoAtual();
     const pilulas = filtrosAtivos(filtro, { contas: estado.contas, categorias: estado.categorias });
-    botaoFiltros.replaceChildren(icone('filtro', { tamanho: 18 }), pilulas.length ? `Filtros (${pilulas.length})` : 'Filtros');
+    botaoFiltros.replaceChildren(icone('filtro', { tamanho: 18 }), pilulas.length ? tr('Filtros ({n})', 'Filters ({n})', { n: F.inteiro(pilulas.length) }) : tr('Filtros', 'Filters'));
     ativos.replaceChildren(...pilulas.map((p) => el('button', {
-      type: 'button', class: 'lancamentos__ativo', 'aria-label': `Remover filtro ${p.rotulo}`,
+      type: 'button', class: 'lancamentos__ativo', 'aria-label': tr('Remover filtro {rotulo}', 'Remove filter {rotulo}', { rotulo: p.rotulo }),
       onclick: () => {
         const sem = { ...filtro };
         if (p.chave === 'periodo') { sem.de = ''; sem.ate = ''; } else sem[p.chave] = FILTRO_PADRAO[p.chave];
@@ -201,7 +202,7 @@ export async function renderLancamentos(args = []) {
       },
     }, [el('span', { texto: p.rotulo }), el('span', { class: 'lancamentos__ativo-x', 'aria-hidden': 'true', texto: '×' })])));
     ordem.replaceChildren(
-      el('span', { class: 'lancamentos__ordem-rotulo', texto: 'Ordenar por' }),
+      el('span', { class: 'lancamentos__ordem-rotulo', texto: tr('Ordenar por', 'Sort by') }),
       ...ORDENACOES.map((o) => el('button', {
         type: 'button', class: 'lancamentos__ordem-opcao', dados: { ordem: o.chave }, texto: o.rotulo,
         'aria-pressed': String(filtro.ordenar_por === o.chave),
@@ -209,25 +210,26 @@ export async function renderLancamentos(args = []) {
       })),
       el('button', {
         type: 'button', class: 'lancamentos__direcao',
-        'aria-label': `Ordem ${filtro.ordem === 'asc' ? 'crescente' : 'decrescente'}. Inverter`,
+        'aria-label': filtro.ordem === 'asc' ? tr('Ordem crescente. Inverter', 'Ascending order. Reverse') : tr('Ordem decrescente. Inverter', 'Descending order. Reverse'),
         onclick: () => { filtro = { ...filtro, ordem: filtro.ordem === 'asc' ? 'desc' : 'asc' }; carregar(); },
-      }, [icone(filtro.ordem === 'asc' ? 'seta_cima' : 'seta_baixo', { tamanho: 18 }), filtro.ordem === 'asc' ? 'Crescente' : 'Decrescente']),
+      }, [icone(filtro.ordem === 'asc' ? 'seta_cima' : 'seta_baixo', { tamanho: 18 }), filtro.ordem === 'asc' ? tr('Crescente', 'Ascending') : tr('Decrescente', 'Descending')]),
     );
     devolverFoco(foco);
   }
 
   function desenharTotais(t = {}) {
+    const moeda = contaPorId(filtro.conta_id)?.moeda ?? 'BRL';
     const numero = (rotulo, centavos, classe = '') => el('div', { class: 'lancamentos__total' }, [
-      el('dt', { texto: rotulo }), el('dd', { class: `num ${classe}`.trim(), texto: F.brl(centavos) }),
+      el('dt', { texto: rotulo }), el('dd', { class: `num ${classe}`.trim(), texto: F.moeda(centavos, moeda) }),
     ]);
     const qtd = Number(t.quantidade ?? total ?? 0);
     totais.replaceChildren(cartao([
       el('dl', { class: 'lancamentos__numeros' }, [
-        numero('Entrou', Number(t.entradas ?? 0), 'valor-entrada'),
-        numero('Saiu', Math.abs(Number(t.saidas ?? 0))),
-        numero('Resultado', Number(t.resultado ?? 0)),
+        numero(tr('Entrou', 'Money in'), Number(t.entradas ?? 0), 'valor-entrada'),
+        numero(tr('Saiu', 'Money out'), Math.abs(Number(t.saidas ?? 0))),
+        numero(tr('Resultado', 'Net cash flow'), Number(t.resultado ?? 0)),
       ]),
-      el('p', { class: 'texto-suave lancamentos__nota', texto: `${qtd} ${qtd === 1 ? 'lançamento' : 'lançamentos'} com este filtro. Transferências e pagamentos de fatura ficam fora destes totais.` }),
+      el('p', { class: 'texto-suave lancamentos__nota', texto: tr(qtd === 1 ? '{quantidade} lançamento com este filtro.' : '{quantidade} lançamentos com este filtro.', qtd === 1 ? '{quantidade} transaction matches this filter.' : '{quantidade} transactions match this filter.', { quantidade: F.inteiro(qtd) }) + ' ' + tr('Transferências e pagamentos de fatura ficam fora destes totais.', 'These totals exclude transfers and card payments.') }),
     ], { classe: 'lancamentos__totais' }));
   }
 
@@ -242,11 +244,11 @@ export async function renderLancamentos(args = []) {
     const n = selecionadas.size;
     const depois = () => carregar();
     lote.replaceChildren(
-      el('strong', { class: 'lancamentos__lote-texto', texto: `${n} ${n === 1 ? 'selecionado' : 'selecionados'}` }),
-      botaoAcao('Categorizar', () => loteCategorizar(depois, selecionadas), { secundario: true }),
-      botaoAcao('Marcar como conferidos', () => loteMudar({ conciliado: 1 }, depois, selecionadas), { secundario: true }),
-      botaoAcao('Desmarcar conferidos', () => loteMudar({ conciliado: 0 }, depois, selecionadas), { secundario: true }),
-      botaoAcao('Limpar seleção', () => {
+      el('strong', { class: 'lancamentos__lote-texto', texto: tr(n === 1 ? '{quantidade} selecionado' : '{quantidade} selecionados', '{quantidade} selected', { quantidade: F.inteiro(n) }) }),
+      botaoAcao(tr('Categorizar', 'Categorize'), () => loteCategorizar(depois, selecionadas), { secundario: true }),
+      botaoAcao(tr('Marcar como conferidos', 'Mark as reconciled'), () => loteMudar({ conciliado: 1 }, depois, selecionadas), { secundario: true }),
+      botaoAcao(tr('Desmarcar conferidos', 'Mark as unreconciled'), () => loteMudar({ conciliado: 0 }, depois, selecionadas), { secundario: true }),
+      botaoAcao(tr('Limpar seleção', 'Clear selection'), () => {
         selecionadas.clear();
         for (const c of lista.querySelectorAll('.lanc-item__marcar')) c.checked = false;
         desenharLote();
@@ -259,7 +261,7 @@ export async function renderLancamentos(args = []) {
     if (total === 0) {
       const comFiltro = filtrosAtivos(filtro, { contas: estado.contas, categorias: estado.categorias }).length > 0 || Boolean(filtro.busca);
       const semConta = !estado.contas.some((c) => !c.arquivada);
-      const primeiroPasso = semConta ? 'Criar uma conta' : 'Lançar um gasto';
+      const primeiroPasso = semConta ? tr('Criar uma conta', 'Add an account') : tr('Lançar um gasto', 'Add an expense');
       const aoLancar = () => semConta ? formularioConta(null) : abrirLancamento();
       const limpar = () => {
         filtro = { ...FILTRO_PADRAO, ordenar_por: filtro.ordenar_por, ordem: filtro.ordem };
@@ -267,12 +269,12 @@ export async function renderLancamentos(args = []) {
         void carregar();
       };
       lista.replaceChildren(cartao(vazio({
-        titulo: comFiltro ? 'Nada com estes filtros' : 'Nenhum lançamento ainda',
+        titulo: comFiltro ? tr('Nada com estes filtros', 'No matching transactions') : tr('Nenhum lançamento ainda', 'No transactions yet'),
         texto: comFiltro
-          ? 'Tire um filtro ou mude a busca para ver mais lançamentos.'
-          : semConta ? 'Crie uma conta para começar a ver o que entra e sai do seu bolso.'
-            : 'Aqui aparece tudo o que entrou e saiu, agrupado por dia.',
-        acao: el('button', { type: 'button', class: 'acao', texto: comFiltro ? 'Limpar busca e filtros' : primeiroPasso,
+          ? tr('Tire um filtro ou mude a busca para ver mais lançamentos.', 'Remove a filter or change your search to see more transactions.')
+          : semConta ? tr('Crie uma conta para começar a ver o que entra e sai do seu bolso.', 'Add an account to start tracking your income and expenses.')
+            : tr('Aqui aparece tudo o que entrou e saiu, agrupado por dia.', 'Your inflows and outflows appear here, grouped by day.'),
+        acao: el('button', { type: 'button', class: 'acao', texto: comFiltro ? tr('Limpar busca e filtros', 'Clear search and filters') : primeiroPasso,
           onclick: comFiltro ? limpar : aoLancar }),
       })));
       rodape.replaceChildren();
@@ -280,22 +282,22 @@ export async function renderLancamentos(args = []) {
     }
     const porData = ['data', 'data_caixa'].includes(filtro.ordenar_por);
     const grupos = agruparPorDia(linhas, { regime, hojeISO: hoje, porData });
-    lista.replaceChildren(...grupos.map((g) => el('section', { class: 'lancamentos__dia', 'aria-label': g.rotulo ?? 'Lançamentos' }, [
+    lista.replaceChildren(...grupos.map((g) => el('section', { class: 'lancamentos__dia', 'aria-label': g.rotulo ?? tr('Lançamentos', 'Transactions') }, [
       g.rotulo ? el('h3', { class: 'lancamentos__dia-titulo', texto: g.rotulo }) : null,
       el('ul', { class: 'lancamentos__itens' }, g.itens.map((t) => itemDaLista(t, { comData: !porData, regime, selecionadas, aoMarcar }))),
     ])));
     const faltam = total - linhas.length;
     rodape.replaceChildren(...[
       el('p', { class: 'texto-suave', texto: `Mostrando ${linhas.length} de ${total}.` }),
-      faltam > 0 ? botaoAcao('Carregar mais', carregarMais, { secundario: true }) : null,
+      faltam > 0 ? botaoAcao(tr('Carregar mais', 'Load more'), carregarMais, { secundario: true }) : null,
     ].filter(Boolean));
     if (focarId !== null) lista.querySelector(`.lanc-item[data-id="${focarId}"]`)?.focus();
   }
 
   function falha(e, tentar) {
     lista.replaceChildren(cartao([
-      el('p', { role: 'alert', texto: `Não deu para carregar os lançamentos: ${e.message}` }),
-      el('button', { type: 'button', class: 'acao', texto: 'Tentar de novo', onclick: tentar }),
+      el('p', { role: 'alert', texto: tr('Não deu para carregar os lançamentos: {erro}', 'Could not load transactions: {erro}', { erro: e.message }) }),
+      el('button', { type: 'button', class: 'acao', texto: tr('Tentar de novo', 'Try again'), onclick: tentar }),
     ]));
     rodape.replaceChildren();
   }

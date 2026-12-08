@@ -3,6 +3,7 @@
  * por dia, origem do item e marcação da prévia de importação. Sem DOM e sem
  * rede; datas civis com aritmética UTC, o relógio vem de quem chama.
  */
+import { idiomaAtual, nomeCategoria, t as tr } from './idioma.js';
 import { filtroDeAtalho } from './resumo-dados.js';
 
 export const FILTRO_PADRAO = Object.freeze({
@@ -14,6 +15,11 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MES_REF = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+const ingles = (opcoes) => new Intl.DateTimeFormat('en-US', { ...opcoes, timeZone: 'UTC' });
+const dataIngles = ingles({ month: 'short', day: 'numeric' });
+const dataComAnoIngles = ingles({ month: 'short', day: 'numeric', year: 'numeric' });
+const diaDaSemanaIngles = ingles({ weekday: 'short' });
 
 const utc = (s) => new Date(`${s}T00:00:00Z`);
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -54,22 +60,27 @@ export function consultaDoFiltro(filtro, { regime, limite, deslocamento }) {
 }
 
 const ROTULO_ORIGEM = {
-  manual: 'feito à mão', ofx: 'arquivo OFX', csv_conta: 'extrato CSV', csv_fatura: 'fatura CSV',
-  pdf_fatura: 'fatura PDF', recorrencia: 'recorrente',
+  get manual() { return tr('feito à mão', 'entered manually'); }, get ofx() { return tr('arquivo OFX', 'OFX file'); }, get csv_conta() { return tr('extrato CSV', 'CSV bank statement'); }, get csv_fatura() { return tr('fatura CSV', 'CSV card statement'); },
+  get pdf_fatura() { return tr('fatura PDF', 'PDF card statement'); }, get recorrencia() { return tr('recorrente', 'recurring'); },
 };
 
 function dataCurta(s, comAno) {
   const d = utc(s);
+  if (idiomaAtual() === 'en-US') return (comAno ? dataComAnoIngles : dataIngles).format(d);
   const base = `${d.getUTCDate()} de ${MESES_CURTOS[d.getUTCMonth()]}`;
   return comAno ? `${base} de ${d.getUTCFullYear()}` : base;
 }
 
 function rotuloDoIntervalo(de, ate) {
-  if (de && !ate) return `desde ${dataCurta(de, false)}`;
-  if (!de && ate) return `até ${dataCurta(ate, false)}`;
+  if (de && !ate) return tr('desde {data}', 'from {data}', { data: dataCurta(de, false) });
+  if (!de && ate) return tr('até {data}', 'through {data}', { data: dataCurta(ate, false) });
   const a = utc(de), b = utc(ate);
-  if (de === ate) return `${a.getUTCDate()} de ${MESES[a.getUTCMonth()]}`;
   const mesmoAno = a.getUTCFullYear() === b.getUTCFullYear();
+  if (idiomaAtual() === 'en-US') {
+    return a <= b ? (mesmoAno ? dataIngles : dataComAnoIngles).formatRange(a, b)
+      : `${dataCurta(de, !mesmoAno)} – ${dataCurta(ate, !mesmoAno)}`;
+  }
+  if (de === ate) return `${a.getUTCDate()} de ${MESES[a.getUTCMonth()]}`;
   if (mesmoAno && a.getUTCMonth() === b.getUTCMonth()) return `${a.getUTCDate()} a ${b.getUTCDate()} de ${MESES[a.getUTCMonth()]}`;
   return `${dataCurta(de, !mesmoAno)} a ${dataCurta(ate, !mesmoAno)}`;
 }
@@ -79,24 +90,28 @@ const nomeDe = (lista, campo, id) => lista?.find((x) => String(x[campo]) === Str
 /** Pílulas removíveis dos filtros ligados. A busca tem o próprio campo e não vira pílula. */
 export function filtrosAtivos(filtro, { contas = [], categorias = [] } = {}) {
   const r = [];
-  if (filtro.conta_id) r.push({ chave: 'conta_id', rotulo: `Conta: ${nomeDe(contas, 'conta_id', filtro.conta_id)}` });
-  if (filtro.categoria_id) r.push({ chave: 'categoria_id', rotulo: `Categoria: ${nomeDe(categorias, 'categoria_id', filtro.categoria_id)}` });
+  if (filtro.conta_id) r.push({ chave: 'conta_id', rotulo: tr('Conta: {nome}', 'Account: {nome}', { nome: nomeDe(contas, 'conta_id', filtro.conta_id) }) });
+  if (filtro.categoria_id) {
+    const nome = nomeCategoria(filtro.categoria_id, nomeDe(categorias, 'categoria_id', filtro.categoria_id));
+    r.push({ chave: 'categoria_id', rotulo: tr('Categoria: {nome}', 'Category: {nome}', { nome }) });
+  }
   if (filtro.de || filtro.ate) r.push({ chave: 'periodo', rotulo: rotuloDoIntervalo(filtro.de, filtro.ate) });
-  if (filtro.sentido === 'saida') r.push({ chave: 'sentido', rotulo: 'Só saídas' });
-  if (filtro.sentido === 'entrada') r.push({ chave: 'sentido', rotulo: 'Só entradas' });
-  if (filtro.origem) r.push({ chave: 'origem', rotulo: `Origem: ${ROTULO_ORIGEM[filtro.origem] ?? filtro.origem}` });
-  if (filtro.conciliado === '1') r.push({ chave: 'conciliado', rotulo: 'Conferidos' });
-  if (filtro.conciliado === '0') r.push({ chave: 'conciliado', rotulo: 'Não conferidos' });
-  if (filtro.sem_categoria) r.push({ chave: 'sem_categoria', rotulo: 'Sem categoria' });
+  if (filtro.sentido === 'saida') r.push({ chave: 'sentido', rotulo: tr('Só saídas', 'Outflows only') });
+  if (filtro.sentido === 'entrada') r.push({ chave: 'sentido', rotulo: tr('Só entradas', 'Inflows only') });
+  if (filtro.origem) r.push({ chave: 'origem', rotulo: tr('Origem: {origem}', 'Source: {origem}', { origem: ROTULO_ORIGEM[filtro.origem] ?? filtro.origem }) });
+  if (filtro.conciliado === '1') r.push({ chave: 'conciliado', rotulo: tr('Conferidos', 'Reconciled') });
+  if (filtro.conciliado === '0') r.push({ chave: 'conciliado', rotulo: tr('Não conferidos', 'Unreconciled') });
+  if (filtro.sem_categoria) r.push({ chave: 'sem_categoria', rotulo: tr('Sem categoria', 'Uncategorized') });
   return r;
 }
 
 /** "hoje", "ontem" ou "seg, 9 de nov"; o ano só aparece quando não é o de hoje. */
 export function rotuloDoDia(dataISO, hojeISO) {
-  if (dataISO === hojeISO) return 'hoje';
-  if (dataISO === somarDias(hojeISO, -1)) return 'ontem';
+  if (dataISO === hojeISO) return tr('hoje', 'today');
+  if (dataISO === somarDias(hojeISO, -1)) return tr('ontem', 'yesterday');
   const d = utc(dataISO);
-  return `${SEMANA[d.getUTCDay()]}, ${dataCurta(dataISO, d.getUTCFullYear() !== utc(hojeISO).getUTCFullYear())}`;
+  const dia = idiomaAtual() === 'en-US' ? diaDaSemanaIngles.format(d) : SEMANA[d.getUTCDay()];
+  return `${dia}, ${dataCurta(dataISO, d.getUTCFullYear() !== utc(hojeISO).getUTCFullYear())}`;
 }
 
 /** A data que conta para o regime: em caixa, a de caixa quando existe. */
@@ -124,12 +139,12 @@ const IMPORTADAS = new Set(['ofx', 'csv_conta', 'csv_fatura', 'pdf_fatura']);
 
 /** De onde veio o lançamento, para o detalhe do item. O canal do assistente vence a origem. */
 export function origemDoItem(t, conta) {
-  if (t.canal_entrada === 'whatsapp') return 'pelo WhatsApp';
-  if (t.canal_entrada === 'instagram') return 'pelo Instagram';
-  if (t.canal_entrada === 'telegram') return 'pelo Telegram';
-  if (IMPORTADAS.has(t.origem)) return 'importado';
-  if (t.origem === 'recorrencia') return 'recorrente';
-  if (t.origem === 'manual' && conta?.tipo === 'cartao_credito') return 'no cartão';
+  if (t.canal_entrada === 'whatsapp') return tr('pelo WhatsApp', 'via WhatsApp');
+  if (t.canal_entrada === 'instagram') return tr('pelo Instagram', 'via Instagram');
+  if (t.canal_entrada === 'telegram') return tr('pelo Telegram', 'via Telegram');
+  if (IMPORTADAS.has(t.origem)) return tr('importado', 'imported');
+  if (t.origem === 'recorrencia') return tr('recorrente', 'recurring');
+  if (t.origem === 'manual' && conta?.tipo === 'cartao_credito') return tr('no cartão', 'on a card');
   return '';
 }
 

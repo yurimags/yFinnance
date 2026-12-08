@@ -697,7 +697,7 @@ rota('POST', '/api/cobranca/adesao', adesao.abrirAdesao, { status: 200 });
 rota('POST', '/api/cobranca/adesao/concluir', adesao.confirmarAdesao, { status: 200 });
 rota('POST', '/api/cobranca/adesao/encerrar', adesao.encerrarAdesao, { status: 200 });
 
-rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
+rota('POST', '/api/cobranca/portal', async ({ ctx, db, req, usuario }) => {
   if (!ctx.registro || !ctx.assinante) {
     // App local, ou hospedado de um dono só: não há assinatura a administrar.
     const e = new Error('este servidor não tem cobrança por assinatura');
@@ -718,9 +718,13 @@ rota('POST', '/api/cobranca/portal', async ({ ctx }) => {
   }
 
   const { configuracao, configuracaoUsd } = await stripe.configuracaoDoPortal(ctx.assinante, ctx.stripe, { buscar: ctx.buscarStripe ?? undefined });
+  const locale = stripe.localeDoApp(req.headers['accept-language'])
+    ?? stripe.localeDoApp((await auth.porId(db, usuario?.sub))?.idioma)
+    ?? 'pt-BR';
   const sessao = await stripe.criarSessaoDePortal({
     chave: configuracao?.chaveSecreta ?? '',
     customerId, configuracaoUsd,
+    locale,
     retornoUrl: ctx.resolvedor.origemCadastro
       ? ctx.resolvedor.origemCadastro + '/?conta=' + ctx.tenant
       : `https://${ctx.tenant}.${ctx.resolvedor.dominio}/`,
@@ -1792,6 +1796,11 @@ rota('POST', '/api/auth/logout', async ({ ctx, db, req }) => {
 rota('GET', '/api/auth/eu', async ({ db, usuario }) => {
   if (!usuario) return { usuario: null, modo: 'local' };
   return { usuario: auth.publico(await auth.porId(db, usuario.sub)), modo: 'sessao' };
+}, { status: 200 });
+
+rota('PUT', '/api/auth/idioma', ({ db, corpo, usuario }) => {
+  if (!usuario) throw new contas.ErroDeDominio('faça login para alterar o idioma', { status: 401 });
+  return auth.definirIdioma(db, usuario.sub, corpo?.idioma);
 }, { status: 200 });
 
 rota('GET', '/api/auth/sessoes', async ({ db, usuario }) => {

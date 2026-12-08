@@ -1,5 +1,6 @@
+import { idiomaAtual, t } from './idioma.js';
 import { barra, el, icone, aviso } from './componentes.js';
-import { brl as dinheiro } from './formato.js';
+import { brl as dinheiro, inteiro, moeda, simboloMoeda } from './formato.js';
 
 export function alturasDasBarras(valores) {
   const max = Math.max(0, ...valores.map(Math.abs));
@@ -7,7 +8,7 @@ export function alturasDasBarras(valores) {
 }
 export function partirValor(valor) {
   const n = Math.abs(Math.round(valor));
-  return { inteiro: Math.floor(n / 100).toLocaleString('pt-BR'), centavos: String(n % 100).padStart(2, '0'), negativo: valor < 0 };
+  return { inteiro: inteiro(Math.floor(n / 100)), centavos: String(n % 100).padStart(2, '0'), negativo: valor < 0 };
 }
 export function siglaDe(texto) {
   const t = [...texto.trim()].slice(0, 2);
@@ -53,21 +54,21 @@ export function pilulas(opcoes, valor, aoMudar, { aria } = {}) {
   return grupo;
 }
 export const selo = (texto, { tom = 'bom' } = {}) => el('span', { class: `selo selo--${['alerta', 'neutro'].includes(tom) ? tom : 'bom'}` }, [tom === 'alerta' ? icone('sino', { tamanho: 16 }) : null, texto]);
-export function valorGrande(valor, { rotulo } = {}) {
+export function valorGrande(valor, { rotulo, codigoMoeda = 'BRL' } = {}) {
   const p = partirValor(valor);
   return el('div', { class: 'valor-grande' }, [
     rotulo ? el('p', { class: 'valor-grande__rotulo', texto: rotulo }) : null,
-    el('p', { class: 'valor-grande__numero num', 'aria-label': dinheiro(valor) }, [
-      el('span', { class: 'valor-grande__moeda', texto: p.negativo ? '− R$' : 'R$' }),
-      el('span', { texto: p.inteiro }), el('span', { class: 'valor-grande__centavos', texto: `,${p.centavos}` }),
+    el('p', { class: 'valor-grande__numero num', 'aria-label': moeda(valor, codigoMoeda) }, [
+      el('span', { class: 'valor-grande__moeda', texto: (p.negativo ? '− ' : '') + simboloMoeda(codigoMoeda) }),
+      el('span', { texto: p.inteiro }), el('span', { class: 'valor-grande__centavos', texto: t(',', '.') + p.centavos }),
     ]),
   ]);
 }
-export function linhaDeLista({ sigla, titulo, detalhe, valor, entrada = false, aoClicar = null }) {
+export function linhaDeLista({ sigla, titulo, detalhe, valor, codigoMoeda = 'BRL', entrada = false, aoClicar = null }) {
   return el(aoClicar ? 'button' : 'div', { class: 'lista-linha', ...(aoClicar ? { type: 'button', onclick: aoClicar } : {}) }, [
     el('span', { class: 'lista-linha__sigla', texto: sigla ?? siglaDe(titulo) }),
     el('span', { class: 'lista-linha__texto' }, [el('strong', { texto: titulo }), el('span', { class: 'texto-suave', texto: detalhe })]),
-    el('span', { class: `lista-linha__valor num ${entrada ? 'valor-entrada' : ''}`, texto: `${entrada ? '+ ' : ''}${dinheiro(valor)}` }),
+    el('span', { class: `lista-linha__valor num ${entrada ? 'valor-entrada' : ''}`, texto: `${entrada ? '+ ' : ''}${moeda(valor, codigoMoeda)}` }),
   ]);
 }
 export function barraDeGasto({ rotulo, valor, fracao, tom = 0 }) {
@@ -105,7 +106,7 @@ export function barrasDoPeriodo(pontos, { aria } = {}) {
   }));
 }
 let sequencia = 0;
-export function folha(titulo, conteudo, { aoFechar = () => {}, rotuloFechar = 'Fechar' } = {}) {
+export function folha(titulo, conteudo, { aoFechar = () => {}, rotuloFechar = t('Fechar', 'Close') } = {}) {
   const foco = document.activeElement;
   const id = `folha-titulo-${++sequencia}`;
   const d = el('dialog', { class: 'folha-modal', 'aria-labelledby': id }, [
@@ -134,7 +135,7 @@ export function botaoOlho({ classe = '' } = {}) {
   const pintar = () => {
     const oculto = valoresOcultos();
     b.setAttribute('aria-pressed', String(oculto));
-    b.setAttribute('aria-label', oculto ? 'Mostrar valores' : 'Esconder valores');
+    b.setAttribute('aria-label', oculto ? t('Mostrar valores', 'Show amounts') : t('Esconder valores', 'Hide amounts'));
     b.replaceChildren(icone(oculto ? 'olho_fechado' : 'olho', { tamanho: 22 }));
   };
   b.addEventListener('click', () => {
@@ -147,8 +148,8 @@ export function botaoOlho({ classe = '' } = {}) {
   return b;
 }
 
-const percentualOrcamento = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
-export const formatarUsoOrcamento = (fracao) => percentualOrcamento.format(fracao);
+export const formatarUsoOrcamento = (fracao) =>
+  new Intl.NumberFormat(idiomaAtual(), { style: 'percent', maximumFractionDigits: 1 }).format(fracao);
 
 /** Situação mensal já calculada pelo servidor, com os mesmos totais nas duas telas. */
 export function indicadorOrcamento(situacao) {
@@ -164,18 +165,18 @@ export function indicadorOrcamento(situacao) {
   trilho.removeAttribute('aria-label');
   trilho.setAttribute('aria-hidden', 'true');
 
-  return el('section', { class: `orcamento-indicador${passou ? ' orcamento-indicador--estouro' : ''}`, 'aria-label': 'Situação do orçamento' }, [
-    el('p', { class: 'orcamento-indicador__rotulo', texto: passou ? 'Você passou do orçamento em' : 'Ainda dá para gastar' }),
+  return el('section', { class: `orcamento-indicador${passou ? ' orcamento-indicador--estouro' : ''}`, 'aria-label': t('Situação do orçamento', 'Budget status') }, [
+    el('p', { class: 'orcamento-indicador__rotulo', texto: passou ? t('Você passou do orçamento em', 'You are over budget by') : t('Ainda dá para gastar', 'Left to spend') }),
     el('p', { class: 'orcamento-indicador__valor num ocultavel', texto: dinheiro(Math.abs(restante)) }),
     trilho,
     el('dl', { class: 'orcamento-indicador__numeros' }, [
-      el('div', {}, [el('dt', { texto: 'Gasto' }), el('dd', { class: 'num ocultavel', texto: dinheiro(gasto) })]),
-      el('div', {}, [el('dt', { texto: 'Planejado' }), el('dd', { class: 'num ocultavel', texto: dinheiro(orcado) })]),
+      el('div', {}, [el('dt', { texto: t('Gasto', 'Spent') }), el('dd', { class: 'num ocultavel', texto: dinheiro(gasto) })]),
+      el('div', {}, [el('dt', { texto: t('Planejado', 'Planned') }), el('dd', { class: 'num ocultavel', texto: dinheiro(orcado) })]),
     ]),
     el('p', { class: 'orcamento-indicador__nota' }, [
-      el('span', { class: 'num', texto: `${formatarUsoOrcamento(pct)} usado` }),
+      el('span', { class: 'num', texto: t('{uso} usado', '{uso} used', { uso: formatarUsoOrcamento(pct) }) }),
       Number.isFinite(dias) && dias > 0
-        ? el('span', { texto: dias === 1 ? 'Falta 1 dia para o mês acabar' : `Faltam ${dias} dias para o mês acabar` })
+        ? el('span', { texto: dias === 1 ? t('Falta 1 dia para o mês acabar', '1 day left this month') : t('Faltam {dias} dias para o mês acabar', '{dias} days left this month', { dias: inteiro(dias) }) })
         : null,
     ]),
   ]);
@@ -183,12 +184,12 @@ export function indicadorOrcamento(situacao) {
 
 export function seletorDeMercado(oferta, selecionar) {
   if (!(oferta?.mercados?.length > 1)) return null;
-  const nomes = { BR: 'Brasil (BRL)', US: 'Estados Unidos (USD)' };
+  const nomes = { BR: t('Brasil (BRL)', 'Brazil (BRL)'), US: t('Estados Unidos (USD)', 'United States (USD)') };
   const select = el('select', { name: 'mercado', class: 'entrada', onchange: async () => {
     select.disabled = true;
     try { await selecionar(select.value, select); }
     finally { select.disabled = false; }
   } }, oferta.mercados.map(valor => el('option', { value: valor, texto: nomes[valor] })));
   select.value = oferta.mercado;
-  return el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: 'Mercado da oferta' }), select]);
+  return el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: t('Mercado da oferta', 'Plan market') }), select]);
 }

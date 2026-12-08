@@ -1,12 +1,12 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { comEscopoNaTransacao, transacao } from '../core/banco.mjs';
 import { temAcesso } from '../core/assinantes.mjs';
-import { formatarBRL } from '../core/money.mjs';
 import { configuracaoDeChaves } from '../core/chaves-dados.mjs';
 import { porId as usuarioPorId } from './auth.mjs';
 import { ErroDeDominio } from './contas.mjs';
 import * as entrada from './entrada.mjs';
 import { abrirContaDoChat, titularDoChat } from './vinculo-chat.mjs';
+import { dataDoChat, mensagensDoChat, valorDoChat } from './mensagens-chat.mjs';
 import { prepararPreviaVinculada } from './assistente.mjs';
 import { EXTENSOES_DE_ANEXO } from './importacao.mjs';
 import { lerComprovante } from './comprovantes.mjs';
@@ -343,27 +343,28 @@ async function processarMensagem(ctx, config, msg, vinculo, chat, convite, desti
   return { resposta: incompativel ? 'upload' : 'silencio' };
 }
 
-function textoDaResposta(resposta, destino, previa) {
-  if (resposta === 'vinculo') return 'Chat vinculado. Envie o comprovante e confirme a prévia no yFinnance.';
-  if (resposta === 'confirmada') return 'Lançamento confirmado no yFinnance.';
+function textoDaResposta(resposta, destino, previa, idioma = 'pt-BR') {
+  const texto = mensagensDoChat(idioma);
+  if (resposta === 'vinculo') return texto.vinculadoWhatsApp;
+  if (resposta === 'confirmada') return texto.confirmado;
   const textos = [];
   if (resposta === 'previa' || resposta === 'previa_upload' || resposta === 'revisao') {
-    if (previa?.previa?.tipo === 'lote') textos.push('Prévia da fatura: ' + previa.previa.itens.length + ' compra(s).');
+    if (previa?.previa?.tipo === 'lote') textos.push(texto.faturaWhatsApp(previa.previa.itens.length));
     else if (podeConfirmar(previa)) {
       textos.push([
-        'Prévia',
-        formatarBRL(Number(previa.valor_centavos)),
+        texto.previa,
+        valorDoChat(previa.valor_centavos, idioma),
         previa.descricao.slice(0, 160),
-        previa.data_sugerida,
+        dataDoChat(previa.data_sugerida, idioma),
         (previa.conta_nome ?? '').slice(0, 100),
       ].filter(Boolean).join('\n'));
     }
-    textos.push('Revise e confirme a prévia no yFinnance:\n' + destino.url.href);
+    textos.push(texto.revisarWhatsApp + '\n' + destino.url.href);
   }
   if (resposta === 'upload' || resposta === 'previa_upload') {
     const upload = new URL(destino.url);
     upload.hash = '/transacoes/importar';
-    textos.push('Para importar um extrato ou uma fatura que o chat não recebe, envie OFX, CSV ou PDF no yFinnance:\n' + upload.href);
+    textos.push(texto.importarWhatsApp + '\n' + upload.href);
   }
   return textos.join('\n\n');
 }
@@ -449,9 +450,9 @@ export async function atenderMeta(ctx, config, mensagens, { host, buscar }) {
           const autorizado = await abrirDestino(ctx, atual, host, config.canal);
           if (autorizado) {
             const previa = previaId ? await entrada.porId(autorizado.db, Number(previaId)) : null;
-            const texto = textoDaResposta(resposta, autorizado, previa);
+            const texto = textoDaResposta(resposta, autorizado, previa, autorizado.idioma);
             const botao = previaDoVinculo(previa, atual) && podeConfirmar(previa)
-              ? { id: botaoDeConfirmacao(config, vinculo, previa), titulo: 'Confirmar' } : undefined;
+              ? { id: botaoDeConfirmacao(config, vinculo, previa), titulo: mensagensDoChat(autorizado.idioma).confirmarWhatsApp } : undefined;
             const continua = await comWhatsAppAutorizado(ctx, vinculo, ids, () => true, { atualizarAlias: false });
             if (continua) {
               const envio = await responderMeta(config, msg, { texto, botao, correlacao: evento }, { buscar });

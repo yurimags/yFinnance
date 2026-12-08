@@ -539,14 +539,20 @@ export function consultarPreco({ priceId, ...opcoes }) {
 
 const retornoDoCheckout = (origem) => origem + '/?checkout={CHECKOUT_SESSION_ID}';
 
+export function localeDoApp(idioma) {
+  if (idioma === 'en-US') return 'en';
+  if (idioma === 'pt-BR') return 'pt-BR';
+  return null;
+}
+
 export function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, chavePorPreco = false,
-  retorno, cancelar, email, expira, moeda, ...opcoes }) {
+  retorno, cancelar, email, expira, moeda, locale, ...opcoes }) {
   return chamar('/v1/checkout/sessions', {
     ...opcoes,
     idempotencia: 'yfinnance-cadastro-' + referencia + (chavePorPreco ? '-' + priceId : ''),
     corpo: {
       mode: 'subscription',
-      ...(moeda === 'usd' ? { currency: moeda, locale: 'en', 'adaptive_pricing[enabled]': 'false' } : {}),
+      ...(moeda === 'usd' ? { currency: moeda, locale: locale ?? 'en', 'adaptive_pricing[enabled]': 'false' } : {}),
       client_reference_id: referencia,
       'line_items[0][price]': priceId,
       'line_items[0][quantity]': '1',
@@ -556,6 +562,7 @@ export function criarCheckout({ priceId, origem, referencia, dias, impostoAutoma
       'subscription_data[trial_settings][end_behavior][missing_payment_method]': 'cancel',
       success_url: retorno ?? retornoDoCheckout(origem),
       cancel_url: cancelar ?? origem + '/?cadastro=1',
+      ...(moeda !== 'usd' && locale ? { locale } : {}),
       ...(email ? { customer_email: email } : {}),
       ...(expira ? { expires_at: String(expira) } : {}),
     },
@@ -589,11 +596,12 @@ export function checkoutDoPlano(sessao, configuracao) {
  * Existe para que este app nunca precise de tela de cobrança própria. Toda tela
  * de cobrança que não existe é uma superfície de PCI que não existe.
  */
-export function criarSessaoDePortal({ chave, customerId, retornoUrl, configuracaoUsd, ...resto } = {}) {
+export function criarSessaoDePortal({ chave, customerId, retornoUrl, configuracaoUsd, locale, ...resto } = {}) {
+  const idioma = locale ?? (configuracaoUsd ? 'en' : null);
   return chamar('/v1/billing_portal/sessions', {
     chave,
     corpo: { customer: String(customerId ?? ''), return_url: String(retornoUrl ?? ''),
-      ...(configuracaoUsd ? { configuration: configuracaoUsd, locale: 'en' } : {}) },
+      ...(configuracaoUsd ? { configuration: configuracaoUsd } : {}), ...(idioma ? { locale: idioma } : {}) },
     ...resto,
   });
 }

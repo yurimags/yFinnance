@@ -1,10 +1,11 @@
+import { t } from './idioma.js';
 import { el, icone, marcaY } from './componentes.js';
 import { conviteDoTelegram, conviteDoWhatsApp } from './mais.js';
 export const AREAS = [
-  { id: 'resumo', rotulo: 'Início' },
-  { id: 'lancamentos', rotulo: 'Extrato' },
-  { id: 'planos', rotulo: 'Planejar' },
-  { id: 'mais', rotulo: 'Perfil' },
+  { id: 'resumo', get rotulo() { return t('Início', 'Home'); } },
+  { id: 'lancamentos', get rotulo() { return t('Extrato', 'Transactions'); } },
+  { id: 'planos', get rotulo() { return t('Planejar', 'Plan'); } },
+  { id: 'mais', get rotulo() { return t('Perfil', 'Profile'); } },
 ];
 export const ROTA_PADRAO = 'resumo';
 const rotas = new Map([
@@ -34,7 +35,7 @@ export function montarCasca({ aoNovoLancamento }) {
   document.getElementById('marca-simbolo')?.replaceChildren(marcaY({ tamanho: 42 }));
   document.getElementById('menu')?.replaceChildren(...AREAS.map((a) => linkArea(a,'area-link')));
   const novo = el('button', {
-    type: 'button', class: 'acao acao--larga', texto: '+ Novo lançamento', onclick: aoNovoLancamento,
+    type: 'button', class: 'acao acao--larga', texto: t('+ Novo lançamento', '+ New transaction'), onclick: aoNovoLancamento,
   });
   document.getElementById('lateral-acoes')?.replaceChildren(novo);
   const barra = document.querySelector('.barra-inferior');
@@ -42,7 +43,7 @@ export function montarCasca({ aoNovoLancamento }) {
     const itens = AREAS.map((a) => linkArea(a,'barra-inferior__area'));
     const mais = el('button', {
       type: 'button', class: 'acao barra-inferior__novo', texto: '+',
-      'aria-label': 'Novo lançamento', onclick: aoNovoLancamento,
+      'aria-label': t('Novo lançamento', 'New transaction'), onclick: aoNovoLancamento,
     });
     itens.splice(2,0,mais); barra.replaceChildren(...itens);
   }
@@ -69,18 +70,18 @@ export function marcarArea(id) {
 export function atalhosDaArea(area, tela) {
   if (area === 'mais' && tela !== 'mais') {
     return el('a', { class: 'mais-link mais-voltar', href: '#/mais' }, [
-      icone('seta_esquerda', { tamanho: 16 }), 'Voltar para o Perfil',
+      icone('seta_esquerda', { tamanho: 16 }), t('Voltar para o Perfil', 'Back to Profile'),
     ]);
   }
   // Na Início, os atalhos redondos já levam a Relatórios: o trilho some.
   if (area === 'resumo' && tela === 'painel') return null;
   const destinos = {
-    resumo: [['resumo','Início','painel'],['relatorios','Relatórios','relatorios']],
-    planos: [['planos','Planejar','planos'],['orcamentos','Orçamentos','orcamentos'],['assinaturas','Assinaturas','assinaturas'],['fluxo','Fluxo de caixa','fluxo']],
+    resumo: [['resumo',t('Início', 'Home'),'painel'],['relatorios',t('Relatórios', 'Reports'),'relatorios']],
+    planos: [['planos',t('Planejar', 'Plan'),'planos'],['orcamentos',t('Orçamentos', 'Budgets'),'orcamentos'],['assinaturas',t('Assinaturas', 'Recurring payments'),'assinaturas'],['fluxo',t('Fluxo de caixa', 'Cash flow'),'fluxo']],
   };
   const itens = destinos[area];
   if (!itens) return null;
-  return el('nav', { class: 'atalhos-area', 'aria-label': `Telas de ${area === 'resumo' ? 'Início' : 'Planejar'}` }, itens.filter(([, , id]) => id !== 'planos' || tela !== 'planos').map(([rota,rotulo,id]) =>
+  return el('nav', { class: 'atalhos-area', 'aria-label': area === 'resumo' ? t('Telas de Início', 'Home pages') : t('Telas de Planejar', 'Planning pages') }, itens.filter(([, , id]) => id !== 'planos' || tela !== 'planos').map(([rota,rotulo,id]) =>
     el('a', { href: `#/${rota}`, texto: rotulo, 'aria-current': id === tela ? 'location' : null })));
 }
 
@@ -92,7 +93,7 @@ export function marcarPendencias(n) {
     if (qtd === 0) continue;
     a.append(el('span', { class: 'area-pendencias' }, [
       el('span', { class: 'area-pendencias__numero', 'aria-hidden': 'true', texto: qtd > 99 ? '99+' : String(qtd) }),
-      el('span', { class: 'sr-so-leitor', texto: `, ${qtd} para conferir` }),
+      el('span', { class: 'sr-so-leitor', texto: t(', {n} para conferir', ', {n} to review', { n: qtd }) }),
     ]));
   }
 }

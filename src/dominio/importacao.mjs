@@ -896,7 +896,10 @@ export async function previsualizar(db, {
       });
     } catch (e) {
       if (ids.length === 1) throw e;
-      throw new ErroDeDominio(`${arq.nome}: ${e.message}`, { campo: 'arquivo_ids' });
+      const falha = new ErroDeDominio(`${arq.nome}: ${e.message}`, { campo: 'arquivo_ids' });
+      const esperado = ['ErroDeCsv', 'ErroDeOfx', 'ErroDePdf', 'ErroDeDominio'].includes(e.name);
+      falha.diagnosticoImportacao = { arquivo: arq.nome, erro: esperado ? e.message : null };
+      throw falha;
     }
     // ⚠️ O hash já foi calculado no upload, e por isso NÃO é recalculado aqui:
     // o dedupe por arquivo não pode depender de qual dos dois cálculos gravou.

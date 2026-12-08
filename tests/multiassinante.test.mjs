@@ -351,6 +351,7 @@ test('ENTITLEMENT: `SEM_ASSINATURA` só permite os caminhos de sessão, cobranç
   assert.deepEqual([...SEM_ASSINATURA].sort(), [
     '/api/auth/estado',
     '/api/auth/eu',
+    '/api/auth/idioma',
     '/api/auth/login',
     '/api/auth/logout',
     '/api/auth/refresh',
@@ -361,6 +362,7 @@ test('ENTITLEMENT: `SEM_ASSINATURA` só permite os caminhos de sessão, cobranç
   for (const caminho of cobrancaAutenticada) {
     assert.ok(!SEM_TOKEN.has(caminho), caminho + ' exige autenticação');
   }
+  assert.ok(!SEM_TOKEN.has('/api/auth/idioma'), 'a preferência de idioma exige autenticação');
 
   // E `registrar` fica de FORA: assinatura vencida não começa uso novo.
   assert.ok(!SEM_ASSINATURA.has('/api/auth/registrar'));

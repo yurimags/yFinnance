@@ -300,7 +300,7 @@ test('HTTP /api/auth/login — o freio de tentativas devolve 429 depois de 5 fal
   assert.match(bloqueado.json.erro, /tentativas/i);
 });
 
-test('PORTÃO: o afrouxamento de /api/auth/* cobre exatamente estas 9 rotas', async () => {
+test('PORTÃO: o afrouxamento de /api/auth/* cobre exatamente estas 10 rotas', async () => {
   /**
    * `ehRotaDeAuth` é um afrouxamento por PREFIXO: toda rota nova sob
    * `/api/auth/` herda, em silêncio, a dispensa de access token. Foi assim que
@@ -327,14 +327,15 @@ test('PORTÃO: o afrouxamento de /api/auth/* cobre exatamente estas 9 rotas', as
     'POST /api/auth/registrar',
     'POST /api/auth/revogar',
     'POST /api/auth/senha',
+    'PUT /api/auth/idioma',
   ]);
 });
 
 test('PORTÃO: toda rota de auth que precisa de dono RECUSA anônimo com 401', async () => {
-  // O par do teste acima. `senha` e `revogar` agem sobre a conta e por isso
-  // recusam sem dono; `eu` e `sessoes` são sondas e respondem vazio. As quatro
-  // são alcançáveis — antes da correção, as quatro eram inertes.
-  for (const [metodo, caminho] of [['POST', '/api/auth/senha'], ['POST', '/api/auth/revogar']]) {
+  // Senha, sessões abertas e idioma são alterados só pelo dono autenticado.
+  for (const [metodo, caminho] of [
+    ['POST', '/api/auth/senha'], ['POST', '/api/auth/revogar'], ['PUT', '/api/auth/idioma'],
+  ]) {
     const r = await pedir({ caminho, metodo, corpo: { atual: 'x', nova: 'y' } });
     assert.equal(r.status, 401, `${metodo} ${caminho} devia recusar anônimo`);
   }

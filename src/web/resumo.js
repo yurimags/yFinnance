@@ -6,17 +6,18 @@
  * cada troca de período ganha um número de versão: resposta ou erro de uma
  * seleção antiga nunca escreve no DOM.
  */
+import { idiomaAtual, nomeCategoria, t as tr } from './idioma.js';
 import { el, icone } from './componentes.js';
 import * as F from './formato.js';
 import { TIPOS, periodoDe, anterior, proximo, rotulo as rotuloDoPeriodo } from './periodo.js';
 import { cartao, valorGrande, pilulas, selo, indicadorOrcamento, barraDeGasto, barrasDoPeriodo, linhaDeLista, vazio, botaoOlho, aplicarOcultos } from './pecas.js';
 import { criarLeitorResumo, lerTipoGuardado } from './resumo-dados.js';
-import { api, estado } from './app.js';
+import { api, contaPorId, estado } from './app.js';
 import { conviteDoTelegram, conviteDoWhatsApp, linkDoTelegram } from './mais.js';
 import { formularioTransacao, TELAS } from './telas.js';
 
 const CHAVE = 'financas.periodo';
-const NOMES = { dia: 'Dia', semana: 'Semana', mes: 'Mês', ano: 'Ano' };
+const NOMES = { get dia() { return tr('Dia', 'Day'); }, get semana() { return tr('Semana', 'Week'); }, get mes() { return tr('Mês', 'Month'); }, get ano() { return tr('Ano', 'Year'); } };
 
 function lerGuardado() {
   try { return lerTipoGuardado(localStorage.getItem(CHAVE)); } catch { return 'mes'; }
@@ -27,12 +28,19 @@ function guardar(tipo) {
 
 function fraseDoGasto(p, hoje) {
   const r = rotuloDoPeriodo(p, hoje);
-  if (p.tipo === 'dia') return ['hoje', 'ontem'].includes(r) ? `Você gastou ${r}` : `Você gastou em ${r}`;
-  if (p.tipo === 'semana') return `Você gastou de ${r}`;
-  return `Você gastou em ${r}`;
+  if (p.tipo === 'dia') {
+    return [tr('hoje', 'today'), tr('ontem', 'yesterday')].includes(r)
+      ? tr('Você gastou {periodo}', 'You spent {periodo}', { periodo: r })
+      : tr('Você gastou em {periodo}', 'You spent on {periodo}', { periodo: r });
+  }
+  if (p.tipo === 'semana') return tr('Você gastou de {periodo}', 'You spent during {periodo}', { periodo: r });
+  return tr('Você gastou em {periodo}', 'You spent in {periodo}', { periodo: r });
 }
 
 const link = (texto, href, classe = 'resumo__link') => el('a', { class: classe, href, texto });
+const nomeDoGasto = (categoria) => categoria.categoria_id == null
+  ? tr('Sem categoria', 'Uncategorized')
+  : nomeCategoria(categoria.categoria_id, categoria.categoria ?? tr('Sem categoria', 'Uncategorized'));
 
 function numeroPequeno(rotulo, centavos, classe = '') {
   return el('div', { class: 'resumo__numero' }, [
@@ -44,21 +52,25 @@ function numeroPequeno(rotulo, centavos, classe = '') {
 /** Topo azul da Início: saudação, o olho e o saldo em contas. */
 function topoInicio(eu, assistente) {
   const nome = String(eu?.usuario?.nome ?? '').trim().split(/\s+/)[0] ?? '';
-  const total = Number(estado.consolidado?.BRL?.total_centavos ?? estado.contas
-    .filter((c) => !c.arquivada && c.tipo !== 'cartao_credito')
-    .reduce((s, c) => s + Number(c.saldo_centavos ?? 0), 0));
-  const inicial = (nome || 'y').charAt(0).toLocaleUpperCase('pt-BR');
-  return el('section', { class: 'inicio-topo', 'aria-label': 'Saldo' }, [
+  const porMoeda = new Map();
+  for (const conta of estado.contas) {
+    if (conta.arquivada || conta.tipo === 'cartao_credito') continue;
+    const moeda = conta.moeda ?? 'BRL';
+    porMoeda.set(moeda, (porMoeda.get(moeda) ?? 0) + Number(conta.saldo_centavos ?? 0));
+  }
+  const saldos = porMoeda.size ? [...porMoeda] : [['BRL', 0]];
+  const inicial = (nome || 'y').charAt(0).toLocaleUpperCase(idiomaAtual());
+  return el('section', { class: 'inicio-topo', 'aria-label': tr('Saldo', 'Balance') }, [
     el('div', { class: 'inicio-topo__linha' }, [
-      el('a', { class: 'inicio-avatar tocavel', href: '#/mais', 'aria-label': 'Abrir o Perfil', texto: inicial }),
+      el('a', { class: 'inicio-avatar tocavel', href: '#/mais', 'aria-label': tr('Abrir o Perfil', 'Open Profile'), texto: inicial }),
       el('div', { class: 'inicio-topo__acoes' }, [
         botaoOlho({ classe: 'inicio-topo__botao' }),
-        linkDoTelegram(assistente, { class: 'inicio-topo__botao tocavel', 'aria-label': 'Configurar Telegram' }, [icone('sino', { tamanho: 22 })]),
+        linkDoTelegram(assistente, { class: 'inicio-topo__botao tocavel', 'aria-label': tr('Configurar Telegram', 'Set up Telegram') }, [icone('sino', { tamanho: 22 })]),
       ]),
     ]),
-    el('h1', { class: 'resumo__saudacao inicio-ola', texto: nome ? `Olá, ${nome}` : 'Olá!' }),
-    el('p', { class: 'inicio-rotulo', texto: 'Saldo em contas' }),
-    el('p', { class: 'inicio-saldo num ocultavel', texto: F.brl(total) }),
+    el('h1', { class: 'resumo__saudacao inicio-ola', texto: nome ? tr('Olá, {nome}', 'Hello, {nome}', { nome }) : tr('Olá!', 'Hello!') }),
+    el('p', { class: 'inicio-rotulo', texto: tr('Saldo em contas', 'Account balance') }),
+    ...saldos.map(([moeda, total]) => el('p', { class: 'inicio-saldo num ocultavel', texto: F.moeda(total, moeda) })),
   ]);
 }
 
@@ -70,14 +82,14 @@ function atalhosInicio() {
       ? el('button', { type: 'button', class: 'atalho', 'aria-label': aria, onclick: destino }, conteudo)
       : el('a', { class: 'atalho', href: destino }, conteudo);
   };
-  return el('nav', { class: 'atalhos', 'aria-label': 'Atalhos' }, [
-    item('Novo', 'mais', () => TELAS.transacoes.novo(), 'Novo lançamento'),
-    item('Importar', 'importar', '#/importar'),
-    item('Faturas', 'cartao', '#/faturas'),
-    item('Orçamento', 'orcamentos', '#/orcamentos'),
-    item('Assinaturas', 'assinaturas', '#/assinaturas'),
-    item('Relatórios', 'relatorios', '#/relatorios'),
-    item('Contas', 'contas', '#/contas'),
+  return el('nav', { class: 'atalhos', 'aria-label': tr('Atalhos', 'Shortcuts') }, [
+    item(tr('Novo', 'New'), 'mais', () => TELAS.transacoes.novo(), tr('Novo lançamento', 'New transaction')),
+    item(tr('Importar', 'Import'), 'importar', '#/importar'),
+    item(tr('Faturas', 'Card statements'), 'cartao', '#/faturas'),
+    item(tr('Orçamento', 'Budget'), 'orcamentos', '#/orcamentos'),
+    item(tr('Assinaturas', 'Subscriptions'), 'assinaturas', '#/assinaturas'),
+    item(tr('Relatórios', 'Reports'), 'relatorios', '#/relatorios'),
+    item(tr('Contas', 'Accounts'), 'contas', '#/contas'),
   ]);
 }
 
@@ -88,17 +100,17 @@ function cartaoDosCartoes() {
     return cartao([
       el('div', { class: 'inicio-linha' }, [
         el('span', { class: 'inicio-linha__icone' }, [icone('cartao', { tamanho: 20 })]),
-        el('span', { class: 'inicio-linha__texto' }, [el('strong', { texto: 'Cartão de crédito' }), el('span', { class: 'texto-suave', texto: 'Cadastre seu cartão para acompanhar a fatura' })]),
+        el('span', { class: 'inicio-linha__texto' }, [el('strong', { texto: tr('Cartão de crédito', 'Credit card') }), el('span', { class: 'texto-suave', texto: tr('Cadastre seu cartão para acompanhar a fatura', 'Add your card to track its statement') })]),
       ]),
-      el('a', { class: 'acao acao--secundaria acao--larga', href: '#/contas', texto: 'Cadastrar cartão' }),
+      el('a', { class: 'acao acao--secundaria acao--larga', href: '#/contas', texto: tr('Cadastrar cartão', 'Add card') }),
     ], { classe: 'inicio-cartoes' });
   }
   return cartao([
-    el('h2', { class: 'cartao__titulo', texto: 'Cartões de crédito' }),
+    el('h2', { class: 'cartao__titulo', texto: tr('Cartões de crédito', 'Credit cards') }),
     ...cartoes.map((c) => el('a', { class: 'inicio-linha inicio-linha--link tocavel', href: '#/faturas' }, [
       el('span', { class: 'inicio-linha__icone' }, [icone('cartao', { tamanho: 20 })]),
-      el('span', { class: 'inicio-linha__texto' }, [el('strong', { texto: c.nome }), el('span', { class: 'texto-suave', texto: 'Ver fatura' })]),
-      el('strong', { class: 'inicio-linha__valor num ocultavel', texto: F.brl(Math.abs(Number(c.saldo_centavos ?? 0))) }),
+      el('span', { class: 'inicio-linha__texto' }, [el('strong', { texto: c.nome }), el('span', { class: 'texto-suave', texto: tr('Ver fatura', 'View statement') })]),
+      el('strong', { class: 'inicio-linha__valor num ocultavel', texto: F.moeda(Math.abs(Number(c.saldo_centavos ?? 0)), c.moeda ?? 'BRL') }),
     ])),
   ], { classe: 'inicio-cartoes' });
 }
@@ -113,8 +125,10 @@ function cartaoDeDestaque(d, p, hoje) {
   return el('a', { class: 'inicio-destaque tocavel', href: maior.categoria_id ? `#/transacoes/categoria/${maior.categoria_id}/de/${p.de}/ate/${p.ate}` : `#/transacoes/periodo/${p.de}/${p.ate}` }, [
     el('span', { class: 'inicio-destaque__icone' }, [icone('alvo', { tamanho: 20 })]),
     el('span', { class: 'inicio-destaque__texto' }, [
-      el('strong', { texto: `${maior.categoria ?? 'Sem categoria'} levou ${pct}% dos gastos` }),
-      el('span', { texto: `${rotuloDoPeriodo(p, hoje).replace(/^./, (l) => l.toLocaleUpperCase('pt-BR'))} · toque para ver os lançamentos` }),
+      el('strong', { texto: tr('{categoria} levou {percentual} dos gastos', '{categoria} accounted for {percentual} of spending', { categoria: nomeDoGasto(maior), percentual: F.percentual(pct, 100) }) }),
+      el('span', { texto: tr('{periodo} · toque para ver os lançamentos', '{periodo} · view transactions', {
+        periodo: rotuloDoPeriodo(p, hoje).replace(/^./, (l) => l.toLocaleUpperCase(idiomaAtual())),
+      }) }),
     ]),
   ]);
 }
@@ -128,47 +142,50 @@ function desenhar(d, hoje) {
   ], { principal: true, classe: 'resumo__principal' });
 
   const numeros = cartao(el('dl', { class: 'resumo__numeros' }, [
-    numeroPequeno('Entrou', d.entrou, 'valor-entrada'),
-    numeroPequeno('Saiu', d.gastou),
-    d.saldoHoje === null ? null : numeroPequeno('Saldo hoje', d.saldoHoje),
+    numeroPequeno(tr('Entrou', 'Money in'), d.entrou, 'valor-entrada'),
+    numeroPequeno(tr('Saiu', 'Money out'), d.gastou),
+    d.saldoHoje === null ? null : numeroPequeno(tr('Saldo hoje', 'Today\'s balance'), d.saldoHoje),
   ]), { classe: 'resumo__numeros-cartao' });
 
+  const rotuloGrafico = p.tipo === 'ano' ? tr('Gasto por mês', 'Spending by month') : tr('Gasto por dia', 'Spending by day');
   const grafico = p.tipo === 'dia' ? null : cartao(
-    barrasDoPeriodo(d.serie, { aria: `${p.tipo === 'ano' ? 'Gasto por mês' : 'Gasto por dia'} em ${rotuloDoPeriodo(p, hoje)}` }),
-    { titulo: p.tipo === 'ano' ? 'Gasto por mês' : 'Gasto por dia', classe: 'resumo__grafico' },
+    barrasDoPeriodo(d.serie, { aria: tr('{grafico} em {periodo}', '{grafico} · {periodo}', { grafico: rotuloGrafico, periodo: rotuloDoPeriodo(p, hoje) }) }),
+    { titulo: rotuloGrafico, classe: 'resumo__grafico' },
   );
 
   const top = d.categorias.slice(0, 5);
   const maior = Math.max(1, ...top.map((c) => Math.abs(Number(c.gasto_centavos ?? 0))));
   const categorias = cartao(top.length ? [
     el('ul', { class: 'resumo__categorias' }, top.map((c, i) => {
-      const barra = barraDeGasto({ rotulo: c.categoria ?? 'Sem categoria', valor: Math.abs(Number(c.gasto_centavos ?? 0)), fracao: Math.abs(Number(c.gasto_centavos ?? 0)) / maior, tom: i });
+      const nome = nomeDoGasto(c);
+      const barra = barraDeGasto({ rotulo: nome, valor: Math.abs(Number(c.gasto_centavos ?? 0)), fracao: Math.abs(Number(c.gasto_centavos ?? 0)) / maior, tom: i });
       return el('li', {}, [c.categoria_id
-        ? el('a', { class: 'resumo__categoria', href: `#/transacoes/categoria/${c.categoria_id}/de/${p.de}/ate/${p.ate}`, 'aria-label': `${c.categoria}, ${F.brl(Math.abs(Number(c.gasto_centavos ?? 0)))}. Ver lançamentos` }, [barra])
+        ? el('a', { class: 'resumo__categoria', href: `#/transacoes/categoria/${c.categoria_id}/de/${p.de}/ate/${p.ate}`, 'aria-label': tr('{nome}, {valor}. Ver lançamentos', '{nome}, {valor}. View transactions', { nome, valor: F.brl(Math.abs(Number(c.gasto_centavos ?? 0))) }) }, [barra])
         : barra]);
     })),
-    link('Ver todas', `#/transacoes/periodo/${intervalo}`),
-  ] : el('p', { class: 'texto-suave', texto: 'Nenhum gasto neste período.' }), { titulo: 'Para onde foi', classe: 'resumo__para-onde' });
+    link(tr('Ver todas', 'View all'), `#/transacoes/periodo/${intervalo}`),
+  ] : el('p', { class: 'texto-suave', texto: tr('Nenhum gasto neste período.', 'No spending in this period.') }), { titulo: tr('Para onde foi', 'Where it went'), classe: 'resumo__para-onde' });
 
   const recentes = cartao(d.recentes.length ? [
     el('div', { class: 'resumo__recentes' }, d.recentes.map((t) => linhaDeLista({
       titulo: t.descricao,
-      detalhe: `${F.dataCurta(t.data)} · ${t.categoria_nome ?? 'sem categoria'}`,
+      codigoMoeda: contaPorId(t.conta_id)?.moeda ?? 'BRL',
+      detalhe: `${F.dataCurta(t.data)} · ${nomeCategoria(t.categoria_id, t.categoria_nome ?? tr('sem categoria', 'uncategorized'))}`,
       valor: Math.abs(Number(t.valor_centavos ?? 0)),
       entrada: Number(t.valor_centavos) > 0,
       aoClicar: () => formularioTransacao(t),
     }))),
-    link('Ver todos', `#/transacoes/periodo/${intervalo}`),
+    link(tr('Ver todos', 'View all'), `#/transacoes/periodo/${intervalo}`),
   ] : [
-    el('p', { class: 'texto-suave', texto: 'Seus gastos e entradas aparecem aqui conforme você lança.' }),
-    el('button', { type: 'button', class: 'acao acao--secundaria', texto: 'Lançar um gasto', onclick: () => TELAS.transacoes.novo() }),
-  ], { titulo: 'Últimos lançamentos', classe: 'resumo__ultimos' });
+    el('p', { class: 'texto-suave', texto: tr('Seus gastos e entradas aparecem aqui conforme você lança.', 'Your spending and income appear here as you add them.') }),
+    el('button', { type: 'button', class: 'acao acao--secundaria', texto: tr('Lançar um gasto', 'Add an expense'), onclick: () => TELAS.transacoes.novo() }),
+  ], { titulo: tr('Últimos lançamentos', 'Recent transactions'), classe: 'resumo__ultimos' });
 
   return [
     el('div', { class: 'resumo__coluna' }, [principal, d.orcamento ? indicadorOrcamento(d.orcamento) : null, numeros, cartaoDeDestaque(d, p, hoje), categorias]),
     el('div', { class: 'resumo__coluna' }, [grafico, recentes, cartaoDosCartoes(), conviteDoTelegram(d.assistente),
       conviteDoWhatsApp(d.assistente),
-      link('Ver mais análises', `#/relatorios/por_categoria/periodo/${p.tipo}/${intervalo}`, 'resumo__link resumo__analises')]),
+      link(tr('Ver mais análises', 'View more reports'), `#/relatorios/por_categoria/periodo/${p.tipo}/${intervalo}`, 'resumo__link resumo__analises')]),
   ];
 }
 
@@ -176,10 +193,10 @@ function semContas(assistente, eu) {
   return el('div', { class: 'resumo' }, [
     topoInicio(eu, assistente),
     cartao(vazio({
-      titulo: 'Onde está o seu dinheiro?',
-      texto: 'Cadastre a conta ou o cartão que você usa. Depois é só lançar um gasto e a tela Início mostra para onde ele foi.',
+      titulo: tr('Onde está o seu dinheiro?', 'Where do you keep your money?'),
+      texto: tr('Cadastre a conta ou o cartão que você usa. Depois é só lançar um gasto e a tela Início mostra para onde ele foi.', 'Add an account or card you use. When you add an expense, Home will show where the money went.'),
       acao: el('a', { class: 'acao', href: '#/contas', texto: estado.contas.length
-        ? 'Criar uma conta' : 'Criar sua primeira conta' }),
+        ? tr('Criar uma conta', 'Add an account') : tr('Criar sua primeira conta', 'Add your first account') }),
     })),
     conviteDoTelegram(assistente),
     conviteDoWhatsApp(assistente),
@@ -211,13 +228,13 @@ export async function renderResumo() {
     if (tipo === periodo.tipo) return;
     guardar(tipo);
     mostrar(periodoDe(tipo, hoje));
-  }, { aria: 'Período' });
+  }, { aria: tr('Período', 'Period') });
 
   raiz.append(
     topoInicio(eu, assistente),
     atalhosInicio(),
     el('div', { class: 'resumo__topo' }, [
-      el('div', { class: 'resumo__navegar' }, [seta('seta_esquerda', 'Período anterior', anterior), rotulo, seta('seta_direita', 'Próximo período', proximo)]),
+      el('div', { class: 'resumo__navegar' }, [seta('seta_esquerda', tr('Período anterior', 'Previous period'), anterior), rotulo, seta('seta_direita', tr('Próximo período', 'Next period'), proximo)]),
       escolha,
     ]),
     corpo,
@@ -234,13 +251,13 @@ export async function renderResumo() {
     } catch (e) {
       if (minha !== versao) return;
       corpo.replaceChildren(cartao([
-        el('p', { role: 'alert', texto: `Não deu para carregar este período: ${e.message}` }),
-        el('button', { type: 'button', class: 'acao', texto: 'Tentar de novo', onclick: () => mostrar(periodo) }),
+        el('p', { role: 'alert', texto: tr('Não deu para carregar este período: {erro}', 'Could not load this period: {erro}', { erro: e.message }) }),
+        el('button', { type: 'button', class: 'acao', texto: tr('Tentar de novo', 'Try again'), onclick: () => mostrar(periodo) }),
       ]));
     } finally {
       if (minha === versao) {
         const nome = rotuloDoPeriodo(p, hoje);
-        rotulo.textContent = nome.charAt(0).toLocaleUpperCase('pt-BR') + nome.slice(1);
+        rotulo.textContent = nome.charAt(0).toLocaleUpperCase(idiomaAtual()) + nome.slice(1);
         raiz.dataset.de = p.de;
         corpo.removeAttribute('aria-busy');
       }

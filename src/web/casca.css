@@ -91,6 +91,9 @@ body.sem-casca .principal { margin-left: 0; }
   .entrar__cartao { padding: 22px; }
 }
 
+.seletor-idioma { width: auto; max-width: 100%; }
+.entrar__conteudo > .seletor-idioma { margin-bottom: 12px; }
+
 .folha--cadastro { max-width: none; padding: 0; }
 .cadastro {
   width: min(100% - 48px, 1120px);
@@ -264,7 +267,7 @@ body.sem-casca .principal { margin-left: 0; }
 .cadastro__stripe { display: flex; justify-content: center; align-items: center; gap: 7px; margin: 0; }
 @media (max-width: 740px) {
   .cadastro { width: min(100% - 32px, 480px); padding-bottom: 24px; }
-  .cadastro__topo { min-height: 76px; gap: 8px; }
+  .cadastro__topo { min-height: 76px; gap: 8px; flex-wrap: wrap; padding-block: 8px; }
   .cadastro__marca { gap: 5px; font-size: 22px; }
   .cadastro__marca svg { width: 32px; height: 32px; }
   .cadastro__corpo { grid-template-columns: 1fr; border-radius: 18px; }

@@ -1,31 +1,73 @@
 /**
- * formato.js — apresentação pt-BR. Espelha `src/core/money.mjs` e
+ * formato.js — apresentação pt-BR e en-US. Espelha `src/core/money.mjs` e
  * `src/core/datas.mjs`, e é a ÚNICA fonte de formatação do frontend.
  *
  * Regra 6.8 no navegador também: nenhuma função aqui usa `new Date(iso)` para
  * lógica de data. "2026-01-15" seria lido como UTC e voltaria um dia.
  */
 
-export function brl(centavos, { sinal = 'auto', vazio = '—' } = {}) {
-  if (centavos === null || centavos === undefined || Number.isNaN(centavos)) return vazio;
-  const n = Number(centavos);
-  const prefixo = n < 0 ? '−' : sinal === 'sempre' && n > 0 ? '+' : '';
-  return `${prefixo}R$ ${milhar(Math.abs(n))}`;
+import { idiomaAtual } from './idioma.js';
+
+const formatadores = new Map();
+
+function numeros(opcoes) {
+  const locale = idiomaAtual();
+  const chave = JSON.stringify([locale, opcoes]);
+  if (!formatadores.has(chave)) formatadores.set(chave, new Intl.NumberFormat(locale, opcoes));
+  return formatadores.get(chave);
 }
 
-/**
- * Valor abreviado, para eixo de gráfico: "R$ 8,2 mil", "R$ 1,4 mi".
- *
- * Existe só para o eixo Y. Num rótulo de eixo o que importa é a ORDEM DE
- * GRANDEZA — o valor exato está na dica do cursor, e escrever "R$ 8.240,00"
- * cinco vezes empilhadas rouba a largura do desenho sem dizer mais nada.
- *
- * Nunca use isto numa linha de dinheiro: arredondar valor que alguém vai
- * conferir contra o extrato é exatamente o que a regra 1 proíbe.
- */
-export function brlCurto(centavos) {
-  if (centavos === null || centavos === undefined || Number.isNaN(centavos)) return '—';
+export function inteiro(valor) {
+  return numeros({ maximumFractionDigits: 0 }).format(valor);
+}
+
+export function decimal(valor, opcoes = {}) {
+  return numeros(opcoes).format(valor);
+}
+
+function formatarCentavos(valor, casas, opcoes = {}) {
+  const escala = 10 ** casas;
+  const absoluto = Math.round(Math.abs(valor));
+  const fracao = absoluto % escala;
+  const unidades = (absoluto - fracao) / escala;
+  const casasFixas = { minimumFractionDigits: casas, maximumFractionDigits: casas };
+  return numeros({ ...opcoes, ...casasFixas }).formatToParts(unidades)
+    .map(({ type, value }) => type === 'fraction' ? String(fracao).padStart(casas, '0') : value)
+    .join('').replace(/\u00a0/g, ' ');
+}
+
+/** As contas usam centésimos. Preços externos podem usar a unidade menor da moeda. */
+export function moeda(centavos, codigo, { sinal = 'auto', vazio = '—', unidadeMenor = false } = {}) {
+  if (centavos === null || centavos === undefined || !Number.isFinite(Number(centavos))) return vazio;
   const n = Number(centavos);
+  const currency = typeof codigo === 'string' && /^[A-Za-z]{3}$/.test(codigo) ? codigo.toUpperCase() : null;
+  const prefixo = n < 0 ? '−' : sinal === 'sempre' && n > 0 ? '+' : '';
+  if (!currency) return prefixo + numero(Math.abs(n), { vazio });
+  const casas = unidadeMenor
+    ? numeros({ style: 'currency', currency }).resolvedOptions().maximumFractionDigits
+    : 2;
+  return prefixo + formatarCentavos(n, casas, { style: 'currency', currency });
+}
+
+export function simboloMoeda(codigo) {
+  if (typeof codigo !== 'string' || !/^[A-Za-z]{3}$/.test(codigo)) return '';
+  return numeros({ style: 'currency', currency: codigo.toUpperCase() }).formatToParts(0)
+    .find((parte) => parte.type === 'currency')?.value ?? '';
+}
+
+export function brl(centavos, opcoes) {
+  return moeda(centavos, 'BRL', opcoes);
+}
+
+/** Valor abreviado para eixos. A dica do gráfico usa o valor exato. */
+export function brlCurto(centavos) {
+  if (centavos === null || centavos === undefined || !Number.isFinite(Number(centavos))) return '—';
+  const n = Number(centavos);
+  if (idiomaAtual() === 'en-US') {
+    const sinal = n < 0 ? '−' : '';
+    return sinal + numeros({ style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })
+      .format(Math.abs(n) / 100);
+  }
   const reais = Math.abs(n) / 100;
   const sinal = n < 0 ? '−' : '';
   const uma = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
@@ -35,54 +77,57 @@ export function brlCurto(centavos) {
 }
 
 export function numero(centavos, { vazio = '—' } = {}) {
-  if (centavos === null || centavos === undefined) return vazio;
+  if (centavos === null || centavos === undefined || !Number.isFinite(Number(centavos))) return vazio;
   const n = Number(centavos);
-  return (n < 0 ? '−' : '') + milhar(Math.abs(n));
+  const sinal = n < 0 ? '−' : '';
+  return sinal + formatarCentavos(n, 2);
 }
 
-function milhar(absCentavos) {
-  const reais = Math.trunc(absCentavos / 100);
-  const cent = absCentavos % 100;
-  let saida = '';
-  const d = String(reais);
-  for (let i = 0; i < d.length; i++) {
-    if (i > 0 && (d.length - i) % 3 === 0) saida += '.';
-    saida += d[i];
-  }
-  return `${saida},${String(cent).padStart(2, '0')}`;
-}
-
-/** "2026-01-15" → "15/01/2026", por fatiamento de string. */
 export function data(iso, { vazio = '—' } = {}) {
   if (typeof iso !== 'string' || iso.length < 10) return vazio;
-  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  return `${dataCurta(iso)}/${iso.slice(0, 4)}`;
 }
 
-/** "2026-01-15" → "15/01" */
 export function dataCurta(iso) {
   if (typeof iso !== 'string' || iso.length < 10) return '—';
-  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const dia = iso.slice(8, 10);
+  const mes = iso.slice(5, 7);
+  return idiomaAtual() === 'en-US' ? `${mes}/${dia}` : `${dia}/${mes}`;
 }
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
-/** "2026-01" → "janeiro de 2026" */
-export function mesExtenso(mesRef) {
-  if (typeof mesRef !== 'string' || mesRef.length < 7) return '—';
-  return `${MESES[Number(mesRef.slice(5, 7)) - 1]} de ${mesRef.slice(0, 4)}`;
+function mesEmIngles(mesRef, month, year) {
+  const mes = Number(mesRef.slice(5, 7));
+  if (mes < 1 || mes > 12 || !/^\d{4}-\d{2}/.test(mesRef)) return '—';
+  const d = new Date(Date.UTC(Number(mesRef.slice(0, 4)), mes - 1, 1));
+  return new Intl.DateTimeFormat('en-US', { month, year, timeZone: 'UTC' }).format(d);
 }
 
-/** "2026-01" → "jan/26" */
+export function mesExtenso(mesRef) {
+  if (typeof mesRef !== 'string' || mesRef.length < 7) return '—';
+  if (idiomaAtual() === 'en-US') return mesEmIngles(mesRef, 'long', 'numeric');
+  const mes = MESES[Number(mesRef.slice(5, 7)) - 1];
+  return mes ? `${mes} de ${mesRef.slice(0, 4)}` : '—';
+}
+
 export function mesCurto(mesRef) {
   if (typeof mesRef !== 'string' || mesRef.length < 7) return '—';
-  return `${MESES[Number(mesRef.slice(5, 7)) - 1].slice(0, 3)}/${mesRef.slice(2, 4)}`;
+  if (idiomaAtual() === 'en-US') return mesEmIngles(mesRef, 'short', '2-digit');
+  const mes = MESES[Number(mesRef.slice(5, 7)) - 1];
+  return mes ? `${mes.slice(0, 3)}/${mesRef.slice(2, 4)}` : '—';
 }
 
 export function instante(iso, { vazio = '—' } = {}) {
   if (!iso) return vazio;
-  const d = new Date(iso); // aqui é instante completo com fuso: seguro
+  const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return String(iso);
+  if (idiomaAtual() === 'en-US') {
+    return new Intl.DateTimeFormat('en-US', {
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit',
+    }).format(d);
+  }
   const p = (x) => String(x).padStart(2, '0');
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
@@ -90,20 +135,33 @@ export function instante(iso, { vazio = '—' } = {}) {
 export function bytes(n) {
   if (typeof n !== 'number') return '—';
   if (n < 1024) return `${n} B`;
-  if (n < 1048576) return `${(n / 1024).toFixed(1).replace('.', ',')} KB`;
-  return `${(n / 1048576).toFixed(2).replace('.', ',')} MB`;
+  if (n < 1048576) return `${decimal(n / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} KB`;
+  return `${decimal(n / 1048576, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MB`;
 }
 
 export function percentual(parte, total, casas = 0) {
   if (!total) return '—';
-  return `${((parte / total) * 100).toFixed(casas).replace('.', ',')}%`;
+  return numeros({ style: 'percent', minimumFractionDigits: casas, maximumFractionDigits: casas }).format(parte / total);
 }
 
 /**
  * Texto pt-BR → centavos. Espelha `paraCentavos` do backend, incluindo a
  * recusa do ambíguo — o formulário mostra o erro antes de enviar.
  */
+function centavosEmIngles(texto) {
+  let valor = String(texto ?? '').trim();
+  const parenteses = valor.startsWith('(') && valor.endsWith(')');
+  if (parenteses) valor = valor.slice(1, -1).trim();
+  const partes = /^([+-]?)\s*(?:R\$\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/i.exec(valor);
+  if (!partes) throw new Error('Enter an amount with up to two decimal places (e.g. 1,234.56).');
+  const [, sinal, principal, fracao = ''] = partes;
+  const centavos = Number(principal.replaceAll(',', '') + fracao.padEnd(2, '0'));
+  if (!Number.isSafeInteger(centavos)) throw new Error('Amount is too large.');
+  return parenteses || sinal === '-' ? -centavos : centavos;
+}
+
 export function paraCentavos(texto) {
+  if (idiomaAtual() === 'en-US') return centavosEmIngles(texto);
   let s = String(texto ?? '').replace(/[   ]/g, ' ').trim();
   if (!s) throw new Error('valor vazio');
   s = s.replace(/^R\$/i, '').trim();

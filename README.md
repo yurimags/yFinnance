@@ -319,6 +319,8 @@ com um erro que fala de rede. **ADR-0064**.
 | `casca.test.mjs` | quatro áreas e compatibilidade dos favoritos |
 | `planos-dados.test.mjs` | gasto contra orçamento, cobranças recorrentes e parcelas por mês |
 | `mais.test.mjs` | estado do assistente e identificação da conta para exclusão |
+| `localizacao.test.mjs` | idioma padrão, semente de categorias, datas e centavos exatos com BRL e USD |
+| `localizacao-financeira.test.mjs` | apresentação financeira nos dois idiomas, lançamentos com payload equivalente e totais por moeda |
 | `local.test.mjs` | o Definition of Done, como portão — e esta tabela |
 | `manutencao.test.mjs` | migração da frota, restauração de tenant, contagem |
 | `migracoes.test.mjs` | ordem, checksum, lacuna, falha revertida, backup prévio |

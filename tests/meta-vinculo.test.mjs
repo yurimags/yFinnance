@@ -8,6 +8,7 @@ import { configMeta, responderMeta, traduzirWebhook } from '../src/integracoes/m
 import { DIR_MIGRATIONS, prepararTenant } from '../src/app.mjs';
 import { abrir, comEscopoNaTransacao, transacao } from '../src/core/banco.mjs';
 import { criar as criarAssinante, definirEstado, definirPlano } from '../src/core/assinantes.mjs';
+import { definirIdioma } from '../src/dominio/auth.mjs';
 import { bancoMigrado, cartao, contaCorrente, fecharBanco, servidorDeTeste, tempDir } from './ajuda.mjs';
 import { casos, imagem, pdfFatura } from '../infra/ensaiar-comprovantes.mjs';
 
@@ -298,8 +299,13 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
   await entrega('whatsapp', waTexto('BSUID conflitante 32,55', { bsuid: 'BR.outroteste' }));
   assert.equal(await contagem('entrada_mensagens'), quantidadeOriginal);
 
+  const titular = await db.um('select usuario_id from usuarios where ativo limit 1');
+  await definirIdioma(db, titular.usuario_id, 'en-US');
   await entrega('whatsapp', waTexto('Padaria 23,45 pix 03/12/2026', { bsuid: BSUID }));
   const previaWhats = respostas.at(-1);
+  assert.match(previaWhats.interactive.body.text, /^Preview\n/);
+  assert.match(previaWhats.interactive.body.text, /Padaria/);
+  assert.equal(previaWhats.interactive.action.buttons[0].reply.title, 'Confirm');
   const botao = previaWhats.interactive.action.buttons[0].reply.id;
   const correlacao = previaWhats.biz_opaque_callback_data;
   const idDaSaida = 'wamid.saida-' + respostas.length;
@@ -322,6 +328,8 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
   assert.equal((await entrega('whatsapp', tocar(botao))).status, 200);
   assert.equal((await entrega('whatsapp', tocar(botao))).status, 200);
   assert.equal(await contagem('transacoes'), quantidadeAntesDoToque + 1);
+  assert.equal(respostas.at(-1).text.body, 'Transaction confirmed in yFinnance.');
+  await definirIdioma(db, titular.usuario_id, 'pt-BR');
 
   const mensagemComEnvioIncerto = waTexto('Estacionamento 16,80 pix', { bsuid: BSUID });
   antesDoRetornoGraph = async (corpo) => {

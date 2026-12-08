@@ -2,8 +2,9 @@
 
 O mercado Brasil (BRL) é o padrão. No cadastro, a escolha de Estados Unidos
 (USD) mostra os Prices fixos daquele mercado. A conta beta também pode escolher
-o mercado na adesão iniciada pelo titular. O Checkout USD abre em inglês, com
-Adaptive Pricing desligado e o teste de três dias sem cartão. O Stripe cancela
+o mercado na adesão iniciada pelo titular. O Checkout usa o idioma do app e o
+preço do mercado escolhido. Na oferta USD, o Adaptive Pricing fica desligado.
+O teste dura três dias sem cartão. O Stripe cancela
 ao fim do teste caso o cliente não adicione um método de pagamento.
 
 | Mercado e plano | Mensal | Trimestral | Semestral | Anual |

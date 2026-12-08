@@ -108,11 +108,12 @@ after(async () => {
 
 const hostDe = (tenant) => `${tenant}.${DOMINIO}`;
 
-function pedir({ caminho = CAMINHO, metodo = 'POST', host, access, corpo } = {}) {
+function pedir({ caminho = CAMINHO, metodo = 'POST', host, access, corpo, idioma } = {}) {
   return new Promise((resolve, reject) => {
     const headers = { Host: host };
     if (metodo !== 'GET' && metodo !== 'HEAD') headers.Origin = `https://${host}`;
     if (access) headers.Authorization = `Bearer ${access}`;
+    if (idioma) headers['Accept-Language'] = idioma;
     let dados;
     if (corpo !== undefined) {
       dados = JSON.stringify(corpo);
@@ -169,6 +170,7 @@ test('PORTAL: o dono abre o portal, e o que volta é uma URL do Stripe', async (
   // derivada do subdomínio, não configurada.
   assert.match(chamada.opcoes.body, /customer=cus_ativa/);
   assert.match(chamada.opcoes.body, new RegExp(`return_url=https%3A%2F%2F${a.tenant}`));
+  assert.equal(new URLSearchParams(chamada.opcoes.body).get('locale'), 'pt-BR');
 });
 
 test('PORTAL: o INADIMPLENTE e o CANCELADO abrem — é a porta de volta deles', async () => {
@@ -189,6 +191,34 @@ test('PORTAL: o INADIMPLENTE e o CANCELADO abrem — é a porta de volta deles',
 
   await assinantes.definirEstado(registro, a.tenant, 'cancelada', { eventoEm: '2030-01-02T00:00:00.000Z' });
   assert.equal((await pedir({ host: hostDe(a.tenant), access })).status, 201, 'o cancelado ficou sem portal');
+});
+
+test('IDIOMA: preferência autenticada continua editável sem assinatura e localiza o portal', async () => {
+  const { assinante: a, access } = await comCustomer('idioma@exemplo.com', 'cus_idioma');
+  await assinantes.definirEstado(registro, a.tenant, 'inadimplente', { eventoEm: '2030-01-01T00:00:00.000Z' });
+  await registro.executar('update assinantes set graca_ate = $1 where tenant = $2',
+    ['2020-01-01T00:00:00.000Z', a.tenant]);
+  const host = hostDe(a.tenant);
+  const ler = () => pedir({ caminho: '/api/auth/eu', metodo: 'GET', host, access });
+  const salvar = (idioma, token = access) => pedir({
+    caminho: '/api/auth/idioma', metodo: 'PUT', host, access: token, corpo: { idioma },
+  });
+
+  assert.equal((await ler()).json.usuario.idioma, null);
+  assert.equal((await salvar('en-US', '')).status, 401);
+  assert.equal((await salvar('en')).status, 400);
+  const ingles = await salvar('en-US');
+  assert.equal(ingles.status, 200, ingles.corpo);
+  assert.deepEqual(ingles.json, { idioma: 'en-US' });
+  assert.equal((await ler()).json.usuario.idioma, 'en-US');
+  const entrada = await pedir({ caminho: '/api/auth/login', host, corpo: { email: a.email, senha: SENHA } });
+  assert.equal(entrada.json.usuario.idioma, 'en-US');
+  assert.equal((await pedir({ host, access })).status, 201);
+  assert.equal(new URLSearchParams(chamadas.at(-1).opcoes.body).get('locale'), 'en');
+  assert.equal((await pedir({ host, access, idioma: 'pt-BR' })).status, 201);
+  assert.equal(new URLSearchParams(chamadas.at(-1).opcoes.body).get('locale'), 'pt-BR');
+  assert.deepEqual((await salvar('pt-BR')).json, { idioma: 'pt-BR' });
+  assert.equal((await ler()).json.usuario.idioma, 'pt-BR');
 });
 
 // ---------------------------------------------------------------------------

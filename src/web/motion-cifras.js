@@ -1,7 +1,9 @@
+import { idiomaAtual, t } from './idioma.js';
 import { numero, paraCentavos } from './formato.js';
 import { partirValor, valoresOcultos } from './pecas.js';
 
 const REAIS = /(?:[+−-][ \u00a0]*)?R\$[ \u00a0]*\d+(?:\.\d{3})*,\d{2}/g;
+const REAIS_EN = /(?:[+−-][ \u00a0]*)?R\$[ \u00a0]*\d+(?:,\d{3})*\.\d{2}/g;
 const FRACIONADO = '.valor-grande__numero[aria-label]';
 const IGNORAR = [
   '.motion-cifra', '.motion-cifra-grupo', '[aria-hidden="true"]', '[role="status"]',
@@ -33,7 +35,7 @@ function cifrasDoTexto(no) {
   grupo.className = 'motion-cifra-grupo';
   const valores = [];
   let posicao = 0;
-  for (const trecho of texto.matchAll(REAIS)) {
+  for (const trecho of texto.matchAll(idiomaAtual() === 'en-US' ? REAIS_EN : REAIS)) {
     const valor = trecho[0];
     const centavos = lerCentavos(valor);
     if (!centavos) continue;
@@ -66,7 +68,7 @@ function cifraFracionada(alvo) {
       pintar(parcial) {
         const valor = partirValor(parcial);
         inteiro.textContent = valor.inteiro;
-        decimais.textContent = `,${valor.centavos}`;
+        decimais.textContent = t(',', '.') + valor.centavos;
       },
     }],
     remover() {

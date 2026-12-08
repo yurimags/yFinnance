@@ -1,13 +1,14 @@
+import { nomeCategoria, t } from './idioma.js';
 import { el } from './componentes.js';
-import { dataCurta } from './formato.js';
+import { dataCurta, inteiro } from './formato.js';
 import { cartao, linhaDeLista, vazio } from './pecas.js';
 
 const TAMANHO_PAGINA = 40;
 const INTERVALO_ATUALIZACAO = 12_000;
-
-const ROTULOS = { telegram: 'do Telegram', whatsapp: 'do WhatsApp' };
+const NOMES = { telegram: 'Telegram', whatsapp: 'WhatsApp' };
 
 export async function renderLancamentosCanal(api, abrirLancamento, canal) {
+  const nome = NOMES[canal];
   let pagina = 0;
   let versao = 0;
   let dadosAnteriores = '';
@@ -15,15 +16,15 @@ export async function renderLancamentosCanal(api, abrirLancamento, canal) {
   const lista = el('div');
   const aviso = el('p', { class: 'texto-suave', role: 'status' });
   const retry = el('button', { class: 'acao acao--secundaria', type: 'button', hidden: true,
-    texto: 'Tentar de novo', onclick: () => carregar(pagina) });
+    texto: t('Tentar de novo', 'Try again'), onclick: () => carregar(pagina) });
   const anterior = el('button', { class: 'acao acao--secundaria', type: 'button',
-    texto: 'Anterior', onclick: () => carregar(pagina - 1) });
+    texto: t('Anterior', 'Previous'), onclick: () => carregar(pagina - 1) });
   const proxima = el('button', { class: 'acao acao--secundaria', type: 'button',
-    texto: 'Próxima', onclick: () => carregar(pagina + 1) });
+    texto: t('Próxima', 'Next'), onclick: () => carregar(pagina + 1) });
   const indicador = el('span', { class: 'texto-suave' });
-  const paginas = el('nav', { class: 'conferir__acoes', 'aria-label': 'Páginas dos lançamentos', hidden: true },
+  const paginas = el('nav', { class: 'conferir__acoes', 'aria-label': t('Páginas dos lançamentos', 'Transaction pages'), hidden: true },
     [anterior, indicador, proxima]);
-  const raiz = cartao([lista, aviso, retry, paginas], { titulo: 'Lançamentos confirmados', classe: 'mais-cartao' });
+  const raiz = cartao([lista, aviso, retry, paginas], { titulo: t('Lançamentos confirmados', 'Confirmed transactions'), classe: 'mais-cartao' });
 
   async function carregar(destino, emSegundoPlano = false) {
     const pedido = ++versao;
@@ -43,26 +44,27 @@ export async function renderLancamentosCanal(api, abrirLancamento, canal) {
       const assinatura = JSON.stringify(dados.linhas);
       if (assinatura !== dadosAnteriores) {
         dadosAnteriores = assinatura;
-        lista.replaceChildren(dados.linhas.length ? el('ul', { class: 'lancamentos-canal__lista' }, dados.linhas.map((t) => {
-          const valor = Number(t.valor_centavos);
+        lista.replaceChildren(dados.linhas.length ? el('ul', { class: 'lancamentos-canal__lista' }, dados.linhas.map((registro) => {
+          const valor = Number(registro.valor_centavos);
           const linha = linhaDeLista({
-            titulo: t.descricao, detalhe: [dataCurta(t.data), t.conta_nome, t.categoria_nome].filter(Boolean).join(' · '),
-            valor: Math.abs(valor), entrada: valor > 0, aoClicar: () => abrirLancamento(t),
+            titulo: registro.descricao, detalhe: [dataCurta(registro.data), registro.conta_nome, nomeCategoria(registro.categoria_id, registro.categoria_nome)].filter(Boolean).join(' · '),
+            valor: Math.abs(valor), entrada: valor > 0, aoClicar: () => abrirLancamento(registro),
           });
-          const acao = t.pagamento_de_fatura_id ? 'Ver pagamento de fatura' : 'Editar lançamento';
-          linha.setAttribute('aria-label', `${acao} ${t.descricao}`);
+          linha.setAttribute('aria-label', registro.pagamento_de_fatura_id
+            ? t('Ver pagamento de fatura {descricao}', 'View bill payment {descricao}', { descricao: registro.descricao })
+            : t('Editar lançamento {descricao}', 'Edit transaction {descricao}', { descricao: registro.descricao }));
           return el('li', {}, [linha]);
-        })) : vazio({ titulo: 'Nenhum lançamento ' + ROTULOS[canal] }));
+        })) : vazio({ titulo: t('Nenhum lançamento do {canal}', 'No transactions from {canal}', { canal: nome }) }));
       }
       paginas.hidden = totalPaginas === 1;
       anterior.disabled = pagina === 0;
       proxima.disabled = pagina + 1 >= totalPaginas;
-      indicador.textContent = `${pagina + 1} de ${totalPaginas}`;
+      indicador.textContent = t('{pagina} de {total}', '{pagina} of {total}', { pagina: inteiro(pagina + 1), total: inteiro(totalPaginas) });
       aviso.textContent = '';
       retry.hidden = true;
     } catch {
       if (pedido === versao && !emSegundoPlano) {
-        aviso.textContent = 'Não foi possível carregar os lançamentos ' + ROTULOS[canal] + '.';
+        aviso.textContent = t('Não foi possível carregar os lançamentos do {canal}.', 'Could not load transactions from {canal}.', { canal: nome });
         retry.hidden = false;
       }
     } finally {

@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { podeDesativar, mensagemDesativar, textoSessoesEncerradas } from '../src/web/admin-dados.js';
+import {
+  mensagemDesativar, mensagemErroAdmin, motivoUsoIndisponivel, podeDesativar, resumirMudancaAuditoria,
+  rotuloAcaoAuditoria, rotuloAssociacaoRisco, rotuloContextoAuditoria, rotuloEstado, rotuloPlano, textoSessoesEncerradas,
+} from '../src/web/admin-dados.js';
+import { definirIdioma } from '../src/web/idioma.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ler = (nome) => fs.readFileSync(path.join(RAIZ, 'src', 'web', nome), 'utf8');
@@ -68,4 +72,90 @@ test('admin.js nomeia as colunas como a tabela espera e desativa pela rota exist
   const semComentarios = js.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const frases = semComentarios.match(/(['`])[^'`\n]*\S\s[—–]\s\S[^'`\n]*\1/g) ?? [];
   assert.deepEqual(frases, [], 'texto de interface com travessão');
+});
+
+test('rótulos administrativos seguem o idioma e mantêm valores personalizados', () => {
+  try {
+    definirIdioma('en-US');
+    assert.equal(rotuloEstado('inadimplente'), 'Past due');
+    assert.equal(rotuloPlano('ilimitado', 'Ilimitado'), 'Unlimited');
+    assert.equal(rotuloPlano('ilimitado', 'Ilimitado anual'), 'Ilimitado anual');
+    assert.equal(rotuloAcaoAuditoria('licenca:revogar'), 'Revoke license');
+    assert.equal(rotuloAssociacaoRisco('Consulta Stripe 403; conferir objeto no Workbench antes de revisar'),
+      'Stripe lookup returned 403. Check the object in Workbench before reviewing.');
+    assert.match(mensagemDesativar(bia), /^bia@exemplo.com will lose access/);
+    assert.equal(textoSessoesEncerradas(1234), '1,234 sessions ended.');
+    assert.equal(mensagemErroAdmin('e-mail ou senha incorretos', 401), 'Incorrect email or password.');
+    assert.equal(mensagemErroAdmin('falha desconhecida', 503), 'Could not complete the request (error 503).');
+
+    definirIdioma('pt-BR');
+    assert.equal(rotuloEstado('inadimplente'), 'inadimplente');
+    assert.equal(rotuloPlano('ilimitado', 'Ilimitado'), 'Ilimitado');
+    assert.equal(rotuloAcaoAuditoria('licenca:revogar'), 'Revogar licença');
+    assert.equal(mensagemErroAdmin('e-mail ou senha incorretos', 401), 'e-mail ou senha incorretos');
+    assert.equal(mensagemErroAdmin('falha desconhecida', 503), 'falha desconhecida');
+  } finally {
+    definirIdioma('pt-BR');
+  }
+});
+
+test('detalhes da trilha traduzem só o texto do sistema, inclusive em registros históricos', () => {
+  const casos = [
+    ['login', 'entrada no painel', 'Signed in to the admin console'],
+    ['criar_operador', 'operador #15 criado pelo painel', 'Operator #15 created from the admin console'],
+    ['desativar_operador', 'operador #42 desativado pelo painel; 1234 sessão(ões) revogada(s)',
+      'Operator #42 deactivated from the admin console. 1,234 sessions ended.'],
+    ['revisar_risco_cobranca', 'Revisão operacional; nenhuma ação financeira ou alteração de acesso automática.',
+      'Operational review. No automatic financial action or access change.'],
+    ['estado', 'para ativa', 'Set to Active'],
+    ['estado', 'para cancelada: Motivo {status}: Revisão\nNota {contexto}', 'Set to Canceled: Motivo {status}: Revisão\nNota {contexto}'],
+    ['plano', 'entrada no painel', 'entrada no painel'],
+    ['licenca:estender', 'para ativa: motivo livre', 'para ativa: motivo livre'],
+    ['excluir', 'exclusão pelo painel de administração', 'exclusão pelo painel de administração'],
+    ['estado', 'valor histórico fora do formato', 'valor histórico fora do formato'],
+    ['atendimento:responder', '64b306b1-6f80-4f5c-8641-7c9eadc80ad8', '64b306b1-6f80-4f5c-8641-7c9eadc80ad8'],
+  ];
+
+  try {
+    for (const idioma of ['pt-BR', 'en-US']) {
+      definirIdioma(idioma);
+      for (const [acao, contexto, ingles] of casos) {
+        const linha = Object.freeze({ acao, contexto });
+        assert.equal(rotuloContextoAuditoria(linha), idioma === 'pt-BR' ? contexto : ingles, acao);
+        assert.equal(linha.contexto, contexto);
+      }
+    }
+  } finally {
+    definirIdioma('pt-BR');
+  }
+});
+
+test('ações e resumos de mudança usam os rótulos próprios de cada tipo de registro', () => {
+  const operador = { acao: 'desativar_operador', antes: { ativo: 1 }, depois: { ativo: 0 } };
+  const risco = { acao: 'revisar_risco_cobranca', antes: { estado: 'pendente' }, depois: { estado: 'revisada' } };
+  const direitos = { acao: 'direitos:autorizar', antes: { estado: 'aberta' }, depois: { estado: 'autorizada' } };
+  const assinante = { acao: 'plano', antes: { plano: 'basico' }, depois: { plano: 'profissional' } };
+  const criacao = { acao: 'criar_operador', antes: null, depois: { ativo: 1 } };
+  try {
+    definirIdioma('en-US');
+    assert.equal(rotuloAcaoAuditoria('atendimento:responder'), 'Reply to support conversation');
+    assert.equal(rotuloAcaoAuditoria('atendimento:encerrar'), 'Close support conversation');
+    assert.equal(resumirMudancaAuditoria(operador), 'Active operator: Yes → No');
+    assert.equal(resumirMudancaAuditoria(risco), 'Status: Pending → Reviewed');
+    assert.equal(resumirMudancaAuditoria(direitos), 'Status: Awaiting review → Authorized');
+    assert.equal(resumirMudancaAuditoria(assinante), 'Plan: Basic → Professional');
+    assert.equal(resumirMudancaAuditoria(criacao), 'Operator created');
+    assert.equal(motivoUsoIndisponivel('o assinante ainda não abriu o app'), 'The subscriber has not opened the app yet.');
+
+    definirIdioma('pt-BR');
+    assert.equal(rotuloAcaoAuditoria('atendimento:responder'), 'Responder conversa de suporte');
+    assert.equal(resumirMudancaAuditoria(operador), 'Operador ativo: Sim → Não');
+    assert.equal(resumirMudancaAuditoria(risco), 'Estado: Pendente → Revisada');
+    assert.equal(resumirMudancaAuditoria(direitos), 'Estado: Aguardando análise → Autorizada');
+    assert.equal(resumirMudancaAuditoria(assinante), 'Plano: Básico → Profissional');
+    assert.equal(resumirMudancaAuditoria(criacao), 'Operador criado');
+    assert.equal(motivoUsoIndisponivel('o assinante ainda não abriu o app'), 'o assinante ainda não abriu o app');
+  } finally {
+    definirIdioma('pt-BR');
+  }
 });
