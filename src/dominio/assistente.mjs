@@ -162,6 +162,7 @@ export async function prepararMensagemVinculada(db, msg, { buscar, permiteIA = f
 
 export async function prepararPreviaVinculada(db, msg, arquivo, {
   canal = 'telegram', permiteIA = false, ler = lerComprovante, extensoes = EXTENSOES_DE_ANEXO,
+  persistir = (gravar) => gravar(db),
 } = {}) {
   const hoje = diaDaMensagem(msg.instante);
   const origemMsgId = identidadeDaMensagem(msg, arquivo, hoje);
@@ -170,10 +171,11 @@ export async function prepararPreviaVinculada(db, msg, arquivo, {
     [canal, origemMsgId],
   );
   const anterior = await buscarExistente(db);
-  if (anterior) return { ...await entrada.porId(db, anterior.entrada_id), duplicada: true };
+  if (anterior) return persistir(async (destino) =>
+    ({ ...await entrada.porId(destino, anterior.entrada_id), duplicada: true }));
 
   const leitura = arquivo ? await ler(arquivo, { permiteIA }) : null;
-  return transacao(db, async (b) => {
+  return persistir((destino) => transacao(destino, async (b) => {
     await b.um("select pg_advisory_xact_lock(hashtextextended(current_schema() || ':' || $1, 0))", [canal + ':' + origemMsgId]);
     const repetida = await buscarExistente(b);
     if (repetida) return { ...await entrada.porId(b, repetida.entrada_id), duplicada: true };
@@ -192,7 +194,7 @@ export async function prepararPreviaVinculada(db, msg, arquivo, {
         ? { tipo: 'recibo', avisos: ['Complete os campos do comprovante no app.'] } : null),
       leitor: leitura?.leitor ?? 'regras', anexo, hoje, exigirConfirmacao: true,
     });
-  });
+  }));
 }
 
 /** Contas que podem receber lançamento, para virarem botão no chat. */

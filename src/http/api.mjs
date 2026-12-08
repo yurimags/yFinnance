@@ -35,7 +35,7 @@ import * as assistente from '../dominio/assistente.mjs';
 import * as telegramVinculo from '../dominio/telegram-vinculo.mjs';
 import * as usoAdmin from '../dominio/uso-admin.mjs';
 import * as metaVinculo from '../dominio/meta-vinculo.mjs';
-import { CANAIS_META, traduzirWebhook as traduzirWebhookMeta } from '../integracoes/meta-mensagens.mjs';
+import { CANAIS_META, traduzirWebhook as traduzirWebhookMeta, traduzirStatusWhatsApp } from '../integracoes/meta-mensagens.mjs';
 import { createHmac } from 'node:crypto';
 import * as auth from '../dominio/auth.mjs';
 import { listarAprendido, esquecer, categorizar } from '../dominio/categorizar.mjs';
@@ -1887,6 +1887,9 @@ for (const canal of CANAIS_META) {
     } catch {
       throw Object.assign(new Error('corpo do webhook não é JSON válido'), { status: 400 });
     }
+    if (canal === 'whatsapp') {
+      await metaVinculo.atenderStatusWhatsApp(ctx, config, traduzirStatusWhatsApp(config, evento));
+    }
     await metaVinculo.atenderMeta(ctx, config, traduzirWebhookMeta(config, evento), {
       host: req.headers.host, buscar: ctx.buscarMeta,
     });
@@ -1915,8 +1918,10 @@ rota('GET', '/api/assistente', async ({ db, ctx, usuario }) => ({
 
 rota('POST', '/api/assistente/telegram/vincular', ({ ctx, usuario }) =>
   telegramVinculo.convidar(ctx, usuario), { status: 200 });
-rota('GET', '/api/assistente/telegram/lancamentos', ({ db, query }) =>
-  entrada.lancamentosDoTelegram(db, query), { status: 200 });
+for (const canal of ['telegram', 'whatsapp']) {
+  rota('GET', '/api/assistente/' + canal + '/lancamentos', ({ db, query }) =>
+    entrada.lancamentosDoCanal(db, canal, query), { status: 200 });
+}
 rota('DELETE', '/api/assistente/telegram/vinculo', ({ ctx, usuario }) =>
   telegramVinculo.desvincular(ctx, usuario), { status: 200 });
 rota('PUT', '/api/assistente/telegram/ia', ({ ctx, usuario, corpo }) =>

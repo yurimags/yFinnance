@@ -1,5 +1,5 @@
 import { el, icone, marcaY } from './componentes.js';
-import { conviteDoTelegram } from './mais.js';
+import { conviteDoTelegram, conviteDoWhatsApp } from './mais.js';
 export const AREAS = [
   { id: 'resumo', rotulo: 'Início' },
   { id: 'lancamentos', rotulo: 'Extrato' },
@@ -14,7 +14,7 @@ const rotas = new Map([
   ['planos', ['planos', 'planos']], ['orcamentos', ['planos', 'orcamentos']],
   ['assinaturas', ['planos', 'assinaturas']], ['fluxo', ['planos', 'fluxo']],
   ['minha-assinatura', ['mais', 'minha-assinatura']], ['meus-dados', ['mais', 'meus-dados']], ['sair', ['mais', 'sair']],
-  ['telegram', ['mais', 'telegram']],
+  ['telegram', ['mais', 'telegram']], ['whatsapp', ['mais', 'whatsapp']],
   ['atendimento', ['mais', 'atendimento']],
   ['aparencia', ['mais', 'aparencia']],
   ['mais', ['mais', 'mais']], ['categorias', ['mais', 'categorias']], ['ajustes', ['mais', 'ajustes']], ['contas', ['mais', 'contas']],
@@ -51,8 +51,11 @@ export function mostrarAssistenteNaLateral(assistente) {
   const lateral = document.getElementById('lateral-acoes');
   if (!lateral) return;
   lateral.querySelector('.convite-telegram')?.remove();
-  const convite = conviteDoTelegram(assistente, { classe: 'convite-telegram' });
-  if (convite) lateral.append(convite);
+  lateral.querySelector('.convite-whatsapp')?.remove();
+  const telegram = conviteDoTelegram(assistente, { classe: 'convite-telegram' });
+  const whatsapp = conviteDoWhatsApp(assistente, { classe: 'convite-whatsapp' });
+  if (telegram) lateral.append(telegram);
+  if (whatsapp) lateral.append(whatsapp);
 }
 
 export function marcarArea(id) {

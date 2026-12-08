@@ -1,9 +1,10 @@
 import { el, icone, modal, fecharModal, baixarArquivo, aviso } from './componentes.js';
 import { botaoAcao, cartao } from './pecas.js';
 import { TEMAS } from './tema.js';
-import { renderLancamentosTelegram } from './telegram-lancamentos.js';
+import { renderLancamentosCanal } from './lancamentos-canal.js';
 
 export const ROTA_TELEGRAM = '#/telegram';
+const ROTA_WHATSAPP = '#/whatsapp';
 
 /** Disponibilidade vem de /api/assistente; ausência/falha nunca é convite. */
 export function linkDoTelegram(assistente, atributos = {}, filhos = []) {
@@ -18,6 +19,18 @@ export function conviteDoTelegram(assistente, { classe = 'resumo__convite' } = {
     el('strong', { texto: 'Comprovantes pelo Telegram' }),
     abrir,
   ], { classe });
+}
+
+export function linkDoWhatsApp(assistente, atributos = {}) {
+  const { exibivel, disponivel, exigePlus } = assistente?.whatsapp ?? {};
+  return exibivel === true && disponivel === true && exigePlus !== true
+    ? el('a', { ...atributos, href: ROTA_WHATSAPP }) : null;
+}
+
+export function conviteDoWhatsApp(assistente, { classe = 'resumo__convite' } = {}) {
+  const abrir = linkDoWhatsApp(assistente, { class: 'mais-link', texto: 'Configurar WhatsApp' });
+  if (!abrir) return null;
+  return cartao([el('strong', { texto: 'Comprovantes pelo WhatsApp' }), abrir], { classe });
 }
 
 export function textoDoAssistente(assistente) {
@@ -44,16 +57,15 @@ const preferencias = [
 ];
 const saida = ['sair', 'sair', 'Sair', 'Encerre a sessão neste navegador.'];
 
-function listaDeEntradas(itens) {
-  return el('ul', { class: 'cartao mais-lista' }, itens.map(([rota, simbolo, titulo, detalhe]) =>
-    el('li', {}, [el('a', { class: 'mais-entrada', href: `#/${rota}` }, [
-      el('span', { class: 'mais-entrada__icone' }, [icone(simbolo, { tamanho: 22 })]),
-      el('span', { class: 'mais-entrada__texto' }, [
-        el('strong', { texto: titulo }),
-        el('span', { class: 'texto-suave', texto: detalhe }),
-      ]),
-      icone('seta_direita', { tamanho: 18 }),
-    ])])));
+function entradaDoPerfil([rota, simbolo, titulo, detalhe]) {
+  return el('li', {}, [el('a', { class: 'mais-entrada', href: `#/${rota}` }, [
+    el('span', { class: 'mais-entrada__icone' }, [icone(simbolo, { tamanho: 22 })]),
+    el('span', { class: 'mais-entrada__texto' }, [
+      el('strong', { texto: titulo }),
+      el('span', { class: 'texto-suave', texto: detalhe }),
+    ]),
+    icone('seta_direita', { tamanho: 18 }),
+  ])]);
 }
 
 /** Cartão de quem está usando o app: avatar com a inicial, nome e e-mail. */
@@ -79,15 +91,24 @@ function cartaoDoPerfil() {
 
 const TITULOS_DOS_GRUPOS = ['Sua conta', 'Preferências'];
 
-export function renderMais(bloqueio) {
+export function renderMais(bloqueio, chamarApi) {
   const grupos = bloqueio
     ? [[assinatura, ['meus-dados', 'arquivo', 'Meus dados', 'Veja as opções para baixar seus dados.'], saida]]
     : [[...ORGANIZACAO_PERFIL, assinatura], [...preferencias, saida]];
   const titulos = bloqueio ? ['Sua assinatura'] : TITULOS_DOS_GRUPOS;
+  const listas = grupos.map(itens => el('ul', { class: 'cartao mais-lista' }, itens.map(entradaDoPerfil)));
+  if (!bloqueio && chamarApi) {
+    const itemDaAssinatura = listas[0].lastChild;
+    chamarApi('/api/assistente').then(assistente => {
+      if (assistente?.whatsapp?.exibivel === true) {
+        listas[0].insertBefore(entradaDoPerfil(['whatsapp', 'entrada', 'WhatsApp', 'Consulte o histórico e gerencie o vínculo.']), itemDaAssinatura);
+      }
+    }).catch(() => {});
+  }
   return paginaMais('Perfil', [
     cartaoDoPerfil(),
-    el('nav', { class: 'mais-grade', 'aria-label': 'Configurações do Perfil' }, grupos.map((itens, i) =>
-      el('section', { class: 'mais-grupo' }, [el('h2', { class: 'mais-grupo__titulo', texto: titulos[i] }), listaDeEntradas(itens)]))),
+    el('nav', { class: 'mais-grade', 'aria-label': 'Configurações do Perfil' }, listas.map((lista, i) =>
+      el('section', { class: 'mais-grupo' }, [el('h2', { class: 'mais-grupo__titulo', texto: titulos[i] }), lista]))),
     bloqueio ? null : el('a', { class: 'mais-link', href: '#/ajustes', texto: 'Ajustes avançados' }),
   ], bloqueio?.mensagem ?? 'Gerencie suas contas, sua assinatura e suas preferências.');
 }
@@ -104,12 +125,9 @@ export function paginaMais(titulo, conteudo, subtitulo = null) {
 
 export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
   const lancamentos = aba === 'lancamentos';
-  const abas = el('nav', { class: 'pilulas', 'aria-label': 'Telas do Telegram' }, [
-    el('a', { class: 'pilula', href: ROTA_TELEGRAM, 'aria-current': lancamentos ? null : 'page', texto: 'Vínculo' }),
-    el('a', { class: 'pilula', href: ROTA_TELEGRAM + '/lancamentos', 'aria-current': lancamentos ? 'page' : null, texto: 'Lançamentos' }),
-  ]);
+  const abas = abasDoCanal('Telegram', ROTA_TELEGRAM, lancamentos);
   if (lancamentos) {
-    const lista = await renderLancamentosTelegram(chamarApi, abrirLancamento);
+    const lista = await renderLancamentosCanal(chamarApi, abrirLancamento, 'telegram');
     return paginaMais('Telegram', [abas, lista]);
   }
 
@@ -165,6 +183,95 @@ export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
 
   await carregar();
   return paginaMais('Telegram', [abas, cartao(corpo, { titulo: 'Chat do assistente', classe: 'mais-cartao' })]);
+}
+
+function abasDoCanal(rotulo, rota, lancamentos) {
+  return el('nav', { class: 'pilulas', 'aria-label': 'Telas do ' + rotulo }, [
+    el('a', { class: 'pilula', href: rota, 'aria-current': lancamentos ? null : 'page', texto: 'Vínculo' }),
+    el('a', { class: 'pilula', href: rota + '/lancamentos', 'aria-current': lancamentos ? 'page' : null, texto: 'Lançamentos' }),
+  ]);
+}
+
+export async function renderWhatsApp(chamarApi, { aba, abrirLancamento } = {}) {
+  const consultar = async () => (await chamarApi('/api/assistente'))?.whatsapp;
+  const whatsapp = await consultar();
+  if (whatsapp?.exibivel !== true) throw Object.assign(new Error('Página indisponível'), { status: 404 });
+
+  const lancamentos = aba === 'lancamentos';
+  const abas = abasDoCanal('WhatsApp', ROTA_WHATSAPP, lancamentos);
+  if (lancamentos) {
+    const lista = await renderLancamentosCanal(chamarApi, abrirLancamento, 'whatsapp');
+    return paginaMais('WhatsApp', [abas, lista]);
+  }
+
+  const status = el('p', { role: 'status', tabindex: -1 });
+  const erro = el('p', { class: 'campo__erro', role: 'alert' });
+  const acoes = el('div', { class: 'conferir__acoes' });
+  const convite = el('div');
+  let ocupado = false;
+
+  function acao(rotulo, executar, mensagem, secundario = false) {
+    return botaoAcao(rotulo, async () => {
+      if (ocupado) return;
+      ocupado = true;
+      erro.textContent = '';
+      try { await executar(); }
+      catch { erro.textContent = mensagem; }
+      finally { ocupado = false; }
+    }, { secundario });
+  }
+
+  function mostrar(atual) {
+    acoes.replaceChildren();
+    if (atual?.exibivel !== true) {
+      convite.replaceChildren();
+      status.textContent = 'O WhatsApp está indisponível.';
+      return;
+    }
+    if (atual.exigePlus === true) {
+      convite.replaceChildren();
+      status.textContent = 'O vínculo com o WhatsApp está disponível no plano Plus.';
+    } else if (atual.vinculado === true && atual.disponivel === true) {
+      convite.replaceChildren();
+      status.textContent = 'Chat vinculado. Envie um texto, uma foto ou um PDF e confira a prévia em Lançamentos.';
+      acoes.append(el('a', { href: '#/lancamentos/conferir', class: 'mais-link', texto: 'Abrir prévias' }));
+    } else if (atual.disponivel === true) {
+      status.textContent = 'Gere o link e envie a mensagem que o WhatsApp abrir com o convite. O link expira em 5 minutos.';
+      acoes.append(
+        acao('Gerar link de vínculo', async () => {
+          convite.replaceChildren();
+          const { url } = await chamarApi('/api/assistente/whatsapp/vincular', { metodo: 'POST' });
+          const link = el('a', { href: url, class: 'mais-link', target: '_blank', rel: 'noopener noreferrer',
+            texto: 'Abrir no WhatsApp' });
+          convite.append(link);
+          link.focus();
+        }, 'Não foi possível gerar o link. Tente novamente.'),
+        acao('Verificar vínculo', async () => {
+          const resultado = await consultar();
+          mostrar(resultado);
+          if (resultado?.exibivel && resultado.disponivel && !resultado.vinculado) {
+            status.textContent = 'O vínculo ainda não foi confirmado. Envie o convite no WhatsApp e verifique novamente.';
+          }
+          status.focus();
+        }, 'Não foi possível verificar o vínculo. Tente novamente.', true),
+      );
+    } else {
+      convite.replaceChildren();
+      status.textContent = 'O WhatsApp está indisponível.';
+    }
+    if (atual.vinculado === true) {
+      acoes.append(acao('Desvincular chat', async () => {
+        await chamarApi('/api/assistente/whatsapp/vinculo', { metodo: 'DELETE' });
+        mostrar({ ...atual, vinculado: false });
+        status.textContent = 'Chat desvinculado. Você ainda pode consultar o histórico.';
+        status.focus();
+      }, 'Não foi possível desvincular o chat. Tente novamente.', true));
+    }
+  }
+
+  mostrar(whatsapp);
+  const corpo = el('div', { class: 'lancamento' }, [status, acoes, convite, erro]);
+  return paginaMais('WhatsApp', [abas, cartao(corpo, { titulo: 'Chat do assistente', classe: 'mais-cartao' })]);
 }
 
 const temas = {

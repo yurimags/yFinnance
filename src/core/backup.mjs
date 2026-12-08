@@ -296,7 +296,9 @@ export async function backupAutomatico(db, dirBackups, { horas = 24, agora = new
  * Em base64 o anexo cresce um terço, e sai com o tamanho ao lado, que é o que
  * deixa quem recebe o arquivo conferir e reabrir o anexo.
  */
-const TABELAS_INTERNAS_EXPORTACAO = new Set(['sessoes', '_saude', '_migrations', 'telegram_updates', 'meta_entregas']);
+const TABELAS_INTERNAS_EXPORTACAO = new Set([
+  'sessoes', '_saude', '_migrations', 'telegram_updates', 'meta_entregas', 'meta_whatsapp_aliases',
+]);
 const COLUNAS_INTERNAS_EXPORTACAO = new Set([
   'senha_hash', 'senha_sal', 'senha_params', 'falhas_seguidas', 'bloqueado_ate',
 ]);

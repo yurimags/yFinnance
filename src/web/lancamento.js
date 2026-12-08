@@ -51,9 +51,21 @@ function semConta() {
 
 export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarParcelas = false } = {}) {
   const aberta = document.querySelector('dialog.folha-lancamento[open]');
-  if (aberta) { aberta.querySelector('[name="valor"]')?.focus(); return aberta; }
+  if (aberta) { (aberta.querySelector('[name="valor"]') ?? aberta.querySelector('a'))?.focus(); return aberta; }
   // Uma folha já fechada cujo evento de fechar ainda não chegou sai antes da nova.
   for (const velha of document.querySelectorAll('dialog.folha-lancamento:not([open])')) velha.remove();
+
+  if (transacao?.pagamento_de_fatura_id) {
+    const faturas = el('a', { class: 'acao', href: '#/faturas', texto: 'Abrir faturas',
+      onclick: () => d.close() });
+    const d = folha('Pagamento de fatura', el('div', { class: 'lancamento' }, [
+      el('p', { texto: 'Para desfazer este pagamento, abra Faturas e localize a fatura do cartão.' }),
+      faturas,
+    ]));
+    d.classList.add('folha-lancamento');
+    faturas.focus();
+    return d;
+  }
 
   const l = criarLancamento({
     api, uuid: () => crypto.randomUUID(), hojeISO: F.hojeISO(), contas: estado.contas, transacao,
@@ -215,7 +227,7 @@ export function abrirLancamento(transacao = null, { aoAvancar = null, mostrarPar
         t.parcelamento_id
           ? el('button', { type: 'button', class: 'acao acao--secundaria', texto: 'Ver parcelamento', onclick: () => { d.close(); detalheDoParcelamento(t.parcelamento_id); } })
           : el('button', { type: 'button', class: 'acao acao--secundaria', texto: 'Parcelar', onclick: () => { d.close(); formularioParcelarLancamento(t); } }),
-        excluir,
+        t.parcelamento_id ? null : excluir,
       ]),
     ];
   };

@@ -79,7 +79,7 @@ for (const [nome, tipo] of [
   ['motion-interface.css', 'text/css; charset=utf-8'],
   ['motion-periodo.css', 'text/css; charset=utf-8'],
   ['lancamento-estado.js', 'text/javascript; charset=utf-8'],
-  ['telegram-lancamentos.js', 'text/javascript; charset=utf-8'],
+  ['lancamentos-canal.js', 'text/javascript; charset=utf-8'],
   ['envio-idempotente.js', 'text/javascript; charset=utf-8'],
   ['renovacao-sessao.js', 'text/javascript; charset=utf-8'],
   ['lancamento.js', 'text/javascript; charset=utf-8'],

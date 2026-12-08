@@ -1,3 +1,5 @@
+import { ambienteHospedado } from '../core/ambiente-hospedado.mjs';
+
 export const CANAIS_META = ['whatsapp', 'instagram'];
 export const LIMITE_ANEXO_META = 8 * 1024 * 1024;
 const GRAPH = 'https://graph.facebook.com';
@@ -5,6 +7,9 @@ const JANELA_RESPOSTA = 24 * 60 * 60;
 const DIAS_REENTREGA = 7;
 const ID = /^\d{1,30}$/;
 const TELEFONE = /^[1-9]\d{6,14}$/;
+const BSUID = /^[A-Z]{2}\.[A-Za-z0-9]{1,128}$/;
+const STATUS_WHATSAPP = new Set(['sent', 'delivered', 'read', 'failed']);
+const ERROS_META_TRANSITORIOS = new Set([1, 2, 4, 17, 32, 613, 130429, 131000, 131016, 131048, 131056]);
 const OBJETOS = { whatsapp: 'whatsapp_business_account', instagram: 'instagram' };
 const DOCUMENTOS = new Map([
   ['application/pdf', '.pdf'],
@@ -27,18 +32,38 @@ const texto = (valor) => typeof valor === 'string' ? valor.trim() : '';
 const mime = (valor) => texto(valor).toLowerCase().split(';')[0].trim();
 const statusErro = (mensagem, status) => Object.assign(new Error(mensagem), { status });
 
+function identificadorWhatsApp(valor) {
+  return typeof valor === 'string' && (TELEFONE.test(valor) || BSUID.test(valor));
+}
+
 function destinatariosWhatsApp(valor) {
   const destinatarios = new Map();
   for (const item of valor.split(',')) {
     const [remetente, resposta = remetente, ...extras] = item.split(':').map(parte => parte.trim());
-    if (extras.length || !TELEFONE.test(remetente) || !TELEFONE.test(resposta) || destinatarios.has(remetente)) return null;
-    // Em alguns números móveis do Brasil, a Meta omite o nono dígito no webhook,
-    // mas exige a forma cadastrada no sandbox para enviar a resposta.
+    if (extras.length || !identificadorWhatsApp(remetente) || destinatarios.has(remetente)) return null;
+    // Alguns números brasileiros chegam sem o nono dígito no número de teste.
+    // Somente o remetente declarado pode iniciar o fluxo.
     if (resposta !== remetente && (!/^55[1-9]\d[6-9]\d{7}$/.test(remetente)
       || resposta !== remetente.slice(0, 4) + '9' + remetente.slice(4))) return null;
     destinatarios.set(remetente, resposta);
   }
   return destinatarios;
+}
+
+function modoWhatsAppCompativel(modo) {
+  const declarado = env('YF_AMBIENTE');
+  let hospedado;
+  try {
+    hospedado = ambienteHospedado();
+  } catch {
+    return false;
+  }
+  if (modo === 'producao') {
+    return declarado === 'producao' && hospedado.ambiente === 'producao';
+  }
+  return modo === 'teste' && (hospedado.plataforma
+    ? hospedado.ambiente === 'homologacao'
+    : !declarado || declarado === 'homologacao');
 }
 
 export function configMeta(canal) {
@@ -50,13 +75,19 @@ export function configMeta(canal) {
   const conta = env(base + '_ACCOUNT_ID');
   const perfil = env(base + '_PERFIL');
   const versao = env('YF_META_GRAPH_VERSAO');
-  const whats = canal === 'whatsapp';
-  const waba = whats ? env(base + '_WABA_ID') : null;
-  const teste = whats ? destinatariosWhatsApp(env(base + '_TESTE_DESTINATARIOS')) : null;
   if (!segredo || !verificacao || !token || !ID.test(conta) || !/^v\d{1,3}\.0$/.test(versao)) return null;
-  if (whats ? !TELEFONE.test(perfil) || !ID.test(waba) || !teste
-    : !/^[a-z0-9._]{1,30}$/i.test(perfil)) return null;
-  return { canal, segredo, verificacao, token, conta, perfil, versao, waba, teste };
+  const comum = { canal, segredo, verificacao, token, conta, perfil, versao };
+  if (canal === 'instagram') {
+    return /^[a-z0-9._]{1,30}$/i.test(perfil) ? { ...comum, waba: null, teste: null } : null;
+  }
+
+  const modo = env(base + '_MODO');
+  if (!modoWhatsAppCompativel(modo)) return null;
+  const waba = env(base + '_WABA_ID');
+  const allowlist = env(base + '_TESTE_DESTINATARIOS');
+  const teste = modo === 'teste' ? destinatariosWhatsApp(allowlist) : null;
+  if (!TELEFONE.test(perfil) || !ID.test(waba) || (modo === 'teste' ? !teste : allowlist)) return null;
+  return { ...comum, waba, modo, teste, exibir: env(base + '_EXIBIR') === '1' };
 }
 
 export function destinoDoConvite(config, comando) {
@@ -65,38 +96,91 @@ export function destinoDoConvite(config, comando) {
     : 'https://ig.me/m/' + config.perfil;
 }
 
+function textoLimitado(valor, maximo) {
+  return typeof valor === 'string' && valor.length > 0 && valor.length <= maximo ? valor : null;
+}
+
 function mensagem(id, remetente, instante, conteudo) {
-  if (typeof id !== 'string' || id.length < 1 || id.length > 512
-    || !ID.test(remetente) || !Number.isSafeInteger(instante)) return null;
+  if (!textoLimitado(id, 512) || !Number.isSafeInteger(instante)) return null;
   const agora = Math.floor(Date.now() / 1000);
   if (instante > agora + 120 || instante < agora - DIAS_REENTREGA * JANELA_RESPOSTA) return null;
   return { id, remetente, instante, ...conteudo };
 }
 
-function traduzirWhatsApp(config, entrada) {
+function destinoWhatsApp(config, remetente, telefone) {
+  if (!identificadorWhatsApp(remetente)) return null;
+  if (config.modo === 'teste') {
+    const destinoTelefone = config.teste.get(telefone);
+    if (!destinoTelefone && !config.teste.has(remetente)) return null;
+    if (destinoTelefone && destinoTelefone !== telefone) return { to: destinoTelefone };
+  }
+  return BSUID.test(remetente) ? { recipient: remetente } : { to: remetente };
+}
+
+function mudancasWhatsApp(config, entrada) {
   if (entrada?.id !== config.waba) return [];
   return lista(entrada.changes).flatMap((mudanca) => {
     const { field, value } = mudanca ?? {};
-    if (field !== 'messages' || value?.metadata?.phone_number_id !== config.conta) return [];
-    return lista(value.messages).map((m) => {
-      if (!m || !config.teste.has(m.from) || m.group_id || m.context?.group_id) return null;
-      if (m.type === 'reaction' || m.type === 'system') return null;
-      const anexo = m.type === 'image' || m.type === 'document' ? m[m.type] : null;
-      return mensagem(m.id, m.from, Number(m.timestamp), {
-        texto: texto(anexo?.caption ?? m.text?.body),
-        anexos: anexo ? [{ tipo: m.type === 'image' ? 'imagem' : 'documento',
-          id: anexo.id, mime: anexo.mime_type, nome: anexo.filename }] : [],
-        incompatível: m.type !== 'text' && !anexo,
-      });
-    }).filter(Boolean);
+    return field === 'messages' && value?.metadata?.phone_number_id === config.conta ? [value] : [];
   });
+}
+
+function traduzirWhatsApp(config, entrada) {
+  return mudancasWhatsApp(config, entrada).flatMap((value) => lista(value.messages).map((m) => {
+    if (!m || m.group_id || m.context?.group_id || m.type === 'reaction' || m.type === 'system') return null;
+    const telefone = typeof m.from === 'string' && TELEFONE.test(m.from) ? m.from : null;
+    const bsuid = typeof m.from_user_id === 'string' && BSUID.test(m.from_user_id) ? m.from_user_id : null;
+    const remetente = bsuid ?? telefone;
+    if (!destinoWhatsApp(config, remetente, telefone)) return null;
+
+    if (m.type === 'interactive') {
+      const botaoId = m.interactive?.type === 'button_reply'
+        ? textoLimitado(m.interactive.button_reply?.id, 256) : null;
+      return botaoId && mensagem(m.id, remetente, Number(m.timestamp), {
+        telefone, botaoId, texto: '', anexos: [], incompatível: false,
+      });
+    }
+
+    const anexo = m.type === 'image' || m.type === 'document' ? m[m.type] : null;
+    return mensagem(m.id, remetente, Number(m.timestamp), {
+      telefone,
+      texto: texto(anexo?.caption ?? m.text?.body),
+      anexos: anexo ? [{ tipo: m.type === 'image' ? 'imagem' : 'documento',
+        id: anexo.id, mime: anexo.mime_type, nome: anexo.filename }] : [],
+      incompatível: m.type !== 'text' && !anexo,
+    });
+  }).filter(Boolean));
+}
+
+function codigoGraph(erro) {
+  return Number.isSafeInteger(erro?.code) && erro.code > 0 && erro.code <= 2_147_483_647 ? erro.code : null;
+}
+
+function falhaTransitoriaMeta(resposta, erro) {
+  return resposta.status >= 500 || resposta.status === 408 || resposta.status === 429
+    || erro?.is_transient === true || ERROS_META_TRANSITORIOS.has(codigoGraph(erro));
+}
+
+export function traduzirStatusWhatsApp(config, evento) {
+  if (config.canal !== 'whatsapp' || evento?.object !== OBJETOS.whatsapp) return [];
+  return lista(evento.entry).flatMap((entrada) => mudancasWhatsApp(config, entrada)
+    .flatMap((value) => lista(value.statuses).flatMap((item) => {
+      if (!textoLimitado(item?.id, 512) || !STATUS_WHATSAPP.has(item.status)
+        || item.recipient_type === 'group') return [];
+      return [{
+        id: item.id,
+        status: item.status,
+        codigo: item.status === 'failed' ? codigoGraph(lista(item.errors)[0]) : null,
+        correlacao: textoLimitado(item.biz_opaque_callback_data, 512),
+      }];
+    })));
 }
 
 function traduzirInstagram(config, entrada) {
   if (entrada?.id !== config.conta) return [];
   return lista(entrada.messaging).map((evento) => {
     const m = evento?.message;
-    if (!m || evento.recipient?.id !== config.conta || evento.sender?.id === config.conta
+    if (!m || !ID.test(evento.sender?.id) || evento.recipient?.id !== config.conta || evento.sender?.id === config.conta
       || m.is_echo || m.is_self || m.is_deleted) return null;
     const anexos = lista(m.attachments).map((a) => ({
       tipo: a?.type === 'image' ? 'imagem' : a?.type === 'file' ? 'documento' : 'incompatível',
@@ -173,31 +257,54 @@ function extensaoDoArquivo(tipo, bytes, anexo) {
   return ext;
 }
 
+async function abrirMidiaWhatsApp(config, anexo, declarado, buscar) {
+  if (!ID.test(anexo.id) || declarado && !IMAGENS.has(declarado) && !DOCUMENTOS.has(declarado)) return null;
+  const consulta = new URL(GRAPH + '/' + config.versao + '/' + anexo.id);
+  consulta.searchParams.set('phone_number_id', config.conta);
+  const opcoes = { headers: { Authorization: 'Bearer ' + config.token } };
+
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    const metadados = await requisitar(buscar, consulta, opcoes);
+    const dados = await metadados.json().catch(() => null);
+    if (!metadados.ok) {
+      if (falhaTransitoriaMeta(metadados, dados?.error)) {
+        throw statusErro('Mídia do WhatsApp temporariamente indisponível.', 503);
+      }
+      return null;
+    }
+    if (!dados?.url) throw statusErro('A Meta não forneceu a URL da mídia.', 503);
+    const endereco = urlDeMidia(dados.url, 'whatsapp');
+    if (!endereco || Number(dados.file_size) > LIMITE_ANEXO_META) return null;
+
+    const resposta = await requisitar(buscar, endereco, opcoes);
+    if (resposta.ok) return { resposta, declarado: mime(dados.mime_type) || declarado };
+    await resposta.body?.cancel().catch(() => {});
+    // A Meta recomenda solicitar uma nova URL quando o download retorna 404.
+    if (resposta.status === 404) continue;
+    if (falhaTransitoriaMeta(resposta)) throw statusErro('Mídia do WhatsApp temporariamente indisponível.', 503);
+    return null;
+  }
+  return null;
+}
+
 export async function baixarAnexoMeta(config, anexo, { buscar = globalThis.fetch } = {}) {
   if (anexo.tipo === 'incompatível') return null;
   const whats = config.canal === 'whatsapp';
-  const headers = whats ? { Authorization: 'Bearer ' + config.token } : {};
-  let endereco = anexo.url;
   let declarado = mime(anexo.mime);
+  let resposta;
   if (whats) {
-    if (!ID.test(anexo.id) || declarado && !IMAGENS.has(declarado) && !DOCUMENTOS.has(declarado)) return null;
-    const url = new URL(GRAPH + '/' + config.versao + '/' + anexo.id);
-    url.searchParams.set('phone_number_id', config.conta);
-    const resposta = await requisitar(buscar, url, { headers });
-    if (!resposta.ok) throw statusErro('Mídia do WhatsApp temporariamente indisponível.', 503);
-    const dados = await resposta.json().catch(() => null);
-    if (!dados?.url) throw statusErro('A Meta não forneceu a URL da mídia.', 503);
-    if (Number(dados.file_size) > LIMITE_ANEXO_META) return null;
-    endereco = dados.url;
-    declarado = mime(dados.mime_type) || declarado;
-  }
-  const url = urlDeMidia(endereco, config.canal);
-  if (!url) return null;
-  const resposta = await requisitar(buscar, url, { headers });
-  if (!resposta.ok) {
-    await resposta.body?.cancel().catch(() => {});
-    if (!whats && [403, 404, 410].includes(resposta.status)) return null;
-    throw statusErro('Mídia da Meta temporariamente indisponível.', 503);
+    const midia = await abrirMidiaWhatsApp(config, anexo, declarado, buscar);
+    if (!midia) return null;
+    ({ resposta, declarado } = midia);
+  } else {
+    const url = urlDeMidia(anexo.url, config.canal);
+    if (!url) return null;
+    resposta = await requisitar(buscar, url, { headers: {} });
+    if (!resposta.ok) {
+      await resposta.body?.cancel().catch(() => {});
+      if ([403, 404, 410].includes(resposta.status)) return null;
+      throw statusErro('Mídia da Meta temporariamente indisponível.', 503);
+    }
   }
   const recebido = mime(resposta.headers.get('content-type'));
   let tipoMime = recebido === 'application/octet-stream' || !recebido ? declarado : recebido;
@@ -213,20 +320,50 @@ export async function baixarAnexoMeta(config, anexo, { buscar = globalThis.fetch
   return { nome: 'comprovante' + extensao, tipoMime, conteudo };
 }
 
-export async function responderMeta(config, msg, textoResposta, { buscar = globalThis.fetch } = {}) {
-  // Margem para evitar a borda da janela. Só responde a mensagens recebidas.
-  if (Date.now() / 1000 >= msg.instante + JANELA_RESPOSTA - 60) return;
+function mensagemDeResposta(destino, resposta) {
+  const { texto: corpo, botao, correlacao } = typeof resposta === 'string' ? { texto: resposta } : resposta;
+  const base = {
+    messaging_product: 'whatsapp', recipient_type: 'individual', ...destino,
+    ...(correlacao ? { biz_opaque_callback_data: correlacao } : {}),
+  };
+  if (!botao) return { ...base, type: 'text', text: { body: corpo, preview_url: false } };
+  return {
+    ...base, type: 'interactive',
+    interactive: {
+      type: 'button', body: { text: corpo },
+      action: { buttons: [{ type: 'reply', reply: { id: botao.id, title: botao.titulo } }] },
+    },
+  };
+}
+
+async function resultadoWhatsApp(resposta) {
+  const dados = await resposta.json().catch(() => null);
+  if (resposta.ok) {
+    // O aceite pode ser correlacionado pelo evento de status mesmo sem ID no corpo.
+    return { status: 'aceito', id: textoLimitado(dados?.messages?.[0]?.id, 512) };
+  }
+  const erro = dados?.error;
+  if (falhaTransitoriaMeta(resposta, erro)) {
+    throw statusErro('Não foi possível enviar a resposta pela Meta.', 503);
+  }
+  return { status: 'failed', id: null, codigo: codigoGraph(erro) };
+}
+
+export async function responderMeta(config, msg, resposta, { buscar = globalThis.fetch } = {}) {
   const whats = config.canal === 'whatsapp';
-  const destinatario = whats ? config.teste.get(msg.remetente) : msg.remetente;
-  if (!destinatario) return;
-  const corpo = whats
-    ? { messaging_product: 'whatsapp', recipient_type: 'individual', to: destinatario, type: 'text',
-      text: { body: textoResposta, preview_url: false } }
-    : { recipient: { id: destinatario }, message: { text: textoResposta } };
-  const resposta = await requisitar(buscar, GRAPH + '/' + config.versao + '/' + config.conta + '/messages', {
+  // Margem para evitar a borda da janela. Só responde a mensagens recebidas.
+  if (Date.now() / 1000 >= msg.instante + JANELA_RESPOSTA - 60) {
+    return whats ? { status: 'janela_encerrada', id: null } : undefined;
+  }
+  const destino = whats ? destinoWhatsApp(config, msg.remetente, msg.telefone) : null;
+  if (whats ? !destino : !msg.remetente) return;
+  const corpo = whats ? mensagemDeResposta(destino, resposta)
+    : { recipient: { id: msg.remetente }, message: { text: resposta } };
+  const enviada = await requisitar(buscar, GRAPH + '/' + config.versao + '/' + config.conta + '/messages', {
     method: 'POST', headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' },
     body: JSON.stringify(corpo),
   });
-  await resposta.body?.cancel().catch(() => {});
-  if (!resposta.ok) throw statusErro('Não foi possível enviar a resposta pela Meta.', 503);
+  if (whats) return resultadoWhatsApp(enviada);
+  await enviada.body?.cancel().catch(() => {});
+  if (!enviada.ok) throw statusErro('Não foi possível enviar a resposta pela Meta.', 503);
 }

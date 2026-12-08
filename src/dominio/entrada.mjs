@@ -31,7 +31,7 @@ import { categorizar, aprender } from './categorizar.mjs';
 import * as transacoes from './transacoes.mjs';
 import * as parcelamentos from './parcelamentos.mjs';
 import { createHash } from 'node:crypto';
-import { guardarPrevia, lerPrevia, MAX_COMPRAS, PREFACIO_PREVIA } from './comprovantes.mjs';
+import { guardarPrevia, lerPrevia, MAX_COMPRAS } from './comprovantes.mjs';
 import { confirmar as confirmarImportacao } from './importacao.mjs';
 import { faturaDaCompra, garantirFatura } from './faturas.mjs';
 
@@ -330,24 +330,19 @@ async function confirmarLote(db, mensagem, { conta_id, itens } = {}) {
   return { ...await porId(db, mensagem.entrada_id), lote };
 }
 
-/** Compras de fatura guardam o lote na prévia em vez de apontar para uma transação. */
-export async function lancamentosDoTelegram(db, { limite, deslocamento } = {}) {
+export async function lancamentosDoCanal(db, canal, { limite, deslocamento } = {}) {
+  if (canal !== 'telegram' && canal !== 'whatsapp') {
+    throw new ErroDeDominio('canal desconhecido', { campo: 'canal' });
+  }
   limite = Number(limite ?? 40);
   deslocamento = Number(deslocamento ?? 0);
   if (!Number.isSafeInteger(limite) || limite < 1 || limite > 100
       || !Number.isSafeInteger(deslocamento) || deslocamento < 0) {
     throw new ErroDeDominio('paginação inválida');
   }
-  const documentos = await db.todos(
-    `select case when pg_input_is_valid(substr(leitura, $2::integer), 'jsonb')
-             then substr(leitura, $2::integer)::jsonb ->> 'lote_id' end as lote_id
-       from entrada_mensagens
-      where canal = 'telegram' and situacao = 'lancada' and transacao_id is null
-        and tipo = 'documento' and starts_with(leitura, $1)`,
-    [PREFACIO_PREVIA, PREFACIO_PREVIA.length + 1],
-  );
-  const lotesTelegram = documentos.map((d) => Number(d.lote_id)).filter((id) => Number.isSafeInteger(id) && id > 0);
-  return transacoes.listar(db, { limite, deslocamento, ordenar_por: 'criado_em' }, { lotesTelegram });
+  const documentos = await transacoes.lotesDaEntrada(db, { canal });
+  const lotes = documentos.map((d) => Number(d.lote_id)).filter((id) => Number.isSafeInteger(id) && id > 0);
+  return transacoes.listar(db, { limite, deslocamento, ordenar_por: 'criado_em' }, { entradaCanal: { canal, lotes } });
 }
 
 export async function descartar(db, entradaId) {

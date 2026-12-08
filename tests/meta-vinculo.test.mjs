@@ -6,14 +6,15 @@ import path from 'node:path';
 import pg from 'pg';
 import { configMeta, responderMeta, traduzirWebhook } from '../src/integracoes/meta-mensagens.mjs';
 import { DIR_MIGRATIONS, prepararTenant } from '../src/app.mjs';
-import { abrir } from '../src/core/banco.mjs';
-import { criar as criarAssinante, definirEstado } from '../src/core/assinantes.mjs';
+import { abrir, comEscopoNaTransacao, transacao } from '../src/core/banco.mjs';
+import { criar as criarAssinante, definirEstado, definirPlano } from '../src/core/assinantes.mjs';
 import { bancoMigrado, cartao, contaCorrente, fecharBanco, servidorDeTeste, tempDir } from './ajuda.mjs';
 import { casos, imagem, pdfFatura } from '../infra/ensaiar-comprovantes.mjs';
 
 const SEGREDO = 'segredo-inventado-para-assinar-fixtures';
 const VERIFICACAO = 'verificacao-sintetica';
 const TELEFONE = '5511999990099';
+const BSUID = 'BR.whatsappteste';
 const WA_CONTA = '888001';
 const WABA = '888002';
 const IG_CONTA = '888003';
@@ -21,9 +22,11 @@ const IG_REMETENTE = '9990000000000000099';
 
 const INSTAGRAM_MIDIA = 'https://synthetic.cdninstagram.com';
 
-test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e confirmação', async (t) => {
+test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e confirmação', { timeout: 60_000 }, async (t) => {
   const variaveis = {
     YF_META_GRAPH_VERSAO: 'v27.0',
+    YF_WHATSAPP_MODO: 'teste',
+    YF_WHATSAPP_EXIBIR: '1',
     YF_WHATSAPP_APP_SECRET: SEGREDO,
     YF_WHATSAPP_VERIFY_TOKEN: VERIFICACAO,
     YF_WHATSAPP_ACCESS_TOKEN: 'token-sintetico-wa',
@@ -50,7 +53,7 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
   const url = new URL(process.env.DATABASE_URL);
   url.username = 'yf_runtime';
   const pool = new pg.Pool({ connectionString: process.env.YF_DATABASE_URL_TESTE_EXECUCAO || url.href,
-    ssl: { rejectUnauthorized: false }, max: 3 });
+    ssl: { rejectUnauthorized: false }, max: 1 });
   t.after(async () => {
     await pool.end();
     await app.fechar();
@@ -64,11 +67,25 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
   await contaCorrente(db);
   const credito = await cartao(db, 'Cartão Teste');
   await db.executar("update configuracoes set valor = '1' where chave = 'assistente_lancar_direto'");
+  await transacao(registro, async (b) => {
+    const tarefa = comEscopoNaTransacao(b, db, async (destino) => { // await-ok: testa uma consulta irmã durante a troca.
+      assert.equal((await destino.um('select current_schema() as schema')).schema, db.schema);
+      await assert.rejects(b.um('select current_schema()'), /fora do escopo/);
+      await destino.executar("update configuracoes set valor = '0' where chave = 'assistente_lancar_direto'");
+      throw new Error('rollback da etapa sintética');
+    });
+    await assert.rejects(b.um('select current_schema()'), /fora do escopo/);
+    await assert.rejects(tarefa, /rollback da etapa sintética/);
+    assert.equal((await b.um('select current_schema() as schema')).schema, registro.schema);
+  });
+  assert.equal((await db.um("select valor from configuracoes where chave = 'assistente_lancar_direto'")).valor, '1');
 
   const foto = imagem(casos[0].linhas).toBuffer('image/png');
   const fatura = pdfFatura();
   const respostas = [];
   let falharEnvio = false;
+  let pausarMidia = null;
+  let antesDoRetornoGraph = null;
   let midias = 0;
   app.ctx.buscarMeta = async (destino, opcoes) => {
     const url = new URL(destino);
@@ -79,7 +96,9 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
       assert.equal(url.pathname, '/v27.0/' + conta + '/messages');
       assert.equal(opcoes.headers.Authorization, 'Bearer token-sintetico-' + (conta === WA_CONTA ? 'wa' : 'ig'));
       respostas.push(JSON.parse(opcoes.body));
-      return new Response(null, { status: falharEnvio ? 503 : 200 });
+      if (antesDoRetornoGraph) await antesDoRetornoGraph(respostas.at(-1));
+      if (falharEnvio) return new Response(null, { status: 503 });
+      return Response.json({ messages: [{ id: 'wamid.saida-' + respostas.length }] });
     }
     midias++;
     if (url.host === 'graph.facebook.com') {
@@ -92,6 +111,10 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
     }
     if (url.host === 'lookaside.fbsbx.com' && url.pathname === '/wa/222') {
       return new Response('Farmácia 51,20', { headers: { 'content-type': 'text/plain' } });
+    }
+    if (url.host === 'lookaside.fbsbx.com' && url.pathname === '/wa/225') {
+      await pausarMidia?.();
+      return new Response('Recibo sintético 29,05', { headers: { 'content-type': 'text/plain' } });
     }
     if (url.host === 'lookaside.fbsbx.com' && url.pathname === '/wa/224') {
       return new Response(foto, { headers: { 'content-type': 'image/png' } });
@@ -116,10 +139,13 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
   }
   let id = 0;
   const instante = () => Math.ceil(Date.now() / 1000);
-  const wa = (dados, { de = TELEFONE, conta = WA_CONTA, waba = WABA } = {}) =>
+  const waEvento = (value, { conta = WA_CONTA, waba = WABA } = {}) =>
     ({ object: 'whatsapp_business_account', entry: [{ id: waba, changes: [{ field: 'messages',
-      value: { metadata: { phone_number_id: conta }, messages: [{ id: 'wamid.' + ++id,
-        from: de, timestamp: String(instante()), ...dados }] } }] }] });
+      value: { metadata: { phone_number_id: conta }, ...value } }] }] });
+  const wa = (dados, { de = TELEFONE, bsuid, ...alvo } = {}) =>
+    waEvento({
+      messages: [{ id: 'wamid.' + ++id, from: de, from_user_id: bsuid, timestamp: String(instante()), ...dados }],
+    }, alvo);
   const ig = (dados, de = IG_REMETENTE) => ({ object: 'instagram', entry: [{ id: IG_CONTA,
     messaging: [{ sender: { id: de }, recipient: { id: IG_CONTA }, timestamp: instante() * 1000,
       message: { mid: 'mid.' + ++id, ...dados } }] }] });
@@ -146,6 +172,11 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
   assert.equal((await entrega('whatsapp', waTexto('Mercado 18,50'))).status, 200);
   assert.equal(await contagem('entrada_mensagens'), 0);
 
+  assert.deepEqual(await estado('whatsapp'), {
+    exibivel: true, disponivel: false, exigePlus: true, vinculado: false,
+  });
+  assert.equal((await pedir('assistente/whatsapp/vincular', 'POST')).status, 402);
+  await definirPlano(registro, app.db.__slug, 'plus');
   const conviteWa = (await pedir('assistente/whatsapp/vincular', 'POST')).corpo;
   assert.equal(new URL(conviteWa.url).searchParams.get('text'), conviteWa.comando);
   const conviteIg = (await pedir('assistente/instagram/vincular', 'POST')).corpo;
@@ -155,7 +186,7 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
   await entrega('whatsapp', waTexto(conviteWa.comando, { de: '5511999991111' }));
   await entrega('whatsapp', waTexto(conviteIg.comando));
   await entrega('instagram', ig({ text: conviteWa.comando, is_echo: true }));
-  assert.deepEqual(await estado('whatsapp'), { disponivel: true, vinculado: false });
+  assert.deepEqual(await estado('whatsapp'), { exibivel: true, disponivel: true, vinculado: false });
   assert.deepEqual(await estado('instagram'), { disponivel: true, vinculado: false });
   assert.equal((await entrega('whatsapp', waTexto(conviteWa.comando))).status, 200);
   assert.equal((await entrega('instagram', ig({ text: conviteIg.comando }))).status, 200);
@@ -222,7 +253,7 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
   const papel = await registro.um('select rolbypassrls from pg_roles where rolname = current_user');
   assert.equal(papel.rolbypassrls, false);
   assert.equal((await registro.um("select count(*)::int n from pg_class where oid in"
-    + " ('_yf_meta_vinculos'::regclass, 'meta_entregas'::regclass) and relrowsecurity and relforcerowsecurity")).n, 2);
+    + " ('_yf_meta_vinculos'::regclass, 'meta_entregas'::regclass, 'meta_whatsapp_aliases'::regclass) and relrowsecurity and relforcerowsecurity")).n, 3);
   const fisico = await registro.um('select jsonb_agg(v)::text dados from _yf_meta_vinculos v');
   assert.doesNotMatch(fisico.dados, /convite_hash":"[^"]+|usuario_id|expira_em|vinculado_em|5511999990099|9990000000000000099/);
   assert.equal((await abrir(outro.schema, { pool }).um(
@@ -239,11 +270,107 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
   assert.equal(await contagem('entrada_mensagens'), 7);
   await definirEstado(registro, app.db.__slug, 'ativa');
 
+  const allowlist = process.env.YF_WHATSAPP_TESTE_DESTINATARIOS;
+  process.env.YF_WHATSAPP_MODO = 'producao';
+  delete process.env.YF_WHATSAPP_TESTE_DESTINATARIOS;
+  try {
+    process.env.YF_WHATSAPP_EXIBIR = '0';
+    assert.equal((await estado('whatsapp')).disponivel, false);
+    assert.equal((await pedir('assistente/whatsapp/vincular', 'POST')).status, 404);
+    await entrega('whatsapp', waTexto('Canal sem liberação 20,50', { bsuid: BSUID }));
+    process.env.YF_WHATSAPP_EXIBIR = '1';
+    await entrega('whatsapp', waTexto('Telefone legado em modo comercial 20,50'));
+    await entrega('whatsapp', waTexto('Promoção indevida em modo comercial 20,50', { bsuid: BSUID }));
+    assert.equal(await contagem('entrada_mensagens'), 7);
+    assert.equal(Number((await registro.um('select count(*) as n from meta_whatsapp_aliases')).n), 0);
+  } finally {
+    process.env.YF_WHATSAPP_MODO = 'teste';
+    process.env.YF_WHATSAPP_TESTE_DESTINATARIOS = allowlist;
+    process.env.YF_WHATSAPP_EXIBIR = '1';
+  }
+
+  // No sandbox, a lista de teste permite a promoção quando a Meta fornece os dois IDs.
+  const quantidadeOriginal = await contagem('entrada_mensagens');
+  await entrega('whatsapp', waTexto('Mercado 18,50 pix 03/12/2026', { bsuid: BSUID }));
+  assert.equal(await contagem('entrada_mensagens'), quantidadeOriginal);
+  assert.equal(Number((await registro.um('select count(*) as n from meta_whatsapp_aliases')).n), 1);
+  await entrega('whatsapp', waTexto('Telefone antigo 32,55'));
+  await entrega('whatsapp', waTexto('BSUID conflitante 32,55', { bsuid: 'BR.outroteste' }));
+  assert.equal(await contagem('entrada_mensagens'), quantidadeOriginal);
+
+  await entrega('whatsapp', waTexto('Padaria 23,45 pix 03/12/2026', { bsuid: BSUID }));
+  const previaWhats = respostas.at(-1);
+  const botao = previaWhats.interactive.action.buttons[0].reply.id;
+  const correlacao = previaWhats.biz_opaque_callback_data;
+  const idDaSaida = 'wamid.saida-' + respostas.length;
+  assert.match(botao, /^c1\.[A-Za-z0-9_-]{54}$/);
+  const statusDaResposta = (status, acrescimos = {}) => waEvento({
+    statuses: [{ id: idDaSaida, status, timestamp: String(instante()),
+      biz_opaque_callback_data: correlacao, ...acrescimos }],
+  });
+  assert.equal((await entrega('whatsapp', statusDaResposta('delivered'))).status, 200);
+  assert.equal((await entrega('whatsapp', statusDaResposta('sent'))).status, 200);
+  assert.deepEqual(await registro.um(
+    'select resposta_status, resposta_codigo from meta_entregas where evento_hash = $1', [correlacao],
+  ), { resposta_status: 'delivered', resposta_codigo: null });
+
+  const tocar = (id) => wa({ type: 'interactive', interactive: { type: 'button_reply', button_reply: { id } } }, { bsuid: BSUID });
+  const quantidadeAntesDoToque = await contagem('transacoes');
+  const ultimoCaractere = botao.endsWith('A') ? 'B' : 'A';
+  assert.equal((await entrega('whatsapp', tocar(botao.slice(0, -1) + ultimoCaractere))).status, 200);
+  assert.equal(await contagem('transacoes'), quantidadeAntesDoToque);
+  assert.equal((await entrega('whatsapp', tocar(botao))).status, 200);
+  assert.equal((await entrega('whatsapp', tocar(botao))).status, 200);
+  assert.equal(await contagem('transacoes'), quantidadeAntesDoToque + 1);
+
+  const mensagemComEnvioIncerto = waTexto('Estacionamento 16,80 pix', { bsuid: BSUID });
+  antesDoRetornoGraph = async (corpo) => {
+    const statusAdiantado = waEvento({
+      statuses: [{ id: 'wamid.saida-' + respostas.length, status: 'delivered', timestamp: String(instante()),
+        biz_opaque_callback_data: corpo.biz_opaque_callback_data }],
+    });
+    assert.equal((await entrega('whatsapp', statusAdiantado)).status, 200);
+  };
+  falharEnvio = true;
+  assert.equal((await entrega('whatsapp', mensagemComEnvioIncerto)).status, 503);
+  antesDoRetornoGraph = null;
+  falharEnvio = false;
+  const enviosAntesDaRetentativa = respostas.length;
+  assert.equal((await entrega('whatsapp', mensagemComEnvioIncerto)).status, 200);
+  assert.equal(respostas.length, enviosAntesDaRetentativa);
+
+  const midiaChegou = Promise.withResolvers();
+  const liberarMidia = Promise.withResolvers();
+  pausarMidia = () => {
+    midiaChegou.resolve();
+    return liberarMidia.promise;
+  };
+  const antesDaMidia = await contagem('entrada_mensagens');
+  const [entregue] = await Promise.all([
+    entrega('whatsapp', wa({ type: 'document', document: { id: '225', mime_type: 'text/plain' } }, { bsuid: BSUID })),
+    (async () => {
+      await midiaChegou.promise;
+      try {
+        await definirPlano(registro, app.db.__slug, 'basico');
+      } finally {
+        liberarMidia.resolve();
+      }
+    })(),
+  ]);
+  assert.equal(entregue.status, 200);
+  assert.equal(await contagem('entrada_mensagens'), antesDaMidia);
+
+  assert.deepEqual(await estado('whatsapp'), {
+    exibivel: true, disponivel: false, exigePlus: true, vinculado: true,
+  });
+  const quantasRespostas = respostas.length;
+  assert.equal((await entrega('whatsapp', waTexto('Mensagem após downgrade 32,00', { bsuid: BSUID }))).status, 200);
+  assert.equal(respostas.length, quantasRespostas);
   assert.equal((await pedir('assistente/whatsapp/vinculo', 'DELETE')).status, 200);
-  await entrega('whatsapp', waTexto('Lançamento de chat revogado 10'));
+  await entrega('whatsapp', waTexto('Lançamento de chat revogado 10', { bsuid: BSUID }));
   assert.equal((await estado('whatsapp')).vinculado, false);
   assert.equal((await estado('instagram')).vinculado, true);
-  assert.equal(await contagem('entrada_mensagens'), 7);
+  assert.equal(await contagem('entrada_mensagens'), antesDaMidia);
   assert.equal((await pedir('assistente/instagram/vinculo', 'DELETE')).status, 200);
   assert.equal((await estado('instagram')).vinculado, false);
 });
@@ -277,6 +404,8 @@ test('WhatsApp responde à forma cadastrada sem autorizar um segundo remetente',
   const cadastrado = '5511998765012';
   const variaveis = {
     YF_META_GRAPH_VERSAO: 'v25.0',
+    YF_WHATSAPP_MODO: 'teste',
+    YF_WHATSAPP_EXIBIR: '1',
     YF_WHATSAPP_APP_SECRET: 'app-secret-sintetico',
     YF_WHATSAPP_VERIFY_TOKEN: 'verificador-sintetico',
     YF_WHATSAPP_ACCESS_TOKEN: 'token-sintetico',
@@ -313,7 +442,7 @@ test('WhatsApp responde à forma cadastrada sem autorizar um segundo remetente',
   await responderMeta(config, mensagens[0], 'Recebido', {
     buscar: async (_url, opcoes) => {
       destinatario = JSON.parse(opcoes.body).to;
-      return new Response(null, { status: 200 });
+      return Response.json({ messages: [{ id: 'wamid.saida-simulada' }] });
     },
   });
   assert.equal(destinatario, cadastrado);

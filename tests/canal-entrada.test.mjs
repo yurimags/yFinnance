@@ -9,7 +9,7 @@
  */
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { servidorDeTeste, contaCorrente, lancar } from './ajuda.mjs';
+import { servidorDeTeste, contaCorrente, lancar, cartao } from './ajuda.mjs';
 import * as entrada from '../src/dominio/entrada.mjs';
 
 const HOJE = '2026-11-10';
@@ -130,4 +130,41 @@ test('histórico do Telegram pagina só o canal confirmado e acompanha edição 
   assert.equal((await a.pedir(rota + '?limite=1')).corpo.linhas[0].descricao, 'Telegram editado');
   assert.equal((await a.pedir('/api/transacoes/' + telegram, { metodo: 'DELETE' })).status, 200);
   assert.ok((await a.pedir(rota)).corpo.linhas.every((t) => t.transacao_id !== telegram));
+});
+
+test('histórico do WhatsApp inclui todas as parcelas e compras de lote só da própria conta', async () => {
+  const rota = '/api/assistente/whatsapp/lancamentos';
+  const contaCartao = await cartao(a.db, 'Cartão do histórico');
+
+  const entradaParcelada = await entrada.receber(a.db, { canal: 'whatsapp',
+    origemMsgId: 'parcela-whatsapp', texto: 'Equipamento 120,00', hoje: HOJE });
+  const parcelada = await entrada.confirmar(a.db, entradaParcelada.entrada_id, {
+    conta_id: contaCartao.conta_id, metodo: 'credito', parcelas: 3,
+  });
+  const primeiraParcela = await a.db.um('select parcelamento_id from transacoes where transacao_id = $1', [parcelada.transacao_id]);
+  const documento = await entrada.receber(a.db, { canal: 'whatsapp', origemMsgId: 'lote-whatsapp',
+    tipo: 'documento', previa: { tipo: 'lote', itens: [
+      { data: HOJE, descricao: 'Material sintético', valor_centavos: -2020 },
+      { data: HOJE, descricao: 'Ferramenta sintética', valor_centavos: -3030 },
+    ] } });
+  const confirmada = await entrada.confirmar(a.db, documento.entrada_id, {
+    conta_id: contaCartao.conta_id, itens: documento.previa.itens,
+  });
+
+  const mesmaOrigem = (t) => t.parcelamento_id === Number(primeiraParcela.parcelamento_id)
+    || t.lote_importacao_id === Number(confirmada.lote.lote_id);
+  const extrato = (await listar(a)).linhas.filter(mesmaOrigem);
+  assert.equal(extrato.length, 5);
+  assert.ok(extrato.every((t) => t.canal_entrada === 'whatsapp'));
+  const historico = await a.pedir(rota);
+  assert.equal(historico.status, 200);
+  assert.deepEqual(historico.corpo.linhas.filter(mesmaOrigem).map((t) => t.transacao_id).sort(),
+    extrato.map((t) => t.transacao_id).sort());
+  assert.ok(historico.corpo.linhas.every((t) => t.canal_entrada === 'whatsapp'));
+  assert.deepEqual((await b.pedir(rota)).corpo.linhas, []);
+  const compra = extrato.find((t) => t.descricao === 'Material sintético');
+  assert.equal((await a.pedir('/api/transacoes/' + compra.transacao_id, { metodo: 'PUT', corpo: { descricao: 'Material revisado' } })).status, 200);
+  assert.equal((await a.pedir(rota)).corpo.linhas.find((t) => t.transacao_id === compra.transacao_id).descricao, 'Material revisado');
+  assert.equal((await a.pedir('/api/transacoes/' + compra.transacao_id, { metodo: 'DELETE' })).status, 200);
+  assert.ok((await a.pedir(rota)).corpo.linhas.every((t) => t.transacao_id !== compra.transacao_id));
 });

@@ -135,6 +135,9 @@ const CONTEXTO = new AsyncLocalStorage();
 
 function estadoDe(banco) {
   const estado = CONTEXTO.getStore()?.get(banco);
+  if (estado?.suspenso || (estado?.dentroDeEscopo && estado.encerrado)) {
+    throw new ErroDeBanco('o banco está fora do escopo da operação atual');
+  }
   return estado && !estado.encerrado ? estado : null;
 }
 
@@ -351,6 +354,44 @@ export async function transacao(banco, fn, { repetivel = false, somenteLeitura =
   estado.profundidade -= 1;
   await cliente.query(`release ${ponto}`);
   return resultado;
+}
+
+/**
+ * Mantém as travas atuais e executa uma etapa sequencial no schema de um
+ * assinante já resolvido. O savepoint restaura o escopo em caso de falha.
+ */
+export async function comEscopoNaTransacao(banco, destino, executar) {
+  const origem = interno(banco);
+  const alvo = interno(destino);
+  const estado = estadoDe(banco);
+  if (!estado || estado.dentroDeEscopo || banco === destino || estadoDe(destino)
+    || origem.pool !== alvo.pool || !FORMA_SCHEMA_TENANT.test(alvo.schema)) {
+    throw new ErroDeBanco('o destino exige uma transação e um handle de assinante do mesmo pool');
+  }
+
+  try {
+    const tarefa = transacao(banco, async () => { // await-ok: suspende a origem antes de aguardar o savepoint.
+      await configurarTransacao(estado.cliente, alvo.schema);
+      const escopo = { ...estado, suspenso: false, dentroDeEscopo: true };
+      const mapa = new Map(CONTEXTO.getStore());
+      mapa.set(banco, { suspenso: true });
+      mapa.set(destino, escopo);
+      let resultado;
+      try {
+        resultado = await CONTEXTO.run(mapa, () => executar(destino));
+      } finally {
+        escopo.encerrado = true;
+      }
+      await configurarTransacao(estado.cliente, origem.schema);
+      return resultado;
+    });
+    // A transação aninhada já reservou o savepoint. Bloqueia inclusive as
+    // outras tarefas da transação externa até restaurar ou desfazer o escopo.
+    estado.suspenso = true;
+    return await tarefa;
+  } finally {
+    estado.suspenso = false;
+  }
 }
 
 /**

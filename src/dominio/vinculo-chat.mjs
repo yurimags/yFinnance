@@ -7,7 +7,7 @@ export async function titularDoChat(ctx, usuario, canal) {
   if (!u?.ativo) throw new ErroDeDominio('entre na sua conta para vincular o ' + canal, { status: 401 });
   const assinante = await porTenant(ctx.registro, ctx.tenant);
   if (!assinante) throw new ErroDeDominio('assinante não encontrado', { status: 404 });
-  return { assinanteId: assinante.assinante_id, usuarioId: u.usuario_id };
+  return { assinanteId: assinante.assinante_id, usuarioId: u.usuario_id, assinante };
 }
 
 export async function abrirContaDoChat(ctx, vinculo, host) {

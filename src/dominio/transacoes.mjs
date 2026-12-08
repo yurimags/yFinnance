@@ -16,6 +16,7 @@ import { hashDedupe } from '../importadores/dedupe.mjs';
 import { registrar, diferenca } from './auditoria.mjs';
 import { ErroDeDominio, limitarTexto } from './contas.mjs';
 import { idDeSistema } from './categorias.mjs';
+import { PREFACIO_PREVIA } from './comprovantes.mjs';
 import crypto from 'node:crypto';
 
 export const METODOS = ['pix', 'debito', 'credito', 'boleto', 'ted', 'dinheiro', 'transferencia_interna'];
@@ -126,7 +127,7 @@ function numaIdaSo(db, fn) {
  * coluna errada com o valor errado, calado. `marcar()` empurra e devolve o
  * número na mesma expressão, que é a única forma de os dois não se separarem.
  */
-export function montarFiltro(f = {}, { lotesTelegram = null } = {}) {
+export function montarFiltro(f = {}, { entradaCanal = null } = {}) {
   const cond = [];
   const params = [];
   const regime = REGIMES.includes(f.regime) ? f.regime : 'competencia';
@@ -191,14 +192,15 @@ export function montarFiltro(f = {}, { lotesTelegram = null } = {}) {
 
   if (f.metodo) cond.push(`metodo = ${marcar(String(f.metodo))}`);
   if (f.origem) cond.push(`origem = ${marcar(String(f.origem))}`);
-  if (lotesTelegram !== null) {
-    const lotes = marcar(lotesTelegram);
+  if (entradaCanal) {
+    const canal = marcar(entradaCanal.canal);
+    const lotes = marcar(entradaCanal.lotes);
     cond.push(`(transacao_id in (
-        select transacao_id from entrada_mensagens where canal = 'telegram' and situacao = 'lancada'
+        select transacao_id from entrada_mensagens where canal = ${canal} and situacao = 'lancada'
       ) or parcelamento_id in (
         select t.parcelamento_id from entrada_mensagens e
         join transacoes t on t.transacao_id = e.transacao_id
-        where e.canal = 'telegram' and e.situacao = 'lancada' and t.parcelamento_id is not null
+        where e.canal = ${canal} and e.situacao = 'lancada' and t.parcelamento_id is not null
       ) or lote_importacao_id = any(${lotes}::bigint[]))`);
   }
 
@@ -278,8 +280,8 @@ const ORDENS = {
   criado_em: 'criado_em',
 };
 
-export async function listar(db, filtro = {}, { incluirTotais = false, lotesTelegram = null } = {}) {
-  const { where, params } = montarFiltro(filtro, { lotesTelegram });
+export async function listar(db, filtro = {}, { incluirTotais = false, entradaCanal = null } = {}) {
+  const { where, params } = montarFiltro(filtro, { entradaCanal });
   const colunaOrdem = ORDENS[filtro.ordenar_por] ?? 'data';
   const direcao = String(filtro.ordem ?? 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
   const limite = Math.min(Math.max(Number(filtro.limite ?? 200), 1), 2000);
@@ -352,36 +354,60 @@ export async function listar(db, filtro = {}, { incluirTotais = false, lotesTele
       total = (await db.um(`select count(*)::int as n from ${tabela}`)).n;
     }
     await anexarTags(db, linhas);
-    if (lotesTelegram === null) await anexarCanal(db, linhas);
-    else for (const linha of linhas) linha.canal_entrada = 'telegram';
+    if (!entradaCanal) await anexarCanal(db, linhas);
+    else for (const linha of linhas) linha.canal_entrada = entradaCanal.canal;
     return { linhas, total, limite, deslocamento,
       ...(incluirTotais ? { totais: totaisDaPagina } : {}) };
   });
 }
 
-/**
- * Pendura `canal_entrada` (`telegram`, `whatsapp`, `instagram` ou `null`) nas linhas já
- * lidas, numa consulta só, como `anexarTags`.
- *
- * Lançamento do assistente entra com `origem = 'manual'`; só a mensagem que o
- * originou sabe de onde ele veio (spec 3.2). O canal `manual` é o campo de
- * texto do próprio app e não conta como assistente, por isso fica fora do
- * `in`. Sem schema novo e sem tocar em `v_transacoes`.
- *
- * ⚠️ Num parcelamento feito pelo assistente a mensagem aponta só para a
- * PRIMEIRA parcela; as demais saem com `null`.
- */
+/** Lotes de fatura guardam o identificador na prévia confirmada. */
+export async function lotesDaEntrada(db, { canal = null, ids = null } = {}) {
+  return db.todos(
+    `with documentos as (
+       select canal, entrada_id, case when pg_input_is_valid(substr(leitura, $2::integer), 'jsonb')
+         then substr(leitura, $2::integer)::jsonb ->> 'lote_id' end as lote_id
+       from entrada_mensagens
+       where situacao = 'lancada' and transacao_id is null and tipo = 'documento'
+         and canal in ('telegram', 'whatsapp') and ($3::text is null or canal = $3)
+         and starts_with(leitura, $1)
+     )
+     select canal, lote_id from documentos
+     where lote_id is not null and ($4::text[] is null or lote_id = any($4::text[]))
+     order by entrada_id`,
+    [PREFACIO_PREVIA, PREFACIO_PREVIA.length + 1, canal, ids?.map(String) ?? null],
+  );
+}
+
+/** A entrada aponta para o lançamento individual, a primeira parcela ou o lote. */
 async function anexarCanal(db, linhas) {
   if (linhas.length === 0) return linhas;
+  const idsParcelamentos = [...new Set(linhas.map((l) => l.parcelamento_id).filter(Boolean))];
+  const idsLotes = [...new Set(linhas.map((l) => l.lote_importacao_id).filter(Boolean))];
   const canais = await db.todos(
     `select transacao_id, canal
        from entrada_mensagens
-      where transacao_id = any($1::bigint[])
-        and canal in ('telegram', 'whatsapp', 'instagram')`,
+      where transacao_id = any($1::bigint[]) and situacao = 'lancada'
+        and canal in ('telegram', 'whatsapp', 'instagram')
+      order by entrada_id`,
     [linhas.map((l) => l.transacao_id)],
   );
+  const parcelas = idsParcelamentos.length ? await db.todos(
+    `select t.parcelamento_id, e.canal
+       from transacoes t join entrada_mensagens e using (transacao_id)
+      where t.parcelamento_id = any($1::bigint[]) and e.situacao = 'lancada'
+        and e.canal in ('telegram', 'whatsapp')
+      order by e.entrada_id`,
+    [idsParcelamentos],
+  ) : [];
+  const lotes = idsLotes.length ? await lotesDaEntrada(db, { ids: idsLotes }) : [];
   const porTransacao = new Map(canais.map((c) => [String(c.transacao_id), c.canal]));
-  for (const linha of linhas) linha.canal_entrada = porTransacao.get(String(linha.transacao_id)) ?? null;
+  const porParcelamento = new Map(parcelas.map((p) => [String(p.parcelamento_id), p.canal]));
+  const porLote = new Map(lotes.map((l) => [l.lote_id, l.canal]));
+  for (const linha of linhas) {
+    linha.canal_entrada = porTransacao.get(String(linha.transacao_id))
+      ?? porParcelamento.get(String(linha.parcelamento_id)) ?? porLote.get(String(linha.lote_importacao_id)) ?? null;
+  }
   return linhas;
 }
 
