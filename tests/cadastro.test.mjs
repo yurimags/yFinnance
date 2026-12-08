@@ -230,6 +230,15 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
     const retornou = await pedir('/api/cadastro/entrar', { corpo: { email: checkout.customer_details.email, senha: cadastro.senha } });
     assert.equal(retornou.status, 200, retornou.corpo);
     assert.equal(retornou.json.destino, concluido.json.destino);
+
+    const logins = await registro.todos(`
+      select a.tenant, count(*)::int as total
+        from uso_logins join assinantes a using (assinante_id)
+       group by a.tenant
+    `);
+    assert.deepEqual(new Map(logins.map((a) => [a.tenant, a.total])), new Map([
+      [assinanteLegado, 1], [tenant, 3],
+    ]));
   } finally {
     await fecharTudo(servidor, base.db);
     for (const { tenant, preparado } of schemas) {

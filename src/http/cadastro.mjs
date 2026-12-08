@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import * as assinantes from '../core/assinantes.mjs';
 import * as auth from '../dominio/auth.mjs';
+import { registrarLogin } from '../dominio/uso-admin.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
 import { recuperarCadastroDoStripe } from '../cobranca.mjs';
 import { transacao } from '../core/banco.mjs';
@@ -218,6 +219,7 @@ export async function concluir({ ctx, req, corpo }) {
   // Autenticação fora da transação acima preserva o contador de senha errada.
   const sessaoApp = primeiraSessao ?? await sessaoDoApp(req, conta,
     await auth.autenticar(preparado.db, { email: conta.email, senha: corpo.senha }), preparado);
+  await registrarLogin(ctx.registro, conta);
   return respostaDaSessao(ctx, conta, sessaoApp);
 }
 
@@ -237,5 +239,7 @@ export async function entrar({ ctx, req, corpo }) {
   }
   const { assinante, preparado } = resolvido;
   const usuario = await auth.autenticar(preparado.db, { email, senha });
-  return respostaDaSessao(ctx, assinante, await sessaoDoApp(req, assinante, usuario, preparado));
+  const sessao = await sessaoDoApp(req, assinante, usuario, preparado);
+  await registrarLogin(ctx.registro, assinante);
+  return respostaDaSessao(ctx, assinante, sessao);
 }

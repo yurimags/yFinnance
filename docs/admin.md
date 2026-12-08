@@ -18,6 +18,33 @@
 Endereço: **`/admin`**, no **domínio raiz** (nunca no subdomínio de um cliente).
 API: **`/api/admin/…`**. Decisão: **ADR-0057**. Suíte: `tests/admin.test.mjs`.
 
+### Uso da plataforma
+
+A aba **Uso** mostra as 10 contas com mais novas sessões de titular nos últimos
+30 dias, os 10 logins observados mais recentes e uma lista paginada por conta.
+Entradas bem-sucedidas, inclusive a primeira sessão após o cadastro, entram
+nessa contagem. Renovações, senhas incorretas e sessões de operadores ficam fora.
+
+O registro de atividade começa ao ativar esta versão em cada ambiente e pode
+ter lacunas se uma gravação auxiliar falhar. Quando a conta tem somente o
+carimbo legado, o painel o identifica como **Acesso legado**, que também pode
+representar uma confirmação de senha. O painel informa quando o livro ou o
+Telegram estão indisponíveis naquele ambiente.
+
+O livro financeiro não atribui lançamentos a autores individuais. A contagem
+é o total atual do livro da conta, consultado em leitura no schema do próprio
+assinante. A lista consulta até 10 schemas por página. As respostas mostram
+somente o identificador da conta, as datas, as contagens e o estado do vínculo
+com o bot daquele ambiente. A exclusão da conta remove os eventos vinculados.
+
+Em cada ambiente, prepare um resguardo do registro e aplique
+`registro/013-uso-logins.sql` com o provisionador do próprio banco pelo executor
+com resguardo (`npm run migrar:frota`). Coordene a aplicação e a promoção da
+mesma revisão conforme o [roteiro de recuperação](OPERACAO-RECUPERACAO.md).
+O candidato a rollback precisa conter as migrations aplicadas. A rotina global
+`npm run retencao:varrer -- --aplicar` expurga eventos com mais de 30 dias e
+mantém o último login observado por conta.
+
 ---
 
 ## 1. O modelo de permissão

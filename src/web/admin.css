@@ -46,6 +46,8 @@
 .tabela td { font-size: 14px; }
 .tabela tbody tr { transition: background var(--rapido) ease; }
 .tabela code { overflow-wrap: anywhere; }
+.uso-resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; }
+.uso-conta { max-width: 100%; overflow-wrap: anywhere; white-space: normal; text-align: start; }
 .pill { border-radius: var(--canto-pilula); font-weight: 700; }
 .operador-voce { color: var(--texto-suave); font-weight: 600; }
 

@@ -204,6 +204,7 @@ function desenharTopo() {
   topoAcoes.append(
     el('span', { class: 'hud-rotulo', texto: eu.email }),
     botao('Assinantes', () => abrirLista(), { classe: 'botao--fantasma' }),
+    botao('Uso', () => abrirUso(), { classe: 'botao--fantasma' }),
     botao('Operadores', () => abrirOperadores(), { classe: 'botao--fantasma' }),
     botao('Direitos dos titulares', () => abrirDireitos(), { classe: 'botao--fantasma' }),
     botao('Riscos de cobrança', () => abrirRiscosCobranca(), { classe: 'botao--fantasma' }),
@@ -393,6 +394,93 @@ async function abrirRiscosCobranca({estado='pendente',antes=null}={}) {
       ...(r.proxima_pagina?[botao('Próxima página',()=>abrirRiscosCobranca({estado,antes:r.proxima_pagina}),{classe:'botao--fantasma'})]:[]),
     ]));
   }catch(e){if(navegacao===navegacaoAtual&&eu)aviso(e.message,'erro');}
+}
+
+async function abrirUso() {
+  const navegacao = ++navegacaoAtual;
+  const emUso = () => navegacao === navegacaoAtual && eu;
+  const cabecalho = el('h1', { class: 'tela__titulo', texto: 'Uso da plataforma' });
+  desenhar(el('div', {}, [cabecalho, el('p', { role: 'status', texto: 'Carregando dados de uso…' })]));
+
+  let resumo, contas;
+  try {
+    [resumo, contas] = await Promise.all([pedir('/api/admin/uso'), pedir('/api/admin/uso/contas')]);
+  } catch (e) {
+    if (emUso()) desenhar(el('div', {}, [
+      cabecalho,
+      el('p', { role: 'alert', texto: e.message }),
+      botao('Tentar de novo', abrirUso),
+    ]));
+    return;
+  }
+  if (!emUso()) return;
+
+  const conta = { titulo: 'Conta', render: (a) => botao(a.tenant, () => abrirFicha(a.tenant), {
+    classe: 'botao--mini uso-conta',
+  }) };
+  const colunas = [
+    conta,
+    { titulo: 'Lançamentos no livro', num: true, render: (a) => a.lancamentos ?? 'Indisponível' },
+    { titulo: 'Último login observado', render: (a) => {
+      if (a.ultimo_login_em) return quando(a.ultimo_login_em);
+      if (a.ultimo_acesso_legado_em) return 'Acesso legado: ' + quando(a.ultimo_acesso_legado_em);
+      return 'Sem registro';
+    } },
+    { titulo: 'Telegram', render: (a) => a.telegram_vinculado === null
+      ? 'Indisponível' : a.telegram_vinculado ? 'Vinculado' : 'Sem vínculo' },
+  ];
+  const pagina = el('div', { tabindex: '-1', 'aria-label': 'Página de contas' });
+  const estado = el('p', { class: 'hud-rotulo', role: 'status' });
+  let cursores = [null];
+
+  const mostrarContas = (r) => {
+    const trocar = async (destino) => {
+      anterior.disabled = proxima.disabled = true;
+      estado.textContent = 'Carregando contas…';
+      try {
+        const resultado = await pedir('/api/admin/uso/contas', { query: { depois: destino.at(-1) } });
+        if (!emUso()) return;
+        cursores = destino;
+        mostrarContas(resultado);
+        pagina.focus();
+        estado.textContent = 'Página ' + cursores.length;
+      } catch (e) {
+        if (emUso()) estado.textContent = e.message;
+      } finally {
+        anterior.disabled = cursores.length <= 1;
+        proxima.disabled = !r.proximo_cursor;
+      }
+    };
+    const anterior = botao('Anterior', () => trocar(cursores.slice(0, -1)), {
+      classe: 'botao--fantasma', desabilitado: cursores.length <= 1,
+    });
+    const proxima = botao('Próxima', () => trocar([...cursores, r.proximo_cursor]), {
+      classe: 'botao--fantasma', desabilitado: !r.proximo_cursor,
+    });
+    pagina.replaceChildren(
+      tabela(colunas, r.itens, { vazio: 'Nenhuma conta nesta página.' }),
+      el('div', { class: 'acoes-linha' }, [anterior, proxima]),
+    );
+  };
+  mostrarContas(contas);
+  estado.textContent = 'Página 1';
+
+  desenhar(el('div', {}, [
+    el('div', { class: 'tela__cabecalho' }, [
+      cabecalho,
+      el('p', { class: 'tela__subtitulo', texto: `O ranking conta novas sessões de titular observadas nos últimos ${resumo.dias} dias.` }),
+      el('p', { texto: 'O histórico começa com a ativação do painel. Renovações de sessão ficam fora da contagem. O acesso legado pode representar uma confirmação de senha.' }),
+    ]),
+    el('div', { class: 'uso-resumo' }, [
+      secao('Contas mais ativas', tabela([
+        conta, { titulo: 'Logins', chave: 'logins', num: true },
+      ], resumo.ranking, { vazio: 'Nenhum login observado no período.' })),
+      secao('Logins recentes', tabela([
+        conta, { titulo: 'Data e hora', render: (a) => quando(a.ocorrido_em) },
+      ], resumo.recentes, { vazio: 'Nenhum login observado no período.' })),
+    ]),
+    secao('Uso por conta', el('div', {}, [estado, pagina])),
+  ]));
 }
 
 async function abrirOperadores() {

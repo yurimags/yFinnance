@@ -83,6 +83,7 @@ import { validarTenant } from './core/tenant.mjs';
 import { excluirAssinante } from './core/exclusao.mjs';
 import * as assinantes from './core/assinantes.mjs';
 import * as log from './core/log.mjs';
+import { expurgarLoginsAntigos } from './dominio/uso-admin.mjs';
 
 /**
  * O resguardo pré-migração, injetado no executor.
@@ -551,6 +552,7 @@ export async function varrerRetencao({
     vazio: false,
     vencidos: 0,
     apagados: 0,
+    loginsExpurgados: 0,
     falharam: 0,
     motivo: null,
     assinantes: [],
@@ -558,6 +560,7 @@ export async function varrerRetencao({
   };
 
   try {
+    if (aplicar && !tenants) relatorio.loginsExpurgados = await expurgarLoginsAntigos(reg, agora);
     const listados = await assinantes.listar(reg);
     // `tenants` restringe a frota à lista INJETADA. Nunca é um filtro por
     // prefixo de texto: ver o cabeçalho do módulo.

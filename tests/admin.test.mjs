@@ -64,6 +64,8 @@ import {
 } from './ajuda.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as admins from '../src/dominio/admin.mjs';
+import { registrar_ } from '../src/dominio/auth.mjs';
+import { varrerRetencao } from '../src/manutencao.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOMINIO = 'yfinnance.exemplo.com';
@@ -1021,4 +1023,131 @@ test('AUD-013: sem sessão de operador a rota responde 401, e o operador continu
   assert.equal(r.status, 401);
   const ainda = await pedir({ caminho: '/api/admin/eu', bearer: alvo.sessao });
   assert.equal(ainda.status, 200);
+});
+
+test('USO: só sessões novas entram no ranking, e cada livro fornece somente a própria contagem', async (t) => {
+  const telegram = ctx.telegram;
+  const ambiente = {
+    TELEGRAM_BOT_TOKEN: '100:token-sintetico',
+    TELEGRAM_BOT_USERNAME: 'YfUsoTesteBot',
+    TELEGRAM_LEGACY_BOT_ID: '999',
+  };
+  const anterior = Object.fromEntries(Object.keys(ambiente).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, ambiente);
+  ctx.telegram = { segredoWebhook: 'fixture' };
+  const legado = await assinantes.criar(registro, { email: 'uso-legado@exemplo.com', estado: 'ativa' });
+  t.after(() => {
+    ctx.telegram = telegram;
+    for (const [chave, valor] of Object.entries(anterior)) {
+      if (valor === undefined) delete process.env[chave];
+      else process.env[chave] = valor;
+    }
+  });
+
+  const tokenAlice = await virarDono(alice);
+  const tokenBruno = await virarDono(bruno);
+  const abrirLivro = async (a) => (await resolvedor.resolver(hostDe(a.tenant))).preparado.db;
+  const livroLegado = await abrirLivro(legado);
+  await registrar_(livroLegado, { email: legado.email, senha: SENHA });
+  const carimboLegado = '2026-01-01T13:00:00.000Z';
+  await livroLegado.executar('update usuarios set ultimo_acesso_em = $1', [carimboLegado]);
+
+  const adicionar = async (a, token, quantidade) => {
+    const host = hostDe(a.tenant);
+    const livro = await abrirLivro(a);
+    const antes = (await livro.um('select count(*)::int as n from transacoes')).n;
+    const conta = await pedir({
+      caminho: '/api/contas', metodo: 'POST', host, bearer: token,
+      corpo: { nome: 'Conta de uso', tipo: 'conta_corrente', saldo_inicial_centavos: 0, data_saldo_inicial: '2026-01-01' },
+    });
+    assert.equal(conta.status, 201, conta.corpo);
+    for (let i = 0; i < quantidade; i += 1) {
+      const lancamento = await pedir({
+        caminho: '/api/transacoes', metodo: 'POST', host, bearer: token,
+        corpo: { conta_id: conta.json.conta_id, data: '2026-02-10', descricao: 'DETALHE-SINTETICO-' + i, valor_centavos: -28463 - i },
+      });
+      assert.equal(lancamento.status, 201, lancamento.corpo);
+    }
+    return antes + quantidade;
+  };
+  const qtdAlice = await adicionar(alice, tokenAlice, 2);
+  const qtdBruno = await adicionar(bruno, tokenBruno, 1);
+  await registro.executar('delete from uso_logins');
+
+  const entrar = (a, senha = SENHA) => pedir({
+    caminho: '/api/auth/login', metodo: 'POST', host: hostDe(a.tenant), corpo: { email: a.email, senha },
+  });
+  assert.equal((await entrar(alice)).status, 200);
+  assert.equal((await entrar(alice)).status, 200);
+  assert.equal((await entrar(bruno)).status, 200);
+  assert.equal((await entrar(bruno, 'senha incorreta')).status, 401);
+
+  await registro.executar(
+    'insert into telegram_vinculos (assinante_id, usuario_id, geracao, chat_hash) values ($1, 1, $3, $4), ($2, 1, $3, $5)',
+    [alice.assinante_id, bruno.assinante_id, 'fixture', '100:' + 'a'.repeat(64), '999:' + 'b'.repeat(64)],
+  );
+  const resumo = await comoAdmin({ caminho: '/api/admin/uso' });
+  assert.equal(resumo.status, 200, resumo.corpo);
+  assert.deepEqual(resumo.json.ranking.map((a) => [a.tenant, a.logins]), [[alice.tenant, 2], [bruno.tenant, 1]]);
+  assert.deepEqual(resumo.json.recentes.map((a) => a.tenant), [bruno.tenant, alice.tenant, alice.tenant]);
+
+  const r = await comoAdmin({ caminho: '/api/admin/uso/contas' });
+  assert.equal(r.status, 200, r.corpo);
+  const achar = (a) => r.json.itens.find((i) => i.tenant === a.tenant);
+  assert.deepEqual(achar(alice), {
+    tenant: alice.tenant, lancamentos: qtdAlice, ultimo_login_em: resumo.json.ranking[0].ultimo_login_em,
+    ultimo_acesso_legado_em: null, telegram_vinculado: true,
+  });
+  assert.equal(achar(bruno).lancamentos, qtdBruno);
+  assert.equal(achar(bruno).telegram_vinculado, false);
+  assert.deepEqual(achar(legado), {
+    tenant: legado.tenant, lancamentos: 0, ultimo_login_em: null,
+    ultimo_acesso_legado_em: carimboLegado, telegram_vinculado: false,
+  });
+  assert.doesNotMatch(r.corpo, /DETALHE-SINTETICO|28463|chat_hash|@exemplo/);
+});
+
+test('USO: paginação por cursor, histórico limitado, expurgo e exclusão por conta', async () => {
+  const semLivro = [];
+  for (let i = 0; i < 11; i += 1) {
+    semLivro.push(await assinantes.criar(registro, { email: 'uso-pagina-' + i + '@exemplo.com' }));
+  }
+  const alvo = semLivro.at(-1);
+  await registro.executar(
+    `insert into uso_logins (assinante_id, ocorrido_em)
+     values ($1, now() - interval '100 days'), ($1, now() - interval '90 days')`,
+    [alvo.assinante_id],
+  );
+
+  const chaves = new Set();
+  let depois;
+  do {
+    const r = await comoAdmin({ caminho: '/api/admin/uso/contas' + (depois ? '?depois=' + depois : '') });
+    assert.equal(r.status, 200, r.corpo);
+    assert.ok(r.json.itens.length <= 10);
+    for (const a of r.json.itens) {
+      assert.ok(!chaves.has(a.tenant), 'conta repetida entre páginas');
+      chaves.add(a.tenant);
+      if (a.tenant === alvo.tenant) {
+        assert.equal(a.lancamentos, null);
+        assert.ok(a.ultimo_login_em, 'o último login deve sobreviver à janela de 30 dias');
+      }
+    }
+    depois = r.json.proximo_cursor;
+  } while (depois);
+  assert.ok(semLivro.every((a) => chaves.has(a.tenant)));
+  assert.equal(await schemaExiste(alvo.tenant), false, 'o painel não deve provisionar a conta');
+  assert.equal((await comoAdmin({ caminho: '/api/admin/uso/contas?depois=9999999999999999999' })).status, 400);
+
+  const resumo = await comoAdmin({ caminho: '/api/admin/uso' });
+  assert.ok(!resumo.json.ranking.some((a) => a.tenant === alvo.tenant));
+  assert.ok(!resumo.json.recentes.some((a) => a.tenant === alvo.tenant));
+  const seco = await varrerRetencao({ registro, silencioso: true });
+  assert.equal(seco.loginsExpurgados, 0);
+  const aplicado = await varrerRetencao({ registro, silencioso: true, aplicar: true });
+  assert.equal(aplicado.loginsExpurgados, 1);
+  const restantes = () => registro.um('select count(*)::int as n from uso_logins where assinante_id = $1', [alvo.assinante_id]);
+  assert.equal((await restantes()).n, 1);
+  await registro.executar('delete from assinantes where assinante_id = $1', [alvo.assinante_id]);
+  assert.equal((await restantes()).n, 0);
 });

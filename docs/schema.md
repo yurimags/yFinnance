@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v10** (candidato; a aplicação remota exige backup e autorização operacional).
+`registro`. Versão atual: **v13** no candidato.
 
 | arquivo | o que traz |
 |---|---|
@@ -75,6 +75,9 @@ schema de assinante. Versão atual: **v4**
 | `008-pedidos-operador.sql` | ledger de criação de operador por autor/operação/chave, fingerprint e resposta com senha inicial cifrada; reivindicação e efeito na mesma transação e RLS forçada |
 | `009-solicitacoes-direitos.sql` | protocolos cifrados de exportação/exclusão para conta suspensa, vinculados ao titular, sessão e suspensão; RLS forçada, resolução administrativa auditada |
 | `010-cobranca-riscos.sql` | fila cifrada de reembolsos, disputas e avisos de fraude, idempotência por evento, associação por IDs Stripe, RLS forçada e revisão do operador auditada; sem ação financeira automática |
+| `011-atendimento.sql` | conversas e mensagens cifradas de atendimento |
+| `012-encerramento-atendimento.sql` | encerramento e avaliação cifrada de conversas |
+| `013-uso-logins.sql` | eventos de início de sessão por conta, índices para logins recentes e consulta por conta, RLS forçada e exclusão em cascata com o assinante |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A
@@ -196,6 +199,7 @@ Base da migration001: 6 tabelas e 7 índices; migrations posteriores ampliam o r
 | `admins` | os operadores da plataforma (ADR-0057) |
 | `admin_sessoes` | a sessão do console de operação — `token_hash`, nunca o token |
 | `admin_auditoria` | append-only: o que um operador fez com a conta de quem |
+| `uso_logins` | identificador do evento, identificador da conta e horário da nova sessão do titular |
 | `_migrations` | o histórico deste schema |
 
 **Índices:** `idx_assinantes_estado`, `idx_assinantes_customer`,

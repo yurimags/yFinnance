@@ -25,7 +25,7 @@ function hashChat(chatId) {
   return prefixo + createHmac('sha256', Buffer.from(indice, 'hex')).update('telegram:chat:' + prefixo + chatId).digest('hex');
 }
 
-function chatDoBotAtual(indice) {
+export function chatDoBotAtual(indice) {
   return typeof indice === 'string' && /^[a-f0-9]{64}$/.test(indice.slice(-64))
     && indice.slice(0, -64) === prefixoDoBot();
 }

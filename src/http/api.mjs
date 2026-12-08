@@ -33,6 +33,7 @@ import * as relatorios from '../dominio/relatorios.mjs';
 import * as entrada from '../dominio/entrada.mjs';
 import * as assistente from '../dominio/assistente.mjs';
 import * as telegramVinculo from '../dominio/telegram-vinculo.mjs';
+import * as usoAdmin from '../dominio/uso-admin.mjs';
 import * as metaVinculo from '../dominio/meta-vinculo.mjs';
 import { CANAIS_META, traduzirWebhook as traduzirWebhookMeta } from '../integracoes/meta-mensagens.mjs';
 import { createHmac } from 'node:crypto';
@@ -1127,6 +1128,10 @@ rota('POST', '/api/admin/logout', async ({ ctx, req }) => {
 
 rota('GET', '/api/admin/eu', ({ admin }) => ({ admin: admins.publico(admin) }), { status: 200 });
 
+rota('GET', '/api/admin/uso', ({ ctx }) => usoAdmin.resumo(exigirRegistro(ctx)), { status: 200 });
+rota('GET', '/api/admin/uso/contas', ({ ctx, query }) =>
+  usoAdmin.contas(ctx, exigirRegistro(ctx), query.depois), { status: 200 });
+
 rota('GET', '/api/admin/direitos', async ({ ctx }) => ({ solicitacoes: await direitos.listar(exigirRegistro(ctx)) }), { status: 200 });
 rota('GET', '/api/admin/atendimento', ({ ctx, query }) =>
   atendimento.listar(exigirRegistro(ctx), null, query), { status: 200 });
@@ -1714,6 +1719,7 @@ rota('POST', '/api/auth/registrar', async ({ ctx, db, corpo, req }) => {
   const u = await auth.registrar_(db, { email: corpo?.email, senha: corpo?.senha, nome: corpo?.nome ?? '' });
   const completo = await auth.porEmail(db, u.email);
   const s = await auth.abrirSessao(db, completo, deOnde(req, ctx));
+  await usoAdmin.registrarLogin(ctx.registro, ctx.assinante);
   /**
    * ⛔ O E-MAIL NÃO ENTRA NO LOG, e a decisão já estava tomada em `core/tenant.mjs`:
    * o identificador de assinante é SORTEADO justamente para que o e-mail (ou o
@@ -1735,6 +1741,7 @@ rota('POST', '/api/auth/registrar', async ({ ctx, db, corpo, req }) => {
 rota('POST', '/api/auth/login', async ({ ctx, db, corpo, req }) => {
   const u = await auth.autenticar(db, { email: corpo?.email, senha: corpo?.senha });
   const s = await auth.abrirSessao(db, u, deOnde(req, ctx));
+  await usoAdmin.registrarLogin(ctx.registro, ctx.assinante);
   log.info('auth', `login: usuario #${s.usuario.usuario_id}${ctx.tenant ? ` (assinante ${ctx.tenant})` : ''}`);
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
