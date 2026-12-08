@@ -8,7 +8,10 @@ import { criarResolvedor } from '../src/http/tenants.mjs';
 import { opcoesTlsPg } from '../src/core/tls-pg.mjs';
 import { abrir } from '../src/core/banco.mjs';
 import { criar as criarAssinante, definirPlano } from '../src/core/assinantes.mjs';
-import { servidorDeTeste, contaCorrente, bancoMigrado, fecharBanco, registroMigrado, prepararDeTeste } from './ajuda.mjs';
+import {
+  servidorDeTeste, contaCorrente, bancoMigrado, fecharBanco, registroMigrado, prepararDeTeste, lancar, cartao,
+} from './ajuda.mjs';
+import * as faturas from '../src/dominio/faturas.mjs';
 import { medirImagem } from '../src/integracoes/ia-comprovantes.mjs';
 import { lerComprovante } from '../src/dominio/comprovantes.mjs';
 import { casos, imagem, pdfFatura } from '../infra/ensaiar-comprovantes.mjs';
@@ -364,7 +367,9 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
 
   const role = await a.db.um('select current_user as papel, rolbypassrls from pg_roles where rolname = current_user');
   assert.deepEqual(role, { papel: 'yf_runtime', rolbypassrls: false });
-  await Promise.all(clientes.map((c, i) => mensagem(c, { text: ['Mercado Alfa 18,50 pix 03/12/2026', 'Mercado Beta 27,40 pix 03/12/2026'][i] })));
+  await Promise.all(clientes.map((c, i) => mensagem(c, {
+    text: ['Gastei 18,50 no Mercado Alfa pix 03/12/2026', 'Mercado Beta 27,40 pix 03/12/2026'][i],
+  })));
   const [mensagemA, mensagemB] = clientes.map(c => mensagens.get(c.chat));
   const callback = m => m.reply_markup.inline_keyboard[1][0].callback_data;
   for (const [c, m] of [[a, mensagemA], [b, mensagemB]]) {
@@ -384,11 +389,13 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
 
   assert.deepEqual(await pedir(a, '/api/assistente/telegram/ia', 'PUT', { ativa: true }), { status: 200, corpo: { ativa: true } });
   assert.equal((await estado(b)).iaAtiva, false);
-  const foto = (c, i) => mensagem(c, { photo: [{ file_id: 'foto-' + i, file_size: fotos[i].length }] });
+  const foto = (c, i, caption) => mensagem(c, {
+    photo: [{ file_id: 'foto-' + i, file_size: fotos[i].length }], caption,
+  });
   await foto(b, 0);
   assert.equal(enviosModelo.length, 0);
   assert.equal(Number((await pendencias(b))[0].valor_centavos), -2870);
-  await foto(a, 0);
+  await foto(a, 0, 'Quanto gastei ontem?');
   assert.equal(enviosModelo.length, 1);
   assert.equal(enviosModelo[0], 'data:image/png;base64,' + fotos[0].toString('base64'));
   assert.equal(Number((await pendencias(a))[0].valor_centavos), -2999);
@@ -445,4 +452,78 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   const conviteOficial = await conviteDe(b);
   await iniciar(b, conviteOficial);
   assert.equal((await estado(b)).vinculado, true);
+
+  await t.test('Consultas usam o período civil e somente os gastos da conta yFinnance vinculada', async () => {
+    await iniciar(a, await conviteDe(a));
+    const contaDestino = await contaCorrente(a.db, 'Conta sintética de destino');
+    const contaUSD = await contaCorrente(a.db, 'Conta sintética em dólar', { moeda: 'USD' });
+    const contaCartao = await cartao(a.db, 'Cartão da fatura sintética');
+    const valorA = (data, descricao, valor, extra) => lancar(a.db, a.conta.conta_id, data, descricao, valor, extra);
+    await valorA('2026-11-30', 'Fora do mês anterior', -8000);
+    await valorA('2026-12-01', 'Primeiro dia do mês', -1000);
+    await valorA('2026-12-30', 'Gasto na véspera da virada', -475);
+    await valorA('2026-12-31', 'Gasto no último dia', -2150, { data_caixa: '2027-01-02' });
+    await valorA('2026-12-31', 'Receita na virada', 55000);
+    await valorA('2027-01-01', 'Fora do mês anterior', -9000);
+    const debito = await valorA('2026-12-31', 'Saída para a própria conta', -50000);
+    const credito = await lancar(a.db, contaDestino.conta_id, '2027-01-01', 'Entrada da própria conta', 50000);
+    await a.db.executar('update transacoes set transferencia_par_id = $1 where transacao_id = $2',
+      [credito.transacao_id, debito.transacao_id]);
+    await a.db.executar('update transacoes set transferencia_par_id = $1 where transacao_id = $2',
+      [debito.transacao_id, credito.transacao_id]);
+    await lancar(a.db, contaCartao.conta_id, '2026-12-01', 'Compra da fatura', -650, { metodo: 'credito' });
+    const hoje = '2027-01-02';
+    await faturas.vincularCompras(a.db, contaCartao.conta_id, { hoje });
+    const [fatura] = await faturas.listar(a.db, { contaId: contaCartao.conta_id, hoje });
+    await faturas.registrarPagamento(a.db, fatura.fatura_id, {
+      contaOrigemId: a.conta.conta_id, data: '2026-12-31', hoje,
+    });
+    await lancar(b.db, b.conta.conta_id, '2026-12-31', 'Gasto de outro cliente', -8125);
+    await valorA('2028-02-29', 'Gasto em reais no dia bissexto', -850);
+    await lancar(a.db, contaUSD.conta_id, '2028-02-29', 'Gasto em dólares no dia bissexto', -1275);
+
+    const gravacoes = c => c.db.um(`select (select count(*) from transacoes) as transacoes,
+                                           (select count(*) from entrada_mensagens) as entradas`);
+    const antes = await Promise.all(clientes.map(gravacoes));
+    const fimDoDia = '2027-01-01T02:59:59Z';
+    const inicioDoDia = '2027-01-01T03:00:00Z';
+    const perguntar = async (c, text, instante, chat = chatDe(c)) => {
+      mensagens.delete(c.chat);
+      await mensagem(c, { text, date: Date.parse(instante) / 1000, chat });
+      return mensagens.get(c.chat);
+    };
+    for (const [cliente, texto, instante, valor, periodo] of [
+      [a, 'Quanto gastei ontem?', fimDoDia, 'R$ 4,75', '30/12/2026'],
+      [a, 'Quanto gastei ontem?', inicioDoDia, 'R$ 21,50', '31/12/2026'],
+      [a, 'Ontem, quanto gastei?', inicioDoDia, 'R$ 21,50', '31/12/2026'],
+      [b, 'Quanto gastei ontem?', inicioDoDia, 'R$ 81,25', '31/12/2026'],
+      [a, '  QUANTO eu gastei no mes passado ? ', inicioDoDia, 'R$ 61,25', '01/12/2026 a 31/12/2026'],
+      [a, 'Quanto gastei mês passado?', '2028-03-01T03:00:00Z', 'R$ 8,50\nUSD 12,75', '01/02/2028 a 29/02/2028'],
+      [b, 'Quanto gastei ontem?', '2028-03-01T03:00:00Z', 'R$ 0,00', '29/02/2028'],
+    ]) {
+      const resposta = await perguntar(cliente, texto, instante);
+      const [cabecalho, ...valores] = resposta?.text.split('\n') ?? [];
+      assert.ok(cabecalho?.includes(periodo), texto + '\n' + resposta?.text);
+      assert.deepEqual(valores, valor.split('\n'));
+      assert.equal(resposta.reply_markup, undefined);
+    }
+
+    for (const texto of ['Quanto gastei?', 'Quanto gastei hoje?', 'Por favor, quanto gastei ontem ou mês passado?',
+      'Quanto gastei ontem no mercado?', 'Ontem, quanto gastei no mercado?', 'Quanto gastei ontem? Mercado 23,45']) {
+      const resposta = await perguntar(a, texto, inicioDoDia);
+      assert.match(resposta?.text, /quanto gastei ontem\?.*quanto gastei mês passado\?/is);
+      assert.equal(resposta.reply_markup, undefined);
+    }
+
+    const desconhecido = { chat: 202005 };
+    assert.equal(await perguntar(desconhecido, 'Quanto gastei ontem?', inicioDoDia), undefined);
+    assert.equal(await perguntar(a, 'Quanto gastei ontem?', inicioDoDia, { id: a.chat, type: 'group' }), undefined);
+    await a.db.executar('update usuarios set ativo = 0 where email = $1', [a.email]);
+    assert.equal(await perguntar(a, 'Quanto gastei ontem?', inicioDoDia), undefined);
+    await a.db.executar('update usuarios set ativo = 1 where email = $1', [a.email]);
+    await definirPlano(registro, a.tenant, 'basico');
+    assert.equal(await perguntar(a, 'Quanto gastei ontem?', inicioDoDia), undefined);
+    assert.match((await perguntar(b, 'Quanto gastei ontem?', inicioDoDia))?.text, /R\$ 81,25/);
+    assert.deepEqual(await Promise.all(clientes.map(gravacoes)), antes);
+  });
 });

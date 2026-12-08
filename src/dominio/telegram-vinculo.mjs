@@ -6,6 +6,8 @@ import * as bot from '../integracoes/telegram.mjs';
 import { configComprovantes } from '../integracoes/ia-comprovantes.mjs';
 import { abrirContaDoChat, titularDoChat } from './vinculo-chat.mjs';
 import { ErroDeDominio } from './contas.mjs';
+import { interpretarConsultaDeGastos, responderConsultaDeGastos } from './consulta-gastos.mjs';
+import { diaDaMensagem } from './comprovantes.mjs';
 import * as entrada from './entrada.mjs';
 
 /** O identificador estável do bot é a parte pública antes dos dois pontos no token. */
@@ -161,7 +163,7 @@ async function localizar(ctx, chat, host) {
   if (!destino) return null;
   const { db, url } = destino;
   url.hash = '/lancamentos/conferir';
-  return { db, geracao: r.geracao, permiteIA: r.permite_ia, url: url.toString() };
+  return { db, geracao: r.geracao, permiteIA: r.permite_ia, plano: r.plano, url: url.toString() };
 }
 
 function botoesDaPrevia(m, vinculo) {
@@ -230,6 +232,17 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
   }
 
   if (!vinculo) return;
+  if (msg.tipo === 'texto' && vinculo.plano === 'plus') {
+    const periodo = interpretarConsultaDeGastos(msg.texto);
+    if (periodo) {
+      const texto = await responderConsultaDeGastos(vinculo.db, periodo, diaDaMensagem(msg.instante));
+      const atual = await localizar(ctx, chat, host);
+      if (atual?.plano === 'plus' && atual.geracao === vinculo.geracao) {
+        await bot.responder(msg.chatId, texto, opcoes);
+      }
+      return;
+    }
+  }
   if (msg.fileSize > bot.LIMITE_ANEXO) {
     await bot.responder(msg.chatId, 'Envie uma imagem ou um PDF de até 8 MB.', opcoes);
     return;

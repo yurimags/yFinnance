@@ -470,6 +470,21 @@ export async function totais(db, filtro = {}) {
   return saida;
 }
 
+/** Gastos por competência e moeda da conta, com o mesmo recorte do Extrato. */
+export async function gastosPorMoeda(db, { de, ate }) {
+  const { where, params } = montarFiltro({ de, ate, sentido: 'saida', apenas_resultado: true });
+  const linhas = await db.todos(
+    `select c.moeda, (-sum(v.valor_centavos))::bigint as gasto_centavos
+       from v_transacoes v join contas c using (conta_id)
+       ${where}
+      group by c.moeda order by c.moeda`,
+    params,
+  );
+  return linhas.map(({ moeda, gasto_centavos }) => ({
+    moeda, gasto_centavos: paraInteiro(gasto_centavos, 'gasto_centavos'),
+  }));
+}
+
 export async function porId(db, id) {
   return numaIdaSo(db, async () => {
     const linha = normalizar(await db.um('select * from v_transacoes where transacao_id = $1', [id]));
