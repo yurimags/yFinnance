@@ -99,6 +99,26 @@ test('FTS: materialização preserva RLS sob yf_runtime e não devolve total de 
   });
 });
 
+test('intervalo de competência mantém a página, o total e o escopo ao adiar as junções', async t => {
+  const { db, b } = await cenario(t);
+  const filtro = { de: '2026-12-01', ate: '2026-12-03', sentido: 'saida', conciliado: '0', limite: 1, deslocamento: 1 };
+  await transacao(db, async bd => {
+    await bd.executar('set local role yf_runtime');
+    const pagina = await transacoes.listar(bd, filtro);
+    const completa = await transacoes.listar(bd, filtro, { incluirTotais: true });
+    assert.equal(pagina.total, 3);
+    assert.deepEqual(pagina.linhas.map(linha => linha.transacao_id), [b]);
+    assert.deepEqual(pagina.linhas, completa.linhas);
+    const vazio = await transacoes.listar(bd, { ...filtro, deslocamento: 9 });
+    assert.equal(vazio.total, 3);
+    assert.deepEqual(vazio.linhas, []);
+    await bd.um("select set_config('yf.escopo','tenant_teste-escopo-incompativel',true)");
+    const outro = await transacoes.listar(bd, filtro);
+    assert.equal(outro.total, 0);
+    assert.deepEqual(outro.linhas, []);
+  });
+});
+
 
 test('página e totais HTTP usam um único recorte SQL, inclusive vazio e OFFSET além do fim', async t => {
   const { db } = await cenario(t);

@@ -290,7 +290,13 @@ export async function listar(db, filtro = {}, { incluirTotais = false, entradaCa
   const parametroDeslocamento = '$' + (params.length + 2);
 
   const ordenaPeloLancamento = !['categoria_nome', 'conta_nome', 'data_efetiva_caixa'].includes(colunaOrdem);
-  const origemPagina = !where && ordenaPeloLancamento ? 'transacoes' : 'v_transacoes';
+  const buscaTextual = filtro.busca && String(filtro.busca).trim();
+  const intervaloDeCompetencia = filtro.de && filtro.ate && filtro.regime !== 'caixa';
+  const filtraPeloLancamento = intervaloDeCompetencia && !buscaTextual && !entradaCanal
+    && filtro.essencial === undefined && !filtro.apenas_resultado;
+  // A FK mantém a conta da transação no mesmo schema. No recorte por competência,
+  // a junção com conta e categoria fica restrita aos lançamentos da página.
+  const origemPagina = ordenaPeloLancamento && (!where || filtraPeloLancamento) ? 'transacoes' : 'v_transacoes';
 
   return numaIdaSo(db, async () => {
     let linhas, total, totaisDaPagina;
@@ -301,7 +307,6 @@ export async function listar(db, filtro = {}, { incluirTotais = false, entradaCa
       // paralelo antes da materialização. Mantém o plano da busca textual.
       const ordemPagina = 'order by ordem ' + direcao + ', transacao_id ' + direcao;
       const aberturaPadrao = !where && colunaOrdem === 'data' && direcao === 'desc';
-      const buscaTextual = filtro.busca && String(filtro.busca).trim();
       const intervaloPorData = (colunaOrdem === 'data' || colunaOrdem === 'data_efetiva_caixa')
         && filtro.de && filtro.ate && !buscaTextual;
       const ordemRecorte = aberturaPadrao || intervaloPorData ? ordemPagina : '';
@@ -331,7 +336,7 @@ export async function listar(db, filtro = {}, { incluirTotais = false, entradaCa
       // em vez de pagar a busca (inclusive FTS) novamente no count separado.
       const registros = await db.todos(
         `with filtradas as materialized (
-           select transacao_id, ${colunaOrdem} as ordem from v_transacoes ${where}
+           select transacao_id, ${colunaOrdem} as ordem from ${origemPagina} ${where}
          ), pagina as (
            select * from filtradas order by ordem ${direcao}, transacao_id ${direcao}
             limit ${parametroLimite} offset ${parametroDeslocamento}
