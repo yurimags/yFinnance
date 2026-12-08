@@ -314,6 +314,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `resumo-dados.test.mjs` | séries, selos, saldo e leitura do Resumo por período |
 | `lancamento-estado.test.mjs` | folha do +: chave por abertura, reenvio sem duplicar, sugestão e edição |
 | `galeria.test.mjs` | galeria local só de leitura e separada da produção |
+| `web-regressoes.test.mjs` | renderização sintética de Faturas e Conferir |
 | `casca.test.mjs` | quatro áreas e compatibilidade dos favoritos |
 | `planos-dados.test.mjs` | gasto contra orçamento, cobranças recorrentes e parcelas por mês |
 | `mais.test.mjs` | estado do assistente e identificação da conta para exclusão |

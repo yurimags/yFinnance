@@ -2208,7 +2208,10 @@ TELAS.faturas = {
     // Os três números que se procura ao abrir a fatura: quanto está aberto
     // agora, o que já venceu e não foi pago, e quanto do limite sobrou.
     const aberta = faturas.find((f) => f.status === 'aberta');
-    const vencidas = faturas.filter((f) => f.status === 'vencida');
+    const hoje = F.hojeISO();
+    // O status indica o fechamento. O Fluxo de caixa apura o atraso pelo vencimento e pelo pagamento.
+    const vencidas = faturas.filter((f) => f.data_vencimento && f.data_vencimento <= hoje
+      && f.pagamento_transacao_id == null && (f.total_centavos ?? 0) !== 0);
     const atrasado = vencidas.reduce((s, f) => s + Math.abs(f.total_centavos ?? 0), 0);
     const usado = Math.abs(conta.saldo_centavos ?? 0);
     const limite = conta.limite_total_centavos ?? 0;

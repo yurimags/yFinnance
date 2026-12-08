@@ -129,8 +129,6 @@ export async function renderAtendimento(api, { operador = false } = {}) {
     const estado = el('p', { role: 'status' });
     const avaliacao = el('div');
     const fechar = botao('Encerrar atendimento', async () => {
-      if (fechar.disabled) return;
-      fechar.disabled = true;
       try {
         if (!await confirmar('Encerrar atendimento', 'O histórico ficará disponível. Para continuar, abra outro chamado.',
           { rotuloConfirmar: 'Encerrar atendimento' })) return;
@@ -138,7 +136,7 @@ export async function renderAtendimento(api, { operador = false } = {}) {
         if (atual === versao) aplicarEstado(conversa);
       } catch (e) {
         if (atual === versao) erro.textContent = e.message;
-      } finally { fechar.disabled = false; }
+      }
     }, { classe: 'botao--fantasma' });
     fechar.hidden = escrever.hidden = true;
     const atual = vista(el('div', { class: 'atendimento__painel' },

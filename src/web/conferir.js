@@ -249,19 +249,23 @@ export async function renderConferir() {
     ]);
   }
 
+  async function carregarAtalhoTelegram(minha) {
+    const assistente = await api('/api/assistente').catch(() => null);
+    if (minha !== versao) return;
+    const atalho = linkDoTelegram(assistente, { class: 'mais-link', texto: 'Configurar Telegram' });
+    atalhoTelegram.replaceChildren(...(atalho ? [atalho] : []));
+    atalhoTelegram.hidden = !atalho;
+  }
+
   async function carregar() {
     const minha = ++versao;
+    atalhoTelegram.hidden = true;
     lista.setAttribute('aria-busy', 'true');
+    void carregarAtalhoTelegram(minha);
     try {
-      const [r, assistente] = await Promise.all([
-        api('/api/entrada', { query: { situacao: 'pendente' } }),
-        api('/api/assistente').catch(() => null),
-      ]);
+      const r = await api('/api/entrada', { query: { situacao: 'pendente' } });
       if (minha !== versao) return;
       const mensagens = r.mensagens ?? [];
-      const atalho = linkDoTelegram(assistente, { class: 'mais-link', texto: 'Configurar Telegram' });
-      atalhoTelegram.replaceChildren(...(atalho ? [atalho] : []));
-      atalhoTelegram.hidden = !atalho;
       lista.replaceChildren(mensagens.length
         ? el('ul', { class: 'conferir__itens' }, mensagens.map(item))
         : cartao(vazio({
