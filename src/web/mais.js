@@ -32,7 +32,7 @@ export function textoDoAssistente(assistente) {
 export const ORGANIZACAO_PERFIL = [
   ['contas', 'contas', 'Contas e cartões', 'Veja saldos e organize seus cartões.'],
   ['categorias', 'categorias', 'Categorias', 'Organize seus gastos e entradas.'],
-  ['telegram', 'entrada', 'Telegram', 'Vincule um chat para enviar comprovantes.'],
+  ['telegram', 'entrada', 'Telegram', 'Consulte o histórico e gerencie o vínculo.'],
   ['atendimento', 'entrada', 'Atendimento', 'Abra uma conversa com a equipe do yFinnance.'],
 ];
 

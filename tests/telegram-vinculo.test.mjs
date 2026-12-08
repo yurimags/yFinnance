@@ -7,7 +7,7 @@ import { criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import { opcoesTlsPg } from '../src/core/tls-pg.mjs';
 import { abrir } from '../src/core/banco.mjs';
-import { criar as criarAssinante } from '../src/core/assinantes.mjs';
+import { criar as criarAssinante, definirPlano } from '../src/core/assinantes.mjs';
 import { servidorDeTeste, contaCorrente, bancoMigrado, fecharBanco, registroMigrado, prepararDeTeste } from './ajuda.mjs';
 import { medirImagem } from '../src/integracoes/ia-comprovantes.mjs';
 import { lerComprovante } from '../src/dominio/comprovantes.mjs';
@@ -220,6 +220,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   ];
   for (const c of clientes) {
     await criarAssinante(registro, { tenant: c.tenant, email: c.email, estado: 'ativa' });
+    await definirPlano(registro, c.tenant, 'plus');
   }
   const bancos = new Map(clientes.map(c => [c.tenant, c.db]));
   const resolvedor = criarResolvedor({ registro, dominio, preparar: async ({ tenant }) => {
@@ -340,6 +341,11 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   const lancamentos = c => c.db.todos('select conta_id, valor_centavos from transacoes order by transacao_id');
   const pendencias = async c => (await pedir(c, '/api/entrada?situacao=pendente')).corpo.mensagens;
 
+  await definirPlano(registro, a.tenant, 'basico');
+  assert.deepEqual(await estado(a), { disponivel: false, exigePlus: true });
+  assert.equal((await pedir(a, '/api/assistente/telegram/vincular', 'POST')).status, 402);
+  assert.equal((await pedir(a, '/api/assistente/telegram/ia', 'PUT', { ativa: true })).status, 402);
+  await definirPlano(registro, a.tenant, 'plus');
   const [conviteA, conviteB] = await Promise.all([conviteDe(a), conviteDe(b)]);
   assert.ok(conviteA !== conviteB, 'contas diferentes recebem convites distintos');
   await iniciar(a, conviteA);
@@ -348,6 +354,10 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   assert.match(mensagens.get(a.chat).text, /este chat já está vinculado.*desvincule/i);
   assert.equal((await estado(a)).vinculado, true);
   assert.equal((await estado(b)).vinculado, false);
+  await definirPlano(registro, b.tenant, 'basico');
+  await iniciar(b, conviteB);
+  assert.doesNotMatch(mensagens.get(b.chat).text, /^Chat vinculado\./);
+  await definirPlano(registro, b.tenant, 'plus');
   await iniciar(b, conviteB);
   assert.match(mensagens.get(b.chat).text, /^Chat vinculado\./);
   assert.equal((await estado(b)).vinculado, true);
@@ -389,7 +399,17 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   assert.equal((await lancamentos(b)).length, 1);
   assert.deepEqual(destinosInesperados, []);
 
+  await mensagem(a, { text: 'Mercado pendente 9,90 pix 04/12/2026' });
+  const previaAntesDaTroca = mensagens.get(a.chat);
+  const pendenciasAntesDaTroca = (await pendencias(a)).length;
+  await definirPlano(registro, a.tenant, 'basico');
+  await mensagem(a, { text: 'Mercado após troca 42,75 pix 05/12/2026' });
+  await tocar(a, previaAntesDaTroca);
+  assert.equal((await pendencias(a)).length, pendenciasAntesDaTroca);
+  assert.equal((await lancamentos(a)).length, 1);
+  assert.equal((await pedir(a, '/api/assistente/telegram/lancamentos')).corpo.total, 1);
   assert.equal((await pedir(a, '/api/assistente/telegram/vinculo', 'DELETE')).status, 200);
+  await definirPlano(registro, a.tenant, 'plus');
   assert.equal((await estado(a)).vinculado, false);
   assert.equal((await estado(b)).vinculado, true);
   await mensagem(b, { text: 'Padaria Beta 12,50 pix 03/12/2026' });

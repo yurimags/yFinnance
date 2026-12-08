@@ -163,9 +163,27 @@ test('a exclusão usa o tenant da sessão multi-assinante', () => {
   }
 });
 
-test('Perfil oferece o vínculo do Telegram e oculta os canais Meta', () => {
+test('Perfil oferece acesso à tela do Telegram e oculta os canais Meta', () => {
   for (const canal of ['whatsapp', 'instagram']) {
     assert.ok(!ORGANIZACAO_PERFIL.some(([rota]) => rota === canal));
   }
-  assert.match(ORGANIZACAO_PERFIL.find(([rota]) => rota === 'telegram')[3], /Vincule um chat/);
+  assert.match(ORGANIZACAO_PERFIL.find(([rota]) => rota === 'telegram')[3], /histórico/);
 });
+
+test('Tela do Telegram oferece vínculo só no Plus e mantém o acesso ao histórico no Básico', () => comDocumento(async ({ todos }) => {
+  const carregar = (telegram) => mais.renderTelegram(async (rota) => {
+    assert.equal(rota, '/api/assistente');
+    return { telegram };
+  });
+  const basico = await carregar({ disponivel: false, exigePlus: true });
+  const plus = await carregar({ disponivel: true, vinculado: false });
+  const plusSemBot = await carregar({ disponivel: false });
+  const temAcaoDeVinculo = (tela) => todos(tela).some((n) => n.tagName === 'button' && /link de vínculo/i.test(n.textContent));
+  assert.match(basico.textContent, /disponível no plano Plus/);
+  assert.ok(todos(basico).some((n) => n.attrs.href === '#/telegram/lancamentos'));
+  assert.equal(temAcaoDeVinculo(basico), false);
+  assert.equal(temAcaoDeVinculo(plus), true);
+  assert.equal(temAcaoDeVinculo(plusSemBot), false);
+  assert.equal(mais.linkDoTelegram({ telegram: { disponivel: false, exigePlus: true } }), null);
+  assert.equal(mais.linkDoTelegram({ telegram: { disponivel: true } }).attrs.href, '#/telegram');
+}));

@@ -42,7 +42,8 @@ export function prefixoVinculoDoAmbiente(ctx) {
 }
 
 function precisaDePlus(ctx, plano = ctx.assinante?.plano) {
-  return Boolean(ctx.stripe?.precosPlus) && plano !== 'plus';
+  // O plano gravado no registro continua valendo mesmo se o catálogo ficar indisponível.
+  return plano !== 'plus' && (plano === 'basico' || Boolean(ctx.resolvedor || ctx.stripe?.precosPlus));
 }
 
 function exigirPlus(ctx) {

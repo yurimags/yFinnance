@@ -12,7 +12,7 @@ import * as F from './formato.js';
 import { cartao, folha, vazio, botaoAcao } from './pecas.js';
 import { api, estado, atualizar } from './app.js';
 import { abasDeLancamentos } from './lancamentos.js';
-import { linkDoTelegram, ROTA_TELEGRAM } from './mais.js';
+import { linkDoTelegram } from './mais.js';
 
 const CANAIS = { telegram: 'pelo Telegram', whatsapp: 'pelo WhatsApp', instagram: 'pelo Instagram', manual: 'pelo app' };
 
@@ -42,11 +42,12 @@ export async function renderConferir() {
   let versao = 0;
   const alerta = el('p', { class: 'conferir__alerta', role: 'alert' });
   const lista = el('div', { class: 'conferir__lista' });
+  const atalhoTelegram = el('div', { hidden: true });
   const raiz = el('div', { class: 'lancamentos conferir' }, [
     el('div', { class: 'lancamentos__topo' }, [el('h1', { class: 'lancamentos__titulo', texto: 'Extrato' })]),
     abasDeLancamentos('conferir', { pendentes: estado.pendentesConferir }),
     el('p', { class: 'texto-suave conferir__intro', texto: 'O que o assistente entendeu das suas mensagens. Confira antes de virar lançamento.' }),
-    el('a', { href: ROTA_TELEGRAM, class: 'mais-link', texto: 'Configurar Telegram' }),
+    atalhoTelegram,
     alerta,
     lista,
   ]);
@@ -252,17 +253,20 @@ export async function renderConferir() {
     const minha = ++versao;
     lista.setAttribute('aria-busy', 'true');
     try {
-      const r = await api('/api/entrada', { query: { situacao: 'pendente' } });
+      const [r, assistente] = await Promise.all([
+        api('/api/entrada', { query: { situacao: 'pendente' } }),
+        api('/api/assistente').catch(() => null),
+      ]);
       if (minha !== versao) return;
       const mensagens = r.mensagens ?? [];
-      const assistente = mensagens.length ? null : await api('/api/assistente').catch(() => null);
-      if (minha !== versao) return;
+      const atalho = linkDoTelegram(assistente, { class: 'mais-link', texto: 'Configurar Telegram' });
+      atalhoTelegram.replaceChildren(...(atalho ? [atalho] : []));
+      atalhoTelegram.hidden = !atalho;
       lista.replaceChildren(mensagens.length
         ? el('ul', { class: 'conferir__itens' }, mensagens.map(item))
         : cartao(vazio({
           titulo: 'Nada para conferir',
           texto: 'Quando o assistente tiver dúvida sobre uma mensagem sua, ela aparece aqui para você confirmar.',
-          acao: linkDoTelegram(assistente, { class: 'acao acao--secundaria', texto: 'Configurar Telegram' }),
         })));
     } catch (e) {
       if (minha !== versao) return;
