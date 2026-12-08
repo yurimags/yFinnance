@@ -318,7 +318,7 @@ export function configHospedado(env = process.env) {
     if (dominioAssinantes) faltando.push('YF_URL_CADASTRO e YF_DOMINIO_ASSINANTES são mutuamente exclusivos');
   }
   stripe.livemode = stripe.chaveSecreta.includes('_live_');
-  stripe.diasDeTeste = 14;
+  stripe.diasDeTeste = 3;
   stripe.impostoAutomatico = String(env.STRIPE_AUTOMATIC_TAX ?? '').trim() === '1';
 
   const assinante = urlCadastro ? '' : String(env.YF_ASSINANTE ?? '').trim().toLowerCase();

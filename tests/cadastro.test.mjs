@@ -32,7 +32,7 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
     },
   });
   const stripe = {
-    priceId, webhookSecret, livemode: false, diasDeTeste: 14,
+    priceId, webhookSecret, livemode: false, diasDeTeste: 3,
     chaveSecreta: 'rk_test_chave_ficticia', impostoAutomatico: false,
   };
   let iniciouCheckout = 0;
@@ -43,7 +43,7 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
     }
     if (url.includes('/v1/prices/')) {
       return Response.json({
-        id: priceId, active: true, livemode: false, unit_amount: 1990, currency: 'brl',
+        id: priceId, active: true, livemode: false, unit_amount: 990, currency: 'brl',
         recurring: { interval: 'month', interval_count: 1 }, product: { name: 'Essencial', active: true },
       });
     }
@@ -51,7 +51,7 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
       const corpo = new URLSearchParams(opcoes.body);
       assert.equal(corpo.get('line_items[0][price]'), priceId);
       assert.equal(corpo.get('payment_method_collection'), 'if_required');
-      assert.equal(corpo.get('subscription_data[trial_period_days]'), '14');
+      assert.equal(corpo.get('subscription_data[trial_period_days]'), '3');
       assert.equal(corpo.get('subscription_data[trial_settings][end_behavior][missing_payment_method]'), 'cancel');
       assert.equal(corpo.get('automatic_tax[enabled]'), 'false');
       checkout.client_reference_id = corpo.get('client_reference_id');
@@ -90,8 +90,8 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
   try {
     const oferta = await pedir('/api/cadastro/oferta');
     assert.equal(oferta.status, 200, oferta.corpo);
-    assert.equal(oferta.json.plano.centavos, 1990);
-    assert.equal(oferta.json.dias_de_teste, 14);
+    assert.equal(oferta.json.plano.centavos, 990);
+    assert.equal(oferta.json.dias_de_teste, 3);
     const inicio = await pedir('/api/cadastro/checkout', { corpo: { plano: priceId } });
     assert.equal(inicio.status, 201, inicio.corpo);
     assert.equal(iniciouCheckout, 1);

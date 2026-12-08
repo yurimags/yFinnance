@@ -577,7 +577,7 @@ function mostrarAtalhos() {
  * não pode depender dela.
  */
 function telaDeEntrada({ criar }) {
-  const ofereceCadastroDeTeste = !criar && !prefixoDaConta && location.origin === 'https://yfinnance.vercel.app';
+  const ofereceCadastro = !criar && !prefixoDaConta && location.origin === 'https://yfinnance.vercel.app';
   const erro = el('p', { class: 'campo__erro' });
   const email = el('input', { type: 'email', name: 'email', class: 'entrada', autocomplete: 'username', required: 'required' });
   const senha = el('input', { type: 'password', name: 'senha', class: 'entrada', autocomplete: criar ? 'new-password' : 'current-password', required: 'required' });
@@ -625,10 +625,10 @@ function telaDeEntrada({ criar }) {
       el('h1', { class: 'entrar__titulo', texto: criar ? 'Crie a sua conta' : 'Entre na sua conta' }),
       el('p', { class: 'entrar__sub', texto: criar ? 'Comece a cuidar do seu dinheiro, um passo de cada vez.' : 'Que bom ter você por aqui. Vamos olhar suas contas?' }),
       cartao(formulario, { classe: 'entrar__cartao' }),
-      ofereceCadastroDeTeste ? el('a', {
+      ofereceCadastro ? el('a', {
         class: 'botao entrar__cadastro',
-        href: 'https://yfinnance-stripe-preview.vercel.app/?cadastro=1',
-        texto: 'Criar conta de teste',
+        href: '/?cadastro=1',
+        texto: 'Criar conta',
       }) : null,
       el('p', { class: 'entrar__rodape', texto: 'Seu dinheiro com mais clareza.' }),
     ]),
@@ -653,7 +653,7 @@ function previaDoCadastro() {
   ]);
 }
 
-function telaDeCadastro({ oferta, checkout, criar }) {
+function telaDeCadastro({ oferta, checkout, criar, cadastroFechado }) {
   const etapa = checkout ? 'concluir' : criar ? 'plano' : 'entrar';
   const erro = el('p', { class: 'campo__erro', role: 'alert' });
   const campo = (rotulo, entrada, dica) => el('label', { class: 'campo' }, [
@@ -673,7 +673,7 @@ function telaDeCadastro({ oferta, checkout, criar }) {
   const periodoDeTeste = dias === 1 ? '1 dia' : dias + ' dias';
   const subtitulos = {
     concluir: 'Defina seu nome e senha para acessar o yFinnance.',
-    plano: plano ? `${periodoDeTeste} grátis, sem precisar de cartão.` : 'Consulte a disponibilidade do plano para começar.',
+    plano: plano ? `${periodoDeTeste} grátis, sem precisar de cartão.` : null,
     entrar: 'Acesse sua conta para acompanhar suas finanças.',
   };
   if (etapa === 'plano') {
@@ -701,8 +701,8 @@ function telaDeCadastro({ oferta, checkout, criar }) {
       ]));
     } else {
       formulario.append(el('p', { class: 'cadastro__indisponivel', role: 'status' }, [
-        'Os planos estão indisponíveis no momento. ',
-        el('a', { class: 'cadastro__link', href: '/?cadastro=1', texto: 'Tentar novamente' }),
+        cadastroFechado ? 'O cadastro está fechado no momento.' : 'O plano está indisponível no momento. ',
+        cadastroFechado ? null : el('a', { class: 'cadastro__link', href: '/?cadastro=1', texto: 'Tentar novamente' }),
       ]));
     }
   } else if (etapa === 'concluir') {
@@ -756,7 +756,7 @@ function telaDeCadastro({ oferta, checkout, criar }) {
       el('section', { class: 'cadastro__painel', 'aria-labelledby': 'cadastro-titulo' }, [
         el('div', { class: 'cadastro__formulario' }, [
           el('h1', { class: 'cadastro__titulo', id: 'cadastro-titulo', texto: titulos[etapa] }),
-          el('p', { class: 'cadastro__subtitulo', texto: subtitulos[etapa] }),
+          subtitulos[etapa] ? el('p', { class: 'cadastro__subtitulo', texto: subtitulos[etapa] }) : null,
           formulario,
         ]),
       ]),
@@ -771,15 +771,19 @@ async function iniciar() {
     const checkout = parametrosDaConta.get('checkout');
     const criar = parametrosDaConta.get('cadastro') === '1';
     let oferta;
+    let cadastroFechado = false;
     let cadastroDisponivel = Boolean(checkout || criar);
     if (!checkout) {
       try { oferta = await requisitar('/api/cadastro/oferta'); cadastroDisponivel = true; }
-      catch (e) { if (e.status === 502 || e.status === 503) cadastroDisponivel = true; }
+      catch (e) {
+        cadastroFechado = e.status === 401 || e.status === 404;
+        if (e.status === 502 || e.status === 503) cadastroDisponivel = true;
+      }
     }
     if (cadastroDisponivel) {
       document.body.classList.add('sem-casca');
       conteudo().classList.add('folha--cadastro');
-      conteudo().replaceChildren(telaDeCadastro({ oferta, checkout, criar }));
+      conteudo().replaceChildren(telaDeCadastro({ oferta, checkout, criar, cadastroFechado }));
       return;
     }
   }
