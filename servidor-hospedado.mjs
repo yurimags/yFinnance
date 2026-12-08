@@ -170,6 +170,7 @@ async function principal() {
     resolvedor = criarResolvedor({
       dominio: config.dominioAssinantes,
       origemCadastro: config.origemCadastro,
+      assinanteLegado: config.assinanteLegado,
       registro,
       // Ver o mesmo ponto em `api/proxy.mjs`: sem `criarSeFaltar`, o assinante
       // que ainda não tem schema resolve em `util` pelo `search_path` e passa a

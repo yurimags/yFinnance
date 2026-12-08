@@ -966,9 +966,15 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   // gerada pelo app determina qual projeto pode provisionar esse Checkout.
   const configuracao = stripeDoEvento?.livemode === false
     ? { ...stripeDoEvento, origem: origemCadastro } : stripeDoEvento;
+  let emailLegado = null;
+  if (configuracao?.livemode === false && ctx.resolvedor?.assinanteLegado
+    && typeof evento?.type === 'string' && evento.type.startsWith('checkout.session.')) {
+    const { email } = stripe.interpretarEvento(evento);
+    if (await cadastro.resolverEmailLegado(ctx, email)) emailLegado = email.trim().toLowerCase();
+  }
   const r = await cobranca.aplicarEvento(ctx.registro, evento, {
     cadastroVerificado: Boolean(origemCadastro), stripe: configuracao, buscarStripe: ctx.buscarStripe,
-    preservarContaExistente: stripeDoEvento !== ctx.stripe,
+    preservarContaExistente: stripeDoEvento !== ctx.stripe, emailLegado,
   });
 
   /**

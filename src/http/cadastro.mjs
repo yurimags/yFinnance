@@ -37,6 +37,19 @@ function lerProva(req) {
 
 const referencia = (prova) => createHash('sha256').update(prova).digest('hex');
 
+export async function resolverEmailLegado(ctx, email) {
+  const tenant = ctx.resolvedor?.assinanteLegado;
+  if (!tenant || !email) return null;
+  let resolvido;
+  try {
+    resolvido = await ctx.resolvedor.resolver(null, tenant);
+  } catch (e) {
+    if (e.status === 404) return null;
+    throw e;
+  }
+  return await auth.porEmail(resolvido.preparado.db, email) ? resolvido : null;
+}
+
 function sessaoDoApp(req, conta, usuario, preparado) {
   return auth.abrirSessao(preparado.db, usuario, {
     tenant: conta.tenant,
@@ -111,7 +124,8 @@ export async function concluir({ ctx, req, corpo }) {
   const conta = await assinantes.porCustomerStripe(ctx.registro, sessao.customer);
   if (!conta) {
     const email = sessao.customer_details?.email ?? sessao.customer_email;
-    const existente = email && await assinantes.porEmail(ctx.registro, email);
+    const existente = email && (await assinantes.porEmail(ctx.registro, email)
+      ?? (await resolverEmailLegado(ctx, email))?.assinante);
     if (existente && (ctx.stripe.sandbox || (existente.stripe_customer_id && existente.stripe_customer_id !== sessao.customer))) {
       throw erro(409, 'Este e-mail já tem uma conta. Entre pela opção “Já tenho uma conta” ou use outro e-mail no cadastro.');
     }
@@ -143,11 +157,13 @@ export async function entrar({ ctx, req, corpo }) {
     throw erro(401, 'E-mail ou senha incorretos.');
   }
   const conta = await assinantes.porEmail(ctx.registro, email);
-  if (!conta) {
+  const resolvido = conta ? await ctx.resolvedor.resolver(req.headers.host, conta.tenant)
+    : await resolverEmailLegado(ctx, email);
+  if (!resolvido) {
     auth.derivar(senha, 'sal-inexistente-para-igualar-o-tempo');
     throw erro(401, 'E-mail ou senha incorretos.');
   }
-  const { preparado } = await ctx.resolvedor.resolver(req.headers.host, conta.tenant);
+  const { assinante, preparado } = resolvido;
   const usuario = await auth.autenticar(preparado.db, { email, senha });
-  return respostaDaSessao(ctx, conta, await sessaoDoApp(req, conta, usuario, preparado));
+  return respostaDaSessao(ctx, assinante, await sessaoDoApp(req, assinante, usuario, preparado));
 }

@@ -365,6 +365,7 @@ function conferirRepasse(fonte, variavel, chaves) {
     assinante: [contexto, 'tenant'], stripe: [contexto, 'stripe'],
     telegram: [contexto, 'telegram'], loopbackHttp: [contexto, 'loopbackHttp'],
     dominioAssinantes: [resolver, 'dominio'], origemCadastro: [resolver, 'origemCadastro'],
+    assinanteLegado: [resolver, 'assinanteLegado'],
   };
   assert.deepEqual([...chaves].sort(), [...Object.keys(destinos), 'segredoAccess'].sort(),
     'chave nova exige destino explícito no contrato');

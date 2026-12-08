@@ -337,7 +337,8 @@ export function configHospedado(env = process.env) {
     };
   }
 
-  const assinante = urlCadastro ? '' : String(env.YF_ASSINANTE ?? '').trim().toLowerCase();
+  const assinanteUnico = String(env.YF_ASSINANTE ?? '').trim().toLowerCase();
+  const assinante = urlCadastro ? '' : assinanteUnico;
   if (assinante && dominioAssinantes) {
     faltando.push(
       'YF_ASSINANTE e YF_DOMINIO_ASSINANTES foram declaradas JUNTAS, e os dois modos são '
@@ -388,6 +389,7 @@ export function configHospedado(env = process.env) {
     dominioAssinantes: dominioAssinantes || null,
     origemCadastro,
     assinante: assinante || null,
+    assinanteLegado: origemCadastro ? assinanteUnico || null : null,
     loopbackHttp,
   };
 }

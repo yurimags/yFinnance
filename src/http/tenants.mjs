@@ -146,17 +146,19 @@ export function aceitaHost(host, { hosts = [], dominio = null, permitidos = null
  * (ADR-0045 §4) fica sem motivo para existir, e o item da §7 do checklist de
  * promoção sai com ela.
  */
-export function criarResolvedor({ dominio = null, origemCadastro = null, registro, preparar, verificarExistente = null }) {
+export function criarResolvedor({ dominio = null, origemCadastro = null, assinanteLegado = null, registro, preparar, verificarExistente = null }) {
   if (!dominio && !origemCadastro) throw new ErroDeAssinante('o resolvedor exige o domínio dos assinantes', { status: 500 });
   if (!registro) throw new ErroDeAssinante('o resolvedor exige o registro de assinantes', { status: 500 });
   if (typeof preparar !== 'function') throw new ErroDeAssinante('o resolvedor exige `preparar`', { status: 500 });
   if (verificarExistente !== null && typeof verificarExistente !== 'function') throw new ErroDeAssinante('verificação de tenant inválida', { status: 500 });
+  if (assinanteLegado) validarTenant(assinanteLegado);
 
   const abertos = new Map();
 
   return {
     dominio,
     origemCadastro,
+    assinanteLegado,
 
     /** Quantos handles de assinante estão em cache agora. Para teste e diagnóstico. */
     get abertos() {

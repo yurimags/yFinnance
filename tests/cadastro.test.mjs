@@ -4,6 +4,9 @@ import test from 'node:test';
 import { criarServidor, escutar, fecharTudo, prepararTenant } from '../src/app.mjs';
 import { dropSchema } from '../src/core/esquemas.mjs';
 import { HOSPEDADO, SEGREDO_MINIMO } from '../src/core/modo.mjs';
+import { criar as criarAssinante, porEmail as assinantePorEmail } from '../src/core/assinantes.mjs';
+import { novoIdDeTenant } from '../src/core/tenant.mjs';
+import { registrar_ } from '../src/dominio/auth.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
 import { assinar } from '../src/integracoes/stripe.mjs';
 import { fecharBanco, prepararDeTeste, registroMigrado } from './ajuda.mjs';
@@ -24,8 +27,11 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
   const registro = await registroMigrado();
   const base = await prepararDeTeste();
   const schemas = [];
+  const assinanteLegado = novoIdDeTenant();
+  const emailLegado = 'outro-dono@exemplo.com';
+  const senhaLegada = 'senha anterior de teste';
   const resolvedor = criarResolvedor({
-    registro, origemCadastro,
+    registro, origemCadastro, assinanteLegado,
     preparar: async ({ tenant }) => {
       const preparado = await prepararTenant(tenant, { criarSeFaltar: true, silencioso: true });
       schemas.push({ tenant, preparado });
@@ -92,6 +98,13 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
   }
 
   try {
+    await criarAssinante(registro, { tenant: assinanteLegado, email: 'titular-legado@exemplo.com', estado: 'ativa' });
+    const legado = await resolvedor.resolver(host, assinanteLegado);
+    await registrar_(legado.preparado.db, { email: emailLegado, senha: senhaLegada });
+    const loginLegado = await pedir('/api/cadastro/entrar', { corpo: { email: emailLegado, senha: senhaLegada } });
+    assert.equal(loginLegado.status, 200, loginLegado.corpo);
+    assert.equal(loginLegado.json.destino, '/?conta=' + assinanteLegado);
+
     const oferta = await pedir('/api/cadastro/oferta');
     assert.equal(oferta.status, 200, oferta.corpo);
     assert.equal(oferta.json.plano.centavos, 990);
@@ -124,6 +137,16 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
     checkout.success_url = retornoLocal;
     const antesDoHook = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
     assert.equal(antesDoHook.status, 409, antesDoHook.corpo);
+
+    const emailNovo = checkout.customer_details.email;
+    checkout.customer_details.email = emailLegado;
+    const hookLegado = await entregarWebhook(eventoDoCheckout('evt_checkout_email_legado'));
+    assert.equal(hookLegado.status, 200, hookLegado.corpo);
+    assert.equal(await assinantePorEmail(registro, emailLegado), null);
+    const tentarDuplicarLegado = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
+    assert.equal(tentarDuplicarLegado.status, 409, tentarDuplicarLegado.corpo);
+    assert.match(tentarDuplicarLegado.json.erro, /Este e-mail já tem uma conta/);
+    checkout.customer_details.email = emailNovo;
 
     const hook = await entregarWebhook(eventoDoCheckout('evt_checkout_cadastro'));
     assert.equal(hook.status, 200, hook.corpo);
