@@ -60,6 +60,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { ENDERECO } from '../src/app.mjs';
 import { HOSPEDADO } from '../src/core/modo.mjs';
 import { ROTAS } from '../src/http/api.mjs';
@@ -284,8 +285,12 @@ async function fabricarFixturasParametricas({ porta, host, modo, credenciais }) 
     nome: 'Assinatura da varredura', conta_id: cartao.conta_id, valor_centavos: 3990,
     periodicidade: 'mensal', dia_cobranca: 15, data_inicio: '2026-01-15',
   });
+  const atendimento = await postar('/api/atendimento', {
+    categoria: 'duvida', texto: 'Conversa de teste da varredura.', chave_idempotencia: randomUUID(),
+  });
 
   return {
+    '/api/atendimento/:protocolo': `/api/atendimento/${atendimento.protocolo}`,
     '/api/contas/:id': `/api/contas/${corrente.conta_id}`,
     '/api/transacoes/:id': `/api/transacoes/${transacao.transacao_id}`,
     '/api/faturas/:id': faturas[0] ? `/api/faturas/${faturas[0].fatura_id}` : null,
@@ -506,6 +511,16 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
     if (r.status >= 300) throw new Error(`varredura de mutação: GET ${caminho} -> ${r.status} ${r.corpo}`);
     return JSON.parse(r.corpo);
   };
+
+  const atendimento = await chamar('POST /api/atendimento', '/api/atendimento', {
+    categoria: 'duvida', texto: 'Conversa de teste da varredura.', chave_idempotencia: randomUUID(),
+  });
+  const conversa = `/api/atendimento/${atendimento.protocolo}`;
+  await chamar('POST /api/atendimento/:protocolo', conversa, {
+    texto: 'Complemento de teste.', chave_idempotencia: randomUUID(),
+  });
+  await chamar('POST /api/atendimento/:protocolo/encerrar', `${conversa}/encerrar`, {});
+  await chamar('POST /api/atendimento/:protocolo/avaliacao', `${conversa}/avaliacao`, { nota: 5 });
 
   const categoria = await chamar('POST /api/categorias', '/api/categorias',
     { nome: 'Categoria da varredura', tipo: 'despesa' });

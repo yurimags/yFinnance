@@ -268,6 +268,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `alvo-de-teste.test.mjs` | a suíte e a limpeza de schemas recusam rodar quando o banco do terminal não é o do `.env` |
 | `assinantes.test.mjs` | o registro de assinantes, e a **regra 11** por separação física |
 | `assistente.test.mjs` | caixa de entrada, dedupe, categorização aprendida |
+| `atendimento.test.mjs` | autorização, idempotência, encerramento e avaliação de conversas |
 | `auth-http.test.mjs` | as 7 rotas de autenticação, pelo HTTP de verdade |
 | `categoria-sugerir.test.mjs` | sugestão de categoria da folha do +: leitura, sentido, arquivadas e isolamento |
 | `canal-entrada.test.mjs` | `canal_entrada` na listagem de lançamentos: Telegram, WhatsApp, entrada manual nula e isolamento |
@@ -277,6 +278,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `backup.test.mjs` | fidelidade da cópia, **restauração real**, rotação, JSON |
 | `banco.test.mjs` | a camada de dados sobre Postgres: transação, SAVEPOINT, `search_path` local |
 | `camadas.test.mjs` | nenhum módulo de camada importa a raiz de `src/` (ADR-0048 §2) |
+| `cadastro-checkout.test.mjs` | seleção de planos, Checkout e credenciais Stripe por ambiente |
 | `cartao.test.mjs` | **regras 3, 4, 5 e 10**, projeção, invariantes |
 | `cobranca.test.mjs` | idempotência do evento e entitlement **derivado** |
 | `cobranca-risco.test.mjs` | webhook de risco assinado, fila cifrada, replay, associação por IDs, revisão auditada e autorização do operador |

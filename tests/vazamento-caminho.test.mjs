@@ -238,9 +238,10 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
   // As seis mutações da Meta têm cobertura em meta-vinculo.test.mjs.
   // Solicitações de direitos têm fluxo próprio com protocolo cifrado e replay
   // em direitos-assinante.test.mjs; não fabricamos um pedido nessa varredura.
-  assert.equal(cob.total, 65, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
-  assert.equal(cob.cobertas, 42, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 42`);
-  assert.equal(cob.escritaCobertas, 32, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 32`);
+  // A varredura inclui as quatro mutações de atendimento.
+  assert.equal(cob.total, 69, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  assert.equal(cob.cobertas, 46, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 46`);
+  assert.equal(cob.escritaCobertas, 36, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 36`);
   assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10`);
   assert.equal(cob.exclusaoTotal, 13, 'os DELETEs de vínculo são exercitados nas suítes dos canais');
 

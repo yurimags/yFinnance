@@ -193,7 +193,7 @@ test('nenhum módulo de camada importa um ponto de entrada da raiz', () => {
   );
 });
 
-test('camada só alcança a raiz por biblioteca declarada, e hoje é uma só', () => {
+test('a API e o cadastro usam a biblioteca declarada de cobrança', () => {
   const travessias = [];
   for (const camada of CAMADAS) {
     for (const arquivo of arquivosDe(path.join(SRC, camada))) {
@@ -208,7 +208,10 @@ test('camada só alcança a raiz por biblioteca declarada, e hoje é uma só', (
 
   // A medição de 17/08/2026, cravada para que uma travessia NOVA seja uma
   // decisão e não um efeito colateral — mesmo sendo para biblioteca isenta.
-  assert.deepEqual(travessias.sort(), ['http/api.mjs -> cobranca.mjs']);
+  assert.deepEqual(travessias.sort(), [
+    'http/api.mjs -> cobranca.mjs',
+    'http/cadastro.mjs -> cobranca.mjs',
+  ]);
 });
 
 // ---------------------------------------------------------------------------
