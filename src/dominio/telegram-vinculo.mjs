@@ -8,17 +8,32 @@ import { abrirContaDoChat, titularDoChat } from './vinculo-chat.mjs';
 import { ErroDeDominio } from './contas.mjs';
 import * as entrada from './entrada.mjs';
 
-const hashConvite = (s) => createHash('sha256').update(s).digest('hex');
+/** O identificador estável do bot é a parte pública antes dos dois pontos no token. */
+function prefixoDoBot() {
+  const legado = String(process.env.TELEGRAM_LEGACY_BOT_ID ?? '').trim();
+  const id = bot.credenciais().token?.split(':')[0];
+  return !legado || id === legado ? '' : `${id}:`;
+}
+
+function hashConvite(convite) {
+  return prefixoDoBot() + createHash('sha256').update(convite).digest('hex');
+}
 
 function hashChat(chatId) {
   const { indice } = configuracaoDeChaves({ obrigatoria: true });
-  return createHmac('sha256', Buffer.from(indice, 'hex')).update('telegram:chat:' + chatId).digest('hex');
+  const prefixo = prefixoDoBot();
+  return prefixo + createHmac('sha256', Buffer.from(indice, 'hex')).update('telegram:chat:' + prefixo + chatId).digest('hex');
+}
+
+function chatDoBotAtual(indice) {
+  return typeof indice === 'string' && /^[a-f0-9]{64}$/.test(indice.slice(-64))
+    && indice.slice(0, -64) === prefixoDoBot();
 }
 
 export function habilitado(ctx) {
   const { token, bot: usuario } = bot.credenciais();
   return Boolean(ctx.registro && ctx.telegram?.segredoWebhook && token
-    && /^[a-z][a-z0-9_]{4,31}$/i.test(usuario ?? ''));
+    && /^[a-z][a-z0-9_]{4,31}$/i.test(usuario ?? '') && /^(\d+:)?$/.test(prefixoDoBot()));
 }
 
 async function titular(ctx, usuario) {
@@ -38,9 +53,10 @@ export async function estadoDoVinculo(ctx, usuario) {
     [assinanteId, usuarioId],
   );
   const ia = configComprovantes();
+  const vinculado = chatDoBotAtual(r?.chat_hash);
   return {
-    disponivel: true, vinculado: Boolean(r?.chat_hash),
-    iaDisponivel: Boolean(ia.chave && ia.modelo?.endsWith(':free')), iaAtiva: Boolean(r?.permite_ia),
+    disponivel: true, vinculado,
+    iaDisponivel: Boolean(ia.chave && ia.modelo?.endsWith(':free')), iaAtiva: vinculado && Boolean(r?.permite_ia),
   };
 }
 
@@ -50,7 +66,9 @@ export async function convidar(ctx, usuario) {
   await transacao(ctx.registro, async (b) => {
     await travar(b, assinanteId);
     const existente = await b.um('select chat_hash from telegram_vinculos where assinante_id = $1', [assinanteId]);
-    if (existente?.chat_hash) throw new ErroDeDominio('desvincule o chat atual antes de emitir outro convite', { status: 409 });
+    if (chatDoBotAtual(existente?.chat_hash)) {
+      throw new ErroDeDominio('desvincule o chat atual antes de emitir outro convite', { status: 409 });
+    }
     if (existente) await b.executar('delete from telegram_vinculos where assinante_id = $1', [assinanteId]);
     await b.executar(
       'insert into telegram_vinculos (assinante_id, usuario_id, geracao, convite_hash, expira_em) values ($1,$2,$3,$4,$5)',
@@ -64,25 +82,32 @@ export async function desvincular(ctx, usuario) {
   const { assinanteId, usuarioId } = await titular(ctx, usuario);
   await transacao(ctx.registro, async (b) => {
     await travar(b, assinanteId);
-    await b.executar('delete from telegram_vinculos where assinante_id = $1 and usuario_id = $2', [assinanteId, usuarioId]);
+    await b.executar(
+      'delete from telegram_vinculos where assinante_id = $1 and usuario_id = $2',
+      [assinanteId, usuarioId],
+    );
   });
   return { vinculado: false };
 }
 
-async function aceitarConvite(registro, convite, chat) {
+async function aceitarConvite(ctx, convite, chat, host) {
+  const { registro } = ctx;
   const conviteHash = hashConvite(convite);
-  const alvo = await registro.um('select assinante_id from telegram_vinculos where convite_hash = $1', [conviteHash]);
-  if (!alvo) return false;
+  const alvo = await registro.um(
+    `select v.assinante_id, v.usuario_id, v.expira_em, a.tenant from telegram_vinculos v
+       join assinantes a on a.assinante_id = v.assinante_id where v.convite_hash = $1`, [conviteHash],
+  );
+  if (!alvo || alvo.expira_em <= new Date().toISOString() || !await abrirContaDoChat(ctx, alvo, host)) return false;
   try {
     return await transacao(registro, async (b) => {
       await travar(b, alvo.assinante_id);
       const r = await b.um('select expira_em from telegram_vinculos where convite_hash = $1', [conviteHash]);
       if (!r || r.expira_em <= new Date().toISOString()) return false;
-      await b.executar(
-        'update telegram_vinculos set chat_hash = $1, convite_hash = null, expira_em = null where assinante_id = $2',
-        [chat, alvo.assinante_id],
+      const efeito = await b.executar(
+        'update telegram_vinculos set chat_hash = $1, convite_hash = null, expira_em = null where convite_hash = $2',
+        [chat, conviteHash],
       );
-      return true;
+      return efeito.linhas === 1;
     });
   } catch (erro) {
     if (erro.code === '23505') return false;
@@ -96,11 +121,14 @@ export async function mudarIA(ctx, usuario, ativa) {
   if (ativa && !(ia.chave && ia.modelo?.endsWith(':free'))) throw new ErroDeDominio('IA indisponível para este vínculo');
   await transacao(ctx.registro, async (b) => {
     await travar(b, assinanteId);
-    const efeito = await b.executar(
-      'update telegram_vinculos set permite_ia = $1 where assinante_id = $2 and usuario_id = $3 and chat_hash is not null',
+    const alvo = await b.um(
+      'select chat_hash from telegram_vinculos where assinante_id = $1 and usuario_id = $2', [assinanteId, usuarioId],
+    );
+    if (!chatDoBotAtual(alvo?.chat_hash)) throw new ErroDeDominio('vincule o Telegram antes de configurar a IA');
+    await b.executar(
+      'update telegram_vinculos set permite_ia = $1 where assinante_id = $2 and usuario_id = $3',
       [ativa, assinanteId, usuarioId],
     );
-    if (!efeito.linhas) throw new ErroDeDominio('vincule o Telegram antes de configurar a IA');
   });
   return { ativa };
 }
@@ -146,12 +174,12 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
   const opcoes = { buscar, markdown: false };
   const comando = /^\/start(?:\s+([A-Za-z0-9_-]{32}))?$/.exec(msg.texto ?? '');
   if (comando) {
-    const aceito = comando[1] && await aceitarConvite(ctx.registro, comando[1], chat);
+    const aceito = comando[1] && await aceitarConvite(ctx, comando[1], chat, host);
     const vinculo = await localizar(ctx, chat, host);
     let texto = 'Gere um link de vínculo na sua conta do yFinnance.';
     if (vinculo && comando[1] && !aceito) {
       texto = 'Este chat já está vinculado a uma conta yFinnance. Para trocar de conta, desvincule o chat na conta atual e gere um novo convite.';
-    } else if (aceito || vinculo) {
+    } else if (vinculo) {
       texto = 'Chat vinculado. Envie um texto, uma foto ou um PDF para revisar no yFinnance.';
     }
     await bot.responder(msg.chatId, texto, opcoes);

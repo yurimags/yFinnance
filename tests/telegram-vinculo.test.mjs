@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import pg from 'pg';
 import http from 'node:http';
 import { criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
@@ -218,6 +219,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   const variaveis = {
     TELEGRAM_BOT_TOKEN: '000000:bot-fixture-multi',
     TELEGRAM_BOT_USERNAME: 'YfSuiteMultiBot',
+    TELEGRAM_LEGACY_BOT_ID: '000000',
     OPENROUTER_API_KEY: 'chave-fixture-modelo',
     YF_OPENROUTER_MODELO: 'fixture/visao:free',
   };
@@ -327,10 +329,10 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   const lancamentos = c => c.db.todos('select conta_id, valor_centavos from transacoes order by transacao_id');
   const pendencias = async c => (await pedir(c, '/api/entrada?situacao=pendente')).corpo.mensagens;
 
-  const conviteA = await conviteDe(a);
+  const [conviteA, conviteB] = await Promise.all([conviteDe(a), conviteDe(b)]);
+  assert.ok(conviteA !== conviteB, 'contas diferentes recebem convites distintos');
   await iniciar(a, conviteA);
   assert.match(mensagens.get(a.chat).text, /^Chat vinculado\./);
-  const conviteB = await conviteDe(b);
   await iniciar(a, conviteB);
   assert.match(mensagens.get(a.chat).text, /este chat já está vinculado.*desvincule/i);
   assert.equal((await estado(a)).vinculado, true);
@@ -381,4 +383,35 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   assert.equal((await estado(b)).vinculado, true);
   await mensagem(b, { text: 'Padaria Beta 12,50 pix 03/12/2026' });
   assert.equal((await pendencias(b)).length, 2);
+
+  const expirado = await conviteDe(a);
+  await registro.executar('update telegram_vinculos set expira_em = $1 where convite_hash = $2',
+    ['2000-01-01T00:00:00.000Z', createHash('sha256').update(expirado).digest('hex')]);
+  await iniciar(a, expirado);
+  assert.equal((await estado(a)).vinculado, false);
+
+  const substituido = await conviteDe(a);
+  const valido = await conviteDe(a);
+  assert.equal(new Set([conviteA, conviteB, expirado, substituido, valido]).size, 5);
+  await iniciar(a, substituido);
+  assert.equal((await estado(a)).vinculado, false);
+
+  const outroChat = { chat: 202004 };
+  await Promise.all([iniciar(a, valido), iniciar(outroChat, valido)]);
+  const confirmacoes = [a, outroChat].filter(c => /^Chat vinculado\./.test(mensagens.get(c.chat)?.text));
+  assert.equal(confirmacoes.length, 1, 'um convite só pode ser consumido por um chat');
+  assert.equal((await estado(a)).vinculado, true);
+  assert.equal((await estado(b)).vinculado, true);
+
+  assert.equal((await pedir(a, '/api/assistente/telegram/vinculo', 'DELETE')).status, 200);
+  const conviteLegado = await conviteDe(a);
+  process.env.TELEGRAM_BOT_TOKEN = '999999:bot-fixture-oficial';
+  assert.equal((await estado(b)).vinculado, false, 'um vínculo do bot antigo precisa de nova confirmação');
+  await iniciar(a, conviteLegado);
+  assert.equal((await estado(a)).vinculado, false);
+  await mensagem(b, { text: '/start' });
+  assert.equal((await estado(b)).vinculado, false);
+  const conviteOficial = await conviteDe(b);
+  await iniciar(b, conviteOficial);
+  assert.equal((await estado(b)).vinculado, true);
 });
