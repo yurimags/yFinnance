@@ -49,12 +49,12 @@ async function aguardarInicio(leituraIniciada, falhaSincronizacao) {
 
 test('a revogação invalida uma leitura em voo e descarta a cópia existente', async (t) => {
   const provedor = criarProvedorFicticio();
-  const servico = criarServicoOpenFinance();
+  const servico = criarServicoOpenFinance(); // await-ok: a fábrica é síncrona.
   const { db, usuario, id } = await prepararConexao(t, servico);
   await servico.sincronizar(db, usuario, id);
   const leituraIniciada = Promise.withResolvers();
   const liberarLeitura = Promise.withResolvers();
-  const lendo = criarServicoOpenFinance({
+  const lendo = criarServicoOpenFinance({ // await-ok: a fábrica é síncrona.
     provedor: {
       ...provedor,
       async ler(conexao, instante) {
@@ -86,7 +86,7 @@ test('uma nova tentativa assume a sincronização vencida e somente ela publica 
   const leituraIniciada = Promise.withResolvers();
   const liberarLeitura = Promise.withResolvers();
   let instante = new Date('2026-12-08T12:00:00Z');
-  const lendo = criarServicoOpenFinance({
+  const lendo = criarServicoOpenFinance({ // await-ok: a fábrica é síncrona.
     agora: () => instante,
     provedor: {
       ...provedor,
@@ -97,7 +97,7 @@ test('uma nova tentativa assume a sincronização vencida e somente ela publica 
       },
     },
   });
-  const servico = criarServicoOpenFinance({ provedor, agora: () => instante });
+  const servico = criarServicoOpenFinance({ provedor, agora: () => instante }); // await-ok: a fábrica é síncrona.
   const { db, usuario, id } = await prepararConexao(t, servico);
   const falhaAntiga = lendo.sincronizar(db, usuario, id).then(() => null, (erro) => erro);
   try {
@@ -117,7 +117,7 @@ test('uma nova tentativa assume a sincronização vencida e somente ela publica 
 });
 
 test('exportação omite o cache e restauração antiga mantém o consentimento revogado', async (t) => {
-  const servico = criarServicoOpenFinance();
+  const servico = criarServicoOpenFinance(); // await-ok: a fábrica é síncrona.
   const { db, usuario, id } = await prepararConexao(t, servico);
   await servico.sincronizar(db, usuario, id);
   const dir = tempDir();

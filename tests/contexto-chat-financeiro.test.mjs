@@ -66,7 +66,7 @@ test('revogar enquanto o vínculo é revalidado impede o primeiro envio ao model
   const inicioDaValidacao = Promise.withResolvers();
   const liberarValidacao = Promise.withResolvers();
   const buscar = t.mock.fn(async () => { throw new Error('Modelo não autorizado'); });
-  const pedido = atenderTextoFinanceiro(db, {
+  const pedido = atenderTextoFinanceiro(db, { // await-ok: a revogação precisa ocorrer antes de aguardar o pedido.
     ...vinculo, ordem: 11, texto: 'Me ajuda a entender como foram meus gastos?', dia: '2026-12-08',
   }, {
     buscar,

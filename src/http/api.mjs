@@ -95,7 +95,7 @@ function chaveDeParcelamento(corpo) {
 // Open Finance local
 // ---------------------------------------------------------------------------
 
-const openFinance = criarServicoOpenFinance();
+const openFinance = criarServicoOpenFinance(); // await-ok: a fábrica é síncrona, os métodos retornam Promises.
 
 function rotaOpenFinance(metodo, caminho, manipular, status = 200) {
   rota(metodo, '/api/open-finance' + caminho, ({ ctx, db, usuario, params, corpo, query }) => {
