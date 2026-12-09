@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import test from 'node:test';
 import { criarServidor, escutar, fecharTudo, prepararTenant } from '../src/app.mjs';
@@ -57,16 +58,19 @@ test('o cadastro pode usar o plano live sem retirar as credenciais sandbox das c
   assert.equal((await oferta({ ctx, req })).teste, false);
 });
 
-test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e renovação da sessão', async () => {
+test('CADASTRO: um Checkout anterior à confirmação de e-mail conclui e preserva o acesso legado', async () => {
   const host = 'yf-cadastro.exemplo.com';
   const origemCadastro = 'https://' + host;
   const priceId = 'price_essencial';
   const webhookSecret = 'whsec_cadastro_ficticio';
+  const provaLegada = 'a'.repeat(64);
+  const cookieCadastro = 'yf_cadastro=' + provaLegada + '.pt-BR';
   const checkout = {
     id: 'cs_test_cadastro123', url: 'https://checkout.stripe.com/c/pay/cs_test_cadastro123',
     success_url: origemCadastro + '/?checkout={CHECKOUT_SESSION_ID}',
     mode: 'subscription', status: 'complete', livemode: false, payment_status: 'no_payment_required',
     customer: 'cus_cadastro', subscription: { id: 'sub_cadastro', status: 'trialing' },
+    client_reference_id: createHash('sha256').update(provaLegada).digest('hex'),
     customer_details: { email: 'cadastro@exemplo.com' },
     line_items: { has_more: false, data: [{ price: { id: priceId }, quantity: 1 }] },
   };
@@ -88,7 +92,7 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
     priceId, webhookSecret, livemode: false, diasDeTeste: 3,
     chaveSecreta: 'rk_test_chave_ficticia', impostoAutomatico: false,
   };
-  let iniciouCheckout = 0;
+  const emailsDeCadastro = [];
   let assinaturaDisponivel = false;
   const buscarStripe = async (url, opcoes) => {
     assert.equal(opcoes.headers.Authorization, 'Bearer rk_test_chave_ficticia');
@@ -103,23 +107,13 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
         recurring: { interval: 'month', interval_count: 1 }, product: { name: 'Essencial', active: true },
       });
     }
-    if (opcoes.method === 'POST') {
-      const corpo = new URLSearchParams(opcoes.body);
-      assert.equal(corpo.get('line_items[0][price]'), priceId);
-      assert.equal(corpo.get('payment_method_collection'), 'if_required');
-      assert.equal(corpo.get('subscription_data[trial_period_days]'), '3');
-      assert.equal(corpo.get('subscription_data[trial_settings][end_behavior][missing_payment_method]'), 'cancel');
-      assert.equal(corpo.get('automatic_tax[enabled]'), 'false');
-      assert.equal(corpo.get('success_url'), checkout.success_url);
-      checkout.client_reference_id = corpo.get('client_reference_id');
-      iniciouCheckout++;
-      return Response.json({ ...checkout, status: 'open' });
-    }
+    assert.equal(opcoes.method, 'GET');
     return Response.json(checkout);
   };
   const { servidor, ctx } = criarServidor(base, {
     modo: HOSPEDADO, hosts: [host], segredoProvisionamento: 'x'.repeat(SEGREDO_MINIMO),
     registro, resolvedor, buscarStripe, stripe,
+    enviarEmailCadastro: async mensagem => { emailsDeCadastro.push(mensagem); },
   });
   const porta = await escutar(servidor, 0);
   ctx.porta = porta;
@@ -152,19 +146,16 @@ test('CADASTRO: oferta, Checkout de teste, webhook, criação de usuário e reno
     const loginLegado = await pedir('/api/cadastro/entrar', { corpo: { email: emailLegado, senha: senhaLegada } });
     assert.equal(loginLegado.status, 200, loginLegado.corpo);
     assert.equal(loginLegado.json.destino, '/?conta=' + assinanteLegado);
+    const pedirConfirmacaoLegada = await pedir('/api/cadastro/email', { corpo: { email: emailLegado, plano: priceId } });
+    assert.equal(pedirConfirmacaoLegada.status, 202, pedirConfirmacaoLegada.corpo);
+    assert.deepEqual(pedirConfirmacaoLegada.json, { enviado: true });
+    assert.deepEqual(emailsDeCadastro, []);
 
     const oferta = await pedir('/api/cadastro/oferta');
     assert.equal(oferta.status, 200, oferta.corpo);
     assert.equal(oferta.json.plano.centavos, 990);
     assert.equal(oferta.json.dias_de_teste, 3);
-    const inicio = await pedir('/api/cadastro/checkout', { corpo: { plano: priceId } });
-    assert.equal(inicio.status, 201, inicio.corpo);
-    assert.equal(iniciouCheckout, 1);
-    assert.equal(inicio.json.url, checkout.url);
-    assert.match(inicio.cookies[0], /HttpOnly; Secure/);
-
     const cadastro = { checkout: checkout.id, nome: 'Titular de teste', senha: 'uma senha segura 1234' };
-    const cookieCadastro = inicio.cookies[0].split(';')[0];
     const pendente = await pedir('/api/cadastro/concluir', { corpo: cadastro, headers: { Cookie: cookieCadastro } });
     assert.equal(pendente.status, 409, pendente.corpo);
 

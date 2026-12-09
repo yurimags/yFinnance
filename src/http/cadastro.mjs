@@ -1,6 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import * as assinantes from '../core/assinantes.mjs';
 import * as auth from '../dominio/auth.mjs';
+import * as confirmacao from '../dominio/confirmacao-email-cadastro.mjs';
 import { registrarLogin } from '../dominio/uso-admin.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
 import { recuperarCadastroDoStripe } from '../cobranca.mjs';
@@ -8,7 +9,7 @@ import { transacao } from '../core/banco.mjs';
 import { cookieDeRefresh, lerCookie, tokensIguais } from './seguranca.mjs';
 
 const COOKIE_CADASTRO = 'yf_cadastro';
-const UMA_HORA = 3600;
+const COOKIE_EMAIL = 'yf_email_cadastro';
 const formatoDaProva = /^([a-f0-9]{64})(?:\.(en|pt-BR))?$/;
 const PLANOS_DE_CADASTRO = [
   { nome: 'Mensal', centavos: 1590, intervalo: 'month', total: 1, meses: 1 },
@@ -81,9 +82,9 @@ export function permiteNovoCadastro(principal, plano = principal) {
   return plano === principal && plano?.livemode === (principal?.cadastroLive === true);
 }
 
-function cookieCadastro(prova, locale, segundos) {
-  const valor = locale ? prova + '.' + locale : prova;
-  return COOKIE_CADASTRO + '=' + valor + '; Path=/api/cadastro; HttpOnly; Secure; SameSite=Strict; Max-Age=' + segundos;
+function cookieEmail(prova) {
+  return COOKIE_EMAIL + '=' + prova + '; Path=/api/cadastro; HttpOnly; Secure; SameSite=Strict; Max-Age='
+    + confirmacao.VALIDADE_DA_PROVA_SEGUNDOS;
 }
 
 function lerProva(req) {
@@ -185,60 +186,169 @@ export async function validarPrecoOfertado(plano, priceId, configuracao, mercado
   return conferirPrecoDeCadastro(await stripe.consultarPreco({ ...configuracao, priceId }), plano, esperado);
 }
 
-export async function abrirCheckout({ ctx, req, corpo }) {
-  const { plano, ...configuracao } = opcoes({ ctx, req });
-  const priceId = String(corpo?.plano ?? '');
-  const mercado = validarMercado(plano, corpo?.mercado);
-  const esperado = await validarPrecoOfertado(plano, priceId, configuracao, mercado, { legado: true });
-  const moeda = mercado === 'US' ? 'usd' : undefined;
-  const tentativaAnterior = lerProva(req);
-  let prova = tentativaAnterior?.prova ?? randomBytes(32).toString('hex');
-  // Repetições precisam manter o payload associado à chave do Stripe. Cookies
-  // anteriores à localização conservam o locale padrão que o Stripe recebeu.
-  // Reaberturas derivadas do mesmo cookie conservam a escolha nele registrada.
-  const locale = tentativaAnterior
-    ? tentativaAnterior.locale
-    : stripe.localeDoApp(req.headers['accept-language']) ?? 'pt-BR';
-  let sessao;
+const agora = (ctx) => ctx.agoraEmailCadastro?.() ?? new Date();
 
-  for (let tentativa = 0; tentativa < 3; tentativa += 1) {
-    const criada = await stripe.criarCheckout({
-      ...configuracao,
-      priceId, moeda,
-      cancelar: moeda ? configuracao.origem + '/?cadastro=1&mercado=US' : undefined,
-      chavePorPreco: Boolean(esperado),
-      referencia: referencia(prova),
-      dias: plano.diasDeTeste,
-      impostoAutomatico: plano.impostoAutomatico,
-      locale,
-    });
-    // O POST idempotente pode devolver o corpo inicial de uma sessão já encerrada.
-    sessao = tentativaAnterior || tentativa > 0
-      ? await stripe.consultarCheckout({ ...configuracao, id: criada.id }) : criada;
-    if (!['complete', 'expired'].includes(sessao?.status)) break;
+function resumoDaConfirmacao(cadastro) {
+  if (!cadastro) return { confirmado: false };
+  return { confirmado: true, plano: cadastro.plano, mercado: cadastro.mercado };
+}
 
-    // Reenvios com o mesmo cookie antigo chegam à mesma sessão substituta.
-    prova = referencia(`reabrir\0${prova}\0${sessao.id}`);
+export async function estadoEmail({ ctx, req }) {
+  origemDoCadastro({ ctx, req });
+  return resumoDaConfirmacao(await confirmacao.porProva(ctx.registro, lerCookie(req, COOKIE_EMAIL), agora(ctx)));
+}
+
+export async function solicitarEmail({ ctx, req, corpo }) {
+  const { plano, origem } = opcoes({ ctx, req });
+  if (!ctx.enviarEmailCadastro) throw erro(503, 'O envio de e-mail está indisponível no momento.');
+  const email = confirmacao.normalizarEmail(corpo?.email);
+  if (email.length > 254 || !/^[^@\s<>,;"]+@[^@\s<>,;"]+\.[^@\s<>,;"]+$/.test(email)) {
+    throw erro(400, 'Informe um e-mail válido.');
   }
-  if (sessao?.status !== 'open' || (moeda && sessao.currency !== moeda)) {
+  const mercado = validarMercado(plano, corpo?.mercado);
+  const priceId = corpo?.plano;
+  const ofertas = catalogo(plano, mercado);
+  if (!(ofertas.length ? ofertas.some(({ id }) => id === priceId) : priceId === plano.priceId && priceId)) {
+    throw erro(400, 'Selecione um plano disponível.');
+  }
+  const idioma = req.headers['accept-language'] === 'en-US' ? 'en-US' : 'pt-BR';
+  const instante = agora(ctx);
+  const contaLegada = await resolverEmailLegado(ctx, email);
+  await confirmacao.expurgarAbandonados(ctx.registro, instante);
+  const envio = await confirmacao.reservarEnvio(ctx.registro, {
+    email, plano: priceId, mercado, idioma, agora: instante,
+    verificarConta: async (b, cadastro) => {
+      const existente = await assinantes.porEmail(b, email);
+      if (existente) return !cadastro?.stripe_cliente || cadastro.stripe_cliente !== existente.stripe_customer_id;
+      return Boolean(contaLegada);
+    },
+  });
+
+  if (envio) {
+    const url = new URL('/?cadastro=1', origem);
+    url.hash = 'confirmar-email=' + envio.token;
+    try {
+      await ctx.enviarEmailCadastro({ email, url: url.href, idioma: envio.idioma,
+        idempotencia: 'cadastro-' + referencia(envio.token) });
+    } catch (falha) {
+      if (falha?.entregaRecusada) await confirmacao.restaurarTokenAnterior(ctx.registro, envio);
+      throw erro(503, 'Não foi possível enviar o e-mail agora. Tente novamente em instantes.');
+    }
+  }
+  return { enviado: true };
+}
+
+export async function confirmarEmail({ ctx, req, corpo }) {
+  origemDoCadastro({ ctx, req });
+  const confirmada = await confirmacao.consumirToken(ctx.registro, corpo?.token, agora(ctx));
+  if (!confirmada) throw erro(400, 'Este link é inválido ou expirou. Solicite outro e-mail.');
+  return { ...resumoDaConfirmacao(confirmada.cadastro), __cookie: cookieEmail(confirmada.prova) };
+}
+
+export async function abrirCheckout({ ctx, req }) {
+  const { plano, ...configuracao } = opcoes({ ctx, req });
+  const prova = lerCookie(req, COOKIE_EMAIL);
+  const confirmada = await confirmacao.porProva(ctx.registro, prova, agora(ctx));
+  if (!confirmada) throw erro(403, 'Confirme seu e-mail antes de continuar para o Checkout.');
+  const contaLegada = await resolverEmailLegado(ctx, confirmada.email);
+
+  const comProva = (executar) => confirmacao.comProvaBloqueada(ctx.registro, prova, agora(ctx), executar);
+  const cadastro = await comProva(async (b, atual) => {
+    const vinculado = await assinantes.porEmail(b, atual.email);
+    if (contaLegada || (vinculado && (!atual.stripe_cliente || vinculado.stripe_customer_id !== atual.stripe_cliente))) {
+      throw erro(409, 'Este e-mail já tem uma conta. Entre pela opção “Já tenho uma conta” ou use outro e-mail no cadastro.');
+    }
+    if (atual.stripe_live === null) {
+      await b.executar('update confirmacoes_email_cadastro set stripe_live = $2 where id = $1', [atual.id, plano.livemode]);
+    } else if (atual.stripe_live !== plano.livemode) {
+      throw erro(409, 'Não foi possível confirmar o Checkout desta conta.');
+    }
+    return atual;
+  });
+
+  const referencia = confirmacao.referenciaCheckout(cadastro.id);
+  let cliente = cadastro.stripe_cliente;
+  let sessao = cadastro.checkout_id ? await stripe.consultarCheckout({ ...configuracao, id: cadastro.checkout_id }) : null;
+  const sessaoConfere = (s) => s?.client_reference_id === referencia && s.customer === cliente;
+  if (sessao && (!sessaoConfere(sessao) || sessao.id !== cadastro.checkout_id)) {
     throw erro(502, 'Não foi possível abrir o Checkout. Tente novamente.');
   }
 
-  let url;
-  try { url = new URL(sessao?.url); } catch { throw erro(502, 'O Stripe não retornou o Checkout.'); }
-  if (url.origin !== 'https://checkout.stripe.com') throw erro(502, 'O Stripe não retornou o Checkout.');
-  return { url: url.href, __cookie: cookieCadastro(prova, locale, UMA_HORA) };
+  if (!sessao || sessao.status === 'expired') {
+    const mercado = validarMercado(plano, cadastro.mercado);
+    const priceId = cadastro.plano;
+    const esperado = await validarPrecoOfertado(plano, priceId, configuracao, mercado, { legado: true });
+    const moeda = mercado === 'US' ? 'usd' : undefined;
+    if (!cliente) {
+      const criado = await stripe.criarClienteDeCadastro({ ...configuracao, email: cadastro.email, referencia });
+      if (!/^cus_[A-Za-z0-9]+$/.test(criado?.id ?? '') || criado.livemode !== plano.livemode
+          || confirmacao.normalizarEmail(criado.email) !== cadastro.email) {
+        throw erro(502, 'Não foi possível abrir o Checkout. Tente novamente.');
+      }
+      cliente = await comProva(async (b, atual) => {
+        if (atual.stripe_cliente) return atual.stripe_cliente;
+        await b.executar('update confirmacoes_email_cadastro set stripe_cliente = $2 where id = $1', [atual.id, criado.id]);
+        return criado.id;
+      });
+    }
+
+    for (let tentativa = 0; tentativa < 3; tentativa += 1) {
+      const criada = await stripe.criarCheckout({
+        ...configuracao, priceId, moeda, cliente, referencia, tentativa: sessao?.id,
+        cancelar: moeda ? configuracao.origem + '/?cadastro=1&mercado=US' : undefined,
+        chavePorPreco: Boolean(esperado), dias: plano.diasDeTeste,
+        impostoAutomatico: plano.impostoAutomatico, locale: stripe.localeDoApp(cadastro.idioma),
+      });
+      // Também consulta quando a resposta original se perdeu e o POST é uma reentrega.
+      sessao = await stripe.consultarCheckout({ ...configuracao, id: criada?.id });
+      if (!sessaoConfere(sessao) || sessao.status !== 'expired') break;
+    }
+  }
+
+  if (!/^cs_(?:test|live)_[A-Za-z0-9]+$/.test(sessao?.id ?? '') || !sessaoConfere(sessao)
+      || (cadastro.mercado === 'US' && sessao.currency !== 'usd')) {
+    throw erro(502, 'Não foi possível abrir o Checkout. Tente novamente.');
+  }
+
+  let retorno;
+  if (sessao.status === 'complete') {
+    retorno = { destino: '/?checkout=' + sessao.id };
+  } else {
+    if (sessao.status !== 'open') throw erro(502, 'Não foi possível abrir o Checkout. Tente novamente.');
+    let url;
+    try { url = new URL(sessao.url); } catch { throw erro(502, 'O Stripe não retornou o Checkout.'); }
+    if (url.origin !== 'https://checkout.stripe.com') throw erro(502, 'O Stripe não retornou o Checkout.');
+    retorno = { url: url.href };
+  }
+
+  await comProva(async (b, atual) => {
+    if (atual.checkout_id === sessao.id) return;
+    if (atual.checkout_id !== cadastro.checkout_id) {
+      throw erro(409, 'O Checkout mudou. Tente novamente para continuar.');
+    }
+    await b.executar('update confirmacoes_email_cadastro set checkout_id = $2 where id = $1', [atual.id, sessao.id]);
+  });
+  return retorno;
 }
 
 export async function concluir({ ctx, req, corpo }) {
   const { plano, ...configuracao } = opcoes({ ctx, req }, { checkout: corpo?.checkout });
-  const prova = lerProva(req)?.prova;
-  if (!prova) throw erro(403, 'Reabra o cadastro no navegador em que iniciou o Checkout.');
+  const provaLegada = lerProva(req)?.prova;
+  const confirmado = await confirmacao.porProva(ctx.registro, lerCookie(req, COOKIE_EMAIL), agora(ctx));
+  if (!confirmado && !provaLegada) throw erro(403, 'Reabra o cadastro no navegador em que iniciou o Checkout.');
   auth.validarSenha(corpo?.senha);
   const sessao = await stripe.consultarCheckout({ ...configuracao, id: corpo?.checkout });
+  const email = sessao?.customer_details?.email ?? sessao?.customer_email;
+  const vinculo = await confirmacao.validarVinculoCheckout(ctx.registro, {
+    referencia: sessao?.client_reference_id, cliente: sessao?.customer, checkout: sessao?.id,
+    email, livemode: sessao?.livemode,
+  });
+  const provaConfere = vinculo === undefined
+    ? provaLegada && tokensIguais(referencia(provaLegada), sessao?.client_reference_id)
+    : vinculo && confirmado?.id === vinculo.id && confirmado.prova_hash === vinculo.prova_hash;
   if (!stripe.checkoutDoPlano(sessao, { ...plano, origem: configuracao.origem }) || sessao.status !== 'complete'
     || !['paid', 'no_payment_required'].includes(sessao.payment_status)
-    || !tokensIguais(referencia(prova), sessao.client_reference_id)
+    || !provaConfere
     || !['active', 'trialing'].includes(sessao?.subscription?.status)
     || ((plano.precosDeCadastro || plano.precosPlus) && !stripe.assinaturaDoPlano(sessao.subscription, {
       priceId: sessao.line_items.data[0].price.id, livemode: plano.livemode,
@@ -249,7 +359,6 @@ export async function concluir({ ctx, req, corpo }) {
   }
   let conta = await assinantes.porCustomerStripe(ctx.registro, sessao.customer);
   if (!conta) {
-    const email = sessao.customer_details?.email ?? sessao.customer_email;
     const existente = email && (await assinantes.porEmail(ctx.registro, email)
       ?? (await resolverEmailLegado(ctx, email))?.assinante);
     if (existente) {
@@ -259,7 +368,8 @@ export async function concluir({ ctx, req, corpo }) {
       conta = await recuperarCadastroDoStripe(ctx.registro, sessao, plano, { buscar: configuracao.buscar });
     }
   }
-  if (!conta || conta.stripe_subscription_id !== sessao.subscription.id || !assinantes.temAcesso(conta)) {
+  if (!conta || (vinculo && conta.email !== vinculo.email)
+      || conta.stripe_subscription_id !== sessao.subscription.id || !assinantes.temAcesso(conta)) {
     throw erro(409, 'O Stripe ainda está confirmando a assinatura. Tente novamente em instantes.');
   }
   const { preparado } = await ctx.resolvedor.resolver(req.headers.host, conta.tenant);

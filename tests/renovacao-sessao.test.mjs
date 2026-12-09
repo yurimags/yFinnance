@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { criarRenovacao } from '../src/web/renovacao-sessao.js';
+import { brl, inteiro } from '../src/web/formato.js';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import http from 'node:http';
@@ -13,7 +14,7 @@ function locksControlados() {
  return {fila,get maxAtivos(){return maxAtivos;},liberar(){ocupada=false;proximo();},request(nome,opcoes,fn){if(typeof opcoes==='function'){fn=opcoes;opcoes={};}return new Promise((resolve,reject)=>{const p={nome,signal:opcoes.signal,fn,resolve,reject};p.abortar=()=>{const i=fila.indexOf(p);if(i>=0)fila.splice(i,1);reject(p.signal.reason??new DOMException('aborted','AbortError'));};fila.push(p);if(p.signal?.aborted)p.abortar();else p.signal?.addEventListener('abort',p.abortar,{once:true});proximo();});}};
 }
 
-function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agendar,cancelarAgenda=clearTimeout}={}) {
+function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agendar,cancelarAgenda=clearTimeout,busca,fragmento=''}={}) {
  const original=fs.readFileSync(new URL('../src/web/app.js',import.meta.url),'utf8');
  const idioma=fs.readFileSync(new URL('../src/web/idioma.js',import.meta.url),'utf8').replace(/^export /gm,'');
  assert.match(original,/\niniciar\(\);\s*$/);
@@ -26,30 +27,36 @@ function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agenda
   contains(no){return no===this||descendentes(this.filhos).includes(no);},
   querySelector(seletor){
    if(seletor==='[data-repetir-navegacao]:focus')return this.contains(foco)&&foco?.attrs?.['data-repetir-navegacao']===''?foco:null;
-   return descendentes(this.filhos).find(no=>no.tag===seletor)??null;
+   return descendentes(this.filhos).find(no=>no.tag===seletor||'#'+no.attrs?.id===seletor)??null;
   },
   focus(){foco=this;}};
  const estadoDaNavegacao={textContent:''};
  let recargas=0;const armazenado=new Map();
+ const eventos=new WeakMap();
+ const enderecos=[];
  const el=(tag,attrs={},filhos=[])=>({tag,attrs,filhos,setAttribute(k,v){this.attrs[k]=v;},focus(){foco=this;},
-  append(...nos){this.filhos.push(...nos);},addEventListener(){}});
- const contexto={URLSearchParams,Date,AbortController,AbortSignal,DOMException,Promise,JSON,console,
+  append(...nos){this.filhos.push(...nos);},
+  addEventListener(tipo,fn){if(tipo==='submit')eventos.set(this,fn);}});
+ const contexto={URL,URLSearchParams,Date,AbortController,AbortSignal,DOMException,Promise,JSON,console,
   setTimeout:agendar??((fn,ms)=>setTimeout(fn,Math.min(ms,25))),clearTimeout:cancelarAgenda,
   criarRenovacao:(fn,opcoes)=>criarRenovacao(fn,{...opcoes,esperaMs:20}),
   fetch:buscar,navigator:{locks},ROTA_PADRAO:'resumo',
-  location:{search:tenant===null?'':'?conta='+tenant,hash:'',pathname:'/',origin:'https://exemplo.test',reload(){recargas++;}},
-  history:{replaceState(){}},sessionStorage:{getItem:k=>armazenado.get(k)??null,setItem:(k,v)=>armazenado.set(k,v),removeItem:k=>armazenado.delete(k)},localStorage:{getItem(k){return k==='yfinnance.idioma'?idiomaSalvo:null;}},
+  location:{search:busca??(tenant===null?'':'?conta='+tenant),hash:fragmento,pathname:'/',origin:'https://exemplo.test',
+   reload(){recargas++;},assign(destino){enderecos.push(destino);}},
+  history:{replaceState(_estado,_titulo,destino){enderecos.push(destino);}},sessionStorage:{getItem:k=>armazenado.get(k)??null,setItem:(k,v)=>armazenado.set(k,v),removeItem:k=>armazenado.delete(k)},localStorage:{getItem(k){return k==='yfinnance.idioma'?idiomaSalvo:null;}},
   document:{documentElement:{},createElement:el,body:{classList:{add(){},remove(){},contains(){return false;}}},get activeElement(){return foco;},
    getElementById:id=>id==='navegacao-status'?estadoDaNavegacao:area,querySelector(){return area;}},
   window:{scrollTo(){}},TELAS:telas,resolverRota:nome=>({area:nome,tela:nome}),
   fecharModal(){},marcarArea(){},resetarIndice(){},atalhosDaArea(){return null;},atualizarAbas(){},
   aplicar(){},aviso(){},lerPreferencia(){return 'claro';},CHAVE:'tema',
-  el,botaoAcao:texto=>el('button',{texto}),cartao:filho=>el('div',{},[filho]),marcaY:()=>el('svg'),
+  el,botaoAcao:texto=>el('button',{texto}),cartao:filho=>el('div',{},[filho]),marcaY:()=>el('svg'),icone:()=>el('svg'),brl,inteiro,
  };
  vm.createContext(contexto);
  vm.runInContext(idioma,contexto);
  vm.runInContext(codigo+'\nglobalThis.appEmTeste={api,definirAcesso,estaLogado,definirExigeLogin,renovarAcesso,requisitar,iniciar,navegar};',contexto);
- return {app:contexto.appEmTeste,area,armazenado,estadoDaNavegacao,el,get foco(){return foco;},get recargas(){return recargas;}};
+ return {app:contexto.appEmTeste,area,armazenado,estadoDaNavegacao,el,enderecos,
+  enviarFormulario:()=>eventos.get(area.querySelector('form'))({preventDefault(){}}),
+  get foco(){return foco;},get recargas(){return recargas;}};
 }
 
 async function resultadoLimitado(p) {
@@ -274,6 +281,33 @@ test('endereço comercial sem titular orienta a conclusão pelo Checkout e prese
       assert.deepEqual(pedidos, ['/api/cadastro/oferta', '/api/auth/estado']);
     }
   }
+});
+
+test('abrir o link só exibe a confirmação e clicar libera a retomada do Checkout', async () => {
+  const token = 'd'.repeat(64);
+  const pedidos = [];
+  const confirmacao = { confirmado: true, plano: 'price_sintetico', mercado: 'BR' };
+  const checkout = 'https://checkout.stripe.com/c/pay/cs_test_sintetico';
+  const buscar = async (url, opcoes) => {
+    pedidos.push([url, opcoes.method, opcoes.body && JSON.parse(opcoes.body)]);
+    return Response.json(url === '/api/cadastro/checkout' ? { url: checkout } : confirmacao);
+  };
+  const pagina = appReal({ tenant: null, busca: '?cadastro=1', fragmento: '#confirmar-email=' + token, buscar });
+  await pagina.app.iniciar();
+  assert.match(JSON.stringify(pagina.area.filhos), /Confirmar e-mail/);
+  assert.deepEqual(pedidos, []);
+  await pagina.enviarFormulario();
+  assert.deepEqual(pedidos, [['/api/cadastro/email/confirmar', 'POST', { token }]]);
+  assert.deepEqual(pagina.enderecos, ['/?cadastro=1']);
+  assert.equal(pagina.armazenado.size, 0);
+  assert.match(JSON.stringify(pagina.area.filhos), /Continuar para o Checkout/);
+
+  const reaberta = appReal({ tenant: null, busca: '?cadastro=1', buscar });
+  await reaberta.app.iniciar();
+  assert.deepEqual(pedidos.at(-1), ['/api/cadastro/email', 'GET', undefined]);
+  await reaberta.enviarFormulario();
+  assert.deepEqual(pedidos.at(-1), ['/api/cadastro/checkout', 'POST', {}]);
+  assert.deepEqual(reaberta.enderecos, [checkout]);
 });
 
 test('navegação pendente avisa imediatamente e mantém os dados até o último destino', async () => {

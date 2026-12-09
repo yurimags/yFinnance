@@ -508,13 +508,15 @@ export async function reconciliarEvento(evento, configuracao, { buscar = globalT
   const opcoes = { chave: configuracao.chaveSecreta, buscar };
   if (checkout) {
     const sessao = await consultarCheckout({ ...opcoes, id: evento.data?.object?.id });
-    if (!checkoutDoPlano(sessao, configuracao) || sessao.status !== 'complete'
+    if (!checkoutDoPlano(sessao, configuracao) || sessao.id !== evento.data?.object?.id || sessao.status !== 'complete'
       || !['paid', 'no_payment_required'].includes(sessao.payment_status)
       || idStripe(sessao.subscription) !== intencao.subscriptionId
       || idStripe(sessao.customer) !== intencao.customerId) {
       return { ...intencao, aplicar: false, motivo: 'checkout não corresponde ao plano e vínculo configurados' };
     }
     intencao.email = sessao.customer_details?.email ?? sessao.customer_email ?? null;
+    intencao.referenciaCheckout = sessao.client_reference_id;
+    intencao.idCheckout = sessao.id;
   }
   if (!intencao.subscriptionId || !intencao.customerId) {
     return { ...intencao, aplicar: false, motivo: 'evento sem assinatura ou cliente' };
@@ -545,11 +547,17 @@ export function localeDoApp(idioma) {
   return null;
 }
 
+export function criarClienteDeCadastro({ email, referencia, ...opcoes }) {
+  return chamar('/v1/customers', { ...opcoes, idempotencia: 'yfinnance-cliente-cadastro-' + referencia,
+    corpo: { email } });
+}
+
 export function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, chavePorPreco = false,
-  retorno, cancelar, email, expira, moeda, locale, ...opcoes }) {
+  retorno, cancelar, email, cliente, expira, moeda, locale, tentativa, ...opcoes }) {
   return chamar('/v1/checkout/sessions', {
     ...opcoes,
-    idempotencia: 'yfinnance-cadastro-' + referencia + (chavePorPreco ? '-' + priceId : ''),
+    idempotencia: 'yfinnance-cadastro-' + referencia + (chavePorPreco ? '-' + priceId : '')
+      + (tentativa ? '-' + tentativa : ''),
     corpo: {
       mode: 'subscription',
       ...(moeda === 'usd' ? { currency: moeda, locale: locale ?? 'en', 'adaptive_pricing[enabled]': 'false' } : {}),
@@ -557,13 +565,14 @@ export function criarCheckout({ priceId, origem, referencia, dias, impostoAutoma
       'line_items[0][price]': priceId,
       'line_items[0][quantity]': '1',
       'automatic_tax[enabled]': String(impostoAutomatico === true),
+      ...(cliente && impostoAutomatico === true ? { 'customer_update[address]': 'auto' } : {}),
       payment_method_collection: 'if_required',
       'subscription_data[trial_period_days]': String(dias),
       'subscription_data[trial_settings][end_behavior][missing_payment_method]': 'cancel',
       success_url: retorno ?? retornoDoCheckout(origem),
       cancel_url: cancelar ?? origem + '/?cadastro=1',
       ...(moeda !== 'usd' && locale ? { locale } : {}),
-      ...(email ? { customer_email: email } : {}),
+      ...(cliente ? { customer: cliente } : email ? { customer_email: email } : {}),
       ...(expira ? { expires_at: String(expira) } : {}),
     },
   });

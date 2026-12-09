@@ -36,19 +36,17 @@ test('o retorno live para uma conta em homologação é recusado antes de consul
   assert.equal(consultas, 0);
 });
 
-test('oferta e novo Checkout usam a chave principal no modo autorizado', async () => {
+test('a oferta usa a chave principal e o Checkout exige confirmação nos modos autorizados', async () => {
   for (const modo of [sandbox, { ...live, cadastroLive: true, sandbox }]) {
     const chaveObservada = [];
     const ctx = contexto(modo, async (_url, { headers, method }) => {
       chaveObservada.push(headers.Authorization);
-      if (method === 'POST') return Response.json({ id: modo.livemode ? 'cs_live_fixture' : 'cs_test_fixture',
-        status: 'open', url: 'https://checkout.stripe.com/c/pay/fixture' });
+      assert.equal(method, 'GET');
       return Response.json({ id: modo.priceId, active: true, livemode: modo.livemode, unit_amount: 990,
         currency: 'brl', recurring: { interval: 'month' }, product: { name: 'Oferta sintética', active: true } });
     });
     assert.equal((await oferta({ ctx, req })).teste, !modo.livemode);
-    assert.equal((await abrirCheckout({ ctx, req: { headers: { host } }, corpo: { plano: modo.priceId } })).url,
-      'https://checkout.stripe.com/c/pay/fixture');
-    assert.deepEqual(chaveObservada, Array(2).fill('Bearer ' + modo.chaveSecreta));
+    await assert.rejects(abrirCheckout({ ctx, req: { headers: { host } } }), { status: 403 });
+    assert.deepEqual(chaveObservada, ['Bearer ' + modo.chaveSecreta]);
   }
 });

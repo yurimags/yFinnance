@@ -27,6 +27,7 @@
  */
 import { transacao } from './core/banco.mjs';
 import * as assinantes from './core/assinantes.mjs';
+import { validarVinculoCheckout, vincularAssinante } from './dominio/confirmacao-email-cadastro.mjs';
 import { assinaturaDoPlano, consultarAssinatura, interpretarEvento, planoDoPreco, reconciliarEvento } from './integracoes/stripe.mjs';
 import { agoraISO } from './core/datas.mjs';
 import * as log from './core/log.mjs';
@@ -158,8 +159,16 @@ export async function recuperarCadastroDoStripe(db, sessao, plano, { buscar } = 
   if (!email) return null;
   return transacao(db, async (b) => {
     await travarCadastroStripe(b, sessao.customer, email);
+    const confirmacao = await validarVinculoCheckout(b, {
+      referencia: sessao.client_reference_id, cliente: sessao.customer, checkout: sessao.id, email, livemode: sessao.livemode,
+    });
+    if (confirmacao === null) return null;
     const atual = await assinantes.porCustomerStripe(b, sessao.customer);
-    if (atual) return atual;
+    if (atual) {
+      if (confirmacao && atual.email !== confirmacao.email) return null;
+      await vincularAssinante(b, confirmacao, atual);
+      return atual;
+    }
     if (await assinantes.porEmail(b, email)) return null;
 
     // A leitura acontece depois da trava. O webhook e uma segunda conclusão
@@ -172,10 +181,12 @@ export async function recuperarCadastroDoStripe(db, sessao, plano, { buscar } = 
       return null;
     }
     const criada = await assinantes.criar(b, { email, estado: 'pendente' });
-    return assinantes.definirEstado(b, criada.tenant, 'ativa', {
+    const atualizada = await assinantes.definirEstado(b, criada.tenant, 'ativa', {
       stripe: { customerId: sessao.customer, subscriptionId: assinatura.id,
         plano: planoDoPreco(assinatura.items.data[0].price.id, plano) },
     });
+    await vincularAssinante(b, confirmacao, atualizada);
+    return atualizada;
   });
 }
 
@@ -240,6 +251,20 @@ export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVe
         }
       }
 
+      const objetoDoCheckout = checkout ? evento.data.object : {};
+      const confirmacao = checkout ? await validarVinculoCheckout(b, {
+        referencia: stripe ? intencao.referenciaCheckout : objetoDoCheckout.client_reference_id,
+        cliente: intencao.customerId,
+        checkout: stripe ? intencao.idCheckout : objetoDoCheckout.id,
+        email: intencao.email,
+        livemode: stripe?.livemode ?? objetoDoCheckout.livemode,
+      }) : undefined;
+      if (confirmacao === null) {
+        await b.executar('update stripe_eventos set motivo = $1 where event_id = $2',
+          ['checkout não corresponde à confirmação de e-mail', intencao.id]);
+        return { ...intencao, novo: true, aplicado: false, tenant: null };
+      }
+
       let assinante = await acharAssinante(b, intencao, { cadastroVerificado, checkout, preservarContaExistente });
 
       if (assinante?.[CONFLITO_DE_VINCULO]) {
@@ -302,6 +327,7 @@ export async function aplicarEvento(db, evento, { agora = new Date(), cadastroVe
       // do evento fica com `aplicado = 0` e o motivo REAL — sem isso, um
       // reenvio fora de ordem apareceria na auditoria como se tivesse mudado
       // alguma coisa.
+      await vincularAssinante(b, confirmacao, assinante);
       const ignorado = depois?.ignorado === true;
       await b.executar(
         'update stripe_eventos set tenant = $1, aplicado = $2, motivo = $3 where event_id = $4',

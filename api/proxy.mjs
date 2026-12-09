@@ -271,6 +271,7 @@ async function montarContexto() {
     registro,
     resolvedor,
     stripe: cfg.stripe,
+    emailCadastro: cfg.emailCadastro,
     telegram: cfg.telegram,
     loopbackHttp: cfg.loopbackHttp,
   });
