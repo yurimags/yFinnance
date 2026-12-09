@@ -356,6 +356,9 @@ com um erro que fala de rede. **ADR-0064**.
 | `meta-vinculo.test.mjs` | webhooks assinados, isolamento por canal, recuperação, prévia e confirmação |
 | `whatsapp-transporte.test.mjs` | configuração por ambiente, identidade BSUID, mídia, botões e estados de entrega da Cloud API simulada |
 | `telegram-vinculo.test.mjs` | sessão, vínculo, RLS, prévias e confirmação idempotente de comprovantes e faturas |
+| `consulta-gastos.test.mjs` | consultas de gastos somente leitura, agregados e recorte por destinatário |
+| `contexto-chat-financeiro.test.mjs` | consentimento, ordem de mensagens e expiração do contexto cifrado |
+| `plano-chat-financeiro.test.mjs` | validação do plano de consulta e continuidade entre períodos |
 | `tenant.test.mjs` | a forma do identificador e a montagem do caminho, falhando fechado |
 | `vazamento-caminho.test.mjs` | nenhuma resposta 2xx carrega o caminho do volume |
 | `vazamento-erro.test.mjs` | o corpo de erro classificado por **destinatário** |

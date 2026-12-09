@@ -8,13 +8,24 @@ import { criarResolvedor } from '../src/http/tenants.mjs';
 import { opcoesTlsPg } from '../src/core/tls-pg.mjs';
 import { abrir } from '../src/core/banco.mjs';
 import { criar as criarAssinante, definirPlano } from '../src/core/assinantes.mjs';
-import { servidorDeTeste, contaCorrente, bancoMigrado, fecharBanco, registroMigrado, prepararDeTeste } from './ajuda.mjs';
+import {
+  servidorDeTeste, contaCorrente, bancoMigrado, fecharBanco, registroMigrado, prepararDeTeste, lancar, cartao,
+} from './ajuda.mjs';
+import * as faturas from '../src/dominio/faturas.mjs';
 import { medirImagem } from '../src/integracoes/ia-comprovantes.mjs';
 import { lerComprovante } from '../src/dominio/comprovantes.mjs';
 import { casos, imagem, pdfFatura } from '../infra/ensaiar-comprovantes.mjs';
 
 const SEGREDO = 'segredo-sintetico-do-webhook-de-teste';
 const CHAT = 100_001;
+const ABERTURA_DO_MODELO = 'Aqui está o resultado da consulta.';
+
+const periodoDoModelo = (tipo, deslocamento = null) => ({ tipo, deslocamento, de: null, ate: null });
+const planoDoModelo = (campos = {}) => ({
+  acao: 'consulta', ferramenta: 'total', periodo: periodoDoModelo('dia_relativo', -1),
+  comparacao: null, continuar: false, categoria: null, destinatario: null, limite: null, motivo: null,
+  ...campos,
+});
 
 test('Vincula por sessão, revisa texto e comprovantes e confirma a fatura uma vez', async (t) => {
   const antes = { token: process.env.TELEGRAM_BOT_TOKEN, bot: process.env.TELEGRAM_BOT_USERNAME,
@@ -234,6 +245,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     TELEGRAM_LEGACY_BOT_ID: '000000',
     OPENROUTER_API_KEY: 'chave-fixture-modelo',
     YF_OPENROUTER_MODELO: 'fixture/visao:free',
+    YF_OPENROUTER_MODELO_CHAT: 'fixture/chat:free',
   };
   const ambiente = Object.fromEntries(Object.keys(variaveis).map(nome => [nome, process.env[nome]]));
   Object.assign(process.env, variaveis);
@@ -245,23 +257,53 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   });
   const fotos = casos.slice(0, 2).map(c => imagem(c.linhas).toBuffer('image/png'));
   const mensagens = new Map();
+  const falharProximoEnvio = new Set();
   const enviosModelo = [];
   const destinosInesperados = [];
+  const planosSimulados = new Map();
+  const enviosDeTexto = [];
+  const enviosDeFormatacao = [];
+  const respostaDoModelo = conteudo => Response.json({
+    choices: [{ message: { content: JSON.stringify(conteudo) } }],
+  });
   t.mock.method(globalThis, 'fetch', async (url, opcoes) => {
     if (url !== 'https://openrouter.ai/api/v1/chat/completions') {
       destinosInesperados.push(new URL(url).origin);
       throw new Error('A fixture nunca usa transporte externo');
     }
     const pedido = JSON.parse(opcoes.body);
-    assert.equal(pedido.model, variaveis.YF_OPENROUTER_MODELO);
     assert.deepEqual(pedido.provider, { require_parameters: true, data_collection: 'deny', zdr: true });
     assert.equal(pedido.response_format.json_schema.strict, true);
+    const esquema = pedido.response_format.json_schema.name;
+    if (esquema === 'plano_chat_financeiro') {
+      assert.equal(pedido.model, variaveis.YF_OPENROUTER_MODELO_CHAT);
+      const entrada = JSON.parse(pedido.messages.findLast(m => m.role === 'user').content);
+      enviosDeTexto.push(entrada);
+      const plano = planosSimulados.get(entrada.mensagem);
+      if (typeof plano === 'function') return plano(entrada);
+      assert.ok(plano, 'mensagem sem resposta de modelo simulada');
+      return respostaDoModelo(plano);
+    }
+    if (esquema === 'resposta_chat_financeiro') {
+      assert.equal(pedido.model, variaveis.YF_OPENROUTER_MODELO_CHAT);
+      const metadados = JSON.parse(pedido.messages.findLast(m => m.role === 'user').content);
+      enviosDeFormatacao.push(metadados);
+      if (metadados.ferramenta === 'comparar') {
+        return respostaDoModelo({ formato: 'resumo', abertura: ABERTURA_DO_MODELO });
+      }
+      if (metadados.ferramenta === 'maiores') {
+        return respostaDoModelo({ formato: 'resumo', abertura: 'O total foi R$ 9.999,99.' });
+      }
+      return respostaDoModelo({ formato: 'direto' });
+    }
+    assert.equal(esquema, 'comprovante');
+    assert.equal(pedido.model, variaveis.YF_OPENROUTER_MODELO);
     enviosModelo.push(pedido.messages[0].content[1].image_url.url);
     if (enviosModelo.length > 1) return new Response(null, { status: 429 });
     const leitura = { valor_centavos: 2999, data: '2026-12-03', estabelecimento: 'Comprovante de teste do modelo' };
-    return Response.json({ choices: [{ message: { content: JSON.stringify(leitura) } }] });
+    return respostaDoModelo(leitura);
   });
-  let mensagensEnviadas = 10_000;
+  let ultimaMensagem = 7_000;
   const { servidor } = criarServidor(base, {
     hosts: [dominio], registro, resolvedor, telegram: { segredoWebhook: SEGREDO },
     buscarTelegram: async (destino, opcoes = {}) => {
@@ -278,7 +320,10 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
       const metodo = url.pathname.split('/').at(-1);
       const corpo = JSON.parse(opcoes.body);
       if (metodo === 'sendMessage') {
-        const resposta = { ...corpo, mensagemId: ++mensagensEnviadas };
+        if (falharProximoEnvio.delete(corpo.chat_id)) {
+          return Response.json({ ok: false, description: 'Falha simulada no envio' }, { status: 503 });
+        }
+        const resposta = { ...corpo, mensagemId: ++ultimaMensagem };
         mensagens.set(corpo.chat_id, resposta);
         return Response.json({ ok: true, result: { message_id: resposta.mensagemId } });
       }
@@ -327,7 +372,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   const entregar = async update => assert.deepEqual(await pedir(null, '/api/telegram/webhook', 'POST',
     { update_id: ++sequencia, ...update }), { status: 200, corpo: { ok: true } });
   const mensagem = (c, campos) => entregar({ message: {
-    message_id: sequencia + 1, date: 1796320800, chat: chatDe(c), from: { id: c.chat }, ...campos,
+    message_id: ++ultimaMensagem, date: 1796320800, chat: chatDe(c), from: { id: c.chat }, ...campos,
   } });
   const iniciar = (c, convite) => mensagem(c, { text: '/start ' + convite });
   const conviteDe = async c => {
@@ -367,7 +412,9 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
 
   const role = await a.db.um('select current_user as papel, rolbypassrls from pg_roles where rolname = current_user');
   assert.deepEqual(role, { papel: 'yf_runtime', rolbypassrls: false });
-  await Promise.all(clientes.map((c, i) => mensagem(c, { text: ['Mercado Alfa 18,50 pix 03/12/2026', 'Mercado Beta 27,40 pix 03/12/2026'][i] })));
+  await Promise.all(clientes.map((c, i) => mensagem(c, {
+    text: ['Gastei 18,50 no Mercado Alfa pix 03/12/2026', 'Mercado Beta 27,40 pix 03/12/2026'][i],
+  })));
   const [mensagemA, mensagemB] = clientes.map(c => mensagens.get(c.chat));
   assert.match(mensagemA.text, /^Prévia/);
   assert.match(mensagemB.text, /^Preview/);
@@ -394,11 +441,13 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
 
   assert.deepEqual(await pedir(a, '/api/assistente/telegram/ia', 'PUT', { ativa: true }), { status: 200, corpo: { ativa: true } });
   assert.equal((await estado(b)).iaAtiva, false);
-  const foto = (c, i) => mensagem(c, { photo: [{ file_id: 'foto-' + i, file_size: fotos[i].length }] });
+  const foto = (c, i, caption) => mensagem(c, {
+    photo: [{ file_id: 'foto-' + i, file_size: fotos[i].length }], caption,
+  });
   await foto(b, 0);
   assert.equal(enviosModelo.length, 0);
   assert.equal(Number((await pendencias(b))[0].valor_centavos), -2870);
-  await foto(a, 0);
+  await foto(a, 0, 'Quanto gastei ontem?');
   assert.equal(enviosModelo.length, 1);
   assert.equal(enviosModelo[0], 'data:image/png;base64,' + fotos[0].toString('base64'));
   assert.equal(Number((await pendencias(a))[0].valor_centavos), -2999);
@@ -463,4 +512,191 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   const conviteOficial = await conviteDe(b);
   await iniciar(b, conviteOficial);
   assert.equal((await estado(b)).vinculado, true);
+
+  await t.test('Chat livre consulta gastos reais com consentimento e contexto por vínculo', async () => {
+    await iniciar(a, await conviteDe(a));
+    const contaDestino = await contaCorrente(a.db, 'Conta sintética de destino');
+    const contaUSD = await contaCorrente(a.db, 'Conta sintética em dólar', { moeda: 'USD' });
+    const contaCartao = await cartao(a.db, 'Cartão da fatura sintética');
+    const mercado = await a.db.um("select categoria_id from categorias where nome = 'Mercado'");
+    const valorA = (data, descricao, valor, extra) => lancar(a.db, a.conta.conta_id, data, descricao, valor, extra);
+    await valorA('2026-11-30', 'Fora do mês anterior', -8000);
+    await valorA('2026-12-01', 'Primeiro dia do mês', -1000);
+    await valorA('2026-12-30', 'Gasto na véspera da virada', -475);
+    const compraImportada = await valorA('2026-12-31', 'Descrição sintética de Open Finance', -2150, {
+      data_caixa: '2027-01-02', categoria_id: Number(mercado.categoria_id),
+    });
+    await a.db.executar("update transacoes set origem = 'pluggy' where transacao_id = $1", [compraImportada.transacao_id]);
+    await valorA('2026-12-31', 'Receita na virada', 55000);
+    await valorA('2027-01-01', 'Fora do mês anterior', -9000);
+    const debito = await valorA('2026-12-31', 'Saída para a própria conta', -50000);
+    const credito = await lancar(a.db, contaDestino.conta_id, '2027-01-01', 'Entrada da própria conta', 50000);
+    await a.db.executar('update transacoes set transferencia_par_id = $1 where transacao_id = $2',
+      [credito.transacao_id, debito.transacao_id]);
+    await a.db.executar('update transacoes set transferencia_par_id = $1 where transacao_id = $2',
+      [debito.transacao_id, credito.transacao_id]);
+    await lancar(a.db, contaCartao.conta_id, '2026-12-01', 'Compra da fatura', -650, { metodo: 'credito' });
+    const hoje = '2027-01-02';
+    await faturas.vincularCompras(a.db, contaCartao.conta_id, { hoje });
+    const [fatura] = await faturas.listar(a.db, { contaId: contaCartao.conta_id, hoje });
+    await faturas.registrarPagamento(a.db, fatura.fatura_id, {
+      contaOrigemId: a.conta.conta_id, data: '2026-12-31', hoje,
+    });
+    await lancar(b.db, b.conta.conta_id, '2026-12-31', 'Gasto de outro cliente', -8125);
+    await valorA('2028-02-29', 'Gasto em reais no dia bissexto', -850);
+    await lancar(a.db, contaUSD.conta_id, '2028-02-29', 'Gasto em dólares no dia bissexto', -1275);
+
+    const gravacoes = c => c.db.um(`select (select count(*) from transacoes) as transacoes,
+                                           (select count(*) from entrada_mensagens) as entradas`);
+    const antes = await Promise.all(clientes.map(gravacoes));
+    const fimDoDia = '2027-01-01T02:59:59Z';
+    const inicioDoDia = '2027-01-01T03:00:00Z';
+    const perguntar = async (c, text, instante = inicioDoDia, chat = chatDe(c)) => {
+      mensagens.delete(c.chat);
+      await mensagem(c, { text, date: Date.parse(instante) / 1000, chat });
+      return mensagens.get(c.chat);
+    };
+    const tocarConsentimento = (c, painel) => entregar({ callback_query: {
+      id: String(sequencia + 1),
+      data: painel.reply_markup.inline_keyboard[0][0].callback_data,
+      from: { id: c.chat }, message: { message_id: painel.mensagemId, chat: chatDe(c) },
+    } });
+    const confirmarConsentimento = async c => {
+      await mensagem(c, { text: '/start' });
+      const painel = mensagens.get(c.chat);
+      await tocarConsentimento(c, painel);
+      return painel;
+    };
+    const verificar = (resposta, ...trechos) => {
+      for (const trecho of trechos) assert.ok(resposta?.text.includes(trecho), trecho + '\n' + resposta?.text);
+      assert.equal(resposta.reply_markup, undefined);
+    };
+    const pedirAoModelo = async (c, text, plano, instante) => {
+      planosSimulados.set(text, plano);
+      return perguntar(c, text, instante);
+    };
+    const mesPassado = periodoDoModelo('mes_relativo', -1);
+    const perguntaLivre = 'E aí, cara, quanto de dinheiro eu gastei mês passado?';
+
+    assert.equal((await pedir(a, '/api/assistente/telegram/ia', 'PUT', { ativa: true })).status, 200);
+    const aviso = await perguntar(a, perguntaLivre);
+    assert.match(aviso?.text, /autorize.*OpenRouter/i);
+    assert.equal(enviosDeTexto.length, 0, 'o consentimento para fotos não autoriza o envio de texto');
+    await tocarConsentimento(b, aviso);
+    await perguntar(b, perguntaLivre);
+    assert.equal(enviosDeTexto.length, 0, 'o botão de outro vínculo não autoriza o envio de texto');
+    await tocarConsentimento(a, aviso);
+
+    for (const [texto, instante, valor, dia] of [
+      ['Me dá a soma das minhas despesas de ontem', fimDoDia, 'R$ 4,75', '30/12/2026'],
+      ['Quanto do meu dinheiro saiu ontem', inicioDoDia, 'R$ 21,50', '31/12/2026'],
+      ['Ontem, o total que saiu ficou em quanto?', inicioDoDia, 'R$ 21,50', '31/12/2026'],
+    ]) {
+      verificar(await pedirAoModelo(a, texto, planoDoModelo(), instante), valor, dia);
+    }
+
+    verificar(await pedirAoModelo(a, perguntaLivre, planoDoModelo({ periodo: mesPassado })),
+      'R$ 61,25', '01/12/2026', '31/12/2026');
+    const anterior = 'E no mês anterior?';
+    const seguir = planoDoModelo({
+      ferramenta: null, periodo: periodoDoModelo('mes_anterior'), continuar: true,
+    });
+    verificar(await pedirAoModelo(a, anterior, seguir), 'R$ 80,00', '01/11/2026', '30/11/2026');
+    assert.ok(enviosDeTexto.at(-1).contexto, 'o chat recebe o último recorte validado');
+    await confirmarConsentimento(b);
+    assert.doesNotMatch((await pedirAoModelo(b, anterior, seguir))?.text, /R\$ 80,00|R\$ 61,25/);
+    assert.equal(enviosDeTexto.at(-1).contexto, null, 'outro chat começa sem contexto');
+
+    const ranking = await pedirAoModelo(a, 'Quais foram os meus três maiores gastos em dezembro?',
+      planoDoModelo({ ferramenta: 'maiores', periodo: mesPassado, limite: 3 }));
+    verificar(ranking, 'R$ 21,50', 'R$ 18,50', 'R$ 10,00');
+    assert.ok(ranking.text.indexOf('R$ 21,50') < ranking.text.indexOf('R$ 18,50'));
+    assert.doesNotMatch(ranking.text, /R\$ 500,00|R\$ 81,25|R\$ 9\.999,99/);
+    verificar(await pedirAoModelo(a, 'Quanto gastei ontem com mercado?', planoDoModelo({ categoria: 'Mercado' })),
+      'R$ 21,50', '31/12/2026');
+    verificar(await pedirAoModelo(a, 'Dezembro pesou mais que novembro?', planoDoModelo({
+      ferramenta: 'comparar', periodo: mesPassado, comparacao: periodoDoModelo('mes_relativo', -2),
+    })), ABERTURA_DO_MODELO, 'R$ 61,25', 'R$ 80,00');
+    verificar(await pedirAoModelo(a, perguntaLivre, planoDoModelo({ periodo: mesPassado }), '2028-03-01T03:00:00Z'),
+      'R$ 8,50', '12,75', '29/02/2028');
+    verificar(await pedirAoModelo(b, 'E o total de ontem no fim do mês?', planoDoModelo()), 'R$ 81,25');
+
+    const textoReentregue = 'No dia de ontem, qual foi a despesa total?';
+    planosSimulados.set(textoReentregue, planoDoModelo());
+    const reentrega = { update_id: ++sequencia, message: {
+      message_id: ++ultimaMensagem, date: Date.parse(inicioDoDia) / 1000,
+      chat: chatDe(b), from: { id: b.chat }, text: textoReentregue,
+    } };
+    const enviarReentrega = () => pedir(null, '/api/telegram/webhook', 'POST', reentrega);
+    mensagens.delete(b.chat);
+    falharProximoEnvio.add(b.chat);
+    assert.equal((await enviarReentrega()).status, 500);
+    assert.equal(mensagens.get(b.chat), undefined);
+    const interpretacoesAntesDaReentrega = enviosDeTexto.length;
+    assert.equal((await enviarReentrega()).status, 200);
+    verificar(mensagens.get(b.chat), 'R$ 81,25');
+    assert.equal(enviosDeTexto.length, interpretacoesAntesDaReentrega);
+    mensagens.delete(b.chat);
+    assert.equal((await enviarReentrega()).status, 200);
+    assert.equal(mensagens.get(b.chat), undefined);
+    assert.equal(enviosDeTexto.length, interpretacoesAntesDaReentrega);
+
+    const semPeriodo = planoDoModelo({ acao: 'esclarecer', ferramenta: null, periodo: null, motivo: 'periodo' });
+    assert.match((await pedirAoModelo(a, 'Quanto saiu da minha conta?', semPeriodo))?.text, /período|data/i);
+    assert.doesNotMatch((await pedirAoModelo(a, 'Posso ver os gastos de outra conta yFinnance?',
+      planoDoModelo({ tenant: b.tenant })))?.text, /R\$ 81,25|R\$ 21,50|Gasto de outro cliente/);
+    const indisponivel = await pedirAoModelo(a, 'Me dá meus 5 maiores gastos',
+      () => new Response(null, { status: 429 }));
+    assert.match(indisponivel?.text, /indisponível|tente novamente/i);
+    assert.equal(indisponivel.reply_markup, undefined);
+    const perguntaComValor = 'Como foi meu gasto de 50,00';
+    const planoDeLancamento = planoDoModelo({ acao: 'lancamento', ferramenta: null, periodo: null });
+    for (const [plano, expectativa] of [
+      [() => new Response(null, { status: 429 }), /indisponível/i],
+      [planoDeLancamento, /consultar.*registrar/i],
+    ]) {
+      const resposta = await pedirAoModelo(a, perguntaComValor, plano);
+      assert.match(resposta?.text, expectativa);
+      assert.equal(resposta.reply_markup, undefined);
+      assert.deepEqual(await gravacoes(a), antes[0]);
+    }
+    assert.ok(enviosDeFormatacao.length > 0);
+    assert.doesNotMatch(JSON.stringify([...enviosDeTexto, ...enviosDeFormatacao]),
+      /Gasto de outro cliente|Descrição sintética de Open Finance|R\$ 61,25|R\$ 81,25|"gasto_centavos"|"valor_centavos"/);
+    assert.ok(!JSON.stringify(enviosDeFormatacao).includes(b.tenant));
+
+    const formatacoesAntesDoDowngrade = enviosDeFormatacao.length;
+    assert.equal(await pedirAoModelo(b, 'Mostra quanto eu gastei no último dia', async () => {
+      await definirPlano(registro, b.tenant, 'basico');
+      return respostaDoModelo(planoDoModelo());
+    }), undefined);
+    assert.equal(enviosDeFormatacao.length, formatacoesAntesDoDowngrade);
+    await definirPlano(registro, b.tenant, 'plus');
+
+    const desconhecido = { chat: 202005 };
+    const totalDeEnvios = enviosDeTexto.length;
+    assert.equal(await perguntar(desconhecido, perguntaLivre), undefined);
+    assert.equal(await perguntar(a, perguntaLivre, inicioDoDia, { id: a.chat, type: 'group' }), undefined);
+    await a.db.executar('update usuarios set ativo = 0 where email = $1', [a.email]);
+    assert.equal(await perguntar(a, perguntaLivre), undefined);
+    await a.db.executar('update usuarios set ativo = 1 where email = $1', [a.email]);
+
+    await confirmarConsentimento(a);
+    await tocarConsentimento(a, aviso);
+    assert.match((await perguntar(a, perguntaLivre))?.text, /autorize.*OpenRouter/i);
+    assert.equal(enviosDeTexto.length, totalDeEnvios, 'a reentrega de autorização antiga não desfaz uma revogação');
+    await definirPlano(registro, a.tenant, 'basico');
+    assert.equal(await perguntar(a, perguntaLivre), undefined);
+    assert.equal(enviosDeTexto.length, totalDeEnvios);
+    assert.deepEqual(await Promise.all(clientes.map(gravacoes)), antes);
+
+    const textoNovo = 'Jantar 32,18 pix 03/01/2027';
+    const previa = await pedirAoModelo(b, textoNovo, planoDeLancamento);
+    assert.match(previa?.text, /Prévia.*R\$ 32,18/s);
+    assert.equal((await gravacoes(b)).transacoes, antes[1].transacoes);
+    assert.equal(Number((await gravacoes(b)).entradas), Number(antes[1].entradas) + 1);
+    await tocar(b, previa);
+    assert.equal(Number((await gravacoes(b)).transacoes), Number(antes[1].transacoes) + 1);
+    assert.deepEqual(destinosInesperados, []);
+  });
 });

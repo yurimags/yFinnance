@@ -6,6 +6,10 @@ import * as bot from '../integracoes/telegram.mjs';
 import { configComprovantes } from '../integracoes/ia-comprovantes.mjs';
 import { abrirContaDoChat, titularDoChat } from './vinculo-chat.mjs';
 import { ErroDeDominio } from './contas.mjs';
+import {
+  atenderTextoFinanceiro, chatFinanceiroDisponivel, consentimentoDoChat, marcarRespostaDoChat, mudarConsentimentoDoChat,
+} from './chat-financeiro.mjs';
+import { diaDaMensagem } from './comprovantes.mjs';
 import * as entrada from './entrada.mjs';
 
 /** O identificador estável do bot é a parte pública antes dos dois pontos no token. */
@@ -164,7 +168,7 @@ async function localizar(ctx, chat, host) {
   if (!destino) return null;
   const { db, url, idioma } = destino;
   url.hash = '/lancamentos/conferir';
-  return { db, idioma, geracao: r.geracao, permiteIA: r.permite_ia, url: url.toString() };
+  return { db, idioma, geracao: r.geracao, permiteIA: r.permite_ia, plano: r.plano, url: url.toString() };
 }
 
 function botoesDaPrevia(m, vinculo) {
@@ -175,6 +179,19 @@ function botoesDaPrevia(m, vinculo) {
   }
   return botoes;
 }
+
+function escopoDoChat(chat, vinculo) {
+  return { canal: 'telegram', chaveChat: chat, geracao: vinculo.geracao };
+}
+
+function botoesDeConsentimento(vinculo, consentiu = false) {
+  return [[{
+    text: consentiu ? 'Desativar chat com IA' : 'Autorizar chat com IA',
+    callback_data: 'ia-chat:' + (consentiu ? '0:' : '1:') + vinculo.geracao,
+  }]];
+}
+
+const AVISO_DO_CHAT = 'Autorize o processamento das suas mensagens de texto pelo OpenRouter para consultar seus dados pelo chat. A autorização pode ser alterada pelo /start.';
 
 export async function atenderVinculado(ctx, update, { host, buscar, preparar }) {
   const msg = bot.traduzir(update);
@@ -187,18 +204,44 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
     const vinculo = await localizar(ctx, chat, host);
     const mensagens = mensagensDoChat(vinculo?.idioma);
     let texto = mensagens.convite;
+    let botoes;
     if (vinculo && comando[1] && !aceito) {
       texto = mensagens.jaVinculado;
     } else if (vinculo) {
       texto = mensagens.vinculado;
+      if (vinculo.plano === 'plus') {
+        const consentiu = await consentimentoDoChat(vinculo.db, escopoDoChat(chat, vinculo));
+        if (consentiu || chatFinanceiroDisponivel()) {
+          botoes = botoesDeConsentimento(vinculo, consentiu);
+          texto += '\n\n' + (consentiu ? 'Consultas em linguagem livre com IA estão ativadas.' : AVISO_DO_CHAT);
+        }
+      }
     }
-    await bot.responder(msg.chatId, texto, opcoes);
+    await bot.responder(msg.chatId, texto, { ...opcoes, botoes });
     return;
   }
 
   const vinculo = await localizar(ctx, chat, host);
   if (msg.tipo === 'toque') {
     await bot.confirmarToque(msg.callbackId, null, opcoes).catch(() => {});
+    const escolhaDeIA = /^ia-chat:([01]):([A-Za-z0-9_-]{16})$/.exec(msg.dados);
+    if (escolhaDeIA) {
+      const [, escolha, geracao] = escolhaDeIA;
+      if (vinculo?.plano !== 'plus' || geracao !== vinculo.geracao
+        || !Number.isSafeInteger(msg.messageId) || msg.messageId <= 0) return;
+      const consentiu = escolha === '1';
+      const escopo = escopoDoChat(chat, vinculo);
+      await mudarConsentimentoDoChat(vinculo.db, { ...escopo, ordem: msg.messageId }, consentiu);
+      const atual = await localizar(ctx, chat, host);
+      if (atual?.plano !== 'plus' || atual.geracao !== geracao
+        || await consentimentoDoChat(atual.db, escopo) !== consentiu) return;
+      const texto = consentiu
+        ? 'Chat com IA autorizado. Faça uma pergunta sobre seus gastos. Use /start para desativar.'
+        : 'Chat com IA desativado. Você pode alterar essa escolha pelo /start.';
+      await bot.editarMensagem(msg.chatId, msg.messageId, texto, opcoes)
+        .catch((e) => { if (!e.message.includes('message is not modified')) throw e; });
+      return;
+    }
     const [, id, geracao] = /^c:(\d{1,15}):([A-Za-z0-9_-]{16})$/.exec(msg.dados) ?? [];
     if (!vinculo || geracao !== vinculo.geracao) return;
     const m = await entrada.porId(vinculo.db, Number(id));
@@ -221,6 +264,32 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
   }
 
   if (!vinculo) return;
+  if (msg.tipo === 'texto' && vinculo.plano === 'plus') {
+    const ordem = update.message.message_id;
+    if (!Number.isSafeInteger(ordem) || ordem <= 0) return;
+    const escopo = escopoDoChat(chat, vinculo);
+    const localizarAtual = async () => {
+      const atual = await localizar(ctx, chat, host);
+      return atual?.plano === 'plus' && atual.geracao === escopo.geracao ? atual : null;
+    };
+    const resposta = await atenderTextoFinanceiro(vinculo.db, {
+      ...escopo, texto: msg.texto, dia: diaDaMensagem(msg.instante), ordem,
+    }, { autorizar: async () => Boolean(await localizarAtual()) });
+    if (resposta.tipo === 'ignorar') return;
+    const atual = await localizarAtual();
+    if (!atual) return;
+    if (resposta.ordemConsentimento != null && !await consentimentoDoChat(atual.db, escopo, resposta.ordemConsentimento)) return;
+    if (resposta.tipo !== 'lancamento') {
+      const botoes = resposta.tipo === 'consentimento' ? botoesDeConsentimento(vinculo) : undefined;
+      const texto = resposta.tipo === 'consentimento' ? AVISO_DO_CHAT : resposta.texto;
+      if (texto) {
+        await bot.responder(msg.chatId, texto, { ...opcoes, botoes });
+        if (resposta.registrarEntrega) await marcarRespostaDoChat(atual.db, { ...escopo, ordem }, resposta.ordemConsentimento);
+      }
+      return;
+    }
+    if (typeof resposta.texto === 'string') msg.texto = resposta.texto;
+  }
   if (msg.fileSize > bot.LIMITE_ANEXO) {
     await bot.responder(msg.chatId, mensagensDoChat(vinculo.idioma).arquivoGrande, opcoes);
     return;
