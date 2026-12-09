@@ -598,7 +598,9 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     assert.equal((await pedir(a, '/api/assistente/telegram/ia', 'PUT', { ativa: true })).status, 200);
     process.env.YF_TELEGRAM_CHAT_IA = '0';
     verificar(await perguntar(a, 'Opa!', fimDoDia), 'Olá!');
-    verificar(await perguntar(a, 'Quanto gastei esse mês?', fimDoDia), 'R$ 61,25', '01/12/2026', '31/12/2026');
+    const mesLocal = await perguntar(a, 'Quanto gastei esse mês?', fimDoDia);
+    verificar(mesLocal, 'R$ 61,25', '01/12/2026', '31/12/2026');
+    assert.doesNotMatch(mesLocal.text, /competência/i);
     verificar(await perguntar(a, 'Quanto gastei esse mês?', inicioDoDia), 'R$ 90,00', '01/01/2027');
     verificar(await perguntar(a, 'Quanto gastei ontem?'), 'indisponível');
     assert.deepEqual(await Promise.all(clientes.map(gravacoes)), antes);
