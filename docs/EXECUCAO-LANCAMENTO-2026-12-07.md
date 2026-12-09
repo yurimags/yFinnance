@@ -1,6 +1,6 @@
 # Execução única de preparação e lançamento — 07/12/2026
 
-Estado atual: **R9 `275ed4a` validada com 1.392/1.392 testes e publicada em homologação.** O 404 da conta indisponível, a orientação do Checkout e o feedback de navegação foram verificados com a aplicação real. O fechamento de produção depende de operação, Telegram e privacidade. A publicação desta rodada se limitou aos projetos de homologação.
+**Estado atual em 08/12/2026.** Homologação e produção servem a revisão funcional `cc0df42` na Vercel, ambas com Node.js 22.x. A versão passou em 1.399/1.399 testes isolados e as duas URLs responderam 200 na saúde. A homologação antiga da Netlify ainda aguarda desativação. [Evidências da centralização](evidencias/lancamento-2026-12-07/centralizacao-vercel-2026-12-08.md)
 Os relatos e resultados anteriores permanecem como histórico. O adendo da
 retomada no fim deste registro substitui os estados antigos de WhatsApp/Instagram,
 D-7 e direitos de contas sem acesso financeiro.
@@ -1138,3 +1138,18 @@ A homologação segue em `275ed4a`. A rodada teve zero deploys, pushes e gastos.
 `1ee083d` ficou apto a ensaio controlado de homologação. A revisão reconferiu a suíte integral histórica de 1.398/1.398 e o inventário de 380 arquivos. A nova rodada local aprovou 75/75 testes dirigidos e a prova adicional confirmou que o snapshot mantém a trava contra a exclusão em outro processo. Os 72 GETs do perfil local retornaram 200.
 
 Foram preparados controles para GET de estado, as duas ordens do DELETE, RLS, falhas de integridade e espera no pool. O aceite hospedado exige correlação com a revisão e o banco sintético e medição privada de empréstimo e espera de trava. A telemetria HTTP atual mede apenas as parcelas agregadas de contexto e rota. A referência publicada segue `275ed4a`. A rodada teve zero deploys, chamadas de homologação, pushes e gastos. [Roteiro, parecer e provas](evidencias/lancamento-2026-12-07/prontidao-homologacao-estado-2026-12-08.md)
+
+
+## Retomada da R9 em 08/12/2026 — Telegram, isolamento e IA
+
+A homologação da Vercel e da Netlify segue sem nomes de configuração do Telegram e da IA externa. O bot conhecido pertence à produção, que mantém a revisão `5166078`. O teste real da R9 aguarda bot independente e chats privados autorizados.
+
+O circuito local provou que dois clientes com chats separados usam o mesmo bot do ambiente, com vínculo, dados e lançamento próprios. A tentativa de usar o convite de outro cliente no mesmo chat conservou o vínculo original. A revisão local `cc0df42` corrigiu a confirmação enganosa desse caso. As duas despesas foram gravadas uma vez cada no próprio schema, com RLS ativa e zero linhas visíveis do outro titular.
+
+OCR local acertou 12/12 campos em quatro imagens sintéticas. O provedor externo foi simulado, com consentimento individual e retorno ao OCR sob 429. A suíte integral isolada aprovou **1.399/1.399** em 424,71 s, sem falhas, cancelamentos, pulos ou TODOs. A rodagem teve zero deploys, pushes, envios reais e gastos. [Evidências de conexão, isolamento, lançamentos e IA](evidencias/lancamento-2026-12-07/telegram-clientes-ia-2026-12-08.md)
+
+## Centralização na Vercel em 08/12/2026
+
+A homologação e a produção foram promovidas com a mesma revisão `cc0df42`, Node.js 22.x e região `gru1`. Os ambientes têm bancos, configurações de acesso e credenciais independentes. A produção recebeu as migrations necessárias após o resguardo local cifrado. Os dois domínios responderam 200 em `/`, `/app.js` e `/api/saude`, com hashes idênticos do HTML e do JavaScript.
+
+O cadastro público de produção permanece fechado e a oferta do checkout de teste respondeu 200 na homologação. A publicação preservou a configuração do Telegram de produção, com teste real pendente e bot independente de homologação ainda por configurar. O provedor de IA externa segue pendente de configuração. A Netlify antiga continua acessível e a desativação reversível precisa de uma sessão autenticada. A publicação teve zero cobranças, contratações e pushes. [Deploys, backup, controles e verificação](evidencias/lancamento-2026-12-07/centralizacao-vercel-2026-12-08.md)
