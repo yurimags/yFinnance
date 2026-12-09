@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bancoMigrado, fecharBanco, contaCorrente, categoriaPorNome } from './ajuda.mjs';
+import { randomBytes } from 'node:crypto';
+import { bancoMigrado, fecharBanco, contaCorrente, categoriaPorNome, servidorDeTeste } from './ajuda.mjs';
 import { transacao } from '../src/core/banco.mjs';
+import { configuracaoDeChaves } from '../src/core/chaves-dados.mjs';
 import * as transacoes from '../src/dominio/transacoes.mjs';
 
 async function cenario(t) {
@@ -161,4 +163,82 @@ test('página e totais HTTP usam um único recorte SQL, inclusive vazio e OFFSET
     assert.equal(r.totais.resultado, 0);
     assert.deepEqual(r.linhas, []);
   });
+});
+
+test('recorte aceita versões múltiplas e preserva as falhas de cifra e o isolamento de runtime', async t => {
+  const { db, alfa, a } = await cenario(t);
+  await transacao(db, async b => {
+    const { chaves } = configuracaoDeChaves({ obrigatoria: true });
+    let versao = 1;
+    while (Object.hasOwn(chaves, versao)) versao++;
+    await b.um("select set_config('yf.chaves_dados',$1,true), set_config('yf.versao_chave_dados',$2,true)",
+      [JSON.stringify({ ...chaves, [versao]: randomBytes(32).toString('hex') }), String(versao)]);
+    const nova = await transacoes.criar(b, {
+      conta_id: alfa.conta_id, data: '2026-12-08', descricao: 'Com chave rotacionada', valor_centavos: -123,
+    });
+    await b.executar('set local role yf_runtime');
+    assert.deepEqual(await b.um("select rolsuper, rolbypassrls from pg_roles where rolname = current_user"),
+      { rolsuper: false, rolbypassrls: false });
+    assert.deepEqual(await b.todos(`
+      select transacao_id, data from transacoes where transacao_id = any($1::bigint[]) order by transacao_id
+    `, [[a, nova.transacao_id]]), await b.todos(`
+      select transacao_id, dados ->> 'data' as data from v_transacoes_recorte
+        where transacao_id = any($1::bigint[]) order by transacao_id
+    `, [[a, nova.transacao_id]]));
+
+    const leituras = ["select data from transacoes where transacao_id = $1",
+      "select dados ->> 'data' from v_transacoes_recorte where transacao_id = $1"];
+    for (const [envelope, codigo] of [
+      ["decode('0102', 'hex')", '22000'],
+      ['set_byte(set_byte(set_byte(_yf_conteudo, 1, 0), 2, 0), 3, 0)', '55000'],
+      ['set_byte(_yf_conteudo, octet_length(_yf_conteudo) - 1, get_byte(_yf_conteudo, octet_length(_yf_conteudo) - 1) # 1)', '22000'],
+      ['(select _yf_conteudo from _yf_transacoes where transacao_id = $2)', '22000'],
+    ]) {
+      for (const sql of leituras) {
+        await assert.rejects(transacao(b, async s => {
+          const ids = envelope.includes('$2') ? [a, nova.transacao_id] : [a];
+          await s.executar(`update _yf_transacoes set _yf_conteudo = ${envelope} where transacao_id = $1`, ids);
+          await s.um(sql, [a]);
+        }), { code: codigo });
+      }
+    }
+    await b.um("select set_config('yf.escopo','tenant_teste-escopo-incompativel',true)");
+    assert.deepEqual(await b.todos("select dados from v_transacoes_recorte"), []);
+  });
+});
+
+test('GET de Extrato usa o recorte e mantém os totais com transferências e categorias', async t => {
+  const srv = await servidorDeTeste();
+  t.after(() => srv.fechar());
+  const { db } = srv;
+  const conta = await contaCorrente(db, 'Conta de recorte');
+  const essencial = await db.um("select categoria_id from categorias where tipo = 'despesa' and essencial = 1 limit 1");
+  const transferencia = await db.um("select categoria_id from categorias where tipo = 'transferencia' limit 1");
+  const criar = (dia, valor, extra = {}) => transacoes.criar(db, {
+    conta_id: conta.conta_id, data: '2026-12-' + dia, descricao: 'Movimento ' + dia, valor_centavos: valor, ...extra,
+  });
+  await criar('01', -5000, { categoria_id: essencial.categoria_id });
+  await criar('02', -2000, { metodo: 'transferencia_interna' });
+  await criar('03', -1000, { categoria_id: transferencia.categoria_id });
+  await criar('04', -300);
+  await criar('05', 600);
+
+  const consultas = [];
+  const todos = db.todos;
+  db.todos = async function(sql, params) {
+    consultas.push(sql);
+    return todos.call(this, sql, params);
+  };
+  const filtro = { de: '2026-12-01', ate: '2026-12-04', limite: 2 };
+  let resposta;
+  try { resposta = await srv.pedir('/api/transacoes?' + new URLSearchParams(filtro)); }
+  finally { db.todos = todos; }
+  assert.equal(resposta.status, 200);
+  assert.ok(consultas.some(sql => sql.includes('from v_transacoes_recorte')));
+  assert.deepEqual(resposta.corpo.linhas.map(l => l.descricao), ['Movimento 04', 'Movimento 03']);
+  assert.deepEqual(resposta.corpo.totais, await transacoes.totais(db, filtro));
+  assert.equal(resposta.corpo.total, 4);
+  assert.equal(resposta.corpo.totais.resultado, -5300);
+  assert.equal(resposta.corpo.totais.transferencias, -3000);
+  assert.ok(resposta.corpo.linhas.every(l => !Object.hasOwn(l, 'dados')));
 });

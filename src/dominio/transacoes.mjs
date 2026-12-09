@@ -280,6 +280,21 @@ const ORDENS = {
   criado_em: 'criado_em',
 };
 
+const FONTE_RECORTE = `v_transacoes_recorte r
+  cross join lateral jsonb_to_record(r.dados)
+    aberto(data text, valor_centavos bigint, conciliado smallint, metodo text, origem text, descricao text, criado_em text)`;
+
+// Os mesmos critérios da vista v_transacoes classificam o resultado. A conta
+// referenciada existe por FK e as categorias continuam no escopo do assinante.
+const FONTE_RECORTE_TOTAIS = `(
+  select r.transacao_id, r.conta_id, r.categoria_id, aberto.*,
+         cat.tipo as categoria_tipo, cat.essencial as categoria_essencial,
+         case when r.transferencia_par_id is not null or r.pagamento_de_fatura_id is not null
+                   or cat.tipo = 'transferencia' or aberto.metodo = 'transferencia_interna'
+              then 0 else 1 end as conta_no_resultado
+    from ${FONTE_RECORTE} left join categorias cat using (categoria_id)
+) recorte`;
+
 export async function listar(db, filtro = {}, { incluirTotais = false, entradaCanal = null } = {}) {
   const { where, params } = montarFiltro(filtro, { entradaCanal });
   const colunaOrdem = ORDENS[filtro.ordenar_por] ?? 'data';
@@ -299,6 +314,10 @@ export async function listar(db, filtro = {}, { incluirTotais = false, entradaCa
   const origemPagina = ordenaPeloLancamento && (!where || filtraPeloLancamento) ? 'transacoes' : 'v_transacoes';
 
   return numaIdaSo(db, async () => {
+    // A leitura seletiva é opcional durante a atualização dos schemas.
+    const usarRecorte = origemPagina === 'transacoes' && (where || colunaOrdem === 'data')
+      && Boolean((await db.um("select to_regclass('v_transacoes_recorte') as vista"))?.vista);
+    const fontePagina = usarRecorte ? 'v_transacoes_recorte' : origemPagina;
     let linhas, total, totaisDaPagina;
     if (incluirTotais) {
       // A resposta HTTP precisa da página e de todos os totais do recorte.
@@ -314,7 +333,7 @@ export async function listar(db, filtro = {}, { incluirTotais = false, entradaCa
         `with filtradas as materialized (
            select transacao_id, ${colunaOrdem} as ordem, valor_centavos,
                   conta_no_resultado, categoria_tipo, categoria_essencial, categoria_id, conciliado
-             from v_transacoes ${where} ${ordemRecorte}
+             from ${usarRecorte ? FONTE_RECORTE_TOTAIS : 'v_transacoes'} ${where} ${ordemRecorte}
          ), pagina as (
            select transacao_id, ordem from filtradas
             ${ordemPagina}
@@ -334,9 +353,10 @@ export async function listar(db, filtro = {}, { incluirTotais = false, entradaCa
       // Na view cifrada o predicado pode precisar decifrar todo o extrato.
       // Materializa só IDs/ordem uma vez: página e total leem o mesmo conjunto,
       // em vez de pagar a busca (inclusive FTS) novamente no count separado.
+      const fonteFiltrada = usarRecorte ? FONTE_RECORTE : fontePagina;
       const registros = await db.todos(
         `with filtradas as materialized (
-           select transacao_id, ${colunaOrdem} as ordem from ${origemPagina} ${where}
+           select transacao_id, ${colunaOrdem} as ordem from ${fonteFiltrada} ${where}
          ), pagina as (
            select * from filtradas order by ordem ${direcao}, transacao_id ${direcao}
             limit ${parametroLimite} offset ${parametroDeslocamento}
@@ -352,9 +372,10 @@ export async function listar(db, filtro = {}, { incluirTotais = false, entradaCa
       linhas = registros.filter(l => l.transacao_id !== null)
         .map(({ __yf_total, ...linha }) => normalizar(linha));
     } else {
+      const expressaoOrdem = usarRecorte ? "dados ->> 'data'" : colunaOrdem;
       linhas = (await db.todos(
         `with pagina as materialized (
-           select transacao_id, ${colunaOrdem} as ordem from ${origemPagina}
+           select transacao_id, ${expressaoOrdem} as ordem from ${fontePagina}
             order by ordem ${direcao}, transacao_id ${direcao}
             limit ${parametroLimite} offset ${parametroDeslocamento}
          )
@@ -362,7 +383,7 @@ export async function listar(db, filtro = {}, { incluirTotais = false, entradaCa
           order by p.ordem ${direcao}, v.transacao_id ${direcao}`,
         [limite, deslocamento],
       )).map(normalizar);
-      const fisica = (await db.um("select to_regclass('_yf_transacoes') as tabela"))?.tabela;
+      const fisica = usarRecorte || (await db.um("select to_regclass('_yf_transacoes') as tabela"))?.tabela;
       const tabela = fisica ? '_yf_transacoes' : 'v_transacoes';
       total = (await db.um(`select count(*)::int as n from ${tabela}`)).n;
     }
