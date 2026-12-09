@@ -1,5 +1,5 @@
 import { inteiro, moeda } from './formato.js';
-import { idiomaAtual, nomeDoCiclo, nomePlano, periodoDeCobranca, seletorIdioma, t } from './idioma.js';
+import { focarSeletorIdioma, idiomaAtual, nomeDoCiclo, nomePlano, periodoDeCobranca, seletorIdioma, t } from './idioma.js';
 import { el, icone, modal, fecharModal, baixarArquivo, aviso } from './componentes.js';
 import { botaoAcao, cartao, seletorDeMercado } from './pecas.js';
 import { TEMAS } from './tema.js';
@@ -126,26 +126,24 @@ export function renderMais(bloqueio, chamarApi, { openFinanceDisponivel = false 
 
 function controleDeIdioma() {
   const erro = el('p', { class: 'campo__erro', role: 'alert' });
+  const status = el('p', { class: 'sr-so-leitor', role: 'status' });
   const seletor = seletorIdioma(async (valor, no) => {
     no.disabled = true;
     erro.textContent = '';
+    status.textContent = t('Salvando idioma…', 'Saving language…');
     try {
       const { salvarIdiomaDoPerfil } = await import('./app.js');
       await salvarIdiomaDoPerfil(valor);
     } catch (e) {
-      no.value = idiomaAtual();
+      no.querySelector(`input[value="${idiomaAtual()}"]`).checked = true;
       erro.textContent = e.message || t('Não foi possível salvar o idioma.', 'Could not save the language.');
       no.disabled = false;
-      no.focus();
+      focarSeletorIdioma(no);
+    } finally {
+      status.textContent = '';
     }
-  });
-  return el('div', { class: 'cartao mais-idioma' }, [
-    el('label', { class: 'campo' }, [
-      el('span', { class: 'campo__rotulo', texto: t('Idioma do app', 'App language') }),
-      seletor,
-    ]),
-    erro,
-  ]);
+  }, { rotuloVisivel: t('Idioma do app', 'App language') });
+  return el('div', { class: 'cartao mais-idioma' }, [seletor, status, erro]);
 }
 
 export function paginaMais(titulo, conteudo, subtitulo = null) {

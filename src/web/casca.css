@@ -91,8 +91,8 @@ body.sem-casca .principal { margin-left: 0; }
   .entrar__cartao { padding: 22px; }
 }
 
-.seletor-idioma { width: auto; max-width: 100%; }
-.entrar__conteudo > .seletor-idioma { margin-bottom: 12px; }
+.entrar__conteudo > .seletor-idioma { margin: 0 auto 12px; }
+.tela-erro .seletor-idioma { margin-block: 12px; }
 
 .folha--cadastro { max-width: none; padding: 0; }
 .cadastro {
@@ -101,14 +101,15 @@ body.sem-casca .principal { margin-left: 0; }
   padding-bottom: 48px;
 }
 .cadastro__topo {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
   min-height: 96px;
 }
 .cadastro__marca {
   display: inline-flex;
+  justify-self: start;
   align-items: center;
   gap: 9px;
   color: var(--texto);
@@ -267,7 +268,8 @@ body.sem-casca .principal { margin-left: 0; }
 .cadastro__stripe { display: flex; justify-content: center; align-items: center; gap: 7px; margin: 0; }
 @media (max-width: 740px) {
   .cadastro { width: min(100% - 32px, 480px); padding-bottom: 24px; }
-  .cadastro__topo { min-height: 76px; gap: 8px; flex-wrap: wrap; padding-block: 8px; }
+  .cadastro__topo { grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content); gap: 8px; padding-block: 8px 16px; }
+  .cadastro__topo > .seletor-idioma { grid-column: 1 / -1; }
   .cadastro__marca { gap: 5px; font-size: 22px; }
   .cadastro__marca svg { width: 32px; height: 32px; }
   .cadastro__corpo { grid-template-columns: 1fr; border-radius: 18px; }

@@ -16,7 +16,7 @@ import { iniciarPrimeiroAcesso } from './primeiro-acesso.js';
 import { criarRenovacao } from './renovacao-sessao.js';
 import { erroDaImportacao } from './diagnosticos-importacao.js';
 import { brl, moeda, inteiro } from './formato.js';
-import { definirIdioma, erroDaApi, idiomaAtual, idiomaValido, nomeCategoria, nomeDoCiclo, periodoDeCobranca, preferenciaLocal, seletorIdioma, t } from './idioma.js';
+import { definirIdioma, erroDaApi, focarSeletorIdioma, idiomaAtual, idiomaValido, nomeCategoria, nomeDoCiclo, periodoDeCobranca, preferenciaLocal, seletorIdioma, t } from './idioma.js';
 
 // ---------------------------------------------------------------------------
 // Token de sessão (ADR-0003: vem no fragmento, não na query)
@@ -626,7 +626,7 @@ function idiomaNaEntrada(montar) {
         if (campo && valores.has(nome)) campo.value = valores.get(nome);
       }
     }
-    conteudo().querySelector('select[name="idioma"]')?.focus();
+    focarSeletorIdioma(conteudo());
   });
 }
 
@@ -643,7 +643,7 @@ export async function salvarIdiomaDoPerfil(idioma) {
   montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.(), mostrarSaida: estaLogado() });
   atualizarAssistenteNaLateral();
   await navegar('mais');
-  conteudo().querySelector('select[name="idioma"]')?.focus();
+  focarSeletorIdioma(conteudo());
 }
 
 async function carregarIdiomaDaConta() {
@@ -938,11 +938,11 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
   return el('div', { class: 'cadastro' }, [
     el('header', { class: 'cadastro__topo' }, [
       el('a', { href: '/', class: 'cadastro__marca' }, [marcaY({ tamanho: 37 }), 'yFinnance']),
-      seletor,
       el('a', {
         href: entrando ? '/?cadastro=1' : '/', class: 'cadastro__link cadastro__alternar',
         texto: entrando ? t('Criar conta', 'Create account') : t('Já tenho uma conta', 'I already have an account'),
       }),
+      seletor,
     ]),
     el('div', { class: 'cadastro__corpo' }, [
       previaDoCadastro(),
@@ -996,7 +996,12 @@ async function iniciar() {
       el('div', { class: 'secao__corpo' }, [
         el('h1', { class: 'secao__titulo', texto: t('Conclua o cadastro pelo Checkout', 'Finish signing up through Checkout') }),
         el('p', { class: 'secao__nota', texto: t('Abra o link de conclusão do Checkout no mesmo navegador em que iniciou a assinatura.', 'Open the Checkout completion link in the same browser you used to start your subscription.') }),
-        seletorIdioma((valor) => { definirIdioma(valor); void iniciar(); }),
+        seletorIdioma(async (valor, seletor) => {
+          seletor.disabled = true;
+          definirIdioma(valor);
+          await iniciar();
+          focarSeletorIdioma(conteudo());
+        }),
       ]),
     ]));
     return;

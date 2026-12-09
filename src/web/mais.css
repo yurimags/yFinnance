@@ -50,8 +50,9 @@
 .mais-voltar:hover { color: var(--texto); text-decoration: none; background: var(--superficie-2); }
 
 .mais-cartao { width: min(100%, 40rem); }
-.mais-idioma { justify-self: start; }
-.mais-idioma .campo__erro:empty { display: none; }
+.mais-idioma { justify-self: start; min-width: 0; max-width: 100%; }
+.mais-idioma .campo__erro { margin: 12px 0 0; }
+.mais-idioma .campo__erro:empty { position: absolute; margin: 0; }
 .mais-cartao > p { margin: 0; color: var(--texto-medio); }
 .mais-cartao > .acao { margin-top: 18px; }
 .mais-cartao > [hidden] { display: none; }

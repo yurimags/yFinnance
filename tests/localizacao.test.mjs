@@ -1,15 +1,34 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { definirIdioma, idiomaAtual, idiomaValido, erroDaApi, nomeCategoria, nomeDoCiclo, periodoDeCobranca, t } from '../src/web/idioma.js';
+import { CHAVE_IDIOMA, definirIdioma, idiomaAtual, idiomaValido, erroDaApi, nomeCategoria, nomeDoCiclo, periodoDeCobranca, seletorIdioma, t } from '../src/web/idioma.js';
 import { csvValor } from '../src/web/componentes.js';
 import { brl, data, dataCurta, mesExtenso, moeda, paraCampo, paraCentavos, percentual } from '../src/web/formato.js';
+import { comDocumento } from './apoio-dom.mjs';
 
 test('aplica pt-BR por padrão e interpola conteúdo sem retraduzir dados pessoais', () => {
   assert.equal(idiomaAtual(), 'pt-BR');
   assert.equal(idiomaValido('en'), false);
   assert.equal(t('Olá, {name}!', 'Hello, {name}!', { name: 'Salário' }), 'Olá, Salário!');
   assert.equal(definirIdioma('fr-FR'), 'pt-BR');
+});
+
+test('o seletor apresenta os nomes no idioma de cada opção e remonta com a preferência escolhida', async () => {
+  try {
+    await comDocumento(({ memoria }) => {
+      const radios = () => seletorIdioma(definirIdioma).querySelectorAll('input');
+      const [portugues, ingles] = radios();
+      assert.equal(portugues.checked, true);
+      assert.equal(portugues.parentNode.textContent, 'Português (Brasil)');
+      assert.equal(portugues.parentNode.querySelector('span').lang, 'pt-BR');
+      assert.equal(ingles.parentNode.textContent, 'English (US)');
+      assert.equal(ingles.parentNode.querySelector('span').lang, 'en-US');
+
+      ingles.eventos.change();
+      assert.equal(memoria.get(CHAVE_IDIOMA), 'en-US');
+      assert.deepEqual(radios().filter(radio => radio.checked).map(radio => radio.value), ['en-US']);
+    });
+  } finally { definirIdioma('pt-BR'); }
 });
 
 test('en-US muda apresentação, preserva centavos e usa a moeda explícita', () => {
