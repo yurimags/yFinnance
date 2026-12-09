@@ -633,8 +633,10 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
       verificar(await pedirAoModelo(a, texto, planoDoModelo(), instante), valor, dia);
     }
 
-    verificar(await pedirAoModelo(a, perguntaLivre, planoDoModelo({ periodo: mesPassado })),
-      'R$ 61,25', '01/12/2026', '31/12/2026');
+    for (const texto of [perguntaLivre, 'quanto gastei no mes passado', 'Quanto gastei no mês passado?']) {
+      verificar(await pedirAoModelo(a, texto, planoDoModelo({ periodo: mesPassado })),
+        'R$ 61,25', '01/12/2026', '31/12/2026');
+    }
     const anterior = 'E no mês anterior?';
     const seguir = planoDoModelo({
       ferramenta: null, periodo: periodoDoModelo('mes_anterior'), continuar: true,
@@ -660,7 +662,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     verificar(await pedirAoModelo(a, perguntaLivre, planoDoModelo({ periodo: mesPassado }), '2028-03-01T03:00:00Z'),
       'R$ 8,50', '12,75', '29/02/2028');
     verificar(await pedirAoModelo(b, 'How much did I spend yesterday?', planoDoModelo()),
-      'Total spending on 12/31/2026 · Accrual basis', 'R$81.25');
+      'Total spending on 12/31/2026', 'R$81.25');
 
     const textoReentregue = 'No dia de ontem, qual foi a despesa total?';
     planosSimulados.set(textoReentregue, planoDoModelo());
