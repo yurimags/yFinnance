@@ -132,7 +132,7 @@ test('DoD — nenhuma URL externa no código, fora das saídas declaradas', () =
     ['src/integracoes/telegram.mjs', /api\.telegram\.org/],
     ['src/integracoes/ia.mjs', /api\.anthropic\.com/],
     ['src/integracoes/meta-mensagens.mjs', /^https:\/\/(?:graph\.facebook\.com|wa\.me\/|ig\.me\/m\/)$/],
-    ['src/integracoes/ia-comprovantes.mjs', /^https:\/\/openrouter\.ai\/api\/v1\/chat\/completions$/],
+    ['src/integracoes/openrouter.mjs', /^https:\/\/openrouter\.ai\/api\/v1\/chat\/completions$/],
     ['src/dominio/telegram-vinculo.mjs', /^https:\/\/t\.me\/$/],
     // A TERCEIRA saída, e a primeira que não é opt-in: cobrança (ADR-0042).
     // Ela não fica atrás de um `.env` opcional como as duas acima — no modo
@@ -197,6 +197,7 @@ test('DoD — só os módulos de integração chamam a rede', () => {
     'src/integracoes/ia.mjs',
     'src/integracoes/stripe.mjs',
     'src/integracoes/email-cadastro.mjs',
+    'src/integracoes/openrouter.mjs',
     'src/integracoes/meta-mensagens.mjs',
   ]);
   const infracoes = [];
