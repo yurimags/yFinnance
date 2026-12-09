@@ -59,6 +59,7 @@ import * as stripe from '../integracoes/stripe.mjs';
 import * as cobranca from '../cobranca.mjs';
 import * as cadastro from './cadastro.mjs';
 import * as adesao from './adesao.mjs';
+import * as trocaPlano from './troca-plano.mjs';
 import * as log from '../core/log.mjs';
 import { comCicloTenant, lerComCicloTenant } from '../core/ciclo-tenant.mjs';
 import { ambienteHospedado } from '../core/ambiente-hospedado.mjs';
@@ -743,13 +744,14 @@ rota('POST', '/api/assinaturas/provisionar', ({ db }) => assinaturas.provisionar
  * daquele assinante abre o portal dele. O `customer` NUNCA vem do cliente — sai
  * da linha do registro, que só o webhook escreve.
  *
- * A URL de retorno é derivada do próprio subdomínio, e não configurada: uma
- * variável a mais seria mais uma coisa a divergir do `Host` real.
+ * A URL volta para o domínio público configurado e para a conta autenticada.
  */
 rota('GET', '/api/cobranca/minha-assinatura', adesao.consultarCobranca, { status: 200 });
 rota('POST', '/api/cobranca/adesao', adesao.abrirAdesao, { status: 200 });
 rota('POST', '/api/cobranca/adesao/concluir', adesao.confirmarAdesao, { status: 200 });
 rota('POST', '/api/cobranca/adesao/encerrar', adesao.encerrarAdesao, { status: 200 });
+rota('POST', '/api/cobranca/trocar-plano', args =>
+  trocaPlano.abrirTroca(args, args.ctx.resolvedor ? adesao.retornoDoPortal(args.ctx) : null), { status: 200 });
 
 rota('POST', '/api/cobranca/portal', async ({ ctx, db, req, usuario }) => {
   if (!ctx.registro || !ctx.assinante) {
@@ -779,9 +781,7 @@ rota('POST', '/api/cobranca/portal', async ({ ctx, db, req, usuario }) => {
     chave: configuracao?.chaveSecreta ?? '',
     customerId, configuracaoUsd,
     locale,
-    retornoUrl: ctx.resolvedor.origemCadastro
-      ? ctx.resolvedor.origemCadastro + '/?conta=' + ctx.tenant
-      : `https://${ctx.tenant}.${ctx.resolvedor.dominio}/`,
+    retornoUrl: adesao.retornoDoPortal(ctx),
     // `undefined` cai no default do módulo, que é o `fetch` de verdade. É por
     // aqui que o teste injeta um duplo e nenhuma conta real é tocada.
     buscar: ctx.buscarStripe ?? undefined,
@@ -1055,9 +1055,10 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   }
 
   const origemCadastro = ctx.resolvedor?.origemCadastro;
-  // Cada Checkout público deve pertencer à origem que pode provisioná-lo.
+  // O Stripe ainda pode entregar eventos dos Checkouts emitidos no host anterior.
   const configuracao = stripeDoEvento?.livemode === false || stripeDoEvento?.cadastroLive
-    ? { ...stripeDoEvento, origem: origemCadastro } : stripeDoEvento;
+    ? { ...stripeDoEvento, origem: origemCadastro,
+      origensAlternativas: cadastro.origensAlternativasDoCadastro(ctx.resolvedor) } : stripeDoEvento;
   const permitirNovoCadastro = origemCadastro
     ? cadastro.permiteNovoCadastro(ctx.stripe, stripeDoEvento)
     : stripeDoEvento === ctx.stripe || !ctx.stripe.cadastroLive;

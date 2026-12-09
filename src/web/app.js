@@ -640,7 +640,7 @@ export async function salvarIdiomaDoPerfil(idioma) {
     estado.assinaturaBloqueada.mensagem = erroDaApi(estado.assinaturaBloqueada.mensagemOriginal, 402);
   }
   localizarPagina();
-  montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.() });
+  montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.(), mostrarSaida: estaLogado() });
   atualizarAssistenteNaLateral();
   await navegar('mais');
   conteudo().querySelector('select[name="idioma"]')?.focus();
@@ -1024,7 +1024,7 @@ async function iniciarApp() {
   await carregarIdiomaDaConta();
   localizarPagina();
   document.body.classList.remove('sem-casca');
-  montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.() });
+  montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.(), mostrarSaida: estaLogado() });
   if (!eventosInstalados) {
     atalhos();
     document.querySelector('.pular')?.addEventListener('click', (ev) => {

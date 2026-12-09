@@ -183,6 +183,16 @@ test('Perfil oferece WhatsApp só após a liberação explícita e mantém Insta
   assert.ok(!visiveis.includes('#/instagram'));
 }));
 
+test('Perfil oferece Sair no cartão da conta mesmo com a assinatura bloqueada', () => comDocumento(async ({ todos }) => {
+  for (const bloqueio of [null, { mensagem: 'Assinatura vencida' }]) {
+    const perfil = mais.renderMais(bloqueio, null);
+    const saidas = todos(perfil).filter(no => no.attrs.href === '#/sair');
+    assert.equal(saidas.length, 1);
+    assert.ok(saidas[0].classList.contains('perfil-cartao__sair'));
+    assert.match(saidas[0].textContent, /Sair/);
+  }
+}));
+
 test('atalho direto para WhatsApp indisponível não consulta histórico', () => comDocumento(async () => {
   await assert.rejects(mais.renderWhatsApp(async (rota) => {
     assert.equal(rota, '/api/assistente');
@@ -359,4 +369,37 @@ test('Telegram mantém somente as ações de revogação e o histórico após do
     ['/api/assistente/telegram/ia', { metodo: 'PUT', corpo: { ativa: false } }],
     ['/api/assistente/telegram/vinculo', { metodo: 'DELETE' }],
   ]);
+}));
+
+test('Minha assinatura indica o preço vigente e abre a confirmação da troca para o ciclo selecionado', () => comDocumento(async ({ todos }) => {
+  const anterior = globalThis.location;
+  const destinos = [];
+  globalThis.location = { search: '', assign: url => destinos.push(url) };
+  try {
+    const chamadas = [];
+    const planos = ['basico', 'plus'].flatMap((nivel, i) => [
+      { nivel, id: nivel + '-mes', intervalo: 'month', intervalo_total: 1, moeda: 'brl', centavos: [1190, 1690][i] },
+      { nivel, id: nivel + '-ano', intervalo: 'year', intervalo_total: 1, moeda: 'brl', centavos: [11290, 15990][i] },
+    ]);
+    const pagina = await mais.renderMinhaAssinatura(async (rota, opcoes) => {
+      chamadas.push([rota, opcoes]);
+      if (rota !== '/api/cobranca/minha-assinatura') return { url: 'https://billing.stripe.com/p/session/fixture' };
+      return { atual: { plano: 'basico', moeda: 'brl', centavos: 1190, intervalo: 'month', intervalo_total: 1 },
+        oferta: { planos }, pode_aderir: false,
+        troca: { preco_atual: 'basico-mes', precos: ['basico-ano', 'plus-ano'] } };
+    });
+    const achar = predicado => todos(pagina).find(predicado);
+    assert.equal(achar(no => no.tagName === 'button' && no.textContent === 'Seu plano atual').disabled, true);
+    assert.equal(achar(no => no.tagName === 'button' && no.textContent === 'Trocar para Plus').disabled, true);
+    achar(no => no.tagName === 'input' && no.attrs.value === 'year-1').eventos.change();
+    const plus = achar(no => no.tagName === 'button' && no.textContent === 'Trocar para Plus');
+    assert.equal(plus.disabled, false);
+    assert.match(plus.attrs['aria-label'], /anual/i);
+    await plus.eventos.click();
+    assert.deepEqual(chamadas.at(-1), ['/api/cobranca/trocar-plano', { metodo: 'POST', corpo: { plano: 'plus-ano' } }]);
+    assert.deepEqual(destinos, ['https://billing.stripe.com/p/session/fixture']);
+  } finally {
+    if (anterior === undefined) delete globalThis.location;
+    else globalThis.location = anterior;
+  }
 }));

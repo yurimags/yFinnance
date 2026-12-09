@@ -34,6 +34,7 @@ import { fechar } from '../src/core/banco.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as stripe from '../src/integracoes/stripe.mjs';
 import { CONFIRMACAO_EXCLUSAO } from '../src/core/exclusao.mjs';
+import { retornoDoPortal } from '../src/http/adesao.mjs';
 import {
   registroMigrado, fecharBanco, prepararDeTeste, resolvedorDeTeste, fecharResolvedor,
 } from './ajuda.mjs';
@@ -42,6 +43,13 @@ const DOMINIO = 'yfinnance.exemplo.com';
 const SEGREDO_PROV = 'z'.repeat(SEGREDO_MINIMO);
 const SENHA = 'uma senha bem longa 123';
 const CAMINHO = '/api/cobranca/portal';
+
+test('PORTAL: o domínio pago volta à conta na tela Minha assinatura', () => {
+  const tenant = 't-exemplo';
+  const origemCadastro = 'https://hml.pagado.example';
+  const retorno = retornoDoPortal({ tenant, resolvedor: { origemCadastro } });
+  assert.equal(retorno, origemCadastro + '/?conta=' + tenant + '#/minha-assinatura');
+});
 
 let servidor;
 let porta;

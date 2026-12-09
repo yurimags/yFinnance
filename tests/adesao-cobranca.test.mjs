@@ -48,6 +48,7 @@ async function conferirAdesao(t, { mercado, moeda, precoVendido }) {
   });
   let sessao;
   let sessoesCriadas = 0;
+  let divergenciasDeRetorno = 0;
   let perderPrimeiraResposta = true;
   const sessoesPorChave = new Map();
   const ctx = {
@@ -88,7 +89,10 @@ async function conferirAdesao(t, { mercado, moeda, precoVendido }) {
       const chave = opcoes.headers['Idempotency-Key'];
       assert.match(chave, /yf-adesao/);
       if (sessoesPorChave.has(chave)) {
-        assert.equal(opcoes.body, sessoesPorChave.get(chave), 'retomada usa os parâmetros originais no Stripe');
+        if (opcoes.body !== sessoesPorChave.get(chave)) {
+          divergenciasDeRetorno++;
+          return Response.json({ error: { type: 'idempotency_error' } }, { status: 400 });
+        }
         return Response.json(sessao);
       }
       sessoesPorChave.set(chave, opcoes.body);
@@ -120,9 +124,16 @@ async function conferirAdesao(t, { mercado, moeda, precoVendido }) {
   await assert.rejects(abrirAdesao({ ...arg, usuario: { sub: 100_000_000 } }), { status: 403 });
   await assert.rejects(async () => abrirAdesao({ ...arg, ctx: { ...ctx, stripe: { ...stripe, livemode: false } } }), { status: 404 });
   await assert.rejects(abrirAdesao(argIngles), /resposta do Stripe perdida/);
+  if (mercado === 'BR') {
+    req.headers.host = 'dominio-pago.example.test';
+    ctx.resolvedor.origemCadastro = 'https://' + req.headers.host;
+    ctx.resolvedor.hostsCadastroAlternativos = [new URL(origem).host];
+  }
   const paralelas = await Promise.all([abrirAdesao(arg), abrirAdesao(arg)]);
   assert.deepEqual(paralelas[0], paralelas[1]);
   assert.equal(sessoesCriadas, 1);
+  assert.equal(divergenciasDeRetorno, mercado === 'BR' ? 1 : 0);
+  assert.equal(new URL(sessao.success_url).origin, origem);
   await assert.rejects(abrirAdesao({ ...arg, corpo: { mercado, plano: mercado === 'US' ? 'price_ub1' : 'price_b1' } }), { status: 409 });
   assert.deepEqual(await confirmarAdesao(arg), { concluida: false });
   await assert.rejects(conferirExclusao(ctx, anterior), { status: 409 });
@@ -137,6 +148,7 @@ async function conferirAdesao(t, { mercado, moeda, precoVendido }) {
   }
   await abrirAdesao(arg);
   assert.equal(sessoesCriadas, 2);
+  assert.equal(new URL(sessao.success_url).origin, ctx.resolvedor.origemCadastro);
   if (mercado === 'US') {
     stripe.ofertaUsd = false;
     assert.deepEqual((await consultarCobranca(arg)).pendente, { preco: precoVendido, estado: 'open', mercado });

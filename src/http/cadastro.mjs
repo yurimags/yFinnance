@@ -51,8 +51,8 @@ export function validarMercado(plano, mercado = 'BR', { vinculadoUsd = false } =
   return mercado;
 }
 
-function opcoes({ ctx, req }, { checkout, permitirHostAlternativo = false } = {}) {
-  const origem = origemDoCadastro({ ctx, req }, { permitirHostAlternativo });
+function opcoes({ ctx, req }, { checkout, permitirHostAlternativo, preservarSessao } = {}) {
+  const origem = origemDoCadastro({ ctx, req }, { permitirHostAlternativo, preservarSessao });
   const principal = ctx.stripe;
   const id = typeof checkout === 'string' ? checkout : '';
   // Uma sessão sandbox antiga ainda pode concluir para uma conta já registrada.
@@ -68,13 +68,25 @@ function opcoes({ ctx, req }, { checkout, permitirHostAlternativo = false } = {}
   return { plano, origem, chave: plano.chaveSecreta, buscar: ctx.buscarStripe ?? undefined };
 }
 
-function origemDoCadastro({ ctx, req }, { permitirHostAlternativo = false } = {}) {
+export function origensAlternativasDoCadastro(resolvedor) {
+  return resolvedor?.origemCadastro
+    ? (resolvedor.hostsCadastroAlternativos ?? []).map((host) => 'https://' + host)
+    : [];
+}
+
+function origensDeCadastro(resolvedor) {
+  return [resolvedor.origemCadastro, ...origensAlternativasDoCadastro(resolvedor)];
+}
+
+function origemDoCadastro({ ctx, req }, { preservarSessao = false, permitirHostAlternativo = preservarSessao } = {}) {
   const origem = ctx.resolvedor?.origemCadastro;
   const host = req.headers.host;
   const hostAlternativo = permitirHostAlternativo && ctx.resolvedor?.hostsCadastroAlternativos?.includes(host);
   if (!origem || !ctx.registro || (host !== new URL(origem).host && !hostAlternativo)) {
     throw erro(404, 'cadastro indisponível neste endereço');
   }
+  // A prova e o cookie de Checkout permanecem no navegador e host originais.
+  if (preservarSessao && hostAlternativo && host !== new URL(origem).host) return 'https://' + host;
   return origem;
 }
 
@@ -194,7 +206,7 @@ function resumoDaConfirmacao(cadastro) {
 }
 
 export async function estadoEmail({ ctx, req }) {
-  origemDoCadastro({ ctx, req });
+  origemDoCadastro({ ctx, req }, { preservarSessao: true });
   return resumoDaConfirmacao(await confirmacao.porProva(ctx.registro, lerCookie(req, COOKIE_EMAIL), agora(ctx)));
 }
 
@@ -239,15 +251,15 @@ export async function solicitarEmail({ ctx, req, corpo }) {
 }
 
 export async function confirmarEmail({ ctx, req, corpo }) {
-  origemDoCadastro({ ctx, req });
+  origemDoCadastro({ ctx, req }, { preservarSessao: true });
   const confirmada = await confirmacao.consumirToken(ctx.registro, corpo?.token, agora(ctx));
   if (!confirmada) throw erro(400, 'Este link é inválido ou expirou. Solicite outro e-mail.');
   return { ...resumoDaConfirmacao(confirmada.cadastro), __cookie: cookieEmail(confirmada.prova) };
 }
 
 export async function abrirCheckout({ ctx, req }) {
-  const { plano, ...configuracao } = opcoes({ ctx, req });
   const prova = lerCookie(req, COOKIE_EMAIL);
+  const { plano, ...configuracao } = opcoes({ ctx, req }, { preservarSessao: Boolean(prova) });
   const confirmada = await confirmacao.porProva(ctx.registro, prova, agora(ctx));
   if (!confirmada) throw erro(403, 'Confirme seu e-mail antes de continuar para o Checkout.');
   const contaLegada = await resolverEmailLegado(ctx, confirmada.email);
@@ -279,6 +291,10 @@ export async function abrirCheckout({ ctx, req }) {
     const priceId = cadastro.plano;
     const esperado = await validarPrecoOfertado(plano, priceId, configuracao, mercado, { legado: true });
     const moeda = mercado === 'US' ? 'usd' : undefined;
+    const cancelar = (origem) => origem + '/?cadastro=1' + (moeda ? '&mercado=US' : '');
+    const destinosAlternativos = origensDeCadastro(ctx.resolvedor)
+      .filter((origem) => origem !== configuracao.origem)
+      .map((origem) => ({ retorno: origem + '/?checkout={CHECKOUT_SESSION_ID}', cancelar: cancelar(origem) }));
     if (!cliente) {
       const criado = await stripe.criarClienteDeCadastro({ ...configuracao, email: cadastro.email, referencia });
       if (!/^cus_[A-Za-z0-9]+$/.test(criado?.id ?? '') || criado.livemode !== plano.livemode
@@ -295,7 +311,7 @@ export async function abrirCheckout({ ctx, req }) {
     for (let tentativa = 0; tentativa < 3; tentativa += 1) {
       const criada = await stripe.criarCheckout({
         ...configuracao, priceId, moeda, cliente, referencia, tentativa: sessao?.id,
-        cancelar: moeda ? configuracao.origem + '/?cadastro=1&mercado=US' : undefined,
+        cancelar: cancelar(configuracao.origem), destinosAlternativos,
         chavePorPreco: Boolean(esperado), dias: plano.diasDeTeste,
         impostoAutomatico: plano.impostoAutomatico, locale: stripe.localeDoApp(cadastro.idioma),
       });
@@ -332,9 +348,12 @@ export async function abrirCheckout({ ctx, req }) {
 }
 
 export async function concluir({ ctx, req, corpo }) {
-  const { plano, ...configuracao } = opcoes({ ctx, req }, { checkout: corpo?.checkout });
   const provaLegada = lerProva(req)?.prova;
-  const confirmado = await confirmacao.porProva(ctx.registro, lerCookie(req, COOKIE_EMAIL), agora(ctx));
+  const provaEmail = lerCookie(req, COOKIE_EMAIL);
+  const { plano, ...configuracao } = opcoes({ ctx, req }, {
+    checkout: corpo?.checkout, preservarSessao: Boolean(provaEmail || provaLegada),
+  });
+  const confirmado = await confirmacao.porProva(ctx.registro, provaEmail, agora(ctx));
   if (!confirmado && !provaLegada) throw erro(403, 'Reabra o cadastro no navegador em que iniciou o Checkout.');
   auth.validarSenha(corpo?.senha);
   const sessao = await stripe.consultarCheckout({ ...configuracao, id: corpo?.checkout });
@@ -346,7 +365,9 @@ export async function concluir({ ctx, req, corpo }) {
   const provaConfere = vinculo === undefined
     ? provaLegada && tokensIguais(referencia(provaLegada), sessao?.client_reference_id)
     : vinculo && confirmado?.id === vinculo.id && confirmado.prova_hash === vinculo.prova_hash;
-  if (!stripe.checkoutDoPlano(sessao, { ...plano, origem: configuracao.origem }) || sessao.status !== 'complete'
+  const origens = { origem: ctx.resolvedor.origemCadastro,
+    origensAlternativas: origensAlternativasDoCadastro(ctx.resolvedor) };
+  if (!stripe.checkoutDoPlano(sessao, { ...plano, ...origens }) || sessao.status !== 'complete'
     || !['paid', 'no_payment_required'].includes(sessao.payment_status)
     || !provaConfere
     || !['active', 'trialing'].includes(sessao?.subscription?.status)

@@ -225,6 +225,23 @@ export function configHospedado(env = process.env) {
       stripe.portalUsd = portalUsd;
     }
   }
+
+  const portaisTroca = {};
+  for (const [moeda, nome, catalogo] of [
+    ['brl', 'STRIPE_TROCA_PLANOS_BRL_PORTAIS', stripe.precosBasico && stripe.precosPlus],
+    ['usd', 'STRIPE_TROCA_PLANOS_USD_PORTAIS', stripe.precosBasicoUsd && stripe.precosPlusUsd],
+  ]) {
+    const valor = String(env[nome] ?? '').trim();
+    if (!valor) continue;
+    const ids = valor.split(',').map(id => id.trim());
+    if (!catalogo || ids.length !== 8 || ids.some(id => !/^bpc_[A-Za-z0-9]+$/.test(id))) {
+      faltando.push(nome + ' exige oito IDs de Portal para os preços Básico e Plus na ordem do catálogo');
+    } else {
+      portaisTroca[moeda] = ids;
+    }
+  }
+  if (Object.keys(portaisTroca).length) stripe.portaisTroca = portaisTroca;
+
   if (webhookSecrets.length === 0) {
     faltando.push('STRIPE_WEBHOOK_SECRET (o segredo do endpoint de webhook — sem ele nenhum pagamento é reconhecido)');
   } else if (webhookSecrets.some(s => !/^whsec_[A-Za-z0-9_]{26,}$/.test(s))) {

@@ -61,8 +61,6 @@ const preferencias = () => [
   dados(),
   ['aparencia', 'paleta', t('Aparência', 'Appearance'), t('Escolha como você quer ver o app.', 'Choose how the app looks.')],
 ];
-const saida = () => ['sair', 'sair', t('Sair', 'Sign out'), t('Encerre a sessão neste navegador.', 'Sign out of this browser.')];
-
 function entradaDoPerfil([rota, simbolo, titulo, detalhe]) {
   return el('li', {}, [el('a', { class: 'mais-entrada', href: `#/${rota}` }, [
     el('span', { class: 'mais-entrada__icone' }, [icone(simbolo, { tamanho: 22 })]),
@@ -81,6 +79,9 @@ function cartaoDoPerfil() {
   const email = el('span', { class: 'perfil-cartao__email', hidden: true });
   const raiz = el('section', { class: 'perfil-cartao', 'aria-label': t('Sua conta', 'Your account') }, [
     avatar, el('span', { class: 'perfil-cartao__texto' }, [nome, email]),
+    el('a', { class: 'perfil-cartao__sair', href: '#/sair' }, [
+      icone('sair', { tamanho: 18 }), t('Sair', 'Sign out'),
+    ]),
   ]);
   // Import tardio: mais.js também é lido pelos testes de casca, fora do navegador.
   import('./app.js').then(({ api }) => api('/api/auth/eu')).then((eu) => {
@@ -101,8 +102,8 @@ export function renderMais(bloqueio, chamarApi, { openFinanceDisponivel = false 
   const openFinance = ['open-finance', 'contas', 'Open Finance',
     t('Gerencie autorizações e consulte extratos por banco.', 'Manage authorizations and view statements by bank.')];
   const grupos = bloqueio
-    ? [[assinatura(), ['meus-dados', 'arquivo', t('Meus dados', 'My data'), t('Veja as opções para baixar seus dados.', 'See your data download options.')], saida()]]
-    : [[...organizacaoPerfil(), ...(openFinanceDisponivel ? [openFinance] : []), assinatura()], [...preferencias(), saida()]];
+    ? [[assinatura(), ['meus-dados', 'arquivo', t('Meus dados', 'My data'), t('Veja as opções para baixar seus dados.', 'See your data download options.')]]]
+    : [[...organizacaoPerfil(), ...(openFinanceDisponivel ? [openFinance] : []), assinatura()], preferencias()];
   const titulos = bloqueio ? [t('Sua assinatura', 'Your subscription')] : titulosDosGrupos();
   const listas = grupos.map(itens => el('ul', { class: 'cartao mais-lista' }, itens.map(entradaDoPerfil)));
   if (!bloqueio && chamarApi) {
@@ -420,7 +421,7 @@ function matrizDaAssinatura(niveis) {
   ]);
 }
 
-function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
+function compararAssinaturas({ oferta, podeAderir, pendente, iniciar, troca, trocar }) {
   const precos = oferta?.planos ?? (oferta?.plano ? [oferta.plano] : []);
   if (!precos.length) return el('p', { role: 'status', texto: t('Os planos estão indisponíveis no momento.', 'Plans are currently unavailable.') });
 
@@ -433,7 +434,10 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
     const chave = chaveDoCiclo(p);
     if (!ciclos.has(chave)) ciclos.set(chave, p.nome);
   }
-  let ciclo = ciclos.keys().next().value;
+  const precoAtual = precos.find(preco => preco.id === troca?.preco_atual);
+  const elegiveis = new Set(troca?.precos ?? []);
+  const iniciando = podeAderir && !pendente;
+  let ciclo = precoAtual ? chaveDoCiclo(precoAtual) : ciclos.keys().next().value;
   const seletor = el('fieldset', { class: 'mais-assinatura__ciclos' }, el('legend', { class: 'sr-so-leitor', texto: t('Ciclo de cobrança', 'Billing cycle') }));
   const resumo = el('p', { class: 'sr-so-leitor', role: 'status', 'aria-atomic': 'true' });
   const erro = el('p', { class: 'mais-assinatura__estado mais-assinatura__estado--escolha', role: 'alert' });
@@ -454,12 +458,17 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
     const renovacao = el('p', { class: 'mais-assinatura__renovacao' });
     const economia = el('p', { class: 'mais-assinatura__economia' });
     let preco;
-    const acao = podeAderir && !pendente ? botaoAcao(t('Escolher {nome}', 'Choose {nome}', { nome }), async () => {
+    const disponivel = () => Boolean(preco && (iniciando || elegiveis.has(preco.id)));
+    const escolher = t('Escolher {nome}', 'Choose {nome}', { nome });
+    const alterar = t('Trocar para {nome}', 'Switch to {nome}', { nome });
+    const acao = iniciando || troca ? botaoAcao(iniciando ? escolher : alterar, async () => {
+      if (!disponivel()) return;
       seletor.disabled = true;
       for (const coluna of colunas) if (coluna.acao) coluna.acao.disabled = true;
       erro.textContent = '';
       try {
-        await iniciar(preco.id, oferta.mercado);
+        if (iniciando) await iniciar(preco.id, oferta.mercado);
+        else await trocar(preco.id);
       } catch (e) {
         erro.textContent = e.message;
         if (document.activeElement === document.body) requestAnimationFrame(() => acao.focus());
@@ -479,13 +488,17 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
       economia.textContent = preco?.economia_centavos > 0
         ? t('Economize {valor}', 'Save {valor}', { valor: moedaDaAssinatura(preco.economia_centavos, preco.moeda) }) : '';
       if (acao) {
-        acao.disabled = !preco;
-        acao.setAttribute('aria-label', t('Escolher {nome}, ciclo {ciclo}', 'Choose {nome}, {ciclo} billing', { nome, ciclo: ciclos.get(ciclo).toLowerCase() }));
+        const atual = preco && preco.id === troca?.preco_atual;
+        const rotulo = atual ? t('Seu plano atual', 'Your current plan') : iniciando ? escolher : alterar;
+        acao.disabled = !disponivel();
+        acao.textContent = rotulo;
+        acao.setAttribute('aria-label', t('{acao}, ciclo {ciclo}', '{acao}, {ciclo} billing',
+          { acao: rotulo, ciclo: ciclos.get(ciclo).toLowerCase() }));
       }
       return `${nome}. ${renovacao.textContent}. ${economia.textContent}`;
     };
     return {
-      acao, atualizar, disponivel: () => Boolean(preco),
+      acao, atualizar, disponivel,
       elemento: el('section', { class: `mais-assinatura__plano mais-assinatura__plano--${nivel}` }, [
         el('h3', { texto: nome }),
         el('p', { class: 'mais-assinatura__preco' }, [numero, unidade]),
@@ -515,9 +528,11 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar }) {
   colunas.forEach(coluna => coluna.atualizar());
 
   const dias = oferta?.dias_de_teste;
-  const nota = oferta?.teste
-    ? t('Os preços de homologação são de teste.', 'These are test prices.')
-    : podeAderir
+  const nota = troca
+    ? t('Confira o valor e a data da troca no Stripe antes de confirmar.', 'Review the price and effective date on Stripe before confirming.')
+    : oferta?.teste
+      ? t('Os preços de homologação são de teste.', 'These are test prices.')
+      : podeAderir
       ? t('Você pode aderir ao plano com sua conta atual.', 'You can subscribe with your current account.')
         + (dias === 1 ? t(' O teste grátis dura 1 dia.', ' The free trial lasts 1 day.') : dias > 1
           ? t(' O teste grátis dura {dias} dias.', ' The free trial lasts {dias} days.', { dias: inteiro(dias) }) : '')
@@ -557,6 +572,13 @@ export async function renderMinhaAssinatura(api, bloqueio) {
     location.assign(portal.href);
   }
 
+  async function trocar(preco) {
+    const { url } = await api('/api/cobranca/trocar-plano', { metodo: 'POST', corpo: { plano: preco } });
+    const portal = URL.parse(url);
+    if (portal?.origin !== 'https://billing.stripe.com') throw new Error(t('O Stripe não retornou um endereço válido para trocar de plano.', 'Stripe did not return a valid URL to switch plans.'));
+    location.assign(portal.href);
+  }
+
   async function iniciar(preco, mercado) {
     const { url } = await api('/api/cobranca/adesao', {
       metodo: 'POST', corpo: { plano: preco, ...(mercado === 'US' ? { mercado } : {}) },
@@ -580,7 +602,7 @@ export async function renderMinhaAssinatura(api, bloqueio) {
       comPortal ? botaoAcao(t('Abrir portal de cobrança', 'Open billing portal'), abrirPortal, { secundario: true }) : null,
     ]);
     try {
-      const { atual, atual_indisponivel: indisponivel, oferta, pode_aderir: podeAderir, pendente } =
+      const { atual, atual_indisponivel: indisponivel, oferta, pode_aderir: podeAderir, pendente, troca } =
         await api('/api/cobranca/minha-assinatura' + (mercado ? '?mercado=' + mercado : ''));
       const atualCard = atual ? contrato([
         atual.teste ? t('Modo de teste', 'Test mode') : nomePlano(atual.plano, NIVEIS_ASSINATURA[atual.plano]),
@@ -611,7 +633,7 @@ export async function renderMinhaAssinatura(api, bloqueio) {
       avisoEstado.textContent = '';
       destaque.replaceChildren(...[andamento, avisoEstado,
         podeAderir && !pendente ? seletorDeMercado(oferta, carregar) : null,
-        compararAssinaturas({ oferta, podeAderir, pendente, iniciar }), atualCard,
+        compararAssinaturas({ oferta, podeAderir, pendente, iniciar, troca, trocar }), atualCard,
       ].filter(Boolean));
       if (seletor) destaque.querySelector('select[name="mercado"]')?.focus();
     } catch (e) {

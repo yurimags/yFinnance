@@ -12,6 +12,7 @@ import { fecharBanco, prepararDeTeste, registroMigrado } from './ajuda.mjs';
 
 const host = 'confirmacao.exemplo.test';
 const origem = 'https://' + host;
+const hostPago = 'pago.exemplo.test';
 const email = 'titular@example.test';
 const plano = 'price_confirmacao';
 const emailApi = '/api/cadastro/email';
@@ -98,7 +99,7 @@ async function laboratorio(t, { indisponivel = false } = {}) {
     },
   });
   const { servidor, ctx } = criarServidor(base, {
-    modo: HOSPEDADO, hosts: [host], segredoProvisionamento: 'x'.repeat(SEGREDO_MINIMO),
+    modo: HOSPEDADO, hosts: [host, hostPago], segredoProvisionamento: 'x'.repeat(SEGREDO_MINIMO),
     resolvedor, registro, buscarStripe: stripe.buscar,
     stripe: { priceId: plano, webhookSecret, livemode: false, diasDeTeste: 3, chaveSecreta: 'rk_test_confirmacao_fixture' },
     enviarEmailCadastro: async (mensagem) => {
@@ -119,16 +120,16 @@ async function laboratorio(t, { indisponivel = false } = {}) {
     await fecharBanco(registro);
   });
 
-  function pedir(caminho, { corpo, cookie, assinatura } = {}) {
+  function pedir(caminho, { corpo, cookie, assinatura, destino = host } = {}) {
     return new Promise((resolve, reject) => {
       const dados = corpo === undefined ? null : typeof corpo === 'string' ? corpo : JSON.stringify(corpo);
-      const headers = { Host: host, 'Accept-Language': 'pt-BR' };
+      const headers = { Host: destino, 'Accept-Language': 'pt-BR' };
       if (cookie) headers.Cookie = cookie;
       if (dados !== null) {
         headers['Content-Type'] = 'application/json';
         headers['Content-Length'] = Buffer.byteLength(dados);
         if (assinatura) headers['Stripe-Signature'] = assinatura;
-        else headers.Origin = origem;
+        else headers.Origin = 'https://' + destino;
       }
       const req = http.request({ host: '127.0.0.1', port: porta, path: caminho, method: dados === null ? 'GET' : 'POST', headers }, (res) => {
         let texto = '';
@@ -156,6 +157,10 @@ async function laboratorio(t, { indisponivel = false } = {}) {
     caixa, pedir, registro, stripe, webhook,
     enviar: (destino = email) => pedir(emailApi, { corpo: { email: destino, plano } }),
     confirmar: (token, cookie) => pedir(emailApi + '/confirmar', { corpo: { token }, cookie }),
+    adotarDominioPago: () => {
+      resolvedor.origemCadastro = 'https://' + hostPago;
+      resolvedor.hostsCadastroAlternativos = [host];
+    },
     avancar: ms => { agora += ms; },
     recuperarTransporte: () => { falhaEntrega = null; },
     recusarTransporte: () => {
@@ -239,6 +244,49 @@ test('a confirmação em outro navegador libera Checkout, preserva a retomada e 
   const login = await lab.pedir('/api/cadastro/entrar', { corpo: { email, senha } });
   assert.equal(login.status, 200, JSON.stringify(login.corpo));
   assert.equal(login.corpo.destino, concluido.corpo.destino);
+});
+
+test('a troca canônica preserva o link e o Checkout antigo e emite links novos no domínio pago', async t => {
+  const lab = await laboratorio(t);
+  assert.equal((await lab.enviar()).status, 202);
+  const antigo = linkDaMensagem(lab.caixa);
+  lab.adotarDominioPago();
+
+  const confirmado = await lab.confirmar(antigo.token);
+  assert.equal(confirmado.status, 200);
+  assert.doesNotMatch(confirmado.cookies[0], /domain=/i);
+  const cookie = confirmado.cookies[0].split(';')[0];
+  assert.equal((await lab.pedir(emailApi, { cookie })).corpo.confirmado, true);
+  assert.equal((await lab.pedir(checkoutApi, { corpo: {}, destino: hostPago })).status, 403);
+  assert.equal((await lab.pedir(checkoutApi, { corpo: {}, cookie })).status, 201);
+  const [sessao] = lab.stripe.sessoes.values();
+  assert.equal(sessao.success_url, origem + '/?checkout={CHECKOUT_SESSION_ID}');
+  Object.assign(sessao, { status: 'complete', payment_status: 'no_payment_required',
+    subscription: { id: 'sub_confirmacao', status: 'trialing' } });
+
+  const retornoValido = sessao.success_url;
+  sessao.success_url = retornoValido.replace(host, 'terceiro.exemplo.test');
+  assert.equal((await lab.webhook(sessao, 'dominio_terceiro')).status, 200);
+  assert.equal(await assinantePorEmail(lab.registro, email), null);
+  sessao.success_url = retornoValido;
+  assert.equal((await lab.webhook(sessao, 'dominio_anterior')).status, 200);
+  assert.ok(await assinantePorEmail(lab.registro, email));
+  assert.equal((await lab.pedir('/api/cadastro/concluir', {
+    corpo: { checkout: sessao.id, nome: 'Pessoa', senha: 'uma senha sintética longa' }, cookie,
+  })).status, 201);
+
+  const corpo = { email: 'nova-pessoa@example.test', plano };
+  assert.equal((await lab.pedir(emailApi, { corpo })).status, 404);
+  assert.equal((await lab.pedir(emailApi, { corpo, destino: hostPago })).status, 202);
+  const novo = new URL(lab.caixa.at(-1).url);
+  assert.equal(novo.origin, 'https://' + hostPago);
+  const novoToken = new URLSearchParams(novo.hash.slice(1)).get('confirmar-email');
+  const novaConfirmacao = await lab.pedir(emailApi + '/confirmar', { corpo: { token: novoToken }, destino: hostPago });
+  assert.equal(novaConfirmacao.status, 200);
+  const cookieNovo = novaConfirmacao.cookies[0].split(';')[0];
+  assert.equal((await lab.pedir(checkoutApi, { corpo: {}, cookie: cookieNovo, destino: hostPago })).status, 201);
+  assert.equal([...lab.stripe.sessoes.values()].at(-1).success_url,
+    'https://' + hostPago + '/?checkout={CHECKOUT_SESSION_ID}');
 });
 
 test('expiração, rotação do link e limite de reenvio persistem mesmo sem cookies', async t => {
