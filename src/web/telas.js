@@ -17,6 +17,7 @@ import { renderResumo } from './resumo.js';
 import { renderPlanos } from './planos.js';
 import { renderMais, renderTelegram, renderWhatsApp, renderAparencia, renderMinhaAssinatura, renderMeusDados, renderSair } from './mais.js';
 import { renderAtendimento } from './atendimento.js';
+import { renderOpenFinance } from './open-finance.js';
 import { abrirLancamento } from './lancamento.js';
 import { criarEnvioIdempotente } from './envio-idempotente.js';
 import { renderLancamentos, abasDeLancamentos } from './lancamentos.js';
@@ -39,7 +40,11 @@ export const GRUPOS_MENU = [
   { get titulo() { return tr('Planejar', 'Plan'); }, telas: ['orcamentos'] },
   { get titulo() { return tr('Perfil', 'Profile'); }, telas: ['mais'] },
 ];
-TELAS.mais = { get titulo() { return tr('Perfil', 'Profile'); }, tecla: 'M', icone: 'ajustes', render: () => renderMais(estado.assinaturaBloqueada, api) };
+TELAS.mais = {
+  get titulo() { return tr('Perfil', 'Profile'); }, tecla: 'M', icone: 'ajustes',
+  render: () => renderMais(estado.assinaturaBloqueada, api, { openFinanceDisponivel: estado.info?.open_finance_disponivel === true }),
+};
+TELAS['open-finance'] = { titulo: 'Open Finance', render: () => renderOpenFinance(api) };
 TELAS['minha-assinatura'] = { get titulo() { return tr('Minha assinatura do yFinnance', 'My yFinnance subscription'); }, render: () => renderMinhaAssinatura(api, estado.assinaturaBloqueada) };
 TELAS['meus-dados'] = {
   get titulo() { return tr('Meus dados', 'My data'); },

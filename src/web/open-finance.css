@@ -1,0 +1,34 @@
+.open-finance { width: min(100%, 48rem); }
+.open-finance__paineis { display: grid; gap: 20px; }
+.open-finance__estado { margin-block: 12px; }
+.open-finance__estado:empty { margin: 0; }
+.open-finance__formulario { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; }
+.open-finance__formulario .campo { flex: 1 1 14rem; min-width: 0; }
+.open-finance__formulario select { width: 100%; }
+.open-finance__lista, .open-finance__movimentos { padding: 0; margin: 0; list-style: none; }
+.open-finance__conexao + .open-finance__conexao { border-top: 1px solid var(--contorno); margin-top: 24px; padding-top: 24px; }
+.open-finance__corpo { display: grid; gap: 16px; justify-items: start; }
+.open-finance__cabecalho, .open-finance__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.open-finance__cabecalho h3 { font-size: 21px; margin: 0; overflow-wrap: anywhere; }
+.open-finance__dados { display: grid; gap: 8px 20px; width: 100%; margin: 0; }
+.open-finance__dados > div { min-width: 0; }
+.open-finance__dados dt { color: var(--texto-suave); font-size: 14px; }
+.open-finance__dados dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.open-finance__termo { width: 100%; border-inline-start: 4px solid var(--acao); background: var(--superficie-2); padding: 16px; }
+.open-finance__termo h4 { margin: 0 0 12px; font-size: 18px; }
+.open-finance__termo .open-finance__acoes { margin-top: 16px; }
+.open-finance__revogacao p { margin-top: 0; }
+.open-finance__extrato { width: 100%; border-top: 1px solid var(--contorno); }
+.open-finance__extrato summary { min-height: var(--toque); padding-block: 10px; cursor: pointer; font-weight: 600; }
+.open-finance__linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding-block: 10px; }
+.open-finance__linha + .open-finance__linha { border-top: 1px solid var(--contorno); }
+.open-finance__linha > span:first-child { display: grid; overflow-wrap: anywhere; }
+.open-finance__linha .texto-suave { font-size: 14px; }
+.open-finance__valor { font-weight: 600; }
+@media (min-width: 650px) {
+  .open-finance__dados { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .open-finance__formulario .acao { width: 100%; }
+  .open-finance__linha { grid-template-columns: minmax(0, 1fr); }
+}

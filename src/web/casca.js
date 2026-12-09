@@ -17,10 +17,12 @@ const rotas = new Map([
   ['minha-assinatura', ['mais', 'minha-assinatura']], ['meus-dados', ['mais', 'meus-dados']], ['sair', ['mais', 'sair']],
   ['telegram', ['mais', 'telegram']], ['whatsapp', ['mais', 'whatsapp']],
   ['atendimento', ['mais', 'atendimento']],
+  ['open-finance', ['mais', 'open-finance']],
   ['aparencia', ['mais', 'aparencia']],
   ['mais', ['mais', 'mais']], ['categorias', ['mais', 'categorias']], ['ajustes', ['mais', 'ajustes']], ['contas', ['mais', 'contas']],
 ]);
-export function resolverRota(nome) {
+export function resolverRota(nome, { openFinanceDisponivel = false } = {}) {
+  if (nome === 'open-finance' && !openFinanceDisponivel) nome = 'mais';
   const [area, tela] = rotas.get(nome) ?? rotas.get(ROTA_PADRAO);
   return { area, tela };
 }

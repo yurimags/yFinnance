@@ -274,6 +274,7 @@ async function montarContexto() {
     emailCadastro: cfg.emailCadastro,
     telegram: cfg.telegram,
     loopbackHttp: cfg.loopbackHttp,
+    openFinanceFicticio: cfg.openFinanceFicticio,
   });
 
   return { ctx, manipular: criarManipulador(ctx) };

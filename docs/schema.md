@@ -93,7 +93,7 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 ## Migrations — `tenant`
 
 `src/migrations-pg/tenant/` · aplicado **uma vez por assinante**, dentro de
-`tenant_<slug>`. Versão atual: **v11**
+`tenant_<slug>`. Versão atual: **v12**
 
 | arquivo | o que traz |
 |---|---|
@@ -108,6 +108,7 @@ em silêncio. Estão listadas no §2 do próprio arquivo, uma a uma, com o sinto
 | `009-idempotencia-parcelamentos.sql` | pedidos por usuário, operação e chave, com impressão do corpo e resposta cifrados; reserva e efeito na mesma transação, RLS forçada e replay persistente |
 | `010-idioma-usuario.sql` | preferência de idioma cifrada por usuário, protegida por RLS e removida junto com o usuário |
 | `011-chat-financeiro.sql` | consentimento e contexto efêmero de consultas no Telegram em armazenamento cifrado e com RLS |
+| `012-open-finance.sql` | conexões por titular e extrato fictício cifrado com chave idempotente por conexão, ambos sob RLS |
 
 ⚠️ A numeração de cada conjunto é **independente** e começa em `001`. Os três
 têm um `001-inicial.sql`, e é por isso que `_migrations` ganhou a coluna `alvo`:

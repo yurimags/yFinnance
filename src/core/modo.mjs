@@ -436,6 +436,22 @@ export function configHospedado(env = process.env) {
     faltando.push('YF_DEV_LOOPBACK_HTTP é só para desenvolvimento local e não pode ser declarada num deploy do Vercel ou Netlify');
   }
 
+  const openFinanceFicticio = String(env.YF_OPEN_FINANCE_FICTICIO ?? '').trim() === '1';
+  if (openFinanceFicticio) {
+    const bancos = [env.DATABASE_URL, env.DATABASE_URL_SESSAO, env.YF_DATABASE_URL_PROVISIONAMENTO]
+      .filter(Boolean);
+    const bancoLocal = bancos.every((dsn) => {
+      if (!URL.canParse(dsn)) return false;
+      const url = new URL(dsn);
+      return ['postgres:', 'postgresql:'].includes(url.protocol)
+        && LOOPBACK.test(url.hostname) && !url.searchParams.has('host');
+    });
+    if (!loopbackHttp || env.VERCEL || env.VERCEL_ENV || env.NODE_ENV === 'production'
+        || !hosts.every((host) => LOOPBACK.test(host)) || !bancoLocal) {
+      faltando.push('YF_OPEN_FINANCE_FICTICIO exige HTTP e Postgres de loopback e YF_DEV_LOOPBACK_HTTP=1');
+    }
+  }
+
   if (faltando.length > 0) {
     throw new ErroDeConfiguracao(
       ['o app exige variáveis que não estão definidas:', '', ...faltando.map((f) => `  · ${f}`)].join('\n'),
@@ -461,6 +477,7 @@ export function configHospedado(env = process.env) {
     assinante: assinante || null,
     assinanteLegado: origemCadastro ? assinanteUnico || null : null,
     loopbackHttp,
+    openFinanceFicticio,
   };
 }
 

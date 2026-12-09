@@ -289,8 +289,16 @@ async function fabricarFixturasParametricas({ porta, host, modo, credenciais }) 
     categoria: 'duvida', texto: 'Conversa de teste da varredura.', chave_idempotencia: randomUUID(),
   });
 
+  const openFinance = await buscar('/api/open-finance');
+  const conexoesOpenFinance = '/api/open-finance/conexoes';
+  const { conexao } = await postar(conexoesOpenFinance, { instituicao_id: openFinance.instituicoes[0].id });
+  const caminhoOpenFinance = conexoesOpenFinance + '/' + conexao.id;
+  await postar(caminhoOpenFinance + '/consentir', { aceite: true, termo_versao: conexao.termo_versao });
+  await postar(caminhoOpenFinance + '/sincronizar', {});
+
   return {
     '/api/atendimento/:protocolo': `/api/atendimento/${atendimento.protocolo}`,
+    '/api/open-finance/conexoes/:id/transacoes': caminhoOpenFinance + '/transacoes',
     '/api/contas/:id': `/api/contas/${corrente.conta_id}`,
     '/api/transacoes/:id': `/api/transacoes/${transacao.transacao_id}`,
     '/api/faturas/:id': faturas[0] ? `/api/faturas/${faturas[0].fatura_id}` : null,
@@ -522,6 +530,16 @@ async function varrerMutacoes({ porta, host, modo, credenciais, raiz, sonda, dir
   });
   await chamar('POST /api/atendimento/:protocolo/encerrar', `${conversa}/encerrar`, {});
   await chamar('POST /api/atendimento/:protocolo/avaliacao', `${conversa}/avaliacao`, { nota: 5 });
+
+  const openFinance = await buscar('/api/open-finance');
+  const conexoesOpenFinance = '/api/open-finance/conexoes';
+  const { conexao } = await chamar('POST ' + conexoesOpenFinance, conexoesOpenFinance,
+    { instituicao_id: openFinance.instituicoes[0].id });
+  const caminhoOpenFinance = conexoesOpenFinance + '/' + conexao.id;
+  await chamar('POST ' + conexoesOpenFinance + '/:id/consentir', caminhoOpenFinance + '/consentir',
+    { aceite: true, termo_versao: conexao.termo_versao });
+  await chamar('POST ' + conexoesOpenFinance + '/:id/sincronizar', caminhoOpenFinance + '/sincronizar', {});
+  await chamar('POST ' + conexoesOpenFinance + '/:id/revogar', caminhoOpenFinance + '/revogar', {});
 
   const categoria = await chamar('POST /api/categorias', '/api/categorias',
     { nome: 'Categoria da varredura', tipo: 'despesa' });
@@ -795,7 +813,7 @@ export async function varrer({ sonda } = {}) {
 }
 
 async function varrerHospedado(sonda) {
-  const app = await montarHospedado({ prefixo: 'financas-caminhos-' });
+  const app = await montarHospedado({ prefixo: 'financas-caminhos-', openFinanceFicticio: true });
   try {
     const { visitadas, comParametro, naoGet } = rotasVarridas();
     const vazam = [];

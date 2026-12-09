@@ -46,6 +46,11 @@ export class ErroDeBackup extends Error {
 const RE_BACKUP = /^financas-(\d{8})-(\d{6})(?:-(\d+))?\.sql$/;
 const RE_PRE_MIGRACAO = /^pre-migracao-\d{3}-\d{8}-\d{6}(?:-\d+)?\.sql$/;
 
+// A autorização do provedor e o extrato de leitura não voltam no tempo
+// junto com o livro financeiro. O cache volta a ser preenchido com um novo
+// consentimento depois de restaurar o assinante.
+export const TABELAS_CACHE_OPEN_FINANCE = Object.freeze(['open_finance_conexoes', 'open_finance_transacoes']);
+
 export function garantirDiretorio(dir) {
   fs.mkdirSync(dir, { recursive: true });
   return dir;
@@ -124,7 +129,7 @@ async function copiaDeLinhas(db, agora) {
   return transacao(db, async (b) => {
     const tabelas = {};
     for (const tabela of await tabelasDeUsuario(b)) {
-      if (tabela === '_migrations') continue;
+      if (tabela === '_migrations' || TABELAS_CACHE_OPEN_FINANCE.includes(tabela)) continue;
       const nome = '"' + tabela.replaceAll('"', '""') + '"';
       const colunas = (await b.todos(
         `select a.attname as nome from pg_attribute a
@@ -160,7 +165,7 @@ export async function dumpLogico(db, { agora = new Date() } = {}) {
       // ⛔ `_migrations` fica DE FORA. Quem a preenche é o executor, e trazê-la
       // do dump faria o schema restaurado alegar uma versão que o DDL dele
       // pode não ter — a pior forma de mentira sobre estado de banco.
-      if (t === '_migrations') continue;
+      if (t === '_migrations' || TABELAS_CACHE_OPEN_FINANCE.includes(t)) continue;
 
       // ⛔ O nome da tabela é interpolado, e a única razão de ser seguro é a
       // origem: `tabelasDeUsuario` lê `information_schema` filtrando pelo
@@ -328,7 +333,7 @@ export async function montarExportacao(db, { agora = new Date() } = {}) {
     // A portabilidade do titular não é um resguardo operacional: sessões,
     // deduplicação e verificadores de senha não devem sair neste arquivo.
     // copiaDeLinhas/dumpLogico mantêm os dados necessários à restauração.
-    if (TABELAS_INTERNAS_EXPORTACAO.has(t)) continue;
+    if (TABELAS_INTERNAS_EXPORTACAO.has(t) || TABELAS_CACHE_OPEN_FINANCE.includes(t)) continue;
     // ⛔ O nome da tabela vem de `information_schema` filtrado pelo schema
     // deste handle, nunca de entrada do usuário. Ver `tabelasDeUsuario`.
     dados[t] = (await db.todos(`select * from "${t}"`)).map((linha) => linhaExportavel(linha, new Date(agora)));

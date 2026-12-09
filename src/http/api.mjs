@@ -62,6 +62,10 @@ import * as adesao from './adesao.mjs';
 import * as log from '../core/log.mjs';
 import { comCicloTenant, lerComCicloTenant } from '../core/ciclo-tenant.mjs';
 import { ambienteHospedado } from '../core/ambiente-hospedado.mjs';
+import {
+  criarServicoOpenFinance, FINALIDADE_OPEN_FINANCE, ESCOPO_OPEN_FINANCE,
+  VALIDADE_DIAS_OPEN_FINANCE, TERMO_VERSAO_OPEN_FINANCE,
+} from '../dominio/open-finance.mjs';
 
 export const ROTAS = [];
 
@@ -86,6 +90,55 @@ function chaveDeParcelamento(corpo) {
   }
   return chave;
 }
+
+// ---------------------------------------------------------------------------
+// Open Finance local
+// ---------------------------------------------------------------------------
+
+const openFinance = criarServicoOpenFinance();
+
+function rotaOpenFinance(metodo, caminho, manipular, status = 200) {
+  rota(metodo, '/api/open-finance' + caminho, ({ ctx, db, usuario, params, corpo, query }) => {
+    if (!ctx.openFinanceFicticio) throw new contas.ErroDeDominio('Open Finance indisponível.', { status: 404 });
+    if (!usuario?.sub) throw new contas.ErroDeDominio('Entre na sua conta para acessar o Open Finance.', { status: 401 });
+    return manipular(db, usuario.sub, params, corpo, query);
+  }, { status, caminhoNoLog: '/api/open-finance' + caminho, ocultarFalhasInternas: true });
+}
+
+rotaOpenFinance('GET', '', async (db, usuarioId) => ({
+  modo: 'ficticio',
+  instituicoes: openFinance.instituicoes(),
+  conexoes: await openFinance.listar(db, usuarioId),
+  finalidade: FINALIDADE_OPEN_FINANCE,
+  escopo: ESCOPO_OPEN_FINANCE,
+  validade_dias: VALIDADE_DIAS_OPEN_FINANCE,
+  termo_versao: TERMO_VERSAO_OPEN_FINANCE,
+}));
+
+rotaOpenFinance('POST', '/conexoes', async (db, usuarioId, _params, corpo) => ({
+  conexao: await openFinance.criar(db, usuarioId, { instituicao_id: corpo?.instituicao_id }),
+}), 201);
+
+rotaOpenFinance('POST', '/conexoes/:id/consentir', async (db, usuarioId, { id }, corpo) => ({
+  conexao: await openFinance.consentir(db, usuarioId, id, {
+    aceite: corpo?.aceite,
+    termo_versao: corpo?.termo_versao,
+  }),
+}));
+
+rotaOpenFinance('POST', '/conexoes/:id/sincronizar', (db, usuarioId, { id }) =>
+  openFinance.sincronizar(db, usuarioId, id));
+
+rotaOpenFinance('POST', '/conexoes/:id/revogar', async (db, usuarioId, { id }) => ({
+  conexao: await openFinance.revogar(db, usuarioId, id),
+}));
+
+rotaOpenFinance('GET', '/conexoes/:id/transacoes', async (db, usuarioId, { id }, _corpo, query) => ({
+  transacoes: await openFinance.extrato(db, usuarioId, id, {
+    limite: query.limite === undefined ? undefined : Number(query.limite),
+    antes_de: query.antes_de === undefined ? null : Number(query.antes_de),
+  }),
+}));
 
 // ---------------------------------------------------------------------------
 // Saúde e diagnóstico
@@ -161,6 +214,7 @@ rota('GET', '/api/estado', ({ ctx, db }) => lerComCicloTenant(ctx.tenant, db, as
       ultimo_automatico: ctx.ultimoBackupAutomatico,
     },
     configuracoes: config,
+    open_finance_disponivel: ctx.openFinanceFicticio,
   };
 }), { status: 200 });
 

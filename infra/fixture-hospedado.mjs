@@ -176,7 +176,7 @@ export function pedir({ porta, caminho, metodo = 'GET', host, corpo, corpoCru, t
  * servidor, solta os handles, **derruba os schemas** e remove o diretório
  * temporário. Chame-o em `finally`, sempre.
  */
-export async function montarHospedado({ prefixo = 'financas-medicao-' } = {}) {
+export async function montarHospedado({ prefixo = 'financas-medicao-', openFinanceFicticio = false } = {}) {
   const dirTemp = fs.mkdtempSync(path.join(os.tmpdir(), prefixo));
   const registro = await registroTemporario();
 
@@ -212,6 +212,7 @@ export async function montarHospedado({ prefixo = 'financas-medicao-' } = {}) {
 
   const criado = criarServidor(base, {
     modo: HOSPEDADO,
+    openFinanceFicticio,
     hosts: [DOMINIO],
     segredoProvisionamento: SEGREDO_PROV,
     registro,

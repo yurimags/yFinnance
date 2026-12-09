@@ -68,6 +68,8 @@ for (const [nome, tipo] of [
   ['planos.css', 'text/css; charset=utf-8'],
   ['mais.js', 'text/javascript; charset=utf-8'],
   ['mais.css', 'text/css; charset=utf-8'],
+  ['open-finance.js', 'text/javascript; charset=utf-8'],
+  ['open-finance.css', 'text/css; charset=utf-8'],
   ['primeiro-acesso.js', 'text/javascript; charset=utf-8'],
   ['primeiro-acesso.css', 'text/css; charset=utf-8'],
   ['resumo-dados.js', 'text/javascript; charset=utf-8'],
@@ -621,6 +623,7 @@ export function criarManipulador(ctx) {
     const metodo = (req.method ?? 'GET').toUpperCase();
     const ehApi = caminho.startsWith('/api/');
     const candidatas = ehApi ? casar(caminho) : [];
+    const caminhoNoLog = candidatas[0]?.rota.caminhoNoLog ?? caminho;
 
     // GET num caminho que só existe como mutação tem de dar 405, não 404.
     const mutacaoConhecida =
@@ -674,7 +677,7 @@ export function criarManipulador(ctx) {
     });
 
     if (recusa) {
-      log.aviso('http', `${metodo} ${caminho} -> ${recusa.status} (${recusa.motivo})`);
+      log.aviso('http', `${metodo} ${caminhoNoLog} -> ${recusa.status} (${recusa.motivo})`);
       return responder(res, recusa.status, cabecalhosDeDados(), JSON.stringify({ erro: recusa.motivo }));
     }
 
@@ -717,8 +720,10 @@ export function criarManipulador(ctx) {
         // ⚠️ E o NÍVEL acompanha o status, como no `catch` do fim do arquivo.
         // Um 500 saindo como `aviso` some do painel pelo outro lado: o status
         // ficaria certo e o log continuaria dizendo que não é nada.
-        if (status >= 500) log.erro('http', `${metodo} ${caminho} -> ${status}: ${e.message}`);
-        else log.aviso('http', `${metodo} ${caminho} -> ${status} (requisição recusada)`);
+        if (status >= 500) {
+          const detalhe = candidatas[0]?.rota.ocultarFalhasInternas ? '' : ': ' + e.message;
+          log.erro('http', `${metodo} ${caminhoNoLog} -> ${status}${detalhe}`);
+        } else log.aviso('http', `${metodo} ${caminhoNoLog} -> ${status} (requisição recusada)`);
         return responder(res, status, cabecalhosDeDados(), JSON.stringify(corpoDoErro(e)));
       }
 
@@ -744,7 +749,7 @@ export function criarManipulador(ctx) {
          * vazamento que o ADR-0041 existe para impedir.
          */
         const motivo = 'este endereço não pertence a nenhum assinante; use o subdomínio da sua conta';
-        log.aviso('http', `${metodo} ${caminho} -> 400 (${motivo})`);
+        log.aviso('http', `${metodo} ${caminhoNoLog} -> 400 (${motivo})`);
         return responder(res, 400, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
       } else {
       ativo = {
@@ -802,17 +807,17 @@ export function criarManipulador(ctx) {
         }));
         if (a.estado !== 'cancelada') {
           const motivo = 'esta exportação é só para conta cancelada, durante a retenção; use /api/exportar';
-          log.aviso('http', `${metodo} ${caminho} -> 403 (assinatura ${a.estado})`);
+          log.aviso('http', `${metodo} ${caminhoNoLog} -> 403 (assinatura ${a.estado})`);
           return responder(res, 403, cabecalhosDeDados(), JSON.stringify({ erro: motivo, assinatura: a.estado }));
         }
         if (retencaoVencida(a)) {
           const motivo = `a retenção de ${RETENCAO_DIAS} dias venceu; os dados não estão mais disponíveis para exportação`;
-          log.aviso('http', `${metodo} ${caminho} -> 410 (retenção vencida)`);
+          log.aviso('http', `${metodo} ${caminhoNoLog} -> 410 (retenção vencida)`);
           return responder(res, 410, cabecalhosDeDados(), JSON.stringify({ erro: motivo, assinatura: a.estado }));
         }
       } else if (!SEM_ASSINATURA.has(caminho) && !DIREITOS.has(`${metodo} ${caminho}`) && !temAcesso(resolvido.assinante)) {
         const motivo = MOTIVO_SEM_ACESSO[resolvido.assinante.estado] ?? MOTIVO_SEM_ACESSO.default;
-        log.aviso('http', `${metodo} ${caminho} -> 402 (assinatura ${resolvido.assinante.estado})`);
+        log.aviso('http', `${metodo} ${caminhoNoLog} -> 402 (assinatura ${resolvido.assinante.estado})`);
         return responder(res, 402, cabecalhosDeDados(), JSON.stringify({
           erro: motivo,
           assinatura: resolvido.assinante.estado,
@@ -849,7 +854,7 @@ export function criarManipulador(ctx) {
           const atual = await regraDeLimite.contar(ativo.db);
           if (atual >= teto) {
             const motivo = `o plano ${resolvido.assinante.plano} permite ${teto} ${regraDeLimite.substantivo}`;
-            log.aviso('http', `${metodo} ${caminho} -> 402 (limite de plano: ${atual}/${teto})`);
+            log.aviso('http', `${metodo} ${caminhoNoLog} -> 402 (limite de plano: ${atual}/${teto})`);
             return responder(res, 402, cabecalhosDeDados(), JSON.stringify({
               erro: motivo,
               plano: resolvido.assinante.plano,
@@ -889,7 +894,7 @@ export function criarManipulador(ctx) {
     // `servidor-hospedado.mjs`.
     if (!dePlataforma && !deCadastro && !deAdmin && !temUsuariosDoTenant && !PROVISIONAMENTO.has(caminho)) {
       const motivo = 'este servidor ainda não tem dono cadastrado';
-      log.aviso('http', `${metodo} ${caminho} -> 401 (${motivo})`);
+      log.aviso('http', `${metodo} ${caminhoNoLog} -> 401 (${motivo})`);
       return responder(res, 401, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
     }
 
@@ -919,7 +924,7 @@ export function criarManipulador(ctx) {
     if (!ctx.resolvedor && caminho === '/api/auth/registrar') {
       if (!segredoConfere(req.headers['x-provisionamento'], ctx.segredoProvisionamento)) {
         const motivo = 'segredo de provisionamento ausente ou inválido';
-        log.aviso('http', `${metodo} ${caminho} -> 403 (${motivo})`);
+        log.aviso('http', `${metodo} ${caminhoNoLog} -> 403 (${motivo})`);
         return responder(res, 403, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
       }
     }
@@ -951,7 +956,7 @@ export function criarManipulador(ctx) {
           : { status: 401, motivo: 'sessão encerrada; entre de novo' };
       }
       if (!identidade.ok) {
-        log.aviso('http', `${metodo} ${caminho} -> ${identidade.status} (${identidade.motivo})`);
+        log.aviso('http', `${metodo} ${caminhoNoLog} -> ${identidade.status} (${identidade.motivo})`);
         return responder(res, identidade.status, cabecalhosDeDados(), JSON.stringify({ erro: identidade.motivo }));
       }
     }
@@ -983,14 +988,14 @@ export function criarManipulador(ctx) {
         // Sem registro não há administração — é um app local, ou um processo de
         // um assinante só. 404 é honesto e não revela que o painel existe.
         const motivo = 'rota não encontrada';
-        log.aviso('http', `${metodo} ${caminho} -> 404 (sem registro de assinantes)`);
+        log.aviso('http', `${metodo} ${caminhoNoLog} -> 404 (sem registro de assinantes)`);
         return responder(res, 404, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
       }
 
       const sessao = await verificarSessao(ativo.registro, tokenDeAdmin(req));
       if (!sessao) {
         const motivo = 'sessão de administrador ausente ou expirada';
-        log.aviso('http', `${metodo} ${caminho} -> 401 (${motivo})`);
+        log.aviso('http', `${metodo} ${caminhoNoLog} -> 401 (${motivo})`);
         return responder(res, 401, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
       }
       admin = sessao.admin;
@@ -1088,8 +1093,10 @@ export function criarManipulador(ctx) {
          * ruído de digitação, que é o mesmo defeito pelo outro lado.
          */
         const status = statusDoErro(e, 400);
-        if (status >= 500) log.erro('http', `${metodo} ${caminho} -> ${status}: ${e.message}`);
-        else log.aviso('http', `${metodo} ${caminho} -> ${status} (requisição recusada)`);
+        if (status >= 500) {
+          const detalhe = escolhida.rota.ocultarFalhasInternas ? '' : ': ' + e.message;
+          log.erro('http', `${metodo} ${caminhoNoLog} -> ${status}${detalhe}`);
+        } else log.aviso('http', `${metodo} ${caminhoNoLog} -> ${status} (requisição recusada)`);
         const cabecalhos = cabecalhosDeDados();
         // ⛔ `Connection: close` só onde o corpo da requisição ficou pela
         // metade (o 413 de `lerCorpoCru`). A conexão precisa morrer — o que
@@ -1100,7 +1107,7 @@ export function criarManipulador(ctx) {
       })
       .finally(() => {
         const ms = Number((process.hrtime.bigint() - inicio) / 1000000n);
-        log.info('http', `${metodo} ${caminho} -> ${res.statusCode} (${ms}ms)`);
+        log.info('http', `${metodo} ${caminhoNoLog} -> ${res.statusCode} (${ms}ms)`);
       });
   };
 

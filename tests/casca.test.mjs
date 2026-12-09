@@ -138,3 +138,13 @@ test('review adapter: observa troca interna do Extrato e possui cancelamento exp
   for(const classe of ['sem-casca','valores-ocultos'])assert.ok(s.includes(classe),classe);
   assert.ok(s.includes('reduzir.addEventListener'));assert.match(s,/ROTAS\.has/,'unknown não pode ganhar a posição de Resumo por fallback');
 });
+
+test('o endereço do Open Finance volta a Mais quando o ambiente não habilita a integração', () => {
+  assert.deepEqual(resolverRota('open-finance'), { area: 'mais', tela: 'mais' });
+});
+
+test('o ambiente com Open Finance abre a tela de conexões dentro de Mais', () => {
+  assert.deepEqual(resolverRota('open-finance', { openFinanceDisponivel: true }), {
+    area: 'mais', tela: 'open-finance',
+  });
+});

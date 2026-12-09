@@ -97,10 +97,12 @@ function cartaoDoPerfil() {
 
 const titulosDosGrupos = () => [t('Sua conta', 'Your account'), t('Preferências', 'Preferences')];
 
-export function renderMais(bloqueio, chamarApi) {
+export function renderMais(bloqueio, chamarApi, { openFinanceDisponivel = false } = {}) {
+  const openFinance = ['open-finance', 'contas', 'Open Finance',
+    t('Gerencie autorizações e consulte extratos por banco.', 'Manage authorizations and view statements by bank.')];
   const grupos = bloqueio
     ? [[assinatura(), ['meus-dados', 'arquivo', t('Meus dados', 'My data'), t('Veja as opções para baixar seus dados.', 'See your data download options.')], saida()]]
-    : [[...organizacaoPerfil(), assinatura()], [...preferencias(), saida()]];
+    : [[...organizacaoPerfil(), ...(openFinanceDisponivel ? [openFinance] : []), assinatura()], [...preferencias(), saida()]];
   const titulos = bloqueio ? [t('Sua assinatura', 'Your subscription')] : titulosDosGrupos();
   const listas = grupos.map(itens => el('ul', { class: 'cartao mais-lista' }, itens.map(entradaDoPerfil)));
   if (!bloqueio && chamarApi) {

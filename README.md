@@ -305,6 +305,8 @@ com um erro que fala de rede. **ADR-0064**.
 | `importacao-historica.test.mjs` | vários meses por arquivo: natureza, parcelas, pagamento de fatura sem duplicar, transferência própria, estorno, desfazer por lote |
 | `importacao-ocorrencias.test.mjs` | compras iguais preservadas por ocorrência, revisão explícita de sobreposição sem identificador, seleção parcial, replay e confirmações concorrentes |
 | `importacao-normalizada.test.mjs` | ciclo sintético de PDF, OCR, CSV e OFX, reconciliação, revisão, deduplicação entre formatos e reversão |
+| `open-finance.test.mjs` | sessão, consentimento, sincronização idempotente, isolamento, cifra e revogação do extrato fictício |
+| `open-finance-dominio.test.mjs` | estados e regras do provedor fictício de Open Finance |
 | `importacao-bancos.test.mjs` | Bradesco, Caixa, C6 Bank e Santander sintéticos: oito formatos por banco, ciclo completo, revisão de OCR e deduplicação entre formatos |
 | `importacao-upload.test.mjs` | o ciclo inteiro: upload, prévia, confirmar, desfazer — e o arquivo de um assinante invisível para o outro |
 | `importadores.test.mjs` | OFX, CSV, dedupe, lote atômico, desfazer |
