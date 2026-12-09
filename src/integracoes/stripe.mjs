@@ -34,6 +34,7 @@
 import crypto from 'node:crypto';
 
 export const BASE = 'https://api.stripe.com';
+const VERSAO_PORTAL_TROCA = '2026-11-18.endive';
 
 /**
  * Janela de replay, em segundos. É a mesma que o SDK oficial usa por default.
@@ -350,7 +351,8 @@ export function interpretarEvento(evento) {
  * chave simples; parâmetro aninhado (`line_items[0][price]`) é escrito assim
  * pelo chamador, que é como a própria documentação do Stripe o escreve.
  */
-export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', buscar = globalThis.fetch, base = BASE, idempotencia = null } = {}) {
+export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', buscar = globalThis.fetch, base = BASE,
+  idempotencia = null, versao } = {}) {
   const segredo = String(chave ?? '');
   if (!segredo) throw new ErroDeStripe('chave secreta do Stripe não configurada', { status: 500 });
   if (typeof buscar !== 'function') throw new ErroDeStripe('cliente HTTP indisponível', { status: 500 });
@@ -364,6 +366,7 @@ export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', bu
   };
 
   if (idempotencia) cabecalhos['Idempotency-Key'] = idempotencia;
+  if (versao) cabecalhos['Stripe-Version'] = versao;
 
   const resposta = await buscar(`${base}${caminho}`, {
     method: metodo,
@@ -639,12 +642,14 @@ export function criarSessaoDePortal({ chave, customerId, retornoUrl, configuraca
 }
 
 export function consultarConfiguracaoDoPortal({ portalId, ...opcoes }) {
-  return chamar('/v1/billing_portal/configurations/' + encodeURIComponent(portalId), { ...opcoes, metodo: 'GET' });
+  const rota = '/v1/billing_portal/configurations/' + encodeURIComponent(portalId);
+  const expansao = new URLSearchParams({ 'expand[]': 'features.subscription_update.products' });
+  return chamar(rota + '?' + expansao, { ...opcoes, metodo: 'GET', versao: VERSAO_PORTAL_TROCA });
 }
 
 export function criarSessaoDeTroca({ customerId, retornoUrl, portalId, subscriptionId, itemId, preco, locale, ...opcoes }) {
   return chamar('/v1/billing_portal/sessions', {
-    ...opcoes,
+    ...opcoes, versao: VERSAO_PORTAL_TROCA,
     corpo: {
       customer: customerId, configuration: portalId, return_url: retornoUrl, locale,
       'flow_data[type]': 'subscription_update_confirm',

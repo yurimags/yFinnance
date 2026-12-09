@@ -24,18 +24,24 @@ function fixture({ pessoa = dono, assinatura = {}, configuracaoPortal = {}, resp
     tenant: 'terceiro', assinante: conta, stripe,
     registro: { um: async () => conta }, db: { um: async () => pessoa },
     buscarStripe: async (alvo, opcoes) => {
-      const path = new URL(alvo).pathname;
+      const url = new URL(alvo);
+      const path = url.pathname;
       chamadas.push({ path, metodo: opcoes.method, corpo: new URLSearchParams(opcoes.body) });
       assert.equal(opcoes.headers.Authorization, 'Bearer rk_test_fixture');
       if (path === '/v1/subscriptions/sub_dono') return Response.json(base);
       if (path === '/v1/prices/price_p3') return Response.json({ id: plus[1], type: 'recurring', active: true, livemode: false,
         currency: 'brl', unit_amount: 4490, product: { id: 'prod_assinatura', active: true, name: 'yFinnance' },
         recurring: { interval: 'month', interval_count: 3, usage_type: 'licensed' } });
-      if (path === '/v1/billing_portal/configurations/bpc_f') return Response.json({ id: portal[5], livemode: false, active: true,
-        features: { subscription_update: { enabled: true, default_allowed_updates: ['price'],
-          trial_update_behavior: 'continue_trial', proration_behavior: 'create_prorations',
-          products: [{ product: 'prod_assinatura', prices: [plus[1]] }], ...configuracaoPortal } } });
+      if (path === '/v1/billing_portal/configurations/bpc_f') {
+        assert.equal(url.searchParams.get('expand[]'), 'features.subscription_update.products');
+        assert.equal(opcoes.headers['Stripe-Version'], '2026-11-18.endive');
+        return Response.json({ id: portal[5], livemode: false, active: true,
+          features: { subscription_update: { enabled: true, default_allowed_updates: ['price'],
+            trial_update_behavior: 'continue_trial', proration_behavior: 'create_prorations',
+            products: [{ product: 'prod_assinatura', prices: [plus[1]] }], ...configuracaoPortal } } });
+      }
       assert.equal(path, '/v1/billing_portal/sessions');
+      assert.equal(opcoes.headers['Stripe-Version'], '2026-11-18.endive');
       return Response.json({ url: 'https://billing.stripe.com/p/session/fixture', livemode: false,
         customer: conta.stripe_customer_id, configuration: portal[5], return_url: retornoUrl, ...respostaPortal });
     },
