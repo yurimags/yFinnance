@@ -353,6 +353,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `sessao-tenant.test.mjs` | o access token é **de um assinante**, e de mais nenhum |
 | `status-erro.test.mjs` | erro de disco na resolução de tenant é 500, não 404 |
 | `stripe.test.mjs` | HMAC em tempo constante, janela de replay, rotação |
+| `troca-plano.test.mjs` | Troca pelo titular, preço na moeda da assinatura e confirmação no Portal Stripe |
 | `teto-monetario.test.mjs` | o teto de magnitude por lançamento, e a soma que não estoura |
 | `telegram-webhook.test.mjs` | segredo, idempotência e isolamento no webhook legado |
 | `meta-vinculo.test.mjs` | webhooks assinados, isolamento por canal, recuperação, prévia e confirmação |

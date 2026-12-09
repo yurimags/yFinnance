@@ -8,7 +8,7 @@ const conta = { email: dono.email, stripe_customer_id: 'cus_dono', stripe_subscr
 const basico = ['price_b1', 'price_b3', 'price_b6', 'price_ba'];
 const plus = ['price_p1', 'price_p3', 'price_p6', 'price_pa'];
 const portal = ['bpc_a', 'bpc_b', 'bpc_c', 'bpc_d', 'bpc_e', 'bpc_f', 'bpc_g', 'bpc_h'];
-const retornoUrl = 'https://yfinnance-homologacao-20261207.vercel.app/?conta=terceiro#/minha-assinatura';
+const retornoUrl = 'https://yfinnance-hml.ytech.app.br/?conta=terceiro#/minha-assinatura';
 
 function fixture({ pessoa = dono, assinatura = {}, configuracaoPortal = {}, respostaPortal = {} } = {}) {
   const chamadas = [];
@@ -88,6 +88,14 @@ test('outra pessoa, preço de fora da moeda e configuração que encerra trial s
   const trial = fixture({ configuracaoPortal: { trial_update_behavior: 'end_trial' } });
   await assert.rejects(abrirTroca(trial.args, retornoUrl), { status: 503 });
   assert.ok(trial.chamadas.every(c => c.metodo === 'GET'));
+});
+
+test('no runtime hospedado, o transporte HTTP padrão atende Stripe sem injeção de teste', async t => {
+  const { args, ctx, chamadas } = fixture();
+  t.mock.method(globalThis, 'fetch', ctx.buscarStripe);
+  ctx.buscarStripe = null;
+  await abrirTroca(args, retornoUrl);
+  assert.equal(chamadas.at(-1).path, '/v1/billing_portal/sessions');
 });
 
 test('assinatura fora do vínculo e URL de retorno do provedor inválida não resultam em sessão utilizável', async () => {

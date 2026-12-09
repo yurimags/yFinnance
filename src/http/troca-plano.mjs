@@ -49,7 +49,8 @@ export async function abrirTroca({ ctx, usuario, req, corpo }, retornoUrl) {
   const pessoa = usuario?.sub && await porId(ctx.db, usuario.sub);
   if (!titular(conta, pessoa)) throw erro(403, 'Somente o titular da conta pode trocar de plano.');
 
-  const { configuracao, assinatura } = await stripe.assinaturaDoCliente(conta, ctx.stripe, { buscar: ctx.buscarStripe });
+  const buscar = ctx.buscarStripe ?? undefined;
+  const { configuracao, assinatura } = await stripe.assinaturaDoCliente(conta, ctx.stripe, { buscar });
   const troca = opcoesDeTroca(conta, pessoa, assinatura, configuracao);
   if (!troca) throw erro(409, 'Esta assinatura não está disponível para troca de plano.');
   const preco = String(corpo?.plano ?? '');
@@ -57,7 +58,7 @@ export async function abrirTroca({ ctx, usuario, req, corpo }, retornoUrl) {
 
   const portais = configuracoesDaMoeda(configuracao, assinatura.currency);
   const portalId = portais.get(preco);
-  const stripeHttp = { chave: configuracao.chaveSecreta, buscar: ctx.buscarStripe };
+  const stripeHttp = { chave: configuracao.chaveSecreta, buscar };
   const mercado = assinatura.currency === 'usd' ? 'US' : 'BR';
   await validarPrecoOfertado(configuracao, preco, stripeHttp, mercado);
   const portal = await stripe.consultarConfiguracaoDoPortal({ portalId, ...stripeHttp });

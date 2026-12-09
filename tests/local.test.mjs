@@ -145,6 +145,7 @@ test('DoD — nenhuma URL externa no código, fora das saídas declaradas', () =
     ['src/http/cadastro.mjs', /^https:\/\/checkout\.stripe\.com$/],
     // As telas de adesão e assinatura validam a origem antes do redirecionamento.
     ['src/http/adesao.mjs', /^https:\/\/checkout\.stripe\.com$/],
+    ['src/http/troca-plano.mjs', /^https:\/\/billing\.stripe\.com$/],
     ['src/web/mais.js', /^https:\/\/(?:billing|checkout)\.stripe\.com$/],
     // Além do Checkout, o login oficial oferece navegação para o cadastro de teste.
     ['src/web/app.js', /^https:\/\/(?:checkout\.stripe\.com|yfinnance\.vercel\.app|yfinnance-stripe-preview\.vercel\.app\/\?cadastro=1)$/],
