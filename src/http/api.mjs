@@ -1993,6 +1993,8 @@ rota('DELETE', '/api/assistente/telegram/vinculo', ({ ctx, usuario }) =>
   telegramVinculo.desvincular(ctx, usuario), { status: 200 });
 rota('PUT', '/api/assistente/telegram/ia', ({ ctx, usuario, corpo }) =>
   telegramVinculo.mudarIA(ctx, usuario, corpo?.ativa === true), { status: 200 });
+rota('PUT', '/api/assistente/telegram/estado', ({ ctx, usuario, corpo }) =>
+  telegramVinculo.mudarEstadoDoAssistente(ctx, usuario, corpo?.ativo), { status: 200 });
 
 rota('GET', '/api/entrada', ({ db, query }) => entrada.listar(db, {
   situacao: query.situacao ?? null,

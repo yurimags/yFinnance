@@ -98,7 +98,7 @@ function cartaoDoPerfil() {
 
 const titulosDosGrupos = () => [t('Sua conta', 'Your account'), t('Preferências', 'Preferences')];
 
-export function renderMais(bloqueio, chamarApi, { seletorFinanceiro } = {}) {
+export function renderMais(bloqueio, chamarApi) {
   const openFinance = ['open-finance', 'contas', 'Open Finance',
     t('Veja a disponibilidade da conexão com bancos e como importar seu extrato.', 'Check bank connection availability and how to import a statement.')];
   const grupos = bloqueio
@@ -120,7 +120,6 @@ export function renderMais(bloqueio, chamarApi, { seletorFinanceiro } = {}) {
     el('nav', { class: 'mais-grade', 'aria-label': t('Configurações do Perfil', 'Profile settings') }, listas.map((lista, i) =>
       el('section', { class: 'mais-grupo' }, [el('h2', { class: 'mais-grupo__titulo', texto: titulos[i] }), lista]))),
     controleDeIdioma(),
-    !bloqueio && seletorFinanceiro ? el('div', { class: 'cartao mais-idioma' }, [seletorFinanceiro()]) : null,
   ], bloqueio?.mensagem ?? t('Gerencie suas contas, sua assinatura e suas preferências.', 'Manage your accounts, subscription, and preferences.'));
 }
 
@@ -184,6 +183,21 @@ export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
     }, { secundario: true });
   }
 
+  function botaoEstadoDoAssistente(ativo) {
+    const botao = botaoAcao(ativo ? t('Pausar assistente', 'Pause assistant') : t('Retomar assistente', 'Resume assistant'), async () => {
+      erro.textContent = '';
+      try {
+        await chamarApi('/api/assistente/telegram/estado', { metodo: 'PUT', corpo: { ativo: !ativo } });
+        await carregar();
+        acoes.querySelector('[data-telegram-estado]')?.focus();
+      } catch {
+        erro.textContent = t('Não foi possível atualizar o estado do assistente. Tente novamente.', 'Could not update the assistant status. Try again.');
+      }
+    }, { secundario: true });
+    botao.setAttribute('data-telegram-estado', '');
+    return botao;
+  }
+
   async function carregar() {
     const { telegram } = await chamarApi('/api/assistente');
     corpo.replaceChildren(status, acoes, erro);
@@ -221,8 +235,12 @@ export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
       );
       return;
     }
-    status.textContent = t('Chat vinculado. Envie um comprovante ou descreva um gasto com valor para gerar uma prévia em Lançamentos.', 'Chat connected. Send a receipt or describe an expense with an amount to create a preview in Transactions.');
+    const assistenteAtivo = telegram.assistenteAtivo;
+    status.textContent = assistenteAtivo === false
+      ? t('Assistente pausado. O chat continua vinculado e o histórico permanece disponível.', 'Assistant paused. The chat stays connected and its history remains available.')
+      : t('Chat vinculado. Envie um comprovante ou descreva um gasto com valor para gerar uma prévia em Lançamentos.', 'Chat connected. Send a receipt or describe an expense with an amount to create a preview in Transactions.');
     acoes.append(
+      ...(typeof assistenteAtivo === 'boolean' ? [botaoEstadoDoAssistente(assistenteAtivo)] : []),
       el('a', { href: '#/lancamentos/conferir', class: 'mais-link', texto: t('Abrir prévias', 'Open previews') }),
       botaoDesvincular(),
     );
@@ -234,9 +252,9 @@ export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
           ? t('Consultas de gastos com IA autorizadas. Use /start no bot para desativar.', 'AI spending queries are authorized. Use /start in the bot to turn them off.')
           : t('Para consultar gastos, envie /start ao bot e selecione Autorizar chat com IA. A autorização é separada da leitura de fotos.', 'To check your spending, send /start to the bot and select Allow AI chat. This consent is separate from photo reading.')
         : conversa?.autorizada
-          ? t('As consultas estão indisponíveis. Use /start no bot para revogar a autorização.', 'Queries are unavailable. Use /start in the bot to revoke consent.')
+          ? t('A IA de conversa está indisponível. Use /start no bot para revogar a autorização.', 'AI chat is unavailable. Use /start in the bot to revoke consent.')
           : t('A IA de conversa está indisponível neste momento.', 'AI chat is currently unavailable.') }),
-      el('p', { texto: t('No Plus, envie “Quanto gastei esse mês?” para consultar o total no próprio yFinnance.', 'On Plus, ask “How much did I spend this month?” to check your total directly in yFinnance.') }),
+      el('p', { texto: t('Com o assistente ativo no Plus, envie “Quanto gastei esse mês?” para consultar o total no próprio yFinnance.', 'With the assistant active on Plus, ask “How much did I spend this month?” to check your total directly in yFinnance.') }),
     ]));
     if (telegram.iaDisponivel || telegram.iaAtiva) {
       corpo.append(el('p', { texto: telegram.iaAtiva

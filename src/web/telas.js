@@ -25,7 +25,7 @@ import { marcarRepetidas, podeMarcarImportacao } from './lancamentos-dados.js';
 import { filtroDeAtalho, contextoDeAnalise, analisePermitida } from './resumo-dados.js';
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
-  definirRegime, navegar, rotaAtual, preferenciaDeTema, definirTema,
+  navegar, rotaAtual, preferenciaDeTema, definirTema,
   tenantAtual, finalizarExclusao, sair, estaLogado, menuDaConta,
 } from './app.js';
 
@@ -41,7 +41,7 @@ export const GRUPOS_MENU = [
 ];
 TELAS.mais = {
   get titulo() { return tr('Perfil', 'Profile'); }, tecla: 'M', icone: 'ajustes',
-  render: () => renderMais(estado.assinaturaBloqueada, api, { seletorFinanceiro: seletorDeRegime }),
+  render: () => renderMais(estado.assinaturaBloqueada, api),
 };
 TELAS['open-finance'] = { titulo: 'Open Finance',
   render: () => renderOpenFinance(api, { disponivel: estado.info?.open_finance_disponivel === true }),
@@ -186,7 +186,6 @@ TELAS.painel = {
       saudacao(),
       `${F.mesExtenso(mes)} · ${rotuloRegime()}`,
       el('div', { class: 'cab__acoes' }, [
-        seletorDeRegime(),
         botao(tr('Novo lançamento', 'New transaction'), () => TELAS.transacoes.novo(), { classe: 'botao--forte' }),
       ]),
     ));
@@ -592,7 +591,6 @@ TELAS.transacoes = {
     const raiz = el('div', {});
     raiz.appendChild(cabecalhoDeTela(tr('Movimento', 'Activity'), tr('Filtro composto, busca full-text e edição em lote', 'Combined filters, full-text search, and bulk editing'),
       el('div', { class: 'cab__acoes' }, [
-        seletorDeRegime(),
         botao('Novo  (N)', () => formularioTransacao(null), { classe: 'botao--forte' }),
       ])));
     raiz.appendChild(abasDoMovimento('lancamentos'));
@@ -1196,7 +1194,6 @@ TELAS.categorias = {
     const raiz = el('div', {});
     raiz.appendChild(cabecalhoDeTela(tr('Categorias', 'Categories'), `${F.mesExtenso(mes)} · ${rotuloRegime()}`,
       el('div', { class: 'cab__acoes' }, [
-        seletorDeRegime(),
         botao(tr('Nova categoria', 'Add category'), () => formularioCategoria(null), { classe: 'botao--forte' }),
       ])));
 
@@ -2606,7 +2603,7 @@ const filtroRelatorio = { relatorio: 'por_categoria', de: null, ate: null, conta
 TELAS.relatorios = {
   get titulo() { return tr('Relatórios', 'Reports'); },
   tecla: 'E',
-  get dica() { return tr('As sete análises, todas respeitando o regime ativo', 'Seven reports based on the selected accounting method'); },
+  get dica() { return tr('Análises de receita, gastos e fluxo de caixa', 'Income, spending, and cash flow reports'); },
 
   async render(args) {
     // Vindo de "Ver mais análises" no Resumo: o período escolhido lá manda aqui,
@@ -2639,8 +2636,7 @@ TELAS.relatorios = {
     const raiz = el('div', {});
 
     raiz.appendChild(cabecalhoDeTela(tr('Relatórios', 'Reports'),
-      tr('{titulo} · {de} a {ate} · {regime}', '{titulo} · {de} to {ate} · {regime}', { titulo: escolhido.titulo, de: F.data(de), ate: F.data(ate), regime: rotuloRegime() }),
-      seletorDeRegime()));
+      tr('{titulo} · {de} a {ate} · {regime}', '{titulo} · {de} to {ate} · {regime}', { titulo: escolhido.titulo, de: F.data(de), ate: F.data(ate), regime: rotuloRegime() })));
 
     // --- filtro -------------------------------------------------------------
     const formulario = el('div', { class: 'filtro' });
@@ -3899,16 +3895,6 @@ export function cabecalhoDeTela(titulo, subtitulo, acoes = null) {
 
 export function rotuloRegime(regime = estado.regime) {
   return regime === 'caixa' ? tr('regime de caixa', 'cash basis') : tr('regime de competência', 'accrual basis');
-}
-
-export function seletorDeRegime() {
-  const s = selecao('regime', [
-    { valor: 'competencia', rotulo: tr('Regime: competência', 'Method: accrual') },
-    { valor: 'caixa', rotulo: tr('Regime: caixa', 'Method: cash') },
-  ], estado.regime, { class: 'entrada entrada--regime' });
-  s.addEventListener('change', () => definirRegime(s.value));
-  s.title = tr('Competência: quando o gasto aconteceu. Caixa: quando o dinheiro saiu da conta.', 'Accrual uses the transaction date. Cash uses the date money moves in or out of the account.');
-  return s;
 }
 
 export { frag, ALTURA_LINHA };

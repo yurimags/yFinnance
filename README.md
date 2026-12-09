@@ -137,7 +137,7 @@ São elas que separam um app correto de um errado. Cada uma tem suíte própria.
 | 1 | Dinheiro é inteiro de centavos; `ratear` fecha exato | `money.mjs` · ADR-0004 |
 | 2 | Transferência interna não é receita nem despesa | `v_transacoes.conta_no_resultado` |
 | 3 | **Pagamento de fatura NÃO é despesa** | `faturas.registrarPagamento` · ADR-0013 |
-| 4 | Competência vs. caixa, com o regime sempre visível | `data` / `data_caixa` · seletor no cabeçalho |
+| 4 | A interface usa competência. A API preserva a leitura em caixa | `data` / `data_caixa` |
 | 5 | Parcelamento: cada parcela é despesa do seu mês | `parcelamentos.mjs` · ADR-0033 |
 | 6 | Compra internacional guarda cotação e IOF separados | colunas em `transacoes` |
 | 7 | Estorno reduz a despesa, não é receita | `estorno_de_id` |

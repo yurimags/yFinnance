@@ -129,6 +129,18 @@ test('Vincula por sessão, revisa texto e comprovantes e confirma a fatura uma v
   assert.equal(await quantidade('transacoes'), 0);
   const toque = (chat) => ({ update_id: ++id, callback_query: { id: String(id), data: callback,
     from: { id: chat }, message: { message_id: 500, chat: { id: chat, type: 'private' } } } });
+  assert.equal((await viaSessao('assistente/telegram/estado', 'PUT', { ativo: 'false' })).status, 400);
+  assert.deepEqual((await viaSessao('assistente/telegram/estado', 'PUT', { ativo: false })).corpo, { ativo: false });
+  assert.equal((await s.pedir('/api/assistente')).corpo.telegram.assistenteAtivo, false);
+  await entregar(mensagem({ text: 'Farmácia 12,00' }));
+  assert.match(chamadas.at(-1).corpo.text, /assistente está pausado/i);
+  await entregar(toque(CHAT));
+  assert.equal(await quantidade('entrada_mensagens'), 1);
+  assert.equal(await quantidade('transacoes'), 0);
+  await entregar(mensagem({ text: '/start' }));
+  assert.match(chamadas.at(-1).corpo.text, /assistente está pausado/i);
+  assert.deepEqual((await viaSessao('assistente/telegram/estado', 'PUT', { ativo: true })).corpo, { ativo: true });
+  assert.equal((await s.pedir('/api/assistente')).corpo.telegram.assistenteAtivo, true);
   await entregar(toque(CHAT + 1));
   assert.equal(await quantidade('transacoes'), 0);
   const toques = await Promise.all([entregar(toque(CHAT)), entregar(toque(CHAT))]);
@@ -603,6 +615,13 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     assert.equal(enviosDeTexto.length, 0, 'o botão de outro vínculo não autoriza o envio de texto');
     await tocarConsentimento(a, aviso);
     assert.deepEqual((await estado(a)).conversaIA, { disponivel: true, autorizada: true });
+    await pedir(a, '/api/assistente/telegram/estado', 'PUT', { ativo: false });
+    assert.equal((await estado(b)).assistenteAtivo, true);
+    verificar(await perguntar(a, 'Quanto gastei esse mês?', fimDoDia), 'assistente está pausado');
+    assert.deepEqual(await Promise.all(clientes.map(gravacoes)), antes);
+    assert.deepEqual((await estado(a)).conversaIA, { disponivel: true, autorizada: true });
+    assert.equal((await estado(a)).iaAtiva, true);
+    await pedir(a, '/api/assistente/telegram/estado', 'PUT', { ativo: true });
 
     for (const [texto, instante, valor, dia] of [
       ['Me dá a soma das minhas despesas de ontem', fimDoDia, 'R$ 4,75', '30/12/2026'],

@@ -221,13 +221,6 @@ export async function recarregarBase() {
   estado.arvore = cat.arvore;
   estado.info = est;
   estado.config = est.configuracoes;
-  estado.regime = localStorage.getItem('financas.regime') ?? est.configuracoes.regime_padrao ?? 'competencia';
-}
-
-export function definirRegime(r) {
-  estado.regime = r;
-  localStorage.setItem('financas.regime', r);
-  navegar(rotaAtual(), { forcar: true });
 }
 
 export function contaPorId(id) {

@@ -21,6 +21,11 @@ export async function consentimentoDoChat(db, vinculo, ordemEsperada = null) {
   return Boolean(estado?.consentiu && (ordemEsperada === null || estado.ordemConsentimento === ordemEsperada));
 }
 
+export async function assistenteDoChatAtivo(db, vinculo) {
+  const estado = await estadoDoChat(db, { ...vinculo, canal: vinculo.canal + '-assistente' });
+  return estado?.ativo !== false;
+}
+
 async function alterar(db, vinculo, mudar) {
   const chave = chaveDoVinculo(vinculo);
   return transacao(db, async b => {
@@ -38,6 +43,11 @@ async function alterar(db, vinculo, mudar) {
     }
     return true;
   });
+}
+
+export function mudarEstadoDoAssistenteDoChat(db, vinculo, ativo) {
+  return alterar(db, { ...vinculo, canal: vinculo.canal + '-assistente' }, anterior =>
+    (anterior?.ativo !== false) === ativo ? null : { ativo });
 }
 
 export async function mudarConsentimentoDoChat(db, vinculo, consentiu) {

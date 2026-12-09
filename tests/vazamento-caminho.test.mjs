@@ -243,7 +243,7 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
   // A troca de plano usa assinante e Portal configurados em troca-plano.test.mjs.
   // A varredura cobre a atualização de idioma do usuário autenticado.
   // A varredura executa as quatro mutações de Open Finance com o provedor fictício.
-  assert.equal(cob.total, 80, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  assert.equal(cob.total, 81, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
   assert.equal(cob.cobertas, 51, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 51`);
   assert.equal(cob.escritaCobertas, 41, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 41`);
   assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10`);
@@ -298,6 +298,7 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
     // Sem ele a resposta é 401 — não é 2xx, e não há corpo a inspecionar.
     'POST /api/telegram/webhook',
     'POST /api/whatsapp/webhook',
+    'PUT /api/assistente/telegram/estado',
     'PUT /api/assistente/telegram/ia',
   ], `o conjunto do que fica FORA da varredura mudou: ${cob.fora.join(", ")}`);
 });

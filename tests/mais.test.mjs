@@ -303,6 +303,43 @@ test('Telegram mantém o link e permite verificar novamente após falha transit�
   assert.doesNotMatch(tela.textContent, /não foi possível verificar o vínculo/i);
 }));
 
+test('Telegram pausa e retoma o assistente sem mudar o vínculo, o histórico ou a IA', () => comDocumento(async ({ area, todos }) => {
+  const telegram = { disponivel: true, vinculado: true, assistenteAtivo: true, iaDisponivel: true, iaAtiva: true,
+    conversaIA: { disponivel: false, autorizada: true } };
+  const escritas = [];
+  let erroDePausa = true;
+  const tela = await mais.renderTelegram(async (rota, opcoes) => {
+    if (rota === '/api/assistente') return { telegram: { ...telegram } };
+    assert.equal(rota, '/api/assistente/telegram/estado');
+    escritas.push(opcoes);
+    if (erroDePausa) throw new Error('Falha sintética');
+    telegram.assistenteAtivo = opcoes.corpo.ativo;
+  });
+  area.append(tela);
+  const botao = rotulo => todos(tela).find(no => no.tagName === 'button' && no.textContent === rotulo);
+  const href = destino => todos(tela).some(no => no.attrs.href === destino);
+
+  await clicar(botao('Pausar assistente'));
+  assert.match(tela.textContent, /não foi possível atualizar o estado/i);
+  assert.equal(botao('Pausar assistente').disabled, false);
+  erroDePausa = false;
+  await clicar(botao('Pausar assistente'));
+  assert.match(tela.textContent, /Assistente pausado/);
+  assert.match(tela.textContent, /A IA de conversa está indisponível/);
+  assert.match(tela.textContent, /Quanto gastei esse mês/);
+  assert.ok(botao('Desativar IA para fotos'));
+  assert.ok(botao('Desvincular chat'));
+  assert.ok(href('#/lancamentos/conferir'));
+  assert.ok(href('#/telegram/lancamentos'));
+  assert.equal(document.activeElement, botao('Retomar assistente'));
+
+  await clicar(botao('Retomar assistente'));
+  assert.match(tela.textContent, /Chat vinculado/);
+  assert.doesNotMatch(tela.textContent, /não foi possível atualizar o estado/i);
+  assert.equal(document.activeElement, botao('Pausar assistente'));
+  assert.deepEqual(escritas, [false, false, true].map(ativo => ({ metodo: 'PUT', corpo: { ativo } })));
+}));
+
 test('Atendimento permite cancelar o diálogo e encerra uma vez após a confirmação', t => comDocumento(async ({ area, body, todos }) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   for (const operador of [false, true]) {
@@ -354,7 +391,7 @@ test('Atendimento permite cancelar o diálogo e encerra uma vez após a confirma
 }));
 
 test('Telegram mantém somente as ações de revogação e o histórico após downgrade', () => comDocumento(async ({ todos }) => {
-  const telegram = { disponivel: false, exigePlus: true, vinculado: true, iaAtiva: true };
+  const telegram = { disponivel: false, exigePlus: true, vinculado: true, iaAtiva: true, assistenteAtivo: true };
   const escritas = [];
   const tela = await mais.renderTelegram(async (rota, opcoes) => {
     if (rota === '/api/assistente') return { telegram: { ...telegram } };
