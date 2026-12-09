@@ -360,6 +360,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `whatsapp-transporte.test.mjs` | configuração por ambiente, identidade BSUID, mídia, botões e estados de entrega da Cloud API simulada |
 | `telegram-vinculo.test.mjs` | sessão, vínculo, RLS, prévias e confirmação idempotente de comprovantes e faturas |
 | `consulta-gastos.test.mjs` | consultas de gastos somente leitura, agregados e recorte por destinatário |
+| `openrouter-toolcall.test.mjs` | contrato do modelo gratuito, privacidade da rota e validação da consulta |
 | `contexto-chat-financeiro.test.mjs` | consentimento, ordem de mensagens e expiração do contexto cifrado |
 | `plano-chat-financeiro.test.mjs` | validação do plano de consulta e continuidade entre períodos |
 | `tenant.test.mjs` | a forma do identificador e a montagem do caminho, falhando fechado |

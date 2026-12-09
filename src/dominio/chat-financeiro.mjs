@@ -46,6 +46,7 @@ function textoParaModelo(texto) {
   return texto
     .replace(/https?:\/\/\S+|\b[^\s@]+@[^\s@]+\.\w+\b/giu, '[omitido]')
     .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/gu, '[omitido]')
+    .replace(/(?:R\$|US\$|[€£$])\s*-?\d[\d.,]*|\b\d[\d.,]*\s+(?:reais|d[oó]lares|euros|BRL|USD|EUR)\b/giu, '[valor omitido]')
     .replace(/\b\d(?:[ -]?\d){7,}\b/gu, '[omitido]');
 }
 

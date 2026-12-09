@@ -17,7 +17,19 @@ function objeto(properties) {
   return { type: 'object', additionalProperties: false, properties, required: Object.keys(properties) };
 }
 
-const periodo = { anyOf: [objeto(periodoPropriedades), { type: 'null' }] };
+const nulo = { type: 'null' };
+const periodo = {
+  description: 'Use mes_relativo -1 para o mês passado do calendário. mes_anterior exige uma continuação de outro recorte.',
+  anyOf: [
+    objeto({
+      tipo: { enum: PERIODOS.filter(tipo => tipo !== 'intervalo' && tipo !== 'mes_anterior') },
+      deslocamento: { type: 'integer' }, de: nulo, ate: nulo,
+    }),
+    objeto({ tipo: { enum: ['intervalo'] }, deslocamento: nulo, de: { type: 'string' }, ate: { type: 'string' } }),
+    objeto({ tipo: { enum: ['mes_anterior'] }, deslocamento: nulo, de: nulo, ate: nulo }),
+    nulo,
+  ],
+};
 const filtro = { type: ['string', 'null'] };
 const planoPropriedades = {
   acao: { enum: ACOES },
