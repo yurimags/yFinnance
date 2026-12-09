@@ -38,7 +38,8 @@ function fixture({ pessoa = dono, assinatura = {}, configuracaoPortal = {}, resp
         return Response.json({ id: portal[5], livemode: false, active: true,
           features: { subscription_update: { enabled: true, default_allowed_updates: ['price'],
             trial_update_behavior: 'continue_trial', proration_behavior: 'create_prorations',
-            products: [{ product: 'prod_assinatura', prices: [plus[1]] }], ...configuracaoPortal } } });
+            products: [{ product: 'prod_assinatura', prices: [plus[1]], adjustable_quantity: { enabled: true } }],
+            ...configuracaoPortal } } });
       }
       assert.equal(path, '/v1/billing_portal/sessions');
       assert.equal(opcoes.headers['Stripe-Version'], '2026-11-18.endive');
@@ -94,6 +95,10 @@ test('outra pessoa, preço de fora da moeda e configuração que encerra trial s
   const trial = fixture({ configuracaoPortal: { trial_update_behavior: 'end_trial' } });
   await assert.rejects(abrirTroca(trial.args, retornoUrl), { status: 503 });
   assert.ok(trial.chamadas.every(c => c.metodo === 'GET'));
+
+  const quantidade = fixture({ configuracaoPortal: { default_allowed_updates: ['price', 'quantity'] } });
+  await assert.rejects(abrirTroca(quantidade.args, retornoUrl), { status: 503 });
+  assert.ok(quantidade.chamadas.every(c => c.metodo === 'GET'));
 });
 
 test('no runtime hospedado, o transporte HTTP padrão atende Stripe sem injeção de teste', async t => {

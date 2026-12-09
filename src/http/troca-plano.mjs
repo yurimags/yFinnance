@@ -39,8 +39,7 @@ function permiteConfirmacao(portal, portalId, configuracao, preco, assinatura, p
     && (assinatura.status !== 'trialing' || recurso.trial_update_behavior === 'continue_trial')
     && recurso.billing_cycle_anchor !== 'now' && !recurso.schedule_at_period_end?.conditions?.length
     && recurso.products?.some(produto => produto.prices?.includes(preco))
-    && recurso.products.every(produto => produto.adjustable_quantity?.enabled !== true
-      && produto.prices?.every(id => precosPermitidos.has(id)));
+    && recurso.products.every(produto => produto.prices?.every(id => precosPermitidos.has(id)));
 }
 
 export async function abrirTroca({ ctx, usuario, req, corpo }, retornoUrl) {
