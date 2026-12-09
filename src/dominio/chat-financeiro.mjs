@@ -5,6 +5,7 @@ import { consultaEmContexto, estadoDoChat, guardarContexto } from './contexto-ch
 import { interpretar } from './interpretar.mjs';
 import { validarPlano } from './plano-chat-financeiro.mjs';
 import { mensagensDoChat } from './mensagens-chat.mjs';
+import { mesDe, primeiroDiaDoMes } from '../core/datas.mjs';
 
 export { chatFinanceiroDisponivel, chatFinanceiroHabilitado } from '../integracoes/ia-chat-financeiro.mjs';
 export { consentimentoDoChat, marcarRespostaDoChat, mudarConsentimentoDoChat } from './contexto-chat-financeiro.mjs';
@@ -15,7 +16,7 @@ const DECLARACAO = /^(?:(?:hoje|ontem|anteontem|eu) )?(?:gastei|paguei|recebi|co
 const ROTULO_SEGUIDO_DE_VALOR = /^(?:[\p{L}][\p{L}\p{M}'’-]* ){1,5}(?:r\$ *)?\d[\d.,]{0,14}(?: (?:reais?|pix|(?:no )?cr[eé]dito|(?:no )?d[eé]bito|dinheiro|boleto|ted|hoje|ontem|anteontem|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?))*$/iu;
 const VALOR_SEGUIDO_DE_ROTULO = /^(?:(?:hoje|ontem|anteontem|pix) )?(?:r\$ *)?\d[\d.,]{0,14} [\p{L}][\p{L}\p{M}'’-]*(?: [\p{L}][\p{L}\p{M}'’-]*){0,5}$/iu;
 
-function podePrepararPrevia(texto, dia) {
+export function podePrepararPrevia(texto, dia) {
   // Guarda de escrita. O classificador de perguntas é o modelo, e a prévia
   // continua a usar somente os valores presentes no texto original.
   const frase = texto.replace(/\s+/g, ' ').trim();
@@ -23,6 +24,20 @@ function podePrepararPrevia(texto, dia) {
   if (COMANDO_DE_REGISTRO.test(frase)) return true;
   return (DECLARACAO.test(frase) || ROTULO_SEGUIDO_DE_VALOR.test(frase) || VALOR_SEGUIDO_DE_ROTULO.test(frase))
     && interpretar(texto, { hoje: dia }).valorCentavos !== null;
+}
+
+export function comandoLancamento(texto) {
+  return /^\/lancar(?:\s+([\s\S]+))?$/u.exec(texto);
+}
+
+export function perguntaDoMesAtual(texto) {
+  const frase = texto.normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
+  return /^(?:quanto (?:eu )?gastei (?:neste|nesse|este|esse|no) mes|how much (?:did i spend|have i spent) this month)[?.!]*$/iu.test(frase);
+}
+
+export async function totalDoMesNoChat(db, dia, idioma) {
+  const chamada = { ferramenta: 'total', de: primeiroDiaDoMes(mesDe(dia)), ate: dia };
+  return transacao(db, b => executarConsultaDeGastos(b, chamada, idioma), { repetivel: true, somenteLeitura: true });
 }
 
 function textoParaModelo(texto) {
@@ -44,7 +59,7 @@ export async function atenderTextoFinanceiro(db, vinculo, { buscar, autorizar = 
   const { texto, dia, ordem, idioma } = vinculo;
   const mensagens = mensagensDoChat(idioma).chatIA;
   const esclarecer = motivo => ({ tipo: 'resposta', texto: mensagens.esclarecer[motivo] ?? mensagens.esclarecer.pedido });
-  const explicito = /^\/lancar(?:\s+([\s\S]+))?$/u.exec(texto);
+  const explicito = comandoLancamento(texto);
   if (explicito) {
     return explicito[1] ? { tipo: 'lancamento', texto: explicito[1] } : esclarecer('pedido');
   }

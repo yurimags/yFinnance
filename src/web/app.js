@@ -289,8 +289,8 @@ export async function navegar(rota, { preservarModal = false } = {}) {
     history.replaceState(null, '', '#/mais');
     return navegar('mais');
   }
-  const destino = resolverRota(alvo.nome, { openFinanceDisponivel: estado.info?.open_finance_disponivel === true });
-  if (alvo.nome === 'open-finance' && destino.tela === 'mais') history.replaceState(null, '', '#/mais');
+  const destino = resolverRota(alvo.nome);
+  if (alvo.nome === 'ajustes') history.replaceState(null, '', '#/mais');
   const tela = TELAS[destino.tela];
 
   const sequencia = ++navegacaoAtual;
@@ -352,7 +352,6 @@ export function irPara(caminho) {
 /** Recarrega dados-base e redesenha a tela atual. Usado após qualquer escrita. */
 export async function atualizar() {
   await recarregarBase();
-  document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
   atualizarPendencias();
   atualizarAssistenteNaLateral();
   // Um formulário novo pode ter sido aberto enquanto a base era recarregada.
@@ -1075,24 +1074,6 @@ async function iniciarApp() {
     history.replaceState(null, '', `${location.pathname}${location.search}#/${retorno}`);
   }
   await navegar(rotaAtual(), { forcar: true });
-}
-
-/**
- * Rodapé da lateral. Só o que muda a minha decisão: se o banco está íntegro e
- * quanto tem dentro. A versão do schema e o estado da Pluggy saíram — a
- * primeira é informação de desenvolvedor, e a segunda passou a ter o botão de
- * conexão logo acima, que diz a mesma coisa com mais utilidade.
- */
-function barraDeEstado() {
-  const i = estado.info;
-  return [
-    el('span', { title: i.integridade.ok ? t('Banco íntegro', 'Database healthy') : t('Falha na verificação de integridade', 'Database integrity check failed') }, [
-      el('span', { class: `pip ${i.integridade.ok ? 'pip--ok' : 'pip--erro'}` }),
-      i.integridade.ok ? t('Íntegro', 'Healthy') : t('Problema', 'Issue'),
-    ]),
-    el('span', { texto: t('{n} lanç.', '{n} transactions', { n: inteiro(i.banco.linhas.transacoes) }) }),
-    el('span', { texto: t('{n} conta(s)', '{n} accounts', { n: inteiro(i.banco.linhas.contas) }) }),
-  ];
 }
 
 export { aviso };

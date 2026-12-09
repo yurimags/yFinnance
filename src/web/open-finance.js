@@ -2,6 +2,7 @@ import { el, modal } from './componentes.js';
 import { paginaMais } from './mais.js';
 import { botaoAcao, cartao, selo } from './pecas.js';
 import { brl, data, instante, numero } from './formato.js';
+import { t } from './idioma.js';
 
 const API = '/api/open-finance';
 const ESCOPO = new Map([['contas', 'Contas'], ['transacoes', 'Transações']]);
@@ -258,7 +259,13 @@ function listaDeConexoes(api, resposta, status) {
   ];
 }
 
-export function renderOpenFinance(api) {
+export function renderOpenFinance(api, { disponivel = true } = {}) {
+  if (!disponivel) {
+    return paginaMais('Open Finance', cartao([
+      el('p', { role: 'status', texto: t('A conexão com bancos ainda não está disponível. Você pode importar o extrato do seu banco por arquivo.', 'Bank connections are not yet available. You can import a statement from your bank as a file.') }),
+      el('a', { class: 'mais-link', href: '#/importar', texto: t('Importar extrato', 'Import a statement') }),
+    ], { titulo: t('Conexão indisponível', 'Connection unavailable') }));
+  }
   const conteudo = el('div', { class: 'open-finance__paineis' });
   const status = el('p', { role: 'status', class: 'open-finance__estado', texto: 'Carregando conexões…' });
   const erro = el('p', { role: 'alert', class: 'campo__erro open-finance__estado' });

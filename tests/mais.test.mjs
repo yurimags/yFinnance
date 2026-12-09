@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { clicar, comDocumento } from './apoio-dom.mjs';
 
 // Instala o handler de teclado real do modal durante a importação dos componentes.
-const [mais, casca, primeiroAcesso, { renderAtendimento }] = await comDocumento(() => Promise.all([
+const [mais, casca, primeiroAcesso, { renderAtendimento }, { renderOpenFinance }] = await comDocumento(() => Promise.all([
   import('../src/web/mais.js'),
   import('../src/web/casca.js'),
   import('../src/web/primeiro-acesso.js'),
   import('../src/web/atendimento.js'),
+  import('../src/web/open-finance.js'),
 ]));
 const { textoDoAssistente, tenantDaSessao, ORGANIZACAO_PERFIL } = mais;
 const { montarCasca, mostrarAssistenteNaLateral } = casca;
@@ -193,6 +194,17 @@ test('Perfil oferece Sair no cartão da conta mesmo com a assinatura bloqueada',
   }
 }));
 
+test('Perfil mostra Open Finance e prefere importação de arquivo se não há provedor', () => comDocumento(async ({ todos }) => {
+  const perfil = mais.renderMais(null, null);
+  assert.ok(todos(perfil).some(no => no.attrs.href === '#/open-finance'));
+  assert.ok(!todos(perfil).some(no => no.attrs.href === '#/ajustes'));
+  let chamadas = 0;
+  const tela = renderOpenFinance(() => { chamadas++; }, { disponivel: false });
+  assert.equal(chamadas, 0);
+  assert.match(tela.textContent, /Conexão indisponível/);
+  assert.ok(todos(tela).some(no => no.attrs.href === '#/importar'));
+}));
+
 test('atalho direto para WhatsApp indisponível não consulta histórico', () => comDocumento(async () => {
   await assert.rejects(mais.renderWhatsApp(async (rota) => {
     assert.equal(rota, '/api/assistente');
@@ -356,11 +368,11 @@ test('Telegram mantém somente as ações de revogação e o histórico após do
   const acionar = rotulo => clicar(botoes().find(no => no.textContent === rotulo));
   const rotulos = () => botoes().map(no => no.textContent);
 
-  assert.deepEqual(rotulos(), ['Desvincular chat', 'Desativar IA']);
+  assert.deepEqual(rotulos(), ['Desvincular chat', 'Desativar IA para fotos']);
   assert.ok(temHistorico());
   assert.ok(!todos(tela).some(no => no.attrs.href === '#/lancamentos/conferir'));
 
-  await acionar('Desativar IA');
+  await acionar('Desativar IA para fotos');
   assert.deepEqual(rotulos(), ['Desvincular chat']);
   await acionar('Desvincular chat');
   assert.deepEqual(rotulos(), []);

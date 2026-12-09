@@ -98,12 +98,12 @@ function cartaoDoPerfil() {
 
 const titulosDosGrupos = () => [t('Sua conta', 'Your account'), t('Preferências', 'Preferences')];
 
-export function renderMais(bloqueio, chamarApi, { openFinanceDisponivel = false } = {}) {
+export function renderMais(bloqueio, chamarApi, { seletorFinanceiro } = {}) {
   const openFinance = ['open-finance', 'contas', 'Open Finance',
-    t('Gerencie autorizações e consulte extratos por banco.', 'Manage authorizations and view statements by bank.')];
+    t('Veja a disponibilidade da conexão com bancos e como importar seu extrato.', 'Check bank connection availability and how to import a statement.')];
   const grupos = bloqueio
     ? [[assinatura(), ['meus-dados', 'arquivo', t('Meus dados', 'My data'), t('Veja as opções para baixar seus dados.', 'See your data download options.')]]]
-    : [[...organizacaoPerfil(), ...(openFinanceDisponivel ? [openFinance] : []), assinatura()], preferencias()];
+    : [[...organizacaoPerfil(), openFinance, assinatura()], preferencias()];
   const titulos = bloqueio ? [t('Sua assinatura', 'Your subscription')] : titulosDosGrupos();
   const listas = grupos.map(itens => el('ul', { class: 'cartao mais-lista' }, itens.map(entradaDoPerfil)));
   if (!bloqueio && chamarApi) {
@@ -120,7 +120,7 @@ export function renderMais(bloqueio, chamarApi, { openFinanceDisponivel = false 
     el('nav', { class: 'mais-grade', 'aria-label': t('Configurações do Perfil', 'Profile settings') }, listas.map((lista, i) =>
       el('section', { class: 'mais-grupo' }, [el('h2', { class: 'mais-grupo__titulo', texto: titulos[i] }), lista]))),
     controleDeIdioma(),
-    bloqueio ? null : el('a', { class: 'mais-link', href: '#/ajustes', texto: t('Ajustes avançados', 'Advanced settings') }),
+    !bloqueio && seletorFinanceiro ? el('div', { class: 'cartao mais-idioma' }, [seletorFinanceiro()]) : null,
   ], bloqueio?.mensagem ?? t('Gerencie suas contas, sua assinatura e suas preferências.', 'Manage your accounts, subscription, and preferences.'));
 }
 
@@ -178,7 +178,7 @@ export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
   }
 
   function botaoPreferenciaIA(iaAtiva) {
-    return botaoAcao(iaAtiva ? t('Desativar IA', 'Turn off AI') : t('Ativar IA', 'Turn on AI'), async () => {
+    return botaoAcao(iaAtiva ? t('Desativar IA para fotos', 'Turn off AI for photos') : t('Ativar IA para fotos', 'Turn on AI for photos'), async () => {
       await chamarApi('/api/assistente/telegram/ia', { metodo: 'PUT', corpo: { ativa: !iaAtiva } });
       await carregar();
     }, { secundario: true });
@@ -221,12 +221,24 @@ export async function renderTelegram(chamarApi, { aba, abrirLancamento } = {}) {
       );
       return;
     }
-    status.textContent = t('Chat vinculado. Envie um texto, uma foto ou um PDF e confira a prévia em Lançamentos.', 'Chat connected. Send a text, photo, or PDF and review the preview in Transactions.');
+    status.textContent = t('Chat vinculado. Envie um comprovante ou descreva um gasto com valor para gerar uma prévia em Lançamentos.', 'Chat connected. Send a receipt or describe an expense with an amount to create a preview in Transactions.');
     acoes.append(
       el('a', { href: '#/lancamentos/conferir', class: 'mais-link', texto: t('Abrir prévias', 'Open previews') }),
       botaoDesvincular(),
     );
-    if (telegram.iaDisponivel) {
+    const conversa = telegram.conversaIA;
+    corpo.append(el('section', { class: 'mais-cartao' }, [
+      el('h3', { texto: t('Conversa com IA', 'AI chat') }),
+      el('p', { texto: conversa?.disponivel
+        ? conversa.autorizada
+          ? t('Consultas de gastos com IA autorizadas. Use /start no bot para desativar.', 'AI spending queries are authorized. Use /start in the bot to turn them off.')
+          : t('Para consultar gastos, envie /start ao bot e selecione Autorizar chat com IA. A autorização é separada da leitura de fotos.', 'To check your spending, send /start to the bot and select Allow AI chat. This consent is separate from photo reading.')
+        : conversa?.autorizada
+          ? t('As consultas estão indisponíveis. Use /start no bot para revogar a autorização.', 'Queries are unavailable. Use /start in the bot to revoke consent.')
+          : t('A IA de conversa está indisponível neste momento.', 'AI chat is currently unavailable.') }),
+      el('p', { texto: t('No Plus, envie “Quanto gastei esse mês?” para consultar o total no próprio yFinnance.', 'On Plus, ask “How much did I spend this month?” to check your total directly in yFinnance.') }),
+    ]));
+    if (telegram.iaDisponivel || telegram.iaAtiva) {
       corpo.append(el('p', { texto: telegram.iaAtiva
         ? t('Leitura de fotos pelo OpenRouter ativada.', 'Photo reading through OpenRouter is on.')
         : t('O OCR local lê as fotos. Ao ativar a IA, a foto também pode ser enviada ao OpenRouter.', 'Photos are read locally using OCR. Turning on AI allows images to be sent to OpenRouter.') }));

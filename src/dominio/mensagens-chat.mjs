@@ -25,6 +25,7 @@ const PORTUGUES = Object.freeze({
   revisarWhatsApp: 'Revise e confirme a prévia no yFinnance:',
   importarWhatsApp: 'Para importar um extrato ou uma fatura que o chat não recebe, envie OFX, CSV ou PDF no yFinnance:',
   chatIA: Object.freeze({
+    saudacao: 'Olá! Posso ajudar com seus gastos. Para registrar um lançamento, use /lancar e escreva a descrição e o valor.',
     aviso: 'Autorize o processamento das suas mensagens de texto pelo OpenRouter para consultar seus dados pelo chat. A autorização pode ser alterada pelo /start.',
     autorizar: 'Autorizar chat com IA',
     desativar: 'Desativar chat com IA',
@@ -68,6 +69,7 @@ const INGLES = Object.freeze({
   revisarWhatsApp: 'Review and confirm the preview in yFinnance:',
   importarWhatsApp: 'To import a bank or card statement the chat cannot receive, upload its OFX, CSV, or PDF file in yFinnance:',
   chatIA: Object.freeze({
+    saudacao: 'Hello! I can help with your spending. To record a transaction, use /lancar and include the description and amount.',
     aviso: 'Allow OpenRouter to process your text messages so you can look up spending in this chat. Use /start to change your consent.',
     autorizar: 'Allow AI chat',
     desativar: 'Disable AI chat',

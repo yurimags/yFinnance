@@ -8,7 +8,7 @@ import { abrirContaDoChat, titularDoChat } from './vinculo-chat.mjs';
 import { ErroDeDominio } from './contas.mjs';
 import {
   atenderTextoFinanceiro, chatFinanceiroDisponivel, chatFinanceiroHabilitado, consentimentoDoChat,
-  marcarRespostaDoChat, mudarConsentimentoDoChat,
+  comandoLancamento, marcarRespostaDoChat, mudarConsentimentoDoChat, perguntaDoMesAtual, podePrepararPrevia, totalDoMesNoChat,
 } from './chat-financeiro.mjs';
 import { diaDaMensagem } from './comprovantes.mjs';
 import * as entrada from './entrada.mjs';
@@ -70,16 +70,23 @@ export async function estadoDoVinculo(ctx, usuario) {
   if (!habilitado(ctx) || !usuario || !ctx.tenant) return indisponivel;
   const { assinanteId, usuarioId } = await titular(ctx, usuario);
   const r = await ctx.registro.um(
-    'select chat_hash, permite_ia from telegram_vinculos where assinante_id = $1 and usuario_id = $2',
+    'select chat_hash, geracao, permite_ia from telegram_vinculos where assinante_id = $1 and usuario_id = $2',
     [assinanteId, usuarioId],
   );
   const vinculado = chatDoBotAtual(r?.chat_hash);
   const iaAtiva = vinculado && Boolean(r?.permite_ia);
   if (exigePlus) return vinculado ? { ...indisponivel, vinculado, iaAtiva } : indisponivel;
   const ia = configComprovantes();
+  const plus = ctx.assinante?.plano === 'plus';
+  const conversaIA = {
+    disponivel: plus && chatFinanceiroDisponivel(),
+    autorizada: vinculado && plus && await consentimentoDoChat(ctx.db, {
+      canal: 'telegram', chaveChat: r.chat_hash, geracao: r.geracao,
+    }),
+  };
   return {
     disponivel: true, vinculado,
-    iaDisponivel: Boolean(ia.chave && ia.modelo?.endsWith(':free')), iaAtiva,
+    iaDisponivel: Boolean(ia.chave && ia.modelo?.endsWith(':free')), iaAtiva, conversaIA,
   };
 }
 
@@ -209,7 +216,7 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
       texto = mensagens.jaVinculado;
     } else if (vinculo) {
       texto = mensagens.vinculado;
-      if (vinculo.plano === 'plus' && chatFinanceiroHabilitado()) {
+      if (vinculo.plano === 'plus') {
         const consentiu = await consentimentoDoChat(vinculo.db, escopoDoChat(chat, vinculo));
         const disponivel = chatFinanceiroDisponivel();
         if (consentiu || disponivel) {
@@ -266,7 +273,30 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
   }
 
   if (!vinculo) return;
-  if (msg.tipo === 'texto' && vinculo.plano === 'plus' && chatFinanceiroHabilitado()) {
+  if (msg.tipo === 'texto' && /^(?:oi|ol[aá]|opa|e\s+a[ií]|bom dia|boa tarde|boa noite|hi|hey|hello)[\s!?.…]*$/iu.test(msg.texto.trim())) {
+    await bot.responder(msg.chatId, mensagensDoChat(vinculo.idioma).chatIA.saudacao, opcoes);
+    return;
+  }
+  if (msg.tipo === 'texto' && vinculo.plano === 'plus' && perguntaDoMesAtual(msg.texto)) {
+    const resultado = await totalDoMesNoChat(vinculo.db, diaDaMensagem(msg.instante), vinculo.idioma);
+    const atual = await localizar(ctx, chat, host);
+    if (atual?.plano === 'plus' && atual.geracao === vinculo.geracao) {
+      await bot.responder(msg.chatId, resultado.texto, opcoes);
+    }
+    return;
+  }
+  if (msg.tipo === 'texto' && (vinculo.plano !== 'plus' || !chatFinanceiroHabilitado())) {
+    const dia = diaDaMensagem(msg.instante);
+    const explicito = comandoLancamento(msg.texto);
+    if (explicito?.[1]) {
+      msg.texto = explicito[1];
+    } else if (explicito || !podePrepararPrevia(msg.texto, dia)) {
+      const mensagens = mensagensDoChat(vinculo.idioma).chatIA;
+      const texto = explicito ? mensagens.esclarecer.pedido : mensagens.indisponivel;
+      await bot.responder(msg.chatId, texto, opcoes);
+      return;
+    }
+  } else if (msg.tipo === 'texto') {
     const ordem = update.message.message_id;
     if (!Number.isSafeInteger(ordem) || ordem <= 0) return;
     const escopo = escopoDoChat(chat, vinculo);

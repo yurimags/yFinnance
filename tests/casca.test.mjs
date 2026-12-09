@@ -7,7 +7,7 @@ test('as rotas antigas abrem a área nova certa', () => {
   assert.deepEqual(resolverRota('orcamentos'), { area: 'planos', tela: 'orcamentos' });
   assert.deepEqual(resolverRota('assinaturas'), { area: 'planos', tela: 'assinaturas' });
   assert.deepEqual(resolverRota('categorias'), { area: 'mais', tela: 'categorias' });
-  assert.deepEqual(resolverRota('ajustes'), { area: 'mais', tela: 'ajustes' });
+  assert.deepEqual(resolverRota('ajustes'), { area: 'mais', tela: 'mais' });
   assert.deepEqual(resolverRota('relatorios'), { area: 'resumo', tela: 'relatorios' });
 });
 test('rota desconhecida, vazia ou hostil abre o Resumo', () => {
@@ -139,12 +139,8 @@ test('review adapter: observa troca interna do Extrato e possui cancelamento exp
   assert.ok(s.includes('reduzir.addEventListener'));assert.match(s,/ROTAS\.has/,'unknown não pode ganhar a posição de Resumo por fallback');
 });
 
-test('o endereço do Open Finance volta a Mais quando o ambiente não habilita a integração', () => {
-  assert.deepEqual(resolverRota('open-finance'), { area: 'mais', tela: 'mais' });
-});
-
-test('o ambiente com Open Finance abre a tela de conexões dentro de Mais', () => {
-  assert.deepEqual(resolverRota('open-finance', { openFinanceDisponivel: true }), {
+test('Open Finance mantém sua tela de disponibilidade dentro de Perfil', () => {
+  assert.deepEqual(resolverRota('open-finance'), {
     area: 'mais', tela: 'open-finance',
   });
 });

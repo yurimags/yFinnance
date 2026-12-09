@@ -584,6 +584,17 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     const perguntaLivre = 'E aí, cara, quanto de dinheiro eu gastei mês passado?';
 
     assert.equal((await pedir(a, '/api/assistente/telegram/ia', 'PUT', { ativa: true })).status, 200);
+    process.env.YF_TELEGRAM_CHAT_IA = '0';
+    verificar(await perguntar(a, 'Opa!', fimDoDia), 'Olá!');
+    verificar(await perguntar(a, 'Quanto gastei esse mês?', fimDoDia), 'R$ 61,25', '01/12/2026', '31/12/2026');
+    verificar(await perguntar(a, 'Quanto gastei esse mês?', inicioDoDia), 'R$ 90,00', '01/01/2027');
+    verificar(await perguntar(a, 'Quanto gastei ontem?'), 'indisponível');
+    assert.deepEqual(await Promise.all(clientes.map(gravacoes)), antes);
+    assert.equal(enviosDeTexto.length, 0);
+    process.env.YF_TELEGRAM_CHAT_IA = '1';
+    assert.deepEqual((await estado(a)).conversaIA, { disponivel: true, autorizada: false });
+    verificar(await perguntar(a, 'Quanto gastei esse mês?', fimDoDia), 'R$ 61,25');
+    assert.equal(enviosDeTexto.length, 0, 'a consulta conhecida fica no yFinnance mesmo quando o modelo está habilitado');
     const aviso = await perguntar(a, perguntaLivre);
     assert.match(aviso?.text, /autorize.*OpenRouter/i);
     assert.equal(enviosDeTexto.length, 0, 'o consentimento para fotos não autoriza o envio de texto');
@@ -591,6 +602,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     await perguntar(b, perguntaLivre);
     assert.equal(enviosDeTexto.length, 0, 'o botão de outro vínculo não autoriza o envio de texto');
     await tocarConsentimento(a, aviso);
+    assert.deepEqual((await estado(a)).conversaIA, { disponivel: true, autorizada: true });
 
     for (const [texto, instante, valor, dia] of [
       ['Me dá a soma das minhas despesas de ontem', fimDoDia, 'R$ 4,75', '30/12/2026'],

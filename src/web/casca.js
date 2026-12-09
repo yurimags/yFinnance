@@ -19,10 +19,9 @@ const rotas = new Map([
   ['atendimento', ['mais', 'atendimento']],
   ['open-finance', ['mais', 'open-finance']],
   ['aparencia', ['mais', 'aparencia']],
-  ['mais', ['mais', 'mais']], ['categorias', ['mais', 'categorias']], ['ajustes', ['mais', 'ajustes']], ['contas', ['mais', 'contas']],
+  ['mais', ['mais', 'mais']], ['categorias', ['mais', 'categorias']], ['ajustes', ['mais', 'mais']], ['contas', ['mais', 'contas']],
 ]);
-export function resolverRota(nome, { openFinanceDisponivel = false } = {}) {
-  if (nome === 'open-finance' && !openFinanceDisponivel) nome = 'mais';
+export function resolverRota(nome) {
   const [area, tela] = rotas.get(nome) ?? rotas.get(ROTA_PADRAO);
   return { area, tela };
 }
