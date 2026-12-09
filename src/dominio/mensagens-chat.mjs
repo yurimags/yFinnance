@@ -24,6 +24,23 @@ const PORTUGUES = Object.freeze({
   faturaWhatsApp: (n) => 'Prévia da fatura: ' + n + ' compra(s).',
   revisarWhatsApp: 'Revise e confirme a prévia no yFinnance:',
   importarWhatsApp: 'Para importar um extrato ou uma fatura que o chat não recebe, envie OFX, CSV ou PDF no yFinnance:',
+  chatIA: Object.freeze({
+    aviso: 'Autorize o processamento das suas mensagens de texto pelo OpenRouter para consultar seus dados pelo chat. A autorização pode ser alterada pelo /start.',
+    autorizar: 'Autorizar chat com IA',
+    desativar: 'Desativar chat com IA',
+    ativado: 'Consultas em linguagem livre com IA estão ativadas.',
+    autorizacaoConfirmada: 'Chat com IA autorizado. Faça uma pergunta sobre seus gastos. Use /start para desativar.',
+    autorizacaoRevogada: 'Chat com IA desativado. Você pode alterar essa escolha pelo /start.',
+    indisponivel: 'A consulta com IA está indisponível no momento. Tente novamente mais tarde. Para registrar, use /lancar e escreva a descrição e o valor.',
+    textoLongo: 'Faça uma pergunta de até 600 caracteres. Para registrar um lançamento, use /lancar.',
+    esclarecer: Object.freeze({
+      periodo: 'Qual período você quer consultar? Para comparar, informe os dois intervalos.',
+      categoria: 'Qual categoria do Extrato você quer consultar? Se o nome se repetir, informe também a categoria pai.',
+      destinatario: 'Qual destinatário consta no Extrato?',
+      pedido: 'Você quer consultar seus gastos ou registrar um lançamento? Para registrar explicitamente, use /lancar e escreva a descrição e o valor.',
+      fora_do_escopo: 'Posso consultar totais, maiores gastos e agrupamentos por categoria ou destinatário na conta yFinnance vinculada. Também posso comparar períodos.',
+    }),
+  }),
 });
 
 const INGLES = Object.freeze({
@@ -50,6 +67,23 @@ const INGLES = Object.freeze({
   faturaWhatsApp: (n) => 'Card bill preview: ' + n + (n === 1 ? ' purchase.' : ' purchases.'),
   revisarWhatsApp: 'Review and confirm the preview in yFinnance:',
   importarWhatsApp: 'To import a bank or card statement the chat cannot receive, upload its OFX, CSV, or PDF file in yFinnance:',
+  chatIA: Object.freeze({
+    aviso: 'Allow OpenRouter to process your text messages so you can look up spending in this chat. Use /start to change your consent.',
+    autorizar: 'Allow AI chat',
+    desativar: 'Disable AI chat',
+    ativado: 'Spending questions with AI are enabled.',
+    autorizacaoConfirmada: 'AI chat is authorized. Ask a question about your spending. Use /start to disable it.',
+    autorizacaoRevogada: 'AI chat is disabled. Use /start to change your consent.',
+    indisponivel: 'AI queries are currently unavailable. Try again later. To record a transaction, use /lancar and provide the description and amount.',
+    textoLongo: 'Ask a question of up to 600 characters. To record a transaction, use /lancar.',
+    esclarecer: Object.freeze({
+      periodo: 'Which period would you like to see? For a comparison, specify both date ranges.',
+      categoria: 'Which category in your statement would you like to see? If the name is used more than once, include the parent category.',
+      destinatario: 'Which payee appears in your statement?',
+      pedido: 'Would you like to look up spending or record a transaction? To record one, use /lancar and provide the description and amount.',
+      fora_do_escopo: 'I can look up spending totals, largest expenses, and spending by category or payee for the linked yFinnance account. I can also compare periods.',
+    }),
+  }),
 });
 
 export function mensagensDoChat(idioma) {

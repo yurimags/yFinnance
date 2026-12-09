@@ -1,30 +1,44 @@
 import { exigirDataISO, formatarBR } from '../core/datas.mjs';
-import { formatarBRL, semSimbolo } from '../core/money.mjs';
+import { semSimbolo } from '../core/money.mjs';
+import { dataDoChat } from './mensagens-chat.mjs';
+import { FERRAMENTAS } from './plano-chat-financeiro.mjs';
 import { montarFiltro } from './transacoes.mjs';
 
-const TITULOS = Object.freeze({
-  total: 'Total de gastos',
-  maiores: 'Maiores gastos',
-  por_categoria: 'Gastos por categoria',
-  por_destinatario: 'Gastos por destinatário',
-  comparar: 'Comparação de gastos',
+const PORTUGUES = Object.freeze({
+  total: 'Total de gastos', maiores: 'Maiores gastos', por_categoria: 'Gastos por categoria',
+  por_destinatario: 'Gastos por destinatário', comparar: 'Comparação de gastos',
+  categoria: 'categoria', destinatario: 'destinatário', competencia: 'Competência',
+  semCategoria: 'Sem categoria', semGastos: 'Nenhum gasto no recorte.', diferenca: 'diferença',
+  intervalo: (de, ate) => de === ate ? 'em ' + formatarBR(de) : 'de ' + formatarBR(de) + ' a ' + formatarBR(ate),
+  limitePorMoeda: n => n === 1 ? 'Até 1 item por moeda.' : 'Até ' + n + ' itens por moeda.',
+  limiteTotal: n => 'Exibindo os primeiros ' + n + ' itens no total.',
+});
+const INGLES = Object.freeze({
+  total: 'Total spending', maiores: 'Largest expenses', por_categoria: 'Spending by category',
+  por_destinatario: 'Spending by payee', comparar: 'Spending comparison',
+  categoria: 'category', destinatario: 'payee', competencia: 'Accrual basis',
+  semCategoria: 'Uncategorized', semGastos: 'No expenses in this period.', diferenca: 'difference',
+  intervalo: (de, ate) => de === ate ? 'on ' + dataDoChat(de, 'en-US')
+    : 'from ' + dataDoChat(de, 'en-US') + ' to ' + dataDoChat(ate, 'en-US'),
+  limitePorMoeda: n => n === 1 ? 'Up to 1 item per currency.' : 'Up to ' + n + ' items per currency.',
+  limiteTotal: n => 'Showing the first ' + n + ' items in total.',
 });
 const LIMITE_ITENS_RESPOSTA = 20;
 const DESTINATARIO = "coalesce(nullif(btrim(v.contraparte), ''), v.descricao)";
 
-function formatarMoeda(moeda, valor) {
+function formatarMoeda(moeda, valor, ingles) {
   const centavos = Number(valor);
-  if (moeda === 'BRL') return formatarBRL(centavos);
-  return (centavos < 0 ? '-' : '') + etiqueta(moeda) + ' ' + semSimbolo(centavos);
+  const codigo = moeda === 'BRL' ? 'R$' : etiqueta(moeda);
+  const sinal = centavos < 0 ? '-' : '';
+  const numero = semSimbolo(centavos);
+  if (!ingles) return sinal + codigo + ' ' + numero;
+  const [parteInteira, fracao] = numero.split(',');
+  return sinal + codigo + (moeda === 'BRL' ? '' : ' ') + parteInteira.replaceAll('.', ',') + '.' + fracao;
 }
 
 function etiqueta(valor) {
   const caracteres = [...String(valor).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()];
   return caracteres.length <= 70 ? caracteres.join('') : caracteres.slice(0, 69).join('') + '…';
-}
-
-function intervalo(de, ate) {
-  return de === ate ? 'em ' + formatarBR(de) : 'de ' + formatarBR(de) + ' a ' + formatarBR(ate);
 }
 
 async function buscarCategoria(db, nome) {
@@ -37,7 +51,7 @@ async function buscarCategoria(db, nome) {
     [nome],
   );
   if (linhas.length === 1) return linhas[0];
-  if (!linhas.length && nome.toLowerCase() === 'sem categoria') return { nome: 'Sem categoria' };
+  if (!linhas.length && ['sem categoria', 'uncategorized'].includes(nome.toLowerCase())) return {};
   return null;
 }
 
@@ -106,35 +120,38 @@ async function linhasDeGastos(db, chamada, categoria) {
       partition by moeda order by gasto desc, data desc, rotulo, chave desc
     ) as posicao, count(*) over (partition by moeda) as quantidade_moeda from resultados
   )
-  select moeda, data, rotulo, gasto, quantidade_moeda > ${limite} as limitado
+  select moeda, data, rotulo, chave, gasto, quantidade_moeda > ${limite} as limitado
     from ranking where posicao <= ${limite}
    order by posicao, moeda limit ${LIMITE_ITENS_RESPOSTA + 1}`, params);
 }
 
-function textoDoResultado(chamada, categoria, linhas) {
-  const periodo = intervalo(chamada.de, chamada.ate);
+function textoDoResultado(chamada, categoria, linhas, idioma) {
+  const ingles = idioma === 'en-US';
+  const mensagens = ingles ? INGLES : PORTUGUES;
+  const moedaDoResultado = (moeda, gasto) => formatarMoeda(moeda, gasto, ingles);
+  const periodo = mensagens.intervalo(chamada.de, chamada.ate);
   const comparacao = chamada.ferramenta === 'comparar';
-  const outroPeriodo = comparacao ? ' × ' + intervalo(chamada.deAnterior, chamada.ateAnterior) : '';
+  const outroPeriodo = comparacao ? ' × ' + mensagens.intervalo(chamada.deAnterior, chamada.ateAnterior) : '';
   const filtros = [
-    categoria && 'categoria ' + etiqueta(categoria.nome),
-    chamada.destinatario && 'destinatário ' + etiqueta(chamada.destinatario),
+    categoria && mensagens.categoria + ' ' + (categoria.categoria_id == null ? mensagens.semCategoria : etiqueta(categoria.nome)),
+    chamada.destinatario && mensagens.destinatario + ' ' + etiqueta(chamada.destinatario),
   ].filter(Boolean);
-  const cabecalho = TITULOS[chamada.ferramenta] + ' ' + periodo + outroPeriodo + ' · Competência';
+  const cabecalho = mensagens[chamada.ferramenta] + ' ' + periodo + outroPeriodo + ' · ' + mensagens.competencia;
   const texto = [cabecalho, ...filtros];
   if (!linhas.length) {
-    return [...texto, chamada.ferramenta === 'total' ? formatarBRL(0) : 'Nenhum gasto no recorte.'].join('\n');
+    return [...texto, chamada.ferramenta === 'total' ? moedaDoResultado('BRL', 0) : mensagens.semGastos].join('\n');
   }
 
   if (chamada.ferramenta === 'total') {
-    return [...texto, ...linhas.map(linha => formatarMoeda(linha.moeda, linha.gasto))].join('\n');
+    return [...texto, ...linhas.map(linha => moedaDoResultado(linha.moeda, linha.gasto))].join('\n');
   }
   if (comparacao) {
     for (const linha of linhas) {
-      const atual = formatarMoeda(linha.moeda, linha.gasto);
-      const anterior = formatarMoeda(linha.moeda, linha.gasto_anterior);
+      const atual = moedaDoResultado(linha.moeda, linha.gasto);
+      const anterior = moedaDoResultado(linha.moeda, linha.gasto_anterior);
       const diferenca = Number(linha.gasto) - Number(linha.gasto_anterior);
-      const variacao = (diferenca > 0 ? '+' : '') + formatarMoeda(linha.moeda, diferenca);
-      texto.push(atual + ' × ' + anterior + ' (diferença ' + variacao + ')');
+      const variacao = (diferenca > 0 ? '+' : '') + moedaDoResultado(linha.moeda, diferenca);
+      texto.push(atual + ' × ' + anterior + ' (' + mensagens.diferenca + ' ' + variacao + ')');
     }
     return texto.join('\n');
   }
@@ -142,20 +159,21 @@ function textoDoResultado(chamada, categoria, linhas) {
   const grupos = new Map();
   for (const linha of linhas.slice(0, LIMITE_ITENS_RESPOSTA)) {
     if (!grupos.has(linha.moeda)) grupos.set(linha.moeda, []);
-    const data = linha.data ? formatarBR(linha.data) + ' · ' : '';
-    grupos.get(linha.moeda).push(data + etiqueta(linha.rotulo) + ' — ' + formatarMoeda(linha.moeda, linha.gasto));
+    const data = linha.data ? (ingles ? dataDoChat(linha.data, idioma) : formatarBR(linha.data)) + ' · ' : '';
+    const rotulo = chamada.ferramenta === 'por_categoria' && linha.chave == null ? mensagens.semCategoria : etiqueta(linha.rotulo);
+    grupos.get(linha.moeda).push(data + rotulo + ' — ' + moedaDoResultado(linha.moeda, linha.gasto));
   }
   for (const [moeda, itens] of grupos) texto.push(etiqueta(moeda), ...itens);
-  if (linhas.some(linha => linha.limitado)) texto.push('Até ' + chamada.limite + ' itens por moeda.');
-  if (linhas.length > LIMITE_ITENS_RESPOSTA) texto.push('Exibindo os primeiros ' + LIMITE_ITENS_RESPOSTA + ' itens no total.');
+  if (linhas.some(linha => linha.limitado)) texto.push(mensagens.limitePorMoeda(chamada.limite));
+  if (linhas.length > LIMITE_ITENS_RESPOSTA) texto.push(mensagens.limiteTotal(LIMITE_ITENS_RESPOSTA));
   return texto.join('\n');
 }
 
 /** Consulta somente o Extrato do banco vinculado. A chamada já passou pelo validador do chat. */
-export async function executarConsultaDeGastos(db, chamada) {
-  if (!Object.hasOwn(TITULOS, chamada.ferramenta)) throw new RangeError('Consulta de gastos desconhecida');
+export async function executarConsultaDeGastos(db, chamada, idioma = 'pt-BR') {
+  if (!FERRAMENTAS.includes(chamada.ferramenta)) throw new RangeError('Consulta de gastos desconhecida');
   const categoria = chamada.categoria ? await buscarCategoria(db, chamada.categoria) : null;
   if (chamada.categoria && !categoria) return { estado: 'esclarecer', motivo: 'categoria' };
   const linhas = await linhasDeGastos(db, chamada, categoria);
-  return { estado: 'ok', texto: textoDoResultado(chamada, categoria, linhas) };
+  return { estado: 'ok', texto: textoDoResultado(chamada, categoria, linhas, idioma) };
 }

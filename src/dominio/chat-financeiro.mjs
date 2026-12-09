@@ -4,19 +4,12 @@ import { executarConsultaDeGastos } from './consulta-gastos.mjs';
 import { consultaEmContexto, estadoDoChat, guardarContexto } from './contexto-chat-financeiro.mjs';
 import { interpretar } from './interpretar.mjs';
 import { validarPlano } from './plano-chat-financeiro.mjs';
+import { mensagensDoChat } from './mensagens-chat.mjs';
 
-export { chatFinanceiroDisponivel };
+export { chatFinanceiroDisponivel, chatFinanceiroHabilitado } from '../integracoes/ia-chat-financeiro.mjs';
 export { consentimentoDoChat, marcarRespostaDoChat, mudarConsentimentoDoChat } from './contexto-chat-financeiro.mjs';
 
-const DESAMBIGUACAO = {
-  periodo: 'Qual período você quer consultar? Para comparar, informe os dois intervalos.',
-  categoria: 'Qual categoria do Extrato você quer consultar? Se o nome se repetir, informe também a categoria pai.',
-  destinatario: 'Qual destinatário consta no Extrato?',
-  pedido: 'Você quer consultar seus gastos ou registrar um lançamento? Para registrar explicitamente, use /lancar e escreva a descrição e o valor.',
-  fora_do_escopo: 'Posso consultar totais, maiores gastos e agrupamentos por categoria ou destinatário na conta yFinnance vinculada. Também posso comparar períodos.',
-};
-const IA_INDISPONIVEL = 'A consulta com IA está indisponível no momento. Tente novamente mais tarde. Para registrar, use /lancar e escreva a descrição e o valor.';
-const INTERROGACAO = /[?¿]|\b(?:como|quanto[sa]?|quantas?|quais?|qual|compare|comparar|consulte|consultar|liste|mostre|ranking|maiores|menores|saldo|total|m[eé]dia|soma|top|quero saber)\b/iu;
+const INTERROGACAO = /[?¿]|\b(?:como|quanto[sa]?|quantas?|quais?|qual|compare|comparar|consulte|consultar|liste|mostre|ranking|maiores|menores|saldo|total|m[eé]dia|soma|top|quero saber|how|what|which|when|where|show|list|largest|smallest|balance|average|sum)\b/iu;
 const COMANDO_DE_REGISTRO = /^(?:por favor,? )?(?:lance|lançar|registre|registrar|anote) /iu;
 const DECLARACAO = /^(?:(?:hoje|ontem|anteontem|eu) )?(?:gastei|paguei|recebi|comprei|ganhei) /iu;
 const ROTULO_SEGUIDO_DE_VALOR = /^(?:[\p{L}][\p{L}\p{M}'’-]* ){1,5}(?:r\$ *)?\d[\d.,]{0,14}(?: (?:reais?|pix|(?:no )?cr[eé]dito|(?:no )?d[eé]bito|dinheiro|boleto|ted|hoje|ontem|anteontem|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?))*$/iu;
@@ -47,22 +40,20 @@ function faseAnterior(contexto) {
   return { ferramenta, de, ate, deAnterior, ateAnterior, temCategoria: Boolean(categoria), temDestinatario: Boolean(destinatario) };
 }
 
-function esclarecer(motivo) {
-  return { tipo: 'resposta', texto: DESAMBIGUACAO[motivo] ?? DESAMBIGUACAO.pedido };
-}
-
 export async function atenderTextoFinanceiro(db, vinculo, { buscar, autorizar = async () => true } = {}) {
-  const { texto, dia, ordem } = vinculo;
+  const { texto, dia, ordem, idioma } = vinculo;
+  const mensagens = mensagensDoChat(idioma).chatIA;
+  const esclarecer = motivo => ({ tipo: 'resposta', texto: mensagens.esclarecer[motivo] ?? mensagens.esclarecer.pedido });
   const explicito = /^\/lancar(?:\s+([\s\S]+))?$/u.exec(texto);
   if (explicito) {
     return explicito[1] ? { tipo: 'lancamento', texto: explicito[1] } : esclarecer('pedido');
   }
   if (texto.length > 600) {
-    return { tipo: 'resposta', texto: 'Faça uma pergunta de até 600 caracteres. Para registrar um lançamento, use /lancar.' };
+    return { tipo: 'resposta', texto: mensagens.textoLongo };
   }
 
   const previa = () => podePrepararPrevia(texto, dia) ? { tipo: 'lancamento' } : null;
-  if (!chatFinanceiroDisponivel()) return previa() ?? { tipo: 'indisponivel', texto: IA_INDISPONIVEL };
+  if (!chatFinanceiroDisponivel()) return previa() ?? { tipo: 'indisponivel', texto: mensagens.indisponivel };
   const estado = await estadoDoChat(db, vinculo);
   if (!estado?.consentiu) return previa() ?? { tipo: 'consentimento' };
   const reentrega = estado.ordemConsulta === ordem;
@@ -70,7 +61,7 @@ export async function atenderTextoFinanceiro(db, vinculo, { buscar, autorizar = 
   const responder = resposta => ({ ...resposta, ordemConsentimento: estado.ordemConsentimento });
 
   const aindaPermitido = async () => {
-    if (!await autorizar()) return false;
+    if (!chatFinanceiroDisponivel() || !await autorizar()) return false;
     const atual = await estadoDoChat(db, vinculo);
     return atual?.consentiu && atual.ordemConsentimento === estado.ordemConsentimento;
   };
@@ -81,7 +72,7 @@ export async function atenderTextoFinanceiro(db, vinculo, { buscar, autorizar = 
     const contexto = consultaEmContexto(estado, ordem);
     const modelo = await interpretarComIA({ mensagem: textoParaModelo(texto), dia, contexto: faseAnterior(contexto) }, { buscar });
     if (!await aindaPermitido()) return { tipo: 'ignorar' };
-    if (modelo.estado !== 'ok') return previa() ?? { tipo: 'indisponivel', texto: IA_INDISPONIVEL };
+    if (modelo.estado !== 'ok') return previa() ?? { tipo: 'indisponivel', texto: mensagens.indisponivel };
     const plano = validarPlano(modelo.valor, { dia, contexto });
     if (!plano) return responder(esclarecer('pedido'));
     if (plano.acao === 'esclarecer') return responder(esclarecer(plano.motivo));
@@ -90,14 +81,14 @@ export async function atenderTextoFinanceiro(db, vinculo, { buscar, autorizar = 
     continuacao = modelo.valor.continuar;
   }
 
-  const resultado = await transacao(db, b => executarConsultaDeGastos(b, chamada), {
+  const resultado = await transacao(db, b => executarConsultaDeGastos(b, chamada, idioma), {
     repetivel: true, somenteLeitura: true,
   });
   if (!await aindaPermitido()) return { tipo: 'ignorar' };
   if (resultado.estado === 'esclarecer') return responder(esclarecer(resultado.motivo));
   let abertura = estado.abertura;
   if (!reentrega) {
-    abertura = await redigirComIA({ ferramenta: chamada.ferramenta, continuacao, desfecho: 'consulta_concluida' }, { buscar });
+    abertura = await redigirComIA({ ferramenta: chamada.ferramenta, continuacao, desfecho: 'consulta_concluida', idioma }, { buscar });
     if (!await aindaPermitido()) return { tipo: 'ignorar' };
     const guardado = await guardarContexto(db, vinculo, estado.ordemConsentimento, chamada, abertura);
     if (!guardado && (await estadoDoChat(db, vinculo))?.ordemConsulta === ordem) return { tipo: 'ignorar' };
