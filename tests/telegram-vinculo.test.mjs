@@ -246,6 +246,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     OPENROUTER_API_KEY: 'chave-fixture-modelo',
     YF_OPENROUTER_MODELO: 'fixture/visao:free',
     YF_OPENROUTER_MODELO_CHAT: 'fixture/chat:free',
+    YF_TELEGRAM_CHAT_IA: '0',
   };
   const ambiente = Object.fromEntries(Object.keys(variaveis).map(nome => [nome, process.env[nome]]));
   Object.assign(process.env, variaveis);
@@ -395,6 +396,8 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   assert.ok(conviteA !== conviteB, 'contas diferentes recebem convites distintos');
   await iniciar(a, conviteA);
   assert.match(mensagens.get(a.chat).text, /^Chat vinculado\./);
+  assert.doesNotMatch(mensagens.get(a.chat).text, /OpenRouter|IA estão ativadas/);
+  assert.equal(mensagens.get(a.chat).reply_markup, undefined);
   await iniciar(a, conviteB);
   assert.match(mensagens.get(a.chat).text, /este chat já está vinculado.*desvincule/i);
   assert.equal((await estado(a)).vinculado, true);
@@ -422,6 +425,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   assert.match(mensagemB.text, /12\/03\/2026/);
   assert.equal(mensagemB.reply_markup.inline_keyboard[0][0].text, 'Review in yFinnance');
   assert.equal(mensagemB.reply_markup.inline_keyboard[1][0].text, 'Confirm transaction');
+  assert.deepEqual(enviosDeTexto, []);
 
   const callback = m => m.reply_markup.inline_keyboard[1][0].callback_data;
   for (const [c, m] of [[a, mensagemA], [b, mensagemB]]) {
@@ -514,6 +518,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   assert.equal((await estado(b)).vinculado, true);
 
   await t.test('Chat livre consulta gastos reais com consentimento e contexto por vínculo', async () => {
+    process.env.YF_TELEGRAM_CHAT_IA = '1';
     await iniciar(a, await conviteDe(a));
     const contaDestino = await contaCorrente(a.db, 'Conta sintética de destino');
     const contaUSD = await contaCorrente(a.db, 'Conta sintética em dólar', { moeda: 'USD' });
@@ -603,8 +608,10 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     });
     verificar(await pedirAoModelo(a, anterior, seguir), 'R$ 80,00', '01/11/2026', '30/11/2026');
     assert.ok(enviosDeTexto.at(-1).contexto, 'o chat recebe o último recorte validado');
-    await confirmarConsentimento(b);
-    assert.doesNotMatch((await pedirAoModelo(b, anterior, seguir))?.text, /R\$ 80,00|R\$ 61,25/);
+    const painelB = await confirmarConsentimento(b);
+    assert.match(painelB.text, /Allow OpenRouter/);
+    assert.equal(painelB.reply_markup.inline_keyboard[0][0].text, 'Allow AI chat');
+    assert.doesNotMatch((await pedirAoModelo(b, anterior, seguir))?.text, /R\$(?:80\.00|61\.25)/);
     assert.equal(enviosDeTexto.at(-1).contexto, null, 'outro chat começa sem contexto');
 
     const ranking = await pedirAoModelo(a, 'Quais foram os meus três maiores gastos em dezembro?',
@@ -619,7 +626,8 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     })), ABERTURA_DO_MODELO, 'R$ 61,25', 'R$ 80,00');
     verificar(await pedirAoModelo(a, perguntaLivre, planoDoModelo({ periodo: mesPassado }), '2028-03-01T03:00:00Z'),
       'R$ 8,50', '12,75', '29/02/2028');
-    verificar(await pedirAoModelo(b, 'E o total de ontem no fim do mês?', planoDoModelo()), 'R$ 81,25');
+    verificar(await pedirAoModelo(b, 'How much did I spend yesterday?', planoDoModelo()),
+      'Total spending on 12/31/2026 · Accrual basis', 'R$81.25');
 
     const textoReentregue = 'No dia de ontem, qual foi a despesa total?';
     planosSimulados.set(textoReentregue, planoDoModelo());
@@ -634,7 +642,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     assert.equal(mensagens.get(b.chat), undefined);
     const interpretacoesAntesDaReentrega = enviosDeTexto.length;
     assert.equal((await enviarReentrega()).status, 200);
-    verificar(mensagens.get(b.chat), 'R$ 81,25');
+    verificar(mensagens.get(b.chat), 'R$81.25');
     assert.equal(enviosDeTexto.length, interpretacoesAntesDaReentrega);
     mensagens.delete(b.chat);
     assert.equal((await enviarReentrega()).status, 200);
@@ -662,7 +670,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     }
     assert.ok(enviosDeFormatacao.length > 0);
     assert.doesNotMatch(JSON.stringify([...enviosDeTexto, ...enviosDeFormatacao]),
-      /Gasto de outro cliente|Descrição sintética de Open Finance|R\$ 61,25|R\$ 81,25|"gasto_centavos"|"valor_centavos"/);
+      /Gasto de outro cliente|Descrição sintética de Open Finance|R\$ 61,25|R\$81\.25|"gasto_centavos"|"valor_centavos"/);
     assert.ok(!JSON.stringify(enviosDeFormatacao).includes(b.tenant));
 
     const formatacoesAntesDoDowngrade = enviosDeFormatacao.length;
@@ -692,11 +700,24 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
 
     const textoNovo = 'Jantar 32,18 pix 03/01/2027';
     const previa = await pedirAoModelo(b, textoNovo, planoDeLancamento);
-    assert.match(previa?.text, /Prévia.*R\$ 32,18/s);
+    assert.match(previa?.text, /Preview.*R\$32\.18/s);
     assert.equal((await gravacoes(b)).transacoes, antes[1].transacoes);
     assert.equal(Number((await gravacoes(b)).entradas), Number(antes[1].entradas) + 1);
     await tocar(b, previa);
     assert.equal(Number((await gravacoes(b)).transacoes), Number(antes[1].transacoes) + 1);
+
+    const painelRevogar = await perguntar(b, '/start');
+    assert.equal(painelRevogar.reply_markup.inline_keyboard[0][0].text, 'Disable AI chat');
+    process.env.YF_TELEGRAM_CHAT_IA = '0';
+    await definirPlano(registro, b.tenant, 'basico');
+    await tocarConsentimento(b, painelRevogar);
+    await definirPlano(registro, b.tenant, 'plus');
+    process.env.YF_TELEGRAM_CHAT_IA = '1';
+    await tocarConsentimento(b, painelB);
+    const chamadasAntesDaRevogacao = enviosDeTexto.length;
+    const reativar = await perguntar(b, 'How much did I spend yesterday?');
+    assert.match(reativar.text, /Allow OpenRouter/);
+    assert.equal(enviosDeTexto.length, chamadasAntesDaRevogacao);
     assert.deepEqual(destinosInesperados, []);
   });
 });

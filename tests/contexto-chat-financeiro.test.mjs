@@ -4,7 +4,17 @@ import {
   consentimentoDoChat, consultaEmContexto, estadoDoChat, guardarContexto, marcarRespostaDoChat, mudarConsentimentoDoChat,
 } from '../src/dominio/contexto-chat-financeiro.mjs';
 import { bancoMigrado, fecharBanco } from './ajuda.mjs';
-import { atenderTextoFinanceiro } from '../src/dominio/chat-financeiro.mjs';
+import { atenderTextoFinanceiro, chatFinanceiroDisponivel } from '../src/dominio/chat-financeiro.mjs';
+
+test('usar OpenRouter para comprovantes não habilita o chat financeiro', () => {
+  const base = { OPENROUTER_API_KEY: 'chave-sintetica', YF_OPENROUTER_MODELO: 'fixture/visao:free' };
+  const chat = { ...base, YF_OPENROUTER_MODELO_CHAT: 'fixture/texto:free' };
+  assert.equal(chatFinanceiroDisponivel(base), false);
+  assert.equal(chatFinanceiroDisponivel(chat), false);
+  assert.equal(chatFinanceiroDisponivel({ ...base, YF_TELEGRAM_CHAT_IA: '1' }), false);
+  assert.equal(chatFinanceiroDisponivel({ ...chat, YF_TELEGRAM_CHAT_IA: '0' }), false);
+  assert.equal(chatFinanceiroDisponivel({ ...chat, YF_TELEGRAM_CHAT_IA: '1' }), true);
+});
 
 test('reentregas e mudança de vínculo preservam o consentimento mais novo e isolam o contexto', async t => {
   const db = await bancoMigrado();
@@ -40,7 +50,7 @@ test('reentregas e mudança de vínculo preservam o consentimento mais novo e is
 });
 
 test('revogar enquanto o vínculo é revalidado impede o primeiro envio ao modelo', { timeout: 20_000 }, async t => {
-  const configuracao = { OPENROUTER_API_KEY: 'chave-sintetica', YF_OPENROUTER_MODELO_CHAT: 'fixture/texto:free' };
+  const configuracao = { OPENROUTER_API_KEY: 'chave-sintetica', YF_OPENROUTER_MODELO_CHAT: 'fixture/texto:free', YF_TELEGRAM_CHAT_IA: '1' };
   const anterior = Object.fromEntries(Object.keys(configuracao).map(nome => [nome, process.env[nome]]));
   Object.assign(process.env, configuracao);
   t.after(() => {
@@ -86,4 +96,7 @@ test('registros explícitos e formatos curtos continuam aceitos com a IA indispo
   }
   const consulta = await atenderTextoFinanceiro(null, { texto: 'Como foi meu gasto de 50,00', dia: '2026-12-08' });
   assert.equal(consulta.tipo, 'indisponivel');
+  const emIngles = await atenderTextoFinanceiro(null, { texto: 'How much did I spend 50', dia: '2026-12-08', idioma: 'en-US' });
+  assert.equal(emIngles.tipo, 'indisponivel');
+  assert.match(emIngles.texto, /AI queries are currently unavailable/);
 });

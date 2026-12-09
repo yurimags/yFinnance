@@ -33,9 +33,9 @@ test('consultas reutilizam o recorte do Extrato por competência e exibem fatos 
   for (const [conta, data, descricao, valor, extra] of compras) {
     await lancar(db, conta.conta_id, data, descricao, valor, extra);
   }
-  const consultar = (ferramenta, opcoes = {}) => executarConsultaDeGastos(db, {
+  const consultar = (ferramenta, opcoes = {}, idioma) => executarConsultaDeGastos(db, {
     ferramenta, ...NOVEMBRO, deAnterior: null, ateAnterior: null, categoria: null, destinatario: null, limite: 5, ...opcoes,
-  });
+  }, idioma);
   const textoDe = async (ferramenta, opcoes) => {
     const resultado = await consultar(ferramenta, opcoes);
     assert.equal(resultado.estado, 'ok');
@@ -71,6 +71,15 @@ test('consultas reutilizam o recorte do Extrato por competência e exibem fatos 
     assert.match(texto, /Maior gasto em reais[^\n]*R\$ 300,00/);
     assert.match(texto, /Maior gasto em dólares[^\n]*USD 700,00/);
     assert.doesNotMatch(texto, /Transferência|Compra com caixa|Outra compra/);
+  });
+
+  await t.test('inglês localiza o ranking e preserva valores por moeda e descrições do Extrato', async () => {
+    const { estado, texto } = await consultar('maiores', { limite: 1 }, 'en-US');
+    assert.equal(estado, 'ok');
+    assert.match(texto, /Largest expenses from 11\/01\/2026 to 11\/30\/2026 · Accrual basis/);
+    assert.match(texto, /11\/01\/2026 · Maior gasto em reais — R\$300\.00/);
+    assert.match(texto, /11\/02\/2026 · Maior gasto em dólares — USD 700\.00/);
+    assert.match(texto, /Up to 1 item per currency/);
   });
 
   await t.test('agrupamentos mantêm a hierarquia de categorias e a contraparte canônica', async () => {
