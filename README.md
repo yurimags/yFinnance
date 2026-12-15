@@ -269,6 +269,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `allowlist-tenant.test.mjs` | o recíproco da allowlist, agora **com** assinante |
 | `allowlist.test.mjs` | negar por default, liberar por allowlist — e o recíproco |
 | `alvo-de-teste.test.mjs` | a suíte e a limpeza de schemas recusam rodar quando o banco do terminal não é o do `.env` |
+| `api-base.test.mjs` | o carregamento inicial exige sessão e devolve os dados de contas, categorias e configurações no mesmo snapshot |
 | `assinantes.test.mjs` | o registro de assinantes, e a **regra 11** por separação física |
 | `assistente.test.mjs` | caixa de entrada, dedupe, categorização aprendida |
 | `adesao-cobranca.test.mjs` | adesão explícita da conta beta ao Checkout live e preservação do titular |
