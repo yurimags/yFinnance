@@ -291,6 +291,7 @@ export async function navegar(rota, { preservarModal = false } = {}) {
 
   marcarArea(destino.area);
   const area = conteudo();
+  const focoAntesDeCarregar = document.activeElement;
   area.setAttribute('aria-busy', 'true');
   anunciarNavegacao(preservarModal ? t('Atualizando {tela}…', 'Updating {tela}…', { tela: tela.titulo })
     : t('Carregando {tela}…', 'Loading {tela}…', { tela: tela.titulo }));
@@ -301,13 +302,18 @@ export async function navegar(rota, { preservarModal = false } = {}) {
     if (sequencia !== navegacaoAtual) return;
     const atalhos = atalhosDaArea(destino.area, destino.tela);
     const focoNoBotaoDeRecuperacao = area.querySelector('[data-repetir-navegacao]:focus');
+    const focoAoCarregar = document.activeElement;
+    const podeMoverFoco = focoAoCarregar === focoAntesDeCarregar
+      || focoAoCarregar === document.body || area.contains(focoAoCarregar);
     area.replaceChildren(...(atalhos ? [atalhos, no] : [no]));
     if (focoNoBotaoDeRecuperacao) area.focus({ preventScroll: true });
     // O número de pendências pode ter chegado enquanto a tela era montada.
     atualizarAbas(estado.pendentesConferir);
-    if (!preservarModal && focarBusca && destino.area === 'lancamentos') { area.querySelector('[name="busca"]')?.focus(); focarBusca = false; }
     document.title = `${tela.titulo} · yFinnance`;
-    if (!preservarModal && destino.area === 'mais' && destino.tela !== ultimaTela) {
+    if (!preservarModal && focarBusca && destino.area === 'lancamentos') {
+      area.querySelector('[name="busca"]')?.focus();
+      focarBusca = false;
+    } else if (!preservarModal && podeMoverFoco && destino.tela !== ultimaTela && (ultimaTela || destino.area === 'mais')) {
       const retorno = destino.tela === 'mais' && ultimaTela
         ? area.querySelector(`nav a[href="#/${ultimaTela}"], .mais-tela > a[href="#/${ultimaTela}"]`)
         : null;

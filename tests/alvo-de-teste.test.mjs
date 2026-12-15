@@ -24,6 +24,10 @@ import { ErroDeConfiguracao } from '../src/core/modo.mjs';
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEV = 'postgres://dev:segredo-dev@dev.exemplo.test:6543/postgres';
 const PROD = 'postgres://prod:segredo-prod@prod.exemplo.test:6543/postgres';
+const NOMES_DOS_ALVOS = [
+  'DATABASE_URL', 'DATABASE_URL_SESSAO',
+  'YF_DATABASE_URL_PROVISIONAMENTO', 'YF_DATABASE_URL_TESTE_EXECUCAO',
+];
 
 function raizComEnv(conteudo) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'financas-alvo-'));
@@ -32,18 +36,21 @@ function raizComEnv(conteudo) {
 }
 
 test('AUD-014: variável do shell diferente da do `.env` é acusada pelo NOME, nunca pelo valor', () => {
-  const raiz = raizComEnv(`DATABASE_URL=${DEV}\nDATABASE_URL_SESSAO=${DEV}\n`);
-  const d = divergenciasDoEnv({ raiz, ambiente: { DATABASE_URL: PROD, DATABASE_URL_SESSAO: DEV } });
-  assert.deepEqual(d, ['DATABASE_URL']);
-
-  assert.throws(
-    () => exigirAlvoDoEnv({ raiz, ambiente: { DATABASE_URL: PROD, DATABASE_URL_SESSAO: DEV } }),
-    (e) => e instanceof ErroDeConfiguracao
-      && /DATABASE_URL/.test(e.message)
-      && !e.message.includes('segredo')
-      && !e.message.includes('exemplo.test'),
-    'a recusa tem de nomear a variável e não pode carregar a URL (ela tem a senha)',
-  );
+  const autorizadas = Object.fromEntries(NOMES_DOS_ALVOS.map((nome) => [nome, DEV]));
+  const raiz = raizComEnv(Object.entries(autorizadas).map(([nome, url]) => nome + '=' + url).join('\n'));
+  assert.doesNotThrow(() => exigirAlvoDoEnv({ raiz, ambiente: autorizadas }));
+  for (const nome of NOMES_DOS_ALVOS) {
+    const ambiente = { ...autorizadas, [nome]: PROD };
+    assert.deepEqual(divergenciasDoEnv({ raiz, ambiente }), [nome]);
+    assert.throws(
+      () => exigirAlvoDoEnv({ raiz, ambiente }),
+      (e) => e instanceof ErroDeConfiguracao
+        && e.message.includes(nome)
+        && !e.message.includes('segredo')
+        && !e.message.includes('exemplo.test'),
+      'a recusa tem de nomear a variável e não pode carregar a URL (ela tem a senha)',
+    );
+  }
 });
 
 test('AUD-014: ambiente igual ao `.env` passa', () => {
@@ -54,10 +61,9 @@ test('AUD-014: ambiente igual ao `.env` passa', () => {
 
 test('AUD-014: variável de banco no shell que o `.env` NÃO declara também é divergência', () => {
   const raiz = raizComEnv(`DATABASE_URL=${DEV}\n`);
-  assert.deepEqual(
-    divergenciasDoEnv({ raiz, ambiente: { DATABASE_URL: DEV, DATABASE_URL_SESSAO: PROD } }),
-    ['DATABASE_URL_SESSAO'],
-  );
+  const adicionais = NOMES_DOS_ALVOS.filter((nome) => nome !== 'DATABASE_URL');
+  const ambiente = { DATABASE_URL: DEV, ...Object.fromEntries(adicionais.map((nome) => [nome, PROD])) };
+  assert.deepEqual(divergenciasDoEnv({ raiz, ambiente }), adicionais);
 });
 
 test('AUD-014: sem `.env` não há com o que comparar, e a trava do ref de produção ainda vale', () => {
@@ -65,13 +71,16 @@ test('AUD-014: sem `.env` não há com o que comparar, e a trava do ref de produ
   assert.deepEqual(divergenciasDoEnv({ raiz, ambiente: { DATABASE_URL: DEV } }), []);
   assert.doesNotThrow(() => exigirAlvoDoEnv({ raiz, ambiente: { DATABASE_URL: DEV } }));
 
-  assert.throws(
-    () => exigirAlvoDoEnv({
-      raiz,
-      ambiente: { DATABASE_URL: 'postgres://postgres.abcprodref:x@pooler.exemplo.test:6543/postgres', YF_REF_PRODUCAO: 'abcprodref' },
-    }),
-    (e) => e instanceof ErroDeConfiguracao && /produção/.test(e.message) && !e.message.includes('abcprodref'),
-  );
+  const refDeProducao = 'abcprodref';
+  const urlDeProducao = 'postgres://postgres.' + refDeProducao + ':x@pooler.exemplo.test:6543/postgres';
+  for (const nome of NOMES_DOS_ALVOS) {
+    const ambiente = { DATABASE_URL: DEV, [nome]: urlDeProducao, YF_REF_PRODUCAO: refDeProducao };
+    assert.throws(
+      () => exigirAlvoDoEnv({ raiz, ambiente }),
+      (e) => e instanceof ErroDeConfiguracao && e.message.includes(nome)
+        && /produção/.test(e.message) && !e.message.includes(refDeProducao),
+    );
+  }
 });
 
 test('AUD-014: a SUÍTE recusa subir com `DATABASE_URL` do shell diferente da do `.env`', (t) => {

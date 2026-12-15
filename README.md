@@ -698,9 +698,9 @@ nasce — achado C-2.
 | **R** | a suíte volta ao verde, a importação religa por `bytea`, o banco de produção nasce | **✅** |
 | **S** | o preview responde, o assistente volta por webhook, a documentação para de mentir | **✅ parcial** |
 
-**O estado vivo da fase corrente está em `docs/ANDAMENTO-FASE-S.md`** — placar,
-evidências, achados e as decisões que ainda esperam o dono. Este README descreve
-o produto; aquele arquivo descreve a execução.
+O [registro de estabilização](docs/ESTABILIZACAO-2026-12-15.md) reúne as
+correções verificadas e o roteiro de aceite em HML. A documentação da
+[Fase S](docs/ANDAMENTO-FASE-S.md) registra a execução histórica.
 
 ### Galeria de desenvolvimento
 

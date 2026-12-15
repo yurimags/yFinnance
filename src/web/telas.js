@@ -1065,8 +1065,8 @@ export function formularioConta(c, tipoInicial = 'conta_corrente') {
     campo(tr('Data do saldo inicial', 'Opening balance date'), dataInput('data_saldo_inicial', c?.data_saldo_inicial ?? F.hojeISO())),
     campo(tr('Moeda', 'Currency'), texto('moeda', c?.moeda ?? 'BRL', { maxlength: '3' })),
     camposCartao,
-    edicao ? caixa('arquivada', !!c.arquivada, tr('Arquivada', 'Archived')) : null,
   );
+  if (edicao) corpo.append(caixa('arquivada', !!c.arquivada, tr('Arquivada', 'Archived')));
   alternar();
 
   const salvar = async () => {
