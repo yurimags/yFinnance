@@ -1,0 +1,312 @@
+{
+  "ambiente": "HML",
+  "deploy": "6b215b2d5fefe0b3d6f90aa8",
+  "artefato_sha256": "18aa37b6235b4a4ea5ab2dd147de434e292d2c71397a6b1954456c5b163a2100",
+  "http": {
+    "sha": "a970e7af824a066a35af527429e2a54ad34d3db9",
+    "origin": "https://yfinnance-hml.ytech.app.br",
+    "provider": "Netlify",
+    "stages": [
+      {
+        "label": "/app.js",
+        "status": 200,
+        "ms": 543,
+        "requestId": "01M9X4VNFXE4SAMFMJWC7D1YMD"
+      },
+      {
+        "label": "/telas.js",
+        "status": 200,
+        "ms": 413,
+        "requestId": "01M9X4VNWRB1ZABEZR1EM6CXK4"
+      },
+      {
+        "label": "shell",
+        "status": 200,
+        "ms": 17,
+        "requestId": "01M9X4VP9NTTDFD7JH9TJ1DH7S"
+      },
+      {
+        "label": "saúde",
+        "status": 200,
+        "ms": 158,
+        "requestId": "01M9X4VPA6BJVFAZ185R1VBY2J"
+      },
+      {
+        "label": "catálogo sandbox",
+        "status": 200,
+        "ms": 286,
+        "requestId": "01M9X4VPF5B1DA2EVV6YVN7PN5"
+      },
+      {
+        "label": "a login",
+        "status": 200,
+        "ms": 7973,
+        "requestId": "01M9X4VPRQJN3QKDT7Z01KTX62"
+      },
+      {
+        "label": "a estado",
+        "status": 200,
+        "ms": 2070,
+        "requestId": "01M9X4VYHTFQEDHPRMJ6JTYPHS"
+      },
+      {
+        "label": "a refresh",
+        "status": 200,
+        "ms": 3470,
+        "requestId": "01M9X4W0JGGZ18CTGVFRG7FJEX"
+      },
+      {
+        "label": "a base",
+        "status": 200,
+        "ms": 3315,
+        "requestId": "01M9X4W3YYYQCDW5QKJQ98NKD1"
+      },
+      {
+        "label": "b login",
+        "status": 200,
+        "ms": 7200,
+        "requestId": "01M9X4W76H9W3GAERPFH97TQH6"
+      },
+      {
+        "label": "b estado",
+        "status": 200,
+        "ms": 2070,
+        "requestId": "01M9X4WE7GF4BVXRXEH1H9V1Y4"
+      },
+      {
+        "label": "b refresh",
+        "status": 200,
+        "ms": 3460,
+        "requestId": "01M9X4WG86VHS0MG5QSE44M0RQ"
+      },
+      {
+        "label": "b base",
+        "status": 200,
+        "ms": 3298,
+        "requestId": "01M9X4WKMA2NV0PVAXBX89MFDS"
+      },
+      {
+        "label": "base sem sessão",
+        "status": 401,
+        "ms": 1437,
+        "requestId": "01M9X4WPVFZSHRAAFCF8ZHA3F3"
+      },
+      {
+        "label": "base A com token de B",
+        "status": 401,
+        "ms": 2857,
+        "requestId": "01M9X4WPWK8BQ1TKEYRNGFE9GY"
+      },
+      {
+        "label": "base B com token de A",
+        "status": 401,
+        "ms": 11664,
+        "requestId": "01M9X4WPWK5EH417MGDY8J3MQM"
+      },
+      {
+        "label": "contas legado",
+        "status": 200,
+        "ms": 5401,
+        "requestId": "01M9X4X298QZNMZGQ7A5CCME3R"
+      },
+      {
+        "label": "categorias legado",
+        "status": 200,
+        "ms": 2834,
+        "requestId": "01M9X4X29J77J032S8GYY69BMD"
+      },
+      {
+        "label": "estado legado",
+        "status": 200,
+        "ms": 14921,
+        "requestId": "01M9X4X29E5R8G9B54TFV42FCC"
+      },
+      {
+        "label": "auth eu legado",
+        "status": 200,
+        "ms": 13943,
+        "requestId": "01M9X4X29RMHVDWJGZDHSKDVC6"
+      },
+      {
+        "label": "persistir en-US",
+        "status": 200,
+        "ms": 3001,
+        "requestId": "01M9X4XGVF3S5Q9Z37G89SX0HA"
+      },
+      {
+        "label": "renovação en-US",
+        "status": 200,
+        "ms": 3518,
+        "requestId": "01M9X4XKSBYY364T09T1GNS3V0"
+      },
+      {
+        "label": "auth eu en-US",
+        "status": 200,
+        "ms": 2722,
+        "requestId": "01M9X4XQ64W3CXW7VTB0TKW8WZ"
+      },
+      {
+        "label": "retornar pt-BR",
+        "status": 200,
+        "ms": 2829,
+        "requestId": "01M9X4XSV6AC7CSGTFW26CSN9W"
+      },
+      {
+        "label": "a logout",
+        "status": 200,
+        "ms": 3612,
+        "requestId": "01M9X4XWMTSC991ADBSGNJSWJ1"
+      },
+      {
+        "label": "b logout",
+        "status": 200,
+        "ms": 6351,
+        "requestId": "01M9X4XWMV936N9Z5VTRP9EGWF"
+      },
+      {
+        "label": "a base após logout",
+        "status": 401,
+        "ms": 2014,
+        "requestId": "01M9X4Y04E6G6XB0ZTC228S56B"
+      },
+      {
+        "label": "b base após logout",
+        "status": 401,
+        "ms": 2077,
+        "requestId": "01M9X4Y2T3T6ECR8ATYEY2MAAT"
+      }
+    ],
+    "bootstrap": [
+      {
+        "slot": "a",
+        "ms": 16829,
+        "locale": null,
+        "contas": 1,
+        "categorias": 62,
+        "transacoes": 0
+      },
+      {
+        "slot": "b",
+        "ms": 16028,
+        "locale": null,
+        "contas": 1,
+        "categorias": 62,
+        "transacoes": 0
+      }
+    ],
+    "checks": {
+      "/app.js SHA-256": true,
+      "/telas.js SHA-256": true,
+      "CSP e HTML sem selo": true,
+      "Stripe sandbox": true,
+      "porta loopback": true,
+      "fixture sintética a": true,
+      "fixture sintética b": true,
+      "fixtures diferentes": true,
+      "a login cookie": true,
+      "a destino canônico": true,
+      "a estado autenticado": true,
+      "a refresh cookie": true,
+      "a refresh token e titular": true,
+      "a refresh rotação": true,
+      "a base isolada": true,
+      "a base completa": true,
+      "b login cookie": true,
+      "b destino canônico": true,
+      "b estado autenticado": true,
+      "b refresh cookie": true,
+      "b refresh token e titular": true,
+      "b refresh rotação": true,
+      "b base isolada": true,
+      "b base completa": true,
+      "paridade com rotas legadas": true,
+      "auth eu legado titular A": true,
+      "idioma gravado": true,
+      "renovação en-US cookie": true,
+      "renovação en-US token e titular": true,
+      "renovação en-US rotação": true,
+      "renovação en-US idioma": true,
+      "paridade do idioma en-US": true,
+      "idioma restaurado": true
+    }
+  },
+  "chrome": {
+    "desktop": {
+      "dimensoes": [
+        1280,
+        900
+      ],
+      "entrada_ms": 4107,
+      "feedback_envio": true,
+      "saudacao": true,
+      "saldo": true,
+      "selo_netlify": false,
+      "sem_rolagem_horizontal": true,
+      "foco_no_h1_por_teclado": [
+        "Extrato",
+        "Planejar",
+        "Perfil"
+      ],
+      "alternancia_pt_en": true,
+      "alternancia_claro_escuro_e_restauracao": true,
+      "logout": true
+    },
+    "celular": {
+      "dimensoes": [
+        375,
+        900
+      ],
+      "entrada_ms": 2358,
+      "feedback_envio": true,
+      "saudacao": true,
+      "saldo": true,
+      "selo_netlify": false,
+      "sem_rolagem_horizontal": true,
+      "foco_no_h1_por_teclado": [
+        "Extrato",
+        "Planejar",
+        "Perfil"
+      ],
+      "logout": true,
+      "menu_atingivel": [
+        "Extrato",
+        "Planejar",
+        "Perfil"
+      ]
+    },
+    "metodo": "Chrome com dimensões emuladas. Cronômetro do acionamento de Entrar até a saudação visível."
+  },
+  "limpeza": {
+    "titulares_sinteticos_removidos": 2,
+    "total": 2
+  },
+  "notas": [
+    "No HTTP, medição sequencial do POST de login até resposta integral da base. A saúde e o catálogo foram consultados antes, podendo aquecer a função.",
+    "A medição visual começa ao acionar Entrar e termina com a saudação visível. O cliente e a instrumentação diferem da medição HTTP.",
+    "A base trouxe uma conta, 62 categorias e zero transações para cada fixture, com os dados correspondentes ao respectivo titular.",
+    "O inventário de recursos do Chrome confirmou a execução de app.js no domínio canônico. Os hashes foram verificados sobre os bytes da sonda HTTP.",
+    "Stripe verificado pelo catálogo em sandbox, sem pagamentos ou mutações; bot Telegram não acionado nesta regressão de bootstrap."
+  ],
+  "versao_publica": {
+    "app_js_sha256": "6e2c97324c7d70dfd97ceab5fb71603ff8a390ea53c851fc40b953dbacdee665",
+    "telas_js_sha256": "8d2b7accde6231789e4ed7585d2f45624ed2ad161b0da6751f140d6c7c26659f",
+    "modulo_app_js_observado_no_chrome": true,
+    "metodo_sha256": "GET dos bytes pelo domínio HML, com verificação do servidor Netlify"
+  },
+  "comparacao_http": [
+    {
+      "referencia_ms": 21476,
+      "reducao_percentual_por_medicao": [
+        21.6,
+        25.4
+      ]
+    },
+    {
+      "referencia_ms": 30139,
+      "reducao_percentual_por_medicao": [
+        44.2,
+        46.8
+      ]
+    }
+  ]
+}

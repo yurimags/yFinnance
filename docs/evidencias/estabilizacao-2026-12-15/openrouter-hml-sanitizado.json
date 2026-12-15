@@ -1,0 +1,45 @@
+{
+  "verificadoUtc": "2026-12-15T15:12:15Z",
+  "candidato": "ea127e543a6a47b94e5c5294bf55957e1b927070",
+  "hostBanco": "Neon isolado HML",
+  "runtimeBanco": "yf_runtime com RLS/no bypass",
+  "rotaApp": "Loopback HTTP autenticado do candidato",
+  "telegram": "Transporte simulado, nenhuma mensagem externa",
+  "respostaConsultaSinteticaBRL": 18.5,
+  "novoLancamentoFinanceiro": false,
+  "novaPendencia": false,
+  "openRouter": {
+    "modelo": "scaledown/toolcall:free",
+    "provider": "scaledown/us",
+    "zdrCatalogado": true,
+    "fallback": false,
+    "alcance": "uma única consulta sintética",
+    "tetoNoHarness": 0,
+    "resultadoHttp": 200,
+    "respostaUsd": 0,
+    "metaAntes": {
+      "ativo": true,
+      "teto": 0,
+      "saldo": 0,
+      "uso": 0
+    },
+    "metaDepois": {
+      "ativo": true,
+      "teto": 0,
+      "saldo": 0,
+      "uso": 0
+    },
+    "catalogoObservado": {
+      "status": -2,
+      "uptime5min": 100,
+      "uptime30min": 96.66666666666667
+    }
+  },
+  "limpezaSchemas": {
+    "antes": 0,
+    "depois": 0,
+    "confirmada": true
+  },
+  "sha256Log": "b814f11029167ede219bb16a58e8f08b7a857a26258cd222c1146037da73bad6",
+  "sha256Harness": "d75905b2e0341828eddb71e10cf6d8caa8e16a3be70c68741e2afa457d98dd9d"
+}

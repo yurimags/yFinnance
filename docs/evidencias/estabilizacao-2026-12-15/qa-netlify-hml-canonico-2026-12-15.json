@@ -1,0 +1,98 @@
+{
+  "dominio": "https://yfinnance-hml.ytech.app.br",
+  "deployNetlify": "6b214debac46c34c12b6c33e",
+  "revisao": "ea127e543a6a47b94e5c5294bf55957e1b927070",
+  "artefatoNetlifySha256": "f21f93c3a82ab1eb25aa2f9a1741c6aabcce9a5cc55818dfb5cd4734e73e4ac4",
+  "sondas": {
+    "servidor": "Netlify",
+    "saude": {
+      "status": 200,
+      "ok": true,
+      "requestId": "01M9X2JC8N5V5N5PVAEEYXYKDN"
+    },
+    "oferta": {
+      "status": 200,
+      "stripeTeste": true,
+      "planos": 8,
+      "requestId": "01M9X2JCF2QCNVMYN5EVTA0624"
+    },
+    "appJs": "390f250af80b5e191a2663241f4247bc5d0d665ae57fc9261b7ed1095c6f460f",
+    "telasJs": "8d2b7accde6231789e4ed7585d2f45624ed2ad161b0da6751f140d6c7c26659f",
+    "cname": "yfinnance-hml-20261215.netlify.app",
+    "ttlSegundos": 3600
+  },
+  "smokeHttp": {
+    "cenariosAprovados": 15,
+    "contasSinteticas": 2,
+    "cruzamentoAB": 401,
+    "cruzamentoBA": 401,
+    "despesaB": 201,
+    "extratosIsolados": true,
+    "logoutA": 200,
+    "logoutB": 200,
+    "aposLogout": 401,
+    "titularesRemovidos": 2,
+    "requests": {
+      "cruzamentoAB": "01M9X2JVYCPPFY31RK73XBSS9A",
+      "cruzamentoBA": "01M9X2JXAJSMWZR99R8NAFSPBB",
+      "despesaB": "01M9X2K40JT1PKF8FN99B1V42T",
+      "aposLogout": "01M9X2KJGZPXJATX2XYMJQ1M8R"
+    }
+  },
+  "navegador": {
+    "chrome": true,
+    "desktop": {
+      "px": [
+        1280,
+        900
+      ],
+      "rotas": [
+        "Extrato",
+        "Planejar",
+        "Perfil"
+      ],
+      "focoH1": true,
+      "overflowHorizontal": false,
+      "novaContaSemArquivada": true,
+      "escapeDevolveFoco": true,
+      "retornoPerfilDevolveFoco": true,
+      "claroEscuro": true,
+      "ptEnPt": true,
+      "badgeVisivel": true,
+      "badgeObstrucaoObservada": false
+    },
+    "celular": {
+      "px": [
+        375,
+        900
+      ],
+      "rotas": [
+        "Extrato",
+        "Planejar",
+        "Perfil"
+      ],
+      "focoH1": true,
+      "overflowHorizontal": false,
+      "badgeObservado": false,
+      "menuAlcancavel": [
+        "Início",
+        "Extrato",
+        "Planejar",
+        "Perfil"
+      ],
+      "logout": true
+    },
+    "viewportRestaurado": true
+  },
+  "duracaoBootstrap": {
+    "medicaoUnicaSemCargaMs": 21476,
+    "entrarMs": 4367,
+    "estadoAuthMs": 2023,
+    "refreshMs": 3329,
+    "authEuMs": 2620,
+    "contasMs": 2610,
+    "categoriasMs": 7138,
+    "estadoCascaMs": 9135
+  },
+  "custoAdicionalBRL": 0
+}

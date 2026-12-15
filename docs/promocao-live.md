@@ -1,6 +1,10 @@
 # Promoção para LIVE — o checklist humano
 
-## Publicação com cadastro no Vercel
+## Operação atual na Netlify
+
+Desde 15/12/2026, [produção](https://yfinnance.ytech.app.br) e [homologação](https://yfinnance-hml.ytech.app.br) usam projetos separados na Netlify. O registro vigente da revisão, dos artefatos, dos webhooks, das evidências e da reversão está na [estabilização de 15/12](ESTABILIZACAO-2026-12-15.md). Os procedimentos Vercel abaixo documentam a publicação anterior.
+
+## Histórico de publicação com cadastro na Vercel
 
 O cadastro do ADR-0068 usa Stripe Checkout e o mesmo domínio para todos
 os assinantes. Para este fluxo, configure `YF_URL_CADASTRO` nos dois ambientes.
