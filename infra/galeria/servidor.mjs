@@ -41,6 +41,16 @@ export async function criarGaleria({ porta = 8750 } = {}) {
     const enviar = (status, dados) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(dados)); };
     if (!['GET','HEAD'].includes(req.method)) return enviar(405, { erro: 'A galeria é só de leitura. Nenhum dado foi alterado.' });
     if (url.pathname.startsWith('/api/')) {
+      if (url.pathname === '/api/base') {
+        const dados = (nome) => JSON.parse(fs.readFileSync(path.join(DIR, 'dados', `${nome}.json`), 'utf8'));
+        const { configuracoes, banco, open_finance_disponivel = false } = dados('estado');
+        const { contas, consolidado } = dados('contas');
+        const { categorias, arvore } = dados('categorias');
+        return enviar(200, {
+          contas, consolidado, categorias, arvore, configuracoes, open_finance_disponivel,
+          banco: { linhas: { transacoes: banco.linhas.transacoes } },
+        });
+      }
       let nome = rotas[url.pathname];
       if (url.pathname === '/api/auth/estado') {
         const modo = /(?:^|; )galeria-auth=(login|cadastro)(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];

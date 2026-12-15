@@ -52,6 +52,17 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
         registro = false;
         sessao = true;
         return responder(acesso());
+      case '/api/base': {
+        const resposta = await route.fetch();
+        const baseDaGaleria = await resposta.json();
+        return responder({
+          ...baseDaGaleria,
+          contas: dados.contas,
+          consolidado: { BRL: { total_centavos: dados.contas.reduce((n, c) => n + c.saldo_centavos, 0) } },
+          configuracoes: { regime_padrao: 'competencia' },
+          banco: { linhas: { transacoes: dados.linhas.length } },
+        });
+      }
       case '/api/estado': return responder({
         configuracoes: { regime_padrao: 'competencia' }, banco: { linhas: { contas: dados.contas.length, transacoes: dados.linhas.length } },
       });

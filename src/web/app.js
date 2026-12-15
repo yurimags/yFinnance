@@ -56,10 +56,12 @@ export const token = capturarToken();
  */
 let acesso = null;
 let expiraEm = 0;
+let usuarioDaSessao = null;
 
 export function definirAcesso(r) {
   acesso = r?.access ?? null;
   expiraEm = r?.expira_em ? Date.parse(r.expira_em) : 0;
+  usuarioDaSessao = r?.usuario ?? null;
 }
 
 export function estaLogado() {
@@ -210,17 +212,13 @@ export const estado = {
 };
 
 export async function recarregarBase() {
-  const [c, cat, est] = await Promise.all([
-    api('/api/contas', { query: { arquivadas: '1' } }),
-    api('/api/categorias', { query: { arquivadas: '1' } }),
-    api('/api/estado'),
-  ]);
-  estado.contas = c.contas;
-  estado.consolidado = c.consolidado;
-  estado.categorias = cat.categorias;
-  estado.arvore = cat.arvore;
-  estado.info = est;
-  estado.config = est.configuracoes;
+  const base = await api('/api/base');
+  estado.contas = base.contas;
+  estado.consolidado = base.consolidado;
+  estado.categorias = base.categorias;
+  estado.arvore = base.arvore;
+  estado.info = base;
+  estado.config = base.configuracoes;
 }
 
 export function contaPorId(id) {
@@ -632,6 +630,7 @@ export async function salvarIdiomaDoPerfil(idioma) {
   if (!idiomaValido(idioma)) return;
   if (estaLogado()) {
     await api('/api/auth/idioma', { metodo: 'PUT', corpo: { idioma } });
+    if (usuarioDaSessao) usuarioDaSessao = { ...usuarioDaSessao, idioma };
   }
   definirIdioma(idioma);
   if (estado.assinaturaBloqueada) {
@@ -646,12 +645,15 @@ export async function salvarIdiomaDoPerfil(idioma) {
 
 async function carregarIdiomaDaConta() {
   if (!estaLogado()) return;
-  const eu = await api('/api/auth/eu').catch(() => null);
-  const idioma = eu?.usuario?.idioma;
+  const usuario = usuarioDaSessao ?? (await api('/api/auth/eu').catch(() => null))?.usuario;
+  const idioma = usuario?.idioma;
   if (idiomaValido(idioma)) {
     definirIdioma(idioma);
-  } else if (eu?.usuario && preferenciaLocal()) {
-    await api('/api/auth/idioma', { metodo: 'PUT', corpo: { idioma: idiomaAtual() } }).catch(() => null);
+  } else if (usuario && preferenciaLocal()) {
+    const preferido = idiomaAtual();
+    await api('/api/auth/idioma', { metodo: 'PUT', corpo: { idioma: preferido } }).then(() => {
+      if (usuarioDaSessao === usuario) usuarioDaSessao = { ...usuario, idioma: preferido };
+    }).catch(() => null);
   }
 }
 

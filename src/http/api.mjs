@@ -147,10 +147,33 @@ rotaOpenFinance('GET', '/conexoes/:id/transacoes', async (db, usuarioId, { id },
 
 rota('GET', '/api/saude', () => ({ ok: true }), { status: 200 });
 
+async function lerConfiguracoes(db) {
+  const linhas = await db.todos('select chave, valor from configuracoes order by chave');
+  return Object.fromEntries(linhas.map(({ chave, valor }) => [chave, valor]));
+}
+
+async function contarTransacoes(db) {
+  const { n } = await db.um('select count(*)::int as n from transacoes');
+  return n;
+}
+
+rota('GET', '/api/base', ({ ctx, db }) => lerComCicloTenant(ctx.tenant, db, async (leitor) => {
+  const opcoes = { incluirArquivadas: true };
+  const listaDeContas = await contas.listar(leitor, opcoes);
+  const listaDeCategorias = await categorias.listar(leitor, opcoes);
+  return {
+    contas: listaDeContas,
+    consolidado: await contas.consolidado(leitor, opcoes, listaDeContas),
+    categorias: listaDeCategorias,
+    arvore: await categorias.arvore(leitor, opcoes, listaDeCategorias),
+    configuracoes: await lerConfiguracoes(leitor),
+    open_finance_disponivel: ctx.openFinanceFicticio,
+    banco: { linhas: { transacoes: await contarTransacoes(leitor) } },
+  };
+}), { status: 200 });
+
 rota('GET', '/api/estado', ({ ctx, db }) => lerComCicloTenant(ctx.tenant, db, async () => {
-  const config = Object.fromEntries(
-    (await db.todos('select chave, valor from configuracoes order by chave')).map((r) => [r.chave, r.valor]),
-  );
+  const config = await lerConfiguracoes(db);
   return {
     app: { nome: 'yFinnance', fase: 7, iniciado_em: ctx.iniciadoEm },
     /**
@@ -189,7 +212,7 @@ rota('GET', '/api/estado', ({ ctx, db }) => lerComCicloTenant(ctx.tenant, db, as
       migracoes: (await listarAplicadas(db)).map((m) => ({ nome: m.nome, aplicada_em: m.aplicada_em, duracao_ms: m.duracao_ms })),
       linhas: {
         contas: (await db.um('select count(*)::int as n from contas')).n,
-        transacoes: (await db.um('select count(*)::int as n from transacoes')).n,
+        transacoes: await contarTransacoes(db),
         categorias: (await db.um('select count(*)::int as n from categorias')).n,
       },
     },
