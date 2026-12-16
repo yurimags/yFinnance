@@ -826,7 +826,9 @@ function downloadWindows() {
         ? t('Baixar yFinnance para Windows (HML)', 'Download yFinnance for Windows (staging)')
         : t('Baixar yFinnance para Windows', 'Download yFinnance for Windows') }),
     ]),
-    homologacao ? el('p', { class: 'acesso-status', texto: t('Instalador de teste sem assinatura digital.', 'Unsigned test installer.') }) : null,
+    el('p', { class: 'acesso-status', texto: homologacao
+      ? t('Instalador de teste sem assinatura digital.', 'Unsigned test installer.')
+      : t('Instalador Windows x64 sem assinatura digital.', 'Unsigned Windows x64 installer.') }),
   ]);
 }
 
