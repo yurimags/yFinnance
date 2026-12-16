@@ -396,6 +396,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `direitos-assinante.test.mjs` | direitos autenticados sem acesso financeiro; suspensão exige protocolo cifrado autorizado pelo operador, restrito à sessão, e cancelamento Stripe antes de excluir |
 | `transacoes-busca-plano.test.mjs` | busca em banco cifrado com uma avaliação do filtro, total correto em página vazia, filtros/ordens e isolamento RLS |
 | `netlify-adaptador.test.mjs` | fronteira Request/Context preserva Response e nunca interpreta contexto da plataforma como resposta Node |
+| `log-hospedado.test.mjs` | redação de falhas internas, ID de correlação e mensagens HTTP sanitizadas |
 | `netlify-seguranca.test.mjs` | ambiente financeiro explícito, Stripe correto, segredos, CA, chaves e papéis obrigatórios; configuração ambígua recusada |
 | `netlify-telegram.test.mjs` | webhook legado sem vínculo recusa antes de acessar um tenant na Netlify |
 
