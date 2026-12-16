@@ -14,4 +14,4 @@ O script exige PowerShell 7, compilador .NET Framework x64 e `curl.exe`. Ele ver
 
 O executável fixa `https://yfinnance-hml.ytech.app.br/` e mantém o perfil do WebView2 isolado. O login Google da janela usa o navegador padrão e o retorno local de uso único. Esse fluxo depende do backend com a migração 019. O cadastro comercial, a vinculação Google, Checkout e Portal abrem no navegador do sistema.
 
-O instalador de desenvolvimento é gerado sem assinatura. A liberação do download no site depende de teste de instalação e da política de controle de aplicativos do Windows. A versão HML atual da PWA continua registrada no seu aceite próprio. [Especificação do instalador](../../docs/superpowers/specs/2026-12-16-yfinnance-windows-installer-design.md)
+O instalador de teste é gerado sem assinatura digital. A página de entrada de HML oferece o executável aprovado e o site publica o SHA-256. [Baixar para Windows x64](https://yfinnance-hml.ytech.app.br/downloads/yFinnance-HML-Setup-x64.exe) · [Checksum](https://yfinnance-hml.ytech.app.br/downloads/yFinnance-HML-Setup-x64.exe.sha256) · [Aceite em HML](../../docs/evidencias/windows-installer-2026-12-16/validacao.md)

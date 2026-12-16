@@ -1,0 +1,33 @@
+{
+  "site": "317d02ed-6db1-4761-b2f9-77fcdccf676b",
+  "domain": "yfinnance-hml.ytech.app.br",
+  "kind": "download",
+  "previous": "6b228d170d3b27f75ee7757e",
+  "deploy": "6b228db005a4029475293488",
+  "commit": "d7a695d732434d7b9e775f01bebf227110e8f150",
+  "zipSha256": "7bdea1875bec4c25c247a027347aeb2f946de04bf753f533450242a402298b5e",
+  "backup": "95301f2e-1ddb-4ad4-a224-42e88d7beced",
+  "state": "ready",
+  "title": "yFinnance HML Windows instalador d7a695d73243",
+  "migrationSHA256": "0222f9857f0619c4caefa8ee81be5d076768824a67d9c1030759288ce9718ea7",
+  "headersSHA256": "72032a6ee3c56d9c97ced23a1c06e72adf7736b7838304cc900c720a4497077e",
+  "health": 200,
+  "stripeSandbox": true,
+  "plans": 8,
+  "google": true,
+  "callbackWithoutState": 303,
+  "callbackSafe": true,
+  "nativeWithoutParams": 403,
+  "home": 200,
+  "homeSHA256": "7a72a572faab4c40010601022531f012fcaff82bc88db35616e0e19d32e4bfa2",
+  "downloadEnabled": true,
+  "downloadResponse": 200,
+  "manifest": {
+    "mime": "application/manifest+json",
+    "csp": true,
+    "nosniff": true,
+    "manifestSHA256": "d7dde1c15d5bf349af3867f2498476e33541e3cd7fb8aa5590ed8464cc04c735"
+  },
+  "installerSHA256": "fff21c8e1718d08daaf1625b8f0fd0e07227840ad89ba868645f18f616383cfd",
+  "installerBytes": 268355
+}
