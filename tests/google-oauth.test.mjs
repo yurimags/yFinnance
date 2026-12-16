@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import http from 'node:http';
 import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -13,6 +13,8 @@ const host = 'google-yf.exemplo.invalid';
 const origem = 'https://' + host;
 const retorno = '/api/cadastro/google/retorno';
 const inicio = '/api/cadastro/google/iniciar';
+const inicioDesktop = '/api/cadastro/google/desktop/iniciar';
+const resgateDesktop = '/api/cadastro/google/desktop/resgatar';
 const senha = 'senha sintética para autorização';
 const clientId = 'fixture.apps.googleusercontent.com';
 const clientSecret = 'segredo_google_sintetico';
@@ -141,6 +143,97 @@ async function laboratorio(t) {
   }
   return { a, b, registro, ctx, pedir, post, bearer, parCookie, entrar, iniciar, concluir, google };
 }
+
+test('Google Desktop entrega apenas código efêmero ao loopback e cria sessão no resgate canônico', async (t) => {
+  const { a, b, registro, pedir, post, parCookie, iniciar, concluir, entrar } = await laboratorio(t);
+  const portaLocal = 51234;
+  const baseLocal = `http://127.0.0.1:${portaLocal}`;
+  const aleatorio = () => randomBytes(32).toString('base64url');
+  const gerarDesafio = (valor) => createHash('sha256').update(valor).digest('base64url');
+  const linkA = a.caminho + '/google';
+  const sessaoA = await entrar(a);
+  const retornoLocal = aleatorio();
+  const verificadorLocal = aleatorio();
+  const parametros = new URLSearchParams({
+    porta: String(portaLocal), retorno: retornoLocal, desafio: gerarDesafio(verificadorLocal),
+  });
+  const caminho = inicioDesktop + '?' + parametros;
+
+  assert.equal((await pedir(caminho)).status, 403);
+  assert.equal((await pedir(caminho, { destino: 'preview.exemplo.invalid' })).status, 404);
+  assert.equal((await pedir(caminho + '&porta=23456', { cabecalhos: siteExterno })).status, 400);
+
+  async function abrirDesktop() {
+    const resposta = await pedir(caminho, { cabecalhos: siteExterno });
+    assert.equal(resposta.status, 303, JSON.stringify(resposta.corpo));
+    const autorizacao = new URL(resposta.headers.location);
+    assert.equal(autorizacao.origin, 'https://accounts.google.com');
+    assert.equal(autorizacao.searchParams.get('redirect_uri'), origem + retorno);
+    assert.equal(autorizacao.searchParams.get('scope'), 'openid');
+    assert.equal(autorizacao.searchParams.get('code_challenge_method'), 'S256');
+    assert.notEqual(autorizacao.searchParams.get('code_challenge'), parametros.get('desafio'));
+    assert.match(resposta.headers['set-cookie'][0], /^__Host-yf_google_desktop=[^;]+; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=600$/);
+    return { autorizacao, estado: autorizacao.searchParams.get('state'), cookie: parCookie(resposta) };
+  }
+
+  const pastaLocal = '/yfinnance/google/' + retornoLocal;
+  const erroLocal = baseLocal + pastaLocal + '?erro=1';
+  const cancelado = await concluir(await abrirDesktop(), { parametros: { error: 'access_denied' } });
+  assert.equal(cancelado.headers.location, erroLocal);
+  const pendenteWeb = await iniciar(inicio, {});
+  const pendenteDesktop = await abrirDesktop();
+  const cookiesEmComum = pendenteWeb.cookie + '; ' + pendenteDesktop.cookie;
+  const semVinculo = await concluir(pendenteDesktop, { cookie: cookiesEmComum });
+  assert.equal(semVinculo.headers.location, erroLocal);
+  assert.equal(semVinculo.headers['set-cookie'].length, 1);
+  assert.match(semVinculo.headers['set-cookie'][0], /^__Host-yf_google_desktop=;/);
+  const mantidoWeb = await concluir(pendenteWeb, { cookie: pendenteWeb.cookie });
+  assert.equal(mantidoWeb.headers.location, '/?google=sem-vinculo');
+  assert.match(mantidoWeb.headers['set-cookie'][0], /^__Host-yf_google=;/);
+
+  const vincular = () => iniciar(linkA, { senha }, sessaoA.cabecalhos);
+  const desvincular = () => pedir(linkA, { metodo: 'DELETE', corpo: { senha }, cabecalhos: sessaoA.cabecalhos });
+  await concluir(await vincular());
+  async function autorizarDesktop() {
+    const fluxo = await abrirDesktop();
+    const autorizado = await concluir(fluxo);
+    assert.equal(autorizado.status, 303);
+    const retorno = new URL(autorizado.headers.location);
+    assert.equal(retorno.origin, baseLocal);
+    assert.equal(retorno.pathname, pastaLocal);
+    assert.deepEqual([...retorno.searchParams.keys()], ['codigo']);
+    assert.equal(autorizado.headers['set-cookie'].length, 1);
+    assert.doesNotMatch(autorizado.headers['set-cookie'][0], /^yf_refresh=/);
+    assert.equal((await concluir(fluxo)).headers.location, '/?google=erro');
+    const codigo = retorno.searchParams.get('codigo');
+    assert.match(codigo, /^[A-Za-z0-9_-]{43}$/);
+    return { codigo, verificador: verificadorLocal };
+  }
+
+  const expirado = await autorizarDesktop();
+  await registro.executar('update google_oauth_desktop set codigo_expira_em = clock_timestamp() where codigo_hash = $1',
+    [gerarDesafio(expirado.codigo)]);
+  assert.equal((await post(resgateDesktop, expirado)).status, 401);
+
+  const anterior = await autorizarDesktop();
+  assert.deepEqual((await desvincular()).corpo, { vinculado: false });
+  await concluir(await vincular());
+  assert.equal((await post(resgateDesktop, anterior)).status, 401);
+
+  const credencial = await autorizarDesktop();
+  assert.equal((await post(resgateDesktop, credencial, { Origin: 'https://outro.exemplo.invalid' })).status, 403);
+  assert.equal((await post(resgateDesktop, { ...credencial, verificador: aleatorio() })).status, 401);
+  const respostas = await Promise.all([post(resgateDesktop, credencial), post(resgateDesktop, credencial)]);
+  assert.deepEqual(respostas.map(r => r.status).sort(), [200, 401]);
+  const login = respostas.find(r => r.status === 200);
+  assert.deepEqual(login.corpo, { url: '/?conta=' + a.tenant + '&google=ok' });
+  assert.match(login.headers['set-cookie'][0], /^yf_refresh=[^;]+; HttpOnly; SameSite=Strict; Path=\/api\/t\/[^/]+\/auth; Max-Age=\d+; Secure$/);
+  const Cookie = parCookie(login);
+  assert.equal((await post(b.caminho + '/refresh', {}, { Cookie })).status, 401);
+  const renovada = await post(a.caminho + '/refresh', {}, { Cookie });
+  assert.equal(renovada.status, 200);
+  assert.equal(renovada.corpo.usuario.email, a.email);
+});
 
 test('Google OIDC usa a sessão titular e as mesmas guardas de acesso no HTTP real', async (t) => {
   const l = await laboratorio(t);

@@ -1028,6 +1028,8 @@ rota('POST', '/api/cadastro/concluir', cadastro.concluir);
 rota('POST', '/api/cadastro/entrar', cadastro.entrar, { status: 200 });
 rota('POST', '/api/cadastro/google/iniciar', google.iniciarEntrada, { status: 200, ocultarFalhasInternas: true });
 rota('GET', '/api/cadastro/google/retorno', google.retorno, { redireciona: true, ocultarFalhasInternas: true });
+rota('GET', google.INICIO_GOOGLE_DESKTOP, google.iniciarEntradaDesktop, { redireciona: true, ocultarFalhasInternas: true });
+rota('POST', google.RESGATE_GOOGLE_DESKTOP, google.resgatarEntradaDesktop, { status: 200, ocultarFalhasInternas: true });
 
 rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   // Fora do modo hospedado não existe registro de assinantes, e portanto esta

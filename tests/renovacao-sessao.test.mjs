@@ -18,6 +18,8 @@ function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agenda
  busca,fragmento='',armazenamentoLocal=new Map(),aoIniciarApp}={}) {
  const original=fs.readFileSync(new URL('../src/web/app.js',import.meta.url),'utf8');
  const idioma=fs.readFileSync(new URL('../src/web/idioma.js',import.meta.url),'utf8').replace(/^export /gm,'');
+ const desktop=fs.readFileSync(new URL('../src/web/desktop-windows.js',import.meta.url),'utf8')
+  .replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'');
  assert.match(original,/\niniciar\(\);\s*$/);
  const codigo=original.replace(/^import\b[\s\S]*?;\r?\n/gm,'').replace(/^export /gm,'').replace(/\niniciar\(\);\s*$/,'');
  let foco=null;
@@ -56,6 +58,7 @@ function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agenda
  };
  vm.createContext(contexto);
  vm.runInContext(idioma,contexto);
+ vm.runInContext(desktop,contexto);
  vm.runInContext(codigo+`
 if (aoIniciarApp) iniciarApp = aoIniciarApp;
 globalThis.appEmTeste={api,definirAcesso,estaLogado,definirExigeLogin,renovarAcesso,requisitar,iniciar,navegar,sair};`,contexto);

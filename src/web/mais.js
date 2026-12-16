@@ -1,5 +1,6 @@
 import { inteiro, moeda } from './formato.js';
 import { focarSeletorIdioma, idiomaAtual, nomeDoCiclo, nomePlano, periodoDeCobranca, seletorIdioma, t } from './idioma.js';
+import { gerenciarGoogleNoWindows, usaJanelaWindows } from './desktop-windows.js';
 import { el, icone, modal, fecharModal, baixarArquivo, aviso } from './componentes.js';
 import { botaoAcao, cartao, seletorDeMercado } from './pecas.js';
 import { TEMAS } from './tema.js';
@@ -132,6 +133,13 @@ export function renderMais(bloqueio, chamarApi, instalar) {
 
 export async function renderGoogle(chamarApi, redirecionar, consumirRetorno) {
   const titulo = t('Conta Google', 'Google account');
+  if (usaJanelaWindows()) {
+    return paginaMais(titulo, [cartao([
+      el('p', { texto: t('Entre pelo navegador para vincular ou desvincular sua conta Google.',
+        'Sign in through your browser to link or unlink your Google account.') }),
+      botaoAcao(t('Gerenciar vínculo no navegador', 'Manage link in browser'), gerenciarGoogleNoWindows),
+    ], { classe: 'mais-cartao' })]);
+  }
   const indisponivel = t('A entrada com Google está indisponível.', 'Sign-in with Google is unavailable.');
   const resposta = await chamarApi('/api/auth/google').catch((e) => {
     if (e.status === 404) return null;

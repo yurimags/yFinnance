@@ -1,6 +1,7 @@
 import { t } from './idioma.js';
 import { el, icone, marcaY } from './componentes.js';
 import { conviteDoTelegram, conviteDoWhatsApp } from './mais.js';
+import { usaJanelaWindows } from './desktop-windows.js';
 export const AREAS = [
   { id: 'resumo', get rotulo() { return t('Início', 'Home'); } },
   { id: 'lancamentos', get rotulo() { return t('Extrato', 'Transactions'); } },
@@ -53,6 +54,7 @@ globalThis.window?.addEventListener('appinstalled', () => {
 modoInstalado?.addEventListener('change', atualizarInstalacao);
 
 export function botaoDeInstalacao() {
+  if (usaJanelaWindows()) return null;
   const botao = el('button', {
     type: 'button', class: 'acao acao--secundaria instalar-app', 'data-instalar-yfinnance': '',
     texto: t('Instalar yFinnance', 'Install yFinnance'),

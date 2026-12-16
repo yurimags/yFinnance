@@ -5,10 +5,22 @@ import { cookieDeRefresh, lerCookie } from './seguranca.mjs';
 import * as log from '../core/log.mjs';
 
 const COOKIE_GOOGLE = '__Host-yf_google';
+const COOKIE_GOOGLE_DESKTOP = '__Host-yf_google_desktop';
+export const INICIO_GOOGLE_DESKTOP = '/api/cadastro/google/desktop/iniciar';
+export const RESGATE_GOOGLE_DESKTOP = '/api/cadastro/google/desktop/resgatar';
+const TOKEN_DESKTOP = '[A-Za-z0-9_-]{43}';
+const RETORNO_DESKTOP = new RegExp(
+  `^http://127\\.0\\.0\\.1:([1-9][0-9]{3,4})/yfinnance/google/${TOKEN_DESKTOP}\\?(?:codigo=${TOKEN_DESKTOP}|erro=1)$`,
+);
 
-function cookie(navegador, segundos) {
+export function destinoGoogleDesktopValido(destino) {
+  const campos = typeof destino === 'string' && RETORNO_DESKTOP.exec(destino);
+  return Boolean(campos && campos[0] === destino && Number(campos[1]) >= 1024 && Number(campos[1]) <= 65535);
+}
+
+function cookie(navegador, segundos, nome = COOKIE_GOOGLE) {
   // __Host exige Path=/ e ausência de Domain para impedir injeção do cookie por subdomínios.
-  return `${COOKIE_GOOGLE}=${navegador}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${segundos}`;
+  return `${nome}=${navegador}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${segundos}`;
 }
 
 export function disponivel({ ctx, req }) {
@@ -32,6 +44,20 @@ export async function iniciarEntrada(args) {
   exigirDisponivel(args);
   const { ctx } = args;
   return respostaDeInicio(ctx, await vinculo.iniciar(ctx.registro));
+}
+
+export async function iniciarEntradaDesktop(args) {
+  exigirDisponivel(args);
+  const { ctx, req, query } = args;
+  if (req.headers['sec-fetch-mode'] !== 'navigate' || req.headers['sec-fetch-dest'] !== 'document'
+      || (req.headers.origin && req.headers.origin !== ctx.resolvedor.origemCadastro)) {
+    throw Object.assign(new Error('Abra a entrada do yFinnance Desktop no navegador do sistema.'), { status: 403 });
+  }
+  const fluxo = await vinculo.iniciarDesktop(ctx.registro, query);
+  return {
+    __redirecionar: ctx.googleOidc.autorizar(fluxo),
+    __cookie: cookie(fluxo.navegador, vinculo.SEGUNDOS_DO_ESTADO, COOKIE_GOOGLE_DESKTOP),
+  };
 }
 
 function exigirTitular(args) {
@@ -73,18 +99,47 @@ function destino(estado, tenant, perfil = false) {
   return '/?' + busca + (perfil ? '#/google' : '');
 }
 
-async function concluirEntrada(ctx, req, sub, cookies) {
-  const conta = await vinculo.contaDoVinculo(ctx.registro, sub);
-  if (!conta) return destino('sem-vinculo');
-  const resolvido = await ctx.resolvedor.resolver(req.headers.host, conta.tenant);
-  const sessao = await vinculo.abrirSessao(ctx.registro, resolvido, conta, sub, {
-    userAgent: req.headers['user-agent'] ?? '', ip: req.socket?.remoteAddress ?? '',
+function metadadosDaSessao(req) {
+  return { userAgent: req.headers['user-agent'] ?? '', ip: req.socket?.remoteAddress ?? '' };
+}
+
+function cookieDaSessao(ctx, sessao, tenant) {
+  return cookieDeRefresh(sessao.refresh.token, {
+    segundos: REFRESH_DIAS * 86400, seguro: ctx.cookieSeguro, caminho: '/api/t/' + tenant + '/auth',
   });
+}
+
+async function concluirEntrada(ctx, req, sub, cookies, estado) {
+  const conta = await vinculo.contaDoVinculo(ctx.registro, sub);
+  if (!conta) return estado.desktop_porta ? destinoDesktop(estado) : destino('sem-vinculo');
+  const resolvido = await ctx.resolvedor.resolver(req.headers.host, conta.tenant);
+  if (estado.desktop_porta) {
+    const codigo = await vinculo.emitirCodigoDesktop(ctx.registro, resolvido, conta, sub, estado.estado_hash);
+    return destinoDesktop(estado, codigo);
+  }
+  const sessao = await vinculo.abrirSessao(ctx.registro, resolvido, conta, sub, metadadosDaSessao(req));
   await registrarLogin(ctx.registro, resolvido.assinante);
-  cookies.push(cookieDeRefresh(sessao.refresh.token, {
-    segundos: REFRESH_DIAS * 86400, seguro: ctx.cookieSeguro, caminho: '/api/t/' + conta.tenant + '/auth',
-  }));
+  cookies.push(cookieDaSessao(ctx, sessao, conta.tenant));
   return destino('ok', conta.tenant);
+}
+
+function destinoDesktop(estado, codigo) {
+  return 'http://127.0.0.1:' + estado.desktop_porta + '/yfinnance/google/' + estado.desktop_retorno
+    + (codigo ? '?codigo=' + codigo : '?erro=1');
+}
+
+export async function resgatarEntradaDesktop(args) {
+  exigirDisponivel(args);
+  const { ctx, req, corpo } = args;
+  const { codigo, verificador } = corpo ?? {};
+  const conta = await vinculo.conferirCodigoDesktop(ctx.registro, codigo, verificador);
+  if (!conta) throw Object.assign(new Error('Autorização inválida ou expirada.'), { status: 401 });
+  const resolvido = await ctx.resolvedor.resolver(req.headers.host, conta.tenant);
+  const sessao = await vinculo.resgatarSessaoDesktop(
+    ctx.registro, resolvido, conta.assinante_id, codigo, verificador, metadadosDaSessao(req),
+  );
+  await registrarLogin(ctx.registro, resolvido.assinante);
+  return { url: destino('ok', conta.tenant), __cookie: cookieDaSessao(ctx, sessao, conta.tenant) };
 }
 
 export async function retorno(args) {
@@ -92,12 +147,16 @@ export async function retorno(args) {
   const { ctx, req, query } = args;
   const cookies = [];
   let tenantDoVinculo;
+  let estado;
   const redirecionar = (__redirecionar) => ({ __redirecionar, __cookie: cookies });
-  const erro = () => redirecionar(destino('erro', tenantDoVinculo, Boolean(tenantDoVinculo)));
+  const erro = () => redirecionar(estado?.desktop_porta
+    ? destinoDesktop(estado) : destino('erro', tenantDoVinculo, Boolean(tenantDoVinculo)));
   try {
-    const estado = await vinculo.consumir(ctx.registro, query.state, lerCookie(req, COOKIE_GOOGLE));
+    estado = await vinculo.consumir(ctx.registro, query.state, {
+      navegador: lerCookie(req, COOKIE_GOOGLE), navegadorDesktop: lerCookie(req, COOKIE_GOOGLE_DESKTOP),
+    });
     if (!estado) return erro();
-    cookies.push(cookie('', 0));
+    cookies.push(cookie('', 0, estado.desktop_porta ? COOKIE_GOOGLE_DESKTOP : COOKIE_GOOGLE));
     if (estado.assinante_id) tenantDoVinculo = (await vinculo.contaDoEstado(ctx.registro, estado.assinante_id))?.tenant;
 
     const codigo = query.code;
@@ -105,7 +164,7 @@ export async function retorno(args) {
     if (estado.assinante_id && !tenantDoVinculo) return erro();
 
     const sub = await ctx.googleOidc.trocar({ codigo, emissor: query.iss, nonce: estado.nonce, verificador: estado.verificador });
-    if (!tenantDoVinculo) return redirecionar(await concluirEntrada(ctx, req, sub, cookies));
+    if (!tenantDoVinculo) return redirecionar(await concluirEntrada(ctx, req, sub, cookies, estado));
 
     const resolvido = await ctx.resolvedor.resolver(req.headers.host, tenantDoVinculo);
     await vinculo.vincular(ctx.registro, resolvido, estado, sub);

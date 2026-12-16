@@ -17,6 +17,7 @@ import { ROTAS, compilarRotas } from './api.mjs';
 import { habilitado as telegramVinculado } from '../dominio/telegram-vinculo.mjs';
 import { quantosUsuarios, verificarAccess, sessaoDeAccessAtiva } from '../dominio/auth.mjs';
 import { RETORNO_GOOGLE } from '../integracoes/google-oidc.mjs';
+import { INICIO_GOOGLE_DESKTOP, destinoGoogleDesktopValido } from './google.mjs';
 import { verificarSessao } from '../dominio/admin.mjs';
 import { temAcesso, retencaoVencida, RETENCAO_DIAS, limitesDoPlano, porTenant } from '../core/assinantes.mjs';
 import { ErroDeAssinante } from './tenants.mjs';
@@ -78,6 +79,7 @@ for (const [nome, tipo] of [
   ['primeiro-acesso.css', 'text/css; charset=utf-8'],
   ['resumo-dados.js', 'text/javascript; charset=utf-8'],
   ['resumo.js', 'text/javascript; charset=utf-8'],
+  ['desktop-windows.js', 'text/javascript; charset=utf-8'],
   ['resumo.css', 'text/css; charset=utf-8'],
   ['motion-interface.js', 'text/javascript; charset=utf-8'],
   ['motion-slider.js', 'text/javascript; charset=utf-8'],
@@ -678,7 +680,7 @@ export function criarManipulador(ctx) {
       exigeOrigem: !SEM_ORIGEM.has(caminho),
       dominioAssinantes: ctx.resolvedor?.dominio ?? null,
       loopbackHttp: ctx.loopbackHttp === true,
-      retornoExterno: Boolean(deCadastro && ctx.googleOidc && caminho === RETORNO_GOOGLE
+      retornoExterno: Boolean(deCadastro && ctx.googleOidc && (caminho === RETORNO_GOOGLE || caminho === INICIO_GOOGLE_DESKTOP)
         && req.headers.host === new URL(origemCadastro).host),
     });
 
@@ -1069,7 +1071,14 @@ export function criarManipulador(ctx) {
         const cabecalhos = cabecalhosDeDados();
         if (__cookie?.length) cabecalhos['Set-Cookie'] = __cookie;
         if (escolhida.rota.redireciona) {
-          if (typeof __redirecionar !== 'string' || !__redirecionar.startsWith('/?')) {
+          // Apenas a rota de início Desktop pode abrir o provedor e apenas o
+          // retorno OIDC pode entregar o código ao listener local registrado.
+          const permitido = typeof __redirecionar === 'string' && (
+            __redirecionar.startsWith('/?')
+            || (caminho === INICIO_GOOGLE_DESKTOP && __redirecionar.startsWith('https://accounts.google.com/o/oauth2/v2/auth?'))
+            || (caminho === RETORNO_GOOGLE && destinoGoogleDesktopValido(__redirecionar))
+          );
+          if (!permitido) {
             throw new Error('Destino de redirecionamento inválido.');
           }
           return responder(res, 303, { ...cabecalhos, Location: __redirecionar }, '');

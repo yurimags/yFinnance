@@ -14,6 +14,7 @@ import { tenantDaSessao } from './mais.js';
 import { abrirLancamento } from './lancamento.js';
 import { iniciarPrimeiroAcesso } from './primeiro-acesso.js';
 import { criarRenovacao } from './renovacao-sessao.js';
+import { entrarComGoogleNoWindows, usaJanelaWindows } from './desktop-windows.js';
 import { erroDaImportacao } from './diagnosticos-importacao.js';
 import { brl, moeda, inteiro } from './formato.js';
 import { definirIdioma, erroDaApi, focarSeletorIdioma, idiomaAtual, idiomaValido, nomeCategoria, nomeDoCiclo, periodoDeCobranca, preferenciaLocal, seletorIdioma, t } from './idioma.js';
@@ -762,20 +763,46 @@ function entradaComGoogle({ cadastroDisponivel, disponivel, ocupado }) {
   if (!disponivel && !mensagem) return null;
   const erro = el('p', { class: 'campo__erro', role: 'alert', tabindex: '-1', texto: mensagem });
   const status = el('p', { class: 'acesso-status', role: 'status' });
+  const windows = usaJanelaWindows();
+  let autorizacao;
+  const cancelar = windows ? botaoAcao(t('Cancelar entrada com Google', 'Cancel Google sign-in'),
+    () => autorizacao?.abort(), { secundario: true, largo: true }) : null;
+  if (cancelar) cancelar.hidden = true;
   const botao = disponivel ? botaoAcao(t('Entrar com Google', 'Sign in with Google'), async () => {
     ocupado(true);
     erro.textContent = '';
-    status.textContent = t('Abrindo o Google…', 'Opening Google…');
-    try { redirecionarParaGoogle(await requisitar('/api/cadastro/google/iniciar', { metodo: 'POST', corpo: {} })); }
+    status.textContent = windows ? t('Conclua a entrada com Google no navegador.', 'Finish signing in with Google in your browser.')
+      : t('Abrindo o Google…', 'Opening Google…');
+    try {
+      if (windows) {
+        autorizacao = new AbortController();
+        cancelar.hidden = false;
+        await entrarComGoogleNoWindows(requisitar, {
+          sinal: autorizacao.signal,
+          aoRetornar: () => {
+            cancelar.hidden = true;
+            status.textContent = t('Concluindo a entrada…', 'Finishing sign-in…');
+          },
+        });
+      } else {
+        redirecionarParaGoogle(await requisitar('/api/cadastro/google/iniciar', { metodo: 'POST', corpo: {} }));
+      }
+    }
     catch {
-      erro.textContent = t('Não foi possível abrir o Google. Tente novamente ou use e-mail e senha.', 'Could not open Google. Try again or use email and password.');
+      if (autorizacao?.signal.aborted) return;
+      erro.textContent = windows
+        ? t('Não foi possível concluir a entrada. Confira se você vinculou sua conta Google pelo site ou entre com e-mail e senha.',
+          'Could not finish signing in. Check that your Google account is linked on the website, or sign in with email and password.')
+        : t('Não foi possível abrir o Google. Tente novamente ou use e-mail e senha.', 'Could not open Google. Try again or use email and password.');
       erro.focus();
     } finally {
+      autorizacao = undefined;
+      if (cancelar) cancelar.hidden = true;
       ocupado(false);
       status.textContent = '';
     }
   }, { secundario: true, largo: true }) : null;
-  return { bloco: el('div', { class: 'google-entrada' }, [botao, status, erro]), botao };
+  return { bloco: el('div', { class: 'google-entrada' }, [botao, status, cancelar, erro]), botao };
 }
 
 function telaDeEntrada({ criar, googleDisponivel }) {
