@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v17**.
+`registro`. Versão atual: **v19**.
 
 | arquivo | o que traz |
 |---|---|
@@ -82,6 +82,8 @@ schema de assinante. Versão atual: **v4**
 | `015-whatsapp-entregas.sql` | aliases de identidade WhatsApp em HMAC com RLS e metadados para correlacionar as respostas da Meta |
 | `016-idioma-checkout-adesao.sql` | idioma cifrado da tentativa de Checkout, preservado nos reenvios ao Stripe |
 | `017-confirmacao-email-cadastro.sql` | confirmação cifrada do cadastro, limites de envio, hashes do link e do cookie, vínculo com o Checkout e exclusão em cascata |
+| `018-google-oauth.sql` | vínculo Google por titular e usuário, índice cego do identificador Google e estados OAuth descartáveis com RLS forçada |
+| `019-google-oauth-desktop.sql` | retorno local do login Windows com porta limitada, desafio PKCE e código de uso único armazenado por hash, com RLS forçada e exclusão em cascata |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A

@@ -141,14 +141,19 @@ test('DoD — nenhuma URL externa no código, fora das saídas declaradas', () =
     ['src/integracoes/stripe.mjs', /api\.stripe\.com/],
     // Provedor transacional com chave restrita ao envio da confirmação.
     ['src/integracoes/email-cadastro.mjs', /^https:\/\/api\.resend\.com\/emails$/],
+    // Emissor, autorização, troca de código e chaves públicas do Google OIDC.
+    ['src/integracoes/google-oidc.mjs', /^https:\/\/(?:accounts\.google\.com(?:\/o\/oauth2\/v2\/auth)?|oauth2\.googleapis\.com\/token|www\.googleapis\.com\/oauth2\/v3\/certs)$/],
     // Checkout hospedado: este endereço só valida o redirecionamento do navegador.
     ['src/http/cadastro.mjs', /^https:\/\/checkout\.stripe\.com$/],
     // As telas de adesão e assinatura validam a origem antes do redirecionamento.
     ['src/http/adesao.mjs', /^https:\/\/checkout\.stripe\.com$/],
     ['src/http/troca-plano.mjs', /^https:\/\/billing\.stripe\.com$/],
     ['src/web/mais.js', /^https:\/\/(?:billing|checkout)\.stripe\.com$/],
-    // Além do Checkout, o login oficial oferece navegação para o cadastro de teste.
-    ['src/web/app.js', /^https:\/\/(?:checkout\.stripe\.com|yfinnance\.vercel\.app|yfinnance-stripe-preview\.vercel\.app\/\?cadastro=1)$/],
+    // Literais usados para validar a navegação OAuth e o retorno ao executável.
+    ['src/http/rotas.mjs', /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?$/],
+    ['src/http/google.mjs', /^http:\/\/127\\\\\.0\\\\\.0\\\\\.1:\(\[1-9\]\[0-9\]\{3,4\}$/],
+    // O app compara origens antes de navegar ao Google, ao Checkout ou de oferecer o instalador HML.
+    ['src/web/app.js', /^https:\/\/(?:accounts\.google\.com|checkout\.stripe\.com|yfinnance-hml\.ytech\.app\.br|yfinnance\.vercel\.app|yfinnance-stripe-preview\.vercel\.app\/\?cadastro=1)$/],
     ['src/web/favicon.svg', /www\.w3\.org/],
     ['src/web/componentes.js', /www\.w3\.org\/2000\/svg/],
     // O grão do substrato é um `data:image/svg+xml` embutido, e SVG inline
@@ -198,6 +203,7 @@ test('DoD — só os módulos de integração chamam a rede', () => {
     'src/integracoes/ia.mjs',
     'src/integracoes/stripe.mjs',
     'src/integracoes/email-cadastro.mjs',
+    'src/integracoes/google-oidc.mjs',
     'src/integracoes/openrouter.mjs',
     'src/integracoes/meta-mensagens.mjs',
   ]);
@@ -572,7 +578,7 @@ test('MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel', (
 });
 
 /**
- * ⛔ A ÚNICA dependência do projeto, e a versão é FIXA.
+ * As dependências do projeto usam versões fixas.
  *
  * Fixa, e não em faixa (`^8.23.0`), por uma razão que já custou caro em outros
  * projetos: uma faixa deixa a PRÓXIMA instalação escolher código que ninguém
@@ -580,11 +586,12 @@ test('MODO — YF_DEV_LOOPBACK_HTTP liga a exceção e é recusada no Vercel', (
  */
 const VERSAO_PG = '8.23.0';
 
-test('DoD — dependências fixas de Postgres e OCR local', () => {
+test('DoD — dependências fixas de Postgres, OCR local e Google OIDC', () => {
   const dependencias = {
     pg: VERSAO_PG,
     '@napi-rs/canvas': '1.2.1',
     '@tesseract.js-data/por': '1.0.0',
+    jose: '6.3.1',
     'pdfjs-dist': '6.5.438',
     'tesseract.js': '7.0.0',
   };
@@ -623,7 +630,9 @@ test('DoD — dependências fixas de Postgres e OCR local', () => {
 
   const intrusos = [...deTerceiro].filter(([pacote, arquivos]) =>
     pacote !== 'pg' && (!Object.hasOwn(dependencias, pacote)
-      || [...arquivos].some((arquivo) => arquivo !== 'src/integracoes/ocr.mjs')))
+      || [...arquivos].some((arquivo) => arquivo !== (pacote === 'jose'
+        ? 'src/integracoes/google-oidc.mjs'
+        : 'src/integracoes/ocr.mjs'))))
     .map(([pacote]) => pacote).sort();
   assert.deepEqual(
     intrusos,
