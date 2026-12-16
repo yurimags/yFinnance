@@ -3,7 +3,6 @@
  */
 import { idiomaAtual, nomeCategoria, t as tr } from './idioma.js';
 import { avisosDaImportacao, diagnosticoDeImportacao, formatoDaImportacao, metodoDeMapeamento } from './diagnosticos-importacao.js';
-import { acaoDaAuditoria, descricaoDeInvariante, descricaoDeProblemaDoBanco, detalheDaAuditoria, entidadeDaAuditoria } from './auditoria-dados.js';
 import {
   el, secao, linha, pauta, botao, tabela, campo, texto, numeroInput, dataInput,
   selecao, caixa, modal, fecharModal, confirmar, aviso, listaVirtual, ALTURA_LINHA,
@@ -26,14 +25,14 @@ import { marcarRepetidas, podeMarcarImportacao } from './lancamentos-dados.js';
 import { filtroDeAtalho, contextoDeAnalise, analisePermitida } from './resumo-dados.js';
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
-  definirRegime, navegar, rotaAtual, preferenciaDeTema, definirTema,
+  navegar, rotaAtual, preferenciaDeTema, definirTema,
   tenantAtual, finalizarExclusao, sair, estaLogado, menuDaConta,
 } from './app.js';
 
 export const TELAS = {};
 
 /** Quatro áreas; telas secundárias continuam acessíveis por favorito. */
-export const ORDEM_TELAS = ['painel', 'transacoes', 'orcamentos', 'mais', 'relatorios', 'assinaturas', 'categorias', 'ajustes', 'faturas', 'importar', 'fluxo', 'contas'];
+export const ORDEM_TELAS = ['painel', 'transacoes', 'orcamentos', 'mais', 'relatorios', 'assinaturas', 'categorias', 'faturas', 'importar', 'fluxo', 'contas'];
 export const GRUPOS_MENU = [
   { get titulo() { return tr('Início', 'Home'); }, telas: ['painel'] },
   { get titulo() { return tr('Extrato', 'Activity'); }, telas: ['transacoes'] },
@@ -42,9 +41,11 @@ export const GRUPOS_MENU = [
 ];
 TELAS.mais = {
   get titulo() { return tr('Perfil', 'Profile'); }, tecla: 'M', icone: 'ajustes',
-  render: () => renderMais(estado.assinaturaBloqueada, api, { openFinanceDisponivel: estado.info?.open_finance_disponivel === true }),
+  render: () => renderMais(estado.assinaturaBloqueada, api),
 };
-TELAS['open-finance'] = { titulo: 'Open Finance', render: () => renderOpenFinance(api) };
+TELAS['open-finance'] = { titulo: 'Open Finance',
+  render: () => renderOpenFinance(api, { disponivel: estado.info?.open_finance_disponivel === true }),
+};
 TELAS['minha-assinatura'] = { get titulo() { return tr('Minha assinatura do yFinnance', 'My yFinnance subscription'); }, render: () => renderMinhaAssinatura(api, estado.assinaturaBloqueada) };
 TELAS['meus-dados'] = {
   get titulo() { return tr('Meus dados', 'My data'); },
@@ -185,7 +186,6 @@ TELAS.painel = {
       saudacao(),
       `${F.mesExtenso(mes)} · ${rotuloRegime()}`,
       el('div', { class: 'cab__acoes' }, [
-        seletorDeRegime(),
         botao(tr('Novo lançamento', 'New transaction'), () => TELAS.transacoes.novo(), { classe: 'botao--forte' }),
       ]),
     ));
@@ -591,7 +591,6 @@ TELAS.transacoes = {
     const raiz = el('div', {});
     raiz.appendChild(cabecalhoDeTela(tr('Movimento', 'Activity'), tr('Filtro composto, busca full-text e edição em lote', 'Combined filters, full-text search, and bulk editing'),
       el('div', { class: 'cab__acoes' }, [
-        seletorDeRegime(),
         botao('Novo  (N)', () => formularioTransacao(null), { classe: 'botao--forte' }),
       ])));
     raiz.appendChild(abasDoMovimento('lancamentos'));
@@ -1066,8 +1065,8 @@ export function formularioConta(c, tipoInicial = 'conta_corrente') {
     campo(tr('Data do saldo inicial', 'Opening balance date'), dataInput('data_saldo_inicial', c?.data_saldo_inicial ?? F.hojeISO())),
     campo(tr('Moeda', 'Currency'), texto('moeda', c?.moeda ?? 'BRL', { maxlength: '3' })),
     camposCartao,
-    edicao ? caixa('arquivada', !!c.arquivada, tr('Arquivada', 'Archived')) : null,
   );
+  if (edicao) corpo.append(caixa('arquivada', !!c.arquivada, tr('Arquivada', 'Archived')));
   alternar();
 
   const salvar = async () => {
@@ -1195,7 +1194,6 @@ TELAS.categorias = {
     const raiz = el('div', {});
     raiz.appendChild(cabecalhoDeTela(tr('Categorias', 'Categories'), `${F.mesExtenso(mes)} · ${rotuloRegime()}`,
       el('div', { class: 'cab__acoes' }, [
-        seletorDeRegime(),
         botao(tr('Nova categoria', 'Add category'), () => formularioCategoria(null), { classe: 'botao--forte' }),
       ])));
 
@@ -2058,200 +2056,6 @@ function telaDePrevia(previa, parametros = null, escolhas = {}, aceitosAntes = n
 }
 
 // ===========================================================================
-// AJUSTES
-// ===========================================================================
-
-TELAS.ajustes = {
-  get titulo() { return tr('Ajustes', 'Settings'); },
-  tecla: 'A',
-  icone: 'ajustes',
-  get dica() { return tr('Contas, assistente, backups e manutenção', 'Accounts, assistant, backups, and maintenance'); },
-  async render() {
-    const info = await api('/api/estado');
-    const raiz = el('div', {});
-    raiz.appendChild(cabecalhoDeTela(tr('Ajustes', 'Settings'), tr('Contas, assistente, backups e manutenção', 'Accounts, assistant, backups, and maintenance'),
-      botao(tr('Nova conta', 'Add account'), () => formularioConta(null), { classe: 'botao--forte' })));
-
-    // Contas vêm primeiro: é o único bloco desta tela que se mexe com alguma
-    // frequência, e era uma aba inteira antes. O resto aqui é manutenção.
-    const { no: noContas } = await comoVista(TELAS.contas, []);
-    raiz.appendChild(noContas);
-
-    raiz.appendChild(await secaoDoAssistente());
-
-    raiz.appendChild(secao(tr('Banco de dados', 'Database'), [
-      pauta([
-        linha(tr('Versão do schema', 'Schema version'), `v${info.banco.versao_schema}`),
-        linha(tr('Tamanho', 'Size'), F.bytes(info.banco.bytes)),
-        linha(tr('Contas', 'Accounts'), String(info.banco.linhas.contas)),
-        linha(tr('Lançamentos', 'Transactions'), String(info.banco.linhas.transacoes)),
-        linha(tr('Categorias', 'Categories'), String(info.banco.linhas.categorias)),
-        // `null` = modo hospedado, onde o caminho do volume não é para o titular
-        // ver (ADR-0049 §1). O rótulo continua, dizendo por quê — sumir com a
-        // linha faria a tela parecer quebrada.
-        linha(tr('Arquivo', 'File'), info.banco.caminho ?? tr('no servidor', 'on the server'), 'linha__valor--esq v-fraco'),
-      ]),
-      tabela([
-        { chave: 'nome', titulo: 'Migration' },
-        { titulo: tr('Aplicada em', 'Applied on'), render: (m) => F.instante(m.aplicada_em) },
-        { chave: 'duracao_ms', titulo: 'ms', num: true },
-      ], info.banco.migracoes),
-    ]));
-
-    const areaIntegridade = el('div', {});
-    const desenharIntegridade = (r) => {
-      const ok = r.ok;
-      areaIntegridade.replaceChildren(
-        pauta([
-          linha(tr('integrity_check', 'Database integrity'), r.banco?.ok ?? ok ? 'ok' : tr('FALHOU', 'Failed'), (r.banco?.ok ?? ok) ? 'v-pos' : 'v-neg'),
-          linha(tr('foreign_key_check', 'Foreign keys'), r.banco?.ok ?? ok ? 'ok' : tr('FALHOU', 'Failed'), (r.banco?.ok ?? ok) ? 'v-pos' : 'v-neg'),
-          linha(tr('Invariantes financeiras', 'Financial integrity checks'), r.invariantes ? (r.invariantes.ok ? 'ok' : tr('{n} problema(s)', '{n} issues', { n: F.inteiro(r.invariantes.problemas.length) })) : '—',
-            r.invariantes?.ok === false ? 'v-neg' : 'v-pos'),
-        ]),
-        ...(r.invariantes?.problemas ?? []).map((p) => el('div', { class: 'aviso aviso--erro' }, [
-          el('strong', { texto: `${p.regra}: ` }), descricaoDeInvariante(p),
-        ])),
-        ...(r.banco?.problemas ?? []).map((p) => el('div', { class: 'aviso aviso--erro', texto: descricaoDeProblemaDoBanco(p) })),
-      );
-    };
-    desenharIntegridade(info.integridade.ok ? { ok: true, banco: info.integridade } : { ok: false, banco: info.integridade });
-
-    raiz.appendChild(secao(tr('Integridade', 'Integrity'), [
-      areaIntegridade,
-      el('div', { class: 'acoes' }, [
-        botao(tr('Verificar tudo agora', 'Check integrity now'), async () => {
-          const r = await api('/api/integridade');
-          desenharIntegridade(r);
-          aviso(r.ok ? tr('Zero inconsistências.', 'No inconsistencies found.') : tr('Foram encontradas inconsistências.', 'Inconsistencies were found.'), r.ok ? 'ok' : 'erro');
-        }, { classe: 'botao--forte' }),
-      ]),
-    ], { nota: tr('Roda PRAGMA integrity_check, foreign_key_check e todas as invariantes financeiras do app.', 'Runs PRAGMA integrity_check, foreign_key_check, and the app\'s financial integrity checks.') }));
-
-    raiz.appendChild(info.backups.disponivel === false
-      ? secao('Backups', el('p', { class: 'secao__nota', texto: tr('As cópias de segurança são cuidadas pelo operador do serviço.', 'The service operator manages backups.') }))
-      : secao('Backups', [
-      pauta([
-        linha(tr('Nesta abertura', 'On this startup'), info.backups.ultimo_automatico ?? tr('não foi preciso', 'not needed'), info.backups.ultimo_automatico ? 'v-pos' : 'v-fraco'),
-        linha(tr('Backups de rotina', 'Routine backups'), String(info.backups.total_rotina)),
-        linha(tr('Pré-migração', 'Before migrations'), String(info.backups.pre_migracao.length)),
-        linha(tr('Pasta', 'Folder'), info.backups.diretorio ?? tr('no servidor', 'on the server'), 'linha__valor--esq v-fraco'),
-      ]),
-      tabela([{ chave: 'nome', titulo: tr('Arquivo', 'File') }, { titulo: tr('Tamanho', 'Size'), num: true, render: (b) => F.bytes(b.bytes) }], info.backups.rotina),
-      el('div', { class: 'acoes' }, [
-        botao(tr('Gerar backup', 'Create backup'), async () => {
-          const r = await api('/api/backup', { metodo: 'POST' });
-          aviso(tr('Backup {arquivo} gerado.', 'Backup {arquivo} created.', { arquivo: r.criado }));
-          await atualizar();
-        }, { classe: 'botao--forte' }),
-        botao(tr('Exportar JSON', 'Export JSON'), async () => {
-          const r = await api('/api/exportar', { metodo: 'POST' });
-          aviso(tr('Exportação {arquivo} gerada em dados/backups.', 'Export {arquivo} saved in dados/backups.', { arquivo: r.criado }));
-        }),
-      ]),
-    ], { nota: tr('VACUUM INTO copia um snapshot consistente mesmo com o app aberto. Rotação: 30 recentes + 12 mensais, e nunca apaga o mais novo.', 'VACUUM INTO creates a consistent snapshot while the app is open. It keeps 30 recent and 12 monthly backups, including the latest.') }));
-
-    raiz.appendChild(secao(tr('Preferências', 'Preferences'), pauta([
-      el('div', { class: 'linha' }, [
-        el('span', { class: 'linha__rotulo', texto: tr('Regime padrão', 'Default accounting method') }),
-        el('span', { class: 'linha__valor' }, [seletorDeRegime()]),
-      ]),
-      ...Object.entries(info.configuracoes).filter(([k]) => !k.startsWith('categoria_')).map(([k, v]) => linha(k.replace(/_/g, ' '), v)),
-    ])));
-
-    const auditoria = await api('/api/auditoria', { query: { limite: 40 } });
-    raiz.appendChild(secao(tr('Auditoria', 'Audit log'), tabela([
-      { titulo: tr('Quando', 'When'), render: (r) => F.instante(r.timestamp) },
-      { titulo: tr('Entidade', 'Entity'), render: (r) => entidadeDaAuditoria(r.entidade) },
-      { titulo: tr('Ação', 'Action'), render: (r) => acaoDaAuditoria(r.acao) },
-      { chave: 'entidade_id', titulo: 'ID', num: true },
-      { titulo: tr('Detalhe', 'Details'), render: detalheDaAuditoria },
-    ], auditoria.registros, { vazio: tr('Nenhuma alteração registrada ainda.', 'No changes logged yet.') }), {
-      nota: tr('Append-only: o banco recusa UPDATE e DELETE nesta tabela. É o que responde "por que esse número mudou?".', 'The audit log is append-only and records the changes behind each figure.'),
-    }));
-
-    return raiz;
-  },
-};
-
-/**
- * O assistente do Telegram, em Ajustes.
- *
- * Era uma aba inteira (a "Caixa de entrada"), e a aba existia por um motivo
- * que deixou de valer: as mensagens precisavam de um lugar para esperar
- * confirmação. Agora a confirmação acontece no próprio chat, com botão na
- * mensagem — então o que sobra aqui é configuração, que é o que Ajustes é.
- */
-async function secaoDoAssistente() {
-  const e = await api('/api/assistente').catch(() => null);
-  if (!e) return secao(tr('Assistente', 'Assistant'), el('p', { class: 'secao__nota', texto: tr('Não foi possível ler o estado do assistente.', 'Could not load assistant status.') }));
-
-  const ligar = async (chave, valor) => {
-    await api(`/api/configuracoes/${chave}`, { metodo: 'PUT', corpo: { valor: valor ? '1' : '0' } });
-    aviso(valor ? tr('Ligado. Reinicie o app para o assistente subir.', 'Enabled. Restart the app to start the assistant.') : tr('Desligado.', 'Disabled.'), 'ok');
-    await atualizar();
-  };
-
-  const estadoGeral = e.laco?.rodando ? 'ok' : e.ativo ? 'atencao' : 'neutra';
-
-  return secao(tr('Assistente do Telegram', 'Telegram assistant'), [
-    el('div', { class: 'detalhe__resumo' }, [
-      el('span', {}, [
-        marca(e.laco?.rodando ? tr('no ar', 'online') : tr('parado', 'offline'), estadoGeral), ' ',
-        e.laco?.rodando ? tr('Ligado e escutando o Telegram', 'Enabled and listening for Telegram messages')
-          : e.ativo ? tr('Ligado nas configurações, mas parado: {motivo}', 'Enabled in settings but currently stopped: {motivo}', { motivo: e.laco?.motivo ?? tr('motivo desconhecido', 'unknown reason') })
-            : tr('Desligado — nada sai desta máquina', 'Disabled. This device sends no messages.'),
-      ]),
-    ]),
-    pauta([
-      linha(tr('Token do bot', 'Bot token'), e.temToken ? tr('configurado', 'configured') : tr('ausente no .env', 'missing from .env'), e.temToken ? 'v-pos' : 'v-aten'),
-      linha(tr('Chat autorizado', 'Authorized chat'), e.temChat ? tr('configurado', 'configured') : tr('ausente no .env', 'missing from .env'), e.temChat ? 'v-pos' : 'v-aten'),
-      linha(tr('Leitura de foto por IA', 'AI photo recognition'), e.ia.pronta ? tr('ligada', 'enabled') : e.ia.ligada ? tr('ligada, sem chave', 'enabled, key missing') : tr('desligada', 'disabled'),
-        e.ia.pronta ? 'v-pos' : e.ia.ligada ? 'v-aten' : 'v-fraco'),
-      linha(tr('Lançadas pelo assistente', 'Added by the assistant'), String(e.lancadas ?? 0)),
-    ]),
-    el('div', { class: 'acoes' }, [
-      botao(e.ativo ? tr('Desligar assistente', 'Disable assistant') : tr('Ligar assistente', 'Enable assistant'),
-        () => ligar('assistente_ativo', !e.ativo),
-        { classe: e.ativo ? 'botao--perigo' : 'botao--forte' }),
-      botao(e.ia.ligada ? tr('Desligar leitura por IA', 'Disable AI recognition') : tr('Ligar leitura por IA', 'Enable AI recognition'),
-        () => ligar('assistente_ia', !e.ia.ligada), { classe: 'botao--fantasma' }),
-      botao(tr('Como configurar', 'Setup instructions'), () => ajudaDoAssistente(e), { classe: 'botao--fantasma' }),
-    ]),
-  ], {
-    nota: tr('Vincule seu chat no Perfil. Envie texto ou comprovante e confira a prévia antes de confirmar.', 'Link your chat in Profile. Send a message or receipt and review the preview before confirming.'),
-  });
-}
-
-function ajudaDoAssistente(estado) {
-  modal(tr('Ligar o assistente do Telegram', 'Enable the Telegram assistant'), el('div', {}, [
-    el('p', { class: 'secao__nota', texto: tr('O vínculo é feito no Perfil e precisa estar disponível para sua conta.', 'Link your chat in Profile if the feature is available for your account.') }),
-    el('div', { class: 'passos' }, [
-      passo(false, tr('Abra Perfil e Telegram', 'Open Profile, then Telegram'),
-        tr('Se a conexão estiver disponível, gere um link de vínculo para sua conta.', 'Generate a link for your account when the connection is available.')),
-      passo(false, tr('Abra o link no Telegram', 'Open the link in Telegram'),
-        tr('Toque em Iniciar antes de o convite expirar. Volte ao app para verificar o vínculo.', 'Tap Start before the invitation expires. Return to the app to verify the connection.')),
-      passo(false, tr('Envie e confira', 'Send and review'),
-        tr('Envie um texto, uma foto ou um PDF suportado e confira a prévia antes de confirmar.', 'Send a message, photo, or supported PDF and review the preview before confirming.')),
-      passo(false, tr('Revogue quando quiser', 'Revoke access at any time'),
-        tr('Use Desvincular chat no Perfil para impedir novos envios por esse vínculo.', 'Unlink the chat in Profile to stop new messages from using this connection.')),
-    ]),
-    el('p', { class: 'aviso', texto: tr('Mensagens e anexos passam pelo Telegram e pelo servidor do yFinnance. O OCR lê documentos no servidor, sem um modelo externo. IA externa permanece separada e depende de disponibilidade e autorização. Desvincular não apaga o histórico do Telegram.', 'Messages and attachments pass through Telegram and the yFinnance server. Our server reads documents with OCR. External AI is a separate feature subject to availability and authorization. Unlinking keeps your Telegram history.') }),
-  ]), { largura: '40rem' });
-}
-
-/** Um passo do assistente de configuração, marcado quando já está feito. */
-function passo(feito, titulo, texto_) {
-  return el('div', { class: `passo ${feito ? 'passo--feito' : ''}`.trim() }, [
-    el('div', { class: 'passo__corpo' }, [
-      el('span', { class: 'passo__titulo', texto: titulo }),
-      el('span', { class: 'passo__texto', texto: texto_ }),
-    ]),
-  ]);
-}
-
-// ===========================================================================
-
-// ===========================================================================
 // FATURAS DE CARTÃO  (regras 6.3, 6.4 e 6.5)
 // ===========================================================================
 
@@ -2669,7 +2473,7 @@ export async function detalheDoParcelamento(id, visivel = () => true) {
   if (p.soma_parcelas !== p.valor_total_centavos) {
     corpo.appendChild(el('div', { class: 'aviso aviso--erro' }, [
       el('strong', { texto: tr('A soma das parcelas não fecha com o total. ', 'The installments do not add up to the purchase total. ') }),
-      tr('Isto é um defeito, não um arredondamento. Rode "Verificar integridade" em Ajustes.', 'Run “Check integrity” in Settings to investigate the discrepancy.'),
+      tr('Se a diferença persistir, fale com o atendimento.', 'If the difference persists, contact support.'),
     ]));
   }
 
@@ -2799,7 +2603,7 @@ const filtroRelatorio = { relatorio: 'por_categoria', de: null, ate: null, conta
 TELAS.relatorios = {
   get titulo() { return tr('Relatórios', 'Reports'); },
   tecla: 'E',
-  get dica() { return tr('As sete análises, todas respeitando o regime ativo', 'Seven reports based on the selected accounting method'); },
+  get dica() { return tr('Análises de receita, gastos e fluxo de caixa', 'Income, spending, and cash flow reports'); },
 
   async render(args) {
     // Vindo de "Ver mais análises" no Resumo: o período escolhido lá manda aqui,
@@ -2832,8 +2636,7 @@ TELAS.relatorios = {
     const raiz = el('div', {});
 
     raiz.appendChild(cabecalhoDeTela(tr('Relatórios', 'Reports'),
-      tr('{titulo} · {de} a {ate} · {regime}', '{titulo} · {de} to {ate} · {regime}', { titulo: escolhido.titulo, de: F.data(de), ate: F.data(ate), regime: rotuloRegime() }),
-      seletorDeRegime()));
+      tr('{titulo} · {de} a {ate} · {regime}', '{titulo} · {de} to {ate} · {regime}', { titulo: escolhido.titulo, de: F.data(de), ate: F.data(ate), regime: rotuloRegime() })));
 
     // --- filtro -------------------------------------------------------------
     const formulario = el('div', { class: 'filtro' });
@@ -4092,16 +3895,6 @@ export function cabecalhoDeTela(titulo, subtitulo, acoes = null) {
 
 export function rotuloRegime(regime = estado.regime) {
   return regime === 'caixa' ? tr('regime de caixa', 'cash basis') : tr('regime de competência', 'accrual basis');
-}
-
-export function seletorDeRegime() {
-  const s = selecao('regime', [
-    { valor: 'competencia', rotulo: tr('Regime: competência', 'Method: accrual') },
-    { valor: 'caixa', rotulo: tr('Regime: caixa', 'Method: cash') },
-  ], estado.regime, { class: 'entrada entrada--regime' });
-  s.addEventListener('change', () => definirRegime(s.value));
-  s.title = tr('Competência: quando o gasto aconteceu. Caixa: quando o dinheiro saiu da conta.', 'Accrual uses the transaction date. Cash uses the date money moves in or out of the account.');
-  return s;
 }
 
 export { frag, ALTURA_LINHA };

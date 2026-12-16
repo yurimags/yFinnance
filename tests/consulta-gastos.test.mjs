@@ -76,7 +76,8 @@ test('consultas reutilizam o recorte do Extrato por competência e exibem fatos 
   await t.test('inglês localiza o ranking e preserva valores por moeda e descrições do Extrato', async () => {
     const { estado, texto } = await consultar('maiores', { limite: 1 }, 'en-US');
     assert.equal(estado, 'ok');
-    assert.match(texto, /Largest expenses from 11\/01\/2026 to 11\/30\/2026 · Accrual basis/);
+    assert.match(texto, /Largest expenses from 11\/01\/2026 to 11\/30\/2026/);
+    assert.doesNotMatch(texto, /Accrual basis/i);
     assert.match(texto, /11\/01\/2026 · Maior gasto em reais — R\$300\.00/);
     assert.match(texto, /11\/02\/2026 · Maior gasto em dólares — USD 700\.00/);
     assert.match(texto, /Up to 1 item per currency/);

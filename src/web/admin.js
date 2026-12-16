@@ -35,7 +35,7 @@ import { criarEnvioIdempotente } from './envio-idempotente.js';
 import { renderAtendimento } from './atendimento.js';
 import { montarUso } from './admin-uso.js';
 import { decimal, inteiro } from './formato.js';
-import { definirIdioma, idiomaAtual, seletorIdioma, t } from './idioma.js';
+import { definirIdioma, focarSeletorIdioma, idiomaAtual, seletorIdioma, t } from './idioma.js';
 
 const conteudo = document.getElementById('conteudo');
 const topoAcoes = document.getElementById('topo-acoes');
@@ -223,10 +223,9 @@ function desenharTopo() {
         aviso(e.message, 'erro');
       }
     }
-    topoAcoes.querySelector('select')?.focus();
+    focarSeletorIdioma(topoAcoes);
   });
   idioma.id = 'admin-idioma';
-  idioma.classList.add('admin-idioma');
   topoAcoes.replaceChildren(idioma);
   if (!eu) return;
   topoAcoes.append(

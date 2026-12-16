@@ -116,21 +116,35 @@ export function nomePlano(nivel, nome) {
   return nivel === 'basico' && nome === 'Básico' ? t('Básico', 'Basic') : nome;
 }
 
-export function seletorIdioma(aoMudar) {
-  const select = document.createElement('select');
-  select.className = 'entrada seletor-idioma';
-  select.name = 'idioma';
-  select.setAttribute('aria-label', t('Idioma', 'Language'));
+export function seletorIdioma(aoMudar, { rotuloVisivel } = {}) {
+  const seletor = document.createElement('fieldset');
+  seletor.className = 'seletor-idioma';
+  const rotulo = document.createElement('legend');
+  rotulo.className = rotuloVisivel ? 'seletor-idioma__rotulo' : 'sr-so-leitor';
+  rotulo.textContent = rotuloVisivel ?? t('Idioma', 'Language');
+  const opcoes = document.createElement('div');
+  opcoes.className = 'seletor-idioma__opcoes';
   for (const [valor, nome] of [['pt-BR', 'Português (Brasil)'], ['en-US', 'English (US)']]) {
-    const opcao = document.createElement('option');
-    opcao.value = valor;
-    opcao.lang = valor;
-    opcao.textContent = nome;
-    select.append(opcao);
+    const opcao = document.createElement('label');
+    opcao.className = 'seletor-idioma__opcao';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'idioma';
+    radio.value = valor;
+    radio.checked = valor === idiomaAtual();
+    radio.addEventListener('change', () => aoMudar(valor, seletor));
+    const texto = document.createElement('span');
+    texto.lang = valor;
+    texto.textContent = nome;
+    opcao.append(radio, texto);
+    opcoes.append(opcao);
   }
-  select.value = idiomaAtual();
-  select.addEventListener('change', () => aoMudar(select.value, select));
-  return select;
+  seletor.append(rotulo, opcoes);
+  return seletor;
+}
+
+export function focarSeletorIdioma(raiz) {
+  raiz.querySelector('input[name="idioma"]:checked')?.focus();
 }
 
 const PERIODOS = {

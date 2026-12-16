@@ -314,3 +314,26 @@ resguardos da etapa 1.
 - [Pacote da função](../vercel.json) e [teste do canvas](../tests/vercel-pacote.test.mjs)
 - Scripts do corte, fora do Git: `.vercel/etapa2-corte.mjs`,
   `.vercel/etapa2-sintetico.mjs` e `.vercel/etapa2-restaurar-local.mjs`
+## Atualização de 9 de dezembro de 2026 — conversa gratuita
+
+A conversa do Plus em produção usa `scaledown/toolcall:free` exclusivamente
+no endpoint `scaledown/us`. O catálogo ZDR indicava retenção de segurança
+desligada. A chave existente do OpenRouter mantém o limite de US$ 0. A rota
+usa chamadas estruturadas de função apenas para interpretar a consulta. A
+resposta sai dos dados calculados localmente, com uma execução em leitura,
+sem enviar os totais, transações ou histórico ao modelo.
+
+O arquivo de configuração mantém um modelo ativo, por ambiente. Para
+acrescentar alternativas, use uma lista explícita de rotas gratuitas com
+ordem definida pela precisão dos recortes, cobertura de seguimento e latência
+medidas na mesma matriz. Confirme retenção zero e ausência de opção de cobrança
+em cada rota. Uma rota só entra na configuração depois do ensaio autenticado
+com dados sintéticos. Falta de modelo, limite, erro ou timeout deve produzir
+estado indisponível sem converter perguntas em prévias.
+
+O consentimento de conversa continua separado de leitura de fotos e exige
+ação do titular no chat vinculado. A revisão de produção `179235d` passou
+94 testes locais e uma rodada de nove perguntas sintéticas no provedor real
+com custo zero. A validação no chat do titular exige o consentimento
+registrado no próprio bot. [ScaleDown](https://openrouter.ai/scaledown/toolcall%3Afree) ·
+[Política ZDR do OpenRouter](https://openrouter.ai/docs/guides/features/zdr)

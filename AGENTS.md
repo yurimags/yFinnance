@@ -1,5 +1,12 @@
 # yFinnance
 
+## Homologação e fila de produção
+
+- Toda entrega do aplicativo passa primeiro por homologação (HML). Assim que o fluxo real passar nos testes e cumprir os critérios de aceite em HML, registre a entrega na fila de produção (PRD) com a revisão ou o hash do artefato, a evidência de aceite e as dependências de publicação. Se houver impedimento, mantenha o item na fila com o motivo e o próximo passo.
+- Antes de promover, confira a paridade do código, das rotas, das migrações e do esquema, das versões do ambiente de execução e do banco, da capacidade e das configurações equivalentes. Registre as diferenças que possam afetar o resultado dos testes. Publique em PRD a revisão e o artefato validados em HML e confira a versão servida e os fluxos essenciais após a publicação.
+- Mantenha projetos, bancos, credenciais, dados e webhooks isolados. Use dados sintéticos ou anonimizados e Stripe sandbox em HML. PRD usa seus dados e credenciais próprios e Stripe live, sem transações de teste.
+- Use o domínio público do próprio ambiente na navegação e nos retornos de autenticação, cadastro, Checkout e portal de cobrança. HML usa `yfinnance-hml.ytech.app.br` e PRD usa `yfinnance.ytech.app.br`.
+
 ## Delegação por domínio
 
 Para cada pedido de trabalho do yFinnance coberto abaixo, chame o subagente nativo responsável pelo objetivo principal. O especialista de domínio lidera quando houver um domínio aplicável. Em pedidos transversais, chame diretamente o especialista técnico responsável. Acrescente back-end, front-end, QA ou segurança só quando houver uma responsabilidade específica de apoio ou validação. Ao delegar, informe escopo, ambiente, referências, restrições e critério de aceite. O chat principal define prioridades, coordena dependências, evita edições concorrentes no mesmo arquivo e integra mudanças e evidências. Se a delegação nativa estiver indisponível, informe isso antes de seguir.

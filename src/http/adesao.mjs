@@ -3,8 +3,9 @@ import { comCicloTenant } from '../core/ciclo-tenant.mjs';
 import * as assinantes from '../core/assinantes.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
 import { porId } from '../dominio/auth.mjs';
+import { opcoesDeTroca } from './troca-plano.mjs';
 import { comClienteStripeBloqueado } from '../cobranca.mjs';
-import { oferta, validarMercado, validarPrecoOfertado } from './cadastro.mjs';
+import { oferta, origensAlternativasDoCadastro, validarMercado, validarPrecoOfertado } from './cadastro.mjs';
 
 const MARCA = 'yf-adesao-';
 const DUAS_HORAS = 2 * 60 * 60;
@@ -12,8 +13,17 @@ const erro = (status, mensagem) => Object.assign(new Error(mensagem), { status }
 const emailDaSessao = (sessao) => String(sessao.customer_details?.email ?? sessao.customer_email ?? '').trim().toLowerCase();
 const configuracaoLive = (ctx) => ({ chave: ctx.stripe.chaveSecreta, buscar: ctx.buscarStripe ?? undefined });
 
-function retorno(ctx, tenant) {
-  return ctx.resolvedor.origemCadastro + '/?conta=' + encodeURIComponent(tenant) + '&adesao=1';
+function retorno(origem, tenant) {
+  return origem + '/?conta=' + encodeURIComponent(tenant) + '&adesao=1';
+}
+
+export function retornoDoPortal(ctx) {
+  const { origemCadastro, dominio } = ctx.resolvedor;
+  if (!origemCadastro) return `https://${ctx.tenant}.${dominio}/`;
+  const url = new URL('/', origemCadastro);
+  url.searchParams.set('conta', ctx.tenant);
+  url.hash = '/minha-assinatura';
+  return url.href;
 }
 
 function habilitada(ctx) {
@@ -79,7 +89,8 @@ export async function consultarCobranca({ ctx, req, usuario, query }) {
     || pendente?.mercado === 'US';
   const mercado = pendente?.mercado ?? (vinculadoUsd ? 'US' : podeAderir ? query?.mercado : undefined);
   const catalogo = await oferta({ ctx, req, query: { mercado } }, { vinculadoUsd });
-  return { atual, pode_aderir: podeAderir, pendente, oferta: catalogo };
+  const troca = !podeAderir && opcoesDeTroca(ctx.assinante, pessoa, assinatura, configuracao);
+  return { atual, pode_aderir: podeAderir, pendente, oferta: catalogo, ...(troca ? { troca } : {}) };
 }
 
 export function abrirAdesao({ ctx, usuario, corpo, req }) {
@@ -123,11 +134,16 @@ export function abrirAdesao({ ctx, usuario, corpo, req }) {
     }
     const expira = Math.floor(Date.parse(tentativa.criada_em) / 1000) + DUAS_HORAS;
     if (expira <= Math.floor(Date.now() / 1000)) throw erro(409, 'A primeira tentativa ainda precisa ser verificada pelo atendimento.');
+    const retornoDaConta = retorno(ctx.resolvedor.origemCadastro, conta.tenant);
+    const destinosAlternativos = origensAlternativasDoCadastro(ctx.resolvedor).map((origem) => {
+      const url = retorno(origem, conta.tenant);
+      return { retorno: url, cancelar: url };
+    });
     const sessao = await stripe.criarCheckout({
       ...configuracaoLive(ctx), priceId: tentativa.preco_id, moeda, referencia: MARCA + tentativa.referencia,
       dias: ctx.stripe.diasDeTeste, impostoAutomatico: ctx.stripe.impostoAutomatico,
-      email: conta.email, expira, retorno: retorno(ctx, conta.tenant), cancelar: retorno(ctx, conta.tenant),
-      locale: tentativa.locale_checkout,
+      email: conta.email, expira, retorno: retornoDaConta, cancelar: retornoDaConta,
+      locale: tentativa.locale_checkout, destinosAlternativos,
     });
     if (sessao.status !== 'open' || !/^cs_live_[A-Za-z0-9]+$/.test(sessao.id) || (moeda && sessao.currency !== moeda)) {
       throw erro(502, 'O Stripe não retornou uma sessão live aberta.');
@@ -163,11 +179,15 @@ async function aplicar(ctx, conta, tentativa, sessao) {
   }
   const precoDaAdesao = { priceId: tentativa.preco_id, livemode: true,
     moeda: stripe.moedaDoPreco(tentativa.preco_id, ctx.stripe) };
+  const destinos = {
+    retorno: retorno(ctx.resolvedor.origemCadastro, conta.tenant),
+    retornosAlternativos: origensAlternativasDoCadastro(ctx.resolvedor).map((origem) => retorno(origem, conta.tenant)),
+  };
   if (sessao.client_reference_id !== MARCA + tentativa.referencia
     || (tentativa.checkout_id && sessao.id !== tentativa.checkout_id)
     || emailDaSessao(sessao) !== conta.email.toLowerCase()
     || typeof sessao.customer !== 'string'
-    || !stripe.checkoutDoPlano(sessao, { ...precoDaAdesao, retorno: retorno(ctx, conta.tenant) })) {
+    || !stripe.checkoutDoPlano(sessao, { ...precoDaAdesao, ...destinos })) {
     throw erro(403, 'Este Checkout não corresponde à adesão da conta.');
   }
   const subscriptionId = sessao.subscription?.id;

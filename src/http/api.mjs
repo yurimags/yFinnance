@@ -59,6 +59,7 @@ import * as stripe from '../integracoes/stripe.mjs';
 import * as cobranca from '../cobranca.mjs';
 import * as cadastro from './cadastro.mjs';
 import * as adesao from './adesao.mjs';
+import * as trocaPlano from './troca-plano.mjs';
 import * as log from '../core/log.mjs';
 import { comCicloTenant, lerComCicloTenant } from '../core/ciclo-tenant.mjs';
 import { ambienteHospedado } from '../core/ambiente-hospedado.mjs';
@@ -146,10 +147,33 @@ rotaOpenFinance('GET', '/conexoes/:id/transacoes', async (db, usuarioId, { id },
 
 rota('GET', '/api/saude', () => ({ ok: true }), { status: 200 });
 
+async function lerConfiguracoes(db) {
+  const linhas = await db.todos('select chave, valor from configuracoes order by chave');
+  return Object.fromEntries(linhas.map(({ chave, valor }) => [chave, valor]));
+}
+
+async function contarTransacoes(db) {
+  const { n } = await db.um('select count(*)::int as n from transacoes');
+  return n;
+}
+
+rota('GET', '/api/base', ({ ctx, db }) => lerComCicloTenant(ctx.tenant, db, async (leitor) => {
+  const opcoes = { incluirArquivadas: true };
+  const listaDeContas = await contas.listar(leitor, opcoes);
+  const listaDeCategorias = await categorias.listar(leitor, opcoes);
+  return {
+    contas: listaDeContas,
+    consolidado: await contas.consolidado(leitor, opcoes, listaDeContas),
+    categorias: listaDeCategorias,
+    arvore: await categorias.arvore(leitor, opcoes, listaDeCategorias),
+    configuracoes: await lerConfiguracoes(leitor),
+    open_finance_disponivel: ctx.openFinanceFicticio,
+    banco: { linhas: { transacoes: await contarTransacoes(leitor) } },
+  };
+}), { status: 200 });
+
 rota('GET', '/api/estado', ({ ctx, db }) => lerComCicloTenant(ctx.tenant, db, async () => {
-  const config = Object.fromEntries(
-    (await db.todos('select chave, valor from configuracoes order by chave')).map((r) => [r.chave, r.valor]),
-  );
+  const config = await lerConfiguracoes(db);
   return {
     app: { nome: 'yFinnance', fase: 7, iniciado_em: ctx.iniciadoEm },
     /**
@@ -188,7 +212,7 @@ rota('GET', '/api/estado', ({ ctx, db }) => lerComCicloTenant(ctx.tenant, db, as
       migracoes: (await listarAplicadas(db)).map((m) => ({ nome: m.nome, aplicada_em: m.aplicada_em, duracao_ms: m.duracao_ms })),
       linhas: {
         contas: (await db.um('select count(*)::int as n from contas')).n,
-        transacoes: (await db.um('select count(*)::int as n from transacoes')).n,
+        transacoes: await contarTransacoes(db),
         categorias: (await db.um('select count(*)::int as n from categorias')).n,
       },
     },
@@ -743,13 +767,14 @@ rota('POST', '/api/assinaturas/provisionar', ({ db }) => assinaturas.provisionar
  * daquele assinante abre o portal dele. O `customer` NUNCA vem do cliente — sai
  * da linha do registro, que só o webhook escreve.
  *
- * A URL de retorno é derivada do próprio subdomínio, e não configurada: uma
- * variável a mais seria mais uma coisa a divergir do `Host` real.
+ * A URL volta para o domínio público configurado e para a conta autenticada.
  */
 rota('GET', '/api/cobranca/minha-assinatura', adesao.consultarCobranca, { status: 200 });
 rota('POST', '/api/cobranca/adesao', adesao.abrirAdesao, { status: 200 });
 rota('POST', '/api/cobranca/adesao/concluir', adesao.confirmarAdesao, { status: 200 });
 rota('POST', '/api/cobranca/adesao/encerrar', adesao.encerrarAdesao, { status: 200 });
+rota('POST', '/api/cobranca/trocar-plano', args =>
+  trocaPlano.abrirTroca(args, args.ctx.resolvedor ? adesao.retornoDoPortal(args.ctx) : null), { status: 200 });
 
 rota('POST', '/api/cobranca/portal', async ({ ctx, db, req, usuario }) => {
   if (!ctx.registro || !ctx.assinante) {
@@ -779,9 +804,7 @@ rota('POST', '/api/cobranca/portal', async ({ ctx, db, req, usuario }) => {
     chave: configuracao?.chaveSecreta ?? '',
     customerId, configuracaoUsd,
     locale,
-    retornoUrl: ctx.resolvedor.origemCadastro
-      ? ctx.resolvedor.origemCadastro + '/?conta=' + ctx.tenant
-      : `https://${ctx.tenant}.${ctx.resolvedor.dominio}/`,
+    retornoUrl: adesao.retornoDoPortal(ctx),
     // `undefined` cai no default do módulo, que é o `fetch` de verdade. É por
     // aqui que o teste injeta um duplo e nenhuma conta real é tocada.
     buscar: ctx.buscarStripe ?? undefined,
@@ -1055,9 +1078,10 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   }
 
   const origemCadastro = ctx.resolvedor?.origemCadastro;
-  // Cada Checkout público deve pertencer à origem que pode provisioná-lo.
+  // O Stripe ainda pode entregar eventos dos Checkouts emitidos no host anterior.
   const configuracao = stripeDoEvento?.livemode === false || stripeDoEvento?.cadastroLive
-    ? { ...stripeDoEvento, origem: origemCadastro } : stripeDoEvento;
+    ? { ...stripeDoEvento, origem: origemCadastro,
+      origensAlternativas: cadastro.origensAlternativasDoCadastro(ctx.resolvedor) } : stripeDoEvento;
   const permitirNovoCadastro = origemCadastro
     ? cadastro.permiteNovoCadastro(ctx.stripe, stripeDoEvento)
     : stripeDoEvento === ctx.stripe || !ctx.stripe.cadastroLive;
@@ -1992,6 +2016,8 @@ rota('DELETE', '/api/assistente/telegram/vinculo', ({ ctx, usuario }) =>
   telegramVinculo.desvincular(ctx, usuario), { status: 200 });
 rota('PUT', '/api/assistente/telegram/ia', ({ ctx, usuario, corpo }) =>
   telegramVinculo.mudarIA(ctx, usuario, corpo?.ativa === true), { status: 200 });
+rota('PUT', '/api/assistente/telegram/estado', ({ ctx, usuario, corpo }) =>
+  telegramVinculo.mudarEstadoDoAssistente(ctx, usuario, corpo?.ativo), { status: 200 });
 
 rota('GET', '/api/entrada', ({ db, query }) => entrada.listar(db, {
   situacao: query.situacao ?? null,

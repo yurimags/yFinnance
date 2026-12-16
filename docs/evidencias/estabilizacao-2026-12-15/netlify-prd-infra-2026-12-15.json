@@ -1,0 +1,297 @@
+{
+  "registradoUtc": "2026-12-15T15:33:55.6490703Z",
+  "fonte": "a970e7af824a066a35af527429e2a54ad34d3db9",
+  "artefato": {
+    "formato": "Netlify prebuilt ZIP",
+    "sha256": "18aa37b6235b4a4ea5ab2dd147de434e292d2c71397a6b1954456c5b163a2100",
+    "bytes": 50673308,
+    "arquivosFuncao": 816,
+    "arquivosPublicos": 66,
+    "arquitetura": "nodejs22.x / Functions API v2",
+    "origem": "node@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "credenciaisEmPacote": 0,
+    "sqlInalteradas": 34,
+    "regiaoFunctions": "cmh (us-east-2)"
+  },
+  "homologacao": {
+    "dominio": "yfinnance-hml.ytech.app.br",
+    "site": "317d02ed-6db1-4761-b2f9-77fcdccf676b",
+    "deploy": "6b215b2d5fefe0b3d6f90aa8",
+    "mesmoArtefato": true,
+    "navegadorMs": {
+      "desktop": 4107,
+      "celular": 2358
+    },
+    "provedorBanco": "Neon HML",
+    "postgres": "18.7",
+    "stripe": "sandbox",
+    "marcaNetlify": false
+  },
+  "producao": {
+    "dominio": "yfinnance.ytech.app.br",
+    "site": "94dcc34f-997b-44d0-8eee-0d5e48be14f7",
+    "deploy": "6b215c3b1210808f0e5bda3b",
+    "validacoesSni": 10,
+    "provedorBanco": "Supabase PRD",
+    "postgres": "17.6",
+    "registroMigracoes": 17,
+    "tenantMigracoes": 13,
+    "stripe": "live",
+    "transacoesStripeLiveDeTeste": 0,
+    "marcaNetlify": false
+  },
+  "resultados": {
+    "hml": [
+      {
+        "rota": "/api/saude",
+        "ms": 219,
+        "status": 200,
+        "netlify": true,
+        "saude": true
+      },
+      {
+        "rota": "/api/cadastro/oferta",
+        "ms": 472,
+        "status": 200,
+        "netlify": true,
+        "sandbox": true,
+        "planos": 8,
+        "regiao": "BR"
+      },
+      {
+        "rota": "/index.html",
+        "ms": 200,
+        "status": 200,
+        "netlify": true,
+        "shaIgual": true,
+        "csp": true
+      },
+      {
+        "rota": "/app.js",
+        "ms": 90,
+        "status": 200,
+        "netlify": true,
+        "shaIgual": true,
+        "csp": true
+      },
+      {
+        "rota": "/telas.js",
+        "ms": 234,
+        "status": 200,
+        "netlify": true,
+        "shaIgual": true,
+        "csp": true
+      }
+    ],
+    "prd": [
+      {
+        "ip": "54.232.119.62",
+        "route": "/api/saude",
+        "http": 200,
+        "netlify": true,
+        "certificadoValido": true,
+        "fingerprint256": "B9:3F:D4:01:D8:C3:41:B0:2E:D7:70:73:3D:47:C4:23:8D:5F:53:CF:15:8A:C3:72:FB:99:D5:81:35:E2:58:A2",
+        "ok": true
+      },
+      {
+        "ip": "54.232.119.62",
+        "route": "/api/cadastro/oferta",
+        "http": 200,
+        "netlify": true,
+        "certificadoValido": true,
+        "fingerprint256": "B9:3F:D4:01:D8:C3:41:B0:2E:D7:70:73:3D:47:C4:23:8D:5F:53:CF:15:8A:C3:72:FB:99:D5:81:35:E2:58:A2",
+        "ok": true
+      },
+      {
+        "ip": "54.232.119.62",
+        "route": "/index.html",
+        "http": 200,
+        "netlify": true,
+        "certificadoValido": true,
+        "fingerprint256": "B9:3F:D4:01:D8:C3:41:B0:2E:D7:70:73:3D:47:C4:23:8D:5F:53:CF:15:8A:C3:72:FB:99:D5:81:35:E2:58:A2",
+        "ok": true
+      },
+      {
+        "ip": "54.232.119.62",
+        "route": "/app.js",
+        "http": 200,
+        "netlify": true,
+        "certificadoValido": true,
+        "fingerprint256": "B9:3F:D4:01:D8:C3:41:B0:2E:D7:70:73:3D:47:C4:23:8D:5F:53:CF:15:8A:C3:72:FB:99:D5:81:35:E2:58:A2",
+        "ok": true
+      },
+      {
+        "ip": "54.232.119.62",
+        "route": "/telas.js",
+        "http": 200,
+        "netlify": true,
+        "certificadoValido": true,
+        "fingerprint256": "B9:3F:D4:01:D8:C3:41:B0:2E:D7:70:73:3D:47:C4:23:8D:5F:53:CF:15:8A:C3:72:FB:99:D5:81:35:E2:58:A2",
+        "ok": true
+      },
+      {
+        "ip": "15.229.173.185",
+        "route": "/api/saude",
+        "http": 200,
+        "netlify": true,
+        "certificadoValido": true,
+        "fingerprint256": "B9:3F:D4:01:D8:C3:41:B0:2E:D7:70:73:3D:47:C4:23:8D:5F:53:CF:15:8A:C3:72:FB:99:D5:81:35:E2:58:A2",
+        "ok": true
+      },
+      {
+        "ip": "15.229.173.185",
+        "route": "/api/cadastro/oferta",
+        "http": 200,
+        "netlify": true,
+        "certificadoValido": true,
+        "fingerprint256": "B9:3F:D4:01:D8:C3:41:B0:2E:D7:70:73:3D:47:C4:23:8D:5F:53:CF:15:8A:C3:72:FB:99:D5:81:35:E2:58:A2",
+        "ok": true
+      },
+      {
+        "ip": "15.229.173.185",
+        "route": "/index.html",
+        "http": 200,
+        "netlify": true,
+        "certificadoValido": true,
+        "fingerprint256": "B9:3F:D4:01:D8:C3:41:B0:2E:D7:70:73:3D:47:C4:23:8D:5F:53:CF:15:8A:C3:72:FB:99:D5:81:35:E2:58:A2",
+        "ok": true
+      },
+      {
+        "ip": "15.229.173.185",
+        "route": "/app.js",
+        "http": 200,
+        "netlify": true,
+        "certificadoValido": true,
+        "fingerprint256": "B9:3F:D4:01:D8:C3:41:B0:2E:D7:70:73:3D:47:C4:23:8D:5F:53:CF:15:8A:C3:72:FB:99:D5:81:35:E2:58:A2",
+        "ok": true
+      },
+      {
+        "ip": "15.229.173.185",
+        "route": "/telas.js",
+        "http": 200,
+        "netlify": true,
+        "certificadoValido": true,
+        "fingerprint256": "B9:3F:D4:01:D8:C3:41:B0:2E:D7:70:73:3D:47:C4:23:8D:5F:53:CF:15:8A:C3:72:FB:99:D5:81:35:E2:58:A2",
+        "ok": true
+      }
+    ]
+  },
+  "dns": {
+    "zona": "ytech.app.br",
+    "autoridade": [
+      "b.sec.dns.br",
+      "c.sec.dns.br"
+    ],
+    "confirmacoes": [
+      {
+        "server": "b.sec.dns.br",
+        "soa": 2026349005,
+        "prd": "yfinnance-prd-20261215.netlify.app",
+        "hml": "yfinnance-hml-20261215.netlify.app",
+        "prdNetlify": true
+      },
+      {
+        "server": "c.sec.dns.br",
+        "soa": 2026349005,
+        "prd": "yfinnance-prd-20261215.netlify.app",
+        "hml": "yfinnance-hml-20261215.netlify.app",
+        "prdNetlify": true
+      },
+      {
+        "server": "cloudflare",
+        "soa": 2026349005,
+        "prd": "yfinnance-prd-20261215.netlify.app",
+        "hml": "yfinnance-hml-20261215.netlify.app",
+        "prdNetlify": true
+      },
+      {
+        "server": "google",
+        "soa": 2026349005,
+        "prd": "297cad516d528ef2.vercel-dns-017.com",
+        "hml": "yfinnance-hml-20261215.netlify.app",
+        "prdNetlify": false
+      }
+    ],
+    "recursivosAdicionaisAmostrados": [
+      "Quad9 9.9.9.9",
+      "OpenDNS 208.67.222.222"
+    ],
+    "anteriorPelaAutoridade": "297cad516d528ef2.vercel-dns-017.com",
+    "atual": "yfinnance-prd-20261215.netlify.app",
+    "alteracao": "Registro.br publicou a remoção e depois a inclusão, em duas gravações. Os servidores da zona continuaram os mesmos.",
+    "nxDomainObservadoUtc": [
+      "2026-12-15T15:29:09.067Z",
+      "2026-12-15T15:29:14.714Z"
+    ],
+    "convergenciaAutoridadeObservadaUtc": "2026-12-15T15:29:20.355Z",
+    "coexistencia": "Na janela de cache o canônico retornou HTTP 200 na Vercel por resolução local e HTTP 200 nas duas bordas Netlify resolvidas publicamente.",
+    "ultimaAmostraCacheLocal": [
+      {
+        "path": "/api/saude",
+        "status": 200,
+        "netlify": false,
+        "vercel": true,
+        "health": true
+      },
+      {
+        "path": "/api/cadastro/oferta",
+        "status": 200,
+        "netlify": false,
+        "vercel": true,
+        "sandbox": false,
+        "planos": 8,
+        "mercado": "BR"
+      },
+      {
+        "path": "/index.html",
+        "status": 308,
+        "netlify": false,
+        "vercel": true,
+        "html": "sem badge"
+      }
+    ]
+  },
+  "tls": {
+    "netlify": {
+      "status": 200,
+      "estado": "issued",
+      "renovavel": true,
+      "validade": "2027-03-15T14:32:59Z",
+      "dominios": [
+        "yfinnance.ytech.app.br"
+      ]
+    },
+    "sha256AtendidoNasDuasBordas": "B9:3F:D4:01:D8:C3:41:B0:2E:D7:70:73:3D:47:C4:23:8D:5F:53:CF:15:8A:C3:72:FB:99:D5:81:35:E2:58:A2",
+    "redirecionaHttpParaHttps": true
+  },
+  "integracoesPrd": {
+    "stripeWebhook": {
+      "endpointId": "we_1UkRIW2MxD6YAe57rQDdvO6m",
+      "url": "https://yfinnance.ytech.app.br/api/stripe/webhook",
+      "eventos": 13,
+      "ativo": true,
+      "api": "2026-07-29.dahlia"
+    },
+    "telegramWebhook": {
+      "url": "https://yfinnance.ytech.app.br/api/telegram/webhook",
+      "entregasPendentesAntes": 0,
+      "entregasPendentesDepois": 0,
+      "erroAtivo": false,
+      "eventos": [
+        "message",
+        "callback_query"
+      ],
+      "conexoesMaximas": 40
+    }
+  },
+  "resguardoPrd": {
+    "id": "2a84f839-2113-472c-bf50-36d98b4493c3",
+    "formato": "yf-prod-pacote-2",
+    "schemas": 4,
+    "tabelas": 100,
+    "cifradas": 78,
+    "sha256Inventario": "00b8be476adf98733e4e7e81f08240a50536f0edf4a227a8b3e1efc5b52a9098",
+    "aclIntegra": true
+  },
+  "custoAdicionalBrl": 0
+}

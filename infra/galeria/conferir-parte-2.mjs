@@ -119,11 +119,15 @@ async (page) => {
   conferir('Favorito direto de Relatórios oferece o comparativo', await page.evaluate(() => [...document.querySelector('select[name="relatorio"]').options].some((o) => o.value === 'comparativo')));
 
   // 7. Sem contas nem dados: primeira ação alcançável e nada de NaN.
-  await page.route('**/api/contas*', (rota) => rota.fulfill({ json: { contas: [], consolidado: {}, tipos: [] } }));
+  await page.route('**/api/base', async (rota) => {
+    const resposta = await rota.fetch();
+    const base = await resposta.json();
+    return rota.fulfill({ response: resposta, json: { ...base, contas: [], consolidado: {} } });
+  });
   await abrirResumo('vazio');
   conferir('Sem contas a primeira ação continua alcançável', await page.getByRole('link', { name: 'Criar sua primeira conta' }).isVisible());
   conferir('Sem dados não aparece NaN', !(await page.locator('#conteudo').textContent()).includes('NaN'));
-  await page.unroute('**/api/contas*');
+  await page.unroute('**/api/base');
 
   // 8. Folha do +: abrir por toque e por N, foco, Enter único, Esc e foco de volta.
   const folhaAberta = () => page.locator('dialog.folha-lancamento[open]');
@@ -281,7 +285,7 @@ async (page) => {
   await page.locator('body').press('n');
   await folhaAberta().waitFor();
   await page.locator('[name="valor"]').fill('10,00');
-  const recarregou = page.waitForRequest((r) => r.url().includes('/api/estado'), { timeout: 4000 }).then(() => true, () => false);
+  const recarregou = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/base', { timeout: 4000 }).then(() => true, () => false);
   await page.getByRole('button', { name: 'Lançar' }).click();
   await page.keyboard.press('Escape');
   await folhaFechada();

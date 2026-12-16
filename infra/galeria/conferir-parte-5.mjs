@@ -30,6 +30,7 @@ async (page, pastaCapturas, base = 'http://t-galeria.yf.localhost:8750') => {
         return autenticado
           ? resposta(rota, { access: 'cabecalho.eyJ0ZW4iOiJ0LWdhbGVyaWEifQ.assinatura', expira_em: new Date(Date.now() + 600_000).toISOString() })
           : resposta(rota, { erro: 'Sessão encerrada.' }, 401);
+      case '/api/base':
       case '/api/contas':
         if (retencao) return resposta(rota, { erro: 'Sua assinatura foi cancelada.', assinatura: 'cancelada' }, 402);
         return rota.continue();

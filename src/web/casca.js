@@ -19,10 +19,9 @@ const rotas = new Map([
   ['atendimento', ['mais', 'atendimento']],
   ['open-finance', ['mais', 'open-finance']],
   ['aparencia', ['mais', 'aparencia']],
-  ['mais', ['mais', 'mais']], ['categorias', ['mais', 'categorias']], ['ajustes', ['mais', 'ajustes']], ['contas', ['mais', 'contas']],
+  ['mais', ['mais', 'mais']], ['categorias', ['mais', 'categorias']], ['ajustes', ['mais', 'mais']], ['contas', ['mais', 'contas']],
 ]);
-export function resolverRota(nome, { openFinanceDisponivel = false } = {}) {
-  if (nome === 'open-finance' && !openFinanceDisponivel) nome = 'mais';
+export function resolverRota(nome) {
   const [area, tela] = rotas.get(nome) ?? rotas.get(ROTA_PADRAO);
   return { area, tela };
 }
@@ -33,13 +32,17 @@ function linkArea(a, classe) {
     icone(icones[a.id], { tamanho: 22 }), el('span', { texto: a.rotulo }),
   ]);
 }
-export function montarCasca({ aoNovoLancamento }) {
+export function montarCasca({ aoNovoLancamento, mostrarSaida = false }) {
   document.getElementById('marca-simbolo')?.replaceChildren(marcaY({ tamanho: 42 }));
   document.getElementById('menu')?.replaceChildren(...AREAS.map((a) => linkArea(a,'area-link')));
   const novo = el('button', {
     type: 'button', class: 'acao acao--larga', texto: t('+ Novo lançamento', '+ New transaction'), onclick: aoNovoLancamento,
   });
-  document.getElementById('lateral-acoes')?.replaceChildren(novo);
+  const lateral = document.getElementById('lateral-acoes');
+  lateral?.replaceChildren(novo);
+  if (mostrarSaida) lateral?.append(el('a', { class: 'area-link', href: '#/sair' }, [
+    icone('sair', { tamanho: 22 }), el('span', { texto: t('Sair', 'Sign out') }),
+  ]));
   const barra = document.querySelector('.barra-inferior');
   if (barra) {
     const itens = AREAS.map((a) => linkArea(a,'barra-inferior__area'));

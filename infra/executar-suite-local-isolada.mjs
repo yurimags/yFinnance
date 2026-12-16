@@ -8,9 +8,17 @@ import pg from 'pg';
 import { opcoesTlsPg } from '../src/core/tls-pg.mjs';
 const raiz=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 process.loadEnvFile(path.join(raiz,'.env'));
-for(const nome of ['DATABASE_URL','DATABASE_URL_SESSAO']) {
-  const u=new URL(process.env[nome]);
-  if(u.hostname!=='127.0.0.1'||u.port!=='55437'||u.pathname!=='/yf_lancamento_sintetico') throw Error(`Alvo isolado obrigatório em ${nome}`);
+const alvosOpcionais = ['YF_DATABASE_URL_PROVISIONAMENTO', 'YF_DATABASE_URL_TESTE_EXECUCAO'];
+for (const nome of ['DATABASE_URL', 'DATABASE_URL_SESSAO', ...alvosOpcionais]) {
+  const valor = process.env[nome];
+  if (!valor && alvosOpcionais.includes(nome)) continue;
+  const url = URL.parse(valor ?? '');
+  if (!url || !['postgres:', 'postgresql:'].includes(url.protocol)
+      || url.hostname !== '127.0.0.1' || url.port !== '55437'
+      || url.pathname !== '/yf_lancamento_sintetico'
+      || ['host', 'hostaddr', 'port'].some((parametro) => url.searchParams.has(parametro))) {
+    throw new Error('Alvo isolado obrigatório em ' + nome);
+  }
 }
 const c=new pg.Client(opcoesTlsPg(process.env.DATABASE_URL));
 await c.connect();

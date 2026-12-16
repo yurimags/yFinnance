@@ -6,7 +6,7 @@
 .mais-cabecalho h1:focus { outline: none; }
 .mais-cabecalho p { margin: 6px 0 0; max-width: 52ch; color: var(--texto-suave); font-size: 15px; }
 
-.perfil-cartao { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 16px; padding: 24px; border-radius: 28px; background: var(--marca-fundo); color: var(--sobre-marca); box-shadow: var(--elevacao-media); overflow: hidden; }
+.perfil-cartao { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 24px; border-radius: 28px; background: var(--marca-fundo); color: var(--sobre-marca); box-shadow: var(--elevacao-media); overflow: hidden; }
 .perfil-cartao::after { content: ''; position: absolute; right: -70px; top: -110px; width: 260px; height: 260px; border-radius: 50%; background: var(--marca-vidro); pointer-events: none; }
 .perfil-cartao > * { position: relative; z-index: 1; }
 .perfil-cartao__avatar { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--branco); color: var(--meia-noite); font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
@@ -14,6 +14,9 @@
 .perfil-cartao__nome { font-size: 19px; font-weight: 800; letter-spacing: -0.025em; overflow-wrap: anywhere; }
 .perfil-cartao__email { color: var(--marca-suave); font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
 .perfil-cartao__email[hidden] { display: none; }
+.perfil-cartao__sair { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--toque); padding: 0 12px; border: 1px solid currentColor; border-radius: var(--canto-pilula); color: var(--sobre-marca); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.perfil-cartao__sair:hover { background: var(--marca-vidro); }
+.perfil-cartao__sair:focus-visible { outline-color: var(--sobre-marca); }
 
 .mais-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
 .mais-grupo { display: grid; gap: 10px; min-width: 0; }
@@ -47,8 +50,9 @@
 .mais-voltar:hover { color: var(--texto); text-decoration: none; background: var(--superficie-2); }
 
 .mais-cartao { width: min(100%, 40rem); }
-.mais-idioma { justify-self: start; }
-.mais-idioma .campo__erro:empty { display: none; }
+.mais-idioma { justify-self: start; min-width: 0; max-width: 100%; }
+.mais-idioma .campo__erro { margin: 12px 0 0; }
+.mais-idioma .campo__erro:empty { position: absolute; margin: 0; }
 .mais-cartao > p { margin: 0; color: var(--texto-medio); }
 .mais-cartao > .acao { margin-top: 18px; }
 .mais-cartao > [hidden] { display: none; }
@@ -76,13 +80,17 @@
 
 @media (min-width: 900px) {
   .mais-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-  .perfil-cartao { grid-template-columns: 72px minmax(0, 1fr); padding: 28px 32px; }
+  .perfil-cartao { grid-template-columns: 72px minmax(0, 1fr) auto; padding: 28px 32px; }
   .perfil-cartao__avatar { width: 72px; height: 72px; font-size: 30px; }
   .perfil-cartao__nome { font-size: 22px; }
 }
 @media (max-width: 899px) {
   .mais-tela { gap: 18px; }
   .perfil-cartao { padding: 20px; }
+}
+@media (max-width: 400px) {
+  .perfil-cartao { grid-template-columns: 64px minmax(0, 1fr); }
+  .perfil-cartao__sair { grid-column: 1 / -1; justify-self: end; }
 }
 .mais-assinatura {
   container-type: inline-size;

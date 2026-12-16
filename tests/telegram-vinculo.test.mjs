@@ -129,6 +129,18 @@ test('Vincula por sessão, revisa texto e comprovantes e confirma a fatura uma v
   assert.equal(await quantidade('transacoes'), 0);
   const toque = (chat) => ({ update_id: ++id, callback_query: { id: String(id), data: callback,
     from: { id: chat }, message: { message_id: 500, chat: { id: chat, type: 'private' } } } });
+  assert.equal((await viaSessao('assistente/telegram/estado', 'PUT', { ativo: 'false' })).status, 400);
+  assert.deepEqual((await viaSessao('assistente/telegram/estado', 'PUT', { ativo: false })).corpo, { ativo: false });
+  assert.equal((await s.pedir('/api/assistente')).corpo.telegram.assistenteAtivo, false);
+  await entregar(mensagem({ text: 'Farmácia 12,00' }));
+  assert.match(chamadas.at(-1).corpo.text, /assistente está pausado/i);
+  await entregar(toque(CHAT));
+  assert.equal(await quantidade('entrada_mensagens'), 1);
+  assert.equal(await quantidade('transacoes'), 0);
+  await entregar(mensagem({ text: '/start' }));
+  assert.match(chamadas.at(-1).corpo.text, /assistente está pausado/i);
+  assert.deepEqual((await viaSessao('assistente/telegram/estado', 'PUT', { ativo: true })).corpo, { ativo: true });
+  assert.equal((await s.pedir('/api/assistente')).corpo.telegram.assistenteAtivo, true);
   await entregar(toque(CHAT + 1));
   assert.equal(await quantidade('transacoes'), 0);
   const toques = await Promise.all([entregar(toque(CHAT)), entregar(toque(CHAT))]);
@@ -584,6 +596,19 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     const perguntaLivre = 'E aí, cara, quanto de dinheiro eu gastei mês passado?';
 
     assert.equal((await pedir(a, '/api/assistente/telegram/ia', 'PUT', { ativa: true })).status, 200);
+    process.env.YF_TELEGRAM_CHAT_IA = '0';
+    verificar(await perguntar(a, 'Opa!', fimDoDia), 'Olá!');
+    const mesLocal = await perguntar(a, 'Quanto gastei esse mês?', fimDoDia);
+    verificar(mesLocal, 'R$ 61,25', '01/12/2026', '31/12/2026');
+    assert.doesNotMatch(mesLocal.text, /competência/i);
+    verificar(await perguntar(a, 'Quanto gastei esse mês?', inicioDoDia), 'R$ 90,00', '01/01/2027');
+    verificar(await perguntar(a, 'Quanto gastei ontem?'), 'indisponível');
+    assert.deepEqual(await Promise.all(clientes.map(gravacoes)), antes);
+    assert.equal(enviosDeTexto.length, 0);
+    process.env.YF_TELEGRAM_CHAT_IA = '1';
+    assert.deepEqual((await estado(a)).conversaIA, { disponivel: true, autorizada: false });
+    verificar(await perguntar(a, 'Quanto gastei esse mês?', fimDoDia), 'R$ 61,25');
+    assert.equal(enviosDeTexto.length, 0, 'a consulta conhecida fica no yFinnance mesmo quando o modelo está habilitado');
     const aviso = await perguntar(a, perguntaLivre);
     assert.match(aviso?.text, /autorize.*OpenRouter/i);
     assert.equal(enviosDeTexto.length, 0, 'o consentimento para fotos não autoriza o envio de texto');
@@ -591,6 +616,14 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     await perguntar(b, perguntaLivre);
     assert.equal(enviosDeTexto.length, 0, 'o botão de outro vínculo não autoriza o envio de texto');
     await tocarConsentimento(a, aviso);
+    assert.deepEqual((await estado(a)).conversaIA, { disponivel: true, autorizada: true });
+    await pedir(a, '/api/assistente/telegram/estado', 'PUT', { ativo: false });
+    assert.equal((await estado(b)).assistenteAtivo, true);
+    verificar(await perguntar(a, 'Quanto gastei esse mês?', fimDoDia), 'assistente está pausado');
+    assert.deepEqual(await Promise.all(clientes.map(gravacoes)), antes);
+    assert.deepEqual((await estado(a)).conversaIA, { disponivel: true, autorizada: true });
+    assert.equal((await estado(a)).iaAtiva, true);
+    await pedir(a, '/api/assistente/telegram/estado', 'PUT', { ativo: true });
 
     for (const [texto, instante, valor, dia] of [
       ['Me dá a soma das minhas despesas de ontem', fimDoDia, 'R$ 4,75', '30/12/2026'],
@@ -600,8 +633,10 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
       verificar(await pedirAoModelo(a, texto, planoDoModelo(), instante), valor, dia);
     }
 
-    verificar(await pedirAoModelo(a, perguntaLivre, planoDoModelo({ periodo: mesPassado })),
-      'R$ 61,25', '01/12/2026', '31/12/2026');
+    for (const texto of [perguntaLivre, 'quanto gastei no mes passado', 'Quanto gastei no mês passado?']) {
+      verificar(await pedirAoModelo(a, texto, planoDoModelo({ periodo: mesPassado })),
+        'R$ 61,25', '01/12/2026', '31/12/2026');
+    }
     const anterior = 'E no mês anterior?';
     const seguir = planoDoModelo({
       ferramenta: null, periodo: periodoDoModelo('mes_anterior'), continuar: true,
@@ -627,7 +662,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     verificar(await pedirAoModelo(a, perguntaLivre, planoDoModelo({ periodo: mesPassado }), '2028-03-01T03:00:00Z'),
       'R$ 8,50', '12,75', '29/02/2028');
     verificar(await pedirAoModelo(b, 'How much did I spend yesterday?', planoDoModelo()),
-      'Total spending on 12/31/2026 · Accrual basis', 'R$81.25');
+      'Total spending on 12/31/2026', 'R$81.25');
 
     const textoReentregue = 'No dia de ontem, qual foi a despesa total?';
     planosSimulados.set(textoReentregue, planoDoModelo());

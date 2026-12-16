@@ -16,7 +16,7 @@ import { iniciarPrimeiroAcesso } from './primeiro-acesso.js';
 import { criarRenovacao } from './renovacao-sessao.js';
 import { erroDaImportacao } from './diagnosticos-importacao.js';
 import { brl, moeda, inteiro } from './formato.js';
-import { definirIdioma, erroDaApi, idiomaAtual, idiomaValido, nomeCategoria, nomeDoCiclo, periodoDeCobranca, preferenciaLocal, seletorIdioma, t } from './idioma.js';
+import { definirIdioma, erroDaApi, focarSeletorIdioma, idiomaAtual, idiomaValido, nomeCategoria, nomeDoCiclo, periodoDeCobranca, preferenciaLocal, seletorIdioma, t } from './idioma.js';
 
 // ---------------------------------------------------------------------------
 // Token de sessão (ADR-0003: vem no fragmento, não na query)
@@ -56,10 +56,12 @@ export const token = capturarToken();
  */
 let acesso = null;
 let expiraEm = 0;
+let usuarioDaSessao = null;
 
 export function definirAcesso(r) {
   acesso = r?.access ?? null;
   expiraEm = r?.expira_em ? Date.parse(r.expira_em) : 0;
+  usuarioDaSessao = r?.usuario ?? null;
 }
 
 export function estaLogado() {
@@ -210,24 +212,13 @@ export const estado = {
 };
 
 export async function recarregarBase() {
-  const [c, cat, est] = await Promise.all([
-    api('/api/contas', { query: { arquivadas: '1' } }),
-    api('/api/categorias', { query: { arquivadas: '1' } }),
-    api('/api/estado'),
-  ]);
-  estado.contas = c.contas;
-  estado.consolidado = c.consolidado;
-  estado.categorias = cat.categorias;
-  estado.arvore = cat.arvore;
-  estado.info = est;
-  estado.config = est.configuracoes;
-  estado.regime = localStorage.getItem('financas.regime') ?? est.configuracoes.regime_padrao ?? 'competencia';
-}
-
-export function definirRegime(r) {
-  estado.regime = r;
-  localStorage.setItem('financas.regime', r);
-  navegar(rotaAtual(), { forcar: true });
+  const base = await api('/api/base');
+  estado.contas = base.contas;
+  estado.consolidado = base.consolidado;
+  estado.categorias = base.categorias;
+  estado.arvore = base.arvore;
+  estado.info = base;
+  estado.config = base.configuracoes;
 }
 
 export function contaPorId(id) {
@@ -289,8 +280,8 @@ export async function navegar(rota, { preservarModal = false } = {}) {
     history.replaceState(null, '', '#/mais');
     return navegar('mais');
   }
-  const destino = resolverRota(alvo.nome, { openFinanceDisponivel: estado.info?.open_finance_disponivel === true });
-  if (alvo.nome === 'open-finance' && destino.tela === 'mais') history.replaceState(null, '', '#/mais');
+  const destino = resolverRota(alvo.nome);
+  if (alvo.nome === 'ajustes') history.replaceState(null, '', '#/mais');
   const tela = TELAS[destino.tela];
 
   const sequencia = ++navegacaoAtual;
@@ -298,6 +289,7 @@ export async function navegar(rota, { preservarModal = false } = {}) {
 
   marcarArea(destino.area);
   const area = conteudo();
+  const focoAntesDeCarregar = document.activeElement;
   area.setAttribute('aria-busy', 'true');
   anunciarNavegacao(preservarModal ? t('Atualizando {tela}…', 'Updating {tela}…', { tela: tela.titulo })
     : t('Carregando {tela}…', 'Loading {tela}…', { tela: tela.titulo }));
@@ -308,13 +300,18 @@ export async function navegar(rota, { preservarModal = false } = {}) {
     if (sequencia !== navegacaoAtual) return;
     const atalhos = atalhosDaArea(destino.area, destino.tela);
     const focoNoBotaoDeRecuperacao = area.querySelector('[data-repetir-navegacao]:focus');
+    const focoAoCarregar = document.activeElement;
+    const podeMoverFoco = focoAoCarregar === focoAntesDeCarregar
+      || focoAoCarregar === document.body || area.contains(focoAoCarregar);
     area.replaceChildren(...(atalhos ? [atalhos, no] : [no]));
     if (focoNoBotaoDeRecuperacao) area.focus({ preventScroll: true });
     // O número de pendências pode ter chegado enquanto a tela era montada.
     atualizarAbas(estado.pendentesConferir);
-    if (!preservarModal && focarBusca && destino.area === 'lancamentos') { area.querySelector('[name="busca"]')?.focus(); focarBusca = false; }
     document.title = `${tela.titulo} · yFinnance`;
-    if (!preservarModal && destino.area === 'mais' && destino.tela !== ultimaTela) {
+    if (!preservarModal && focarBusca && destino.area === 'lancamentos') {
+      area.querySelector('[name="busca"]')?.focus();
+      focarBusca = false;
+    } else if (!preservarModal && podeMoverFoco && destino.tela !== ultimaTela && (ultimaTela || destino.area === 'mais')) {
       const retorno = destino.tela === 'mais' && ultimaTela
         ? area.querySelector(`nav a[href="#/${ultimaTela}"], .mais-tela > a[href="#/${ultimaTela}"]`)
         : null;
@@ -352,7 +349,6 @@ export function irPara(caminho) {
 /** Recarrega dados-base e redesenha a tela atual. Usado após qualquer escrita. */
 export async function atualizar() {
   await recarregarBase();
-  document.getElementById('barra-estado')?.replaceChildren(...barraDeEstado());
   atualizarPendencias();
   atualizarAssistenteNaLateral();
   // Um formulário novo pode ter sido aberto enquanto a base era recarregada.
@@ -626,7 +622,7 @@ function idiomaNaEntrada(montar) {
         if (campo && valores.has(nome)) campo.value = valores.get(nome);
       }
     }
-    conteudo().querySelector('select[name="idioma"]')?.focus();
+    focarSeletorIdioma(conteudo());
   });
 }
 
@@ -634,26 +630,30 @@ export async function salvarIdiomaDoPerfil(idioma) {
   if (!idiomaValido(idioma)) return;
   if (estaLogado()) {
     await api('/api/auth/idioma', { metodo: 'PUT', corpo: { idioma } });
+    if (usuarioDaSessao) usuarioDaSessao = { ...usuarioDaSessao, idioma };
   }
   definirIdioma(idioma);
   if (estado.assinaturaBloqueada) {
     estado.assinaturaBloqueada.mensagem = erroDaApi(estado.assinaturaBloqueada.mensagemOriginal, 402);
   }
   localizarPagina();
-  montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.() });
+  montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.(), mostrarSaida: estaLogado() });
   atualizarAssistenteNaLateral();
   await navegar('mais');
-  conteudo().querySelector('select[name="idioma"]')?.focus();
+  focarSeletorIdioma(conteudo());
 }
 
 async function carregarIdiomaDaConta() {
   if (!estaLogado()) return;
-  const eu = await api('/api/auth/eu').catch(() => null);
-  const idioma = eu?.usuario?.idioma;
+  const usuario = usuarioDaSessao ?? (await api('/api/auth/eu').catch(() => null))?.usuario;
+  const idioma = usuario?.idioma;
   if (idiomaValido(idioma)) {
     definirIdioma(idioma);
-  } else if (eu?.usuario && preferenciaLocal()) {
-    await api('/api/auth/idioma', { metodo: 'PUT', corpo: { idioma: idiomaAtual() } }).catch(() => null);
+  } else if (usuario && preferenciaLocal()) {
+    const preferido = idiomaAtual();
+    await api('/api/auth/idioma', { metodo: 'PUT', corpo: { idioma: preferido } }).then(() => {
+      if (usuarioDaSessao === usuario) usuarioDaSessao = { ...usuario, idioma: preferido };
+    }).catch(() => null);
   }
 }
 
@@ -938,11 +938,11 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
   return el('div', { class: 'cadastro' }, [
     el('header', { class: 'cadastro__topo' }, [
       el('a', { href: '/', class: 'cadastro__marca' }, [marcaY({ tamanho: 37 }), 'yFinnance']),
-      seletor,
       el('a', {
         href: entrando ? '/?cadastro=1' : '/', class: 'cadastro__link cadastro__alternar',
         texto: entrando ? t('Criar conta', 'Create account') : t('Já tenho uma conta', 'I already have an account'),
       }),
+      seletor,
     ]),
     el('div', { class: 'cadastro__corpo' }, [
       previaDoCadastro(),
@@ -996,7 +996,12 @@ async function iniciar() {
       el('div', { class: 'secao__corpo' }, [
         el('h1', { class: 'secao__titulo', texto: t('Conclua o cadastro pelo Checkout', 'Finish signing up through Checkout') }),
         el('p', { class: 'secao__nota', texto: t('Abra o link de conclusão do Checkout no mesmo navegador em que iniciou a assinatura.', 'Open the Checkout completion link in the same browser you used to start your subscription.') }),
-        seletorIdioma((valor) => { definirIdioma(valor); void iniciar(); }),
+        seletorIdioma(async (valor, seletor) => {
+          seletor.disabled = true;
+          definirIdioma(valor);
+          await iniciar();
+          focarSeletorIdioma(conteudo());
+        }),
       ]),
     ]));
     return;
@@ -1024,7 +1029,7 @@ async function iniciarApp() {
   await carregarIdiomaDaConta();
   localizarPagina();
   document.body.classList.remove('sem-casca');
-  montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.() });
+  montarCasca({ aoNovoLancamento: () => TELAS.transacoes.novo?.(), mostrarSaida: estaLogado() });
   if (!eventosInstalados) {
     atalhos();
     document.querySelector('.pular')?.addEventListener('click', (ev) => {
@@ -1070,24 +1075,6 @@ async function iniciarApp() {
     history.replaceState(null, '', `${location.pathname}${location.search}#/${retorno}`);
   }
   await navegar(rotaAtual(), { forcar: true });
-}
-
-/**
- * Rodapé da lateral. Só o que muda a minha decisão: se o banco está íntegro e
- * quanto tem dentro. A versão do schema e o estado da Pluggy saíram — a
- * primeira é informação de desenvolvedor, e a segunda passou a ter o botão de
- * conexão logo acima, que diz a mesma coisa com mais utilidade.
- */
-function barraDeEstado() {
-  const i = estado.info;
-  return [
-    el('span', { title: i.integridade.ok ? t('Banco íntegro', 'Database healthy') : t('Falha na verificação de integridade', 'Database integrity check failed') }, [
-      el('span', { class: `pip ${i.integridade.ok ? 'pip--ok' : 'pip--erro'}` }),
-      i.integridade.ok ? t('Íntegro', 'Healthy') : t('Problema', 'Issue'),
-    ]),
-    el('span', { texto: t('{n} lanç.', '{n} transactions', { n: inteiro(i.banco.linhas.transacoes) }) }),
-    el('span', { texto: t('{n} conta(s)', '{n} accounts', { n: inteiro(i.banco.linhas.contas) }) }),
-  ];
 }
 
 export { aviso };

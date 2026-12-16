@@ -58,7 +58,10 @@ export function carregarEnv({ raiz = RAIZ } = {}) {
  * O erro é `ErroDeConfiguracao`, e não uma classe nova: é o que ele é, e a
  * classe já está classificada em `ERROS_DO_OPERADOR`.
  */
-const VARIAVEIS_DE_BANCO = ['DATABASE_URL', 'DATABASE_URL_SESSAO'];
+const VARIAVEIS_DE_BANCO = [
+  'DATABASE_URL', 'DATABASE_URL_SESSAO',
+  'YF_DATABASE_URL_PROVISIONAMENTO', 'YF_DATABASE_URL_TESTE_EXECUCAO',
+];
 
 /** Os nomes das variáveis de banco cujo valor no ambiente não é o do `.env`. */
 export function divergenciasDoEnv({ raiz = RAIZ, ambiente = process.env } = {}) {

@@ -34,6 +34,7 @@
 import crypto from 'node:crypto';
 
 export const BASE = 'https://api.stripe.com';
+const VERSAO_PORTAL_TROCA = '2026-11-18.endive';
 
 /**
  * Janela de replay, em segundos. É a mesma que o SDK oficial usa por default.
@@ -350,7 +351,8 @@ export function interpretarEvento(evento) {
  * chave simples; parâmetro aninhado (`line_items[0][price]`) é escrito assim
  * pelo chamador, que é como a própria documentação do Stripe o escreve.
  */
-export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', buscar = globalThis.fetch, base = BASE, idempotencia = null } = {}) {
+export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', buscar = globalThis.fetch, base = BASE,
+  idempotencia = null, versao } = {}) {
   const segredo = String(chave ?? '');
   if (!segredo) throw new ErroDeStripe('chave secreta do Stripe não configurada', { status: 500 });
   if (typeof buscar !== 'function') throw new ErroDeStripe('cliente HTTP indisponível', { status: 500 });
@@ -364,6 +366,7 @@ export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', bu
   };
 
   if (idempotencia) cabecalhos['Idempotency-Key'] = idempotencia;
+  if (versao) cabecalhos['Stripe-Version'] = versao;
 
   const resposta = await buscar(`${base}${caminho}`, {
     method: metodo,
@@ -385,6 +388,8 @@ export async function chamar(caminho, { chave, corpo = null, metodo = 'POST', bu
     // O status que o STRIPE devolveu, à parte do `status` que este app responde.
     // `cancelarAssinatura` precisa distinguir "não existe mais" de "falhou".
     erro.statusDoStripe = resposta.status;
+    erro.parametrosIdempotentesDivergentes = resposta.status === 400
+      && dados?.error?.type === 'idempotency_error' && !dados.error.code;
     throw erro;
   }
   return dados;
@@ -552,9 +557,9 @@ export function criarClienteDeCadastro({ email, referencia, ...opcoes }) {
     corpo: { email } });
 }
 
-export function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, chavePorPreco = false,
-  retorno, cancelar, email, cliente, expira, moeda, locale, tentativa, ...opcoes }) {
-  return chamar('/v1/checkout/sessions', {
+export async function criarCheckout({ priceId, origem, referencia, dias, impostoAutomatico, chavePorPreco = false,
+  retorno, cancelar, email, cliente, expira, moeda, locale, tentativa, destinosAlternativos = [], ...opcoes }) {
+  const pedido = {
     ...opcoes,
     idempotencia: 'yfinnance-cadastro-' + referencia + (chavePorPreco ? '-' + priceId : '')
       + (tentativa ? '-' + tentativa : ''),
@@ -575,7 +580,22 @@ export function criarCheckout({ priceId, origem, referencia, dias, impostoAutoma
       ...(cliente ? { customer: cliente } : email ? { customer_email: email } : {}),
       ...(expira ? { expires_at: String(expira) } : {}),
     },
-  });
+  };
+  const enviar = (corpo) => chamar('/v1/checkout/sessions', { ...pedido, corpo });
+  try {
+    return await enviar(pedido.corpo);
+  } catch (falha) {
+    if (!falha?.parametrosIdempotentesDivergentes) throw falha;
+    // O Stripe já recebeu esta chave. Só repetimos com as URLs antigas e a mesma chave.
+    for (const destino of destinosAlternativos) {
+      try {
+        return await enviar({ ...pedido.corpo, success_url: destino.retorno, cancel_url: destino.cancelar });
+      } catch (e) {
+        if (!e?.parametrosIdempotentesDivergentes) throw e;
+      }
+    }
+    throw falha;
+  }
 }
 
 export function consultarCheckout({ id, ...opcoes }) {
@@ -593,9 +613,15 @@ export function expirarCheckout({ id, ...opcoes }) {
 }
 
 export function checkoutDoPlano(sessao, configuracao) {
+  const retorno = configuracao.retorno
+    ?? (configuracao.origem ? retornoDoCheckout(configuracao.origem) : null);
+  const retornos = [
+    retorno,
+    ...(configuracao.origensAlternativas ?? []).map(retornoDoCheckout),
+    ...(configuracao.retornosAlternativos ?? []),
+  ].filter(Boolean);
   return sessao?.livemode === configuracao.livemode && sessao?.mode === 'subscription'
-    && (!configuracao.origem && !configuracao.retorno
-      || sessao.success_url === (configuracao.retorno ?? retornoDoCheckout(configuracao.origem)))
+    && (!retornos.length || retornos.includes(sessao.success_url))
     && itemDoPlano(sessao?.line_items, sessao, configuracao);
 }
 
@@ -612,5 +638,27 @@ export function criarSessaoDePortal({ chave, customerId, retornoUrl, configuraca
     corpo: { customer: String(customerId ?? ''), return_url: String(retornoUrl ?? ''),
       ...(configuracaoUsd ? { configuration: configuracaoUsd } : {}), ...(idioma ? { locale: idioma } : {}) },
     ...resto,
+  });
+}
+
+export function consultarConfiguracaoDoPortal({ portalId, ...opcoes }) {
+  const rota = '/v1/billing_portal/configurations/' + encodeURIComponent(portalId);
+  const expansao = new URLSearchParams({ 'expand[]': 'features.subscription_update.products' });
+  return chamar(rota + '?' + expansao, { ...opcoes, metodo: 'GET', versao: VERSAO_PORTAL_TROCA });
+}
+
+export function criarSessaoDeTroca({ customerId, retornoUrl, portalId, subscriptionId, itemId, preco, locale, ...opcoes }) {
+  return chamar('/v1/billing_portal/sessions', {
+    ...opcoes, versao: VERSAO_PORTAL_TROCA,
+    corpo: {
+      customer: customerId, configuration: portalId, return_url: retornoUrl, locale,
+      'flow_data[type]': 'subscription_update_confirm',
+      'flow_data[subscription_update_confirm][subscription]': subscriptionId,
+      'flow_data[subscription_update_confirm][items][0][id]': itemId,
+      'flow_data[subscription_update_confirm][items][0][price]': preco,
+      'flow_data[subscription_update_confirm][items][0][quantity]': '1',
+      'flow_data[after_completion][type]': 'redirect',
+      'flow_data[after_completion][redirect][return_url]': retornoUrl,
+    },
   });
 }

@@ -10,6 +10,7 @@
 -- `unaccent` é o que substitui o `remove_diacritics 2` do tokenizador FTS5.
 -- `with schema extensions` é a convenção do Supabase, e é o que mantém a
 -- função fora do alcance da chave anônima.
+create schema if not exists extensions;
 create extension if not exists unaccent with schema extensions;
 
 create schema if not exists util;

@@ -137,7 +137,7 @@ São elas que separam um app correto de um errado. Cada uma tem suíte própria.
 | 1 | Dinheiro é inteiro de centavos; `ratear` fecha exato | `money.mjs` · ADR-0004 |
 | 2 | Transferência interna não é receita nem despesa | `v_transacoes.conta_no_resultado` |
 | 3 | **Pagamento de fatura NÃO é despesa** | `faturas.registrarPagamento` · ADR-0013 |
-| 4 | Competência vs. caixa, com o regime sempre visível | `data` / `data_caixa` · seletor no cabeçalho |
+| 4 | A interface usa competência. A API preserva a leitura em caixa | `data` / `data_caixa` |
 | 5 | Parcelamento: cada parcela é despesa do seu mês | `parcelamentos.mjs` · ADR-0033 |
 | 6 | Compra internacional guarda cotação e IOF separados | colunas em `transacoes` |
 | 7 | Estorno reduz a despesa, não é receita | `estorno_de_id` |
@@ -269,6 +269,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `allowlist-tenant.test.mjs` | o recíproco da allowlist, agora **com** assinante |
 | `allowlist.test.mjs` | negar por default, liberar por allowlist — e o recíproco |
 | `alvo-de-teste.test.mjs` | a suíte e a limpeza de schemas recusam rodar quando o banco do terminal não é o do `.env` |
+| `api-base.test.mjs` | o carregamento inicial exige sessão e devolve os dados de contas, categorias e configurações no mesmo snapshot |
 | `assinantes.test.mjs` | o registro de assinantes, e a **regra 11** por separação física |
 | `assistente.test.mjs` | caixa de entrada, dedupe, categorização aprendida |
 | `adesao-cobranca.test.mjs` | adesão explícita da conta beta ao Checkout live e preservação do titular |
@@ -353,12 +354,14 @@ com um erro que fala de rede. **ADR-0064**.
 | `sessao-tenant.test.mjs` | o access token é **de um assinante**, e de mais nenhum |
 | `status-erro.test.mjs` | erro de disco na resolução de tenant é 500, não 404 |
 | `stripe.test.mjs` | HMAC em tempo constante, janela de replay, rotação |
+| `troca-plano.test.mjs` | Troca pelo titular, preço na moeda da assinatura e confirmação no Portal Stripe |
 | `teto-monetario.test.mjs` | o teto de magnitude por lançamento, e a soma que não estoura |
 | `telegram-webhook.test.mjs` | segredo, idempotência e isolamento no webhook legado |
 | `meta-vinculo.test.mjs` | webhooks assinados, isolamento por canal, recuperação, prévia e confirmação |
 | `whatsapp-transporte.test.mjs` | configuração por ambiente, identidade BSUID, mídia, botões e estados de entrega da Cloud API simulada |
 | `telegram-vinculo.test.mjs` | sessão, vínculo, RLS, prévias e confirmação idempotente de comprovantes e faturas |
 | `consulta-gastos.test.mjs` | consultas de gastos somente leitura, agregados e recorte por destinatário |
+| `openrouter-toolcall.test.mjs` | contrato do modelo gratuito, privacidade da rota e validação da consulta |
 | `contexto-chat-financeiro.test.mjs` | consentimento, ordem de mensagens e expiração do contexto cifrado |
 | `plano-chat-financeiro.test.mjs` | validação do plano de consulta e continuidade entre períodos |
 | `tenant.test.mjs` | a forma do identificador e a montagem do caminho, falhando fechado |
@@ -696,9 +699,9 @@ nasce — achado C-2.
 | **R** | a suíte volta ao verde, a importação religa por `bytea`, o banco de produção nasce | **✅** |
 | **S** | o preview responde, o assistente volta por webhook, a documentação para de mentir | **✅ parcial** |
 
-**O estado vivo da fase corrente está em `docs/ANDAMENTO-FASE-S.md`** — placar,
-evidências, achados e as decisões que ainda esperam o dono. Este README descreve
-o produto; aquele arquivo descreve a execução.
+O [registro de estabilização](docs/ESTABILIZACAO-2026-12-15.md) reúne as
+correções verificadas e o roteiro de aceite em HML. A documentação da
+[Fase S](docs/ANDAMENTO-FASE-S.md) registra a execução histórica.
 
 ### Galeria de desenvolvimento
 

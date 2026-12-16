@@ -7,7 +7,7 @@ import { montarFiltro } from './transacoes.mjs';
 const PORTUGUES = Object.freeze({
   total: 'Total de gastos', maiores: 'Maiores gastos', por_categoria: 'Gastos por categoria',
   por_destinatario: 'Gastos por destinatário', comparar: 'Comparação de gastos',
-  categoria: 'categoria', destinatario: 'destinatário', competencia: 'Competência',
+  categoria: 'categoria', destinatario: 'destinatário',
   semCategoria: 'Sem categoria', semGastos: 'Nenhum gasto no recorte.', diferenca: 'diferença',
   intervalo: (de, ate) => de === ate ? 'em ' + formatarBR(de) : 'de ' + formatarBR(de) + ' a ' + formatarBR(ate),
   limitePorMoeda: n => n === 1 ? 'Até 1 item por moeda.' : 'Até ' + n + ' itens por moeda.',
@@ -16,7 +16,7 @@ const PORTUGUES = Object.freeze({
 const INGLES = Object.freeze({
   total: 'Total spending', maiores: 'Largest expenses', por_categoria: 'Spending by category',
   por_destinatario: 'Spending by payee', comparar: 'Spending comparison',
-  categoria: 'category', destinatario: 'payee', competencia: 'Accrual basis',
+  categoria: 'category', destinatario: 'payee',
   semCategoria: 'Uncategorized', semGastos: 'No expenses in this period.', diferenca: 'difference',
   intervalo: (de, ate) => de === ate ? 'on ' + dataDoChat(de, 'en-US')
     : 'from ' + dataDoChat(de, 'en-US') + ' to ' + dataDoChat(ate, 'en-US'),
@@ -136,7 +136,7 @@ function textoDoResultado(chamada, categoria, linhas, idioma) {
     categoria && mensagens.categoria + ' ' + (categoria.categoria_id == null ? mensagens.semCategoria : etiqueta(categoria.nome)),
     chamada.destinatario && mensagens.destinatario + ' ' + etiqueta(chamada.destinatario),
   ].filter(Boolean);
-  const cabecalho = mensagens[chamada.ferramenta] + ' ' + periodo + outroPeriodo + ' · ' + mensagens.competencia;
+  const cabecalho = mensagens[chamada.ferramenta] + ' ' + periodo + outroPeriodo;
   const texto = [cabecalho, ...filtros];
   if (!linhas.length) {
     return [...texto, chamada.ferramenta === 'total' ? moedaDoResultado('BRL', 0) : mensagens.semGastos].join('\n');

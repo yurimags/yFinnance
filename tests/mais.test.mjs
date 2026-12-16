@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { clicar, comDocumento } from './apoio-dom.mjs';
 
 // Instala o handler de teclado real do modal durante a importação dos componentes.
-const [mais, casca, primeiroAcesso, { renderAtendimento }] = await comDocumento(() => Promise.all([
+const [mais, casca, primeiroAcesso, { renderAtendimento }, { renderOpenFinance }] = await comDocumento(() => Promise.all([
   import('../src/web/mais.js'),
   import('../src/web/casca.js'),
   import('../src/web/primeiro-acesso.js'),
   import('../src/web/atendimento.js'),
+  import('../src/web/open-finance.js'),
 ]));
 const { textoDoAssistente, tenantDaSessao, ORGANIZACAO_PERFIL } = mais;
 const { montarCasca, mostrarAssistenteNaLateral } = casca;
@@ -183,6 +184,27 @@ test('Perfil oferece WhatsApp só após a liberação explícita e mantém Insta
   assert.ok(!visiveis.includes('#/instagram'));
 }));
 
+test('Perfil oferece Sair no cartão da conta mesmo com a assinatura bloqueada', () => comDocumento(async ({ todos }) => {
+  for (const bloqueio of [null, { mensagem: 'Assinatura vencida' }]) {
+    const perfil = mais.renderMais(bloqueio, null);
+    const saidas = todos(perfil).filter(no => no.attrs.href === '#/sair');
+    assert.equal(saidas.length, 1);
+    assert.ok(saidas[0].classList.contains('perfil-cartao__sair'));
+    assert.match(saidas[0].textContent, /Sair/);
+  }
+}));
+
+test('Perfil mostra Open Finance e prefere importação de arquivo se não há provedor', () => comDocumento(async ({ todos }) => {
+  const perfil = mais.renderMais(null, null);
+  assert.ok(todos(perfil).some(no => no.attrs.href === '#/open-finance'));
+  assert.ok(!todos(perfil).some(no => no.attrs.href === '#/ajustes'));
+  let chamadas = 0;
+  const tela = renderOpenFinance(() => { chamadas++; }, { disponivel: false });
+  assert.equal(chamadas, 0);
+  assert.match(tela.textContent, /Conexão indisponível/);
+  assert.ok(todos(tela).some(no => no.attrs.href === '#/importar'));
+}));
+
 test('atalho direto para WhatsApp indisponível não consulta histórico', () => comDocumento(async () => {
   await assert.rejects(mais.renderWhatsApp(async (rota) => {
     assert.equal(rota, '/api/assistente');
@@ -281,6 +303,43 @@ test('Telegram mantém o link e permite verificar novamente após falha transit�
   assert.doesNotMatch(tela.textContent, /não foi possível verificar o vínculo/i);
 }));
 
+test('Telegram pausa e retoma o assistente sem mudar o vínculo, o histórico ou a IA', () => comDocumento(async ({ area, todos }) => {
+  const telegram = { disponivel: true, vinculado: true, assistenteAtivo: true, iaDisponivel: true, iaAtiva: true,
+    conversaIA: { disponivel: false, autorizada: true } };
+  const escritas = [];
+  let erroDePausa = true;
+  const tela = await mais.renderTelegram(async (rota, opcoes) => {
+    if (rota === '/api/assistente') return { telegram: { ...telegram } };
+    assert.equal(rota, '/api/assistente/telegram/estado');
+    escritas.push(opcoes);
+    if (erroDePausa) throw new Error('Falha sintética');
+    telegram.assistenteAtivo = opcoes.corpo.ativo;
+  });
+  area.append(tela);
+  const botao = rotulo => todos(tela).find(no => no.tagName === 'button' && no.textContent === rotulo);
+  const href = destino => todos(tela).some(no => no.attrs.href === destino);
+
+  await clicar(botao('Pausar assistente'));
+  assert.match(tela.textContent, /não foi possível atualizar o estado/i);
+  assert.equal(botao('Pausar assistente').disabled, false);
+  erroDePausa = false;
+  await clicar(botao('Pausar assistente'));
+  assert.match(tela.textContent, /Assistente pausado/);
+  assert.match(tela.textContent, /A IA de conversa está indisponível/);
+  assert.match(tela.textContent, /Quanto gastei esse mês/);
+  assert.ok(botao('Desativar IA para fotos'));
+  assert.ok(botao('Desvincular chat'));
+  assert.ok(href('#/lancamentos/conferir'));
+  assert.ok(href('#/telegram/lancamentos'));
+  assert.equal(document.activeElement, botao('Retomar assistente'));
+
+  await clicar(botao('Retomar assistente'));
+  assert.match(tela.textContent, /Chat vinculado/);
+  assert.doesNotMatch(tela.textContent, /não foi possível atualizar o estado/i);
+  assert.equal(document.activeElement, botao('Pausar assistente'));
+  assert.deepEqual(escritas, [false, false, true].map(ativo => ({ metodo: 'PUT', corpo: { ativo } })));
+}));
+
 test('Atendimento permite cancelar o diálogo e encerra uma vez após a confirmação', t => comDocumento(async ({ area, body, todos }) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   for (const operador of [false, true]) {
@@ -332,7 +391,7 @@ test('Atendimento permite cancelar o diálogo e encerra uma vez após a confirma
 }));
 
 test('Telegram mantém somente as ações de revogação e o histórico após downgrade', () => comDocumento(async ({ todos }) => {
-  const telegram = { disponivel: false, exigePlus: true, vinculado: true, iaAtiva: true };
+  const telegram = { disponivel: false, exigePlus: true, vinculado: true, iaAtiva: true, assistenteAtivo: true };
   const escritas = [];
   const tela = await mais.renderTelegram(async (rota, opcoes) => {
     if (rota === '/api/assistente') return { telegram: { ...telegram } };
@@ -346,11 +405,11 @@ test('Telegram mantém somente as ações de revogação e o histórico após do
   const acionar = rotulo => clicar(botoes().find(no => no.textContent === rotulo));
   const rotulos = () => botoes().map(no => no.textContent);
 
-  assert.deepEqual(rotulos(), ['Desvincular chat', 'Desativar IA']);
+  assert.deepEqual(rotulos(), ['Desvincular chat', 'Desativar IA para fotos']);
   assert.ok(temHistorico());
   assert.ok(!todos(tela).some(no => no.attrs.href === '#/lancamentos/conferir'));
 
-  await acionar('Desativar IA');
+  await acionar('Desativar IA para fotos');
   assert.deepEqual(rotulos(), ['Desvincular chat']);
   await acionar('Desvincular chat');
   assert.deepEqual(rotulos(), []);
@@ -359,4 +418,37 @@ test('Telegram mantém somente as ações de revogação e o histórico após do
     ['/api/assistente/telegram/ia', { metodo: 'PUT', corpo: { ativa: false } }],
     ['/api/assistente/telegram/vinculo', { metodo: 'DELETE' }],
   ]);
+}));
+
+test('Minha assinatura indica o preço vigente e abre a confirmação da troca para o ciclo selecionado', () => comDocumento(async ({ todos }) => {
+  const anterior = globalThis.location;
+  const destinos = [];
+  globalThis.location = { search: '', assign: url => destinos.push(url) };
+  try {
+    const chamadas = [];
+    const planos = ['basico', 'plus'].flatMap((nivel, i) => [
+      { nivel, id: nivel + '-mes', intervalo: 'month', intervalo_total: 1, moeda: 'brl', centavos: [1190, 1690][i] },
+      { nivel, id: nivel + '-ano', intervalo: 'year', intervalo_total: 1, moeda: 'brl', centavos: [11290, 15990][i] },
+    ]);
+    const pagina = await mais.renderMinhaAssinatura(async (rota, opcoes) => {
+      chamadas.push([rota, opcoes]);
+      if (rota !== '/api/cobranca/minha-assinatura') return { url: 'https://billing.stripe.com/p/session/fixture' };
+      return { atual: { plano: 'basico', moeda: 'brl', centavos: 1190, intervalo: 'month', intervalo_total: 1 },
+        oferta: { planos }, pode_aderir: false,
+        troca: { preco_atual: 'basico-mes', precos: ['basico-ano', 'plus-ano'] } };
+    });
+    const achar = predicado => todos(pagina).find(predicado);
+    assert.equal(achar(no => no.tagName === 'button' && no.textContent === 'Seu plano atual').disabled, true);
+    assert.equal(achar(no => no.tagName === 'button' && no.textContent === 'Trocar para Plus').disabled, true);
+    achar(no => no.tagName === 'input' && no.attrs.value === 'year-1').eventos.change();
+    const plus = achar(no => no.tagName === 'button' && no.textContent === 'Trocar para Plus');
+    assert.equal(plus.disabled, false);
+    assert.match(plus.attrs['aria-label'], /anual/i);
+    await plus.eventos.click();
+    assert.deepEqual(chamadas.at(-1), ['/api/cobranca/trocar-plano', { metodo: 'POST', corpo: { plano: 'plus-ano' } }]);
+    assert.deepEqual(destinos, ['https://billing.stripe.com/p/session/fixture']);
+  } finally {
+    if (anterior === undefined) delete globalThis.location;
+    else globalThis.location = anterior;
+  }
 }));
