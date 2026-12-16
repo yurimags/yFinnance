@@ -120,7 +120,7 @@ A entrada pública abriu no Chrome pelo domínio oficial. A fila foi concluída 
 
 ## Candidato yFinnance Desktop e entrada com Google
 
-A revisão `417a9ba` está em homologação e tem seu próprio registro de aceite para a fila de produção. [Revisão, artefato e evidências](evidencias/desktop-google-2026-12-15/aceite.md)
+A revisão `417a9ba` passou na homologação da PWA e do login Google em Edge e Chrome. O mesmo artefato entrou na fila de produção e aguarda promoção. [Revisão, artefato e evidências](evidencias/desktop-google-2026-12-15/aceite.md)
 
 Os webhooks de Telegram e Stripe sandbox usam o domínio pago de HML. A troca no Stripe preservou o endpoint `we_1Uk6Nl2MjwEX0arvh1pIfSoY`, a versão da API, a assinatura e os dez tipos de evento. O painel do Stripe confirmou a reentrega manual da fixture R3 às 14h51 de 15 de dezembro, direcionada somente a esse endpoint, com HTTP 200 e `recebido: true`. Antes do corte, o bot oficial e o webhook Stripe live apontavam para o alias Vercel de PRD. Os projetos e a reversão continuam separados.
 

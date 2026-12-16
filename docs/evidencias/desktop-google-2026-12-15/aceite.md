@@ -9,7 +9,7 @@
 | Revisão de configuração do MIME na Netlify | `007128d6bf018277706e87f3c0250151aed37a5d` |
 | Revisão de abertura progressiva do Resumo | `56fd72d451140e5916fa48d16ad1bfe68d31903d` |
 | Revisão final em homologação | `417a9ba43e17d874ed8d1be88985d1818f885a98` |
-| Deploy final em homologação | `6b21feb7e5f08447d162c794` |
+| Deploy publicado com Google em homologação | `6b2214ae8cf5a775b8792a58` |
 | Origem de homologação | `https://yfinnance-hml.ytech.app.br` |
 | Origem de produção | `https://yfinnance.ytech.app.br` |
 | Custo adicional | R$ 0 |
@@ -71,10 +71,30 @@ O QA final confirmou login por senha, critérios de instalação, logout e ausê
 
 As medições são amostras de HML. A retomada inclui iniciar um processo novo com o mesmo perfil e chegar ao marco indicado. O gráfico e os relatórios continuam a carregar depois que os atalhos e o saldo ficam disponíveis.
 
-O Google permanece desativado na configuração de HML enquanto as credenciais exclusivas aguardam provisionamento. Uma consulta ao domínio de produção após a publicação em HML retornou HTTP 200 e confirmou o hash de `app.js` da base anterior.
+## Google em HML
+
+O projeto dedicado `yfinnance-hml-oauth` usa um cliente Web em modo de testes, com uma conta de teste autorizada e o único URI de redirecionamento `https://yfinnance-hml.ytech.app.br/api/cadastro/google/retorno`. O fluxo solicita apenas `openid`. O console confirmou que o projeto está sem conta de faturamento. As variáveis do cliente foram cadastradas como secretas no contexto publicado do site Netlify de HML. O plano Free Legacy fornece esses segredos aos escopos `builds`, `functions` e `runtime` desse contexto. O site não tem repositório vinculado.
+
+O deploy `6b2214ae8cf5a775b8792a58` reutiliza o ZIP e os cabeçalhos do deploy `6b21feb7e5f08447d162c794`. Saúde, manifesto, Google habilitado e oferta de oito planos no Stripe sandbox passaram. O retorno sem estado teve resposta controlada HTTP 303. Em um fluxo iniciado no Chrome, a autenticação da conta Google de teste retornou ao domínio de HML e exibiu a orientação para vincular a identidade antes de entrar. A verificação do banco confirmou ausência de vínculo com o titular sintético nesse caso. [Recibo da ativação de OAuth](google-hml.json)
+
+Uma consulta ao domínio de produção após a publicação em HML retornou HTTP 200 e confirmou o hash de `app.js` da base anterior.
+
+### Aceite em janelas instaladas em 16/12/2026
+
+| Cenário | Resultado observado em HML |
+| --- | --- |
+| Identidade Google sem vínculo | Retorno ao domínio pago, orientação sobre vínculo e ausência de conta criada. |
+| Vínculo no Perfil | O titular sintético confirmou sua senha e selecionou a conta Google de teste. A página indicou vínculo ativo e a consulta independente ao Neon confirmou o registro. |
+| Entrada com Google no Chrome | Depois do logout, o fluxo retornou ao titular correto, com saudação e saldo sintético de R$ 67,42. |
+| Instalação e abertura pelo registro do Menu Iniciar no Chrome 159.0.8154.59 | O diálogo de instalação indicou a adição ao Menu Iniciar. Após fechar a janela, a ativação do AppID registrado no Windows abriu uma nova janela do app e retomou a conta. O Google também funcionou iniciado nessa janela instalada. |
+| Instalação e abertura pelo registro do Menu Iniciar no Edge 159.0.4402.55 | O diálogo nativo confirmou a instalação. Após fechar a janela, a ativação do AppID registrado no Windows abriu o app no domínio de HML. A autenticação Google ocorreu dentro da janela instalada e, após nova reabertura pelo mesmo atalho, a sessão, a saudação e o saldo estavam disponíveis. |
+| Remoção do vínculo | A UI e o Neon confirmaram a remoção. A tentativa seguinte com Google foi bloqueada no domínio de HML. O login por senha voltou a abrir o saldo da conta correta, e o logout foi confirmado. |
+| Limpeza e custo | Os dois titulares temporários, seus schemas, vínculos e estados OAuth foram removidos. A conferência independente encontrou zero titulares e schemas com os prefixos reservados. O projeto OAuth está sem conta de faturamento e a ativação usou a Netlify Free Legacy. Custo adicional de R$ 0. |
+
+O Windows passou a listar dois atalhos chamados yFinnance, um de cada navegador. As janelas foram redimensionadas durante a sessão e preservaram o saldo. A homologação usou somente dados financeiros sintéticos e Stripe sandbox.
 
 ## Fila de produção
 
-**Aceite completo pendente.** A instalação nativa pelo Chrome e pelo Edge, a abertura pelo menu Iniciar e o fluxo com uma conta Google real precisam de prova. A entrada Google em HML depende de um cliente OAuth Web exclusivo e de uma conta de teste autorizada. O retorno registrado deve ser `https://yfinnance-hml.ytech.app.br/api/cadastro/google/retorno`.
+**Aceito em HML e enfileirado em 16/12/2026.** A revisão é `417a9ba43e17d874ed8d1be88985d1818f885a98`, com deploy de aceite `6b2214ae8cf5a775b8792a58` e ZIP SHA-256 `c480f7c6615b72df13acb5110fcde6594df8e1559251e96797eb478f319f9b35`. O aceite abrange a PWA instalada nos dois navegadores e a entrada Google no Chrome, no Edge e nas respectivas janelas instaladas.
 
-A promoção depende do aceite completo e usa o ZIP aprovado em HML. Antes da promoção, conferir a capacidade e as versões de execução, o registro e o plano de reversão, as variáveis equivalentes de cada ambiente, o cliente OAuth exclusivo de produção e o retorno `https://yfinnance.ytech.app.br/api/cadastro/google/retorno`. O Stripe de HML usa sandbox e o de produção permanece live.
+A publicação aguarda o pedido de promoção. A preparação do ZIP aprovado para produção inclui a conferência da capacidade e das versões de execução, do registro 018 e plano de reversão, das variáveis equivalentes e do cliente OAuth Web exclusivo de produção, com o retorno `https://yfinnance.ytech.app.br/api/cadastro/google/retorno` e publicação do consentimento apropriada. O Stripe de HML usa sandbox e o de produção usa live.

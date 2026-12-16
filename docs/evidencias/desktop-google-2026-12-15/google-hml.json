@@ -1,0 +1,27 @@
+{
+  "site": "317d02ed-6db1-4761-b2f9-77fcdccf676b",
+  "domain": "yfinnance-hml.ytech.app.br",
+  "sha": "417a9ba43e17d874ed8d1be88985d1818f885a98",
+  "zipHash": "c480f7c6615b72df13acb5110fcde6594df8e1559251e96797eb478f319f9b35",
+  "headersHash": "d25c40d4a5da5cce75d1ff84bad83bfa8533fefcf523b17d1309396acd2a7f75",
+  "previous": "6b21feb7e5f08447d162c794",
+  "scope": "contexto production do site exclusivo de HML",
+  "deploy": "6b2214ae8cf5a775b8792a58",
+  "vars": [
+    "YF_GOOGLE_CLIENT_ID",
+    "YF_GOOGLE_CLIENT_SECRET"
+  ],
+  "variableScopes": [
+    "builds",
+    "functions",
+    "runtime"
+  ],
+  "probes": {
+    "health": 200,
+    "sandbox": true,
+    "plans": 8,
+    "google": true,
+    "callbackWithoutState": 303,
+    "manifestValidated": true
+  }
+}
