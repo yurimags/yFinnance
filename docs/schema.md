@@ -84,6 +84,7 @@ schema de assinante. Versão atual: **v4**
 | `017-confirmacao-email-cadastro.sql` | confirmação cifrada do cadastro, limites de envio, hashes do link e do cookie, vínculo com o Checkout e exclusão em cascata |
 | `018-google-oauth.sql` | vínculo Google por titular e usuário, índice cego do identificador Google e estados OAuth descartáveis com RLS forçada |
 | `019-google-oauth-desktop.sql` | retorno local do login Windows com porta limitada, desafio PKCE e código de uso único armazenado por hash, com RLS forçada e exclusão em cascata |
+| `020-quota-oauth-origem.sql` | coluna opcional de pseudônimo rotativo da rede para limitar inícios OAuth anônimos sem guardar o IP bruto |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A
