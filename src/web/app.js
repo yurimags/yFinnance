@@ -100,6 +100,10 @@ export function estaLogado() {
   return Boolean(acesso);
 }
 
+export function usuarioDaSessaoAtual() {
+  return usuarioDaSessao;
+}
+
 /** Renova quando falta menos de um minuto. Devolve `true` se há acesso válido. */
 function renovacaoDaConta(prefixo) {
   // Abas da mesma conta compartilham o cookie. Cada rotação espera a anterior.
@@ -565,9 +569,26 @@ export async function menuDaConta() {
  * que selo zerado. Cada chamada ganha um número; resposta antiga não escreve.
  */
 let pedidoDeAssistente = 0;
+let consultaDeAssistente;
+export function consultarAssistente() {
+  if (consultaDeAssistente?.prefixo === prefixoDaConta && consultaDeAssistente.acesso === acesso) {
+    return consultaDeAssistente.resultado;
+  }
+  const pedido = {
+    prefixo: prefixoDaConta,
+    acesso,
+    resultado: api('/api/assistente').catch(() => null),
+  };
+  consultaDeAssistente = pedido;
+  void pedido.resultado.then(() => {
+    if (consultaDeAssistente === pedido) consultaDeAssistente = undefined;
+  });
+  return pedido.resultado;
+}
+
 async function atualizarAssistenteNaLateral() {
   const pedido = ++pedidoDeAssistente;
-  const assistente = await api('/api/assistente').catch(() => null);
+  const assistente = await consultarAssistente();
   if (pedido === pedidoDeAssistente) mostrarAssistenteNaLateral(assistente);
 }
 

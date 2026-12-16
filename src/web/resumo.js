@@ -12,7 +12,7 @@ import * as F from './formato.js';
 import { TIPOS, periodoDe, anterior, proximo, rotulo as rotuloDoPeriodo } from './periodo.js';
 import { cartao, valorGrande, pilulas, selo, indicadorOrcamento, barraDeGasto, barrasDoPeriodo, linhaDeLista, vazio, botaoOlho, aplicarOcultos } from './pecas.js';
 import { criarLeitorResumo, lerTipoGuardado } from './resumo-dados.js';
-import { api, contaPorId, estado } from './app.js';
+import { api, consultarAssistente, contaPorId, estado, usuarioDaSessaoAtual } from './app.js';
 import { conviteDoTelegram, conviteDoWhatsApp, linkDoTelegram } from './mais.js';
 import { formularioTransacao, TELAS } from './telas.js';
 
@@ -50,8 +50,8 @@ function numeroPequeno(rotulo, centavos, classe = '') {
 }
 
 /** Topo azul da Início: saudação, o olho e o saldo em contas. */
-function topoInicio(eu, assistente) {
-  const nome = String(eu?.usuario?.nome ?? '').trim().split(/\s+/)[0] ?? '';
+function topoInicio(usuario, assistente) {
+  const nome = String(usuario?.nome ?? '').trim().split(/\s+/)[0] ?? '';
   const porMoeda = new Map();
   for (const conta of estado.contas) {
     if (conta.arquivada || conta.tipo === 'cartao_credito') continue;
@@ -60,13 +60,17 @@ function topoInicio(eu, assistente) {
   }
   const saldos = porMoeda.size ? [...porMoeda] : [['BRL', 0]];
   const inicial = (nome || 'y').charAt(0).toLocaleUpperCase(idiomaAtual());
+  const acoes = el('div', { class: 'inicio-topo__acoes' }, [botaoOlho({ classe: 'inicio-topo__botao' })]);
+  void assistente.then((capacidade) => {
+    const telegram = linkDoTelegram(capacidade, {
+      class: 'inicio-topo__botao tocavel', 'aria-label': tr('Configurar Telegram', 'Set up Telegram'),
+    }, [icone('sino', { tamanho: 22 })]);
+    if (telegram) acoes.append(telegram);
+  });
   return el('section', { class: 'inicio-topo', 'aria-label': tr('Saldo', 'Balance') }, [
     el('div', { class: 'inicio-topo__linha' }, [
       el('a', { class: 'inicio-avatar tocavel', href: '#/mais', 'aria-label': tr('Abrir o Perfil', 'Open Profile'), texto: inicial }),
-      el('div', { class: 'inicio-topo__acoes' }, [
-        botaoOlho({ classe: 'inicio-topo__botao' }),
-        linkDoTelegram(assistente, { class: 'inicio-topo__botao tocavel', 'aria-label': tr('Configurar Telegram', 'Set up Telegram') }, [icone('sino', { tamanho: 22 })]),
-      ]),
+      acoes,
     ]),
     el('h1', { class: 'resumo__saudacao inicio-ola', texto: nome ? tr('Olá, {nome}', 'Hello, {nome}', { nome }) : tr('Olá!', 'Hello!') }),
     el('p', { class: 'inicio-rotulo', texto: tr('Saldo em contas', 'Account balance') }),
@@ -189,30 +193,32 @@ function desenhar(d, hoje) {
   ];
 }
 
-function semContas(assistente, eu) {
-  return el('div', { class: 'resumo' }, [
-    topoInicio(eu, assistente),
+function semContas(assistente, usuario) {
+  const raiz = el('div', { class: 'resumo' }, [
+    topoInicio(usuario, assistente),
     cartao(vazio({
       titulo: tr('Onde está o seu dinheiro?', 'Where do you keep your money?'),
       texto: tr('Cadastre a conta ou o cartão que você usa. Depois é só lançar um gasto e a tela Início mostra para onde ele foi.', 'Add an account or card you use. When you add an expense, Home will show where the money went.'),
       acao: el('a', { class: 'acao', href: '#/contas', texto: estado.contas.length
         ? tr('Criar uma conta', 'Add an account') : tr('Criar sua primeira conta', 'Add your first account') }),
     })),
-    conviteDoTelegram(assistente),
-    conviteDoWhatsApp(assistente),
   ]);
+  void assistente.then((capacidade) => {
+    const convites = [conviteDoTelegram(capacidade), conviteDoWhatsApp(capacidade)].filter(Boolean);
+    raiz.append(...convites);
+  });
+  return raiz;
 }
 
 export async function renderResumo() {
   aplicarOcultos();
-  const [eu, assistente] = await Promise.all([
-    api('/api/auth/eu').catch(() => null), api('/api/assistente').catch(() => null),
-  ]);
-  if (!estado.contas.some((c) => !c.arquivada)) return semContas(assistente, eu);
+  const assistente = consultarAssistente();
+  const usuario = usuarioDaSessaoAtual() ?? (await api('/api/auth/eu').catch(() => null))?.usuario;
+  if (!estado.contas.some((c) => !c.arquivada)) return semContas(assistente, usuario);
   const hoje = F.hojeISO();
   // A mesma leitura de capacidade serve ao topo e ao cartão; não duplica rede.
   const leitor = criarLeitorResumo({
-    api: (url) => url === '/api/assistente' ? Promise.resolve(assistente) : api(url), hojeISO: hoje,
+    api: (url) => url === '/api/assistente' ? assistente : api(url), hojeISO: hoje,
   });
   let periodo = periodoDe(lerGuardado(), hoje);
   let versao = 0;
@@ -240,7 +246,7 @@ export async function renderResumo() {
   }, { aria: tr('Período', 'Period') });
 
   raiz.append(
-    topoInicio(eu, assistente),
+    topoInicio(usuario, assistente),
     atalhosInicio(),
     el('div', { class: 'resumo__topo' }, [
       el('div', { class: 'resumo__navegar' }, [seta('seta_esquerda', tr('Período anterior', 'Previous period'), anterior), rotulo, seta('seta_direita', tr('Próximo período', 'Next period'), proximo)]),
