@@ -218,8 +218,17 @@ export async function renderResumo() {
   let versao = 0;
 
   const rotulo = el('p', { class: 'resumo__periodo', 'aria-live': 'polite' });
+  const carregamento = el('p', {
+    class: 'secao__nota', role: 'status', texto: tr('Carregando os dados do período…', 'Loading data for this period…'),
+  });
   const corpo = el('div', { class: 'resumo__corpo' });
   const raiz = el('div', { class: 'resumo' });
+
+  function rotularPeriodo(p) {
+    const nome = rotuloDoPeriodo(p, hoje);
+    rotulo.textContent = nome.charAt(0).toLocaleUpperCase(idiomaAtual()) + nome.slice(1);
+    raiz.dataset.de = p.de;
+  }
 
   const seta = (nome, aria, passo) => el('button', { type: 'button', class: 'resumo__seta', 'aria-label': aria,
     onclick: () => mostrar(passo(periodo)) }, [icone(nome, { tamanho: 22 })]);
@@ -237,6 +246,7 @@ export async function renderResumo() {
       el('div', { class: 'resumo__navegar' }, [seta('seta_esquerda', tr('Período anterior', 'Previous period'), anterior), rotulo, seta('seta_direita', tr('Próximo período', 'Next period'), proximo)]),
       escolha,
     ]),
+    carregamento,
     corpo,
   );
 
@@ -256,15 +266,15 @@ export async function renderResumo() {
       ]));
     } finally {
       if (minha === versao) {
-        const nome = rotuloDoPeriodo(p, hoje);
-        rotulo.textContent = nome.charAt(0).toLocaleUpperCase(idiomaAtual()) + nome.slice(1);
-        raiz.dataset.de = p.de;
+        rotularPeriodo(p);
+        carregamento.remove();
         corpo.removeAttribute('aria-busy');
       }
     }
   }
 
-  await mostrar(periodo);
+  rotularPeriodo(periodo);
+  void mostrar(periodo);
   return raiz;
 }
 
