@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v19**.
+`registro`. Versão atual: **v20**.
 
 | arquivo | o que traz |
 |---|---|
