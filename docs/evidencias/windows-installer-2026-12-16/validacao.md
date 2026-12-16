@@ -31,4 +31,8 @@ O candidato `6b228d170d3b27f75ee7757e` recebeu o teste real com o download desab
 
 A compilação x64 e o NSIS passaram sem avisos. O build usa WebView2 SDK `1.0.4402.50` e NSIS `3.13`, com hashes fixados. A suíte focada passou com 101 testes, incluindo OAuth simulado, PKCE, retorno local, resgate concorrente, autenticação e regressões da PWA. A migração 019 passou de 018 para 019 em PostgreSQL 17.6 com TLS e reaplicação idempotente. HML confirmou a migração com `FORCE ROW LEVEL SECURITY` nas três tabelas Google. SHA-256 da migração `0222f9857f0619c4caefa8ee81be5d076768824a67d9c1030759288ce9718ea7`.
 
+A regressão completa com Node 22 e PostgreSQL 18.7 sintético local passou em 1.545 dos 1.551 casos na revisão servida. Cinco falhas vinham de inventários desatualizados de integração, dependências, esquema ou cobertura HTTP. A revisão posterior adequou esses inventários ao OAuth aprovado, preservando as restrições e o binário publicado. Os retestes passaram nas 29 checagens estáticas e nos seis casos de varredura HTTP.
+
+O benchmark de 50 mil lançamentos segue como pendência local. A primeira página de 400 linhas levou 2.100 ms na suíte e 1.994 ms no reteste isolado, para um limite de 1.600 ms. A revisão anterior `222adfa` levou 1.803 ms no mesmo reteste isolado. O teste, as consultas de transações e seu limite permaneceram iguais na revisão do instalador.
+
 O Controle de Aplicativos bloqueou o binário auxiliar `GoogleLoopbackTest` neste Windows. O instalador principal e o login real foram exercitados pelo executável instalado. A distribuição HML é de teste e o aviso de instalador sem assinatura está junto ao link. [Opções de assinatura no Windows](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options)

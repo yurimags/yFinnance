@@ -243,11 +243,13 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
   // A troca de plano usa assinante e Portal configurados em troca-plano.test.mjs.
   // A varredura cobre a atualização de idioma do usuário autenticado.
   // A varredura executa as quatro mutações de Open Finance com o provedor fictício.
-  assert.equal(cob.total, 81, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  // Os fluxos de vínculo, entrada web e resgate desktop usam o provedor OIDC
+  // de teste e uma conta vinculada em google-oauth.test.mjs.
+  assert.equal(cob.total, 85, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
   assert.equal(cob.cobertas, 51, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 51`);
   assert.equal(cob.escritaCobertas, 41, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 41`);
   assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10`);
-  assert.equal(cob.exclusaoTotal, 13, 'os DELETEs de vínculo são exercitados nas suítes dos canais');
+  assert.equal(cob.exclusaoTotal, 14, 'os DELETEs de vínculo são exercitados nas suítes de canais e Google');
 
   // ⛔ Fase L: a lista do que fica de FORA passa a ser cravada NOMINALMENTE.
   //
@@ -271,10 +273,12 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
     'DELETE /api/assistente/instagram/vinculo',
     'DELETE /api/assistente/telegram/vinculo',
     'DELETE /api/assistente/whatsapp/vinculo',
+    'DELETE /api/auth/google',
     'POST /api/assinaturas/provisionar',
     'POST /api/assistente/instagram/vincular',
     'POST /api/assistente/telegram/vincular',
     'POST /api/assistente/whatsapp/vincular',
+    'POST /api/auth/google',
     'POST /api/auth/login',
     'POST /api/auth/logout',
     'POST /api/auth/refresh',
@@ -286,6 +290,8 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
     'POST /api/cadastro/email',
     'POST /api/cadastro/email/confirmar',
     'POST /api/cadastro/entrar',
+    'POST /api/cadastro/google/desktop/resgatar',
+    'POST /api/cadastro/google/iniciar',
     'POST /api/cobranca/adesao',
     'POST /api/cobranca/adesao/concluir',
     'POST /api/cobranca/adesao/encerrar',
