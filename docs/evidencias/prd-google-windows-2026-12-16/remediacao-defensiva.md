@@ -10,8 +10,8 @@ As correções substituem detalhes de exceções internas por categoria e ID de 
 | Função promovida, SHA-256 | 25616e8ed6b9a22bd1d6c2ab8f702bcb968605a8e1ebdc3b37b862e1b8a9dbfa |
 | HML | 6b22afe3dd8a07becefde4f8 |
 | PRD | 6b22b0945eebf874bb5c7e3c |
-| Reversão HML | 6b22a54ec9bd2fa575b7b0e3 |
-| Reversão PRD | 6b22a59c87b1e2ff0d965923 |
+| Reversão HML antes da migração 020 | 6b22a54ec9bd2fa575b7b0e3 |
+| Reversão PRD antes da migração 020 | 6b22a59c87b1e2ff0d965923 |
 | Esquema compatível | Registro 019 |
 
 Passaram 52 regressões locais integradas e 40 verificações de log, resposta de erro, adaptador e configuração com PostgreSQL local e TLS. Em HML, 22 verificações confirmaram, entre outros pontos, autenticação por senha, leitura dos dados de cada conta sintética, recusa de acesso entre elas, renovação da sessão, logout e revogação. As duas contas foram removidas. O QA independente validou desktop e celular em HML e PRD, conferiu o início OAuth com PKCE e retorno exclusivo em HML e confirmou as permissões efetivas do navegador nos dois ambientes.
@@ -44,8 +44,24 @@ A compilação PRD de teste encontrou um bloqueio do Controle de Aplicativos do 
 
 A avaliação não encontrou certificado Authenticode elegível para a distribuição do projeto a R$ 0 fora da Microsoft Store. A opção gratuita da SignPath exige licença de código aberto aprovada pela OSI e ausência de componentes proprietários. O checkout não declara essa licença. A Microsoft documenta certificados autoassinados como opção de teste ou para organizações com confiança administrada. GitHub Artifact Attestations pode comprovar proveniência em projetos públicos elegíveis, sem alterar o reconhecimento do editor pelo Windows. [Opções de assinatura da Microsoft](https://learn.microsoft.com/pt-br/windows/apps/package-and-deploy/code-signing-options) · [Condições da SignPath](https://signpath.org/terms) · [Atestados do GitHub](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations).
 
+## Download único na entrada
+
+A entrada oferece apenas **Baixar yFinnance para Windows** quando o domínio tem um instalador publicado. O botão de instalação da PWA deixa de ser montado nessa tela, inclusive quando o navegador emite o evento de oferta após o carregamento da página. O download mantém o ícone, o aviso de assinatura e o arquivo correto por ambiente. A entrada por senha, Google, privacidade e a instalação pelo menu do navegador foram preservadas.
+
+| Item | Identificação |
+| --- | --- |
+| Revisão entregue | 30ed3b436cf6f4347694b3887f9792074febca71 |
+| ZIP promovido, SHA-256 | 51259871b5ce69cf7184abdf08850cabe2299f67877791604392a8a68d1f2e34 |
+| app.js servido, SHA-256 | ded06460af4688596af25b936fc9b01b44b4db0adae505e4f3985548f8cd3d7f |
+| HML | 6b22b4848fc706fefcbd4740 |
+| PRD | 6b22b4bdd7c2f5921a909703 |
+| Reversão HML | 6b22b394e6896bf0599a430a |
+| Reversão PRD | 6b22b35d9054c8cf7bf475a9 |
+
+O candidato passou em seis cenários locais de Chromium e em 78 testes Node integrados. O QA de HML conferiu o botão único antes e depois do evento de instalação tardio, em 1.280 e 375 pixels, e verificou saúde, catálogo sandbox e o instalador HML 0.1.1. A promoção manteve o mesmo ZIP e o download aprovado de cada domínio. O QA repetiu a verificação em produção e confirmou o CTA único em desktop e celular após o evento tardio, a saúde HTTP 200 e o catálogo de oito ofertas em leitura.
+
 ## Operação
 
 O [ensaio de recuperação e privacidade](recuperacao-privacidade.md) confirmou que reaplicar as exclusões em um destino isolado remove as contas trazidas de volta por um backup anterior e preserva os dados do outro titular. A rotina permanente depende de custódia separada do diário de exclusões, prazos de retenção definidos, alertas e metas de recuperação medidas.
 
-Custo adicional desta promoção web de R$ 0.
+Custo adicional das publicações de R$ 0.
