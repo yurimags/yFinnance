@@ -805,6 +805,18 @@ function entradaComGoogle({ cadastroDisponivel, disponivel, ocupado }) {
   return { bloco: el('div', { class: 'google-entrada' }, [botao, status, cancelar, erro]), botao };
 }
 
+function downloadWindowsHml() {
+  if (location.origin !== 'https://yfinnance-hml.ytech.app.br' || usaJanelaWindows()) return null;
+  if (document.querySelector('meta[name="yf-windows-installer"]')?.content !== 'available') return null;
+  return el('div', { class: 'instalacao-na-entrada' }, [
+    el('a', {
+      class: 'acao acao--secundaria', href: '/downloads/yFinnance-HML-Setup-x64.exe', download: '',
+      texto: t('Baixar yFinnance para Windows (HML)', 'Download yFinnance for Windows (staging)'),
+    }),
+    el('p', { class: 'acesso-status', texto: t('Instalador de teste sem assinatura digital.', 'Unsigned test installer.') }),
+  ]);
+}
+
 function telaDeEntrada({ criar, googleDisponivel }) {
   const ofereceCadastro = !criar && !prefixoDaConta && location.origin === 'https://yfinnance.vercel.app';
   const erro = el('p', { class: 'campo__erro' });
@@ -878,6 +890,7 @@ function telaDeEntrada({ criar, googleDisponivel }) {
         texto: t('Criar conta', 'Create account'),
       }) : null,
       el('div', { class: 'instalacao-na-entrada' }, [botaoDeInstalacao()]),
+      downloadWindowsHml(),
       el('p', { class: 'entrar__rodape', texto: t('Seu dinheiro com mais clareza.', 'See your finances more clearly.') }),
     ]),
   ]);
@@ -1125,6 +1138,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
           subtitulos[etapa] ? el('p', { class: 'cadastro__subtitulo', texto: subtitulos[etapa] }) : null,
           formulario,
           el('div', { class: 'instalacao-na-entrada' }, [botaoDeInstalacao()]),
+          entrando ? downloadWindowsHml() : null,
         ]),
       ]),
     ]),
