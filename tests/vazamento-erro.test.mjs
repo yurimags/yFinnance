@@ -394,14 +394,10 @@ test('o corpo do 500 acidental diz que é interno, e não inventa campo', async 
   assert.equal(r.json.tipo, 'ErroInterno', 'o `tipo` também é reconhecimento: não sai o nome da classe real');
 });
 
-test('o que sai do corpo ENTRA no log — o operador não pode ficar cego', async () => {
+test('o log da falha de resolução preserva categoria e correlação sem caminho do servidor', async () => {
   await comInfraQuebrada(() => pedir({ caminho: '/api/contas', bearer: access }));
-
-  assert.ok(/ERRO/i.test(stderrCapturado), `nenhum ERRO no stderr: ${stderrCapturado}`);
-  assert.ok(
-    stderrCapturado.includes(dirMigrationsQuebrado),
-    `o log perdeu o caminho, e aí a correção só moveu a cegueira: ${stderrCapturado}`,
-  );
+  assert.match(stderrCapturado, /ERRO: GET \/api\/contas -> 500 \(resolução da conta\) \[id=[0-9a-f-]{36}\]/);
+  assert.ok(!stderrCapturado.includes(dirMigrationsQuebrado));
 });
 
 // ---------------------------------------------------------------------------

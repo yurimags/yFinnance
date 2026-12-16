@@ -632,7 +632,12 @@ export function criarManipulador(ctx) {
     const metodo = (req.method ?? 'GET').toUpperCase();
     const ehApi = caminho.startsWith('/api/');
     const candidatas = ehApi ? casar(caminho) : [];
-    const caminhoNoLog = candidatas[0]?.rota.caminhoNoLog ?? caminho;
+    const rotaNoLog = candidatas[0]?.rota;
+    const caminhoNoLog = rotaNoLog?.caminhoNoLog
+      ?? (rotaNoLog?.caminho instanceof RegExp ? rotaNoLog.caminho.source : rotaNoLog?.caminho)
+      ?? (ehApi ? '(API sem rota)' : '(estático)');
+    const metodoNoLog = ['GET', 'HEAD', 'OPTIONS'].includes(metodo) || METODOS_DE_MUTACAO.has(metodo)
+      ? metodo : 'MÉTODO DESCONHECIDO';
 
     // GET num caminho que só existe como mutação tem de dar 405, não 404.
     const mutacaoConhecida =
@@ -688,7 +693,7 @@ export function criarManipulador(ctx) {
     });
 
     if (recusa) {
-      log.aviso('http', `${metodo} ${caminhoNoLog} -> ${recusa.status} (${recusa.motivo})`);
+      log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> ${recusa.status} (validação HTTP)`);
       return responder(res, recusa.status, cabecalhosDeDados(), JSON.stringify({ erro: recusa.motivo }));
     }
 
@@ -723,18 +728,9 @@ export function criarManipulador(ctx) {
          * atravessa. Ver `statusDoErro` e o ADR-0049 §2.
          */
         const status = statusDoErro(e, 404);
-        // O log leva a mensagem INTEIRA; o corpo leva o que `corpoDoErro`
-        // deixar passar. Este sítio é atravessado por TODA requisição do modo
-        // hospedado — mais largo que as 15 rotas que alcançam `fs` —, e ele
-        // vazava por não estar no `catch` do fim do arquivo. Quem o achou foi o
-        // portão estático de `tests/vazamento-erro.test.mjs`, não a leitura.
-        // ⚠️ E o NÍVEL acompanha o status, como no `catch` do fim do arquivo.
-        // Um 500 saindo como `aviso` some do painel pelo outro lado: o status
-        // ficaria certo e o log continuaria dizendo que não é nada.
         if (status >= 500) {
-          const detalhe = candidatas[0]?.rota.ocultarFalhasInternas ? '' : ': ' + e.message;
-          log.erro('http', `${metodo} ${caminhoNoLog} -> ${status}${detalhe}`);
-        } else log.aviso('http', `${metodo} ${caminhoNoLog} -> ${status} (requisição recusada)`);
+          log.falha('http', `${metodoNoLog} ${caminhoNoLog} -> ${status} (resolução da conta)`, e);
+        } else log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> ${status} (requisição recusada)`);
         return responder(res, status, cabecalhosDeDados(), JSON.stringify(corpoDoErro(e)));
       }
 
@@ -760,7 +756,7 @@ export function criarManipulador(ctx) {
          * vazamento que o ADR-0041 existe para impedir.
          */
         const motivo = 'este endereço não pertence a nenhum assinante; use o subdomínio da sua conta';
-        log.aviso('http', `${metodo} ${caminhoNoLog} -> 400 (${motivo})`);
+        log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> 400 (${motivo})`);
         return responder(res, 400, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
       } else {
       ativo = {
@@ -818,17 +814,17 @@ export function criarManipulador(ctx) {
         }));
         if (a.estado !== 'cancelada') {
           const motivo = 'esta exportação é só para conta cancelada, durante a retenção; use /api/exportar';
-          log.aviso('http', `${metodo} ${caminhoNoLog} -> 403 (assinatura ${a.estado})`);
+          log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> 403 (assinatura ${a.estado})`);
           return responder(res, 403, cabecalhosDeDados(), JSON.stringify({ erro: motivo, assinatura: a.estado }));
         }
         if (retencaoVencida(a)) {
           const motivo = `a retenção de ${RETENCAO_DIAS} dias venceu; os dados não estão mais disponíveis para exportação`;
-          log.aviso('http', `${metodo} ${caminhoNoLog} -> 410 (retenção vencida)`);
+          log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> 410 (retenção vencida)`);
           return responder(res, 410, cabecalhosDeDados(), JSON.stringify({ erro: motivo, assinatura: a.estado }));
         }
       } else if (!SEM_ASSINATURA.has(caminho) && !DIREITOS.has(`${metodo} ${caminho}`) && !temAcesso(resolvido.assinante)) {
         const motivo = MOTIVO_SEM_ACESSO[resolvido.assinante.estado] ?? MOTIVO_SEM_ACESSO.default;
-        log.aviso('http', `${metodo} ${caminhoNoLog} -> 402 (assinatura ${resolvido.assinante.estado})`);
+        log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> 402 (assinatura ${resolvido.assinante.estado})`);
         return responder(res, 402, cabecalhosDeDados(), JSON.stringify({
           erro: motivo,
           assinatura: resolvido.assinante.estado,
@@ -865,7 +861,7 @@ export function criarManipulador(ctx) {
           const atual = await regraDeLimite.contar(ativo.db);
           if (atual >= teto) {
             const motivo = `o plano ${resolvido.assinante.plano} permite ${teto} ${regraDeLimite.substantivo}`;
-            log.aviso('http', `${metodo} ${caminhoNoLog} -> 402 (limite de plano: ${atual}/${teto})`);
+            log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> 402 (limite de plano: ${atual}/${teto})`);
             return responder(res, 402, cabecalhosDeDados(), JSON.stringify({
               erro: motivo,
               plano: resolvido.assinante.plano,
@@ -905,7 +901,7 @@ export function criarManipulador(ctx) {
     // `servidor-hospedado.mjs`.
     if (!dePlataforma && !deCadastro && !deAdmin && !temUsuariosDoTenant && !PROVISIONAMENTO.has(caminho)) {
       const motivo = 'este servidor ainda não tem dono cadastrado';
-      log.aviso('http', `${metodo} ${caminhoNoLog} -> 401 (${motivo})`);
+      log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> 401 (${motivo})`);
       return responder(res, 401, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
     }
 
@@ -935,7 +931,7 @@ export function criarManipulador(ctx) {
     if (!ctx.resolvedor && caminho === '/api/auth/registrar') {
       if (!segredoConfere(req.headers['x-provisionamento'], ctx.segredoProvisionamento)) {
         const motivo = 'segredo de provisionamento ausente ou inválido';
-        log.aviso('http', `${metodo} ${caminhoNoLog} -> 403 (${motivo})`);
+        log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> 403 (${motivo})`);
         return responder(res, 403, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
       }
     }
@@ -967,7 +963,7 @@ export function criarManipulador(ctx) {
           : { status: 401, motivo: 'sessão encerrada; entre de novo' };
       }
       if (!identidade.ok) {
-        log.aviso('http', `${metodo} ${caminhoNoLog} -> ${identidade.status} (${identidade.motivo})`);
+        log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> ${identidade.status} (${identidade.motivo})`);
         return responder(res, identidade.status, cabecalhosDeDados(), JSON.stringify({ erro: identidade.motivo }));
       }
     }
@@ -999,14 +995,14 @@ export function criarManipulador(ctx) {
         // Sem registro não há administração — é um app local, ou um processo de
         // um assinante só. 404 é honesto e não revela que o painel existe.
         const motivo = 'rota não encontrada';
-        log.aviso('http', `${metodo} ${caminhoNoLog} -> 404 (sem registro de assinantes)`);
+        log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> 404 (sem registro de assinantes)`);
         return responder(res, 404, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
       }
 
       const sessao = await verificarSessao(ativo.registro, tokenDeAdmin(req));
       if (!sessao) {
         const motivo = 'sessão de administrador ausente ou expirada';
-        log.aviso('http', `${metodo} ${caminhoNoLog} -> 401 (${motivo})`);
+        log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> 401 (${motivo})`);
         return responder(res, 401, cabecalhosDeDados(), JSON.stringify({ erro: motivo }));
       }
       admin = sessao.admin;
@@ -1118,9 +1114,8 @@ export function criarManipulador(ctx) {
          */
         const status = statusDoErro(e, 400);
         if (status >= 500) {
-          const detalhe = escolhida.rota.ocultarFalhasInternas ? '' : ': ' + e.message;
-          log.erro('http', `${metodo} ${caminhoNoLog} -> ${status}${detalhe}`);
-        } else log.aviso('http', `${metodo} ${caminhoNoLog} -> ${status} (requisição recusada)`);
+          log.falha('http', `${metodoNoLog} ${caminhoNoLog} -> ${status} (execução da rota)`, e);
+        } else log.aviso('http', `${metodoNoLog} ${caminhoNoLog} -> ${status} (requisição recusada)`);
         const cabecalhos = cabecalhosDeDados();
         // ⛔ `Connection: close` só onde o corpo da requisição ficou pela
         // metade (o 413 de `lerCorpoCru`). A conexão precisa morrer — o que
@@ -1131,23 +1126,19 @@ export function criarManipulador(ctx) {
       })
       .finally(() => {
         const ms = Number((process.hrtime.bigint() - inicio) / 1000000n);
-        log.info('http', `${metodo} ${caminhoNoLog} -> ${res.statusCode} (${ms}ms)`);
+        log.info('http', `${metodoNoLog} ${caminhoNoLog} -> ${res.statusCode} (${ms}ms)`);
       });
   };
 
   return function manipular(req, res) {
-    return interno(req, res).catch((e) => {
+    return log.comCorrelacao(() => interno(req, res).catch((e) => {
       if (e instanceof ErroDeAssinante && e.status === 404) {
         log.aviso('http', 'leitura de assinante -> 404 (requisição recusada)');
         return responder(res, 404, cabecalhosDeDados(), JSON.stringify(corpoDoErro(e)));
       }
-      // ⛔ A mensagem vai para o LOG e não para o corpo. Este catch pega o que
-      // escapou de todos os outros, e o que escapa é justamente o erro que
-      // ninguém classificou — o mais provável de carregar caminho, host ou
-      // detalhe de driver. Ver `tests/vazamento-erro.test.mjs`.
-      log.erro('http', `exceção não tratada no roteador: ${e?.stack ?? e}`);
+      log.falha('http', 'exceção não tratada no roteador', e);
       responder(res, 500, cabecalhosDeDados(), JSON.stringify({ erro: 'erro interno' }));
-    });
+    }));
   };
 }
 
@@ -1176,7 +1167,7 @@ function servirEstatico(res, caminho, metodo) {
   try {
     conteudo = fs.readFileSync(path.join(DIR_WEB, estatico.arquivo));
   } catch (e) {
-    log.erro('http', `estático ausente: ${estatico.arquivo} (${e.code})`);
+    log.falha('http', 'arquivo estático ausente', e);
     return responder(res, 404, cabecalhosDeDados(), JSON.stringify({ erro: 'não encontrado' }));
   }
   return responder(res, 200, cabecalhosDeDocumento(estatico.tipo), conteudo);
@@ -1326,6 +1317,7 @@ function lerCorpo(req) {
 
 function responder(res, status, cabecalhos, corpo) {
   if (res.headersSent) return;
-  res.writeHead(status, cabecalhos);
+  const id = log.idCorrelacao();
+  res.writeHead(status, status >= 500 && id ? { ...cabecalhos, 'X-Request-ID': id } : cabecalhos);
   res.end(corpo);
 }

@@ -149,11 +149,10 @@ function criarPool(connectionString, max) {
    *     já é rejeitada pelo driver, e é por essa rejeição que a requisição fica
    *     sabendo; `release()` descarta o cliente que não serve mais.
    *
-   * ⚠️ Só o código e a mensagem do driver vão para o log. A `DATABASE_URL`
-   * nunca aparece em erro de conexão do `pg`, e não é posta aqui.
+   * O log retém a fase da conexão e o SQLSTATE, quando houver.
    */
   const anotar = (onde) => (e) => {
-    log.erro('banco', `conexão ${onde} perdida: ${e?.code ?? ''} ${e?.message ?? e}`.trim());
+    log.falha('banco', `conexão ${onde} perdida`, e);
   };
   novoPool.on('error', anotar('ociosa'));
   novoPool.on('connect', (cliente) => { cliente.on('error', anotar('emprestada')); });

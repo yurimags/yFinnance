@@ -210,7 +210,7 @@ async function montarContexto() {
     preparado = registroPreparado;
   } else {
     log.info('app', 'multi-assinante DESLIGADO (YF_DOMINIO_ASSINANTES não declarada) —');
-    log.info('app', `esta função serve UM assinante: ${cfg.assinante}.`);
+    log.info('app', 'esta função serve um assinante.');
     /**
      * ⛔ `criarSeFaltar: true`, pelo mesmo motivo do ramo de cima e por mais um.
      *
@@ -252,7 +252,7 @@ async function montarContexto() {
       aplicarMigrations: !schemaJaExistia,
       pendentesPermitidas: pendentesTenant,
     });
-    if (!schemaJaExistia) log.aviso('app', `schema do assinante ${cfg.assinante} CRIADO nesta subida`);
+    if (!schemaJaExistia) log.aviso('app', 'schema do assinante criado nesta subida');
   }
 
   const ctx = criarContexto(preparado, {
@@ -441,11 +441,13 @@ const CABECALHOS_DE_ERRO = {
  */
 function erroDeInfra(saida, status, mensagem) {
   const corpo = JSON.stringify({ erro: mensagem });
+  const id = log.idCorrelacao();
+  const cabecalhos = id ? { ...CABECALHOS_DE_ERRO, 'X-Request-ID': id } : CABECALHOS_DE_ERRO;
   if (!ehRespostaNode(saida)) {
-    return new Response(corpo, { status, headers: CABECALHOS_DE_ERRO });
+    return new Response(corpo, { status, headers: cabecalhos });
   }
   if (!saida.headersSent) {
-    saida.writeHead(status, CABECALHOS_DE_ERRO);
+    saida.writeHead(status, cabecalhos);
     saida.end(corpo);
   }
   return undefined;
@@ -474,20 +476,17 @@ export async function atender(manipular, entrada, saida) {
       // aqui cobre o que explodir ANTES de o despacho começar.
       await manipular(entrada, saida);
     } catch (e) {
-      log.erro('http', `exceção na fronteira do roteador: ${e?.stack ?? e}`);
-      // ⚠️ A mensagem vai para o LOG, não para o corpo: o que escapa de todos
-      // os catch é justamente o erro que ninguém classificou.
+      log.falha('http', 'exceção no adaptador Node', e);
       erroDeInfra(saida, 500, 'erro interno');
     }
     return undefined;
   }
 
-  const req = comoRequisicaoNode(entrada);
   const { res, pronta } = coletorDeResposta();
   try {
-    await manipular(req, res);
+    await manipular(comoRequisicaoNode(entrada), res);
   } catch (e) {
-    log.erro('http', `exceção síncrona no roteador: ${e.message}`);
+    log.falha('http', 'exceção no adaptador Web', e);
     return erroDeInfra(null, 500, 'erro interno');
   }
   return pronta;
@@ -504,7 +503,11 @@ export default async function servir(entrada, saida) {
 }
 
 /** A mesma fronteira com obtenção de contexto injetável para provas sem banco. */
-export async function servirComContexto(obterContexto, entrada, saida, { contextoReutilizado = false } = {}) {
+export function servirComContexto(obterContexto, entrada, saida, { contextoReutilizado = false } = {}) {
+  return log.comCorrelacao(() => servirRequisicao(obterContexto, entrada, saida, contextoReutilizado));
+}
+
+async function servirRequisicao(obterContexto, entrada, saida, contextoReutilizado) {
   const diagnostico = diagnosticoPermitido();
   const inicio = performance.now();
   let contextoMs = null;
@@ -537,16 +540,14 @@ export async function servirComContexto(obterContexto, entrada, saida, { context
       // Um deploy sem variável e um banco atrasado exigem ações diferentes de
       // quem está de plantão, e "500 Internal Server Error" não diz qual é qual.
       if (e instanceof ErroDeConfiguracao) {
-        log.erro('app', `configuração incompleta: ${e.message}`);
+        log.falha('app', 'configuração incompleta', e);
         return concluir(erroDeInfra(saida, 503, 'serviço temporariamente indisponível'));
       }
       if (e instanceof ErroDeIntegridade) {
-        log.erro('app', `falha de integridade: ${JSON.stringify(e.problemas)}`);
+        log.falha('app', 'falha de integridade', e);
         return concluir(erroDeInfra(saida, 503, 'serviço temporariamente indisponível'));
       }
-      log.erro('app', `falha ao montar o contexto: ${e.message}`);
-      // ⚠️ A mensagem do erro NÃO vai para o cliente: ela pode carregar host,
-      // caminho ou detalhe de driver. O log do servidor tem; a resposta, não.
+      log.falha('app', 'falha ao montar o contexto', e);
       return concluir(erroDeInfra(saida, 503, 'o serviço não conseguiu iniciar. O erro está no log do servidor.'));
     }
 

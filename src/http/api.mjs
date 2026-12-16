@@ -104,7 +104,7 @@ function rotaOpenFinance(metodo, caminho, manipular, status = 200) {
     if (!ctx.openFinanceFicticio) throw new contas.ErroDeDominio('Open Finance indisponível.', { status: 404 });
     if (!usuario?.sub) throw new contas.ErroDeDominio('Entre na sua conta para acessar o Open Finance.', { status: 401 });
     return manipular(db, usuario.sub, params, corpo, query);
-  }, { status, caminhoNoLog: '/api/open-finance' + caminho, ocultarFalhasInternas: true });
+  }, { status, caminhoNoLog: '/api/open-finance' + caminho });
 }
 
 rotaOpenFinance('GET', '', async (db, usuarioId) => ({
@@ -984,7 +984,7 @@ rota('DELETE', '/api/assinante', async ({ ctx, corpo, usuario }) => {
       });
     } catch (causa) {
       // O texto do Stripe fica no LOG. Ao titular vai o que ele pode fazer.
-      log.erro('assinante', `cancelamento no Stripe falhou na exclusão de ${ctx.tenant}: ${causa?.message ?? causa}`);
+      log.falha('assinante', 'cancelamento no Stripe falhou na exclusão', causa);
       const e = new Error(
         'Não foi possível cancelar a assinatura no Stripe, e por isso a conta NÃO foi excluída. '
         + 'Tente de novo em alguns minutos, ou cancele a assinatura pelo portal de cobrança e repita a exclusão.',
@@ -1026,10 +1026,10 @@ rota('POST', '/api/cadastro/email/confirmar', cadastro.confirmarEmail, { status:
 rota('POST', '/api/cadastro/checkout', cadastro.abrirCheckout);
 rota('POST', '/api/cadastro/concluir', cadastro.concluir);
 rota('POST', '/api/cadastro/entrar', cadastro.entrar, { status: 200 });
-rota('POST', '/api/cadastro/google/iniciar', google.iniciarEntrada, { status: 200, ocultarFalhasInternas: true });
-rota('GET', '/api/cadastro/google/retorno', google.retorno, { redireciona: true, ocultarFalhasInternas: true });
-rota('GET', google.INICIO_GOOGLE_DESKTOP, google.iniciarEntradaDesktop, { redireciona: true, ocultarFalhasInternas: true });
-rota('POST', google.RESGATE_GOOGLE_DESKTOP, google.resgatarEntradaDesktop, { status: 200, ocultarFalhasInternas: true });
+rota('POST', '/api/cadastro/google/iniciar', google.iniciarEntrada, { status: 200 });
+rota('GET', '/api/cadastro/google/retorno', google.retorno, { redireciona: true });
+rota('GET', google.INICIO_GOOGLE_DESKTOP, google.iniciarEntradaDesktop, { redireciona: true });
+rota('POST', google.RESGATE_GOOGLE_DESKTOP, google.resgatarEntradaDesktop, { status: 200 });
 
 rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   // Fora do modo hospedado não existe registro de assinantes, e portanto esta
@@ -1062,7 +1062,7 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
       stripe.verificarAssinatura(corpo, req.headers['stripe-signature'], stripeDoEvento.webhookSecret);
     } catch {
       // O erro da segunda chave não deve ocultar a falha da validação live.
-      log.aviso('cobranca', `assinatura recusada no webhook Stripe: ${erro.message}; corpo com codificação=${Boolean(req.headers['content-encoding'])}`);
+      log.aviso('cobranca', `assinatura recusada no webhook Stripe (corpo com codificação=${Boolean(req.headers['content-encoding'])})`);
       throw erro;
     }
   }
@@ -1884,9 +1884,9 @@ rota('GET', '/api/auth/eu', async ({ db, usuario, ctx, req }) => {
   return { usuario: auth.publico(await auth.porId(db, usuario.sub)), modo: 'sessao', ...google.dica({ ctx, req }) };
 }, { status: 200 });
 
-rota('GET', '/api/auth/google', google.estadoDoVinculo, { ocultarFalhasInternas: true });
-rota('POST', '/api/auth/google', google.iniciarVinculo, { status: 200, ocultarFalhasInternas: true });
-rota('DELETE', '/api/auth/google', google.desvincular, { ocultarFalhasInternas: true });
+rota('GET', '/api/auth/google', google.estadoDoVinculo);
+rota('POST', '/api/auth/google', google.iniciarVinculo, { status: 200 });
+rota('DELETE', '/api/auth/google', google.desvincular);
 
 rota('PUT', '/api/auth/idioma', ({ db, corpo, usuario }) => {
   if (!usuario) throw new contas.ErroDeDominio('faça login para alterar o idioma', { status: 401 });
