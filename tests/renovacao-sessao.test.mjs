@@ -15,7 +15,7 @@ function locksControlados() {
 }
 
 function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agendar,cancelarAgenda=clearTimeout,
- busca,fragmento='',origem='https://exemplo.test',publicacaoWindows,armazenamentoLocal=new Map(),aoIniciarApp}={}) {
+ busca,fragmento='',origem='https://exemplo.test',publicacaoWindows,armazenamentoLocal=new Map(),aoIniciarApp,webview}={}) {
  const original=fs.readFileSync(new URL('../src/web/app.js',import.meta.url),'utf8');
  const idioma=fs.readFileSync(new URL('../src/web/idioma.js',import.meta.url),'utf8').replace(/^export /gm,'');
  const desktop=fs.readFileSync(new URL('../src/web/desktop-windows.js',import.meta.url),'utf8')
@@ -37,6 +37,7 @@ function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agenda
  const estadoDaNavegacao={textContent:''};
  let recargas=0;const armazenado=new Map();
  const eventos=new WeakMap();
+ const eventosDocumento=new EventTarget();
  const enderecos=[];
  const el=(tag,attrs={},filhos=[])=>({tag,attrs,filhos,setAttribute(k,v){this.attrs[k]=v;},focus(){foco=this;},
   classList:{add(nome){attrs.class=[attrs.class,nome].filter(Boolean).join(' ');}},
@@ -52,13 +53,14 @@ function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agenda
   history:{replaceState(_estado,_titulo,destino){enderecos.push(destino);}},sessionStorage:{getItem:k=>armazenado.get(k)??null,setItem:(k,v)=>armazenado.set(k,v),removeItem:k=>armazenado.delete(k)},
   localStorage:{getItem:k=>k==='yfinnance.idioma'?idiomaSalvo:armazenamentoLocal.get(k)??null,setItem:(k,v)=>armazenamentoLocal.set(k,v),removeItem:k=>armazenamentoLocal.delete(k)},
   document:{documentElement:{},createElement:el,body:{classList:{add(){},remove(){},contains(){return false;}}},get activeElement(){return foco;},
+   addEventListener:eventosDocumento.addEventListener.bind(eventosDocumento),removeEventListener:eventosDocumento.removeEventListener.bind(eventosDocumento),
    getElementById:id=>id==='navegacao-status'?estadoDaNavegacao:area,querySelector(seletor){
     if(seletor==='meta[name="yf-windows-installer"]')return publicacaoWindows?{content:publicacaoWindows}:null;
     return area;}},
-  window:{scrollTo(){}},TELAS:telas,resolverRota:nome=>({area:nome,tela:nome}),
+  window:{scrollTo(){},yFinnanceDesktop:Boolean(webview),chrome:{webview}},TELAS:telas,resolverRota:nome=>({area:nome,tela:nome}),
   fecharModal(){},marcarArea(){},resetarIndice(){},atalhosDaArea(){return null;},atualizarAbas(){},
   aplicar(){},aviso(){},lerPreferencia(){return 'claro';},CHAVE:'tema',
-  el,botaoAcao:texto=>el('button',{texto}),cartao:filho=>el('div',{},[filho]),marcaY:()=>el('svg'),icone:()=>el('svg'),brl,inteiro,
+  el,botaoAcao:(texto,onclick)=>el('button',{texto,onclick}),cartao:filho=>el('div',{},[filho]),marcaY:()=>el('svg'),icone:()=>el('svg'),brl,inteiro,
   botaoDeInstalacao:()=>el('button',{hidden:true}),aoIniciarApp,
  };
  vm.createContext(contexto);
@@ -69,6 +71,7 @@ if (aoIniciarApp) iniciarApp = aoIniciarApp;
 globalThis.appEmTeste={api,definirAcesso,estaLogado,definirExigeLogin,renovarAcesso,requisitar,iniciar,navegar,sair};`,contexto);
  return {app:contexto.appEmTeste,area,armazenado,estadoDaNavegacao,el,enderecos,
   enviarFormulario:()=>eventos.get(area.querySelector('form'))({preventDefault(){}}),
+  pressionarTecla:(key)=>!eventosDocumento.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{key})),
   get foco(){return foco;},get recargas(){return recargas;}};
 }
 
@@ -389,6 +392,52 @@ test('a reabertura esquece a rota após sessão inválida e preserva o marcador 
     }
     assert.deepEqual(pagina.enderecos, []);
   }
+});
+
+test('no Windows a entrada com Google oferece Esc somente enquanto aguarda o navegador', async () => {
+  const webview = new EventTarget();
+  const mensagens = [];
+  webview.postMessage = (mensagem) => mensagens.push(mensagem);
+  const iniciouResgate = Promise.withResolvers();
+  const respostaResgate = Promise.withResolvers();
+  const pagina = appReal({
+    tenant: null, webview,
+    buscar: async (url) => {
+      if (url === '/api/cadastro/google/desktop/resgatar') {
+        iniciouResgate.resolve();
+        return respostaResgate.promise;
+      }
+      assert.equal(url, '/api/cadastro/oferta');
+      return Response.json({ google_disponivel: true, cadastro_disponivel: false });
+    },
+  });
+  await pagina.app.iniciar();
+  const { filhos } = pagina.area.querySelector('.google-entrada');
+  const [botao, aviso, erro] = filhos.filter(Boolean);
+  assert.deepEqual(Array.from(filhos.filter((no) => no?.tag === 'button'), (no) => no.attrs.texto), ['Entrar com Google']);
+  assert.equal(pagina.pressionarTecla('Escape'), false);
+
+  let tentativa = botao.attrs.onclick();
+  assert.match(aviso.textContent, /Esc cancela/);
+  assert.equal(pagina.pressionarTecla('Tab'), false);
+  assert.equal(pagina.pressionarTecla('Escape'), true);
+  await tentativa;
+  assert.equal(aviso.textContent, '');
+  assert.equal(erro.textContent, '');
+  assert.equal(pagina.pressionarTecla('Escape'), false);
+  assert.deepEqual(mensagens, ['iniciar-google-desktop', 'cancelar-google-desktop']);
+
+  tentativa = botao.attrs.onclick();
+  webview.dispatchEvent(new MessageEvent('message', {
+    data: { tipo: 'google-desktop', codigo: 'a'.repeat(43), verificador: 'b'.repeat(43) },
+  }));
+  await iniciouResgate.promise;
+  assert.match(aviso.textContent, /Concluindo a entrada/);
+  assert.equal(pagina.pressionarTecla('Escape'), false);
+  respostaResgate.resolve(Response.json({ url: '/?conta=teste-a&google=ok' }));
+  await tentativa;
+  assert.ok(pagina.enderecos.includes('/?conta=teste-a&google=ok'));
+  assert.deepEqual(mensagens, ['iniciar-google-desktop', 'cancelar-google-desktop', 'iniciar-google-desktop']);
 });
 
 test('retornos de Checkout e falha Google têm prioridade sobre a rota lembrada', async () => {
