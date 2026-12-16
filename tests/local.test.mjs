@@ -913,6 +913,8 @@ test('DoD — a CSP continua sem unsafe-inline e sem origem externa', async () =
   assert.match(CSP, /default-src 'self'/);
   assert.match(CSP, /font-src 'self'/, 'fonte de CDN é impossível por construção (ADR-0011)');
   assert.match(CSP, /frame-ancestors 'none'/);
+  assert.match(CSP, /frame-src 'none'/);
+  assert.equal(cabecalhosBase()['Permissions-Policy'], 'camera=(), microphone=(), geolocation=()');
   assert.ok(!/https?:/.test(CSP), 'nenhuma origem externa liberada');
 
   // E o HTML não tem script nem style inline.
