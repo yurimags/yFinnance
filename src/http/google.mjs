@@ -6,6 +6,7 @@ import * as log from '../core/log.mjs';
 
 const COOKIE_GOOGLE = '__Host-yf_google';
 const COOKIE_GOOGLE_DESKTOP = '__Host-yf_google_desktop';
+export const INICIO_GOOGLE_WEB = '/api/cadastro/google/iniciar';
 export const INICIO_GOOGLE_DESKTOP = '/api/cadastro/google/desktop/iniciar';
 export const RESGATE_GOOGLE_DESKTOP = '/api/cadastro/google/desktop/resgatar';
 const TOKEN_DESKTOP = '[A-Za-z0-9_-]{43}';
@@ -42,8 +43,8 @@ function respostaDeInicio(ctx, fluxo) {
 
 export async function iniciarEntrada(args) {
   exigirDisponivel(args);
-  const { ctx } = args;
-  return respostaDeInicio(ctx, await vinculo.iniciar(ctx.registro));
+  const { ctx, req } = args;
+  return respostaDeInicio(ctx, await vinculo.iniciar(ctx.registro, req.origensGoogle));
 }
 
 export async function iniciarEntradaDesktop(args) {
@@ -53,7 +54,7 @@ export async function iniciarEntradaDesktop(args) {
       || (req.headers.origin && req.headers.origin !== ctx.resolvedor.origemCadastro)) {
     throw Object.assign(new Error('Abra a entrada do yFinnance Desktop no navegador do sistema.'), { status: 403 });
   }
-  const fluxo = await vinculo.iniciarDesktop(ctx.registro, query);
+  const fluxo = await vinculo.iniciarDesktop(ctx.registro, query, req.origensGoogle);
   return {
     __redirecionar: ctx.googleOidc.autorizar(fluxo),
     __cookie: cookie(fluxo.navegador, vinculo.SEGUNDOS_DO_ESTADO, COOKIE_GOOGLE_DESKTOP),

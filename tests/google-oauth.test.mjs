@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
+import fs from 'node:fs/promises';
 import http from 'node:http';
+import path from 'node:path';
 import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { criarServidor, escutar, fecharTudo } from '../src/app.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as auth from '../src/dominio/auth.mjs';
+import { abrir, schemaDoTenant } from '../src/core/banco.mjs';
+import { criarSchema } from '../src/core/esquemas.mjs';
+import { DIR_MIGRATIONS_REGISTRO, migrar, pendentes } from '../src/core/migracoes.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
-import { fecharBanco, prepararDeTeste, registroMigrado } from './ajuda.mjs';
+import { criarManipulador } from '../src/http/rotas.mjs';
+import { servirComContexto } from '../api/proxy.mjs';
+import { origensDeRequisicaoGoogle } from '../netlify/functions/yfinnance.mjs';
+import { fecharBanco, prepararDeTeste, registroMigrado, slugDeTeste, tempDir } from './ajuda.mjs';
 
 const host = 'google-yf.exemplo.invalid';
 const origem = 'https://' + host;
@@ -438,4 +446,114 @@ test('iniciações Google compartilham cota por janela, contam estados usados e 
   );
   assert.equal((await post(a.caminho + '/google', { senha }, sessaoA.cabecalhos)).status, 429);
   assert.equal((await post(b.caminho + '/google', { senha }, sessaoB.cabecalhos)).status, 200);
+});
+
+
+test('cota anônima Google usa somente o contexto Netlify, com pseudônimo diário por ambiente', () => {
+  const req = new Request(origem + inicio, {
+    method: 'POST', headers: { 'X-Forwarded-For': '192.0.2.41', 'X-Nf-Client-Connection-Ip': '192.0.2.42' },
+  });
+  const env = { YF_SEGREDO_ACCESS: 'segredo-sintetico-de-teste-de-cota', YF_AMBIENTE: 'homologacao' };
+  const dia = Date.UTC(2026, 11, 16);
+  const origemHash = (ip, agora = dia, ambiente = env) => origensDeRequisicaoGoogle(req, { ip }, ambiente, agora);
+  const rede = origemHash('2001:db8:abcd:ef00::10');
+  assert.equal(rede.length, 3);
+  for (const pseudonimo of rede) assert.match(pseudonimo, /^[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual(origemHash('2001:db8:abcd:ef00:90:20:12:70'), rede);
+  assert.notDeepEqual(origemHash('2001:db8:abcd:ef01::10'), rede);
+  assert.notDeepEqual(origemHash('2001:db8:abcd:ef00::10', dia, { ...env, YF_AMBIENTE: 'producao' }), rede);
+  assert.deepEqual(origemHash('::ffff:192.0.2.41'), origemHash('192.0.2.41'));
+  assert.deepEqual(origemHash('::ffff:c000:229'), origemHash('192.0.2.41'));
+  assert.equal(origemHash('2001:db8:abcd:ef00::10', dia - 1)[0], rede[1]);
+  assert.equal(origensDeRequisicaoGoogle(req, {}, env, dia), undefined);
+  assert.equal(origemHash('192.0.2.41, 192.0.2.42'), undefined);
+  assert.equal(origemHash('fe80::1%nic'), undefined);
+  assert.equal(origensDeRequisicaoGoogle(new Request(origem + retorno), {}, env, dia), null);
+});
+
+test('cota Google por origem preserva vaga em redes independentes e limites por modalidade', async (t) => {
+  const { ctx, registro, post } = await laboratorio(t);
+  const env = { YF_SEGREDO_ACCESS: 'segredo-sintetico-de-teste-de-cota', YF_AMBIENTE: 'homologacao' };
+  const dia = Date.UTC(2026, 11, 16);
+  const redeA = '2001:db8:100:50::f1';
+  const redeB = '2001:db8:100:51::f1';
+  const requisicao = () => new Request(origem + inicio, {
+    method: 'POST', headers: { Host: host, Origin: origem, 'Content-Type': 'application/json' }, body: '{}',
+  });
+  const origemOntem = origensDeRequisicaoGoogle(requisicao(), { ip: redeA }, env, dia - 1)[0];
+  await registro.executar(
+    `insert into google_oauth_estados (estado_hash, navegador_hash, expira_em, consumido_em, origem_hash)
+       select 'cota-sintetica-' || seq, 'navegador', clock_timestamp() + interval '9 minutes', clock_timestamp(), $1
+         from generate_series(1, 29) seq`, [origemOntem],
+  );
+  const manipular = criarManipulador(ctx);
+  const adaptar = (req, ip) => servirComContexto(() => ({ manipular }), req, undefined, {
+    origensGoogle: origensDeRequisicaoGoogle(req, { ip }, env, dia),
+  });
+
+  const concorrentes = await Promise.all([
+    adaptar(requisicao(), redeA),
+    adaptar(requisicao(), '2001:db8:100:50:51:70:90:ff'),
+  ]);
+  assert.deepEqual(concorrentes.map((r) => r.status).sort(), [200, 429]);
+  const bloqueada = concorrentes.find((r) => r.status === 429);
+  assert.equal(bloqueada.headers.get('set-cookie'), null);
+  assert.equal((await adaptar(requisicao(), redeB)).status, 200);
+
+  const query = new URLSearchParams({
+    porta: '51234', retorno: randomBytes(32).toString('base64url'), desafio: randomBytes(32).toString('base64url'),
+  });
+  const desktop = new Request(`${origem}${inicioDesktop}?${query}`, { headers: { Host: host, ...siteExterno } });
+  assert.equal((await adaptar(desktop, redeA)).status, 303);
+  // O caminho local continua funcional com cota global e sem origem persistida.
+  assert.equal((await post(inicio, {}, { 'X-Forwarded-For': redeA })).status, 200);
+  assert.equal((await registro.um(
+    "select count(*)::int as n from google_oauth_estados where origem_hash is null",
+  )).n, 1);
+});
+
+
+test('migração 020 aceita o registro 019 preservando estados e compatibilidade com o runtime de ponte', async (t) => {
+  const slug = slugDeTeste();
+  await criarSchema(slug);
+  const banco = abrir(schemaDoTenant(slug));
+  banco.__slug = slug;
+  t.after(() => fecharBanco(banco));
+  const temporario = tempDir('yf-cota-migracao-');
+  t.after(() => fs.rm(temporario, { recursive: true, force: true }));
+  const dir019 = path.join(temporario, 'registro');
+  await fs.mkdir(dir019);
+  const arquivo020 = '020-quota-oauth-origem.sql';
+  for (const arquivo of await fs.readdir(DIR_MIGRATIONS_REGISTRO)) {
+    if (arquivo.endsWith('.sql') && Number(arquivo.slice(0, 3)) < 20) {
+      await fs.copyFile(path.join(DIR_MIGRATIONS_REGISTRO, arquivo), path.join(dir019, arquivo));
+    }
+  }
+  await migrar(banco, dir019);
+  const inserirLegado = (estado) => banco.executar(
+    `insert into google_oauth_estados (estado_hash, navegador_hash, expira_em)
+       values ($1, 'navegador', statement_timestamp() + interval '10 minutes')`, [estado],
+  );
+  await inserirLegado('antes-da-020');
+  assert.deepEqual(await pendentes(banco, DIR_MIGRATIONS_REGISTRO), [arquivo020]);
+
+  let copia;
+  const resultado = await migrar(banco, DIR_MIGRATIONS_REGISTRO, {
+    antesDeAplicar: async () => {
+      copia = await banco.um("select estado_hash from google_oauth_estados where estado_hash = 'antes-da-020'");
+      return 'estado sintético copiado na memória do teste';
+    },
+  });
+  assert.equal(copia.estado_hash, 'antes-da-020');
+  assert.deepEqual(resultado.aplicadas.map(({ nome }) => nome), [arquivo020]);
+  assert.deepEqual(await pendentes(banco, DIR_MIGRATIONS_REGISTRO), []);
+  // A SQL de início anterior se mantém válida depois da migração.
+  await inserirLegado('apos-a-020');
+  const estadoLegado = await banco.um(
+    'select count(*)::int as n from google_oauth_estados where origem_hash is null',
+  );
+  assert.deepEqual(estadoLegado, { n: 2 });
+
+  // Voltar ao pacote 019 é recusado pelo histórico; a ponte conhece a 020.
+  await assert.rejects(() => pendentes(banco, dir019), /banco está à frente do código/);
 });

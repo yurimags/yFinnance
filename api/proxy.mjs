@@ -102,8 +102,7 @@ async function montarContexto() {
   const metaAtiva = CANAIS_META.some((canal) => configMeta(canal));
   const whatsappAtivo = Boolean(configMeta('whatsapp'));
   const pendentesRegistro = ['011-atendimento.sql', '012-encerramento-atendimento.sql',
-    '014-adesao-cobranca-live.sql', '020-quota-oauth-origem.sql',
-    ...(metaAtiva ? [] : ['006-canais-meta.sql']),
+    '014-adesao-cobranca-live.sql', ...(metaAtiva ? [] : ['006-canais-meta.sql']),
     ...(whatsappAtivo ? [] : ['015-whatsapp-entregas.sql'])];
   const pendentesTenant = configMeta('instagram') ? [] : ['007-canal-instagram.sql'];
   if (protecaoHospedadaObrigatoria()) {
@@ -371,7 +370,7 @@ function corrigirHost(cabecalhos) {
  * — só `pathname` e `search` seguem adiante. Há portão de texto sobre isto em
  * `tests/adaptador.test.mjs`.
  */
-function comoRequisicaoNode(request) {
+function comoRequisicaoNode(request, origensGoogle) {
   const url = new URL(request.url, 'http://adaptador.invalido');
   const temCorpo = request.body && !['GET', 'HEAD'].includes(request.method.toUpperCase());
   const fluxo = temCorpo ? Readable.fromWeb(request.body) : Readable.from([]);
@@ -381,6 +380,7 @@ function comoRequisicaoNode(request) {
 
   fluxo.headers = corrigirHost(cabecalhos);
   fluxo.method = request.method;
+  fluxo.origensGoogle = origensGoogle;
   fluxo.url = url.pathname + url.search;
   // `socket` existe porque código que loga conexão costuma tocá-lo. Uma função
   // não tem socket exposto; `null` é a resposta honesta.
@@ -465,7 +465,7 @@ function erroDeInfra(saida, status, mensagem) {
  * No estilo Node devolve `undefined` (a resposta já foi escrita em `res`); no
  * estilo Web devolve a `Response`.
  */
-export async function atender(manipular, entrada, saida) {
+export async function atender(manipular, entrada, saida, origensGoogle = null) {
   if (ehRespostaNode(saida)) {
     // ⛔ Nada é traduzido: `rotas.mjs` já fala Node. Só o `Host` é corrigido —
     // e é corrigido no lugar, porque o objeto que segue adiante é o mesmo.
@@ -485,7 +485,7 @@ export async function atender(manipular, entrada, saida) {
 
   const { res, pronta } = coletorDeResposta();
   try {
-    await manipular(comoRequisicaoNode(entrada), res);
+    await manipular(comoRequisicaoNode(entrada, origensGoogle), res);
   } catch (e) {
     log.falha('http', 'exceção no adaptador Web', e);
     return erroDeInfra(null, 500, 'erro interno');
@@ -499,16 +499,16 @@ export async function atender(manipular, entrada, saida) {
  * Ver o cabeçalho do adaptador: o runtime invoca no estilo Node. `saida` fica
  * `undefined` quando quem invoca fala Web, e é assim que a forma é decidida.
  */
-export default async function servir(entrada, saida) {
-  return servirComContexto(contexto, entrada, saida, { contextoReutilizado: contextoPromessa !== null });
+export default async function servir(entrada, saida, origensGoogle = null) {
+  return servirComContexto(contexto, entrada, saida, { contextoReutilizado: contextoPromessa !== null, origensGoogle });
 }
 
 /** A mesma fronteira com obtenção de contexto injetável para provas sem banco. */
-export function servirComContexto(obterContexto, entrada, saida, { contextoReutilizado = false } = {}) {
-  return log.comCorrelacao(() => servirRequisicao(obterContexto, entrada, saida, contextoReutilizado));
+export function servirComContexto(obterContexto, entrada, saida, { contextoReutilizado = false, origensGoogle = null } = {}) {
+  return log.comCorrelacao(() => servirRequisicao(obterContexto, entrada, saida, contextoReutilizado, origensGoogle));
 }
 
-async function servirRequisicao(obterContexto, entrada, saida, contextoReutilizado) {
+async function servirRequisicao(obterContexto, entrada, saida, contextoReutilizado, origensGoogle) {
   const diagnostico = diagnosticoPermitido();
   const inicio = performance.now();
   let contextoMs = null;
@@ -552,7 +552,7 @@ async function servirRequisicao(obterContexto, entrada, saida, contextoReutiliza
       return concluir(erroDeInfra(saida, 503, 'o serviço não conseguiu iniciar. O erro está no log do servidor.'));
     }
 
-    return concluir(await atender(alvo.manipular, entrada, saida));
+    return concluir(await atender(alvo.manipular, entrada, saida, origensGoogle));
   } finally {
     if (writeHead) saida.writeHead = writeHead;
   }
