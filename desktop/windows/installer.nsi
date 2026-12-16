@@ -12,7 +12,7 @@ RequestExecutionLevel user
     !define AppName "yFinnance HML"
     !define AppUninstallId "yFinnanceDesktopHML"
 !endif
-!define AppVersion "0.1.0"
+!define AppVersion "0.1.1"
 !define AppPublisher "yFinnance"
 !define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\${AppUninstallId}"
 
@@ -20,7 +20,7 @@ Name "${AppName}"
 OutFile "${Artifact}"
 InstallDir "$LOCALAPPDATA\Programs\${AppName}"
 SetCompressor /SOLID lzma
-VIProductVersion "0.1.0.0"
+VIProductVersion "0.1.1.0"
 VIAddVersionKey "ProductName" "${AppName}"
 VIAddVersionKey "FileDescription" "Instalador do ${AppName}"
 VIAddVersionKey "FileVersion" "${AppVersion}"
@@ -82,14 +82,27 @@ SectionEnd
 Section "Uninstall"
     SetRegView 64
     SetShellVarContext current
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${AppName}"
     IfFileExists "$INSTDIR\yFinnance.exe" 0 desinstalar
     ClearErrors
     FileOpen $0 "$INSTDIR\yFinnance.exe" a
     IfErrors em_uso
     FileClose $0
-    Goto desinstalar
+    Goto confirmar_perfil
 em_uso:
-    MessageBox MB_OK|MB_ICONSTOP "Feche o ${AppName} antes de desinstalar."
+    MessageBox MB_OK|MB_ICONSTOP "Feche o ${AppName} antes de desinstalar." /SD IDOK
+    SetErrorLevel 1
+    Abort
+confirmar_perfil:
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também a sessão e os dados locais do ${AppName} neste usuário do Windows? Os dados da conta continuarão disponíveis no site." /SD IDNO IDYES limpar_perfil
+    Goto desinstalar
+limpar_perfil:
+    ClearErrors
+    ExecWait '"$INSTDIR\yFinnance.exe" --limpar-perfil-desinstalacao' $0
+    IfErrors erro_perfil
+    StrCmp $0 0 desinstalar
+erro_perfil:
+    MessageBox MB_OK|MB_ICONSTOP "Não foi possível apagar os dados locais do ${AppName}. Feche o aplicativo e tente novamente." /SD IDOK
     SetErrorLevel 1
     Abort
 desinstalar:

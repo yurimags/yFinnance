@@ -15,8 +15,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle(YFinnance.Desktop.DesktopBuild.Title)]
 [assembly: AssemblyProduct(YFinnance.Desktop.DesktopBuild.Product)]
 [assembly: AssemblyCompany("yFinnance")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.1.1.0")]
+[assembly: AssemblyFileVersion("0.1.1.0")]
 
 namespace YFinnance.Desktop
 {
@@ -33,17 +33,53 @@ namespace YFinnance.Desktop
         internal const string Product = "yFinnance Desktop HML";
         internal const string Profile = "Desktop HML";
 #endif
+
+        private static readonly string[] ProfileFolders = { "yFinnance", Profile, "WebView2" };
+
+        internal static string ProfilePath(string localAppData)
+        {
+            return Path.Combine(localAppData, Path.Combine(ProfileFolders));
+        }
+
+        internal static bool RemoveProfile(string localAppData)
+        {
+            if (string.IsNullOrEmpty(localAppData) || !Path.IsPathRooted(localAppData))
+                return false;
+
+            try
+            {
+                string profile = localAppData;
+                foreach (string folder in ProfileFolders)
+                {
+                    profile = Path.Combine(profile, folder);
+                    var attributes = File.GetAttributes(profile);
+                    if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                        return false;
+                }
+                // Directory.Delete remove links internos sem percorrer seus destinos.
+                Directory.Delete(profile, true);
+                return true;
+            }
+            catch (FileNotFoundException) { return true; }
+            catch (DirectoryNotFoundException) { return true; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
     }
 
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--limpar-perfil-desinstalacao")
+                return DesktopBuild.RemoveProfile(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)) ? 0 : 1;
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             using (var window = new DesktopWindow())
                 Application.Run(window);
+            return 0;
         }
     }
 
@@ -88,8 +124,7 @@ namespace YFinnance.Desktop
             ShowStatus("Abrindo o yFinnance…", null);
             try
             {
-                var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "yFinnance", DesktopBuild.Profile, "WebView2");
+                var profile = DesktopBuild.ProfilePath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
                 var environment = await CoreWebView2Environment.CreateAsync(null, profile);
                 if (IsDisposed) return;
                 web = new WebView2 { Dock = DockStyle.Fill, Visible = false };
@@ -101,6 +136,15 @@ namespace YFinnance.Desktop
                 core.Settings.AreHostObjectsAllowed = false;
                 core.Settings.IsWebMessageEnabled = true;
                 core.NavigationStarting += OnNavigationStarting;
+                core.FrameNavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs args)
+                {
+                    args.Cancel = true;
+                };
+                core.PermissionRequested += delegate(object sender, CoreWebView2PermissionRequestedEventArgs args)
+                {
+                    args.SavesInProfile = false;
+                    args.State = CoreWebView2PermissionState.Deny;
+                };
                 core.NewWindowRequested += OnNewWindowRequested;
                 core.NavigationCompleted += OnNavigationCompleted;
                 core.WebMessageReceived += OnWebMessageReceived;
