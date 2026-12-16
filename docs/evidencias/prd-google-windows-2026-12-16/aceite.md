@@ -30,3 +30,11 @@ O candidato PRD vem do projeto Windows na revisão `f7f73ff` e é exclusivo de `
 A janela carregou o visual aprovado, o botão Google e o link de privacidade no domínio pago. A autorização Google real voltou pelo navegador e uma identidade sem vínculo foi recusada com orientação na janela. O login completo em conta sintética com vínculo havia sido exercitado em HML, incluindo a recuperação de sessão ao reabrir. O instalador PRD é distribuído sem assinatura digital e o site mostra essa condição junto ao download. Os ensaios financeiros permaneceram no Stripe sandbox.
 
 Os 54 testes focados passaram. Uma rodada de 12 cenários de navegador confirmou teclado, modos web e Windows e publicação por origem. A versão final corrigiu a ação de cancelar a entrada para ficar visível durante a autorização, voltando a ficar oculta após cancelamento ou erro. A correção foi reproduzida comparando a revisão final com a anterior.
+
+## Login completo no instalador de produção
+
+Em 16/12/2026, no deploy `6b22a133cb6a556fb07c4fa3`, vinculamos no site uma identidade Google autorizada a uma conta sintética de produção. O `yFinnance.exe` abriu o Google no navegador padrão, recebeu o retorno local e exibiu “Olá, Titular” com saldo de R$ 67,42. Fechamos a janela sem sair e abrimos o mesmo executável em uma nova janela. O painel voltou com o mesmo saldo e sem abrir outra autorização do Google.
+
+O banco confirmou um único resgate OAuth, que se manteve após a reabertura. As rotações de refresh registradas na conta sintética passaram de uma no primeiro acesso da janela para três após reabrir. O teste de cancelamento voltou à entrada imediatamente, e a aba do Google aberta no teste permaneceu no navegador.
+
+Após os logouts, os cinco registros de sessão da conta sintética estavam revogados. A limpeza confirmou a ausência do titular, do schema, do vínculo, dos estados OAuth, dos retornos Windows e dos recibos transitórios. A conta usou cortesia, sem cliente ou assinatura Stripe. Custo adicional de R$ 0.
