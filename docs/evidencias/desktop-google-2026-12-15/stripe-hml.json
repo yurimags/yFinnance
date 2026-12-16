@@ -1,0 +1,16 @@
+{
+  "deploy": "6b21fcc8ea031c8812f0dfc1",
+  "dateUtc": "2026-12-16T02:55:46.465Z",
+  "origin": "https://yfinnance-hml.ytech.app.br",
+  "sandboxOnly": true,
+  "unconfirmed": 403,
+  "confirmation": 200,
+  "checkout": 201,
+  "successOrigin": "https://yfinnance-hml.ytech.app.br",
+  "cancelOrigin": "https://yfinnance-hml.ytech.app.br",
+  "paymentCreated": false,
+  "subscriptionCreated": false,
+  "expired": true,
+  "customerRemoved": true,
+  "neonFixtureRemoved": true
+}

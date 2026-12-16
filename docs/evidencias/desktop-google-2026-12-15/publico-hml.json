@@ -1,0 +1,82 @@
+{
+  "deploy": "6b21feb7e5f08447d162c794",
+  "mode": "candidate",
+  "origin": "https://yfinnance-hml.ytech.app.br",
+  "runUtc": "2026-12-16T03:00:59.399Z",
+  "root": {
+    "status": 200,
+    "mime": "text/html; charset=UTF-8",
+    "cache": "no-store",
+    "hasCsp": true,
+    "servedBy": "Netlify",
+    "sha256": "a85de814b41d3197765b3ee36a80036396c88097bda502e376aba4b874fdf816",
+    "hasManifestLink": true,
+    "app.js": {
+      "status": 200,
+      "mime": "application/javascript; charset=UTF-8",
+      "cache": "no-store",
+      "hasCsp": true,
+      "servedBy": "Netlify",
+      "sha256": "6dbfd1a6c78f8329942db267a4f711496dea3c194075cd43c0c02d634b11f47d"
+    },
+    "telas.js": {
+      "status": 200,
+      "mime": "application/javascript; charset=UTF-8",
+      "cache": "no-store",
+      "hasCsp": true,
+      "servedBy": "Netlify",
+      "sha256": "b6c61a0ecd03b3dc69f96d166531efcb6770ceaf05f546e14a09a2ae9d1c3803"
+    },
+    "resumo.js": {
+      "status": 200,
+      "mime": "application/javascript; charset=UTF-8",
+      "cache": "no-store",
+      "hasCsp": true,
+      "servedBy": "Netlify",
+      "sha256": "f1abb0799d50f3cde51c625c6868205c1bb1c7d343b4a66dba3609491e727881"
+    }
+  },
+  "health": 200,
+  "stripe": {
+    "status": 200,
+    "sandbox": true,
+    "mercado": "BR",
+    "ofertas": 8
+  },
+  "manifest": {
+    "status": 200,
+    "mime": "application/manifest+json",
+    "cache": "no-store",
+    "hasCsp": true,
+    "servedBy": "Netlify",
+    "sha256": "d7dde1c15d5bf349af3867f2498476e33541e3cd7fb8aa5590ed8464cc04c735",
+    "app": {
+      "id": "/",
+      "scope": "/",
+      "start": "/",
+      "display": "standalone",
+      "icons": [
+        {
+          "sizes": "192x192",
+          "status": 200,
+          "mime": "image/png",
+          "cache": "no-store",
+          "hasCsp": true,
+          "servedBy": "Netlify",
+          "sha256": "c70a5708e434a25686117b5662bbccf5a4a17f8b6b03a37944782381860533ef"
+        },
+        {
+          "sizes": "512x512",
+          "status": 200,
+          "mime": "image/png",
+          "cache": "no-store",
+          "hasCsp": true,
+          "servedBy": "Netlify",
+          "sha256": "3a7298e6b91998176c4e6c311de1feb8258132af800cc0ff01bf4fcc20d21ffc"
+        }
+      ]
+    }
+  },
+  "googleDisabled": 404,
+  "failures": []
+}

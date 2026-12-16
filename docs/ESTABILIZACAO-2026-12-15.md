@@ -118,6 +118,10 @@ O bot oficial passou a usar `https://yfinnance.ytech.app.br/api/telegram/webhook
 
 A entrada pública abriu no Chrome pelo domínio oficial. A fila foi concluída com custo adicional de R$ 0. A evidência técnica do deploy, DNS, certificado, integrações e resguardo tem SHA-256 `ac9e76f3af939d2d7f709000bd0c793b56d97e9798030240313f40994c345b2f`. [Evidência de produção](evidencias/estabilizacao-2026-12-15/netlify-prd-infra-2026-12-15.json)
 
+## Candidato yFinnance Desktop e entrada com Google
+
+A revisão `417a9ba` está em homologação e tem seu próprio registro de aceite para a fila de produção. [Revisão, artefato e evidências](evidencias/desktop-google-2026-12-15/aceite.md)
+
 Os webhooks de Telegram e Stripe sandbox usam o domínio pago de HML. A troca no Stripe preservou o endpoint `we_1Uk6Nl2MjwEX0arvh1pIfSoY`, a versão da API, a assinatura e os dez tipos de evento. O painel do Stripe confirmou a reentrega manual da fixture R3 às 14h51 de 15 de dezembro, direcionada somente a esse endpoint, com HTTP 200 e `recebido: true`. Antes do corte, o bot oficial e o webhook Stripe live apontavam para o alias Vercel de PRD. Os projetos e a reversão continuam separados.
 
 - [Matriz funcional de referência](evidencias/lancamento-2026-12-07/matriz-funcional-r9.md)

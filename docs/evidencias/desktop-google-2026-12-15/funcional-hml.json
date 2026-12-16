@@ -1,0 +1,261 @@
+{
+  "environment": "homologacao",
+  "code": "5be6e4306c41ccf76914cb2d379e50bd89a6da76",
+  "netlifyDeploy": "6b21fafffd6730c757ee1246",
+  "functionSha256": "d4e7c9de5340a0a591381b34d9a89c3002dc0c9594e1caad6319d12cb7fe60c2",
+  "browser": {
+    "utc": "2026-12-16T02:45:00.995Z",
+    "scenarios": [
+      {
+        "browser": "msedge",
+        "entryMs": 4951,
+        "loginMs": 7090,
+        "relaunchMs": 36248,
+        "installCriteria": true,
+        "firstApiOnRelaunch": "refresh",
+        "refreshedCookieBoundToTenant": true,
+        "width375NoOverflow": true,
+        "logout": true,
+        "headless": true
+      },
+      {
+        "browser": "chrome",
+        "entryMs": 8514,
+        "loginMs": 6901,
+        "relaunchMs": 27309,
+        "installCriteria": true,
+        "firstApiOnRelaunch": "refresh",
+        "refreshedCookieBoundToTenant": true,
+        "width375NoOverflow": true,
+        "logout": true,
+        "headless": true
+      }
+    ],
+    "apiStatuses": {
+      "msedge": [
+        {
+          "route": "/api/auth/estado",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/refresh",
+          "status": 401
+        },
+        {
+          "route": "/api/auth/login",
+          "status": 200
+        },
+        {
+          "route": "/api/base",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/refresh",
+          "status": 200
+        },
+        {
+          "route": "/api/base",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/eu",
+          "status": 200
+        },
+        {
+          "route": "/api/entrada/resumo",
+          "status": 200
+        },
+        {
+          "route": "/api/assistente",
+          "status": 200
+        },
+        {
+          "route": "/api/assistente",
+          "status": 200
+        },
+        {
+          "route": "/api/relatorios/receita_para_categoria",
+          "status": 200
+        },
+        {
+          "route": "/api/contas",
+          "status": 200
+        },
+        {
+          "route": "/api/orcamentos",
+          "status": 200
+        },
+        {
+          "route": "/api/transacoes",
+          "status": 200
+        },
+        {
+          "route": "/api/relatorios/serie_temporal",
+          "status": 200
+        },
+        {
+          "route": "/api/relatorios/por_categoria",
+          "status": 200
+        },
+        {
+          "route": "/api/relatorios/por_categoria",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/logout",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/estado",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/refresh",
+          "status": 401
+        }
+      ],
+      "chrome": [
+        {
+          "route": "/api/auth/estado",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/refresh",
+          "status": 401
+        },
+        {
+          "route": "/api/auth/login",
+          "status": 200
+        },
+        {
+          "route": "/api/base",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/refresh",
+          "status": 200
+        },
+        {
+          "route": "/api/base",
+          "status": 200
+        },
+        {
+          "route": "/api/entrada/resumo",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/eu",
+          "status": 200
+        },
+        {
+          "route": "/api/assistente",
+          "status": 200
+        },
+        {
+          "route": "/api/assistente",
+          "status": 200
+        },
+        {
+          "route": "/api/contas",
+          "status": 200
+        },
+        {
+          "route": "/api/transacoes",
+          "status": 200
+        },
+        {
+          "route": "/api/orcamentos",
+          "status": 200
+        },
+        {
+          "route": "/api/relatorios/receita_para_categoria",
+          "status": 200
+        },
+        {
+          "route": "/api/relatorios/serie_temporal",
+          "status": 200
+        },
+        {
+          "route": "/api/relatorios/por_categoria",
+          "status": 200
+        },
+        {
+          "route": "/api/relatorios/por_categoria",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/logout",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/estado",
+          "status": 200
+        },
+        {
+          "route": "/api/auth/refresh",
+          "status": 401
+        }
+      ]
+    },
+    "syntheticTenantsRemoved": 2
+  },
+  "data": {
+    "utc": "2026-12-16T02:48:05.470Z",
+    "cases": {
+      "sameTenant": 200,
+      "crossTenant": 401,
+      "anonymous": 401,
+      "imported": 1,
+      "exportWithImportedEntry": true,
+      "portalWithoutStripeCustomer": 409
+    },
+    "apiStatuses": [
+      {
+        "method": "POST",
+        "route": "/auth/login",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "route": "/contas",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "route": "/contas",
+        "status": 401
+      },
+      {
+        "method": "GET",
+        "route": "/contas",
+        "status": 401
+      },
+      {
+        "method": "POST",
+        "route": "/cobranca/portal",
+        "status": 409
+      },
+      {
+        "method": "POST",
+        "route": "/importar/upload",
+        "status": 201
+      },
+      {
+        "method": "POST",
+        "route": "/importar/previa",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "route": "/importar/confirmar",
+        "status": 201
+      },
+      {
+        "method": "POST",
+        "route": "/exportar",
+        "status": 201
+      }
+    ],
+    "syntheticTenantsRemoved": 2
+  }
+}

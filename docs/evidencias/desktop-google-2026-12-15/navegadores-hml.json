@@ -1,0 +1,406 @@
+{
+  "revision": "417a9ba43e17d874ed8d1be88985d1818f885a98",
+  "deploy": "6b21feb7e5f08447d162c794",
+  "origin": "https://yfinnance-hml.ytech.app.br",
+  "utc": "2026-12-16T03:00:54.786Z",
+  "sandbox": true,
+  "browsers": [
+    {
+      "browser": "msedge",
+      "entryMs": 12609,
+      "loginShellMs": 6912,
+      "loginReportsMs": 21811,
+      "loginLoadingVisible": true,
+      "loginOpening": {
+        "firstApi": "/api/auth/estado",
+        "authEuRequests": 0,
+        "assistantRequests": 1,
+        "telegramAvailable": false,
+        "telegramIconVisible": false,
+        "usedSessionName": true
+      },
+      "relaunchShellMs": 8756,
+      "relaunchReportsMs": 16223,
+      "relaunchLoadingVisible": true,
+      "relaunchOpening": {
+        "firstApi": "/api/auth/refresh",
+        "authEuRequests": 0,
+        "assistantRequests": 1,
+        "telegramAvailable": false,
+        "telegramIconVisible": false,
+        "usedSessionName": true
+      },
+      "installCriteria": true,
+      "firstApiOnRelaunch": "refresh",
+      "refreshedCookieBoundToTenant": true,
+      "width375NoOverflow": true,
+      "logout": true,
+      "headless": true
+    },
+    {
+      "browser": "chrome",
+      "entryMs": 4763,
+      "loginShellMs": 6980,
+      "loginReportsMs": 14209,
+      "loginLoadingVisible": true,
+      "loginOpening": {
+        "firstApi": "/api/auth/estado",
+        "authEuRequests": 0,
+        "assistantRequests": 1,
+        "telegramAvailable": false,
+        "telegramIconVisible": false,
+        "usedSessionName": true
+      },
+      "relaunchShellMs": 7742,
+      "relaunchReportsMs": 14993,
+      "relaunchLoadingVisible": true,
+      "relaunchOpening": {
+        "firstApi": "/api/auth/refresh",
+        "authEuRequests": 0,
+        "assistantRequests": 1,
+        "telegramAvailable": false,
+        "telegramIconVisible": false,
+        "usedSessionName": true
+      },
+      "installCriteria": true,
+      "firstApiOnRelaunch": "refresh",
+      "refreshedCookieBoundToTenant": true,
+      "width375NoOverflow": true,
+      "logout": true,
+      "headless": true
+    }
+  ],
+  "browserApi": {
+    "msedge": [
+      {
+        "phase": "password",
+        "route": "/api/auth/estado",
+        "status": 200,
+        "ttfbMs": 6240
+      },
+      {
+        "phase": "password",
+        "route": "/api/auth/refresh",
+        "status": 401,
+        "ttfbMs": 5528
+      },
+      {
+        "phase": "password",
+        "route": "/api/auth/login",
+        "status": 200,
+        "ttfbMs": 3600
+      },
+      {
+        "phase": "password",
+        "route": "/api/base",
+        "status": 200,
+        "ttfbMs": 3270
+      },
+      {
+        "phase": "password",
+        "route": "/api/entrada/resumo",
+        "status": 200,
+        "ttfbMs": 2596
+      },
+      {
+        "phase": "password",
+        "route": "/api/assistente",
+        "status": 200,
+        "ttfbMs": 6192
+      },
+      {
+        "phase": "password",
+        "route": "/api/relatorios/por_categoria",
+        "status": 200,
+        "ttfbMs": 9546
+      },
+      {
+        "phase": "password",
+        "route": "/api/relatorios/serie_temporal",
+        "status": 200,
+        "ttfbMs": 13573
+      },
+      {
+        "phase": "password",
+        "route": "/api/transacoes",
+        "status": 200,
+        "ttfbMs": 13640
+      },
+      {
+        "phase": "password",
+        "route": "/api/relatorios/receita_para_categoria",
+        "status": 200,
+        "ttfbMs": 13806
+      },
+      {
+        "phase": "password",
+        "route": "/api/contas",
+        "status": 200,
+        "ttfbMs": 14056
+      },
+      {
+        "phase": "password",
+        "route": "/api/orcamentos",
+        "status": 200,
+        "ttfbMs": 14297
+      },
+      {
+        "phase": "password",
+        "route": "/api/relatorios/por_categoria",
+        "status": 200,
+        "ttfbMs": 14894
+      },
+      {
+        "phase": "resume",
+        "route": "/api/auth/refresh",
+        "status": 200,
+        "ttfbMs": 3617
+      },
+      {
+        "phase": "resume",
+        "route": "/api/base",
+        "status": 200,
+        "ttfbMs": 3426
+      },
+      {
+        "phase": "resume",
+        "route": "/api/entrada/resumo",
+        "status": 200,
+        "ttfbMs": 2817
+      },
+      {
+        "phase": "resume",
+        "route": "/api/relatorios/serie_temporal",
+        "status": 200,
+        "ttfbMs": 3351
+      },
+      {
+        "phase": "resume",
+        "route": "/api/relatorios/receita_para_categoria",
+        "status": 200,
+        "ttfbMs": 3409
+      },
+      {
+        "phase": "resume",
+        "route": "/api/contas",
+        "status": 200,
+        "ttfbMs": 3422
+      },
+      {
+        "phase": "resume",
+        "route": "/api/transacoes",
+        "status": 200,
+        "ttfbMs": 3659
+      },
+      {
+        "phase": "resume",
+        "route": "/api/relatorios/por_categoria",
+        "status": 200,
+        "ttfbMs": 4147
+      },
+      {
+        "phase": "resume",
+        "route": "/api/orcamentos",
+        "status": 200,
+        "ttfbMs": 4300
+      },
+      {
+        "phase": "resume",
+        "route": "/api/assistente",
+        "status": 200,
+        "ttfbMs": 5215
+      },
+      {
+        "phase": "resume",
+        "route": "/api/relatorios/por_categoria",
+        "status": 200,
+        "ttfbMs": 7463
+      },
+      {
+        "phase": "resume",
+        "route": "/api/auth/logout",
+        "status": 200,
+        "ttfbMs": 2798
+      },
+      {
+        "phase": "resume",
+        "route": "/api/auth/estado",
+        "status": 200,
+        "ttfbMs": 2048
+      },
+      {
+        "phase": "resume",
+        "route": "/api/auth/refresh",
+        "status": 401,
+        "ttfbMs": 1419
+      }
+    ],
+    "chrome": [
+      {
+        "phase": "password",
+        "route": "/api/auth/estado",
+        "status": 200,
+        "ttfbMs": 2047
+      },
+      {
+        "phase": "password",
+        "route": "/api/auth/refresh",
+        "status": 401,
+        "ttfbMs": 1414
+      },
+      {
+        "phase": "password",
+        "route": "/api/auth/login",
+        "status": 200,
+        "ttfbMs": 3678
+      },
+      {
+        "phase": "password",
+        "route": "/api/base",
+        "status": 200,
+        "ttfbMs": 3260
+      },
+      {
+        "phase": "password",
+        "route": "/api/entrada/resumo",
+        "status": 200,
+        "ttfbMs": 3356
+      },
+      {
+        "phase": "password",
+        "route": "/api/relatorios/serie_temporal",
+        "status": 200,
+        "ttfbMs": 3374
+      },
+      {
+        "phase": "password",
+        "route": "/api/transacoes",
+        "status": 200,
+        "ttfbMs": 3494
+      },
+      {
+        "phase": "password",
+        "route": "/api/relatorios/receita_para_categoria",
+        "status": 200,
+        "ttfbMs": 3524
+      },
+      {
+        "phase": "password",
+        "route": "/api/contas",
+        "status": 200,
+        "ttfbMs": 3572
+      },
+      {
+        "phase": "password",
+        "route": "/api/relatorios/por_categoria",
+        "status": 200,
+        "ttfbMs": 3964
+      },
+      {
+        "phase": "password",
+        "route": "/api/orcamentos",
+        "status": 200,
+        "ttfbMs": 4242
+      },
+      {
+        "phase": "password",
+        "route": "/api/assistente",
+        "status": 200,
+        "ttfbMs": 5186
+      },
+      {
+        "phase": "password",
+        "route": "/api/relatorios/por_categoria",
+        "status": 200,
+        "ttfbMs": 7232
+      },
+      {
+        "phase": "resume",
+        "route": "/api/auth/refresh",
+        "status": 200,
+        "ttfbMs": 3329
+      },
+      {
+        "phase": "resume",
+        "route": "/api/base",
+        "status": 200,
+        "ttfbMs": 3176
+      },
+      {
+        "phase": "resume",
+        "route": "/api/relatorios/serie_temporal",
+        "status": 200,
+        "ttfbMs": 3384
+      },
+      {
+        "phase": "resume",
+        "route": "/api/contas",
+        "status": 200,
+        "ttfbMs": 3441
+      },
+      {
+        "phase": "resume",
+        "route": "/api/entrada/resumo",
+        "status": 200,
+        "ttfbMs": 3479
+      },
+      {
+        "phase": "resume",
+        "route": "/api/relatorios/receita_para_categoria",
+        "status": 200,
+        "ttfbMs": 3487
+      },
+      {
+        "phase": "resume",
+        "route": "/api/transacoes",
+        "status": 200,
+        "ttfbMs": 3583
+      },
+      {
+        "phase": "resume",
+        "route": "/api/relatorios/por_categoria",
+        "status": 200,
+        "ttfbMs": 4017
+      },
+      {
+        "phase": "resume",
+        "route": "/api/orcamentos",
+        "status": 200,
+        "ttfbMs": 4084
+      },
+      {
+        "phase": "resume",
+        "route": "/api/assistente",
+        "status": 200,
+        "ttfbMs": 5037
+      },
+      {
+        "phase": "resume",
+        "route": "/api/relatorios/por_categoria",
+        "status": 200,
+        "ttfbMs": 7249
+      },
+      {
+        "phase": "resume",
+        "route": "/api/auth/logout",
+        "status": 200,
+        "ttfbMs": 2723
+      },
+      {
+        "phase": "resume",
+        "route": "/api/auth/estado",
+        "status": 200,
+        "ttfbMs": 1986
+      },
+      {
+        "phase": "resume",
+        "route": "/api/auth/refresh",
+        "status": 401,
+        "ttfbMs": 1381
+      }
+    ]
+  },
+  "isolation": {},
+  "dataApi": [],
+  "cleanup": 1
+}
