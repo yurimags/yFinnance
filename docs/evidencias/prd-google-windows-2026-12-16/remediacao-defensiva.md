@@ -18,9 +18,27 @@ Passaram 52 regressões locais integradas e 40 verificações de log, resposta d
 
 A promoção usou o mesmo ZIP aprovado em HML. Em produção, a verificação pública confirmou saúde 200, catálogo live com oito ofertas, OAuth habilitado, página de privacidade e download do instalador existente. Os testes financeiros desta etapa se limitaram à consulta de catálogo no sandbox e à validação do modo esperado do catálogo público em PRD. Nenhum checkout ou cobrança foi criado.
 
+## Cota de início do Google
+
+Foram aprovados 55 testes locais com PostgreSQL e TLS, incluindo concorrência, cota por rede, isolamento entre redes, OAuth web e Windows e migração 019 para 020. A cota usa a origem fornecida pela Netlify, separa web e Windows e registra somente um pseudônimo rotativo por ambiente no PostgreSQL. O endereço IP bruto fica fora do armazenamento e dos logs da aplicação.
+
+| Item | Identificação |
+| --- | --- |
+| Revisão da cota | b417e6e16ce10a130c20c9c421ceef45fda24939 |
+| ZIP comum HML e PRD, SHA-256 | 11282035c4f6af68afb210adacc7e6abd828e3769b6313fa160338cfef52ef66 |
+| HML em que a cota passou | 6b22b257612595edfea7e82d |
+| PRD da cota | 6b22b35d9054c8cf7bf475a9 |
+| Reversão HML compatível com 020 | 6b22b1d9b93ccb5197b5f8f2 |
+| Reversão PRD compatível com 020 | 6b22b31c29b84b144038d21c |
+| Migração 020, SHA-256 | 3e7ec36bf8f2a50f61c9d1a2215f8353897a8aef859aba56e138800829f30a85 |
+
+Cada ambiente recebeu a migração 020 após a verificação de um resguardo autenticado da versão 019 e da versão de transição compatível com os dois esquemas. O QA de HML confirmou o início web 200 e o início Windows 303, PKCE e o callback exclusivo do domínio. Os testes observaram o início do fluxo. A autenticação de uma conta Google e o limite de cota em tráfego hospedado ficaram fora desse ensaio. O registro 020 foi conferido em ambos os bancos. O smoke de produção verificou saúde, política, catálogo e instalador publicado.
+
 ## Windows
 
-A revisão 676ac69 acrescenta a escolha explícita de apagar o perfil local durante a desinstalação e restringe subframes e permissões especiais do WebView2. Os ensaios locais do executável HML confirmaram perfil ocupado, limpeza exclusiva do ambiente, repetição segura e recusa de caminhos redirecionados. O pacote HML examinado tem SHA-256 66cee1e2e882b388d4470f22c595fa85f7d0354979044605c158faf23235ce2d.
+A revisão 676ac69 acrescenta a escolha explícita de apagar o perfil local durante a desinstalação e restringe subframes e permissões especiais do WebView2. Os ensaios locais do executável HML confirmaram perfil ocupado, limpeza exclusiva do ambiente, repetição segura e recusa de caminhos redirecionados. A versão 0.1.1 abriu a janela e navegou em HML. O ciclo do instalador exato em modo silencioso passou na instalação, na remoção com preservação do perfil local e na reversão à versão 0.1.0. A confirmação interativa de apagar ficou pendente em um perfil Windows separado, com a rotina de limpeza verificada em perfis sintéticos.
+
+O pacote HML examinado tem SHA-256 66cee1e2e882b388d4470f22c595fa85f7d0354979044605c158faf23235ce2d e ficou disponível no deploy 6b22b394e6896bf0599a430a. O site publicou também a procedência do pacote, com revisão, checksum e estado da assinatura. Esse deploy usa o mesmo ZIP da cota de produção.
 
 A compilação PRD de teste encontrou um bloqueio do Controle de Aplicativos do Windows, confirmado pelos eventos 3033 e 3077. A proteção ficou ativa. O instalador que continua em produção tem SHA-256 fe89f727d9d34ee816209a721b274fc1e28debfbacdc15a6ea96ee25b89d01b5. Seu histórico de origem e implantação está registrado no [aceite anterior](aceite.md) e na [auditoria](auditoria-defensiva.md).
 
