@@ -802,18 +802,31 @@ function entradaComGoogle({ cadastroDisponivel, disponivel, ocupado }) {
       status.textContent = '';
     }
   }, { secundario: true, largo: true }) : null;
+  if (botao) {
+    botao.classList.add('acao--google');
+    botao.prepend(el('img', { src: '/google-g.png', alt: '', width: 20, height: 20 }));
+  }
   return { bloco: el('div', { class: 'google-entrada' }, [botao, status, cancelar, erro]), botao };
 }
 
-function downloadWindowsHml() {
-  if (location.origin !== 'https://yfinnance-hml.ytech.app.br' || usaJanelaWindows()) return null;
-  if (document.querySelector('meta[name="yf-windows-installer"]')?.content !== 'available') return null;
+function downloadWindows() {
+  if (usaJanelaWindows()) return null;
+  const publicacao = document.querySelector('meta[name="yf-windows-installer"]')?.content;
+  const homologacao = location.origin === 'https://yfinnance-hml.ytech.app.br' && publicacao === 'available';
+  const producao = location.origin === 'https://yfinnance.ytech.app.br' && publicacao === 'production';
+  if (!homologacao && !producao) return null;
   return el('div', { class: 'instalacao-na-entrada' }, [
     el('a', {
-      class: 'acao acao--secundaria', href: '/downloads/yFinnance-HML-Setup-x64.exe', download: '',
-      texto: t('Baixar yFinnance para Windows (HML)', 'Download yFinnance for Windows (staging)'),
-    }),
-    el('p', { class: 'acesso-status', texto: t('Instalador de teste sem assinatura digital.', 'Unsigned test installer.') }),
+      class: 'acao acao--secundaria acao--baixar-windows',
+      href: homologacao ? '/downloads/yFinnance-HML-Setup-x64.exe' : '/downloads/yFinnance-Setup-x64.exe',
+      download: '',
+    }, [
+      icone('importar'),
+      el('span', { texto: homologacao
+        ? t('Baixar yFinnance para Windows (HML)', 'Download yFinnance for Windows (staging)')
+        : t('Baixar yFinnance para Windows', 'Download yFinnance for Windows') }),
+    ]),
+    homologacao ? el('p', { class: 'acesso-status', texto: t('Instalador de teste sem assinatura digital.', 'Unsigned test installer.') }) : null,
   ]);
 }
 
@@ -890,7 +903,7 @@ function telaDeEntrada({ criar, googleDisponivel }) {
         texto: t('Criar conta', 'Create account'),
       }) : null,
       el('div', { class: 'instalacao-na-entrada' }, [botaoDeInstalacao()]),
-      downloadWindowsHml(),
+      downloadWindows(),
       el('p', { class: 'entrar__rodape', texto: t('Seu dinheiro com mais clareza.', 'See your finances more clearly.') }),
     ]),
   ]);
@@ -1138,7 +1151,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
           subtitulos[etapa] ? el('p', { class: 'cadastro__subtitulo', texto: subtitulos[etapa] }) : null,
           formulario,
           el('div', { class: 'instalacao-na-entrada' }, [botaoDeInstalacao()]),
-          entrando ? downloadWindowsHml() : null,
+          entrando ? downloadWindows() : null,
         ]),
       ]),
     ]),

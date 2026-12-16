@@ -15,7 +15,7 @@ function locksControlados() {
 }
 
 function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agendar,cancelarAgenda=clearTimeout,
- busca,fragmento='',armazenamentoLocal=new Map(),aoIniciarApp}={}) {
+ busca,fragmento='',origem='https://exemplo.test',publicacaoWindows,armazenamentoLocal=new Map(),aoIniciarApp}={}) {
  const original=fs.readFileSync(new URL('../src/web/app.js',import.meta.url),'utf8');
  const idioma=fs.readFileSync(new URL('../src/web/idioma.js',import.meta.url),'utf8').replace(/^export /gm,'');
  const desktop=fs.readFileSync(new URL('../src/web/desktop-windows.js',import.meta.url),'utf8')
@@ -30,6 +30,7 @@ function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agenda
   contains(no){return no===this||descendentes(this.filhos).includes(no);},
   querySelector(seletor){
    if(seletor==='[data-repetir-navegacao]:focus')return this.contains(foco)&&foco?.attrs?.['data-repetir-navegacao']===''?foco:null;
+   if(seletor.startsWith('.'))return descendentes(this.filhos).find(no=>no.attrs?.class?.split(' ').includes(seletor.slice(1)))??null;
    return descendentes(this.filhos).find(no=>no.tag===seletor||'#'+no.attrs?.id===seletor)??null;
   },
   focus(){foco=this;}};
@@ -38,18 +39,22 @@ function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agenda
  const eventos=new WeakMap();
  const enderecos=[];
  const el=(tag,attrs={},filhos=[])=>({tag,attrs,filhos,setAttribute(k,v){this.attrs[k]=v;},focus(){foco=this;},
+  classList:{add(nome){attrs.class=[attrs.class,nome].filter(Boolean).join(' ');}},
   append(...nos){this.filhos.push(...nos);},
+  prepend(...nos){this.filhos.unshift(...nos);},
   addEventListener(tipo,fn){if(tipo==='submit')eventos.set(this,fn);}});
  const contexto={URL,URLSearchParams,Date,AbortController,AbortSignal,DOMException,Promise,JSON,console,
   setTimeout:agendar??((fn,ms)=>setTimeout(fn,Math.min(ms,25))),clearTimeout:cancelarAgenda,
   criarRenovacao:(fn,opcoes)=>criarRenovacao(fn,{...opcoes,esperaMs:20}),
   fetch:buscar,navigator:{locks},ROTA_PADRAO:'resumo',
-  location:{search:busca??(tenant===null?'':'?conta='+tenant),hash:fragmento,pathname:'/',origin:'https://exemplo.test',
+  location:{search:busca??(tenant===null?'':'?conta='+tenant),hash:fragmento,pathname:'/',origin:origem,
    reload(){recargas++;},assign(destino){enderecos.push(destino);}},
   history:{replaceState(_estado,_titulo,destino){enderecos.push(destino);}},sessionStorage:{getItem:k=>armazenado.get(k)??null,setItem:(k,v)=>armazenado.set(k,v),removeItem:k=>armazenado.delete(k)},
   localStorage:{getItem:k=>k==='yfinnance.idioma'?idiomaSalvo:armazenamentoLocal.get(k)??null,setItem:(k,v)=>armazenamentoLocal.set(k,v),removeItem:k=>armazenamentoLocal.delete(k)},
   document:{documentElement:{},createElement:el,body:{classList:{add(){},remove(){},contains(){return false;}}},get activeElement(){return foco;},
-   getElementById:id=>id==='navegacao-status'?estadoDaNavegacao:area,querySelector(){return area;}},
+   getElementById:id=>id==='navegacao-status'?estadoDaNavegacao:area,querySelector(seletor){
+    if(seletor==='meta[name="yf-windows-installer"]')return publicacaoWindows?{content:publicacaoWindows}:null;
+    return area;}},
   window:{scrollTo(){}},TELAS:telas,resolverRota:nome=>({area:nome,tela:nome}),
   fecharModal(){},marcarArea(){},resetarIndice(){},atalhosDaArea(){return null;},atualizarAbas(){},
   aplicar(){},aviso(){},lerPreferencia(){return 'claro';},CHAVE:'tema',
@@ -376,6 +381,10 @@ test('a reabertura esquece a rota após sessão inválida e preserva o marcador 
       assert.deepEqual(pedidos, ['/api/t/teste-a/auth/refresh', '/api/cadastro/oferta']);
       assert.equal(armazenamentoLocal.size, 0);
       assert.match(exibido, /Entrar com Google/);
+      const google = pagina.area.querySelector('.acao--google');
+      assert.equal(google.attrs.texto, 'Entrar com Google');
+      assert.equal(google.filhos[0].attrs.src, '/google-g.png');
+      assert.equal(google.filhos[0].attrs.alt, '');
       assert.doesNotMatch(exibido, /Criar conta/);
     }
     assert.deepEqual(pagina.enderecos, []);
@@ -400,6 +409,31 @@ test('retornos de Checkout e falha Google têm prioridade sobre a rota lembrada'
   assert.deepEqual(semVinculo.enderecos, ['/']);
   assert.deepEqual(pedidos, ['/api/cadastro/oferta']);
   assert.equal(armazenamentoLocal.get('yfinnance.conta'), 'teste-a');
+});
+
+test('a entrada oferece somente o instalador aprovado para a origem e publicação correspondentes', async () => {
+  const hml = 'https://yfinnance-hml.ytech.app.br';
+  const prd = 'https://yfinnance.ytech.app.br';
+  for (const [origem, publicacaoWindows, arquivo] of [
+    [hml, 'available', 'yFinnance-HML-Setup-x64.exe'],
+    [prd, 'production', 'yFinnance-Setup-x64.exe'],
+    [hml, 'production'], [prd, 'available'], [prd], ['https://preview.test', 'production'],
+  ]) {
+    const pagina = appReal({
+      tenant: null, origem, publicacaoWindows,
+      buscar: async () => Response.json({ cadastro_disponivel: false }),
+    });
+    await pagina.app.iniciar();
+    const link = pagina.area.querySelector('.acao--baixar-windows');
+    if (arquivo) {
+      assert.equal(link.attrs.href, '/downloads/' + arquivo);
+      assert.equal(link.attrs.download, '');
+      const rotulo = link.filhos[1].attrs.texto;
+      assert.equal(rotulo.includes('(HML)'), origem === hml);
+    } else {
+      assert.equal(link, null);
+    }
+  }
 });
 
 test('navegação pendente avisa imediatamente e mantém os dados até o último destino', async () => {

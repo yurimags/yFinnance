@@ -83,7 +83,28 @@ body.sem-casca .principal { margin-left: 0; }
 .entrada-conta .acao { margin-top: 6px; }
 .entrada-conta .google-entrada .acao { margin-top: 0; }
 .google-entrada, .instalacao-na-entrada { display: grid; gap: 8px; }
+@font-face {
+  font-family: 'Google Sans';
+  src: url('/fontes/google-sans-medium-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+.acao.acao--google {
+  padding-inline: 12px;
+  gap: 10px;
+  border: 1px solid #747775;
+  background: #fff;
+  color: #1f1f1f;
+  font: 500 14px/20px 'Google Sans', Arial, sans-serif;
+  letter-spacing: normal;
+}
+.acao.acao--google:hover:not(:disabled) { border-color: #1f1f1f; }
+.acao.acao--google:disabled { opacity: 1; color: #595959; border-color: #b5b5b5; }
+.acao--google img { flex: none; object-fit: contain; }
 .instalacao-na-entrada { margin-block-start: 16px; }
+.acao--baixar-windows { padding-inline: 14px; text-align: center; }
+.acao--baixar-windows svg { flex: none; }
 .instalacao-na-entrada:has(> .instalar-app[hidden]) { display: none; }
 .acao.instalar-app[hidden], [role='status'].acesso-status:empty { display: none; }
 .acesso-status { margin: 0; color: var(--texto-medio); }

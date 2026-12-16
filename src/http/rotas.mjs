@@ -50,6 +50,7 @@ const ESTATICOS = new Map([
   ['/estilo.css', { arquivo: 'estilo.css', tipo: 'text/css; charset=utf-8' }],
   ['/fontes.css', { arquivo: 'fontes.css', tipo: 'text/css; charset=utf-8' }],
   ['/favicon.svg', { arquivo: 'favicon.svg', tipo: 'image/svg+xml' }],
+  ['/google-g.png', { arquivo: 'google-g.png', tipo: 'image/png' }],
   ['/manifest.webmanifest', { arquivo: 'manifest.webmanifest', tipo: 'application/manifest+json' }],
   ['/icone-192.png', { arquivo: 'icone-192.png', tipo: 'image/png' }],
   ['/icone-512.png', { arquivo: 'icone-512.png', tipo: 'image/png' }],

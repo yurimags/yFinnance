@@ -152,8 +152,8 @@ test('DoD — nenhuma URL externa no código, fora das saídas declaradas', () =
     // Literais usados para validar a navegação OAuth e o retorno ao executável.
     ['src/http/rotas.mjs', /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?$/],
     ['src/http/google.mjs', /^http:\/\/127\\\\\.0\\\\\.0\\\\\.1:\(\[1-9\]\[0-9\]\{3,4\}$/],
-    // O app compara origens antes de navegar ao Google, ao Checkout ou de oferecer o instalador HML.
-    ['src/web/app.js', /^https:\/\/(?:accounts\.google\.com|checkout\.stripe\.com|yfinnance-hml\.ytech\.app\.br|yfinnance\.vercel\.app|yfinnance-stripe-preview\.vercel\.app\/\?cadastro=1)$/],
+    // O app compara origens antes de navegar ao Google, ao Checkout ou de oferecer o instalador do ambiente.
+    ['src/web/app.js', /^https:\/\/(?:accounts\.google\.com|checkout\.stripe\.com|yfinnance(?:-hml)?\.ytech\.app\.br|yfinnance\.vercel\.app|yfinnance-stripe-preview\.vercel\.app\/\?cadastro=1)$/],
     ['src/web/favicon.svg', /www\.w3\.org/],
     ['src/web/componentes.js', /www\.w3\.org\/2000\/svg/],
     // O grão do substrato é um `data:image/svg+xml` embutido, e SVG inline
@@ -752,8 +752,9 @@ test('CASCA — o tema antigo saiu', () => {
 test('FONTES — a voz da identidade é servida por este processo', () => {
   const dir = path.join(RAIZ, 'src', 'web', 'fontes');
   const arquivos = fs.readdirSync(dir).filter((n) => n.endsWith('.woff2'));
-  // Duas famílias variáveis, cada uma com latin e latin-ext locais.
-  assert.equal(arquivos.length, 4, 'dois subsets de cada família aprovada');
+  // Duas famílias variáveis da identidade e um subset do botão Google.
+  assert.equal(arquivos.length, 5, 'subsets das famílias aprovadas');
+  assert.ok(arquivos.includes('google-sans-medium-latin.woff2'));
 
   // Cada família e seus dois subsets. O `latin-ext` não é opcional: sem ele
   // os glifos de português caem para a pilha do sistema NO MEIO de uma palavra
