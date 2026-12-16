@@ -1,0 +1,19 @@
+{
+  "domain": "yfinnance.ytech.app.br",
+  "deploy": "6b22a133cb6a556fb07c4fa3",
+  "webStart": 200,
+  "desktopStart": 303,
+  "provider": "https://accounts.google.com/o/oauth2/v2/auth",
+  "scope": "openid",
+  "callback": "https://yfinnance.ytech.app.br/api/cadastro/google/retorno",
+  "webCancel": 303,
+  "desktopCancel": 303,
+  "desktopLoopbackOnly": true,
+  "statesConsumed": true,
+  "secureCookies": true,
+  "alternateWithoutOAuth": true,
+  "health": 200,
+  "stripeMode": "live read-only",
+  "stripeOfferCount": 8,
+  "authenticationResponseTest": "cancelamento sem conta; autorização real é separada"
+}

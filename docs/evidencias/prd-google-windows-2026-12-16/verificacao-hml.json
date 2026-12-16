@@ -1,0 +1,26 @@
+{
+  "domain": "yfinnance-hml.ytech.app.br",
+  "site": "317d02ed-6db1-4761-b2f9-77fcdccf676b",
+  "deploy": "6b22a0fc196e6a1853bbdff8",
+  "previous": "6b229d07786a7b5f9b213137",
+  "commit": "d77dd1a2c0302aa1313917135254434adae31ed6",
+  "zipSHA256": "ea6b064bf328b957f2cec18e0cccdfaf8674dd033ad2c4032d21950d7f992fdc",
+  "headersSHA256": "72032a6ee3c56d9c97ced23a1c06e72adf7736b7838304cc900c720a4497077e",
+  "draft": false,
+  "state": "ready",
+  "assets": {
+    "src/web/app.js": "506ff38726aeecbcde53815e64dd748652ee38ad771f601fd9d513855f9ee32e",
+    "src/web/casca.css": "5f7bdd4e3290f11b022b68b33e16e1fb833371489fc0302456caf5e8e1830912",
+    "src/web/privacidade.css": "2866202d50fc69971af574dde1da960f119fb6c3ab8e8ebba9787b896b0c9d46",
+    "src/web/privacidade.html": "88e7a2d3b9597860d52737c4b80a3191354e67bc97a6dce4882d7270543b0e1f"
+  },
+  "homeSHA256": "e703292dfd3fca124b28f55a3a13d7b16de8910f07fdbbb694b23649e6a92e42",
+  "installerSHA256": "fff21c8e1718d08daaf1625b8f0fd0e07227840ad89ba868645f18f616383cfd",
+  "installerBytes": 268355,
+  "health": 200,
+  "sandbox": true,
+  "google": true,
+  "plans": 8,
+  "nativeGuard": 403,
+  "callback": 303
+}

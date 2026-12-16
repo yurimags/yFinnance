@@ -1,0 +1,40 @@
+{
+  "site": "94dcc34f-997b-44d0-8eee-0d5e48be14f7",
+  "domain": "yfinnance.ytech.app.br",
+  "deploy": "6b22a133cb6a556fb07c4fa3",
+  "previous": "6b229f672caf2c80f23d4769",
+  "title": "yFinnance PRD prd-desktop d77dd1a2c030",
+  "mode": "prd-desktop",
+  "commit": "d77dd1a2c0302aa1313917135254434adae31ed6",
+  "zipSHA256": "ea6b064bf328b957f2cec18e0cccdfaf8674dd033ad2c4032d21950d7f992fdc",
+  "draft": false,
+  "state": "ready",
+  "verified": {
+    "health": 200,
+    "plans": 8,
+    "sandbox": false,
+    "googleAvailable": true,
+    "staticState": {
+      "files": {
+        "privacidade.css": "2866202d50fc69971af574dde1da960f119fb6c3ab8e8ebba9787b896b0c9d46",
+        "downloads/yFinnance-Setup-x64.exe.sha256": "7f882629b65fe011d585ac936af65fb4f559b3c4f4430772df4ebd45c7dc0d09",
+        "app.js": "506ff38726aeecbcde53815e64dd748652ee38ad771f601fd9d513855f9ee32e",
+        "index.html": "d57ff0a84398981fb92c995d912c575ba9bcfe0a716d1595b0add9bf946e8a40",
+        "downloads/yFinnance-Setup-x64.exe": "fe89f727d9d34ee816209a721b274fc1e28debfbacdc15a6ea96ee25b89d01b5",
+        "casca.css": "5f7bdd4e3290f11b022b68b33e16e1fb833371489fc0302456caf5e8e1830912",
+        "privacidade.html": "88e7a2d3b9597860d52737c4b80a3191354e67bc97a6dce4882d7270543b0e1f",
+        "manifest.webmanifest": "d7dde1c15d5bf349af3867f2498476e33541e3cd7fb8aa5590ed8464cc04c735"
+      },
+      "status": {
+        "/": 200,
+        "/app.js": 200,
+        "/casca.css": 200,
+        "/privacidade.html": 200,
+        "/privacidade.css": 200,
+        "/manifest.webmanifest": 200,
+        "/downloads/yFinnance-Setup-x64.exe": 200,
+        "/downloads/yFinnance-Setup-x64.exe.sha256": 200
+      }
+    }
+  }
+}

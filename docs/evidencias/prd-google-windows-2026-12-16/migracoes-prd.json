@@ -1,0 +1,28 @@
+{
+  "target": "PRD",
+  "project": "qogpfhaeqlgznkrwanjl",
+  "version": 19,
+  "authTables": [
+    {
+      "name": "google_oauth_desktop",
+      "forced": true
+    },
+    {
+      "name": "google_oauth_estados",
+      "forced": true
+    },
+    {
+      "name": "google_vinculos",
+      "forced": true
+    }
+  ],
+  "migrations": {
+    "src/migrations-pg/registro/018-google-oauth.sql": "4a20a7bfc7625862c86c650313df7890807317e5aa67cc065884aaa13ebb8bf0",
+    "src/migrations-pg/registro/019-google-oauth-desktop.sql": "0222f9857f0619c4caefa8ee81be5d076768824a67d9c1030759288ce9718ea7"
+  },
+  "bridgeDeploy": "6b229e76a261f9493af35f41",
+  "revision": "8a9bd24038f4945c8f3399a53953e51cc9fbe092",
+  "backupId": "11b8bac3-dab1-42c4-8f5e-97c4548d3ccf",
+  "committed": true,
+  "checkedAt": "2026-12-16T14:22:34.510Z"
+}

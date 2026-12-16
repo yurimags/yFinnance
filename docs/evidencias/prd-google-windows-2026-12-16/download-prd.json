@@ -1,0 +1,8 @@
+{
+  "browser": "Chromium headless",
+  "canonicalLink": true,
+  "downloadEvent": true,
+  "sha": "fe89f727d9d34ee816209a721b274fc1e28debfbacdc15a6ea96ee25b89d01b5",
+  "bytes": 268418,
+  "executed": false
+}
