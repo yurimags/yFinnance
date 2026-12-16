@@ -424,6 +424,7 @@ test('a entrada oferece somente o instalador aprovado para a origem e publicaÃ§Ã
       buscar: async () => Response.json({ cadastro_disponivel: false }),
     });
     await pagina.app.iniciar();
+    assert.equal(pagina.area.querySelector('.entrada__privacidade').attrs.href, '/privacidade.html');
     const link = pagina.area.querySelector('.acao--baixar-windows');
     if (arquivo) {
       assert.equal(link.attrs.href, '/downloads/' + arquivo);

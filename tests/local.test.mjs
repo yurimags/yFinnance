@@ -154,6 +154,8 @@ test('DoD — nenhuma URL externa no código, fora das saídas declaradas', () =
     ['src/http/google.mjs', /^http:\/\/127\\\\\.0\\\\\.0\\\\\.1:\(\[1-9\]\[0-9\]\{3,4\}$/],
     // O app compara origens antes de navegar ao Google, ao Checkout ou de oferecer o instalador do ambiente.
     ['src/web/app.js', /^https:\/\/(?:accounts\.google\.com|checkout\.stripe\.com|yfinnance(?:-hml)?\.ytech\.app\.br|yfinnance\.vercel\.app|yfinnance-stripe-preview\.vercel\.app\/\?cadastro=1)$/],
+    // Referência legal acessada apenas quando o leitor segue o link da política.
+    ['src/web/privacidade.html', /^https:\/\/www\.planalto\.gov\.br\/ccivil_03\/_ato2015-2018\/2018\/lei\/l13709\.htm$/],
     ['src/web/favicon.svg', /www\.w3\.org/],
     ['src/web/componentes.js', /www\.w3\.org\/2000\/svg/],
     // O grão do substrato é um `data:image/svg+xml` embutido, e SVG inline

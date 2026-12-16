@@ -830,6 +830,14 @@ function downloadWindows() {
   ]);
 }
 
+function linkDePrivacidade() {
+  return el('a', {
+    class: 'entrada__privacidade',
+    href: '/privacidade.html',
+    texto: t('Política de Privacidade', 'Privacy Policy'),
+  });
+}
+
 function telaDeEntrada({ criar, googleDisponivel }) {
   const ofereceCadastro = !criar && !prefixoDaConta && location.origin === 'https://yfinnance.vercel.app';
   const erro = el('p', { class: 'campo__erro' });
@@ -904,7 +912,7 @@ function telaDeEntrada({ criar, googleDisponivel }) {
       }) : null,
       el('div', { class: 'instalacao-na-entrada' }, [botaoDeInstalacao()]),
       downloadWindows(),
-      el('p', { class: 'entrar__rodape', texto: t('Seu dinheiro com mais clareza.', 'See your finances more clearly.') }),
+      el('p', { class: 'entrar__rodape' }, [linkDePrivacidade()]),
     ]),
   ]);
 }
@@ -1152,6 +1160,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
           formulario,
           el('div', { class: 'instalacao-na-entrada' }, [botaoDeInstalacao()]),
           entrando ? downloadWindows() : null,
+          linkDePrivacidade(),
         ]),
       ]),
     ]),

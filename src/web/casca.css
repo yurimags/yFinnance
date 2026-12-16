@@ -111,6 +111,9 @@ body.sem-casca .principal { margin-left: 0; }
 .google-entrada .campo__erro { margin: 0; }
 .google-entrada .campo__erro:empty { display: none; }
 .entrar__rodape { margin: 28px 0 0; color: var(--texto-suave); text-align: center; font-size: 13.5px; }
+.entrada__privacidade { color: var(--texto); font-size: 13.5px; text-underline-offset: 3px; }
+.cadastro__formulario > .entrada__privacidade { display: inline-block; margin-top: 16px; }
+.entrada__privacidade:focus-visible { outline: 2px solid var(--marca); outline-offset: 3px; }
 .entrar :focus-visible { outline-offset: 2px; }
 .entrar__marca :focus-visible, .entrar__titulo:focus-visible { outline-color: var(--sobre-marca); }
 @media (max-width: 899px) {

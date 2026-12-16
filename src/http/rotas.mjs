@@ -31,6 +31,7 @@ const DIR_WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'w
 const ESTATICOS = new Map([
   ['/', { arquivo: 'index.html', tipo: 'text/html; charset=utf-8' }],
   ['/index.html', { arquivo: 'index.html', tipo: 'text/html; charset=utf-8' }],
+  ['/privacidade.html', { arquivo: 'privacidade.html', tipo: 'text/html; charset=utf-8' }],
   /**
    * O painel de administração é um DOCUMENTO PRÓPRIO, e não uma tela do app.
    *
@@ -58,6 +59,7 @@ const ESTATICOS = new Map([
 
 for (const [nome, tipo] of [
   ['base.css', 'text/css; charset=utf-8'],
+  ['privacidade.css', 'text/css; charset=utf-8'],
   ['periodo.js', 'text/javascript; charset=utf-8'],
   ['idioma.js', 'text/javascript; charset=utf-8'],
   ['diagnosticos-importacao.js', 'text/javascript; charset=utf-8'],
