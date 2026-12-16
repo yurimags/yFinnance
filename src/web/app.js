@@ -832,6 +832,13 @@ function downloadWindows() {
   ]);
 }
 
+function instalacaoNaEntrada(oferecerDownload = true) {
+  const download = oferecerDownload ? downloadWindows() : null;
+  if (download) return download;
+  const instalar = botaoDeInstalacao();
+  return instalar ? el('div', { class: 'instalacao-na-entrada' }, [instalar]) : null;
+}
+
 function linkDePrivacidade() {
   return el('a', {
     class: 'entrada__privacidade',
@@ -912,8 +919,7 @@ function telaDeEntrada({ criar, googleDisponivel }) {
         href: '/?cadastro=1',
         texto: t('Criar conta', 'Create account'),
       }) : null,
-      el('div', { class: 'instalacao-na-entrada' }, [botaoDeInstalacao()]),
-      downloadWindows(),
+      instalacaoNaEntrada(),
       el('p', { class: 'entrar__rodape' }, [linkDePrivacidade()]),
     ]),
   ]);
@@ -1160,8 +1166,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
           el('h1', { class: 'cadastro__titulo', id: 'cadastro-titulo', tabindex: '-1', texto: titulos[etapa] }),
           subtitulos[etapa] ? el('p', { class: 'cadastro__subtitulo', texto: subtitulos[etapa] }) : null,
           formulario,
-          el('div', { class: 'instalacao-na-entrada' }, [botaoDeInstalacao()]),
-          entrando ? downloadWindows() : null,
+          instalacaoNaEntrada(entrando),
           linkDePrivacidade(),
         ]),
       ]),
