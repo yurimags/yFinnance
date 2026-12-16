@@ -58,6 +58,7 @@ import * as admins from '../dominio/admin.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
 import * as cobranca from '../cobranca.mjs';
 import * as cadastro from './cadastro.mjs';
+import * as google from './google.mjs';
 import * as adesao from './adesao.mjs';
 import * as trocaPlano from './troca-plano.mjs';
 import * as log from '../core/log.mjs';
@@ -1018,13 +1019,15 @@ rota('DELETE', '/api/assinante', async ({ ctx, corpo, usuario }) => {
   };
 }, { status: 200 });
 
-rota('GET', '/api/cadastro/oferta', cadastro.oferta);
+rota('GET', '/api/cadastro/oferta', cadastro.ofertaPublica);
 rota('GET', '/api/cadastro/email', cadastro.estadoEmail, { status: 200 });
 rota('POST', '/api/cadastro/email', cadastro.solicitarEmail, { status: 202 });
 rota('POST', '/api/cadastro/email/confirmar', cadastro.confirmarEmail, { status: 200 });
 rota('POST', '/api/cadastro/checkout', cadastro.abrirCheckout);
 rota('POST', '/api/cadastro/concluir', cadastro.concluir);
 rota('POST', '/api/cadastro/entrar', cadastro.entrar, { status: 200 });
+rota('POST', '/api/cadastro/google/iniciar', google.iniciarEntrada, { status: 200, ocultarFalhasInternas: true });
+rota('GET', '/api/cadastro/google/retorno', google.retorno, { redireciona: true, ocultarFalhasInternas: true });
 
 rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
   // Fora do modo hospedado não existe registro de assinantes, e portanto esta
@@ -1778,9 +1781,9 @@ rota('POST', '/api/admin/cobranca/riscos/:id/resolver', ({ctx,params,corpo,admin
 // Diz ao cliente o que ele deve mostrar: tela de criar conta, tela de login,
 // ou nada (app local sem conta). É pública de propósito — não revela e-mail,
 // nome, nem quantas contas existem além de "zero ou não".
-rota('GET', '/api/auth/estado', async ({ db }) => {
+rota('GET', '/api/auth/estado', async ({ db, ctx, req }) => {
   const quantidade = await auth.quantosUsuarios(db);
-  return { precisa_criar_conta: quantidade === 0, exige_login: quantidade > 0 };
+  return { precisa_criar_conta: quantidade === 0, exige_login: quantidade > 0, ...google.dica({ ctx, req }) };
 }, { status: 200 });
 
 rota('POST', '/api/auth/registrar', async ({ ctx, db, corpo, req }) => {
@@ -1874,10 +1877,14 @@ rota('POST', '/api/auth/logout', async ({ ctx, db, req }) => {
   return { ...r, __cookie: cookieApagado({ seguro: ctx.cookieSeguro, caminho: ctx.caminhoAuth }), __status: 200 };
 }, { status: 200 });
 
-rota('GET', '/api/auth/eu', async ({ db, usuario }) => {
+rota('GET', '/api/auth/eu', async ({ db, usuario, ctx, req }) => {
   if (!usuario) return { usuario: null, modo: 'local' };
-  return { usuario: auth.publico(await auth.porId(db, usuario.sub)), modo: 'sessao' };
+  return { usuario: auth.publico(await auth.porId(db, usuario.sub)), modo: 'sessao', ...google.dica({ ctx, req }) };
 }, { status: 200 });
+
+rota('GET', '/api/auth/google', google.estadoDoVinculo, { ocultarFalhasInternas: true });
+rota('POST', '/api/auth/google', google.iniciarVinculo, { status: 200, ocultarFalhasInternas: true });
+rota('DELETE', '/api/auth/google', google.desvincular, { ocultarFalhasInternas: true });
 
 rota('PUT', '/api/auth/idioma', ({ db, corpo, usuario }) => {
   if (!usuario) throw new contas.ErroDeDominio('faça login para alterar o idioma', { status: 401 });

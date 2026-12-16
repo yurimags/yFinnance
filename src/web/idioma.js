@@ -179,6 +179,9 @@ export function periodoDeCobranca(intervalo, quantidade) {
 const TEXTOS_API = new Map([
   ['e-mail ou senha incorretos', 'Incorrect email or password.'],
   ['e-mail ou senha incorretos.', 'Incorrect email or password.'],
+  ['informe a senha atual.', 'Enter your current password.'],
+  ['já existe uma conta google vinculada.', 'A Google account is already linked.'],
+  ['google indisponível neste endereço.', 'Google sign-in is unavailable at this address.'],
   ['idioma inválido', 'Choose a supported language.'],
   ['faça login para alterar o idioma', 'Sign in to change the language.'],
   ['faça login para continuar', 'Sign in to continue.'],

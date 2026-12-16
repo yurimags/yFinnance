@@ -7,6 +7,7 @@ import * as stripe from '../integracoes/stripe.mjs';
 import { recuperarCadastroDoStripe } from '../cobranca.mjs';
 import { transacao } from '../core/banco.mjs';
 import { cookieDeRefresh, lerCookie, tokensIguais } from './seguranca.mjs';
+import { dica as dicaGoogle } from './google.mjs';
 
 const COOKIE_CADASTRO = 'yf_cadastro';
 const COOKIE_EMAIL = 'yf_email_cadastro';
@@ -170,6 +171,16 @@ function conferirPrecoDeCadastro(preco, plano, esperado) {
   return { ...dados, nome: esperado.nome, ...(esperado.nivel ? { nivel: esperado.nivel } : {}),
     economia_centavos: esperado.mensal * esperado.meses - dados.centavos,
     mensal_equivalente_centavos: dados.centavos / esperado.meses };
+}
+
+export async function ofertaPublica(args) {
+  const dica = dicaGoogle(args);
+  try {
+    return { ...await oferta(args), ...dica };
+  } catch (falha) {
+    if (!dica.google_disponivel || ![502, 503].includes(falha.status)) throw falha;
+    return { cadastro_disponivel: false, ...dica };
+  }
 }
 
 export async function oferta({ ctx, req, query }, { vinculadoUsd = false } = {}) {

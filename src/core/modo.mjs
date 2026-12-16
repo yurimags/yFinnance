@@ -384,6 +384,13 @@ export function configHospedado(env = process.env) {
     if (dominioAssinantes) faltando.push('YF_URL_CADASTRO e YF_DOMINIO_ASSINANTES são mutuamente exclusivos');
   }
   const remetenteCadastro = String(env.YF_EMAIL_CADASTRO_DE ?? '').trim();
+  const googleClientId = String(env.YF_GOOGLE_CLIENT_ID ?? '').trim();
+  const googleClientSecret = String(env.YF_GOOGLE_CLIENT_SECRET ?? '').trim();
+  if ((googleClientId || googleClientSecret) && (!origemCadastro
+      || !/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(googleClientId)
+      || !/^[A-Za-z0-9_-]{16,255}$/.test(googleClientSecret))) {
+    faltando.push('YF_GOOGLE_CLIENT_ID e YF_GOOGLE_CLIENT_SECRET exigem um cliente OAuth Web e YF_URL_CADASTRO');
+  }
   const chaveEmailCadastro = String(env.RESEND_API_KEY ?? '').trim();
   if ((remetenteCadastro || chaveEmailCadastro) && (!origemCadastro || !remetenteCadastro
       || remetenteCadastro.length > 254 || /[\r\n]/.test(remetenteCadastro)
@@ -489,6 +496,7 @@ export function configHospedado(env = process.env) {
     telegram: { segredoWebhook: telegramSegredo || null },
     dominioAssinantes: dominioAssinantes || null,
     origemCadastro,
+    googleOAuth: googleClientId && googleClientSecret ? { clientId: googleClientId, clientSecret: googleClientSecret } : null,
     emailCadastro: remetenteCadastro && chaveEmailCadastro ? { remetente: remetenteCadastro, chave: chaveEmailCadastro } : null,
     hostsCadastroAlternativos,
     assinante: assinante || null,

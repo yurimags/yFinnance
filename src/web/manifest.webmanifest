@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "yFinnance",
+  "short_name": "yFinnance",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0c2279",
+  "background_color": "#0c2279",
+  "icons": [
+    { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

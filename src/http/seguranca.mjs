@@ -230,6 +230,7 @@ export function avaliar(req, {
   dominioAssinantes = null,
   /** A exceção de dev para `http://` em loopback. Ver `YF_DEV_LOOPBACK_HTTP`. */
   loopbackHttp = false,
+  retornoExterno = false,
 }) {
   // Camada 1 (allowlist do header Host). A guarda de loopback e o bind em
   // 127.0.0.1 saíram com o modo local (ADR-0060 §1) — quem os substitui é a
@@ -250,7 +251,9 @@ export function avaliar(req, {
   // barata contra requisição vinda de outra aba. Ausente = cliente antigo ou
   // não-navegador; as outras camadas seguem valendo.
   const fetchSite = req.headers['sec-fetch-site'];
-  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+  const navegacaoExterna = retornoExterno && metodo === 'GET' && fetchSite === 'cross-site'
+    && req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document';
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none' && !navegacaoExterna) {
     return { status: 403, motivo: `Sec-Fetch-Site inesperado: ${fetchSite}` };
   }
 

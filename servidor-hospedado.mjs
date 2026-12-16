@@ -223,6 +223,7 @@ async function principal() {
     resolvedor,
     stripe: config.stripe,
     emailCadastro: config.emailCadastro,
+    googleOAuth: config.googleOAuth,
     telegram: config.telegram,
     loopbackHttp: config.loopbackHttp,
     openFinanceFicticio: config.openFinanceFicticio,

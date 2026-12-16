@@ -7,7 +7,7 @@
 import { el, aviso, fecharModal, resetarIndice, icone, marcaY, modal, decodificar } from './componentes.js';
 import { TELAS, ORDEM_TELAS } from './telas.js';
 import { cartao, botaoAcao, seletorDeMercado } from './pecas.js';
-import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea, marcarPendencias, mostrarAssistenteNaLateral } from './casca.js';
+import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea, marcarPendencias, mostrarAssistenteNaLateral, botaoDeInstalacao } from './casca.js';
 import { atualizarAbas } from './lancamentos.js';
 import { CHAVE, lerPreferencia, aplicar } from './tema.js';
 import { tenantDaSessao } from './mais.js';
@@ -23,9 +23,18 @@ import { definirIdioma, erroDaApi, focarSeletorIdioma, idiomaAtual, idiomaValido
 // ---------------------------------------------------------------------------
 
 const CHAVE_TOKEN = 'financas.token';
+const CHAVE_CONTA = 'yfinnance.conta';
+const FORMA_CONTA = /^[a-z0-9][a-z0-9-]{2,55}$/;
 const parametrosDaConta = new URLSearchParams(location.search);
-const identificadorDaConta = parametrosDaConta.get('conta') ?? '';
-const prefixoDaConta = /^[a-z0-9][a-z0-9-]{2,55}$/.test(identificadorDaConta) ? '/api/t/' + identificadorDaConta : '';
+const aberturaPelaRaiz = location.pathname === '/' && !location.search && !location.hash;
+let identificadorDaConta = parametrosDaConta.get('conta') ?? '';
+let prefixoDaConta = FORMA_CONTA.test(identificadorDaConta) ? '/api/t/' + identificadorDaConta : '';
+let retornoGoogle = parametrosDaConta.get('google');
+if (parametrosDaConta.has('google')) {
+  parametrosDaConta.delete('google');
+  const consulta = parametrosDaConta.toString();
+  history.replaceState(null, '', location.pathname + (consulta ? '?' + consulta : '') + location.hash);
+}
 const idiomaDoCadastro = parametrosDaConta.get('idioma');
 let tokenEmailCadastro = !prefixoDaConta && parametrosDaConta.get('cadastro') === '1'
   ? new URLSearchParams(location.hash.slice(1)).get('confirmar-email') : null;
@@ -43,6 +52,25 @@ function capturarToken() {
 }
 
 export const token = capturarToken();
+
+function contaLembrada() {
+  try {
+    const conta = localStorage.getItem(CHAVE_CONTA);
+    return conta && FORMA_CONTA.test(conta) ? conta : null;
+  } catch { return null; }
+}
+
+function esquecerConta() {
+  try {
+    if (contaLembrada() === identificadorDaConta) localStorage.removeItem(CHAVE_CONTA);
+  } catch { /* O app ainda funciona quando o armazenamento está indisponível. */ }
+}
+
+export function consumirRetornoGoogle() {
+  const retorno = retornoGoogle;
+  retornoGoogle = null;
+  return retorno;
+}
 
 /**
  * Access token da sessão.
@@ -62,6 +90,10 @@ export function definirAcesso(r) {
   acesso = r?.access ?? null;
   expiraEm = r?.expira_em ? Date.parse(r.expira_em) : 0;
   usuarioDaSessao = r?.usuario ?? null;
+  if (acesso && prefixoDaConta && contaLembrada() !== identificadorDaConta) {
+    try { localStorage.setItem(CHAVE_CONTA, identificadorDaConta); }
+    catch { /* A sessão pode continuar sem lembrar o endereço. */ }
+  }
 }
 
 export function estaLogado() {
@@ -69,25 +101,50 @@ export function estaLogado() {
 }
 
 /** Renova quando falta menos de um minuto. Devolve `true` se há acesso válido. */
-const renovarAcesso = criarRenovacao(async () => {
+function renovacaoDaConta(prefixo) {
+  // Abas da mesma conta compartilham o cookie. Cada rotação espera a anterior.
+  return criarRenovacao(async () => {
+    try {
+      const r = await requisitar('/api/auth/refresh', { metodo: 'POST' });
+      if (typeof r?.access !== 'string' || !r.access || !Number.isFinite(Date.parse(r.expira_em ?? ''))) {
+        throw Object.assign(new Error(t('O servidor não confirmou a renovação da sessão. Tente novamente.', 'The server could not confirm your session. Try again.')), { status: 502 });
+      }
+      definirAcesso(r);
+      return true;
+    } catch (e) {
+      if (e.status === 401) {
+        definirAcesso(null);
+        esquecerConta();
+        return false;
+      }
+      // Rede/5xx/tempo de espera só permitem prosseguir após renovar com sucesso.
+      throw e;
+    }
+  }, { locks: globalThis.navigator?.locks, nome: `yf-refresh:${prefixo}` });
+}
+let renovarAcesso = renovacaoDaConta(prefixoDaConta);
+
+async function retomarContaLembrada() {
+  const conta = aberturaPelaRaiz ? contaLembrada() : null;
+  if (!conta) return false;
+  identificadorDaConta = conta;
+  prefixoDaConta = '/api/t/' + conta;
+  renovarAcesso = renovacaoDaConta(prefixoDaConta);
   try {
-    const r = await requisitar('/api/auth/refresh', { metodo: 'POST' });
-    if (typeof r?.access !== 'string' || !r.access || !Number.isFinite(Date.parse(r.expira_em ?? ''))) {
-      throw Object.assign(new Error(t('O servidor não confirmou a renovação da sessão. Tente novamente.', 'The server could not confirm your session. Try again.')), { status: 502 });
+    if (await garantirAcesso()) {
+      definirExigeLogin(true);
+      history.replaceState(null, '', '/?conta=' + conta);
+      return true;
     }
-    definirAcesso(r);
-    return true;
   } catch (e) {
-    if (e.status === 401) {
-      definirAcesso(null);
-      return false;
-    }
-    // Rede/5xx/tempo de espera não comprovam revogação. Preserva o access
-    // em memória, mas não autoriza a próxima operação até renovar com sucesso.
-    throw e;
+    const desativada = e.status === 403 && e.dados?.erro === 'conta indisponível';
+    if (!desativada && e.status !== 404 && e.status !== 410) throw e;
+    esquecerConta();
   }
-  // Abas da mesma conta compartilham o cookie; cada rotação espera a anterior.
-}, { locks: globalThis.navigator?.locks, nome: `yf-refresh:${prefixoDaConta}` });
+  identificadorDaConta = prefixoDaConta = '';
+  renovarAcesso = renovacaoDaConta(prefixoDaConta);
+  return false;
+}
 
 async function garantirAcesso() {
   if (acesso && Date.now() < expiraEm - 60_000) return true;
@@ -409,6 +466,7 @@ export const tenantAtual = () => tenantDaSessao(acesso);
 
 function limparAcesso() {
   definirAcesso(null);
+  esquecerConta();
   sessionStorage.removeItem(CHAVE_TOKEN);
 }
 
@@ -489,6 +547,7 @@ export async function menuDaConta() {
           try {
             await api('/api/auth/senha', { metodo: 'POST', corpo: { atual: atual.value, nova: nova.value } });
             definirAcesso(null);
+            esquecerConta();
             location.reload();
           } catch (e) {
             erro.textContent = e.message;
@@ -657,14 +716,56 @@ async function carregarIdiomaDaConta() {
   }
 }
 
-function telaDeEntrada({ criar }) {
+export function redirecionarParaGoogle(r) {
+  const destino = URL.canParse(r?.url) ? new URL(r.url) : null;
+  if (destino?.origin !== 'https://accounts.google.com' || destino.pathname !== '/o/oauth2/v2/auth') {
+    throw new Error(t('Não foi possível abrir o Google.', 'Could not open Google.'));
+  }
+  location.assign(destino.href);
+}
+
+function erroNaEntradaComGoogle(cadastroDisponivel) {
+  if (retornoGoogle === 'sem-vinculo') {
+    return cadastroDisponivel
+      ? t('Esta conta Google ainda não está vinculada. Entre com e-mail e senha e vincule-a no Perfil, ou crie sua conta.', 'This Google account is not linked yet. Sign in with email and password and link it in Profile, or create an account.')
+      : t('Esta conta Google ainda não está vinculada. Entre com e-mail e senha e vincule-a no Perfil.', 'This Google account is not linked yet. Sign in with email and password and link it in Profile.');
+  }
+  if (retornoGoogle === 'erro' || retornoGoogle === 'ok') {
+    return t('Não foi possível concluir a entrada com Google. Tente novamente ou use e-mail e senha.', 'Could not finish signing in with Google. Try again or use email and password.');
+  }
+  return null;
+}
+
+function entradaComGoogle({ cadastroDisponivel, disponivel, ocupado }) {
+  const mensagem = erroNaEntradaComGoogle(cadastroDisponivel);
+  if (!disponivel && !mensagem) return null;
+  const erro = el('p', { class: 'campo__erro', role: 'alert', tabindex: '-1', texto: mensagem });
+  const status = el('p', { class: 'acesso-status', role: 'status' });
+  const botao = disponivel ? botaoAcao(t('Entrar com Google', 'Sign in with Google'), async () => {
+    ocupado(true);
+    erro.textContent = '';
+    status.textContent = t('Abrindo o Google…', 'Opening Google…');
+    try { redirecionarParaGoogle(await requisitar('/api/cadastro/google/iniciar', { metodo: 'POST', corpo: {} })); }
+    catch {
+      erro.textContent = t('Não foi possível abrir o Google. Tente novamente ou use e-mail e senha.', 'Could not open Google. Try again or use email and password.');
+      erro.focus();
+    } finally {
+      ocupado(false);
+      status.textContent = '';
+    }
+  }, { secundario: true, largo: true }) : null;
+  return { bloco: el('div', { class: 'google-entrada' }, [botao, status, erro]), botao };
+}
+
+function telaDeEntrada({ criar, googleDisponivel }) {
   const ofereceCadastro = !criar && !prefixoDaConta && location.origin === 'https://yfinnance.vercel.app';
   const erro = el('p', { class: 'campo__erro' });
   const email = el('input', { type: 'email', name: 'email', class: 'entrada', autocomplete: 'username', required: 'required' });
   const senha = el('input', { type: 'password', name: 'senha', class: 'entrada', autocomplete: criar ? 'new-password' : 'current-password', required: 'required' });
   const nome = el('input', { type: 'text', name: 'nome', class: 'entrada', autocomplete: 'name' });
 
-  const seletor = idiomaNaEntrada(() => telaDeEntrada({ criar }));
+  const seletor = idiomaNaEntrada(() => telaDeEntrada({ criar, googleDisponivel }));
+  let acaoGoogle;
   const enviar = async () => {
     seletor.disabled = true;
     erro.textContent = '';
@@ -680,12 +781,18 @@ function telaDeEntrada({ criar }) {
       erro.textContent = e.message;
       senha.value = '';
       senha.focus();
-    } finally { seletor.disabled = false; }
+    } finally {
+      seletor.disabled = false;
+      if (acaoGoogle) acaoGoogle.disabled = false;
+    }
   };
 
   const acao = botaoAcao(criar ? t('Criar conta e entrar', 'Create account and sign in') : t('Entrar', 'Sign in'), async (ev) => {
     ev.preventDefault();
-    if (formulario.reportValidity()) await enviar();
+    if (formulario.reportValidity()) {
+      if (acaoGoogle) acaoGoogle.disabled = true;
+      await enviar();
+    }
   }, { largo: true });
   acao.type = 'submit';
   const formulario = el('form', {
@@ -700,6 +807,14 @@ function telaDeEntrada({ criar }) {
     ]),
     erro, acao,
   ]);
+  if (!criar) {
+    const google = entradaComGoogle({
+      cadastroDisponivel: ofereceCadastro, disponivel: googleDisponivel,
+      ocupado: (v) => { acao.disabled = seletor.disabled = v; },
+    });
+    acaoGoogle = google?.botao;
+    if (google) formulario.append(google.bloco);
+  }
   erro.setAttribute('role', 'alert');
   if (criar) senha.minLength = 10;
   return el('div', { class: 'entrar' }, [
@@ -714,6 +829,7 @@ function telaDeEntrada({ criar }) {
         href: '/?cadastro=1',
         texto: t('Criar conta', 'Create account'),
       }) : null,
+      el('div', { class: 'instalacao-na-entrada' }, [botaoDeInstalacao()]),
       el('p', { class: 'entrar__rodape', texto: t('Seu dinheiro com mais clareza.', 'See your finances more clearly.') }),
     ]),
   ]);
@@ -885,10 +1001,19 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
   const seletor = idiomaNaEntrada(() => telaDeCadastro({
     oferta, checkout, criar, cadastroFechado, confirmacao, pendente, tokenEmail,
   }));
+  const entrando = etapa === 'entrar';
+  const ofereceCadastro = oferta?.cadastro_disponivel !== false;
+  const google = entrando ? entradaComGoogle({
+    cadastroDisponivel: ofereceCadastro, disponivel: oferta?.google_disponivel === true,
+    ocupado: (v) => { acao.disabled = seletor.disabled = v; },
+  }) : null;
+  if (google) formulario.append(google.bloco);
+  const acaoGoogle = google?.botao;
   formulario.addEventListener('submit', async (evento) => {
     evento.preventDefault();
     if (acao.disabled || (etapa === 'plano' && !temPlanos)) return;
     seletor.disabled = acao.disabled = true;
+    if (acaoGoogle) acaoGoogle.disabled = true;
     rotuloAcao.textContent = pendencias[etapa];
     erro.textContent = '';
     try {
@@ -931,17 +1056,17 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
     } catch (e) { erro.textContent = e.message; }
     finally {
       seletor.disabled = acao.disabled = false;
+      if (acaoGoogle) acaoGoogle.disabled = false;
       rotuloAcao.textContent = ctas[etapa];
     }
   });
-  const entrando = etapa === 'entrar';
   return el('div', { class: 'cadastro' }, [
     el('header', { class: 'cadastro__topo' }, [
       el('a', { href: '/', class: 'cadastro__marca' }, [marcaY({ tamanho: 37 }), 'yFinnance']),
-      el('a', {
+      !entrando || ofereceCadastro ? el('a', {
         href: entrando ? '/?cadastro=1' : '/', class: 'cadastro__link cadastro__alternar',
         texto: entrando ? t('Criar conta', 'Create account') : t('Já tenho uma conta', 'I already have an account'),
-      }),
+      }) : null,
       seletor,
     ]),
     el('div', { class: 'cadastro__corpo' }, [
@@ -951,6 +1076,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
           el('h1', { class: 'cadastro__titulo', id: 'cadastro-titulo', tabindex: '-1', texto: titulos[etapa] }),
           subtitulos[etapa] ? el('p', { class: 'cadastro__subtitulo', texto: subtitulos[etapa] }) : null,
           formulario,
+          el('div', { class: 'instalacao-na-entrada' }, [botaoDeInstalacao()]),
         ]),
       ]),
     ]),
@@ -961,6 +1087,7 @@ async function iniciar() {
   try {
   aplicar(preferenciaDeTema());
   localizarPagina();
+  if (await retomarContaLembrada()) return await iniciarApp();
   if (!prefixoDaConta) {
     const checkout = parametrosDaConta.get('checkout');
     const criar = parametrosDaConta.get('cadastro') === '1';
@@ -985,6 +1112,8 @@ async function iniciar() {
       conteudo().replaceChildren(telaDeCadastro({
         oferta, checkout, criar, cadastroFechado, confirmacao, tokenEmail: tokenEmailCadastro,
       }));
+      const erroGoogle = conteudo().querySelector('.google-entrada [role="alert"]');
+      if (erroGoogle?.textContent) erroGoogle.focus();
       return;
     }
   }
@@ -1009,8 +1138,11 @@ async function iniciar() {
   if (estadoAuth.precisa_criar_conta || estadoAuth.exige_login) {
     document.body.classList.add('sem-casca');
     if (estadoAuth.exige_login && await garantirAcesso()) return await iniciarApp();
-    conteudo().replaceChildren(telaDeEntrada({ criar: estadoAuth.precisa_criar_conta }));
-    document.querySelector('[name="email"]')?.focus();
+    conteudo().replaceChildren(telaDeEntrada({
+      criar: estadoAuth.precisa_criar_conta, googleDisponivel: estadoAuth.google_disponivel === true,
+    }));
+    const erroGoogle = conteudo().querySelector('.google-entrada [role="alert"]');
+    (erroGoogle?.textContent ? erroGoogle : conteudo().querySelector('[name="email"]'))?.focus();
     return;
   }
   return await iniciarApp();

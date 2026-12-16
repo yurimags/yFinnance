@@ -395,10 +395,10 @@ export async function registrar_(db, { email, senha, nome = '' }) {
  * ⚠️ `u.ativo` é `smallint` 0/1, que também volta como número: `!u.ativo`
  * continua exato. ⛔ Não vire booleano (decisão no cabeçalho de 001-inicial.sql).
  */
-export async function autenticar(db, { email, senha }) {
+export async function autenticar(db, { email, senha, registrarAcesso = true }) {
   const resultado = await transacao(db, async () => {
     await db.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`auth:${db.schema}:${String(email ?? '').trim().toLowerCase()}`]);
-    try { return { usuario: await autenticarSerializado(db, { email, senha }) }; }
+    try { return { usuario: await autenticarSerializado(db, { email, senha, registrarAcesso }) }; }
     catch (erro) {
       if (!(erro instanceof ErroDeDominio) || ![401, 403, 429].includes(erro.status)) throw erro;
       return { erro };
@@ -409,7 +409,14 @@ export async function autenticar(db, { email, senha }) {
   return resultado.usuario;
 }
 
-async function autenticarSerializado(db, { email, senha }) {
+function conferirAcessoDoUsuario(u) {
+  if (u.bloqueado_ate && u.bloqueado_ate > agoraISO()) {
+    throw new ErroDeDominio('muitas tentativas; tente de novo em alguns minutos', { status: 429 });
+  }
+  if (!u.ativo) throw new ErroDeDominio('esta conta está desativada', { status: 403 });
+}
+
+async function autenticarSerializado(db, { email, senha, registrarAcesso }) {
   const u = await porEmail(db, email);
 
   if (!u) {
@@ -419,10 +426,7 @@ async function autenticarSerializado(db, { email, senha }) {
 
   // Comparação de TEXTO ISO-8601 UTC, e é exata: nesta forma a ordem
   // lexicográfica é a ordem cronológica. ⛔ Não vire `timestamptz`.
-  if (u.bloqueado_ate && u.bloqueado_ate > agoraISO()) {
-    throw new ErroDeDominio('muitas tentativas; tente de novo em alguns minutos', { status: 429 });
-  }
-  if (!u.ativo) throw new ErroDeDominio('esta conta está desativada', { status: 403 });
+  conferirAcessoDoUsuario(u);
 
   const calculado = derivar(senha, u.senha_sal, lerParams(u.senha_params));
   const a = Buffer.from(calculado, 'hex');
@@ -441,14 +445,31 @@ async function autenticarSerializado(db, { email, senha }) {
     throw new ErroDeDominio('e-mail ou senha incorretos', { status: 401 });
   }
 
-  // Um `agoraISO()` só para os dois campos, reusado como `$1`: antes eram duas
-  // chamadas ao relógio que apenas por acidente davam o mesmo instante.
+  if (registrarAcesso) await registrarAcessoBemSucedido(db, u.usuario_id);
+  else if (u.falhas_seguidas || u.bloqueado_ate) await db.executar(
+    'update usuarios set falhas_seguidas = 0, bloqueado_ate = null where usuario_id = $1', [u.usuario_id],
+  );
+  return u;
+}
+
+export async function registrarAcessoBemSucedido(db, usuarioId) {
   const agora = agoraISO();
   await db.executar(
     'update usuarios set falhas_seguidas = 0, bloqueado_ate = null, ultimo_acesso_em = $1, atualizado_em = $1 where usuario_id = $2',
-    [agora, u.usuario_id],
+    [agora, usuarioId],
   );
-  return u;
+}
+
+/** Confere o titular sob a trava da mesma linha usada por troca de senha e desativação. */
+export async function usuarioGoogleAtivo(db, id) {
+  const usuarioId = idDeEntrada(id);
+  // O refresh mantém a trava da família enquanto insere uma sessão que
+  // referencia o usuário. NO KEY UPDATE permite a checagem dessa FK.
+  const linha = await db.um('select usuario_id from _yf_usuarios where usuario_id = $1 for no key update', [usuarioId]);
+  const usuario = linha && await porId(db, usuarioId);
+  if (!usuario) throw new ErroDeDominio('conta indisponível', { status: 403 });
+  conferirAcessoDoUsuario(usuario);
+  return usuario;
 }
 
 export async function trocarSenha(db, usuarioId, { atual, nova }) {
@@ -511,10 +532,24 @@ export async function sessaoDeAccessAtiva(db, usuario) {
   ));
 }
 
+/** Usada após travar o usuário, na transação que altera um vínculo. */
+export async function bloquearSessaoAtiva(db, { sub, fam }) {
+  await travarFamilia(db, fam);
+  return Boolean(await db.um(
+    `select sessao_id from _yf_sessoes where usuario_id = $1 and familia = $2
+      and revogada_em is null and usado_em is null and expira_em > $3 limit 1 for update`,
+    [idDeEntrada(sub), fam, agoraISO()],
+  ));
+}
+
+function travarFamilia(db, familia) {
+  return db.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`sessao:${db.schema}:${familia}`]);
+}
+
 async function comFamilia(db, token, executar) {
   const s = await db.um('select familia from sessoes where token_hash = $1', [hashDoToken(token)]);
   return transacao(db, async () => {
-    if (s) await db.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`sessao:${db.schema}:${s.familia}`]);
+    if (s) await travarFamilia(db, s.familia);
     const r = await executar(s?.familia ?? null);
     return r;
   });

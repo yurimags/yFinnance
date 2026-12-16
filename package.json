@@ -25,6 +25,7 @@
   "dependencies": {
     "@napi-rs/canvas": "1.2.1",
     "@tesseract.js-data/por": "1.0.0",
+    "jose": "6.3.1",
     "pdfjs-dist": "6.5.438",
     "pg": "8.23.0",
     "tesseract.js": "7.0.0"

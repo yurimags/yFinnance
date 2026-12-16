@@ -181,10 +181,17 @@ test('as rotas de autenticação não REVELAM o dono da casa a outro assinante',
     const daCasa = await pedir({ caminho: r.caminho, metodo: r.metodo, token: tokenDaCasa });
     const doVizinho = await pedir({ caminho: r.caminho, metodo: r.metodo, token: tokenDoVizinho });
 
-    assert.notEqual(
-      doVizinho.corpo, daCasa.corpo,
-      `${r.caminho} respondeu ao vizinho exatamente o que responde ao dono`,
-    );
+    if (r.caminho === '/api/auth/google') {
+      // Este laboratório usa subdomínios de assinante. Google exige domínio canônico.
+      assert.equal(daCasa.status, 404);
+      assert.equal(doVizinho.status, 404);
+      assert.equal(doVizinho.corpo, daCasa.corpo);
+    } else {
+      assert.notEqual(
+        doVizinho.corpo, daCasa.corpo,
+        `${r.caminho} respondeu ao vizinho exatamente o que responde ao dono`,
+      );
+    }
     assert.ok(
       !/alice@exemplo\.com/.test(doVizinho.corpo),
       `${r.caminho} revelou o e-mail do dono da casa ao vizinho: ${doVizinho.corpo}`,

@@ -300,7 +300,7 @@ test('HTTP /api/auth/login — o freio de tentativas devolve 429 depois de 5 fal
   assert.match(bloqueado.json.erro, /tentativas/i);
 });
 
-test('PORTÃO: o afrouxamento de /api/auth/* cobre exatamente estas 10 rotas', async () => {
+test('PORTÃO: o afrouxamento de /api/auth/* cobre exatamente estas rotas', async () => {
   /**
    * `ehRotaDeAuth` é um afrouxamento por PREFIXO: toda rota nova sob
    * `/api/auth/` herda, em silêncio, a dispensa de access token. Foi assim que
@@ -318,9 +318,12 @@ test('PORTÃO: o afrouxamento de /api/auth/* cobre exatamente estas 10 rotas', a
     .sort();
 
   assert.deepEqual(sob, [
+    'DELETE /api/auth/google',
     'GET /api/auth/estado',
     'GET /api/auth/eu',
+    'GET /api/auth/google',
     'GET /api/auth/sessoes',
+    'POST /api/auth/google',
     'POST /api/auth/login',
     'POST /api/auth/logout',
     'POST /api/auth/refresh',

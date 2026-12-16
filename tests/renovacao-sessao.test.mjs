@@ -14,7 +14,8 @@ function locksControlados() {
  return {fila,get maxAtivos(){return maxAtivos;},liberar(){ocupada=false;proximo();},request(nome,opcoes,fn){if(typeof opcoes==='function'){fn=opcoes;opcoes={};}return new Promise((resolve,reject)=>{const p={nome,signal:opcoes.signal,fn,resolve,reject};p.abortar=()=>{const i=fila.indexOf(p);if(i>=0)fila.splice(i,1);reject(p.signal.reason??new DOMException('aborted','AbortError'));};fila.push(p);if(p.signal?.aborted)p.abortar();else p.signal?.addEventListener('abort',p.abortar,{once:true});proximo();});}};
 }
 
-function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agendar,cancelarAgenda=clearTimeout,busca,fragmento=''}={}) {
+function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agendar,cancelarAgenda=clearTimeout,
+ busca,fragmento='',armazenamentoLocal=new Map(),aoIniciarApp}={}) {
  const original=fs.readFileSync(new URL('../src/web/app.js',import.meta.url),'utf8');
  const idioma=fs.readFileSync(new URL('../src/web/idioma.js',import.meta.url),'utf8').replace(/^export /gm,'');
  assert.match(original,/\niniciar\(\);\s*$/);
@@ -43,17 +44,21 @@ function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agenda
   fetch:buscar,navigator:{locks},ROTA_PADRAO:'resumo',
   location:{search:busca??(tenant===null?'':'?conta='+tenant),hash:fragmento,pathname:'/',origin:'https://exemplo.test',
    reload(){recargas++;},assign(destino){enderecos.push(destino);}},
-  history:{replaceState(_estado,_titulo,destino){enderecos.push(destino);}},sessionStorage:{getItem:k=>armazenado.get(k)??null,setItem:(k,v)=>armazenado.set(k,v),removeItem:k=>armazenado.delete(k)},localStorage:{getItem(k){return k==='yfinnance.idioma'?idiomaSalvo:null;}},
+  history:{replaceState(_estado,_titulo,destino){enderecos.push(destino);}},sessionStorage:{getItem:k=>armazenado.get(k)??null,setItem:(k,v)=>armazenado.set(k,v),removeItem:k=>armazenado.delete(k)},
+  localStorage:{getItem:k=>k==='yfinnance.idioma'?idiomaSalvo:armazenamentoLocal.get(k)??null,setItem:(k,v)=>armazenamentoLocal.set(k,v),removeItem:k=>armazenamentoLocal.delete(k)},
   document:{documentElement:{},createElement:el,body:{classList:{add(){},remove(){},contains(){return false;}}},get activeElement(){return foco;},
    getElementById:id=>id==='navegacao-status'?estadoDaNavegacao:area,querySelector(){return area;}},
   window:{scrollTo(){}},TELAS:telas,resolverRota:nome=>({area:nome,tela:nome}),
   fecharModal(){},marcarArea(){},resetarIndice(){},atalhosDaArea(){return null;},atualizarAbas(){},
   aplicar(){},aviso(){},lerPreferencia(){return 'claro';},CHAVE:'tema',
   el,botaoAcao:texto=>el('button',{texto}),cartao:filho=>el('div',{},[filho]),marcaY:()=>el('svg'),icone:()=>el('svg'),brl,inteiro,
+  botaoDeInstalacao:()=>el('button',{hidden:true}),aoIniciarApp,
  };
  vm.createContext(contexto);
  vm.runInContext(idioma,contexto);
- vm.runInContext(codigo+'\nglobalThis.appEmTeste={api,definirAcesso,estaLogado,definirExigeLogin,renovarAcesso,requisitar,iniciar,navegar};',contexto);
+ vm.runInContext(codigo+`
+if (aoIniciarApp) iniciarApp = aoIniciarApp;
+globalThis.appEmTeste={api,definirAcesso,estaLogado,definirExigeLogin,renovarAcesso,requisitar,iniciar,navegar,sair};`,contexto);
  return {app:contexto.appEmTeste,area,armazenado,estadoDaNavegacao,el,enderecos,
   enviarFormulario:()=>eventos.get(area.querySelector('form'))({preventDefault(){}}),
   get foco(){return foco;},get recargas(){return recargas;}};
@@ -292,7 +297,8 @@ test('abrir o link só exibe a confirmação e clicar libera a retomada do Check
     pedidos.push([url, opcoes.method, opcoes.body && JSON.parse(opcoes.body)]);
     return Response.json(url === '/api/cadastro/checkout' ? { url: checkout } : confirmacao);
   };
-  const pagina = appReal({ tenant: null, busca: '?cadastro=1', fragmento: '#confirmar-email=' + token, buscar });
+  const armazenamentoLocal = new Map([['yfinnance.conta', 'outra-conta']]);
+  const pagina = appReal({ tenant: null, busca: '?cadastro=1', fragmento: '#confirmar-email=' + token, buscar, armazenamentoLocal });
   await pagina.app.iniciar();
   assert.match(JSON.stringify(pagina.area.filhos), /Confirmar e-mail/);
   assert.deepEqual(pedidos, []);
@@ -308,6 +314,89 @@ test('abrir o link só exibe a confirmação e clicar libera a retomada do Check
   await reaberta.enviarFormulario();
   assert.deepEqual(pedidos.at(-1), ['/api/cadastro/checkout', 'POST', {}]);
   assert.deepEqual(reaberta.enderecos, [checkout]);
+});
+
+test('retorno Google confirma a sessão do tenant antes de lembrar sua rota no Windows', async () => {
+  const armazenamentoLocal = new Map([['yfinnance.conta', 'outra-conta']]);
+  const pedidos = [];
+  let aberturas = 0;
+  const opcoes = {
+    armazenamentoLocal,
+    aoIniciarApp: () => { aberturas++; },
+    buscar: async (url, { method }) => {
+      pedidos.push([url, method]);
+      if (url.endsWith('/estado')) return Response.json({ exige_login: true });
+      if (url.endsWith('/logout')) return Response.json({ encerradas: 1 });
+      return Response.json({ access: 'sintetico', expira_em: new Date(Date.now() + 900_000).toISOString() });
+    },
+  };
+  const outraAba = appReal({ ...opcoes, busca: '?conta=teste-a&google=ok' });
+  await outraAba.app.iniciar();
+  assert.deepEqual(outraAba.enderecos, ['/?conta=teste-a']);
+  assert.deepEqual([...armazenamentoLocal], [['yfinnance.conta', 'teste-a']]);
+  assert.equal(outraAba.armazenado.size, 0);
+
+  const janelaInstalada = appReal({ ...opcoes, tenant: null });
+  await janelaInstalada.app.iniciar();
+  assert.deepEqual(janelaInstalada.enderecos, ['/?conta=teste-a']);
+  assert.equal(aberturas, 2);
+  await janelaInstalada.app.sair();
+  assert.equal(armazenamentoLocal.size, 0);
+  assert.equal(janelaInstalada.recargas, 1);
+  assert.deepEqual(pedidos, [
+    ['/api/t/teste-a/auth/estado', 'GET'], ['/api/t/teste-a/auth/refresh', 'POST'],
+    ['/api/t/teste-a/auth/refresh', 'POST'], ['/api/t/teste-a/auth/logout', 'POST'],
+  ]);
+});
+
+test('a reabertura esquece a rota após sessão inválida e preserva o marcador após indisponibilidade', async () => {
+  for (const [status, erro, preserva] of [
+    [401, 'sessão indisponível', false], [404, 'sessão indisponível', false],
+    [403, 'conta indisponível', false], [403, 'origem recusada', true],
+    [503, 'sessão indisponível', true],
+  ]) {
+    const armazenamentoLocal = new Map([['yfinnance.conta', 'teste-a']]);
+    const pedidos = [];
+    const pagina = appReal({ tenant: null, armazenamentoLocal, buscar: async (url) => {
+      pedidos.push(url);
+      return url === '/api/cadastro/oferta'
+        ? Response.json({ google_disponivel: true, cadastro_disponivel: false })
+        : Response.json({ erro }, { status });
+    } });
+    await pagina.app.iniciar();
+    const exibido = JSON.stringify(pagina.area.filhos);
+    if (preserva) {
+      assert.deepEqual(pedidos, ['/api/t/teste-a/auth/refresh']);
+      assert.equal(armazenamentoLocal.get('yfinnance.conta'), 'teste-a');
+      assert.match(exibido, new RegExp('HTTP ' + status));
+    } else {
+      assert.deepEqual(pedidos, ['/api/t/teste-a/auth/refresh', '/api/cadastro/oferta']);
+      assert.equal(armazenamentoLocal.size, 0);
+      assert.match(exibido, /Entrar com Google/);
+      assert.doesNotMatch(exibido, /Criar conta/);
+    }
+    assert.deepEqual(pagina.enderecos, []);
+  }
+});
+
+test('retornos de Checkout e falha Google têm prioridade sobre a rota lembrada', async () => {
+  const armazenamentoLocal = new Map([['yfinnance.conta', 'teste-a']]);
+  const pedidos = [];
+  const opcoes = { tenant: null, armazenamentoLocal, buscar: async (url) => {
+    pedidos.push(url);
+    return Response.json({ google_disponivel: true });
+  } };
+  const checkout = appReal({ ...opcoes, busca: '?checkout=cs_test_sintetico' });
+  await checkout.app.iniciar();
+  assert.match(JSON.stringify(checkout.area.filhos), /Crie uma senha/);
+  assert.deepEqual(pedidos, []);
+
+  const semVinculo = appReal({ ...opcoes, busca: '?google=sem-vinculo' });
+  await semVinculo.app.iniciar();
+  assert.match(JSON.stringify(semVinculo.area.filhos), /não está vinculada/);
+  assert.deepEqual(semVinculo.enderecos, ['/']);
+  assert.deepEqual(pedidos, ['/api/cadastro/oferta']);
+  assert.equal(armazenamentoLocal.get('yfinnance.conta'), 'teste-a');
 });
 
 test('navegação pendente avisa imediatamente e mantém os dados até o último destino', async () => {

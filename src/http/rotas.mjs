@@ -16,6 +16,7 @@ import {
 import { ROTAS, compilarRotas } from './api.mjs';
 import { habilitado as telegramVinculado } from '../dominio/telegram-vinculo.mjs';
 import { quantosUsuarios, verificarAccess, sessaoDeAccessAtiva } from '../dominio/auth.mjs';
+import { RETORNO_GOOGLE } from '../integracoes/google-oidc.mjs';
 import { verificarSessao } from '../dominio/admin.mjs';
 import { temAcesso, retencaoVencida, RETENCAO_DIAS, limitesDoPlano, porTenant } from '../core/assinantes.mjs';
 import { ErroDeAssinante } from './tenants.mjs';
@@ -48,6 +49,9 @@ const ESTATICOS = new Map([
   ['/estilo.css', { arquivo: 'estilo.css', tipo: 'text/css; charset=utf-8' }],
   ['/fontes.css', { arquivo: 'fontes.css', tipo: 'text/css; charset=utf-8' }],
   ['/favicon.svg', { arquivo: 'favicon.svg', tipo: 'image/svg+xml' }],
+  ['/manifest.webmanifest', { arquivo: 'manifest.webmanifest', tipo: 'application/manifest+json' }],
+  ['/icone-192.png', { arquivo: 'icone-192.png', tipo: 'image/png' }],
+  ['/icone-512.png', { arquivo: 'icone-512.png', tipo: 'image/png' }],
 ]);
 
 for (const [nome, tipo] of [
@@ -674,6 +678,8 @@ export function criarManipulador(ctx) {
       exigeOrigem: !SEM_ORIGEM.has(caminho),
       dominioAssinantes: ctx.resolvedor?.dominio ?? null,
       loopbackHttp: ctx.loopbackHttp === true,
+      retornoExterno: Boolean(deCadastro && ctx.googleOidc && caminho === RETORNO_GOOGLE
+        && req.headers.host === new URL(origemCadastro).host),
     });
 
     if (recusa) {
@@ -1059,9 +1065,15 @@ export function criarManipulador(ctx) {
         // instruções para o transporte, não dados da resposta. Sem removê-los,
         // o refresh token voltaria TAMBÉM no JSON — e aí o `HttpOnly` do
         // cookie não protegeria nada, porque a cópia legível estaria no corpo.
-        const { __cookie, __status, ...dados } = resultado ?? {};
+        const { __cookie, __status, __redirecionar, ...dados } = resultado ?? {};
         const cabecalhos = cabecalhosDeDados();
-        if (__cookie) cabecalhos['Set-Cookie'] = __cookie;
+        if (__cookie?.length) cabecalhos['Set-Cookie'] = __cookie;
+        if (escolhida.rota.redireciona) {
+          if (typeof __redirecionar !== 'string' || !__redirecionar.startsWith('/?')) {
+            throw new Error('Destino de redirecionamento inválido.');
+          }
+          return responder(res, 303, { ...cabecalhos, Location: __redirecionar }, '');
+        }
         responder(res, __status ?? status, cabecalhos, JSON.stringify(dados, null, 2));
       })
       .catch(async (erro) => {

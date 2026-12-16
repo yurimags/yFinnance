@@ -73,7 +73,7 @@ function entradaDoPerfil([rota, simbolo, titulo, detalhe]) {
 }
 
 /** Cartão de quem está usando o app: avatar com a inicial, nome e e-mail. */
-function cartaoDoPerfil() {
+function cartaoDoPerfil(aoConsultar) {
   const avatar = el('span', { class: 'perfil-cartao__avatar', 'aria-hidden': 'true', texto: 'y' });
   const nome = el('strong', { class: 'perfil-cartao__nome', texto: t('Seu perfil', 'Your profile') });
   const email = el('span', { class: 'perfil-cartao__email', hidden: true });
@@ -92,13 +92,14 @@ function cartaoDoPerfil() {
       avatar.textContent = nomeCompleto.charAt(0).toLocaleUpperCase(idiomaAtual());
     }
     if (u?.email) { email.textContent = u.email; email.hidden = false; }
+    aoConsultar?.(eu);
   }).catch(() => { /* sem resposta, fica o "Seu perfil" */ });
   return raiz;
 }
 
 const titulosDosGrupos = () => [t('Sua conta', 'Your account'), t('Preferências', 'Preferences')];
 
-export function renderMais(bloqueio, chamarApi) {
+export function renderMais(bloqueio, chamarApi, instalar) {
   const openFinance = ['open-finance', 'contas', 'Open Finance',
     t('Veja a disponibilidade da conexão com bancos e como importar seu extrato.', 'Check bank connection availability and how to import a statement.')];
   const grupos = bloqueio
@@ -116,11 +117,97 @@ export function renderMais(bloqueio, chamarApi) {
     }).catch(() => {});
   }
   return paginaMais(t('Perfil', 'Profile'), [
-    cartaoDoPerfil(),
+    cartaoDoPerfil((eu) => {
+      if (!bloqueio && eu?.google_disponivel === true) {
+        listas[0].append(entradaDoPerfil(['google', 'ajustes', t('Conta Google', 'Google account'),
+          t('Gerencie a entrada com Google.', 'Manage sign-in with Google.')]));
+      }
+    }),
     el('nav', { class: 'mais-grade', 'aria-label': t('Configurações do Perfil', 'Profile settings') }, listas.map((lista, i) =>
       el('section', { class: 'mais-grupo' }, [el('h2', { class: 'mais-grupo__titulo', texto: titulos[i] }), lista]))),
     controleDeIdioma(),
+    instalar,
   ], bloqueio?.mensagem ?? t('Gerencie suas contas, sua assinatura e suas preferências.', 'Manage your accounts, subscription, and preferences.'));
+}
+
+export async function renderGoogle(chamarApi, redirecionar, consumirRetorno) {
+  const titulo = t('Conta Google', 'Google account');
+  const indisponivel = t('A entrada com Google está indisponível.', 'Sign-in with Google is unavailable.');
+  const resposta = await chamarApi('/api/auth/google').catch((e) => {
+    if (e.status === 404) return null;
+    throw e;
+  });
+  if (typeof resposta?.vinculado !== 'boolean') {
+    return paginaMais(titulo, [cartao(el('p', { role: 'status', texto: indisponivel }), { classe: 'mais-cartao' })]);
+  }
+
+  const retorno = consumirRetorno();
+  const status = el('p', { class: 'acesso-status', role: 'status', tabindex: '-1' });
+  const erro = el('p', { class: 'campo__erro', role: 'alert' });
+  const bloco = cartao([], { classe: 'mais-cartao mais-formulario' });
+  const sucessoDoVinculo = t('Conta Google vinculada.', 'Google account linked.');
+  const falhaDoVinculo = t('Não foi possível concluir o vínculo. Tente novamente.', 'Could not finish linking your Google account. Try again.');
+
+  function montar(vinculado) {
+    const rotulo = vinculado ? t('Desvincular conta Google', 'Unlink Google account') : t('Vincular conta Google', 'Link Google account');
+    bloco.replaceChildren(
+      el('p', { texto: vinculado
+        ? t('Sua conta Google está vinculada e pode ser usada para entrar.', 'Your linked Google account can be used to sign in.')
+        : t('Vincule sua conta Google para usá-la na entrada. Você continuará podendo entrar com e-mail e senha.', 'Link your Google account to use it when signing in. You can still sign in with email and password.') }),
+      botaoAcao(rotulo, () => confirmar(vinculado, rotulo), { secundario: vinculado }),
+      status,
+      erro,
+    );
+  }
+
+  function confirmar(vinculado, rotulo) {
+    status.textContent = erro.textContent = '';
+    const senha = el('input', { type: 'password', class: 'entrada', name: 'senha', autocomplete: 'current-password', required: '' });
+    const falha = el('p', { class: 'campo__erro', role: 'alert' });
+    const progresso = el('p', { class: 'acesso-status', role: 'status' });
+    const cancelar = el('button', { type: 'button', class: 'acao acao--secundaria', texto: t('Cancelar', 'Cancel'), onclick: fecharModal });
+    const confirmarAcao = el('button', { type: 'submit', class: 'acao', texto: rotulo });
+    const formulario = el('form', { class: 'mais-formulario' }, [
+      el('p', { texto: vinculado
+        ? t('Após desvincular, novas entradas com Google serão bloqueadas. Sessões abertas seguem as regras atuais de encerramento e revogação.', 'After unlinking, you can no longer sign in with Google. Open sessions follow the current sign-out and revocation rules.')
+        : t('Confirme sua senha atual para continuar no Google.', 'Confirm your current password to continue to Google.') }),
+      el('label', { class: 'campo' }, [el('span', { class: 'campo__rotulo', texto: t('Senha atual', 'Current password') }), senha]),
+      progresso, falha,
+      el('div', { class: 'acoes' }, [cancelar, confirmarAcao]),
+    ]);
+    const dialogo = modal(rotulo, formulario, { largura: '30rem' });
+    formulario.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (confirmarAcao.disabled) return;
+      const corpo = { senha: senha.value };
+      senha.value = '';
+      falha.textContent = '';
+      progresso.textContent = vinculado ? t('Desvinculando…', 'Unlinking…') : t('Abrindo o Google…', 'Opening Google…');
+      senha.disabled = cancelar.disabled = confirmarAcao.disabled = true;
+      dialogo.bloquearFechamento(true);
+      try {
+        const r = await chamarApi('/api/auth/google', { metodo: vinculado ? 'DELETE' : 'POST', corpo });
+        if (!vinculado) return redirecionar(r);
+        if (r?.vinculado !== false) throw new Error(t('Não foi possível confirmar o desvínculo.', 'Could not confirm that the account was unlinked.'));
+        dialogo.fechar();
+        montar(false);
+        status.textContent = t('Conta Google desvinculada.', 'Google account unlinked.');
+        status.focus();
+      } catch (e) {
+        falha.textContent = e.message || t('Não foi possível prosseguir.', 'Could not continue.');
+      } finally {
+        progresso.textContent = '';
+        senha.disabled = cancelar.disabled = confirmarAcao.disabled = false;
+        dialogo.bloquearFechamento(false);
+        if (falha.textContent) senha.focus();
+      }
+    });
+  }
+
+  montar(resposta.vinculado);
+  if (retorno === 'vinculado' && resposta.vinculado) status.textContent = sucessoDoVinculo;
+  if (retorno === 'erro' || (retorno === 'vinculado' && !resposta.vinculado)) erro.textContent = falhaDoVinculo;
+  return paginaMais(titulo, [bloco]);
 }
 
 function controleDeIdioma() {

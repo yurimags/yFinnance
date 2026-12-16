@@ -272,6 +272,7 @@ async function montarContexto() {
     resolvedor,
     stripe: cfg.stripe,
     emailCadastro: cfg.emailCadastro,
+    googleOAuth: cfg.googleOAuth,
     telegram: cfg.telegram,
     loopbackHttp: cfg.loopbackHttp,
     openFinanceFicticio: cfg.openFinanceFicticio,

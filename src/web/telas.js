@@ -14,7 +14,8 @@ import * as F from './formato.js';
 import * as A from './agregar.js';
 import { renderResumo } from './resumo.js';
 import { renderPlanos } from './planos.js';
-import { renderMais, renderTelegram, renderWhatsApp, renderAparencia, renderMinhaAssinatura, renderMeusDados, renderSair } from './mais.js';
+import { renderMais, renderTelegram, renderWhatsApp, renderAparencia, renderMinhaAssinatura, renderMeusDados, renderSair, renderGoogle } from './mais.js';
+import { botaoDeInstalacao } from './casca.js';
 import { renderAtendimento } from './atendimento.js';
 import { renderOpenFinance } from './open-finance.js';
 import { abrirLancamento } from './lancamento.js';
@@ -26,7 +27,7 @@ import { filtroDeAtalho, contextoDeAnalise, analisePermitida } from './resumo-da
 import {
   api, estado, atualizar, irPara, opcoesCategoria, opcoesConta, contaPorId,
   navegar, rotaAtual, preferenciaDeTema, definirTema,
-  tenantAtual, finalizarExclusao, sair, estaLogado, menuDaConta,
+  tenantAtual, finalizarExclusao, sair, estaLogado, menuDaConta, redirecionarParaGoogle, consumirRetornoGoogle,
 } from './app.js';
 
 export const TELAS = {};
@@ -41,7 +42,11 @@ export const GRUPOS_MENU = [
 ];
 TELAS.mais = {
   get titulo() { return tr('Perfil', 'Profile'); }, tecla: 'M', icone: 'ajustes',
-  render: () => renderMais(estado.assinaturaBloqueada, api),
+  render: () => renderMais(estado.assinaturaBloqueada, api, botaoDeInstalacao()),
+};
+TELAS.google = {
+  get titulo() { return tr('Conta Google', 'Google account'); },
+  render: () => renderGoogle(api, redirecionarParaGoogle, consumirRetornoGoogle),
 };
 TELAS['open-finance'] = { titulo: 'Open Finance',
   render: () => renderOpenFinance(api, { disponivel: estado.info?.open_finance_disponivel === true }),

@@ -34,6 +34,7 @@ import { criarManipulador } from './http/rotas.mjs';
 import { verificar as verificarInvariantes } from './dominio/invariantes.mjs';
 import * as log from './core/log.mjs';
 import { criarTransporteDeCadastro } from './integracoes/email-cadastro.mjs';
+import { criarGoogleOidc } from './integracoes/google-oidc.mjs';
 
 export const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -285,6 +286,8 @@ export function criarContexto(preparado, {
   resolvedor = null,
   buscarStripe = null,
   emailCadastro = null,
+  googleOAuth = null,
+  buscarGoogle = undefined,
   enviarEmailCadastro = null,
   agoraEmailCadastro = () => new Date(),
   buscarTelegram = null,
@@ -361,6 +364,8 @@ export function criarContexto(preparado, {
      * proibido: o conector deste ambiente está em LIVE.
      */
     buscarStripe,
+    googleOidc: googleOAuth && resolvedor?.origemCadastro
+      ? criarGoogleOidc({ ...googleOAuth, origem: resolvedor.origemCadastro }, buscarGoogle) : null,
     enviarEmailCadastro: enviarEmailCadastro ?? criarTransporteDeCadastro(emailCadastro ?? undefined),
     agoraEmailCadastro,
     /**

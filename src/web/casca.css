@@ -81,6 +81,14 @@ body.sem-casca .principal { margin-left: 0; }
 .entrada-conta .campo__erro:empty { display: none; }
 .entrar__cadastro { width: 100%; margin-top: 16px; }
 .entrada-conta .acao { margin-top: 6px; }
+.entrada-conta .google-entrada .acao { margin-top: 0; }
+.google-entrada, .instalacao-na-entrada { display: grid; gap: 8px; }
+.instalacao-na-entrada { margin-block-start: 16px; }
+.instalacao-na-entrada:has(> .instalar-app[hidden]) { display: none; }
+.acao.instalar-app[hidden], [role='status'].acesso-status:empty { display: none; }
+.acesso-status { margin: 0; color: var(--texto-medio); }
+.google-entrada .campo__erro { margin: 0; }
+.google-entrada .campo__erro:empty { display: none; }
 .entrar__rodape { margin: 28px 0 0; color: var(--texto-suave); text-align: center; font-size: 13.5px; }
 .entrar :focus-visible { outline-offset: 2px; }
 .entrar__marca :focus-visible, .entrar__titulo:focus-visible { outline-color: var(--sobre-marca); }

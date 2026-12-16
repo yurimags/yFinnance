@@ -16,6 +16,7 @@ const rotas = new Map([
   ['assinaturas', ['planos', 'assinaturas']], ['fluxo', ['planos', 'fluxo']],
   ['minha-assinatura', ['mais', 'minha-assinatura']], ['meus-dados', ['mais', 'meus-dados']], ['sair', ['mais', 'sair']],
   ['telegram', ['mais', 'telegram']], ['whatsapp', ['mais', 'whatsapp']],
+  ['google', ['mais', 'google']],
   ['atendimento', ['mais', 'atendimento']],
   ['open-finance', ['mais', 'open-finance']],
   ['aparencia', ['mais', 'aparencia']],
@@ -27,6 +28,47 @@ export function resolverRota(nome) {
 }
 
 const icones = { resumo: 'painel', lancamentos: 'extrato', planos: 'relatorios', mais: 'perfil' };
+const modoInstalado = globalThis.matchMedia?.('(display-mode: standalone)');
+let pedidoDeInstalacao = null;
+let instalado = false;
+
+function atualizarInstalacao() {
+  const disponivel = Boolean(pedidoDeInstalacao && !instalado && !modoInstalado?.matches);
+  for (const botao of document.querySelectorAll('[data-instalar-yfinnance]')) {
+    if (!disponivel && document.activeElement === botao) botao.closest('main')?.focus({ preventScroll: true });
+    botao.hidden = !disponivel;
+  }
+}
+
+globalThis.window?.addEventListener('beforeinstallprompt', (evento) => {
+  evento.preventDefault();
+  pedidoDeInstalacao = evento;
+  atualizarInstalacao();
+});
+globalThis.window?.addEventListener('appinstalled', () => {
+  instalado = true;
+  pedidoDeInstalacao = null;
+  atualizarInstalacao();
+});
+modoInstalado?.addEventListener('change', atualizarInstalacao);
+
+export function botaoDeInstalacao() {
+  const botao = el('button', {
+    type: 'button', class: 'acao acao--secundaria instalar-app', 'data-instalar-yfinnance': '',
+    texto: t('Instalar yFinnance', 'Install yFinnance'),
+    onclick: async () => {
+      if (!pedidoDeInstalacao || instalado || modoInstalado?.matches) return;
+      const evento = pedidoDeInstalacao;
+      pedidoDeInstalacao = null;
+      try { await evento.prompt(); }
+      catch { /* O navegador pode retirar a oferta antes de abrir a janela. */ }
+      finally { atualizarInstalacao(); }
+    },
+  });
+  botao.hidden = !pedidoDeInstalacao || instalado || Boolean(modoInstalado?.matches);
+  return botao;
+}
+
 function linkArea(a, classe) {
   return el('a', { class: classe, href: `#/${a.id}`, dados: { area: a.id } }, [
     icone(icones[a.id], { tamanho: 22 }), el('span', { texto: a.rotulo }),
