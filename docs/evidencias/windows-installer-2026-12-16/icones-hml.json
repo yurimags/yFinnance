@@ -1,0 +1,28 @@
+{
+  "domain": "yfinnance-hml.ytech.app.br",
+  "site": "317d02ed-6db1-4761-b2f9-77fcdccf676b",
+  "deploy": "6b2298da5888bd7e14213370",
+  "previous": "6b228db005a4029475293488",
+  "commit": "2e077d51c5b620a252d9ab7245b9cc3692146fa4",
+  "zipSHA256": "7a4fb34f14f897eb0023f7733b5c3dc7870182e83f122c222dcf2a81ada5b0e9",
+  "headersSHA256": "72032a6ee3c56d9c97ced23a1c06e72adf7736b7838304cc900c720a4497077e",
+  "draft": false,
+  "state": "ready",
+  "assets": {
+    "src/web/app.js": "6c57f506db188f933e480433daebea25eccd8f5b179b1fd8bb18f89cce06cad3",
+    "src/web/casca.css": "b4049023c3894f8de2955f5bf5245f579c2abcf6933c59a4c804693b7a0fd687",
+    "src/web/fontes/google-sans-OFL.txt": "54c290753de0b8a368e9438005a69b878596e24d902dbbc0ff300291d6db2389",
+    "src/web/fontes/google-sans-medium-latin.woff2": "d3b4783117b6edbed5844c88de043af44045bb6c9975e1c53d0da82f27fe9640",
+    "src/web/google-g.png": "d1ce9c2af0b10a7333abc99bc706f9a6a199e5b65bf3e3009624f076b8638e6a",
+    "src/web/vendor/LICENCAS.md": "395b6f38133c70d62b48a32ad6fe52fa09a5de709321fd989ef21f56b7362000"
+  },
+  "homeSHA256": "7a72a572faab4c40010601022531f012fcaff82bc88db35616e0e19d32e4bfa2",
+  "installerSHA256": "fff21c8e1718d08daaf1625b8f0fd0e07227840ad89ba868645f18f616383cfd",
+  "installerBytes": 268355,
+  "health": 200,
+  "sandbox": true,
+  "google": true,
+  "plans": 8,
+  "nativeGuard": 403,
+  "callback": 303
+}

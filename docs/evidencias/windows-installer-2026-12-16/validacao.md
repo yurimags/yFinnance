@@ -36,3 +36,9 @@ A regressão completa com Node 22 e PostgreSQL 18.7 sintético local passou em 1
 O benchmark de 50 mil lançamentos segue como pendência local. A primeira página de 400 linhas levou 2.100 ms na suíte e 1.994 ms no reteste isolado, para um limite de 1.600 ms. A revisão anterior `222adfa` levou 1.803 ms no mesmo reteste isolado. O teste, as consultas de transações e seu limite permaneceram iguais na revisão do instalador.
 
 O Controle de Aplicativos bloqueou o binário auxiliar `GoogleLoopbackTest` neste Windows. O instalador principal e o login real foram exercitados pelo executável instalado. A distribuição HML é de teste e o aviso de instalador sem assinatura está junto ao link. [Opções de assinatura no Windows](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options)
+
+## Revisão visual da entrada
+
+O G oficial e o ícone de download entraram no deploy HML `6b2298da5888bd7e14213370`, revisão `2e077d51c5b620a252d9ab7245b9cc3692146fa4`, com ZIP `7a4fb34f14f897eb0023f7733b5c3dc7870182e83f122c222dcf2a81ada5b0e9`. Os arquivos do ícone e da fonte são servidos pelo domínio do aplicativo. O executável HML continua com o SHA-256 da tabela de aceite e carrega a interface atualizada do mesmo domínio. [Verificação da nova publicação](icones-hml.json)
+
+Passaram 54 testes focados e 12 cenários no navegador local, incluindo teclado, desktop, celular, temas e as condições de ativação dos atalhos de Windows por ambiente. A comparação de capturas confinou a mudança visual aos botões. No site HML publicado, foram conferidos o desktop de 1280 px, o celular de 375 px, os assets do Google, o download com o checksum anterior, a saúde, o manifesto PWA e a oferta Stripe sandbox. Se for necessária a reversão visual, o deploy `6b228db005a4029475293488` permanece compatível com o registro 019.

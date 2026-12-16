@@ -128,6 +128,19 @@ Homologado em 16/12/2026. Revisão `d7a695d732434d7b9e775f01bebf227110e8f150`, d
 
 A fila de produção aguarda solicitação de promoção, conferência de versão, capacidade, configuração equivalente, Google OAuth exclusivo de produção e resguardo com reversão compatível com o registro 019. O benchmark local de primeira página com 50 mil lançamentos superou seu limite nas duas revisões comparadas. A publicação Windows de produção exige build com o domínio de produção, definição da assinatura e aceite desse instalador. O binário de HML fixa o domínio de homologação.
 
+### Atualização visual homologada
+
+O candidato web na fila passa a ser a revisão `2e077d51c5b620a252d9ab7245b9cc3692146fa4`, publicada em HML no deploy `6b2298da5888bd7e14213370`, ZIP `7a4fb34f14f897eb0023f7733b5c3dc7870182e83f122c222dcf2a81ada5b0e9`. Os dois ícones foram conferidos em desktop e celular. O download HML preservou o instalador aprovado e seu SHA-256. [Evidência do deploy](evidencias/windows-installer-2026-12-16/icones-hml.json)
+
+### Preparação para levar a entrada com Google e o Windows a produção
+
+Em 16/12/2026, o deploy canônico de PRD era `6b215c3b1210808f0e5bda3b` no site Netlify próprio. Saúde e oferta responderam HTTP 200, com oito planos no Stripe live. O registro Supabase estava em PostgreSQL 17.6, com migrações 001–017 conferidas e 19 conexões observadas de um limite de 60. A leitura confirmou que as variáveis do cliente Google estavam configuradas somente em HML. Repetir essas verificações na abertura da janela de promoção.
+
+1. Preparar a página pública e a política de privacidade do produto, confirmar propriedade de `ytech.app.br` e registrar um projeto Google OAuth exclusivo de PRD. Usar o callback `https://yfinnance.ytech.app.br/api/cadastro/google/retorno` e somente `openid`. [Pré-requisitos do Google OAuth em produção](https://developers.google.com/identity/protocols/oauth2/production-readiness/policy-compliance)
+2. Gerar um resguardo autenticado do registro de produção. Preparar a versão de reversão do deploy atual com as migrações 018 e 019 conhecidas e testar a ponte antes de aplicar as duas no banco de produção. Promover o ZIP aprovado em HML após conferir segredos, esquema e capacidade. Exercitar cobranças de teste apenas no Stripe sandbox.
+3. Fechar o aceite do candidato Windows de produção. A configuração de compilação fixa o domínio PRD e isola perfil, instalação e desinstalação de HML. A compilação local `f7f73ff` gerou o candidato `yFinnance-Setup-x64.exe` com SHA-256 `fe89f727d9d34ee816209a721b274fc1e28debfbdac15a6ea96ee25b89d01b5`. Os dois executáveis foram inspecionados com as respectivas origens e perfis, e essa build de PRD permanece local e sem assinatura.
+4. Definir a distribuição pública Windows dentro do orçamento aprovado. A assinatura com confiança pública para um produto proprietário distribuído fora da Microsoft Store ainda precisa de uma opção compatível com o limite de R$ 0. Ativar o link de PRD apenas junto ao instalador aprovado e seu checksum. [Opções de assinatura no Windows](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options)
+
 Os webhooks de Telegram e Stripe sandbox usam o domínio pago de HML. A troca no Stripe preservou o endpoint `we_1Uk6Nl2MjwEX0arvh1pIfSoY`, a versão da API, a assinatura e os dez tipos de evento. O painel do Stripe confirmou a reentrega manual da fixture R3 às 14h51 de 15 de dezembro, direcionada somente a esse endpoint, com HTTP 200 e `recebido: true`. Antes do corte, o bot oficial e o webhook Stripe live apontavam para o alias Vercel de PRD. Os projetos e a reversão continuam separados.
 
 - [Matriz funcional de referência](evidencias/lancamento-2026-12-07/matriz-funcional-r9.md)
