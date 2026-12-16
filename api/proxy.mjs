@@ -102,7 +102,8 @@ async function montarContexto() {
   const metaAtiva = CANAIS_META.some((canal) => configMeta(canal));
   const whatsappAtivo = Boolean(configMeta('whatsapp'));
   const pendentesRegistro = ['011-atendimento.sql', '012-encerramento-atendimento.sql',
-    '014-adesao-cobranca-live.sql', ...(metaAtiva ? [] : ['006-canais-meta.sql']),
+    '014-adesao-cobranca-live.sql', '020-quota-oauth-origem.sql',
+    ...(metaAtiva ? [] : ['006-canais-meta.sql']),
     ...(whatsappAtivo ? [] : ['015-whatsapp-entregas.sql'])];
   const pendentesTenant = configMeta('instagram') ? [] : ['007-canal-instagram.sql'];
   if (protecaoHospedadaObrigatoria()) {
