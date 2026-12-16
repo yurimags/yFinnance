@@ -369,6 +369,7 @@ function conferirRepasse(fonte, variavel, chaves) {
     hosts: [contexto, 'hosts'], segredo: [contexto, 'segredoProvisionamento'],
     assinante: [contexto, 'tenant'], stripe: [contexto, 'stripe'],
     telegram: [contexto, 'telegram'], emailCadastro: [contexto, 'emailCadastro'],
+    googleOAuth: [contexto, 'googleOAuth'],
     loopbackHttp: [contexto, 'loopbackHttp'], openFinanceFicticio: [contexto, 'openFinanceFicticio'],
     dominioAssinantes: [resolver, 'dominio'], origemCadastro: [resolver, 'origemCadastro'],
     hostsCadastroAlternativos: [resolver, 'hostsCadastroAlternativos'],
@@ -415,6 +416,7 @@ test('PORTÃO: cada chave de configHospedado chega ao destino real nos entrypoin
       [`tenant: ${variavel}.assinante,`, '', /assinante não chegou/],
       [`telegram: ${variavel}.telegram,`, `telegram: ${variavel}.stripe,`, /telegram não chegou/],
       [`emailCadastro: ${variavel}.emailCadastro,`, '', /emailCadastro não chegou/],
+      [`googleOAuth: ${variavel}.googleOAuth,`, '', /googleOAuth não chegou/],
       [`openFinanceFicticio: ${variavel}.openFinanceFicticio,`, '', /openFinanceFicticio não chegou/],
     ]) {
       assert.ok(fonte.includes(de), `${arquivo}: mutação sem alvo`);
