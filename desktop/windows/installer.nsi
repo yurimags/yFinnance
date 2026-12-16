@@ -5,18 +5,24 @@ RequestExecutionLevel user
 !include "MUI2.nsh"
 !include "x64.nsh"
 
-!define AppName "yFinnance HML"
+!ifdef Producao
+    !define AppName "yFinnance"
+    !define AppUninstallId "yFinnanceDesktop"
+!else
+    !define AppName "yFinnance HML"
+    !define AppUninstallId "yFinnanceDesktopHML"
+!endif
 !define AppVersion "0.1.0"
 !define AppPublisher "yFinnance"
-!define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\yFinnanceDesktopHML"
+!define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\${AppUninstallId}"
 
 Name "${AppName}"
 OutFile "${Artifact}"
-InstallDir "$LOCALAPPDATA\Programs\yFinnance HML"
+InstallDir "$LOCALAPPDATA\Programs\${AppName}"
 SetCompressor /SOLID lzma
 VIProductVersion "0.1.0.0"
 VIAddVersionKey "ProductName" "${AppName}"
-VIAddVersionKey "FileDescription" "Instalador do yFinnance HML"
+VIAddVersionKey "FileDescription" "Instalador do ${AppName}"
 VIAddVersionKey "FileVersion" "${AppVersion}"
 VIAddVersionKey "LegalCopyright" "Copyright yFinnance"
 
@@ -32,12 +38,12 @@ VIAddVersionKey "LegalCopyright" "Copyright yFinnance"
 
 Function .onInit
     ${IfNot} ${RunningX64}
-        MessageBox MB_OK|MB_ICONSTOP "Este instalador do yFinnance HML requer Windows x64."
+        MessageBox MB_OK|MB_ICONSTOP "Este instalador do ${AppName} requer Windows x64."
         Abort
     ${EndIf}
     SetRegView 64
     SetShellVarContext current
-    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\yFinnance HML"
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${AppName}"
 FunctionEnd
 
 Section "${AppName}"
@@ -48,7 +54,7 @@ Section "${AppName}"
     FileClose $0
     Goto instalar
 em_uso:
-    MessageBox MB_OK|MB_ICONSTOP "Feche o yFinnance HML antes de atualizar."
+    MessageBox MB_OK|MB_ICONSTOP "Feche o ${AppName} antes de atualizar."
     SetErrorLevel 1
     Abort
 instalar:
@@ -83,7 +89,7 @@ Section "Uninstall"
     FileClose $0
     Goto desinstalar
 em_uso:
-    MessageBox MB_OK|MB_ICONSTOP "Feche o yFinnance HML antes de desinstalar."
+    MessageBox MB_OK|MB_ICONSTOP "Feche o ${AppName} antes de desinstalar."
     SetErrorLevel 1
     Abort
 desinstalar:

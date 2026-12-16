@@ -12,14 +12,29 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: AssemblyTitle("yFinnance HML")]
-[assembly: AssemblyProduct("yFinnance Desktop HML")]
+[assembly: AssemblyTitle(YFinnance.Desktop.DesktopBuild.Title)]
+[assembly: AssemblyProduct(YFinnance.Desktop.DesktopBuild.Product)]
 [assembly: AssemblyCompany("yFinnance")]
 [assembly: AssemblyVersion("0.1.0.0")]
 [assembly: AssemblyFileVersion("0.1.0.0")]
 
 namespace YFinnance.Desktop
 {
+    internal static class DesktopBuild
+    {
+#if PRODUCAO
+        internal const string Origin = "https://yfinnance.ytech.app.br";
+        internal const string Title = "yFinnance";
+        internal const string Product = "yFinnance Desktop";
+        internal const string Profile = "Desktop PRD";
+#else
+        internal const string Origin = "https://yfinnance-hml.ytech.app.br";
+        internal const string Title = "yFinnance HML";
+        internal const string Product = "yFinnance Desktop HML";
+        internal const string Profile = "Desktop HML";
+#endif
+    }
+
     internal static class Program
     {
         [STAThread]
@@ -34,7 +49,7 @@ namespace YFinnance.Desktop
 
     internal sealed class DesktopWindow : Form
     {
-        private static readonly Uri Home = new Uri("https://yfinnance-hml.ytech.app.br/");
+        private static readonly Uri Home = new Uri(DesktopBuild.Origin + "/");
         private static readonly string[] BrowserHosts =
         {
             "checkout.stripe.com", "billing.stripe.com", "t.me", "wa.me"
@@ -47,7 +62,7 @@ namespace YFinnance.Desktop
 
         internal DesktopWindow()
         {
-            Text = "yFinnance HML";
+            Text = DesktopBuild.Title;
             Width = 1160;
             Height = 780;
             MinimumSize = new Size(440, 560);
@@ -74,7 +89,7 @@ namespace YFinnance.Desktop
             try
             {
                 var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "yFinnance", "Desktop HML", "WebView2");
+                    "yFinnance", DesktopBuild.Profile, "WebView2");
                 var environment = await CoreWebView2Environment.CreateAsync(null, profile);
                 if (IsDisposed) return;
                 web = new WebView2 { Dock = DockStyle.Fill, Visible = false };
@@ -90,7 +105,7 @@ namespace YFinnance.Desktop
                 core.NavigationCompleted += OnNavigationCompleted;
                 core.WebMessageReceived += OnWebMessageReceived;
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(
-                    "if (window === window.top && location.origin === 'https://yfinnance-hml.ytech.app.br') {" +
+                    "if (window === window.top && location.origin === '" + DesktopBuild.Origin + "') {" +
                     "Object.defineProperty(window,'yFinnanceDesktop',{value:true});}");
                 if (IsDisposed) return;
                 core.Navigate(Home.AbsoluteUri);
@@ -248,7 +263,7 @@ namespace YFinnance.Desktop
         private void StartBrowser(Uri destination)
         {
             if (!OpenSystemBrowser(destination))
-                MessageBox.Show(this, "Não foi possível abrir o navegador padrão.", "yFinnance HML",
+                MessageBox.Show(this, "Não foi possível abrir o navegador padrão.", DesktopBuild.Title,
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
@@ -271,7 +286,7 @@ namespace YFinnance.Desktop
             if (!args.IsSuccess)
             {
                 web.Visible = false;
-                ShowStatus("Não foi possível carregar o yFinnance HML. Confira sua conexão e tente novamente.", Home);
+                ShowStatus("Não foi possível carregar o " + DesktopBuild.Title + ". Confira sua conexão e tente novamente.", Home);
                 return;
             }
 
