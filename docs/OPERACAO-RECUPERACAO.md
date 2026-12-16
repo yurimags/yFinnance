@@ -56,7 +56,38 @@ com dados reais nem confundir essa prova com recuperação do cofre de produçã
 
 ## Exclusão e cópias históricas
 
-Excluir um schema não apaga resguardos do operador, WAL/PITR do provedor, logs ou histórico das plataformas de mensagens. Antes de anunciar apagamento completo, inventarie cada armazenamento e seus prazos reais. Os dumps `pre-migracao`, `pre-restauracao`, exportações antigas e resguardos nativos estão fora da rotação de rotina. Nada foi removido nesta execução. A política de destino/prazo dessas classes e a prevenção de reintrodução de titulares excluídos em uma restauração permanecem decisões do titular/operador, com a validação jurídica aplicável.
+O esquema e o registro atual do assinante saem juntos na exclusão. Resguardos,
+logs e históricos mantêm seus próprios ciclos de vida. O inventário atualizado
+e a medição com dados sintéticos estão no [ensaio de recuperação e privacidade
+de 16/12/2026](evidencias/prd-google-windows-2026-12-16/recuperacao-privacidade.md).
+
+### Liberação do banco recuperado
+
+1. Mantenha o destino isolado, sem credenciais de aplicação em uso, tráfego
+   público, webhooks ou permissões de clientes. Confira a autenticidade da
+   cópia, o instante do snapshot, o ambiente, a versão do esquema, as chaves e
+   os papéis.
+2. Obtenha no repositório operacional independente do backup o diário
+   autenticado das exclusões confirmadas do ambiente depois do snapshot.
+   Registre somente o identificador interno estável, o instante, o ambiente
+   e a confirmação de conclusão. Controle acesso e audite a custódia. Preserve
+   o diário por todo o intervalo em que as cópias correspondentes puderem ser
+   restauradas. Se a cobertura, autenticidade ou origem do diário não puder
+   ser comprovada, mantenha o destino isolado.
+3. Ainda no destino isolado, confira a correspondência da identidade histórica.
+   Reaplique as exclusões confirmadas usando a rotina de exclusão da aplicação
+   para limpar o registro e o esquema de cada conta restaurada. Confirme a
+   ausência dos dois, inclusive quando a conta já não estiver presente.
+   A restauração pode recuperar registros antigos de sessão, vínculo ou fila.
+   Confira que os registros que podem dar acesso aos titulares excluídos
+   desapareceram e revise as filas antes de religar integrações.
+4. Confira autenticação, RLS, contagens, integridade e saldos em uma conta
+   sintética preservada. Capture instantes, contagens sem identificação
+   pessoal e resultado antes de liberar tráfego. Uma divergência mantém o
+   destino isolado. O [ensaio](evidencias/prd-google-windows-2026-12-16/recuperacao-privacidade.md)
+   demonstra esse passo com um diário sintético. Em produção, a custódia e
+   cobertura desse diário, a rotina de inventário e o alerta ainda precisam
+   ser comprovados.
 
 ## Corte e retorno com banco cifrado
 

@@ -84,10 +84,14 @@ verificação de legitimidade ainda precisam ser comprovados. A identificação
 e o contato acima foram confirmados, sem simular atendimento ou recuperação.
 Consulte [Direitos do titular](DIREITOS-DO-TITULAR.md).
 
-Excluir a conta não elimina automaticamente backups, WAL/PITR, logs e históricos
-nos canais. É obrigatório inventariar seus prazos e impedir que um restore
-reintroduza contas excluídas. Não anunciar exclusão integral dessas cópias enquanto
-essa operação não estiver definida e demonstrada.
+Backups, WAL/PITR, logs e históricos nos canais têm ciclos de vida próprios.
+Antes de reconectar um banco restaurado ao serviço, a operação confere um
+diário de exclusões confirmadas independente da cópia, reaplica as exclusões
+que o snapshot antecede e verifica a ausência dos titulares e esquemas.
+Sem evidência de cobertura e autenticidade desse diário, o destino permanece
+isolado. O procedimento foi exercitado com dados sintéticos. Os prazos reais
+por destino e a custódia do diário de produção aguardam comprovação.
+[Ensaio e inventário de 16/12/2026](evidencias/prd-google-windows-2026-12-16/recuperacao-privacidade.md).
 
 Referências executáveis e evidências: [operação e recuperação](OPERACAO-RECUPERACAO.md),
 [registro único](EXECUCAO-LANCAMENTO-2026-12-07.md). Os pontos em aberto acima são
