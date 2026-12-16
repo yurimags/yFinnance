@@ -764,23 +764,24 @@ function entradaComGoogle({ cadastroDisponivel, disponivel, ocupado }) {
   const erro = el('p', { class: 'campo__erro', role: 'alert', tabindex: '-1', texto: mensagem });
   const status = el('p', { class: 'acesso-status', role: 'status' });
   const windows = usaJanelaWindows();
-  let autorizacao;
-  const cancelar = windows ? botaoAcao(t('Cancelar entrada com Google', 'Cancel Google sign-in'),
-    () => autorizacao?.abort(), { secundario: true, largo: true }) : null;
-  if (cancelar) cancelar.hidden = true;
   const botao = disponivel ? botaoAcao(t('Entrar com Google', 'Sign in with Google'), async () => {
+    const autorizacao = windows ? new AbortController() : null;
+    const cancelarComEsc = (evento) => {
+      if (evento.key !== 'Escape' || evento.defaultPrevented) return;
+      evento.preventDefault();
+      autorizacao.abort();
+    };
     ocupado(true);
     erro.textContent = '';
-    status.textContent = windows ? t('Conclua a entrada com Google no navegador.', 'Finish signing in with Google in your browser.')
+    status.textContent = windows ? t('Conclua a entrada com Google no navegador. Esc cancela.', 'Finish signing in with Google in your browser. Press Esc to cancel.')
       : t('Abrindo o Google…', 'Opening Google…');
     try {
-      if (windows) {
-        autorizacao = new AbortController();
-        cancelar.hidden = false;
+      if (autorizacao) {
+        document.addEventListener('keydown', cancelarComEsc);
         await entrarComGoogleNoWindows(requisitar, {
           sinal: autorizacao.signal,
           aoRetornar: () => {
-            cancelar.hidden = true;
+            document.removeEventListener('keydown', cancelarComEsc);
             status.textContent = t('Concluindo a entrada…', 'Finishing sign-in…');
           },
         });
@@ -796,8 +797,7 @@ function entradaComGoogle({ cadastroDisponivel, disponivel, ocupado }) {
         : t('Não foi possível abrir o Google. Tente novamente ou use e-mail e senha.', 'Could not open Google. Try again or use email and password.');
       erro.focus();
     } finally {
-      autorizacao = undefined;
-      if (cancelar) cancelar.hidden = true;
+      if (autorizacao) document.removeEventListener('keydown', cancelarComEsc);
       ocupado(false);
       status.textContent = '';
     }
@@ -806,7 +806,7 @@ function entradaComGoogle({ cadastroDisponivel, disponivel, ocupado }) {
     botao.classList.add('acao--google');
     botao.prepend(el('img', { src: '/google-g.png', alt: '', width: 20, height: 20 }));
   }
-  return { bloco: el('div', { class: 'google-entrada' }, [botao, status, cancelar, erro]), botao };
+  return { bloco: el('div', { class: 'google-entrada' }, [botao, status, erro]), botao };
 }
 
 function downloadWindows() {

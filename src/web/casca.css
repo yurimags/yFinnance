@@ -106,7 +106,7 @@ body.sem-casca .principal { margin-left: 0; }
 .acao--baixar-windows { padding-inline: 14px; text-align: center; }
 .acao--baixar-windows svg { flex: none; }
 .instalacao-na-entrada:has(> .instalar-app[hidden]) { display: none; }
-.acao.instalar-app[hidden], .google-entrada .acao[hidden], [role='status'].acesso-status:empty { display: none; }
+.acao.instalar-app[hidden], [role='status'].acesso-status:empty { display: none; }
 .acesso-status { margin: 0; color: var(--texto-medio); }
 .google-entrada .campo__erro { margin: 0; }
 .google-entrada .campo__erro:empty { display: none; }
