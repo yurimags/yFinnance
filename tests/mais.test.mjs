@@ -56,6 +56,20 @@ test('passo legado whatsapp retoma conclusão neutra e conclui sem rede ou convi
   assert.equal(memoria.get('financas.primeiroAcesso.tenant.teste-ui'), 'concluido');
 }));
 
+test('o acesso direto ao painel dispensa o guia neste perfil e mantém a escolha ao reabrir', () => comDocumento(({ area, memoria }) => {
+  const opcoes = {
+    area, estado: { contas: [], info: { banco: { linhas: { transacoes: 0 } } } }, tenant: 'teste-desktop',
+  };
+
+  assert.equal(iniciarPrimeiroAcesso({ ...opcoes, abrirDiretoNoPainel: true }), false);
+  assert.equal(memoria.get('financas.primeiroAcesso.tenant.teste-desktop'), 'concluido');
+  assert.equal(area.childNodes.length, 0);
+  assert.equal(iniciarPrimeiroAcesso(opcoes), false);
+
+  assert.equal(iniciarPrimeiroAcesso({ ...opcoes, tenant: 'outra-conta' }), true);
+  assert.match(area.textContent, /Onde está o seu dinheiro/);
+}));
+
 test('o texto do Telegram distingue falha, desligado, escuta e configuração por webhook', () => {
   assert.match(textoDoAssistente(null), /Não foi possível/);
   assert.match(textoDoAssistente({ ativo: false }), /desligado/);

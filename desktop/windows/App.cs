@@ -15,8 +15,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle(YFinnance.Desktop.DesktopBuild.Title)]
 [assembly: AssemblyProduct(YFinnance.Desktop.DesktopBuild.Product)]
 [assembly: AssemblyCompany("yFinnance")]
-[assembly: AssemblyVersion("0.1.1.0")]
-[assembly: AssemblyFileVersion("0.1.1.0")]
+[assembly: AssemblyVersion("0.1.2.0")]
+[assembly: AssemblyFileVersion("0.1.2.0")]
 
 namespace YFinnance.Desktop
 {
@@ -94,6 +94,8 @@ namespace YFinnance.Desktop
 
         private WebView2 web;
         private bool initializing;
+        private bool navigationSucceeded;
+        private FormWindowState restoredWindowState = FormWindowState.Normal;
         private CancellationTokenSource activeGoogle;
 
         internal DesktopWindow()
@@ -273,6 +275,12 @@ namespace YFinnance.Desktop
             {
                 var reply = await GoogleLoopback.Run(Home, OpenSystemBrowser, request.Token);
                 if (activeGoogle != request || IsDisposed || web == null || web.CoreWebView2 != core || !CameFromHome()) return;
+                if (reply != null)
+                {
+                    if (WindowState == FormWindowState.Minimized)
+                        WindowState = restoredWindowState;
+                    Activate();
+                }
                 var serializer = new JavaScriptSerializer();
                 core.PostWebMessageAsJson(reply == null
                     ? serializer.Serialize(new { tipo = "google-desktop", erro = true })
@@ -327,26 +335,39 @@ namespace YFinnance.Desktop
         private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs args)
         {
             if (args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
-            if (!args.IsSuccess)
-            {
-                web.Visible = false;
+            navigationSucceeded = args.IsSuccess;
+            if (navigationSucceeded)
+                ClearStatus();
+            else
                 ShowStatus("Não foi possível carregar o " + DesktopBuild.Title + ". Confira sua conexão e tente novamente.", Home);
-                return;
-            }
+            UpdateWebViewVisibility();
+        }
 
-            web.Visible = true;
-            web.BringToFront();
+        protected override void OnResize(EventArgs args)
+        {
+            base.OnResize(args);
+            if (WindowState != FormWindowState.Minimized)
+                restoredWindowState = WindowState;
+            UpdateWebViewVisibility();
+        }
+
+        private void UpdateWebViewVisibility()
+        {
+            // O WebView2 precisa voltar a renderizar quando o formulário sai do estado minimizado.
+            if (web != null)
+                web.Visible = navigationSucceeded && WindowState != FormWindowState.Minimized;
         }
 
         private void ResetWebView()
         {
+            navigationSucceeded = false;
             if (web == null) return;
             Controls.Remove(web);
             web.Dispose();
             web = null;
         }
 
-        private void ShowStatus(string message, Uri alternative)
+        private void ClearStatus()
         {
             var previous = Controls["status"];
             if (previous != null)
@@ -354,7 +375,11 @@ namespace YFinnance.Desktop
                 Controls.Remove(previous);
                 previous.Dispose();
             }
+        }
 
+        private void ShowStatus(string message, Uri alternative)
+        {
+            ClearStatus();
             var panel = new FlowLayoutPanel
             {
                 Name = "status", Dock = DockStyle.Fill, Padding = new Padding(24),

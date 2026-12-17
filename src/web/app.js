@@ -1362,6 +1362,7 @@ async function iniciarApp() {
   atualizarAssistenteNaLateral();
   if (iniciarPrimeiroAcesso({
     area: conteudo(), estado, api, tenant: tenantAtual(), abrirLancamento,
+    abrirDiretoNoPainel: usaJanelaWindows() && estaLogado() && retornoGoogle === 'ok',
     aoConcluir: async () => {
       try { await recarregarBase(); }
       catch { aviso(t('Não deu para atualizar as contas. Recarregue a página para tentar novamente.', 'Could not update your accounts. Reload the page to try again.'), 'erro'); }

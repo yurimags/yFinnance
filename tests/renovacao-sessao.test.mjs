@@ -15,7 +15,8 @@ function locksControlados() {
 }
 
 function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agendar,cancelarAgenda=clearTimeout,
- busca,fragmento='',origem='https://exemplo.test',publicacaoWindows,armazenamentoLocal=new Map(),aoIniciarApp,webview}={}) {
+ busca,fragmento='',origem='https://exemplo.test',publicacaoWindows,armazenamentoLocal=new Map(),aoIniciarApp,
+ iniciarPrimeiroAcesso,webview}={}) {
  const original=fs.readFileSync(new URL('../src/web/app.js',import.meta.url),'utf8');
  const idioma=fs.readFileSync(new URL('../src/web/idioma.js',import.meta.url),'utf8').replace(/^export /gm,'');
  const desktop=fs.readFileSync(new URL('../src/web/desktop-windows.js',import.meta.url),'utf8')
@@ -33,7 +34,7 @@ function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agenda
    if(seletor.startsWith('.'))return descendentes(this.filhos).find(no=>no.attrs?.class?.split(' ').includes(seletor.slice(1)))??null;
    return descendentes(this.filhos).find(no=>no.tag===seletor||'#'+no.attrs?.id===seletor)??null;
   },
-  focus(){foco=this;}};
+  addEventListener(){},focus(){foco=this;}};
  const estadoDaNavegacao={textContent:''};
  let recargas=0;const armazenado=new Map();
  const eventos=new WeakMap();
@@ -57,8 +58,10 @@ function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agenda
    getElementById:id=>id==='navegacao-status'?estadoDaNavegacao:area,querySelector(seletor){
     if(seletor==='meta[name="yf-windows-installer"]')return publicacaoWindows?{content:publicacaoWindows}:null;
     return area;}},
-  window:{scrollTo(){},yFinnanceDesktop:Boolean(webview),chrome:{webview}},TELAS:telas,resolverRota:nome=>({area:nome,tela:nome}),
+  window:{scrollTo(){},addEventListener(){},yFinnanceDesktop:Boolean(webview),chrome:{webview}},TELAS:telas,resolverRota:nome=>({area:nome,tela:nome}),
   fecharModal(){},marcarArea(){},resetarIndice(){},atalhosDaArea(){return null;},atualizarAbas(){},
+  montarCasca(){},marcarPendencias(){},mostrarAssistenteNaLateral(){},tenantDaSessao:()=>tenant,
+  abrirLancamento(){},iniciarPrimeiroAcesso,
   aplicar(){},aviso(){},lerPreferencia(){return 'claro';},CHAVE:'tema',
   el,botaoAcao:(texto,onclick)=>el('button',{texto,onclick}),cartao:filho=>el('div',{},[filho]),marcaY:()=>el('svg'),icone:()=>el('svg'),brl,inteiro,
   botaoDeInstalacao:()=>el('button',{hidden:true}),aoIniciarApp,
@@ -360,6 +363,37 @@ test('retorno Google confirma a sessão do tenant antes de lembrar sua rota no W
   ]);
 });
 
+test('só a entrada confirmada com Google na janela Windows segue direto ao painel', async () => {
+  const webview = { postMessage() {} };
+  for (const [janela, consulta, autentica, esperado] of [
+    [webview, '?conta=teste-a&google=ok', true, true],
+    [null, '?conta=teste-a&google=ok', true, false],
+    [webview, '?conta=teste-a', true, false],
+    [webview, '?conta=teste-a&google=ok', false, undefined],
+  ]) {
+    const decisoes = [];
+    const { app, enderecos } = appReal({
+      webview: janela, busca: consulta,
+      iniciarPrimeiroAcesso(opcoes) { decisoes.push(opcoes.abrirDiretoNoPainel); return true; },
+      buscar: async (url) => {
+        if (url.endsWith('/auth/estado')) return Response.json({ exige_login: true });
+        if (url.endsWith('/auth/refresh')) {
+          if (!autentica) return Response.json({ erro: 'sessão inválida' }, { status: 401 });
+          return Response.json({ access: 'sintetico', expira_em: new Date(Date.now() + 900_000).toISOString(),
+            usuario: { idioma: 'pt-BR' } });
+        }
+        if (url.endsWith('/base')) return Response.json({ contas: [], banco: { linhas: { transacoes: 0 } } });
+        return Response.json({});
+      },
+    });
+
+    await app.iniciar();
+
+    assert.deepEqual(decisoes, esperado === undefined ? [] : [esperado]);
+    assert.deepEqual(enderecos, consulta.includes('google=ok') ? ['/?conta=teste-a'] : []);
+  }
+});
+
 test('a reabertura esquece a rota após sessão inválida e preserva o marcador após indisponibilidade', async () => {
   for (const [status, erro, preserva] of [
     [401, 'sessão indisponível', false], [404, 'sessão indisponível', false],
@@ -443,20 +477,20 @@ test('no Windows a entrada com Google oferece Esc somente enquanto aguarda o nav
 test('retornos de Checkout e falha Google têm prioridade sobre a rota lembrada', async () => {
   const armazenamentoLocal = new Map([['yfinnance.conta', 'teste-a']]);
   const pedidos = [];
-  const opcoes = { tenant: null, armazenamentoLocal, buscar: async (url) => {
-    pedidos.push(url);
+  const opcoes = { tenant: null, armazenamentoLocal, buscar: async (url, { method }) => {
+    pedidos.push([url, method]);
     return Response.json({ google_disponivel: true });
   } };
   const checkout = appReal({ ...opcoes, busca: '?checkout=cs_test_sintetico' });
   await checkout.app.iniciar();
   assert.match(JSON.stringify(checkout.area.filhos), /Crie uma senha/);
-  assert.deepEqual(pedidos, []);
+  assert.deepEqual(pedidos, [['/api/cadastro/email', 'GET']]);
 
   const semVinculo = appReal({ ...opcoes, busca: '?google=sem-vinculo' });
   await semVinculo.app.iniciar();
   assert.match(JSON.stringify(semVinculo.area.filhos), /não está vinculada/);
   assert.deepEqual(semVinculo.enderecos, ['/']);
-  assert.deepEqual(pedidos, ['/api/cadastro/oferta']);
+  assert.deepEqual(pedidos, [['/api/cadastro/email', 'GET'], ['/api/cadastro/oferta', 'GET']]);
   assert.equal(armazenamentoLocal.get('yfinnance.conta'), 'teste-a');
 });
 

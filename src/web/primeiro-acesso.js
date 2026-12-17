@@ -110,8 +110,12 @@ async function criarPrimeiraConta(api, dados) {
   }
 }
 
-export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamento, aoConcluir }) {
+export function iniciarPrimeiroAcesso({ area, estado, api, tenant, abrirLancamento, aoConcluir, abrirDiretoNoPainel = false }) {
   const chave = `financas.primeiroAcesso.${tenant ? 'tenant.' + tenant : 'local'}`;
+  if (abrirDiretoNoPainel) {
+    guardar('concluido');
+    return false;
+  }
   let guardada;
   try { guardada = localStorage.getItem(chave); } catch { /* o fluxo ainda funciona em memória */ }
   const etapa = etapaInicial({ guardada, contas: estado.contas, transacoes: estado.info?.banco?.linhas?.transacoes });
