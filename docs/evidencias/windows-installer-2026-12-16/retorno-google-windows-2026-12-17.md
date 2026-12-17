@@ -31,3 +31,21 @@ O ensaio isolado usou WebView2 real, retorno Google simulado e perfil sintético
 | Executável PRD 0.1.2.0, SHA-256 | `78c34faf94cc4eb2ad0a307813b26b70301a9bbfcfe0ff762ddc34fa659cf5f3` |
 
 Os dois domínios responderam à verificação de saúde e ao catálogo de oito ofertas em leitura. O Google e o cadastro estavam ativos. Os arquivos de download servidos foram conferidos pelos hashes de cada ambiente, e a lógica corrigida de primeiro acesso foi verificada no JavaScript público. HML usa Stripe sandbox e PRD usa Stripe live. O aceite funcional foi executado em HML e o smoke de PRD ocorreu em leitura pública, com custo adicional de R$ 0.
+
+## Expiração e nova tentativa no Windows 0.1.3
+
+O 0.1.2 tratava a expiração do loopback como retorno sem credencial. A janela só era restaurada para uma credencial válida. O 0.1.3 distingue o fim do prazo nativo de cinco minutos, restaura a janela e apresenta o aviso junto ao botão **Entrar com Google**. O cancelamento explícito continua encerrando a solicitação.
+
+| Item | Evidência |
+| --- | --- |
+| Revisão | `0cb2c3c48738c8069fa016fa169fb68056c42e84` |
+| Deploy canônico HML | `6b24485299bdb96158beb398` |
+| ZIP SHA-256 | `b8633c7bc106d06e8b58d869544b3069307130c245f126ecf320b1a62268a383` |
+| Instalador HML 0.1.3, SHA-256 | `af9528d7da951902e9e0e64b4b03442d1c39346c71e3975b5e105797e6180caf` |
+| Executável instalado em HML, SHA-256 | `3d631ab8a6cd1fabe68e2f8061d45eb99381ef8171228890bb2361738b55999c` |
+
+O teste real começou pela tela de entrada de HML com uma janela minimizada e a autorização Google em aberto. Após o prazo integral, a mesma janela se restaurou sem intervenção, renderizou a entrada com o aviso de expiração e manteve o botão habilitado. Clicamos no botão, autorizamos a conta de teste já vinculada em uma aba nova e vimos o painel. Fechamos o aplicativo sem sair da conta. A nova instância pelo atalho abriu no painel com a sessão ativa.
+
+Os 67 testes selecionados em Node 22 passaram. O ensaio nativo isolado com WebView2 real confirmou a expiração, restauração e renderização. O recibo funcional sanitizado fica em `%LOCALAPPDATA%/yFinnance/netlify-candidatos/windows-google-timeout-0cb2c3c48738-jw1ubung/hml/hml-acceptance.json`.
+
+Após o aceite, o mesmo ZIP foi publicado em PRD no deploy `6b244a6fb92a6d75c5494e6f`. A reversão é `6b2446c24f251b56aeb805da`. O instalador PRD 0.1.3 foi conferido por SHA-256 `c9e268cbde3837b99c85be5682714c68d0e78e5942575cd123308ed83e9b57fb`. A verificação pública confirmou saúde, tratamento de expiração no JavaScript e separação entre os catálogos Stripe de HML e PRD. Custo adicional de R$ 0.
