@@ -655,7 +655,13 @@ test('migração 020 aceita o registro 019 preservando estados e compatibilidade
 
   const arquivo021 = '021-cadastro-google.sql';
   assert.deepEqual(await pendentes(banco, DIR_MIGRATIONS_REGISTRO), [arquivo021]);
-  const cadastro = await migrar(banco, DIR_MIGRATIONS_REGISTRO);
+  const cadastro = await migrar(banco, DIR_MIGRATIONS_REGISTRO, {
+    antesDeAplicar: async () => {
+      copia = await banco.um("select estado_hash from google_oauth_estados where estado_hash = 'apos-a-020'");
+      return 'estado sintético de 020 copiado na memória do teste';
+    },
+  });
+  assert.equal(copia.estado_hash, 'apos-a-020');
   assert.deepEqual(cadastro.aplicadas.map(({ nome }) => nome), [arquivo021]);
   await inserirLegado('apos-a-021');
   assert.deepEqual(await banco.um(
