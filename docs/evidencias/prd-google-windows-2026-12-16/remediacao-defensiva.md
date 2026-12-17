@@ -46,6 +46,8 @@ A avaliação não encontrou certificado Authenticode elegível para a distribui
 
 ## Download único na entrada
 
+O [aceite do 0.1.1 em Windows limpo](windows-011-aceite-limpo.md) registra a publicação posterior dos instaladores em HML e PRD.
+
 A entrada oferece apenas **Baixar yFinnance para Windows** quando o domínio tem um instalador publicado. O botão de instalação da PWA deixa de ser montado nessa tela, inclusive quando o navegador emite o evento de oferta após o carregamento da página. O download mantém o ícone, o aviso de assinatura e o arquivo correto por ambiente. A entrada por senha, Google, privacidade e a instalação pelo menu do navegador foram preservadas.
 
 | Item | Identificação |
