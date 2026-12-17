@@ -3,6 +3,7 @@ import { comEscopoNaTransacao, transacao } from '../core/banco.mjs';
 import { porTenant, temAcesso } from '../core/assinantes.mjs';
 import * as auth from './auth.mjs';
 import { registrar } from './auditoria.mjs';
+import { bloquearSujeitoCadastro } from './confirmacao-email-cadastro.mjs';
 
 export const SEGUNDOS_DO_ESTADO = 600;
 const INICIOS_POR_MODALIDADE = 300;
@@ -21,7 +22,7 @@ const ERRO_SESSAO = () => Object.assign(new Error('Sessão inválida ou expirada
 const INDICE_SUB = "util.indice_cifrado(to_jsonb($1::text), jsonb_build_array(current_schema(), 'google_vinculos', 'sub'))";
 
 async function criarDesafio(db, {
-  assinanteId = null, usuarioId = null, familia = null, senhaVersao = null, desktop = null, origens = null,
+  assinanteId = null, usuarioId = null, familia = null, senhaVersao = null, desktop = null, origens = null, cadastro = null,
 } = {}) {
   const modalidade = desktop ? 'desktop' : assinanteId === null ? 'entrada' : 'perfil';
   await db.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`google-oauth:${db.schema}:${modalidade}`]);
@@ -40,18 +41,21 @@ async function criarDesafio(db, {
 
   // A reserva conta até o TTL mesmo quando usada ou invalidada. O expurgo
   // limita o trabalho de cada nova autorização e não bloqueia o retorno em andamento.
-  await db.executar(`delete from google_oauth_estados
-    where estado_hash in (
+  await db.executar(`with expirados as materialized (
       select estado_hash from google_oauth_estados
         where expira_em <= statement_timestamp()
         order by expira_em limit 100 for update skip locked
-    )`);
+    )
+    delete from google_oauth_estados e using expirados
+      where e.estado_hash = expirados.estado_hash`);
   const estado = gerar();
   const navegador = gerar();
   await db.executar(
-    `insert into google_oauth_estados (estado_hash, navegador_hash, expira_em, assinante_id, usuario_id, familia, senha_versao, origem_hash)
-     values ($1, $2, statement_timestamp() + $3 * interval '1 second', $4, $5, $6, $7, $8)`,
-    [hash(estado), hash(navegador), SEGUNDOS_DO_ESTADO, assinanteId, usuarioId, familia, senhaVersao, origens?.[0] ?? null],
+    `insert into google_oauth_estados (estado_hash, navegador_hash, expira_em, assinante_id, usuario_id, familia, senha_versao,
+         origem_hash, cadastro_plano, cadastro_mercado, cadastro_idioma)
+     values ($1, $2, statement_timestamp() + $3 * interval '1 second', $4, $5, $6, $7, $8, $9, $10, $11)`,
+    [hash(estado), hash(navegador), SEGUNDOS_DO_ESTADO, assinanteId, usuarioId, familia, senhaVersao, origens?.[0] ?? null,
+      cadastro?.plano ?? null, cadastro?.mercado ?? null, cadastro?.idioma ?? null],
   );
   if (desktop) {
     await db.executar(
@@ -59,11 +63,15 @@ async function criarDesafio(db, {
       [hash(estado), desktop.porta, desktop.retorno, desktop.desafio],
     );
   }
-  return { estado, navegador, ...provas(navegador) };
+  return { estado, navegador, ...provas(navegador), cadastro };
 }
 
 export function iniciar(registro, origens = null) {
   return transacao(registro, (db) => criarDesafio(db, { origens }));
+}
+
+export function iniciarCadastro(registro, cadastro, origens = null) {
+  return transacao(registro, (db) => criarDesafio(db, { cadastro, origens }));
 }
 
 export function iniciarDesktop(registro, { porta, retorno, desafio } = {}, origens = null) {
@@ -86,7 +94,8 @@ export async function consumir(registro, estado, { navegador, navegadorDesktop }
             select 1 from google_oauth_desktop d where d.estado_hash = e.estado_hash
           ) then $3 else $2 end
           and consumido_em is null and invalidado_em is null
-        returning estado_hash, assinante_id, usuario_id, familia, senha_versao
+        returning estado_hash, assinante_id, usuario_id, familia, senha_versao,
+                  cadastro_plano, cadastro_mercado, cadastro_idioma
      )
      select e.*, d.porta as desktop_porta, d.retorno as desktop_retorno
        from consumido e left join google_oauth_desktop d using (estado_hash)`,
@@ -134,7 +143,7 @@ async function comConta(registro, resolvido, assinanteId, executar) {
       throw Object.assign(new Error('Conta indisponível.'), { status: 403 });
     }
     const noTenant = (fn) => comEscopoNaTransacao(b, resolvido.preparado.db, fn);
-    return executar(b, noTenant);
+    return executar(b, noTenant, conta);
   });
 }
 
@@ -166,6 +175,14 @@ export function vincular(registro, resolvido, estado, sub) {
       [estado.estado_hash, assinanteId, usuarioId],
     );
     if (!valido) throw ERRO_SESSAO();
+    const indice = await bloquearSujeitoCadastro(b, sub);
+    const reserva = await b.um(
+      `select 1 from google_cadastros g join confirmacoes_email_cadastro c
+          on c.id = g.confirmacao_id
+        where g.sub_indice = $1 and g.concluido_em is null
+          and (c.stripe_cliente is not null or c.prova_expira_em > statement_timestamp())`, [indice],
+    );
+    if (reserva) throw Object.assign(new Error('Há um cadastro em andamento com esta conta Google.'), { status: 409 });
     const inserido = await b.um(
       `insert into google_vinculos (assinante_id, usuario_id, sub_indice)
         values ($2, $3, ${INDICE_SUB}) on conflict do nothing returning usuario_id`,
@@ -177,6 +194,31 @@ export function vincular(registro, resolvido, estado, sub) {
       await registrar(db, { entidade: 'usuario', entidadeId: usuarioId, acao: 'atualizar', contexto: 'Conta Google vinculada' });
     });
   });
+}
+
+export function concluirCadastro(registro, resolvido, assinanteId, { comprovar, nome, metadados }) {
+  return comConta(registro, resolvido, assinanteId, (b, noTenant, conta) => comprovar(b, conta, async (db, cadastro) => {
+    const falha = () => Object.assign(new Error('Não foi possível concluir o cadastro com Google.'), { status: 409 });
+    if (!cadastro.sub_indice) throw falha();
+    const usuario = await noTenant(async (tenantDb) => {
+      // O fluxo por senha usa a mesma trava para materializar o primeiro titular.
+      await tenantDb.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', ['cadastro-dono']);
+      if (await auth.porEmail(tenantDb, cadastro.email)) throw falha();
+      return auth.registrar_(tenantDb, { email: cadastro.email, senha: gerar(), nome });
+    });
+    const vinculo = await db.um(
+      `insert into google_vinculos (assinante_id, usuario_id, sub_indice)
+        values ($1, $2, $3) on conflict do nothing returning usuario_id`,
+      [assinanteId, usuario.usuario_id, cadastro.sub_indice],
+    );
+    if (!vinculo) throw falha();
+    const concluiu = await db.um(
+      `update google_cadastros set concluido_em = statement_timestamp()
+        where confirmacao_id = $1 and concluido_em is null returning confirmacao_id`, [cadastro.id],
+    );
+    if (!concluiu) throw falha();
+    return noTenant((tenantDb) => abrirSessaoGoogle(tenantDb, usuario.usuario_id, resolvido.tenant, metadados));
+  }));
 }
 
 export function desvincular(registro, resolvido, assinanteId, prova) {

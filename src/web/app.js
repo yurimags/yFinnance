@@ -758,6 +758,16 @@ function erroNaEntradaComGoogle(cadastroDisponivel) {
   return null;
 }
 
+function acaoComMarcaGoogle(acao) {
+  acao.classList.add('acao--google');
+  acao.prepend(el('img', { src: '/google-g.png', alt: '', width: 20, height: 20 }));
+  return acao;
+}
+
+function rotuloCadastroComGoogle() {
+  return t('Criar conta com Google', 'Sign up with Google');
+}
+
 function entradaComGoogle({ cadastroDisponivel, disponivel, ocupado }) {
   const mensagem = erroNaEntradaComGoogle(cadastroDisponivel);
   if (!disponivel && !mensagem) return null;
@@ -792,8 +802,8 @@ function entradaComGoogle({ cadastroDisponivel, disponivel, ocupado }) {
     catch {
       if (autorizacao?.signal.aborted) return;
       erro.textContent = windows
-        ? t('Não foi possível concluir a entrada. Confira se você vinculou sua conta Google pelo site ou entre com e-mail e senha.',
-          'Could not finish signing in. Check that your Google account is linked on the website, or sign in with email and password.')
+        ? t('Não foi possível entrar com Google. Se já tem uma conta yFinnance, entre com e-mail e senha e vincule o Google no Perfil.',
+          'Could not sign in with Google. If you already have a yFinnance account, sign in with email and password and link Google in Profile.')
         : t('Não foi possível abrir o Google. Tente novamente ou use e-mail e senha.', 'Could not open Google. Try again or use email and password.');
       erro.focus();
     } finally {
@@ -802,11 +812,26 @@ function entradaComGoogle({ cadastroDisponivel, disponivel, ocupado }) {
       status.textContent = '';
     }
   }, { secundario: true, largo: true }) : null;
-  if (botao) {
-    botao.classList.add('acao--google');
-    botao.prepend(el('img', { src: '/google-g.png', alt: '', width: 20, height: 20 }));
-  }
+  if (botao) acaoComMarcaGoogle(botao);
   return { bloco: el('div', { class: 'google-entrada' }, [botao, status, erro]), botao };
+}
+
+function erroNoCadastroComGoogle(confirmacao) {
+  switch (retornoGoogle) {
+    case 'cadastro-existente':
+      return t('Já existe uma conta para esta identidade. Entre com Google se já o vinculou, ou entre com e-mail e senha e faça o vínculo no Perfil.',
+        'An account already exists for this identity. Sign in with Google if you linked it, or sign in with email and password and link it in Profile.');
+    case 'cadastro-email':
+      return t('Confirme seu endereço pelo cadastro com e-mail para continuar.', 'Confirm your address by signing up with email to continue.');
+    case 'cadastro-ok':
+      if (confirmacao?.metodo === 'google') return null;
+      return t('A confirmação com Google expirou. Selecione um plano e tente novamente.', 'Your Google confirmation expired. Choose a plan and try again.');
+    case 'cadastro-erro':
+      return t('Não foi possível confirmar o cadastro com Google. Tente novamente ou use seu e-mail.',
+        'Could not confirm your sign-up with Google. Try again or sign up with email.');
+    default:
+      return null;
+  }
 }
 
 function downloadWindows() {
@@ -953,6 +978,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
     conteudo().querySelector('#cadastro-titulo')?.focus();
   };
   const erro = el('p', { class: 'campo__erro', role: 'alert' });
+  const cadastroComGoogle = confirmacao?.metodo === 'google';
   const campo = (rotulo, entrada, dica) => el('label', { class: 'campo' }, [
     el('span', { class: 'campo__rotulo', texto: rotulo }), entrada,
     dica ? el('span', { class: 'cadastro__dica', texto: dica }) : null,
@@ -968,7 +994,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
     entrar: t('Entre na sua conta', 'Sign in to your account'),
     enviado: t('Verifique sua caixa de entrada', 'Check your inbox'),
     confirmar: t('Confirme seu e-mail', 'Confirm your email'),
-    checkout: t('E-mail confirmado', 'Email confirmed'),
+    checkout: cadastroComGoogle ? t('Conta Google confirmada', 'Google account confirmed') : t('E-mail confirmado', 'Email confirmed'),
   };
   const ctas = {
     concluir: t('Criar conta e entrar', 'Create account and sign in'),
@@ -993,13 +1019,22 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
   const dias = oferta?.dias_de_teste;
   const periodoDeTeste = dias === 1 ? t('1 dia', '1 day') : t('{dias} dias', '{dias} days', { dias: inteiro(dias) });
   const subtitulos = {
-    concluir: t('Defina seu nome e senha para acessar o yFinnance.', 'Set your name and password to access yFinnance.'),
+    concluir: cadastroComGoogle
+      ? t('Informe como quer ser chamado no yFinnance. Você vai entrar com sua conta Google.', 'Enter your name. You’ll sign in with your Google account.')
+      : t('Defina seu nome e senha para acessar o yFinnance.', 'Set your name and password to access yFinnance.'),
     plano: temPlanos ? t('{periodo} grátis, sem precisar de cartão.', '{periodo} free, no card required.', { periodo: periodoDeTeste }) : null,
     entrar: t('Acesse sua conta para acompanhar suas finanças.', 'Sign in to keep track of your finances.'),
     enviado: pendente && t('Se o endereço estiver disponível para cadastro, você receberá um link. Confira também a pasta de spam. O link vale por 30 minutos.', 'If the address is available for signup, you’ll receive a link. Check your spam folder as well. The link is valid for 30 minutes.'),
     confirmar: t('Confirme o endereço para continuar seu cadastro.', 'Confirm your address to continue signing up.'),
     checkout: t('Continue para revisar os detalhes da assinatura no Stripe.', 'Continue to review your subscription details in Stripe.'),
   };
+  const erroDoRetornoGoogle = etapa === 'plano' ? erroNoCadastroComGoogle(confirmacao) : null;
+  if (erroDoRetornoGoogle) {
+    erro.id = 'cadastro-google-erro';
+    erro.tabIndex = -1;
+    erro.textContent = erroDoRetornoGoogle;
+    formulario.append(erro);
+  }
   if (etapa === 'plano') {
     const seletor = seletorDeMercado(oferta, (valor) => {
       location.assign('/?cadastro=1' + (valor === 'US' ? '&mercado=US' : ''));
@@ -1065,14 +1100,17 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
       ]));
     }
   } else if (etapa === 'concluir') {
-    formulario.append(campo(t('Seu nome', 'Your name'), nome), campo(t('Crie uma senha', 'Create a password'), senha, t('Use pelo menos 10 caracteres.', 'Use at least 10 characters.')));
+    formulario.append(campo(t('Seu nome', 'Your name'), nome));
+    if (!cadastroComGoogle) {
+      formulario.append(campo(t('Crie uma senha', 'Create a password'), senha, t('Use pelo menos 10 caracteres.', 'Use at least 10 characters.')));
+    }
   } else if (etapa === 'entrar') {
     formulario.append(campo(t('E-mail', 'Email'), email), campo(t('Senha', 'Password'), senha));
   }
 
   const rotuloAcao = el('span', { texto: ctas[etapa] });
   const acao = el('button', { type: 'submit', class: 'cadastro__acao' }, [rotuloAcao, icone('seta_direita', { tamanho: 21 })]);
-  formulario.append(erro);
+  if (!erroDoRetornoGoogle) formulario.append(erro);
   if (etapa !== 'plano' || temPlanos) {
     formulario.append(acao);
     if (etapa === 'plano') formulario.append(el('p', { class: 'cadastro__stripe' }, [
@@ -1085,7 +1123,8 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
     formulario.append(el('a', {
       class: 'cadastro__link',
       href: '/?cadastro=1&novo=1',
-      texto: etapa === 'confirmar' ? t('Solicitar um novo link', 'Request a new link') : t('Usar outro e-mail', 'Use another email'),
+      texto: etapa === 'confirmar' ? t('Solicitar um novo link', 'Request a new link')
+        : cadastroComGoogle ? t('Escolher outra forma de cadastro', 'Choose another way to sign up') : t('Usar outro e-mail', 'Use another email'),
     }));
   }
   const seletor = idiomaNaEntrada(() => telaDeCadastro({
@@ -1093,17 +1132,54 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
   }));
   const entrando = etapa === 'entrar';
   const ofereceCadastro = oferta?.cadastro_disponivel !== false;
+  const ofereceCadastroGoogle = ofereceCadastro && oferta?.google_cadastro_disponivel === true;
   const google = entrando ? entradaComGoogle({
     cadastroDisponivel: ofereceCadastro, disponivel: oferta?.google_disponivel === true,
     ocupado: (v) => { acao.disabled = seletor.disabled = v; },
   }) : null;
   if (google) formulario.append(google.bloco);
+  if (entrando && ofereceCadastroGoogle) {
+    formulario.append(acaoComMarcaGoogle(el('a', {
+      href: '/?cadastro=1',
+      class: 'acao acao--secundaria acao--larga',
+      texto: rotuloCadastroComGoogle(),
+    })));
+  }
+  const acaoCadastroGoogle = etapa === 'plano' && temPlanos && ofereceCadastroGoogle && !oferta.url_cadastro
+    ? acaoComMarcaGoogle(botaoAcao(rotuloCadastroComGoogle(), async () => {
+      const plano = new FormData(formulario).get('plano');
+      if (!plano) {
+        formulario.querySelector('input[name="plano"]')?.reportValidity();
+        return;
+      }
+      acao.disabled = seletor.disabled = true;
+      erro.textContent = '';
+      status.textContent = t('Abrindo o Google…', 'Opening Google…');
+      try {
+        redirecionarParaGoogle(await requisitar('/api/cadastro/google/criar', {
+          metodo: 'POST', corpo: { plano, mercado },
+        }));
+      } catch (e) {
+        erro.tabIndex = -1;
+        erro.textContent = e.message;
+        erro.focus();
+      } finally {
+        status.textContent = '';
+        acao.disabled = seletor.disabled = false;
+      }
+    }, { secundario: true, largo: true }))
+    : null;
+  if (acaoCadastroGoogle) {
+    status.classList.add('acesso-status');
+    formulario.insertBefore(el('div', { class: 'google-entrada' }, [acaoCadastroGoogle, status]), email.parentElement);
+  }
   const acaoGoogle = google?.botao;
   formulario.addEventListener('submit', async (evento) => {
     evento.preventDefault();
     if (acao.disabled || (etapa === 'plano' && !temPlanos)) return;
     seletor.disabled = acao.disabled = true;
     if (acaoGoogle) acaoGoogle.disabled = true;
+    if (acaoCadastroGoogle) acaoCadastroGoogle.disabled = true;
     rotuloAcao.textContent = pendencias[etapa];
     erro.textContent = '';
     try {
@@ -1137,8 +1213,11 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
         if (new URL(r.url).origin !== 'https://checkout.stripe.com') throw new Error(t('O Checkout retornou um endereço inesperado.', 'Checkout returned an unexpected address.'));
         location.assign(r.url);
       } else {
+        const corpo = etapa === 'concluir'
+          ? { checkout, nome: nome.value, ...(cadastroComGoogle ? {} : { senha: senha.value }) }
+          : { email: email.value, senha: senha.value };
         const r = await requisitar('/api/cadastro/' + etapa, {
-          metodo: 'POST', corpo: checkout ? { checkout, nome: nome.value, senha: senha.value } : { email: email.value, senha: senha.value },
+          metodo: 'POST', corpo,
         });
         if (!/^\/\?conta=[a-z0-9][a-z0-9-]{2,55}$/.test(r.destino)) throw new Error(t('O aplicativo retornou um endereço inesperado.', 'The app returned an unexpected address.'));
         location.assign(r.destino);
@@ -1147,6 +1226,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
     finally {
       seletor.disabled = acao.disabled = false;
       if (acaoGoogle) acaoGoogle.disabled = false;
+      if (acaoCadastroGoogle) acaoCadastroGoogle.disabled = false;
       rotuloAcao.textContent = ctas[etapa];
     }
   });
@@ -1186,7 +1266,8 @@ async function iniciar() {
     let confirmacao;
     let cadastroFechado = false;
     let cadastroDisponivel = Boolean(checkout || criar);
-    if (criar && !checkout && !tokenEmailCadastro && !parametrosDaConta.has('novo')) {
+    const falhouCadastroGoogle = ['cadastro-existente', 'cadastro-email', 'cadastro-erro'].includes(retornoGoogle);
+    if (checkout || (criar && !tokenEmailCadastro && !parametrosDaConta.has('novo') && !falhouCadastroGoogle)) {
       confirmacao = await requisitar('/api/cadastro/email').catch(() => null);
     }
     if (!checkout && !tokenEmailCadastro && !confirmacao?.confirmado) {
@@ -1203,7 +1284,7 @@ async function iniciar() {
       conteudo().replaceChildren(telaDeCadastro({
         oferta, checkout, criar, cadastroFechado, confirmacao, tokenEmail: tokenEmailCadastro,
       }));
-      const erroGoogle = conteudo().querySelector('.google-entrada [role="alert"]');
+      const erroGoogle = conteudo().querySelector('#cadastro-google-erro, .google-entrada [role="alert"]');
       if (erroGoogle?.textContent) erroGoogle.focus();
       return;
     }

@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { criarServidor, escutar, fecharTudo } from '../src/app.mjs';
+import { criarServidor, escutar, fecharTudo, prepararTenant } from '../src/app.mjs';
 import * as assinantes from '../src/core/assinantes.mjs';
 import * as auth from '../src/dominio/auth.mjs';
 import { abrir, schemaDoTenant } from '../src/core/banco.mjs';
@@ -21,6 +21,7 @@ const host = 'google-yf.exemplo.invalid';
 const origem = 'https://' + host;
 const retorno = '/api/cadastro/google/retorno';
 const inicio = '/api/cadastro/google/iniciar';
+const inicioCadastro = '/api/cadastro/google/criar';
 const inicioDesktop = '/api/cadastro/google/desktop/iniciar';
 const resgateDesktop = '/api/cadastro/google/desktop/resgatar';
 const senha = 'senha sintética para autorização';
@@ -66,7 +67,7 @@ async function googleFalso() {
   };
 }
 
-async function laboratorio(t) {
+async function laboratorio(t, cadastro = {}) {
   const registro = await registroMigrado();
   t.after(() => fecharBanco(registro));
   const base = await prepararDeTeste();
@@ -86,12 +87,19 @@ async function laboratorio(t) {
   const b = await criarTitular('beta');
   const resolvedor = criarResolvedor({
     registro, origemCadastro: origem, hostsCadastroAlternativos: ['preview.exemplo.invalid'],
-    preparar: ({ tenant }) => preparados.get(tenant),
+    preparar: async ({ tenant }) => {
+      if (preparados.has(tenant) || !cadastro.stripe) return preparados.get(tenant);
+      const preparado = await prepararTenant(tenant, { criarSeFaltar: true, silencioso: true });
+      preparado.db.__slug = tenant;
+      t.after(() => fecharBanco(preparado.db));
+      preparados.set(tenant, preparado);
+      return preparado;
+    },
   });
   const google = await googleFalso();
   const { servidor, ctx } = criarServidor(base, {
     hosts: [host, 'preview.exemplo.invalid'], registro, resolvedor, googleOAuth: { clientId, clientSecret },
-    buscarGoogle: google.buscar,
+    buscarGoogle: google.buscar, ...cadastro,
   });
   const porta = await escutar(servidor, 0);
   ctx.porta = porta;
@@ -134,7 +142,7 @@ async function laboratorio(t) {
     assert.deepEqual(Object.keys(resposta.corpo), ['url']);
     const autorizacao = new URL(resposta.corpo.url);
     assert.equal(autorizacao.origin, 'https://accounts.google.com');
-    assert.equal(autorizacao.searchParams.get('scope'), 'openid');
+    assert.equal(autorizacao.searchParams.get('scope'), caminho === inicioCadastro ? 'openid email' : 'openid');
     assert.equal(autorizacao.searchParams.get('code_challenge_method'), 'S256');
     assert.match(resposta.headers['set-cookie'][0], /^__Host-yf_google=[^;]+; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=600$/);
     const estado = autorizacao.searchParams.get('state');
@@ -151,6 +159,91 @@ async function laboratorio(t) {
   }
   return { a, b, registro, ctx, pedir, post, bearer, parCookie, entrar, iniciar, concluir, google };
 }
+
+test('cadastro Google reserva Checkout uma vez e provisiona titular, vínculo e sessão juntos', async (t) => {
+  const email = 'titular-cadastro-sintetico@gmail.com';
+  const plano = 'price_cadastro';
+  const cliente = 'cus_cadastrogoogle';
+  const idCheckout = 'cs_test_cadastrogoogle';
+  const assinatura = {
+    id: 'sub_cadastrogoogle', status: 'trialing', livemode: false, customer: cliente,
+    items: { has_more: false, data: [{ price: { id: plano }, quantity: 1 }] },
+  };
+  let sessao;
+  let postsStripe = 0;
+  let tokenEmail;
+  const { a, pedir, post, iniciar, concluir, registro, entrar, parCookie } = await laboratorio(t, {
+    stripe: { priceId: plano, chaveSecreta: 'rk_test_sintetica', livemode: false, diasDeTeste: 3 },
+    enviarEmailCadastro: async ({ url }) => { tokenEmail = new URL(url).hash.split('=')[1]; },
+    buscarStripe: async (url, opcoes) => {
+      const caminho = new URL(url).pathname;
+      if (caminho === '/v1/subscriptions/' + assinatura.id) return Response.json(assinatura);
+      if (caminho === '/v1/checkout/sessions/' + idCheckout) return Response.json(sessao);
+      const corpo = new URLSearchParams(opcoes.body);
+      assert.equal(opcoes.method, 'POST');
+      postsStripe++;
+      if (caminho === '/v1/customers') {
+        assert.equal(corpo.get('email'), email);
+        return Response.json({ id: cliente, email, livemode: false });
+      }
+      assert.equal(caminho, '/v1/checkout/sessions');
+      sessao = {
+        id: idCheckout, status: 'open', mode: 'subscription', livemode: false, customer: cliente,
+        url: 'https://checkout.stripe.com/c/pay/' + idCheckout, success_url: origem + '/?checkout={CHECKOUT_SESSION_ID}',
+        client_reference_id: corpo.get('client_reference_id'), customer_details: { email },
+        line_items: { has_more: false, data: [{ price: { id: plano }, quantity: 1 }] },
+      };
+      return Response.json(sessao);
+    },
+  });
+  const reservar = () => iniciar(inicioCadastro, { plano });
+  const autorizar = (fluxo, claims) => concluir(fluxo, { opcoesGoogle: { claims } });
+  assert.equal((await post(inicioCadastro, { plano: 'price_fora_do_catalogo' })).status, 400);
+  assert.equal((await pedir(inicioCadastro, { metodo: 'POST', corpo: { plano }, destino: 'preview.exemplo.invalid' })).status, 404);
+  const externo = await autorizar(await reservar(), { email: 'teste@external.example', email_verified: true });
+  assert.match(externo.headers.location, /google=cadastro-email$/);
+  const existente = await autorizar(await reservar(), { email: a.email, email_verified: true, hd: 'yf.exemplo.invalid' });
+  assert.match(existente.headers.location, /google=cadastro-existente$/);
+  assert.equal(postsStripe, 0);
+
+  await post('/api/cadastro/email', { email, plano });
+  const fluxo = await reservar();
+  const autorizado = await autorizar(fluxo, { email, email_verified: true });
+  assert.match(autorizado.headers.location, /google=cadastro-ok$/);
+  assert.equal((await autorizar(fluxo, { email, email_verified: true })).headers.location, '/?google=erro');
+  assert.equal((await post('/api/cadastro/email/confirmar', { token: tokenEmail })).status, 400);
+  const cookieGoogle = parCookie(autorizado, 1);
+  assert.match(autorizado.headers['set-cookie'][1], /^__Host-yf_cadastro_google=.*; Path=\/; HttpOnly; Secure; SameSite=Strict;/);
+  assert.deepEqual((await pedir('/api/cadastro/email', { cabecalhos: { Cookie: cookieGoogle } })).corpo,
+    { confirmado: true, plano, mercado: 'BR', metodo: 'google' });
+
+  const contaA = await entrar(a);
+  const desvinculado = await iniciar(a.caminho + '/google', { senha }, contaA.cabecalhos);
+  assert.match((await concluir(desvinculado)).headers.location, /google=erro/);
+
+  const cookieTroca = cookieGoogle.replace('__Host-yf_cadastro_google=', 'yf_email_cadastro=');
+  assert.equal((await post('/api/cadastro/checkout', {}, { Cookie: cookieTroca })).status, 403);
+  assert.equal((await post('/api/cadastro/checkout', {}, { Cookie: cookieGoogle })).corpo.url, sessao.url);
+  assert.equal((await post('/api/cadastro/concluir', { checkout: idCheckout }, { Cookie: cookieGoogle })).status, 403);
+  assert.equal(await assinantes.porEmail(registro, email), null);
+
+  sessao = { ...sessao, status: 'complete', payment_status: 'no_payment_required', subscription: assinatura };
+  const concluirCadastro = () => post('/api/cadastro/concluir', { checkout: idCheckout, nome: 'Titular de teste' }, { Cookie: cookieGoogle });
+  const respostas = await Promise.all([concluirCadastro(), concluirCadastro()]);
+  assert.deepEqual(respostas.map((r) => r.status).sort(), [201, 403], JSON.stringify(respostas.map((r) => r.corpo)));
+  const resposta = respostas.find((r) => r.status === 201);
+  assert.match(resposta.headers['set-cookie'][1], /^__Host-yf_cadastro_google=;.*Max-Age=0$/);
+  assert.equal((await concluirCadastro()).status, 403);
+  assert.equal((await pedir('/api/cadastro/email', { cabecalhos: { Cookie: cookieGoogle } })).corpo.confirmado, false);
+  const conta = await assinantes.porEmail(registro, email);
+  assert.equal(resposta.corpo.destino, '/?conta=' + conta.tenant);
+  assert.equal((await post('/api/cadastro/concluir', { checkout: idCheckout, senha }, { Cookie: cookieTroca })).status, 403);
+  assert.equal((await post('/api/cadastro/entrar', { email, senha })).status, 401);
+  assert.equal((await concluir(await iniciar(inicio, {}))).headers.location, '/?conta=' + conta.tenant + '&google=ok');
+  assert.equal((await autorizar(await reservar(), { email, email_verified: true })).headers.location,
+    '/?cadastro=1&mercado=BR&google=cadastro-existente');
+  assert.equal(postsStripe, 2);
+});
 
 test('Google Desktop entrega apenas código efêmero ao loopback e cria sessão no resgate canônico', async (t) => {
   const { a, b, registro, pedir, post, parCookie, iniciar, concluir, entrar } = await laboratorio(t);
@@ -535,10 +628,13 @@ test('migração 020 aceita o registro 019 preservando estados e compatibilidade
        values ($1, 'navegador', statement_timestamp() + interval '10 minutes')`, [estado],
   );
   await inserirLegado('antes-da-020');
-  assert.deepEqual(await pendentes(banco, DIR_MIGRATIONS_REGISTRO), [arquivo020]);
+  const dir020 = path.join(temporario, '020', 'registro');
+  await fs.cp(dir019, dir020, { recursive: true });
+  await fs.copyFile(path.join(DIR_MIGRATIONS_REGISTRO, arquivo020), path.join(dir020, arquivo020));
+  assert.deepEqual(await pendentes(banco, dir020), [arquivo020]);
 
   let copia;
-  const resultado = await migrar(banco, DIR_MIGRATIONS_REGISTRO, {
+  const resultado = await migrar(banco, dir020, {
     antesDeAplicar: async () => {
       copia = await banco.um("select estado_hash from google_oauth_estados where estado_hash = 'antes-da-020'");
       return 'estado sintético copiado na memória do teste';
@@ -546,7 +642,7 @@ test('migração 020 aceita o registro 019 preservando estados e compatibilidade
   });
   assert.equal(copia.estado_hash, 'antes-da-020');
   assert.deepEqual(resultado.aplicadas.map(({ nome }) => nome), [arquivo020]);
-  assert.deepEqual(await pendentes(banco, DIR_MIGRATIONS_REGISTRO), []);
+  assert.deepEqual(await pendentes(banco, dir020), []);
   // A SQL de início anterior se mantém válida depois da migração.
   await inserirLegado('apos-a-020');
   const estadoLegado = await banco.um(
@@ -556,4 +652,18 @@ test('migração 020 aceita o registro 019 preservando estados e compatibilidade
 
   // Voltar ao pacote 019 é recusado pelo histórico; a ponte conhece a 020.
   await assert.rejects(() => pendentes(banco, dir019), /banco está à frente do código/);
+
+  const arquivo021 = '021-cadastro-google.sql';
+  assert.deepEqual(await pendentes(banco, DIR_MIGRATIONS_REGISTRO), [arquivo021]);
+  const cadastro = await migrar(banco, DIR_MIGRATIONS_REGISTRO);
+  assert.deepEqual(cadastro.aplicadas.map(({ nome }) => nome), [arquivo021]);
+  await inserirLegado('apos-a-021');
+  assert.deepEqual(await banco.um(
+    'select count(*)::int as n from google_oauth_estados where cadastro_plano is null',
+  ), { n: 3 });
+  assert.deepEqual(await banco.um(
+    `select relrowsecurity, relforcerowsecurity from pg_class
+      where relnamespace = current_schema()::regnamespace and relname = 'google_cadastros'`,
+  ), { relrowsecurity: true, relforcerowsecurity: true });
+  assert.deepEqual(await pendentes(banco, DIR_MIGRATIONS_REGISTRO), []);
 });

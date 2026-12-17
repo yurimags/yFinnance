@@ -32,20 +32,79 @@ async function bloquear(db, id) {
 }
 
 const porId = (db, id) => db.um('select * from confirmacoes_email_cadastro where id = $1', [id]);
+const googleDoCadastro = (db, id) => db.um(
+  'select sub_indice, concluido_em from google_cadastros where confirmacao_id = $1', [id],
+);
+
+async function identificarEmail(db, email) {
+  const { indice } = await db.um(
+    "select util.indice_cifrado(to_jsonb($1::text), jsonb_build_array(current_schema(), 'confirmacoes_email_cadastro', 'email')) as indice",
+    [email],
+  );
+  // Serializa a criação da linha antes de haver um ID para bloquear.
+  await bloquear(db, indice.toString('hex'));
+  const linha = await db.um('select id from confirmacoes_email_cadastro where email_indice = $1', [indice]);
+  if (linha) await bloquear(db, linha.id);
+  return { indice, anterior: linha ? await porId(db, linha.id) : null };
+}
+
+export async function bloquearSujeitoCadastro(db, sub) {
+  const { indice } = await db.um(
+    "select util.indice_cifrado(to_jsonb($1::text), jsonb_build_array(current_schema(), 'google_vinculos', 'sub')) as indice",
+    [sub],
+  );
+  await db.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', ['cadastro-google:' + indice.toString('hex')]);
+  return indice;
+}
+
+export async function reservarCadastroGoogle(db, { email, sub, plano, mercado, idioma, agora, verificarConta }) {
+  const prova = segredo();
+  return transacao(db, async (b) => {
+    const subIndice = await bloquearSujeitoCadastro(b, sub);
+    const vinculado = await b.um('select 1 from google_vinculos where sub_indice = $1', [subIndice]);
+    if (vinculado) return null;
+    const { indice, anterior } = await identificarEmail(b, email);
+    const outraReserva = await b.um('select confirmacao_id from google_cadastros where sub_indice = $1', [subIndice]);
+    const google = anterior && await googleDoCadastro(b, anterior.id);
+    if ((outraReserva && outraReserva.confirmacao_id !== anterior?.id)
+      || google?.concluido_em || (google && !google.sub_indice.equals(subIndice))
+      || await verificarConta(b, google ? anterior : null)) return null;
+    if (anterior && !google && (anterior.stripe_cliente || anterior.checkout_id || anterior.assinante_id
+      || (anterior.prova_hash && +new Date(anterior.prova_expira_em) > agora.getTime()))) return null;
+
+    const id = anterior?.id ?? randomUUID();
+    const hash = resumir(prova);
+    const expira = new Date(agora.getTime() + VALIDADE_DA_PROVA_SEGUNDOS * SEGUNDO);
+    // Ao retomar um Checkout anterior, preserva a escolha que originou o preço.
+    const preservar = Boolean(anterior?.stripe_cliente || anterior?.checkout_id);
+    if (anterior) {
+      await b.executar(`update confirmacoes_email_cadastro
+          set token_hash = null, token_expira_em = null, prova_hash = $2, prova_expira_em = $3,
+              enviada_em = $4, plano = $5, mercado = $6, idioma = $7
+        where id = $1`,
+      [id, hash, expira, agora, preservar ? anterior.plano : plano,
+        preservar ? anterior.mercado : mercado, preservar ? anterior.idioma : idioma]);
+    } else {
+      await b.executar(`insert into confirmacoes_email_cadastro
+        (id, email_indice, email, prova_hash, prova_expira_em, enviada_em, janela_iniciada_em, envios, plano, mercado, idioma)
+        values ($1, $2, $3, $4, $5, $6, $6, 1, $7, $8, $9)`,
+      [id, indice, email, hash, expira, agora, plano, mercado, idioma]);
+    }
+    if (!google) await b.executar('insert into google_cadastros (confirmacao_id, sub_indice) values ($1, $2)', [id, subIndice]);
+    return { prova, mercado: preservar ? anterior.mercado : mercado };
+  });
+}
 
 export async function reservarEnvio(db, { email, plano, mercado, idioma, agora, verificarConta }) {
   const token = segredo();
   return transacao(db, async (b) => {
-    const { indice } = await b.um(
-      "select util.indice_cifrado(to_jsonb($1::text), jsonb_build_array(current_schema(), 'confirmacoes_email_cadastro', 'email')) as indice",
-      [email],
-    );
-    // Serializa a criação da linha antes de haver um ID para bloquear.
-    await bloquear(b, indice.toString('hex'));
-    const linha = await b.um('select id from confirmacoes_email_cadastro where email_indice = $1', [indice]);
-    if (linha) await bloquear(b, linha.id);
-    const anterior = linha ? await porId(b, linha.id) : null;
+    const { indice, anterior } = await identificarEmail(b, email);
     const tempo = agora.getTime();
+    if (anterior && await googleDoCadastro(b, anterior.id)) {
+      if (anterior.stripe_cliente || anterior.checkout_id || anterior.assinante_id
+        || +new Date(anterior.prova_expira_em) > tempo) return null;
+      await b.executar('delete from google_cadastros where confirmacao_id = $1', [anterior.id]);
+    }
     const preservarEscolha = anterior?.checkout_id || (anterior?.prova_hash && +new Date(anterior.prova_expira_em) > tempo);
     const mesmaJanela = anterior && tempo - +new Date(anterior.janela_iniciada_em) < DIA;
     if (anterior && (tempo - +new Date(anterior.enviada_em) < PAUSA_ENTRE_ENVIOS
@@ -108,7 +167,8 @@ export async function consumirToken(db, token, agora) {
     if (!achada) return null;
     await bloquear(b, achada.id);
     const cadastro = await porId(b, achada.id);
-    if (cadastro?.token_hash !== tokenHash || +new Date(cadastro.token_expira_em) <= agora.getTime()) return null;
+    if (cadastro?.token_hash !== tokenHash || +new Date(cadastro.token_expira_em) <= agora.getTime()
+      || await googleDoCadastro(b, achada.id)) return null;
     await b.executar(`update confirmacoes_email_cadastro
         set token_hash = null, token_expira_em = null, prova_hash = $2, prova_expira_em = $3
         where id = $1`,
@@ -117,18 +177,21 @@ export async function consumirToken(db, token, agora) {
   });
 }
 
-export async function porProva(db, prova, agora) {
+export async function porProva(db, prova, agora, google = false) {
   if (typeof prova !== 'string' || !formatoSegredo.test(prova)) return null;
-  return db.um('select * from confirmacoes_email_cadastro where prova_hash = $1 and prova_expira_em > $2',
-    [resumir(prova), agora]);
+  return db.um(`select c.*, g.sub_indice from confirmacoes_email_cadastro c
+    left join google_cadastros g on g.confirmacao_id = c.id
+    where c.prova_hash = $1 and c.prova_expira_em > $2 and (g.sub_indice is not null) = $3
+      and g.concluido_em is null`,
+  [resumir(prova), agora, google]);
 }
 
-export async function comProvaBloqueada(db, prova, agora, executar) {
+export async function comProvaBloqueada(db, prova, agora, executar, google = false) {
   return transacao(db, async (b) => {
-    const cadastro = await porProva(b, prova, agora);
+    const cadastro = await porProva(b, prova, agora, google);
     if (!cadastro) throw erro(403, 'Confirme seu e-mail antes de continuar para o Checkout.');
     await bloquear(b, cadastro.id);
-    const atual = await porProva(b, prova, agora);
+    const atual = await porProva(b, prova, agora, google);
     if (!atual) throw erro(403, 'Confirme seu e-mail antes de continuar para o Checkout.');
     return executar(b, atual);
   });
@@ -154,10 +217,10 @@ export async function vincularAssinante(db, cadastro, assinante) {
 export async function expurgarAbandonados(db, agora) {
   const prazo = new Date(agora.getTime() - PRAZO_DE_EXPURGO);
   // O limite mantém o custo da primeira solicitação após uma interrupção previsível.
-  await db.executar(`delete from _yf_confirmacoes_email_cadastro
-    where id in (
+  await db.executar(`with expirados as materialized (
       select id from _yf_confirmacoes_email_cadastro
         where assinante_id is null and enviada_em < $1
         order by enviada_em limit 100 for update skip locked
-    )`, [prazo]);
+    )
+    delete from _yf_confirmacoes_email_cadastro c using expirados where c.id = expirados.id`, [prazo]);
 }

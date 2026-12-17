@@ -1027,6 +1027,7 @@ rota('POST', '/api/cadastro/checkout', cadastro.abrirCheckout);
 rota('POST', '/api/cadastro/concluir', cadastro.concluir);
 rota('POST', '/api/cadastro/entrar', cadastro.entrar, { status: 200 });
 rota('POST', google.INICIO_GOOGLE_WEB, google.iniciarEntrada, { status: 200 });
+rota('POST', google.INICIO_CADASTRO_GOOGLE, google.iniciarCadastro, { status: 200 });
 rota('GET', '/api/cadastro/google/retorno', google.retorno, { redireciona: true });
 rota('GET', google.INICIO_GOOGLE_DESKTOP, google.iniciarEntradaDesktop, { redireciona: true });
 rota('POST', google.RESGATE_GOOGLE_DESKTOP, google.resgatarEntradaDesktop, { status: 200 });

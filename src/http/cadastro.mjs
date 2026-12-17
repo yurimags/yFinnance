@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import * as assinantes from '../core/assinantes.mjs';
 import * as auth from '../dominio/auth.mjs';
 import * as confirmacao from '../dominio/confirmacao-email-cadastro.mjs';
+import { concluirCadastro as concluirCadastroGoogle } from '../dominio/google-vinculo.mjs';
 import { registrarLogin } from '../dominio/uso-admin.mjs';
 import * as stripe from '../integracoes/stripe.mjs';
 import { recuperarCadastroDoStripe } from '../cobranca.mjs';
@@ -11,6 +12,7 @@ import { dica as dicaGoogle } from './google.mjs';
 
 const COOKIE_CADASTRO = 'yf_cadastro';
 const COOKIE_EMAIL = 'yf_email_cadastro';
+const COOKIE_CADASTRO_GOOGLE = '__Host-yf_cadastro_google';
 const formatoDaProva = /^([a-f0-9]{64})(?:\.(en|pt-BR))?$/;
 const PLANOS_DE_CADASTRO = [
   { nome: 'Mensal', centavos: 1590, intervalo: 'month', total: 1, meses: 1 },
@@ -95,9 +97,21 @@ export function permiteNovoCadastro(principal, plano = principal) {
   return plano === principal && plano?.livemode === (principal?.cadastroLive === true);
 }
 
-function cookieEmail(prova) {
+function cookieEmail(prova, segundos = confirmacao.VALIDADE_DA_PROVA_SEGUNDOS) {
   return COOKIE_EMAIL + '=' + prova + '; Path=/api/cadastro; HttpOnly; Secure; SameSite=Strict; Max-Age='
-    + confirmacao.VALIDADE_DA_PROVA_SEGUNDOS;
+    + segundos;
+}
+
+function cookieCadastroGoogle(prova, segundos = confirmacao.VALIDADE_DA_PROVA_SEGUNDOS) {
+  return COOKIE_CADASTRO_GOOGLE + '=' + prova + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + segundos;
+}
+
+async function provaDoCadastro(ctx, req) {
+  const provaGoogle = lerCookie(req, COOKIE_CADASTRO_GOOGLE);
+  const google = await confirmacao.porProva(ctx.registro, provaGoogle, agora(ctx), true);
+  if (google) return { prova: provaGoogle, cadastro: google };
+  const prova = lerCookie(req, COOKIE_EMAIL);
+  return { prova, cadastro: await confirmacao.porProva(ctx.registro, prova, agora(ctx)) };
 }
 
 function lerProva(req) {
@@ -176,7 +190,7 @@ function conferirPrecoDeCadastro(preco, plano, esperado) {
 export async function ofertaPublica(args) {
   const dica = dicaGoogle(args);
   try {
-    return { ...await oferta(args), ...dica };
+    return { ...await oferta(args), ...dica, ...(dica.google_disponivel ? { google_cadastro_disponivel: true } : {}) };
   } catch (falha) {
     if (!dica.google_disponivel || ![502, 503].includes(falha.status)) throw falha;
     return { cadastro_disponivel: false, ...dica };
@@ -213,21 +227,16 @@ const agora = (ctx) => ctx.agoraEmailCadastro?.() ?? new Date();
 
 function resumoDaConfirmacao(cadastro) {
   if (!cadastro) return { confirmado: false };
-  return { confirmado: true, plano: cadastro.plano, mercado: cadastro.mercado };
+  return { confirmado: true, plano: cadastro.plano, mercado: cadastro.mercado,
+    ...(cadastro.sub_indice ? { metodo: 'google' } : {}) };
 }
 
 export async function estadoEmail({ ctx, req }) {
   origemDoCadastro({ ctx, req }, { preservarSessao: true });
-  return resumoDaConfirmacao(await confirmacao.porProva(ctx.registro, lerCookie(req, COOKIE_EMAIL), agora(ctx)));
+  return resumoDaConfirmacao((await provaDoCadastro(ctx, req)).cadastro);
 }
 
-export async function solicitarEmail({ ctx, req, corpo }) {
-  const { plano, origem } = opcoes({ ctx, req });
-  if (!ctx.enviarEmailCadastro) throw erro(503, 'O envio de e-mail está indisponível no momento.');
-  const email = confirmacao.normalizarEmail(corpo?.email);
-  if (email.length > 254 || !/^[^@\s<>,;"]+@[^@\s<>,;"]+\.[^@\s<>,;"]+$/.test(email)) {
-    throw erro(400, 'Informe um e-mail válido.');
-  }
+function escolhaDoCadastro({ req, corpo }, plano) {
   const mercado = validarMercado(plano, corpo?.mercado);
   const priceId = corpo?.plano;
   const ofertas = catalogo(plano, mercado);
@@ -235,11 +244,49 @@ export async function solicitarEmail({ ctx, req, corpo }) {
     throw erro(400, 'Selecione um plano disponível.');
   }
   const idioma = req.headers['accept-language'] === 'en-US' ? 'en-US' : 'pt-BR';
+  return { plano: priceId, mercado, idioma };
+}
+
+export function escolhaCadastroGoogle(args) {
+  const { plano } = opcoes(args);
+  return escolhaDoCadastro(args, plano);
+}
+
+export async function confirmarIdentidadeGoogle({ ctx, req }, estado, { email, sub }) {
+  if (!email) return { estado: 'cadastro-email', mercado: estado.cadastro_mercado };
+  const { plano } = opcoes({ ctx, req });
+  const escolha = escolhaDoCadastro({ req, corpo: { plano: estado.cadastro_plano, mercado: estado.cadastro_mercado } }, plano);
+  const instante = agora(ctx);
+  const contaLegada = await resolverEmailLegado(ctx, email);
+  await confirmacao.expurgarAbandonados(ctx.registro, instante);
+  const confirmada = await confirmacao.reservarCadastroGoogle(ctx.registro, {
+    ...escolha, idioma: estado.cadastro_idioma, email, sub, agora: instante,
+    verificarConta: async (db, cadastro) => {
+      const existente = await assinantes.porEmail(db, email);
+      return Boolean(contaLegada || (existente
+        && (!cadastro?.stripe_cliente || existente.stripe_customer_id !== cadastro.stripe_cliente)));
+    },
+  });
+  return confirmada ? {
+    estado: 'cadastro-ok', mercado: confirmada.mercado,
+    cookies: [cookieCadastroGoogle(confirmada.prova), cookieEmail('', 0)],
+  } : { estado: 'cadastro-existente', mercado: escolha.mercado };
+}
+
+export async function solicitarEmail(args) {
+  const { ctx, req, corpo } = args;
+  const { plano, origem } = opcoes(args);
+  if (!ctx.enviarEmailCadastro) throw erro(503, 'O envio de e-mail está indisponível no momento.');
+  const email = confirmacao.normalizarEmail(corpo?.email);
+  if (email.length > 254 || !/^[^@\s<>,;"]+@[^@\s<>,;"]+\.[^@\s<>,;"]+$/.test(email)) {
+    throw erro(400, 'Informe um e-mail válido.');
+  }
+  const escolha = escolhaDoCadastro(args, plano);
   const instante = agora(ctx);
   const contaLegada = await resolverEmailLegado(ctx, email);
   await confirmacao.expurgarAbandonados(ctx.registro, instante);
   const envio = await confirmacao.reservarEnvio(ctx.registro, {
-    email, plano: priceId, mercado, idioma, agora: instante,
+    ...escolha, email, agora: instante,
     verificarConta: async (b, cadastro) => {
       const existente = await assinantes.porEmail(b, email);
       if (existente) return !cadastro?.stripe_cliente || cadastro.stripe_cliente !== existente.stripe_customer_id;
@@ -265,17 +312,21 @@ export async function confirmarEmail({ ctx, req, corpo }) {
   origemDoCadastro({ ctx, req }, { preservarSessao: true });
   const confirmada = await confirmacao.consumirToken(ctx.registro, corpo?.token, agora(ctx));
   if (!confirmada) throw erro(400, 'Este link é inválido ou expirou. Solicite outro e-mail.');
-  return { ...resumoDaConfirmacao(confirmada.cadastro), __cookie: cookieEmail(confirmada.prova) };
+  const cookie = cookieEmail(confirmada.prova);
+  return { ...resumoDaConfirmacao(confirmada.cadastro),
+    __cookie: lerCookie(req, COOKIE_CADASTRO_GOOGLE) ? [cookie, cookieCadastroGoogle('', 0)] : cookie };
 }
 
 export async function abrirCheckout({ ctx, req }) {
-  const prova = lerCookie(req, COOKIE_EMAIL);
+  origemDoCadastro({ ctx, req }, { preservarSessao: true });
+  const { prova, cadastro: confirmada } = await provaDoCadastro(ctx, req);
   const { plano, ...configuracao } = opcoes({ ctx, req }, { preservarSessao: Boolean(prova) });
-  const confirmada = await confirmacao.porProva(ctx.registro, prova, agora(ctx));
   if (!confirmada) throw erro(403, 'Confirme seu e-mail antes de continuar para o Checkout.');
   const contaLegada = await resolverEmailLegado(ctx, confirmada.email);
 
-  const comProva = (executar) => confirmacao.comProvaBloqueada(ctx.registro, prova, agora(ctx), executar);
+  const comProva = (executar) => confirmacao.comProvaBloqueada(
+    ctx.registro, prova, agora(ctx), executar, Boolean(confirmada.sub_indice),
+  );
   const cadastro = await comProva(async (b, atual) => {
     const vinculado = await assinantes.porEmail(b, atual.email);
     if (contaLegada || (vinculado && (!atual.stripe_cliente || vinculado.stripe_customer_id !== atual.stripe_cliente))) {
@@ -359,14 +410,14 @@ export async function abrirCheckout({ ctx, req }) {
 }
 
 export async function concluir({ ctx, req, corpo }) {
+  origemDoCadastro({ ctx, req }, { preservarSessao: true });
   const provaLegada = lerProva(req)?.prova;
-  const provaEmail = lerCookie(req, COOKIE_EMAIL);
+  const { prova, cadastro: confirmado } = await provaDoCadastro(ctx, req);
   const { plano, ...configuracao } = opcoes({ ctx, req }, {
-    checkout: corpo?.checkout, preservarSessao: Boolean(provaEmail || provaLegada),
+    checkout: corpo?.checkout, preservarSessao: Boolean(prova || provaLegada),
   });
-  const confirmado = await confirmacao.porProva(ctx.registro, provaEmail, agora(ctx));
   if (!confirmado && !provaLegada) throw erro(403, 'Reabra o cadastro no navegador em que iniciou o Checkout.');
-  auth.validarSenha(corpo?.senha);
+  if (!confirmado?.sub_indice) auth.validarSenha(corpo?.senha);
   const sessao = await stripe.consultarCheckout({ ...configuracao, id: corpo?.checkout });
   const email = sessao?.customer_details?.email ?? sessao?.customer_email;
   const vinculo = await confirmacao.validarVinculoCheckout(ctx.registro, {
@@ -374,7 +425,7 @@ export async function concluir({ ctx, req, corpo }) {
     email, livemode: sessao?.livemode,
   });
   const provaConfere = vinculo === undefined
-    ? provaLegada && tokensIguais(referencia(provaLegada), sessao?.client_reference_id)
+    ? !confirmado?.sub_indice && provaLegada && tokensIguais(referencia(provaLegada), sessao?.client_reference_id)
     : vinculo && confirmado?.id === vinculo.id && confirmado.prova_hash === vinculo.prova_hash;
   const origens = { origem: ctx.resolvedor.origemCadastro,
     origensAlternativas: origensAlternativasDoCadastro(ctx.resolvedor) };
@@ -404,7 +455,26 @@ export async function concluir({ ctx, req, corpo }) {
       || conta.stripe_subscription_id !== sessao.subscription.id || !assinantes.temAcesso(conta)) {
     throw erro(409, 'O Stripe ainda está confirmando a assinatura. Tente novamente em instantes.');
   }
-  const { preparado } = await ctx.resolvedor.resolver(req.headers.host, conta.tenant);
+  const resolvido = await ctx.resolvedor.resolver(req.headers.host, conta.tenant);
+  if (confirmado?.sub_indice) {
+    const sessaoApp = await concluirCadastroGoogle(ctx.registro, resolvido, conta.assinante_id, {
+      nome: corpo?.nome ?? '',
+      comprovar: (db, atualizada, executar) => confirmacao.comProvaBloqueada(db, prova, agora(ctx), (b, atual) => {
+        if (atual.id !== vinculo?.id || atual.email !== atualizada.email
+          || atual.stripe_cliente !== atualizada.stripe_customer_id || atual.stripe_cliente !== sessao.customer
+          || atualizada.stripe_subscription_id !== sessao.subscription.id || atual.checkout_id !== sessao.id
+          || atual.stripe_live !== sessao.livemode) {
+          throw erro(403, 'Não foi possível confirmar o Checkout desta conta.');
+        }
+        return executar(b, atual);
+      }, true),
+      metadados: { userAgent: req.headers['user-agent'] ?? '', ip: req.socket?.remoteAddress ?? '' },
+    });
+    await registrarLogin(ctx.registro, conta);
+    const resposta = respostaDaSessao(ctx, conta, sessaoApp);
+    return { ...resposta, __cookie: [resposta.__cookie, cookieCadastroGoogle('', 0)] };
+  }
+  const { preparado } = resolvido;
   const primeiraSessao = await transacao(preparado.db, async (b) => {
     await b.um('select pg_advisory_xact_lock(hashtextextended($1, 0))', ['cadastro-dono']);
     if (await auth.porEmail(b, conta.email)) return null;

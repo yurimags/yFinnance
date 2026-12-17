@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
-import { INICIO_GOOGLE_DESKTOP, INICIO_GOOGLE_WEB } from '../../src/http/google.mjs';
+import { INICIO_CADASTRO_GOOGLE, INICIO_GOOGLE_DESKTOP, INICIO_GOOGLE_WEB } from '../../src/http/google.mjs';
 import servir from '../../api/proxy.mjs';
 import {ambienteHospedado} from '../../src/core/ambiente-hospedado.mjs';
 
@@ -44,7 +44,7 @@ function redeDoCliente(ip) {
 
 export function origensDeRequisicaoGoogle(request, contexto, env = process.env, agora = Date.now()) {
   const caminho = new URL(request.url).pathname;
-  const inicioWeb = request.method === 'POST' && caminho === INICIO_GOOGLE_WEB;
+  const inicioWeb = request.method === 'POST' && [INICIO_GOOGLE_WEB, INICIO_CADASTRO_GOOGLE].includes(caminho);
   const inicioDesktop = request.method === 'GET' && caminho === INICIO_GOOGLE_DESKTOP;
   if (!inicioWeb && !inicioDesktop) return null;
 

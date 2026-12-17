@@ -3,10 +3,12 @@ import { REFRESH_DIAS } from '../dominio/auth.mjs';
 import { registrarLogin } from '../dominio/uso-admin.mjs';
 import { cookieDeRefresh, lerCookie } from './seguranca.mjs';
 import * as log from '../core/log.mjs';
+import { escolhaCadastroGoogle, confirmarIdentidadeGoogle } from './cadastro.mjs';
 
 const COOKIE_GOOGLE = '__Host-yf_google';
 const COOKIE_GOOGLE_DESKTOP = '__Host-yf_google_desktop';
 export const INICIO_GOOGLE_WEB = '/api/cadastro/google/iniciar';
+export const INICIO_CADASTRO_GOOGLE = '/api/cadastro/google/criar';
 export const INICIO_GOOGLE_DESKTOP = '/api/cadastro/google/desktop/iniciar';
 export const RESGATE_GOOGLE_DESKTOP = '/api/cadastro/google/desktop/resgatar';
 const TOKEN_DESKTOP = '[A-Za-z0-9_-]{43}';
@@ -45,6 +47,13 @@ export async function iniciarEntrada(args) {
   exigirDisponivel(args);
   const { ctx, req } = args;
   return respostaDeInicio(ctx, await vinculo.iniciar(ctx.registro, req.origensGoogle));
+}
+
+export async function iniciarCadastro(args) {
+  exigirDisponivel(args);
+  const { ctx, req } = args;
+  const escolha = escolhaCadastroGoogle(args);
+  return respostaDeInicio(ctx, await vinculo.iniciarCadastro(ctx.registro, escolha, req.origensGoogle));
 }
 
 export async function iniciarEntradaDesktop(args) {
@@ -100,6 +109,10 @@ function destino(estado, tenant, perfil = false) {
   return '/?' + busca + (perfil ? '#/google' : '');
 }
 
+function destinoCadastro(estado, mercado) {
+  return '/?' + new URLSearchParams({ cadastro: '1', mercado, google: estado });
+}
+
 function metadadosDaSessao(req) {
   return { userAgent: req.headers['user-agent'] ?? '', ip: req.socket?.remoteAddress ?? '' };
 }
@@ -150,8 +163,11 @@ export async function retorno(args) {
   let tenantDoVinculo;
   let estado;
   const redirecionar = (__redirecionar) => ({ __redirecionar, __cookie: cookies });
-  const erro = () => redirecionar(estado?.desktop_porta
-    ? destinoDesktop(estado) : destino('erro', tenantDoVinculo, Boolean(tenantDoVinculo)));
+  const erro = () => {
+    if (estado?.desktop_porta) return redirecionar(destinoDesktop(estado));
+    if (estado?.cadastro_plano) return redirecionar(destinoCadastro('cadastro-erro', estado.cadastro_mercado));
+    return redirecionar(destino('erro', tenantDoVinculo, Boolean(tenantDoVinculo)));
+  };
   try {
     estado = await vinculo.consumir(ctx.registro, query.state, {
       navegador: lerCookie(req, COOKIE_GOOGLE), navegadorDesktop: lerCookie(req, COOKIE_GOOGLE_DESKTOP),
@@ -164,7 +180,16 @@ export async function retorno(args) {
     if (query.error !== undefined || typeof codigo !== 'string' || codigo.length < 1 || codigo.length > 2048) return erro();
     if (estado.assinante_id && !tenantDoVinculo) return erro();
 
-    const sub = await ctx.googleOidc.trocar({ codigo, emissor: query.iss, nonce: estado.nonce, verificador: estado.verificador });
+    const cadastro = Boolean(estado.cadastro_plano);
+    const identidade = await ctx.googleOidc.trocar({
+      codigo, emissor: query.iss, nonce: estado.nonce, verificador: estado.verificador, cadastro,
+    });
+    if (cadastro) {
+      const resultado = await confirmarIdentidadeGoogle(args, estado, identidade);
+      if (resultado.cookies) cookies.push(...resultado.cookies);
+      return redirecionar(destinoCadastro(resultado.estado, resultado.mercado));
+    }
+    const sub = identidade;
     if (!tenantDoVinculo) return redirecionar(await concluirEntrada(ctx, req, sub, cookies, estado));
 
     const resolvido = await ctx.resolvedor.resolver(req.headers.host, tenantDoVinculo);
