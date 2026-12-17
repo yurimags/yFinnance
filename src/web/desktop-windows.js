@@ -2,7 +2,9 @@ import { t } from './idioma.js';
 
 const PROVA = /^[a-zA-Z0-9_-]{43}$/;
 const CONTA = /^[a-z0-9][a-z0-9-]{2,55}$/;
-const esperaDoNavegadorMs = 5 * 60 * 1000 + 5000;
+// O aplicativo encerra a autorização após 5 minutos. Este prazo só cobre a ausência da resposta nativa.
+const esperaDaRespostaNativaMs = 5 * 60 * 1000 + 15000;
+export const GOOGLE_DESKTOP_EXPIRADO = 'google-desktop-expirado';
 
 export function usaJanelaWindows() {
   return globalThis.window?.yFinnanceDesktop === true
@@ -17,6 +19,12 @@ function erroDaEntrada() {
   return new Error(t('Não foi possível concluir a entrada no aplicativo.', 'Could not finish signing in to the app.'));
 }
 
+function erroDeExpiracao() {
+  return Object.assign(new Error(t('A entrada com Google expirou.', 'Google sign-in expired.')), {
+    code: GOOGLE_DESKTOP_EXPIRADO,
+  });
+}
+
 function receberProva(sinal) {
   const ponte = window.chrome.webview;
   return new Promise((resolve, reject) => {
@@ -28,6 +36,10 @@ function receberProva(sinal) {
     const receber = ({ data }) => {
       if (data?.tipo !== 'google-desktop') return;
       limpar();
+      if (data.erro === true && data.motivo === 'expirado') {
+        reject(erroDeExpiracao());
+        return;
+      }
       if (data.erro || typeof data.codigo !== 'string' || typeof data.verificador !== 'string'
           || !PROVA.test(data.codigo) || !PROVA.test(data.verificador)) {
         reject(erroDaEntrada());
@@ -35,12 +47,13 @@ function receberProva(sinal) {
       }
       resolve({ codigo: data.codigo, verificador: data.verificador });
     };
-    const cancelar = () => {
+    const encerrarEspera = (erro) => {
       limpar();
       try { ponte.postMessage('cancelar-google-desktop'); } catch { /* O aplicativo já pode ter fechado. */ }
-      reject(erroDaEntrada());
+      reject(erro);
     };
-    const prazo = setTimeout(cancelar, esperaDoNavegadorMs);
+    const cancelar = () => encerrarEspera(erroDaEntrada());
+    const prazo = setTimeout(() => encerrarEspera(erroDeExpiracao()), esperaDaRespostaNativaMs);
     if (sinal?.aborted) {
       cancelar();
       return;

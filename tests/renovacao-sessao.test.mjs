@@ -428,7 +428,7 @@ test('a reabertura esquece a rota após sessão inválida e preserva o marcador 
   }
 });
 
-test('no Windows a entrada com Google oferece Esc somente enquanto aguarda o navegador', async () => {
+test('no Windows a entrada Google libera outra tentativa ao cancelar ou expirar', async () => {
   const webview = new EventTarget();
   const mensagens = [];
   webview.postMessage = (mensagem) => mensagens.push(mensagem);
@@ -463,6 +463,18 @@ test('no Windows a entrada com Google oferece Esc somente enquanto aguarda o nav
 
   tentativa = botao.attrs.onclick();
   webview.dispatchEvent(new MessageEvent('message', {
+    data: { tipo: 'google-desktop', erro: true, motivo: 'expirado' },
+  }));
+  await tentativa;
+  assert.match(erro.textContent, /entrada com Google expirou/i);
+  assert.equal(pagina.foco, erro);
+  assert.equal(aviso.textContent, '');
+  assert.equal(pagina.pressionarTecla('Escape'), false);
+  assert.deepEqual(pagina.enderecos, []);
+
+  tentativa = botao.attrs.onclick();
+  assert.equal(erro.textContent, '');
+  webview.dispatchEvent(new MessageEvent('message', {
     data: { tipo: 'google-desktop', codigo: 'a'.repeat(43), verificador: 'b'.repeat(43) },
   }));
   await iniciouResgate.promise;
@@ -471,7 +483,7 @@ test('no Windows a entrada com Google oferece Esc somente enquanto aguarda o nav
   respostaResgate.resolve(Response.json({ url: '/?conta=teste-a&google=ok' }));
   await tentativa;
   assert.ok(pagina.enderecos.includes('/?conta=teste-a&google=ok'));
-  assert.deepEqual(mensagens, ['iniciar-google-desktop', 'cancelar-google-desktop', 'iniciar-google-desktop']);
+  assert.deepEqual(mensagens, ['iniciar-google-desktop', 'cancelar-google-desktop', 'iniciar-google-desktop', 'iniciar-google-desktop']);
 });
 
 test('retornos de Checkout e falha Google têm prioridade sobre a rota lembrada', async () => {

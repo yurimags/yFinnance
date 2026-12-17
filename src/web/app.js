@@ -14,7 +14,7 @@ import { tenantDaSessao } from './mais.js';
 import { abrirLancamento } from './lancamento.js';
 import { iniciarPrimeiroAcesso } from './primeiro-acesso.js';
 import { criarRenovacao } from './renovacao-sessao.js';
-import { entrarComGoogleNoWindows, usaJanelaWindows } from './desktop-windows.js';
+import { entrarComGoogleNoWindows, GOOGLE_DESKTOP_EXPIRADO, usaJanelaWindows } from './desktop-windows.js';
 import { erroDaImportacao } from './diagnosticos-importacao.js';
 import { brl, moeda, inteiro } from './formato.js';
 import { definirIdioma, erroDaApi, focarSeletorIdioma, idiomaAtual, idiomaValido, nomeCategoria, nomeDoCiclo, periodoDeCobranca, preferenciaLocal, seletorIdioma, t } from './idioma.js';
@@ -799,12 +799,18 @@ function entradaComGoogle({ cadastroDisponivel, disponivel, ocupado }) {
         redirecionarParaGoogle(await requisitar('/api/cadastro/google/iniciar', { metodo: 'POST', corpo: {} }));
       }
     }
-    catch {
+    catch (falha) {
       if (autorizacao?.signal.aborted) return;
-      erro.textContent = windows
-        ? t('Não foi possível entrar com Google. Se já tem uma conta yFinnance, entre com e-mail e senha e vincule o Google no Perfil.',
-          'Could not sign in with Google. If you already have a yFinnance account, sign in with email and password and link Google in Profile.')
-        : t('Não foi possível abrir o Google. Tente novamente ou use e-mail e senha.', 'Could not open Google. Try again or use email and password.');
+      if (!windows) {
+        erro.textContent = t('Não foi possível abrir o Google. Tente novamente ou use e-mail e senha.',
+          'Could not open Google. Try again or use email and password.');
+      } else if (falha?.code === GOOGLE_DESKTOP_EXPIRADO) {
+        erro.textContent = t('A entrada com Google expirou. Clique em Entrar com Google para tentar novamente.',
+          'Google sign-in expired. Select Sign in with Google to try again.');
+      } else {
+        erro.textContent = t('Não foi possível entrar com Google. Se já tem uma conta yFinnance, entre com e-mail e senha e vincule o Google no Perfil.',
+          'Could not sign in with Google. If you already have a yFinnance account, sign in with email and password and link Google in Profile.');
+      }
       erro.focus();
     } finally {
       if (autorizacao) document.removeEventListener('keydown', cancelarComEsc);

@@ -13,6 +13,7 @@ namespace YFinnance.Desktop
 {
     internal sealed class GoogleReply
     {
+        internal static readonly GoogleReply Expired = new GoogleReply(null, null);
         internal readonly string Codigo;
         internal readonly string Verificador;
 
@@ -27,9 +28,20 @@ namespace YFinnance.Desktop
     {
         private const int MaximumHeaderBytes = 8192;
 
-        internal static Task<GoogleReply> Run(Uri origin, Func<Uri, bool> openBrowser, CancellationToken cancel)
+        internal static Task<GoogleReply> Run(Uri origin, Func<Uri, bool> openBrowser, CancellationToken cancel,
+            TimeSpan? timeout = null)
         {
-            return Task.Run(() => Listen(origin, openBrowser, cancel), cancel);
+            return Task.Run(() =>
+            {
+                using (var deadline = new CancellationTokenSource(timeout ?? TimeSpan.FromMinutes(5)))
+                using (var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancel, deadline.Token))
+                {
+                    var reply = Listen(origin, openBrowser, stopping.Token);
+                    if (cancel.IsCancellationRequested) return null;
+                    if (reply == null && deadline.IsCancellationRequested) return GoogleReply.Expired;
+                    return reply;
+                }
+            }, cancel);
         }
 
         private static GoogleReply Listen(Uri origin, Func<Uri, bool> openBrowser, CancellationToken cancel)
@@ -55,16 +67,14 @@ namespace YFinnance.Desktop
                         "&retorno=" + returnId + "&desafio=" + challenge
                 };
 
-                using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel))
-                using (deadline.Token.Register(listener.Stop))
+                using (cancel.Register(listener.Stop))
                 {
-                    deadline.CancelAfter(TimeSpan.FromMinutes(5));
-                    if (deadline.IsCancellationRequested || !openBrowser(start.Uri)) return null;
+                    if (cancel.IsCancellationRequested || !openBrowser(start.Uri)) return null;
 
-                    while (!deadline.IsCancellationRequested)
+                    while (!cancel.IsCancellationRequested)
                     {
                         using (var connection = listener.AcceptTcpClient())
-                        using (deadline.Token.Register(connection.Close))
+                        using (cancel.Register(connection.Close))
                         {
                             connection.ReceiveTimeout = 2500;
                             connection.SendTimeout = 1500;
@@ -73,6 +83,7 @@ namespace YFinnance.Desktop
                                 using (var stream = connection.GetStream())
                                 {
                                     string query = ReadReturn(stream, host, path);
+                                    if (cancel.IsCancellationRequested) return null;
                                     if (query == null)
                                     {
                                         Reply(stream, "404 Not Found", "Página indisponível.");

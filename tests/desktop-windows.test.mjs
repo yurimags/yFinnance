@@ -62,6 +62,20 @@ test('cancelar libera a tela e descarta uma resposta tardia da janela do navegad
   assert.deepEqual(janela.destinos, []);
 });
 
+test('o prazo de reserva encerra a espera quando a janela nativa não responde', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const janela = montarJanela(t);
+  const andamento = entrarComGoogleNoWindows(() => assert.fail('expiração não resgata a sessão'));
+  const expirou = assert.rejects(andamento, { code: 'google-desktop-expirado' });
+  t.mock.timers.tick(305_000);
+  assert.deepEqual(janela.mensagens, ['iniciar-google-desktop']);
+  t.mock.timers.tick(10_000);
+  await expirou;
+  janela.receber(aceito);
+  assert.deepEqual(janela.mensagens, ['iniciar-google-desktop', 'cancelar-google-desktop']);
+  assert.deepEqual(janela.destinos, []);
+});
+
 test('uma resposta sem prova ou um destino externo não abre a janela de conta', async (t) => {
   const janela = montarJanela(t);
   let andamento = entrarComGoogleNoWindows(() => assert.fail('resposta inválida não resgata a sessão'));

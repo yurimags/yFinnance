@@ -12,7 +12,7 @@ RequestExecutionLevel user
     !define AppName "yFinnance HML"
     !define AppUninstallId "yFinnanceDesktopHML"
 !endif
-!define AppVersion "0.1.2"
+!define AppVersion "0.1.3"
 !define AppPublisher "yFinnance"
 !define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\${AppUninstallId}"
 
@@ -20,7 +20,7 @@ Name "${AppName}"
 OutFile "${Artifact}"
 InstallDir "$LOCALAPPDATA\Programs\${AppName}"
 SetCompressor /SOLID lzma
-VIProductVersion "0.1.2.0"
+VIProductVersion "0.1.3.0"
 VIAddVersionKey "ProductName" "${AppName}"
 VIAddVersionKey "FileDescription" "Instalador do ${AppName}"
 VIAddVersionKey "FileVersion" "${AppVersion}"

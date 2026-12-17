@@ -18,7 +18,8 @@ namespace YFinnance.Desktop
         {
             ConferirRetorno();
             ConferirCancelamento();
-            Console.WriteLine("OAuth desktop: contrato, retorno único, PKCE, erro e cancelamento passaram.");
+            ConferirExpiracao();
+            Console.WriteLine("OAuth desktop: contrato, retorno único, PKCE, erro, cancelamento, expiração e nova tentativa passaram.");
         }
 
         private static void ConferirRetorno()
@@ -95,6 +96,31 @@ namespace YFinnance.Desktop
                 catch (SocketException) { return; }
             }
             throw new InvalidOperationException("porta permaneceu disponível após encerrar o fluxo");
+        }
+
+        private static void ConferirExpiracao()
+        {
+            int port = 0;
+            var expired = GoogleLoopback.Run(Home, uri =>
+            {
+                port = int.Parse(HttpUtility.ParseQueryString(uri.Query)["porta"]);
+                return true;
+            }, CancellationToken.None, TimeSpan.FromMilliseconds(300));
+            Assert(expired.Wait(5000) && ReferenceEquals(expired.Result, GoogleReply.Expired),
+                "prazo vencido não foi distinguido de erro ou cancelamento");
+            Assert(port > 0, "listener não iniciou antes de expirar");
+            AssertClosed(port);
+
+            var browser = new TaskCompletionSource<Uri>();
+            var retry = GoogleLoopback.Run(Home, uri => { browser.SetResult(uri); return true; }, CancellationToken.None);
+            Assert(browser.Task.Wait(5000), "nova tentativa não abriu");
+            var query = HttpUtility.ParseQueryString(browser.Task.Result.Query);
+            int retryPort = int.Parse(query["porta"]);
+            string code = new string('R', 43);
+            Assert(Send(retryPort, "127.0.0.1:" + retryPort, "/yfinnance/google/" + query["retorno"] + "?codigo=" + code) == 200,
+                "nova tentativa não aceitou o próprio retorno");
+            Assert(retry.Wait(5000) && retry.Result != null && retry.Result.Codigo == code,
+                "retorno da nova tentativa não foi entregue");
         }
 
         private static int Send(int port, string host, string path)

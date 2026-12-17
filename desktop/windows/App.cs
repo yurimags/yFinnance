@@ -15,8 +15,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle(YFinnance.Desktop.DesktopBuild.Title)]
 [assembly: AssemblyProduct(YFinnance.Desktop.DesktopBuild.Product)]
 [assembly: AssemblyCompany("yFinnance")]
-[assembly: AssemblyVersion("0.1.2.0")]
-[assembly: AssemblyFileVersion("0.1.2.0")]
+[assembly: AssemblyVersion("0.1.3.0")]
+[assembly: AssemblyFileVersion("0.1.3.0")]
 
 namespace YFinnance.Desktop
 {
@@ -282,9 +282,14 @@ namespace YFinnance.Desktop
                     Activate();
                 }
                 var serializer = new JavaScriptSerializer();
-                core.PostWebMessageAsJson(reply == null
-                    ? serializer.Serialize(new { tipo = "google-desktop", erro = true })
-                    : serializer.Serialize(new { tipo = "google-desktop", codigo = reply.Codigo, verificador = reply.Verificador }));
+                string message;
+                if (ReferenceEquals(reply, GoogleReply.Expired))
+                    message = serializer.Serialize(new { tipo = "google-desktop", erro = true, motivo = "expirado" });
+                else if (reply == null)
+                    message = serializer.Serialize(new { tipo = "google-desktop", erro = true });
+                else
+                    message = serializer.Serialize(new { tipo = "google-desktop", codigo = reply.Codigo, verificador = reply.Verificador });
+                core.PostWebMessageAsJson(message);
             }
             catch (OperationCanceledException) { /* The app closed. */ }
             catch (InvalidOperationException) { /* The hosted document was disposed. */ }
