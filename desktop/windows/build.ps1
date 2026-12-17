@@ -132,7 +132,7 @@ $installerName = if ($producao) { 'yFinnance-Setup-x64.exe' } else { 'yFinnance-
 $installer = Join-Path $build $installerName
 $nsis = Join-Path $toolchain "nsis-$nsisVersion/Bin/makensis.exe"
 $nsisDefines = @(if ($producao) { '/DProducao' })
-& $nsis /V2 /WX "/DStage=$stage" "/DArtifact=$installer" @nsisDefines (Join-Path $PSScriptRoot 'installer.nsi')
+& $nsis /V2 /WX /INPUTCHARSET UTF8 "/DStage=$stage" "/DArtifact=$installer" @nsisDefines (Join-Path $PSScriptRoot 'installer.nsi')
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao empacotar o instalador.' }
 $null = Get-PeMachine $installer
 $sha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
