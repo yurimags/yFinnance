@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pedirJsonOpenRouter } from '../src/integracoes/openrouter.mjs';
+import { interpretarComIA } from '../src/integracoes/ia-chat-financeiro.mjs';
 import { esquemaDoPlano, validarPlano } from '../src/dominio/plano-chat-financeiro.mjs';
 
 const config = {
@@ -17,6 +18,24 @@ const plano = {
 const chamada = { type: 'function', function: { name: 'plano_chat_financeiro', arguments: JSON.stringify(plano) } };
 const resposta = chamadas => Response.json({
   choices: [{ message: { content: null, tool_calls: chamadas } }], usage: { cost: 0 },
+});
+
+test('o classificador libera o webhook se o modelo não responder em seis segundos', async t => {
+  const ambiente = process.env;
+  t.after(() => { process.env = ambiente; });
+  process.env = { ...ambiente, YF_TELEGRAM_CHAT_IA: '1', OPENROUTER_API_KEY: config.chave,
+    YF_OPENROUTER_MODELO_CHAT: config.modelo };
+  const cancelamento = new AbortController();
+  const prazo = t.mock.method(AbortSignal, 'timeout', () => cancelamento.signal);
+  const r = await interpretarComIA({ mensagem: 'Qual o total ontem?', dia: '2026-12-22' }, {
+    buscar: async (_, { signal }) => {
+      cancelamento.abort();
+      signal.throwIfAborted();
+      return resposta([chamada]);
+    },
+  });
+  assert.deepEqual(prazo.mock.calls[0].arguments, [6000]);
+  assert.equal(r.estado, 'falha_api');
 });
 
 test('o modelo gratuito de plano usa só o endpoint ZDR e produz um recorte computado no servidor', async () => {

@@ -187,11 +187,11 @@ async function localizar(ctx, chat, host, { revogarChatIA = false } = {}) {
     `select v.usuario_id, v.geracao, v.permite_ia, a.tenant, a.plano from telegram_vinculos v
        join assinantes a on a.assinante_id = v.assinante_id where v.chat_hash = $1`, [chat],
   );
-  const destino = r && (revogarChatIA || !precisaDePlus(ctx, r.plano)) ? await abrirContaDoChat(ctx, r, host) : null;
+  if (!r || (!revogarChatIA && precisaDePlus(ctx, r.plano))) return null;
+  const destino = await abrirContaDoChat(ctx, r, host, escopoDoChat(chat, r));
   if (!destino) return null;
-  const { db, url, idioma } = destino;
+  const { db, url, idioma, assistenteAtivo } = destino;
   url.hash = '/lancamentos/conferir';
-  const assistenteAtivo = await assistenteDoChatAtivo(db, escopoDoChat(chat, r));
   return { db, idioma, geracao: r.geracao, permiteIA: r.permite_ia, plano: r.plano, url: url.toString(), assistenteAtivo };
 }
 
@@ -206,6 +206,22 @@ function botoesDaPrevia(m, vinculo) {
 
 function escopoDoChat(chat, vinculo) {
   return { canal: 'telegram', chaveChat: chat, geracao: vinculo.geracao };
+}
+
+// Só abrevia o reconhecimento. A prévia ainda passa pela validação do vínculo,
+// pela deduplicação e pela confirmação no mesmo fluxo de /lancar.
+function interpretarTextoLocal(texto, dia, idioma) {
+  if (texto.length > 600) return null;
+  const frase = texto.normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
+  if (/^(?:qual (?:foi )?(?:o )?meu gasto|quanto (?:eu )?gastei|how much (?:did i spend|have i spent)|what (?:is|was) my spending)[?!.]*$/iu.test(frase)) {
+    return { tipo: 'resposta', texto: mensagensDoChat(idioma).chatIA.esclarecer.periodo };
+  }
+  // Exige um valor em reais e um estabelecimento reconhecido, sem perguntas,
+  // períodos ou outras instruções. Uma frase ambígua segue para o classificador.
+  const local = /^(?:r\$ ?\d+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})? (?:real|reais)) (?:no|na|at(?: the)?) (.+)$/iu.exec(frase)?.[1];
+  if (local && /^(?:posto(?: de (?:gasolina|combustivel))?|supermercado|mercado|padaria|restaurante|farmacia|gas station|supermarket|bakery|restaurant|pharmacy)$/iu.test(local)
+      && podePrepararPrevia(texto, dia)) return { tipo: 'lancamento' };
+  return null;
 }
 
 function botoesDeConsentimento(vinculo, consentiu = false) {
@@ -329,8 +345,9 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
       const atual = await localizar(ctx, chat, host);
       return atual?.plano === 'plus' && atual.assistenteAtivo && atual.geracao === escopo.geracao ? atual : null;
     };
-    const resposta = await atenderTextoFinanceiro(vinculo.db, {
-      ...escopo, texto: msg.texto, dia: diaDaMensagem(msg.instante), ordem, idioma: vinculo.idioma,
+    const dia = diaDaMensagem(msg.instante);
+    const resposta = interpretarTextoLocal(msg.texto, dia, vinculo.idioma) ?? await atenderTextoFinanceiro(vinculo.db, {
+      ...escopo, texto: msg.texto, dia, ordem, idioma: vinculo.idioma,
     }, { autorizar: async () => Boolean(await localizarAtual()) });
     if (resposta.tipo === 'ignorar') return;
     const atual = await localizarAtual();

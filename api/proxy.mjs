@@ -55,7 +55,7 @@ import {
   DIR_MIGRATIONS_REGISTRO,
 } from '../src/app.mjs';
 import { SCHEMA_REGISTRO, nomeDeSchemaExiste } from '../src/core/esquemas.mjs';
-import { schemaDoTenant } from '../src/core/banco.mjs';
+import { schemaDoTenant, transacao } from '../src/core/banco.mjs';
 import { criarManipulador } from '../src/http/rotas.mjs';
 import { carregarEnv } from '../src/core/env.mjs';
 import { ambienteHospedado, protecaoHospedadaObrigatoria } from '../src/core/ambiente-hospedado.mjs';
@@ -144,10 +144,13 @@ async function montarContexto() {
    * seguro. O que não se admite é configuração PELA METADE — ela promete uma
    * porta protegida que não existe.
    */
-  const boot = await garantirAdminInicial(registro);
+  const { boot, totalAdmins } = await transacao(registro, async b => {
+    const boot = await garantirAdminInicial(b);
+    await limparSessoesDeAdmin(b);
+    return { boot, totalAdmins: await quantosAdmins(b) };
+  });
   if (boot?.criado) log.aviso('admin', `administrador inicial criado: #${boot.admin_id}`);
-  await limparSessoesDeAdmin(registro);
-  if ((await quantosAdmins(registro)) === 0) {
+  if (totalAdmins === 0) {
     log.aviso('admin', 'NENHUM ADMINISTRADOR CADASTRADO — o painel /admin não abre para ninguém.');
   }
 

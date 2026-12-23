@@ -82,18 +82,17 @@ function caminhoDeBusca(schema) {
 }
 
 async function configurarTransacao(cliente, schema) {
-  await cliente.query(
-    "select set_config('search_path', $1, true), set_config('yf.escopo', $2, true)",
-    [caminhoDeBusca(schema), schema],
-  );
+  // Uma única ida ao banco, também quando a cifra está ativa. Os valores
+  // continuam parametrizados e locais à transação, inclusive ao trocar escopo.
+  const escopo = "select set_config('search_path', $1, true), set_config('yf.escopo', $2, true)";
+  const parametros = [caminhoDeBusca(schema), schema];
   const chaves = configuracaoDeChaves();
-  if (chaves) {
-    await cliente.query(
-      "select set_config('yf.chaves_dados', $1, true), "
-      + "set_config('yf.versao_chave_dados', $2, true), set_config('yf.chave_indices', $3, true)",
-      [JSON.stringify(chaves.chaves), chaves.atual, chaves.indice],
-    );
-  }
+  if (!chaves) return cliente.query(escopo, parametros);
+  await cliente.query(
+    escopo + ", set_config('yf.chaves_dados', $3, true), "
+    + "set_config('yf.versao_chave_dados', $4, true), set_config('yf.chave_indices', $5, true)",
+    [...parametros, JSON.stringify(chaves.chaves), chaves.atual, chaves.indice],
+  );
 }
 
 function validarSchema(schema) {

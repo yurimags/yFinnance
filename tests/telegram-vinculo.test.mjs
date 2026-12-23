@@ -741,6 +741,34 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     await tocar(b, previa);
     assert.equal(Number((await gravacoes(b)).transacoes), Number(antes[1].transacoes) + 1);
 
+    // O chat autorizado deve responder aos dois formatos simples mesmo sem
+    // provedor. Uma reentrega ou o comando equivalente reutiliza a prévia.
+    await definirPlano(registro, a.tenant, 'plus');
+    await confirmarConsentimento(a);
+    const enviosAntesDosAtalhos = enviosDeTexto.length;
+    const despesa = '10 reais no posto de gasolina';
+    const abastecimento = await perguntar(a, despesa);
+    assert.match(abastecimento.text, /^Prévia.*R\$ 10,00.*posto gasolina/is);
+    assert.equal(abastecimento.reply_markup.inline_keyboard[0][0].text, 'Revisar no yFinnance');
+    verificar(await perguntar(a, 'Qual meu gasto'), 'Qual período');
+    verificar(await perguntar(b, 'How much did I spend?'), 'Which period');
+    assert.match((await perguntar(a, despesa)).text, /^Prévia já registrada/);
+    assert.match((await perguntar(a, '/lancar ' + despesa)).text, /^Prévia já registrada/);
+    assert.equal(enviosDeTexto.length, enviosAntesDosAtalhos);
+    assert.equal((await gravacoes(a)).transacoes, antes[0].transacoes);
+    assert.equal(Number((await gravacoes(a)).entradas), Number(antes[0].entradas) + 1);
+    assert.equal((await pendencias(a)).filter(m => Number(m.valor_centavos) === -1000).length, 1);
+
+    const antesDaDuvida = await gravacoes(a);
+    planosSimulados.set('[valor omitido] no posto de gasolina?', planoDeLancamento);
+    assert.match((await perguntar(a, despesa + '?')).text, /consultar.*registrar/i);
+    planosSimulados.set('[valor omitido] no mês passado', planoDeLancamento);
+    assert.match((await perguntar(a, '10 reais no mês passado')).text, /consultar.*registrar/i);
+    planosSimulados.set('[valor omitido] no mês passado', () => new Response(null, { status: 429 }));
+    assert.match((await perguntar(a, '10 reais no mês passado')).text, /indisponível/i);
+    assert.equal(enviosDeTexto.length, enviosAntesDosAtalhos + 3);
+    assert.deepEqual(await gravacoes(a), antesDaDuvida);
+
     const painelRevogar = await perguntar(b, '/start');
     assert.equal(painelRevogar.reply_markup.inline_keyboard[0][0].text, 'Disable AI chat');
     process.env.YF_TELEGRAM_CHAT_IA = '0';

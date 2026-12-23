@@ -13,6 +13,7 @@ export { consentimentoDoChat, marcarRespostaDoChat, mudarConsentimentoDoChat } f
 const INTERROGACAO = /[?¿]|\b(?:como|quanto[sa]?|quantas?|quais?|qual|compare|comparar|consulte|consultar|liste|mostre|ranking|maiores|menores|saldo|total|m[eé]dia|soma|top|quero saber|how|what|which|when|where|show|list|largest|smallest|balance|average|sum)\b/iu;
 const COMANDO_DE_REGISTRO = /^(?:por favor,? )?(?:lance|lançar|registre|registrar|anote) /iu;
 const DECLARACAO = /^(?:(?:hoje|ontem|anteontem|eu) )?(?:gastei|paguei|recebi|comprei|ganhei) /iu;
+const VALOR_SEGUIDO_DE_PERIODO = /^(?:r\$ *)?\d[\d.,]{0,14}(?: (?:real|reais))? (?:(?:(?:no|na|neste|nesta|nesse|nessa|por) )?(?:dia|semana|m[eê]s|ano)(?: (?:passad[oa]|anterior|atual))?|(?:last|this) (?:day|week|month|year))$/iu;
 const ROTULO_SEGUIDO_DE_VALOR = /^(?:[\p{L}][\p{L}\p{M}'’-]* ){1,5}(?:r\$ *)?\d[\d.,]{0,14}(?: (?:reais?|pix|(?:no )?cr[eé]dito|(?:no )?d[eé]bito|dinheiro|boleto|ted|hoje|ontem|anteontem|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?))*$/iu;
 const VALOR_SEGUIDO_DE_ROTULO = /^(?:(?:hoje|ontem|anteontem|pix) )?(?:r\$ *)?\d[\d.,]{0,14} [\p{L}][\p{L}\p{M}'’-]*(?: [\p{L}][\p{L}\p{M}'’-]*){0,5}$/iu;
 
@@ -20,7 +21,7 @@ export function podePrepararPrevia(texto, dia) {
   // Guarda de escrita. O classificador de perguntas é o modelo, e a prévia
   // continua a usar somente os valores presentes no texto original.
   const frase = texto.replace(/\s+/g, ' ').trim();
-  if (INTERROGACAO.test(frase)) return false;
+  if (INTERROGACAO.test(frase) || VALOR_SEGUIDO_DE_PERIODO.test(frase)) return false;
   if (COMANDO_DE_REGISTRO.test(frase)) return true;
   return (DECLARACAO.test(frase) || ROTULO_SEGUIDO_DE_VALOR.test(frase) || VALOR_SEGUIDO_DE_ROTULO.test(frase))
     && interpretar(texto, { hoje: dia }).valorCentavos !== null;

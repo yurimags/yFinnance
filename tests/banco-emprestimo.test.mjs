@@ -76,6 +76,19 @@ function montar({ max = 1 } = {}) {
 
 const onde = async (banco) => (await banco.um("select 'onde' as _")).schema;
 
+test('consulta com cifra configura chaves e escopo em uma única ida ao banco', async t => {
+  const { pool, rastro, a } = montar();
+  t.after(() => pool.end());
+  const ambiente = process.env;
+  t.after(() => { process.env = ambiente; });
+  process.env = {
+    ...ambiente, YF_CHAVES_DADOS: JSON.stringify({ 1: 'a'.repeat(64) }),
+    YF_VERSAO_CHAVE_DADOS: '1', YF_CHAVE_INDICES: 'b'.repeat(64),
+  };
+  assert.equal(await onde(a), 'tenant_aaa');
+  assert.deepEqual(rastro, ['c1 begin', 'c1 select tenant_aaa', 'c1 select', 'c1 commit']);
+});
+
 test('AUD-003: fechar() com transação em voo NÃO devolve o cliente dela ao pool', async () => {
   const { rastro, pool, a } = montar();
   const segura = portao();

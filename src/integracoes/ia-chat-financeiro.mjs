@@ -107,7 +107,9 @@ export async function interpretarComIA({ mensagem, dia, contexto }, { buscar } =
       { role: 'system', content: planoPorFerramenta ? INSTRUCAO_PARA_FERRAMENTA : INSTRUCAO },
       { role: 'user', content: JSON.stringify({ mensagem, dia, fuso: FUSO, contexto }) },
     ],
-  }, { buscar, limiteMs: planoPorFerramenta ? 28_000 : undefined });
+  // O webhook tem 30 s para inicialização, banco, IA e envio ao Telegram.
+  // Reserve tempo para revalidar o acesso e responder se a inferência falhar.
+  }, { buscar, limiteMs: 6_000 });
 }
 
 export async function redigirComIA({ ferramenta, continuacao, desfecho, idioma }, { buscar } = {}) {
