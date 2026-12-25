@@ -1,0 +1,54 @@
+{
+  "hml": {
+    "domain": "yfinnance-hml.ytech.app.br",
+    "deploy": "6b2e7e8fa2f0e89435c04484",
+    "previous": "6b2e7dc00fbe8f9f276dd4bb",
+    "commit": "7af980614d7b9bd9391641e6820e7f3b169c51a9",
+    "zipSHA256": "a5a0a70988622c1d9fe26ee2b2906c9c79fdd8403e55ff0821bdbb23fc310496",
+    "state": "ready",
+    "database": {
+      "schemaVersion": 21,
+      "tenantVersion": 13,
+      "tenants": 5,
+      "rls": true,
+      "version": "18.7 (70668ff2)",
+      "active": 15,
+      "maximum": 112
+    },
+    "verified": {
+      "health": 200,
+      "sandbox": true,
+      "offers": 8,
+      "signupGoogle": true,
+      "oppositeInstaller": 404,
+      "assetsChecked": 8,
+      "installerSHA256": "af9528d7da951902e9e0e64b4b03442d1c39346c71e3975b5e105797e6180caf"
+    }
+  },
+  "prd": {
+    "domain": "yfinnance.ytech.app.br",
+    "deploy": "6b2e814d17caeefdf17b44dc",
+    "previous": "6b244a6fb92a6d75c5494e6f",
+    "commit": "7af980614d7b9bd9391641e6820e7f3b169c51a9",
+    "zipSHA256": "a5a0a70988622c1d9fe26ee2b2906c9c79fdd8403e55ff0821bdbb23fc310496",
+    "state": "ready",
+    "database": {
+      "schemaVersion": 21,
+      "tenantVersion": 13,
+      "tenants": 4,
+      "rls": true,
+      "version": "17.6",
+      "active": 18,
+      "maximum": 60
+    },
+    "verified": {
+      "health": 200,
+      "sandbox": false,
+      "offers": 8,
+      "signupGoogle": true,
+      "oppositeInstaller": 404,
+      "assetsChecked": 8,
+      "installerSHA256": "c9e268cbde3837b99c85be5682714c68d0e78e5942575cd123308ed83e9b57fb"
+    }
+  }
+}

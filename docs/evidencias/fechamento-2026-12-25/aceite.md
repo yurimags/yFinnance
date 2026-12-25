@@ -31,6 +31,6 @@ A supervisão e o RH técnico trabalharam em instâncias separadas. O RH recomen
 
 ## Regressão e promoção
 
-A primeira execução em 960d36f teve 1.565 aprovações em 1.568. As três correções passaram nos testes focados. A suíte integral em f930370 passou 1.569 de 1.569, com zero falhas, cancelamentos ou testes ignorados em Node 22.24.0 e PostgreSQL 17.6. SHA-256 do TAP local sanitizado apenas por resumo no relatório, `6a087714d10f532d409430c9fcc13878f950403d7f82a454709b65f9c2aa6b86`.
+A primeira execução em 960d36f teve 1.565 aprovações em 1.568. As três correções passaram nos testes focados. A suíte integral em f930370 passou 1.569 de 1.569, com zero falhas, cancelamentos ou testes ignorados em Node 22.24.0 e PostgreSQL 17.6. O TAP permaneceu local. Seu SHA-256 é `6a087714d10f532d409430c9fcc13878f950403d7f82a454709b65f9c2aa6b86`.
 
-Candidato aprovado em HML e enfileirado para promoção após nova inspeção de PRD.
+A fila registrada em `e1e5b2a` foi concluída. A [publicação em produção](publicacao.json) ativou o deploy `6b2e814d17caeefdf17b44dc` em yfinnance.ytech.app.br com o mesmo ZIP de HML e os mesmos quatro arquivos web alterados. A verificação posterior confirmou saúde HTTP 200, oito ofertas, Google disponível, isolamento dos instaladores e oito arquivos servidos. A publicação conferiu 79 arquivos em cada ambiente. O deploy anterior de PRD era `6b244a6fb92a6d75c5494e6f`. Os recibos locais de reversão estão no checkout `aviso-teste`, em `.vercel/release/7af980614d7b9bd9391641e6820e7f3b169c51a9/`.
