@@ -1,0 +1,131 @@
+{
+  "at": "2026-12-25T14:33:21.596Z",
+  "host": "yfinnance-hml.ytech.app.br",
+  "checks": [
+    {
+      "name": "página",
+      "target": "netlify-hml",
+      "status": 200,
+      "ms": 56
+    },
+    {
+      "name": "saúde",
+      "target": "netlify-hml",
+      "status": 200,
+      "ms": 182
+    },
+    {
+      "name": "oferta sandbox",
+      "target": "netlify-hml",
+      "status": 200,
+      "ms": 341
+    },
+    {
+      "name": "webhook sem segredo",
+      "target": "netlify-hml",
+      "status": 401,
+      "ms": 162
+    },
+    {
+      "name": "webhook sem vínculo",
+      "target": "netlify-hml",
+      "status": 200,
+      "ms": 681
+    },
+    {
+      "name": "login",
+      "target": "netlify-hml",
+      "status": 200,
+      "ms": 6014
+    },
+    {
+      "name": "base",
+      "target": "netlify-hml",
+      "status": 200,
+      "ms": 2676
+    },
+    {
+      "name": "gerar convite",
+      "target": "netlify-hml",
+      "status": 200,
+      "ms": 3327
+    },
+    {
+      "name": "vínculo",
+      "target": "adaptador local + Neon HML, transporte simulado",
+      "ms": 966,
+      "status": 200,
+      "pg": 54
+    },
+    {
+      "name": "início",
+      "target": "adaptador local + Neon HML, transporte simulado",
+      "ms": 233,
+      "status": 200,
+      "pg": 17
+    },
+    {
+      "name": "consentimento",
+      "target": "adaptador local + Neon HML, transporte simulado",
+      "ms": 503,
+      "status": 200,
+      "pg": 36
+    },
+    {
+      "name": "consentimento via API",
+      "target": "netlify-hml",
+      "status": 200,
+      "ms": 5015
+    },
+    {
+      "name": "prévia",
+      "target": "adaptador local + Neon HML, transporte simulado",
+      "ms": 887,
+      "status": 200,
+      "pg": 62
+    },
+    {
+      "name": "pergunta",
+      "target": "adaptador local + Neon HML, transporte simulado",
+      "ms": 361,
+      "status": 200,
+      "pg": 26
+    },
+    {
+      "name": "reentrega",
+      "target": "adaptador local + Neon HML, transporte simulado",
+      "ms": 700,
+      "status": 200,
+      "pg": 51
+    },
+    {
+      "name": "prévia via API",
+      "target": "netlify-hml",
+      "status": 200,
+      "ms": 2585
+    }
+  ],
+  "created": 1,
+  "cleaned": 1,
+  "blockedExternal": 0,
+  "deploy": "6b2e7e8fa2f0e89435c04484",
+  "revision": "7af980614d7b9bd9391641e6820e7f3b169c51a9",
+  "dirty": false,
+  "database": {
+    "version": "18.7 (70668ff2)",
+    "capacity": 112,
+    "clients": 2
+  },
+  "writes": {
+    "previews": 1,
+    "transactions": 0
+  },
+  "ok": true,
+  "zipSHA256": "a5a0a70988622c1d9fe26ee2b2906c9c79fdd8403e55ff0821bdbb23fc310496",
+  "staticSHA1": {
+    "/app.js": "2499fbe16b2c4b99511c6e36b4eb13b0429d71d6",
+    "/base.css": "776713a424336840503a225ab9f689f7ee5cec70",
+    "/casca.css": "c4c0d1ed1a6f757572b8b831f9f4bd6ad396a479",
+    "/mais.js": "fa7730c290c8a24668be4903d76b2d628a680f47"
+  }
+}
