@@ -341,3 +341,82 @@ test('R5 bootstrap17 preserva grantor e ALTER, remove somente CREATE duplicado e
 test('R5 reordenação do índice e tag GCM com SHA externo recalculado não abrem pacote',async()=>temp(async d=>{const m=await mod();m.gravarPacote({diretorio:d,banco:Buffer.from('PGDMPx'),papeis:rolesR5,manifesto:fixture(),chaves:keys});const file=path.join(d,'pacote.json'),index=fs.readFileSync(file);const i=JSON.parse(index);i.arquivos.reverse();fs.writeFileSync(file,JSON.stringify(i));assert.throws(()=>m.abrirPacote({diretorio:d,chaves:keys}));fs.writeFileSync(file,index);const e=JSON.parse(fs.readFileSync(path.join(d,'manifesto.yfbackup')));e.tag=(e.tag[0]==='a'?'b':'a')+e.tag.slice(1);const b=Buffer.from(JSON.stringify(e));fs.writeFileSync(path.join(d,'manifesto.yfbackup'),b);const j=JSON.parse(index);const ref=j.arquivos.find(f=>f.nome==='manifesto.yfbackup');ref.bytes=b.length;ref.sha256=m.sha(b);fs.writeFileSync(file,JSON.stringify(j));assert.throws(()=>m.abrirPacote({diretorio:d,chaves:keys}));}));
 test('R5 transporte remoto falha antes de consultar contexto; contexto remoto só é inspecionado como metadado',async()=>{const {validarDaemonLocal}=await import('../infra/operacao/restaurar-producao-offline.mjs');let n=0;assert.throws(()=>validarDaemonLocal({ambiente:{DOCKER_HOST:'tcp://nao-conectar.invalid:2376'},consultarContexto:()=>{n++;return 'unix:///var/run/docker.sock';}}));assert.equal(n,0);assert.throws(()=>validarDaemonLocal({ambiente:{},consultarContexto:()=>{n++;return 'ssh://nao-conectar.invalid';}}));assert.equal(n,1);assert.equal(validarDaemonLocal({ambiente:{},consultarContexto:()=> 'unix:///var/run/docker.sock'}),true);});
 test('R5 preparador root aceita só CHOWN e volume UUID próprio, sem bind/rede/log',async()=>{const {validarPreparador}=await import('../infra/operacao/restaurar-producao-offline.mjs');const {IMAGEM}=await mod();const t={nome:'sintetico',volume:'volume-sintetico',id:'id-sintetico'},i={Name:'/sintetico-preparar',Config:{Labels:{'yf.execucao':t.id,'yf.finalidade':'recuperacao-offline-producao'},Image:IMAGEM,User:'0:0'},Mounts:[{Type:'volume',Name:t.volume,Destination:'/var/lib/postgresql/data'}],HostConfig:{NetworkMode:'none',PortBindings:{},ReadonlyRootfs:true,CapAdd:['CHOWN'],CapDrop:['ALL'],SecurityOpt:['no-new-privileges'],LogConfig:{Type:'none'}}};assert.equal(validarPreparador(i,t),true);assert.equal(validarPreparador({...i,HostConfig:{...i.HostConfig,CapAdd:['CAP_CHOWN']}},t),true);for(const change of [x=>x.Config.User='postgres',x=>x.HostConfig.CapAdd.push('SYS_ADMIN'),x=>x.Mounts[0].Name='volume-alheio',x=>x.Mounts[0].Type='bind',x=>x.HostConfig.NetworkMode='host',x=>x.Config.Labels['yf.execucao']='alheio']){const x=structuredClone(i);change(x);assert.throws(()=>validarPreparador(x,t));}});
+
+import { abrirDiario, lerDiario, planoDeExclusoes, reconciliarExclusoes, selarDiario } from '../infra/operacao/diario-exclusoes.mjs';
+
+function diarioSintetico(n = 2) {
+  return {
+    ambiente: 'hml', origem: '14c1eaa5-c89b-48f2-8d62-da3401a84d23',
+    inicio: '2026-12-25T10:00:00.000001Z', corte: '2026-12-25T11:00:00.000000Z', cursor: String(n),
+    eventos: Array.from({ length: n }, (_, i) => ({
+      posicao: String(i + 1), identidade: 'af61e478-6686-4d45-8d01-' + String(i).padStart(12, '0'),
+      instante: '2026-12-25T10:59:59.123456Z',
+    })),
+  };
+}
+
+test('diário recusa resultados parciais, outras origens e campos pessoais', async () => {
+  const d = diarioSintetico();
+  for (const mudar of [
+    x => x.eventos.splice(0, 1), x => x.eventos[0].posicao = '2',
+    x => x.eventos[1].identidade = x.eventos[0].identidade,
+    x => x.eventos[0].instante = '2026-12-25T09:59:00.123456Z',
+    x => x.eventos[0].email = 'sintetico@example.invalid', x => x.tenant = 'sintetico',
+    x => x.ambiente = 'prd', x => x.cursor = '02',
+  ]) {
+    const alterado = structuredClone(d);
+    mudar(alterado);
+    await assert.rejects(lerDiario({ query: async () => ({ rows: [alterado] }) }, 'hml'), /isolado/);
+  }
+  await assert.rejects(lerDiario({ query: async () => ({ rows: [] }) }, 'hml'), /isolado/);
+  assert.deepEqual(await lerDiario({ query: async () => ({ rows: [d] }) }, 'hml'), d);
+});
+
+test('diário exige envelope autenticado, ambiente e continuidade inclusive entre leituras sem exclusão', () => {
+  const chave = Buffer.alloc(32, 81);
+  const d = diarioSintetico();
+  const salvo = selarDiario(d, chave, 'hml');
+  assert.equal(salvo.includes(d.eventos[0].identidade), false);
+  assert.deepEqual(abrirDiario(salvo, chave, 'hml'), d);
+  assert.throws(() => abrirDiario(salvo, chave, 'prd'));
+  assert.throws(() => abrirDiario(JSON.stringify(d), chave, 'hml'));
+  assert.throws(() => abrirDiario(salvo, Buffer.alloc(32, 82), 'hml'));
+  const corrompido = JSON.parse(salvo);
+  corrompido.tag = (corrompido.tag[0] === 'a' ? 'b' : 'a') + corrompido.tag.slice(1);
+  assert.throws(() => abrirDiario(JSON.stringify(corrompido), chave, 'hml'));
+  for (const mudar of [
+    x => x.origem = x.eventos[0].identidade, x => x.eventos[0].instante = x.inicio,
+    x => x.corte = '2026-12-25T10:59:59.999999Z',
+  ]) {
+    const alterado = structuredClone(d);
+    mudar(alterado);
+    assert.throws(() => selarDiario(alterado, chave, 'hml', salvo));
+  }
+  assert.throws(() => selarDiario(diarioSintetico(1), chave, 'hml', salvo));
+  assert.doesNotThrow(() => selarDiario(d, chave, 'hml', salvo));
+  assert.doesNotThrow(() => selarDiario(diarioSintetico(3), chave, 'hml', salvo));
+});
+
+test('reconciliação usa o cursor do snapshot, preserva slug reutilizado e exige prova final', async () => {
+  const d = diarioSintetico(3);
+  const chave = Buffer.alloc(32, 83);
+  const { origem, cursor, corte } = d;
+  const restaurado = diarioSintetico(1);
+  restaurado.corte = '2026-12-25T14:00:00.000000Z';
+  const parametros = { chave, ambiente: 'hml', restaurado, cifrado: selarDiario(d, chave, 'hml'),
+    marcoFinal: { origem, cursor, corte } };
+  const [, removida, inexistente] = d.eventos;
+  assert.deepEqual(planoDeExclusoes(parametros), [removida.identidade, inexistente.identidade]);
+  const ativos = new Map([[removida.identidade, 'slug-reutilizado'], ['novo-id', 'outro-slug']]);
+  const destino = { isolado: true, origem, presente: id => ativos.has(id),
+    excluirPorIdentidade: id => ativos.delete(id), ausenciaConfirmada: id => !ativos.has(id) };
+  await assert.rejects(reconciliarExclusoes(parametros, { ...destino, isolado: false }));
+  await assert.rejects(reconciliarExclusoes({ ...parametros, marcoFinal: { origem, cursor: '4', corte } }, destino));
+  await assert.rejects(reconciliarExclusoes({ ...parametros, restaurado: diarioSintetico(4) }, destino));
+  assert.equal(ativos.size, 2);
+  assert.deepEqual(await reconciliarExclusoes(parametros, destino), { conferidas: 2, reaplicadas: 1 });
+  ativos.set('novo-id', 'slug-reutilizado');
+  assert.deepEqual(await reconciliarExclusoes(parametros, destino), { conferidas: 2, reaplicadas: 0 });
+  assert.equal(ativos.get('novo-id'), 'slug-reutilizado');
+  await assert.rejects(reconciliarExclusoes(parametros, { ...destino, ausenciaConfirmada: () => false }));
+});

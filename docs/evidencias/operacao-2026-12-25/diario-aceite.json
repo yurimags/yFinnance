@@ -1,0 +1,17 @@
+{
+  "aprovado": true,
+  "regressao": true,
+  "checks": 16,
+  "sha": "1995b287a0f30d9ed64eb0e08b99863c901a2524e645e593e66ea7dc7de5150c",
+  "testes": 37,
+  "restaurador": "076e3cba79f4e0b5a1ff3f0b796e7861c25225a5e09ac33bd8de73dc11e12117",
+  "captura": true,
+  "hml": true,
+  "fim": 1,
+  "limpeza": 1,
+  "instante": "2026-12-25T19:57:38.960298Z",
+  "inicio": 0,
+  "shaGitLF": "55cba86993ea474367eadac275526ab7e95ce4ac4debeab37bd4434eb6ffc945",
+  "restauradorGitLF": "31ac9c25db76dbc415fbda5d52dc2d147eb67e1895f1f85ad8c387cc39641651",
+  "formatoAplicado": "CRLF"
+}

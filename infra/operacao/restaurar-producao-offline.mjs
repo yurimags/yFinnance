@@ -30,6 +30,46 @@ function validarPastaPrivada(dir){
  diretorioPacote(dir);if(process.platform==='win32'){const script=fileURLToPath(new URL('./restaurar-producao-offline.ps1',import.meta.url));const r=execFileSync('pwsh',['-NoProfile','-File',script,'-ConferirAcl','-Diretorio',dir],{encoding:'utf8',stdio:['ignore','pipe','ignore'],windowsHide:true});if(JSON.parse(r)!==true)fail();}
  else {const s=fs.statSync(dir);if(s.uid!==process.getuid()||(s.mode&0o077)!==0)fail();for(const f of ['frota.yfbackup','papeis.yfbackup','manifesto.yfbackup','pacote.json']){const s=fs.statSync(path.join(dir,f));if(s.uid!==process.getuid()||(s.mode&0o077)!==0)fail();}}
 }
+const tabelasDiario=['diario_estado','diario_identidades','diario_exclusoes'];
+const doDiario=t=>t.schema==='registro'&&tabelasDiario.includes(t.tabela);
+
+// O diário não concede leitura ao aplicativo. Após util.proteger_acesso,
+// pode existir SELECT, mas a política restritiva deve continuar negando linhas.
+export async function conferirDiarioOffline({tabelas,consultar,psql,base}){
+ const diario=tabelas.filter(doDiario);
+ if(!diario.length)return 0;
+ if(new Set(diario.map(t=>t.tabela)).size!==tabelasDiario.length)fail();
+ const [estado]=await consultar(`select
+  (select count(*)=2 from pg_trigger
+   where tgrelid='registro._yf_assinantes'::regclass and tgenabled='A'
+   and tgfoid='registro.diario_capturar()'::regprocedure
+   and tgname in ('diario_ciclo','diario_sem_truncate')) as gatilhos,
+  (select count(*)=3 from pg_policies where schemaname='registro'
+   and tablename in ('diario_estado','diario_identidades','diario_exclusoes')
+   and policyname='diario_guardar' and permissive='RESTRICTIVE' and cmd='ALL') as politicas`);
+ if(estado?.gatilhos!==true||estado.politicas!==true)fail();
+ for(const papel of ['yf_runtime','yf_provisionador']){
+  await psql(base+`set local role ${papel};
+   do $prova$
+   declare alvo regclass; escopo text; visivel boolean;
+   begin
+    foreach alvo in array array['registro.diario_estado'::regclass,
+      'registro.diario_identidades'::regclass,'registro.diario_exclusoes'::regclass] loop
+     if has_table_privilege(current_user,alvo,'TRUNCATE') then raise exception 'truncamento permitido'; end if;
+     if has_table_privilege(current_user,alvo,'SELECT') then
+      foreach escopo in array array['registro','tenant_recuperacao-negada'] loop
+       perform set_config('yf.escopo',escopo,true);
+       execute format('select exists(select from %s)',alvo) into strict visivel;
+       if visivel then raise exception 'diario visivel'; end if;
+      end loop;
+     elsif has_any_column_privilege(current_user,alvo,'SELECT') then
+      raise exception 'leitura parcial do diario';
+     end if;
+    end loop;
+   end $prova$;rollback;`);
+ }
+ return diario.length;
+}
 export async function restaurarOffline({diretorio,material}){
  const start=Date.now(),dir=path.resolve(diretorio);validarPastaPrivada(dir);const chaves=materialDeRecuperacao(material),pacote=abrirPacote({diretorio:dir,chaves}),m=pacote.manifesto,key=chaveResumos(chaves,m),globals=prepararPapeisOffline(pacote.papeis,m);
  let container=null,volume=null,recursosTentados=false,resultado=null,etapa='preflight offline',temporarios=null;
@@ -51,10 +91,11 @@ export async function restaurarOffline({diretorio,material}){
   etapa='inventário';const inv=await consultar(SQL_INVENTARIO);if(inv.length!==m.inventario.tabelas||new Set(inv.map(t=>t.schema)).size!==m.inventario.schemas||inv.filter(t=>t.tabela.startsWith('_yf_')).length!==m.inventario.cifradas||inv.some(t=>!t.rls||!t.force))fail();
   etapa='HMAC do snapshot original';const resumo=await coletarResumos({consultar,noEscopo,tabelas,key,catalogoEsperado:m.resumos.catalogoHmac});if(!equal(resumo,m.resumos))fail();
   etapa='autenticação de todas views cifradas';let logicas=0;for(const t of tabelas.filter(t=>t.tabela.startsWith('_yf_')))logicas+=Number((await noEscopo(t.schema,sqlFisico(t.schema,t.tabela.slice(4),key)))[0].n);
-  etapa='isolamento RLS';let rls=0;for(const s of [...new Set(tabelas.map(t=>t.schema))]){const ts=tabelas.filter(t=>t.schema===s),q=`select coalesce(sum(n),0)::text as n from(${ts.map(t=>`select count(*)::bigint as n from ${identificador(s)}.${identificador(t.tabela)}`).join(' union all ')})x`;if((await noEscopo(s,q,'tenant_recuperacao-negada'))[0].n!=='0')fail();rls+=ts.length;}
+  etapa='isolamento do diário';const diario=await conferirDiarioOffline({tabelas,consultar,psql,base});
+  etapa='isolamento RLS';let rls=0;for(const s of [...new Set(tabelas.map(t=>t.schema))]){const ts=tabelas.filter(t=>t.schema===s&&!doDiario(t)),q=`select coalesce(sum(n),0)::text as n from(${ts.map(t=>`select count(*)::bigint as n from ${identificador(s)}.${identificador(t.tabela)}`).join(' union all ')})x`;if((await noEscopo(s,q,'tenant_recuperacao-negada'))[0].n!=='0')fail();rls+=ts.length;}
   etapa='extensões e integridade';const ext=await consultar("select e.extname as nome,e.extversion as versao,n.nspname as schema from pg_extension e join pg_namespace n on n.oid=e.extnamespace where e.extname in('pgcrypto','unaccent') order by e.extname");if(!equal(ext,m.extensoes))fail();const integrity=(await consultar("select (select count(*) from pg_index i join pg_class c on c.oid=i.indrelid join pg_namespace n on n.oid=c.relnamespace where (n.nspname='registro' or left(n.nspname,7)='tenant_') and not i.indisvalid)::int as indices_invalidos,util.sem_acento('ação')='acao' as unaccent,to_tsvector('simple',util.sem_acento('Pão francês')) @@ plainto_tsquery('simple',util.sem_acento('pao')) as fts"))[0];if(integrity.indices_invalidos||!integrity.unaccent||!integrity.fts)fail();
   temporarios=(await consultar("select temp_files::text as arquivos,temp_bytes::text as bytes,(select count(*) from pg_tablespace where spcname not in('pg_default','pg_global'))::int as tablespaces_externos,current_setting('data_directory')='/var/lib/postgresql/data' as diretorio_guardado,current_setting('temp_tablespaces')='' as tablespace_padrao from pg_stat_database where datname=current_database()"))[0];if(temporarios.tablespaces_externos||!temporarios.diretorio_guardado||!temporarios.tablespace_padrao)fail();
-  resultado={ok:true,instante:new Date().toISOString(),duracaoMs:Date.now()-start,pacote:m.id,origemConsultada:false,materialObtidoAutomaticamente:false,snapshotOriginalConferido:true,tabelas:inv.length,linhasFisicas:resumo.fisicos.reduce((s,r)=>s+Number(r.n),0),viewsCifradas:m.inventario.cifradas,linhasAutenticadas:logicas,saldos:resumo.financeiros.filter(r=>r.tipo==='saldos'&&r.presente).reduce((s,r)=>s+Number(r.n),0),faturas:resumo.financeiros.filter(r=>r.tipo==='faturas'&&r.presente).reduce((s,r)=>s+Number(r.n),0),viewsFinanceirasAusentes:resumo.financeiros.filter(r=>!r.presente).length,rlsTabelas:rls,tocSha256:sha(toc),manifestoAutenticado:true,temporarios,cofreIndependenteComprovado:false};
+  resultado={ok:true,instante:new Date().toISOString(),duracaoMs:Date.now()-start,pacote:m.id,origemConsultada:false,materialObtidoAutomaticamente:false,snapshotOriginalConferido:true,tabelas:inv.length,linhasFisicas:resumo.fisicos.reduce((s,r)=>s+Number(r.n),0),viewsCifradas:m.inventario.cifradas,linhasAutenticadas:logicas,saldos:resumo.financeiros.filter(r=>r.tipo==='saldos'&&r.presente).reduce((s,r)=>s+Number(r.n),0),faturas:resumo.financeiros.filter(r=>r.tipo==='faturas'&&r.presente).reduce((s,r)=>s+Number(r.n),0),viewsFinanceirasAusentes:resumo.financeiros.filter(r=>!r.presente).length,rlsTabelas:rls+diario,tabelasDiario:diario,tocSha256:sha(toc),manifestoAutenticado:true,temporarios,cofreIndependenteComprovado:false};
  }catch{resultado={ok:false,etapa,erro:'Recuperação offline recusada; nenhum erro cru, dado ou segredo foi emitido.'};}
  finally{
   try{resultado.limpeza=recursosTentados?limparRecursosRecuperacao({nome,volume,id}):{recursosCriados:false};}catch{resultado.ok=false;resultado.limpeza={ok:false};}
