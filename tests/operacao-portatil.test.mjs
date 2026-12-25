@@ -325,6 +325,37 @@ test('R5 verifica a ACL independentemente da ordem dos GRANTs sem descartar alte
  assert.notEqual(await resumir(catalogo([a]),antigo),antigo);
 });
 
+test('diário só materializa a ACL no clone se o catálogo completo coincidir antes e depois',async()=>{
+ const {recomporAclDiarioOffline}=await import('../infra/operacao/restaurar-producao-offline.mjs');
+ const {resumirCatalogo,SQL_CATALOGO}=await mod();
+ const key=Buffer.alloc(32,8);
+ const acl=['dono=arwdDxtm/dono'];
+ const nomes=['diario_estado','diario_identidades','diario_exclusoes'];
+ const catalogo=relacl=>[{v:{relations:nomes.map(nome=>({schema:'registro',nome,relkind:'r',relacl})),policies:[]}}];
+ const esperado=resumirCatalogo(catalogo(acl),key);
+ async function simular({antes=catalogo(null),depois=catalogo(acl),padrao=acl,executa=false}={}){
+  const comandos=[];
+  const consultar=async sql=>{
+   if(sql===SQL_CATALOGO)return structuredClone(comandos.length?depois:antes);
+   assert.match(sql,/acldefault/);
+   return nomes.map(nome=>({nome,acl:padrao}));
+  };
+  try{
+   return await recomporAclDiarioOffline({consultar,psql:async sql=>comandos.push(sql),key,esperado});
+  }finally{
+   assert.deepEqual(comandos,executa?['revoke all on table registro.diario_estado, registro.diario_identidades, registro.diario_exclusoes from public;']:[]);
+  }
+ }
+ assert.equal(await simular({executa:true}),esperado);
+ const outra=catalogo(null);
+ outra[0].v.policies.push({policyname:'outra'});
+ await assert.rejects(simular({antes:outra}),/recusada/);
+ await assert.rejects(simular({antes:catalogo([])}),/recusada/);
+ await assert.rejects(simular({antes:catalogo(['publico=r/dono'])}),/recusada/);
+ await assert.rejects(simular({padrao:['outro=arwdDxtm/outro']}),/recusada/);
+ await assert.rejects(simular({depois:catalogo([...acl,'outro=r/dono']),executa:true}),/recusada/);
+});
+
 test('R5 manifesto cifrado liga os dois arquivos e recusa mistura/adulteração antes de cliente',async()=>temp(async d=>{const m=await mod();const p=m.gravarPacote({diretorio:d,banco:Buffer.from('PGDMPsintetico'),papeis:Buffer.from('CREATE ROLE yf_runtime;'),manifesto:fixture(),chaves:keys});assert.equal(p.formato,'yf-prod-pacote-2');const r=m.abrirPacote({diretorio:d,chaves:keys});assert.equal(r.banco.toString(),'PGDMPsintetico');assert.equal(r.manifesto.bootstrap.nome,'supabase_admin');assert.equal(fs.readdirSync(d).length,4);const text=fs.readFileSync(path.join(d,'manifesto.yfbackup'),'utf8');assert.doesNotMatch(text,/supabase_admin|catalogoHmac|snapshotSha256/);const a=fs.readFileSync(path.join(d,'frota.yfbackup'));a[20]^=1;fs.writeFileSync(path.join(d,'frota.yfbackup'),a);assert.throws(()=>m.abrirPacote({diretorio:d,chaves:keys}));}));
 test('R5 material explicito versionado preserva rotação e não herda chave do ambiente',async()=>{const m=await mod();const old=process.env.YF_CHAVES_DADOS;process.env.YF_CHAVES_DADOS='segredo-sintetico-nao-usar';try{assert.deepEqual(m.materialDeRecuperacao({chaves:keys.chaves,atual:'1',indice:keys.indice}),keys);assert.throws(()=>m.materialDeRecuperacao({}));assert.throws(()=>m.materialDeRecuperacao({dados:keys.chaves['1'],indice:keys.chaves['1']}));}finally{if(old===undefined)delete process.env.YF_CHAVES_DADOS;else process.env.YF_CHAVES_DADOS=old;}});
 test('R5 manifesto rejeita alvo, bootstrap, ACL e segredos fora de contrato',async()=>{const m=await mod();assert.equal(m.validarManifesto(fixture()),true);for(const change of [{ref:'outro'},{regiao:'us-east-1'},{servidorVersao:180000},{bootstrap:{nome:'postgres',oid:20,super:true,login:true}},{database:{owner:'postgres',acl:[{role:'public',privilege:'SUPERUSER',grantable:true}]}},{DATABASE_URL:'postgres://segredo'},{email:'cliente-sintetico@example.invalid'}])assert.throws(()=>m.validarManifesto({...fixture(),...change}));});

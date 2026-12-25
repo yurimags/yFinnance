@@ -57,6 +57,39 @@ foreach($tipo in @('Backup','Recuperacao')){
     }elseif(!$r.snapshotOriginalConferido -or $r.origemConsultada -or !$r.manifestoAutenticado){throw 'prova'}
   }catch{$falhas+=$tipo}
 }
+# O recibo usa o corte da origem. A hora de leitura do arquivo nao renova o prazo.
+foreach($ambiente in @('hml','prd')){
+  try{
+    $nome="yFinnance-Diario-$ambiente"
+    $info=Get-ScheduledTaskInfo -TaskName $nome
+    if((Get-ScheduledTask -TaskName $nome).State -eq 'Disabled' -or $info.LastTaskResult -notin @(0,267009)){throw 'agenda'}
+    $pasta=Join-Path $env:LOCALAPPDATA "yFinnance/diario-20261225/$ambiente"
+    $recibo=Get-Content "$pasta/ultimo.json" -Raw | ConvertFrom-Json
+    $prazo=if($ambiente -eq 'prd'){45}else{420}
+    $idade=($agora-([datetimeoffset]::Parse($recibo.instante)).UtcDateTime).TotalMinutes
+    if($recibo.ok -ne $true -or $recibo.ambiente -ne $ambiente -or $recibo.cursor -notmatch '^[0-9]+$' -or
+      $idade -lt -1 -or $idade -gt $prazo -or (Get-Item "$pasta/atual.yfdiario").Length -le 0 -or
+      !(Test-Path -LiteralPath "$pasta/eventos-$($recibo.cursor).yfdiario" -PathType Leaf)){throw 'diario'}
+    if($ambiente -eq 'prd'){
+      try{
+        $copia=Get-Content "$pasta/externo.json" -Raw|ConvertFrom-Json
+        $quando=([datetimeoffset]::Parse($copia.instante)).UtcDateTime
+        $arquivo=Join-Path $pasta "eventos-$($recibo.cursor).yfdiario"
+        if($quando -gt $agora.AddMinutes(1) -or $copia.sha256 -notmatch '^[a-f0-9]{64}$' -or
+          (Get-FileHash -LiteralPath $arquivo -Algorithm SHA256).Hash -ne $copia.sha256){throw 'integridade'}
+        if(!$copia.comparacaoIntegral -or !$copia.privado -or [string]$copia.cursor -ne [string]$recibo.cursor){throw 'corte'}
+      }catch{$falhas+='copia externa do diario'}
+    }
+  }catch{$falhas+="diario $ambiente"}
+}
+# Este alerta mede a idade da ultima prova. Nao consulta o Drive.
+try{
+  $externo=Get-Content "$PSScriptRoot/externo.json" -Raw|ConvertFrom-Json
+  $dias=($agora-([datetimeoffset]::Parse($externo.instante)).UtcDateTime).TotalDays
+  if($externo.nome -notmatch '^yf-[0-9]{8}-[0-9]{6}\.zip$' -or $externo.sha256 -notmatch '^[a-f0-9]{64}$' -or
+    (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $externo.nome) -Algorithm SHA256).Hash -ne $externo.sha256){throw 'integridade'}
+  if(!$externo.comparacaoIntegral -or !$externo.privado -or $dias -lt -0.01 -or $dias -gt 7){throw 'copia'}
+}catch{$falhas+='copia externa'}
 $estado=Join-Path $PSScriptRoot 'monitor.json'
 $antes=$null
 if(Test-Path $estado){try{$antes=Get-Content $estado -Raw|ConvertFrom-Json}catch{}}

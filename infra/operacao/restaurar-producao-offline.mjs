@@ -4,7 +4,7 @@ import path from 'node:path';
 import {spawn,execFileSync} from 'node:child_process';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
-import {IMAGEM,abrirPacote,materialDeRecuperacao,chaveResumos,coletarResumos,extrairTabelasToc,sqlFisico,SQL_INVENTARIO,SQL_DATABASE,sha,schemaApp,canonico,literal,identificador,diretorioPacote,prepararPapeisOffline} from './pacote-producao.mjs';
+import {IMAGEM,abrirPacote,materialDeRecuperacao,chaveResumos,coletarResumos,extrairTabelasToc,sqlFisico,SQL_INVENTARIO,SQL_DATABASE,SQL_CATALOGO,resumirCatalogo,sha,schemaApp,canonico,literal,identificador,diretorioPacote,prepararPapeisOffline} from './pacote-producao.mjs';
 const fail=()=>{throw Error('Recuperação offline recusada.');};
 const equal=(a,b)=>JSON.stringify(canonico(a))===JSON.stringify(canonico(b));
 const command=(...a)=>execFileSync('docker',a,{encoding:'utf8',stdio:['ignore','pipe','ignore'],windowsHide:true,maxBuffer:16*1024*1024,timeout:120000});
@@ -35,6 +35,26 @@ const doDiario=t=>t.schema==='registro'&&tabelasDiario.includes(t.tabela);
 
 // O diário não concede leitura ao aplicativo. Após util.proteger_acesso,
 // pode existir SELECT, mas a política restritiva deve continuar negando linhas.
+// O REVOKE da instalação materializa a ACL padrão do dono. pg_dump pode
+// omiti-la e o restore então deixa relacl nula. No clone isolado só reaplicamos
+// esse REVOKE se a representação explícita reproduzir o HMAC do catálogo inteiro.
+export async function recomporAclDiarioOffline({consultar,psql,key,esperado}){
+ const cat=await consultar(SQL_CATALOGO);
+ const diario=cat[0].v.relations.filter(r=>r.schema==='registro' && r.relkind==='r' && tabelasDiario.includes(r.nome));
+ if(diario.length!==tabelasDiario.length || diario.some(r=>r.relacl!==null))fail();
+ const padrao=await consultar("select relname as nome, pg_catalog.acldefault('r',relowner) as acl from pg_catalog.pg_class where relnamespace='registro'::regnamespace and relkind='r' and relname in ('diario_estado','diario_identidades','diario_exclusoes')");
+ for(const r of diario){
+  const original=padrao.find(a=>a.nome===r.nome);
+  if(!original || !Array.isArray(original.acl))fail();
+  r.relacl=original.acl;
+ }
+ if(resumirCatalogo(cat,key,esperado)!==esperado)fail();
+ await psql('revoke all on table registro.diario_estado, registro.diario_identidades, registro.diario_exclusoes from public;');
+ const efetivo=resumirCatalogo(await consultar(SQL_CATALOGO),key,esperado);
+ if(efetivo!==esperado)fail();
+ return efetivo;
+}
+
 export async function conferirDiarioOffline({tabelas,consultar,psql,base}){
  const diario=tabelas.filter(doDiario);
  if(!diario.length)return 0;
@@ -89,7 +109,13 @@ export async function restaurarOffline({diretorio,material}){
   etapa='arquivo nativo';await pipe(['exec','-i','--env','PGOPTIONS=-c work_mem=128MB -c maintenance_work_mem=128MB -c temp_file_limit=262144',container,'pg_restore','--single-transaction','--exit-on-error','-U',m.bootstrap.nome,'-d','yf_recuperacao_operacional'],pacote.banco);
   etapa='ACL database';await psql('revoke all privileges on database yf_recuperacao_operacional from public;\n'+m.database.acl.map(a=>`grant ${a.privilege} on database yf_recuperacao_operacional to ${a.role==='PUBLIC'?'public':identificador(a.role)}${a.grantable?' with grant option':''};`).join('\n'));if(!equal((await consultar(SQL_DATABASE))[0],m.database))fail();
   etapa='inventário';const inv=await consultar(SQL_INVENTARIO);if(inv.length!==m.inventario.tabelas||new Set(inv.map(t=>t.schema)).size!==m.inventario.schemas||inv.filter(t=>t.tabela.startsWith('_yf_')).length!==m.inventario.cifradas||inv.some(t=>!t.rls||!t.force))fail();
-  etapa='HMAC do snapshot original';const resumo=await coletarResumos({consultar,noEscopo,tabelas,key,catalogoEsperado:m.resumos.catalogoHmac});if(!equal(resumo,m.resumos))fail();
+  etapa='HMAC do snapshot original';const resumo=await coletarResumos({consultar,noEscopo,tabelas,key,catalogoEsperado:m.resumos.catalogoHmac});
+  if(resumo.catalogoHmac!==m.resumos.catalogoHmac && tabelas.some(doDiario)){
+   etapa='ACL explícita do diário';
+   resumo.catalogoHmac=await recomporAclDiarioOffline({consultar,psql,key,esperado:m.resumos.catalogoHmac});
+  }
+  etapa='HMAC do snapshot original';
+  if(!equal(resumo,m.resumos))fail();
   etapa='autenticação de todas views cifradas';let logicas=0;for(const t of tabelas.filter(t=>t.tabela.startsWith('_yf_')))logicas+=Number((await noEscopo(t.schema,sqlFisico(t.schema,t.tabela.slice(4),key)))[0].n);
   etapa='isolamento do diário';const diario=await conferirDiarioOffline({tabelas,consultar,psql,base});
   etapa='isolamento RLS';let rls=0;for(const s of [...new Set(tabelas.map(t=>t.schema))]){const ts=tabelas.filter(t=>t.schema===s&&!doDiario(t)),q=`select coalesce(sum(n),0)::text as n from(${ts.map(t=>`select count(*)::bigint as n from ${identificador(s)}.${identificador(t.tabela)}`).join(' union all ')})x`;if((await noEscopo(s,q,'tenant_recuperacao-negada'))[0].n!=='0')fail();rls+=ts.length;}

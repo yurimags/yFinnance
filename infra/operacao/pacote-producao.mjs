@@ -71,7 +71,7 @@ export function sqlFinanceiro(schema,tipo,key){if(!schemaApp(schema)||!['saldos'
 // O pg_restore pode emitir GRANTs em ordem diferente. Somente a ordem das
 // entradas de relacl é irrelevante. Preserve a relação, o concedente, cada
 // privilégio, repetições e a distinção entre a ACL padrão (null) e a vazia.
-function resumirCatalogo(catalogo,key,esperado){
+export function resumirCatalogo(catalogo,key,esperado){
  const legado=hmacObjeto(catalogo,key);
  // Pacotes anteriores usavam a ordem física e continuam verificáveis quando
  // a restauração reproduz exatamente seu catálogo original.
