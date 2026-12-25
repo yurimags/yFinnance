@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { criarRenovacao } from '../src/web/renovacao-sessao.js';
-import { brl, inteiro } from '../src/web/formato.js';
+import { brl, inteiro, moeda } from '../src/web/formato.js';
+import { AVISO_FIM_DO_TESTE } from '../src/web/mais.js';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import http from 'node:http';
@@ -48,7 +49,7 @@ function appReal({buscar,locks,tenant='teste-a',telas={},idiomaSalvo=null,agenda
  const contexto={URL,URLSearchParams,Date,AbortController,AbortSignal,DOMException,Promise,JSON,console,
   setTimeout:agendar??((fn,ms)=>setTimeout(fn,Math.min(ms,25))),clearTimeout:cancelarAgenda,
   criarRenovacao:(fn,opcoes)=>criarRenovacao(fn,{...opcoes,esperaMs:20}),
-  fetch:buscar,navigator:{locks},ROTA_PADRAO:'resumo',
+  fetch:buscar,navigator:{locks},ROTA_PADRAO:'resumo',moeda,AVISO_FIM_DO_TESTE,seletorDeMercado:()=>null,
   location:{search:busca??(tenant===null?'':'?conta='+tenant),hash:fragmento,pathname:'/',origin:origem,
    reload(){recargas++;},assign(destino){enderecos.push(destino);}},
   history:{replaceState(_estado,_titulo,destino){enderecos.push(destino);}},sessionStorage:{getItem:k=>armazenado.get(k)??null,setItem:(k,v)=>armazenado.set(k,v),removeItem:k=>armazenado.delete(k)},
@@ -425,6 +426,24 @@ test('a reabertura esquece a rota após sessão inválida e preserva o marcador 
       assert.doesNotMatch(exibido, /Criar conta/);
     }
     assert.deepEqual(pagina.enderecos, []);
+  }
+});
+
+test('cadastro vincula os planos ao aviso de cancelamento ou ao aviso de sandbox', async () => {
+  for (const [idiomaSalvo, teste, aviso] of [
+    ['pt-BR', false, /antes do fim do teste.*assinatura será cancelada/],
+    ['en-US', false, /before your trial ends.*subscription will be canceled/],
+    ['pt-BR', true, /não faz cobranças reais/],
+    ['en-US', true, /You won’t be charged/],
+  ]) {
+    const pagina = appReal({ tenant: null, busca: '?cadastro=1', idiomaSalvo, buscar: async url => {
+      assert.equal(url, '/api/cadastro/oferta');
+      return Response.json({ teste, dias_de_teste: 3,
+        planos: [{ id: 'basico', moeda: 'brl', intervalo: 'month', intervalo_total: 1, centavos: 1190 }] });
+    } });
+    await pagina.app.iniciar();
+    assert.match(pagina.area.querySelector('#cadastro-plano-termos').attrs.texto, aviso);
+    assert.match(pagina.area.querySelector('.cadastro__radio').attrs['aria-describedby'], /\bcadastro-plano-termos\b/);
   }
 });
 

@@ -544,6 +544,11 @@ function matrizDaAssinatura(niveis) {
   ]);
 }
 
+export const AVISO_FIM_DO_TESTE = [
+  'Adicione um meio de pagamento antes do fim do teste. Sem ele, a assinatura será cancelada ao fim do teste.',
+  'Add a payment method before your trial ends. Without one, your subscription will be canceled when the trial ends.',
+];
+
 function compararAssinaturas({ oferta, podeAderir, pendente, iniciar, troca, trocar }) {
   const precos = oferta?.planos ?? (oferta?.plano ? [oferta.plano] : []);
   if (!precos.length) return el('p', { role: 'status', texto: t('Os planos estão indisponíveis no momento.', 'Plans are currently unavailable.') });
@@ -659,6 +664,7 @@ function compararAssinaturas({ oferta, podeAderir, pendente, iniciar, troca, tro
       ? t('Você pode aderir ao plano com sua conta atual.', 'You can subscribe with your current account.')
         + (dias === 1 ? t(' O teste grátis dura 1 dia.', ' The free trial lasts 1 day.') : dias > 1
           ? t(' O teste grátis dura {dias} dias.', ' The free trial lasts {dias} days.', { dias: inteiro(dias) }) : '')
+        + (dias > 0 ? ' ' + t(...AVISO_FIM_DO_TESTE) : '')
       : t('Preços para novas adesões.', 'Prices for new subscriptions.');
   return el('section', {
     class: 'mais-assinatura__comparacao', 'aria-labelledby': 'assinatura-comparar',

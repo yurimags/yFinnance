@@ -10,7 +10,7 @@ import { cartao, botaoAcao, seletorDeMercado } from './pecas.js';
 import { resolverRota, ROTA_PADRAO, montarCasca, marcarArea, atalhosDaArea, marcarPendencias, mostrarAssistenteNaLateral, botaoDeInstalacao } from './casca.js';
 import { atualizarAbas } from './lancamentos.js';
 import { CHAVE, lerPreferencia, aplicar } from './tema.js';
-import { tenantDaSessao } from './mais.js';
+import { AVISO_FIM_DO_TESTE, tenantDaSessao } from './mais.js';
 import { abrirLancamento } from './lancamento.js';
 import { iniciarPrimeiroAcesso } from './primeiro-acesso.js';
 import { criarRenovacao } from './renovacao-sessao.js';
@@ -1049,7 +1049,7 @@ function telaDeCadastro({ oferta, checkout, criar, cadastroFechado, confirmacao,
     if (temPlanos) {
       const termos = el('p', { class: 'cadastro__dica', id: 'cadastro-plano-termos', texto: oferta.teste
         ? t('O Checkout é de teste e não faz cobranças reais.', 'This is a test checkout. You won’t be charged.')
-        : t('Após o teste, adicione um meio de pagamento para manter o acesso.', 'After the trial, add a payment method to keep access.') });
+        : t(...AVISO_FIM_DO_TESTE) });
       const cartoes = planos.map((plano, i) => {
         const formatarPreco = (centavos) => moeda(centavos, plano.moeda, { unidadeMenor: true });
         const periodo = periodoDeCobranca(plano.intervalo, plano.intervalo_total);

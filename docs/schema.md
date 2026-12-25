@@ -61,7 +61,7 @@ schema de assinante. Versão atual: **v4**
 ## Migrations — `registro`
 
 `src/migrations-pg/registro/` · aplicado **uma vez**, dentro do schema
-`registro`. Versão atual: **v20**.
+`registro`. Versão atual: **v21**.
 
 | arquivo | o que traz |
 |---|---|
@@ -85,6 +85,7 @@ schema de assinante. Versão atual: **v4**
 | `018-google-oauth.sql` | vínculo Google por titular e usuário, índice cego do identificador Google e estados OAuth descartáveis com RLS forçada |
 | `019-google-oauth-desktop.sql` | retorno local do login Windows com porta limitada, desafio PKCE e código de uso único armazenado por hash, com RLS forçada e exclusão em cascata |
 | `020-quota-oauth-origem.sql` | coluna opcional de pseudônimo rotativo da rede para limitar inícios OAuth anônimos sem guardar o IP bruto |
+| `021-cadastro-google.sql` | plano, mercado e idioma informados em conjunto no estado OAuth de cadastro sem assinante. A tabela `google_cadastros` vincula a confirmação de e-mail ao índice cego único da identidade Google, registra a conclusão e acompanha a exclusão da confirmação em cascata |
 
 ⚠️ Este arquivo **nasceu depois do schema que descreve**: o `registro` de
 desenvolvimento foi aplicado à mão, sem arquivo, e por isso ninguém o revisou. A

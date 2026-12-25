@@ -112,7 +112,7 @@ primeiro Tab da página oferece "pular para o conteúdo".
 
 O yFinnance oferece assinatura com Stripe Checkout hospedado. O cadastro público
 é habilitado por ambiente com `YF_URL_CADASTRO`. A tela mostra o preço recorrente
-do Stripe e oferece 14 dias de teste sem cartão. Se o usuário não adicionar um
+do Stripe e oferece 3 dias de teste sem cartão. Se o usuário não adicionar um
 meio de pagamento, a assinatura é cancelada ao fim do teste.
 
 O webhook valida a assinatura do evento, o ambiente e o preço do Checkout.

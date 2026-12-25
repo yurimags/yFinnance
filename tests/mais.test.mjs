@@ -107,6 +107,12 @@ test('Minha assinatura troca os dois preços juntos e envia somente o ID do plan
     assert.equal(escolher().length, 2);
     assert.match(pagina.textContent, /R\$\s11,90 por mês/);
     assert.match(pagina.textContent, /teste grátis dura 3 dias/);
+    assert.match(pagina.textContent, /antes do fim do teste.*assinatura será cancelada/);
+    for (const dados of [{ teste: true, dias_de_teste: 3 }, { dias_de_teste: 0 }]) {
+      const outra = await mais.renderMinhaAssinatura(async () => ({ oferta: { planos, ...dados }, pode_aderir: true }));
+      assert.doesNotMatch(outra.textContent, /assinatura será cancelada/);
+      if (dados.teste) assert.match(outra.textContent, /preços de homologação são de teste/);
+    }
     assert.match(pagina.textContent, /Modo de teste\. R\$\s9,90 por mês/);
     const telegram = achar(no => no.tagName === 'tr' && no.textContent.includes('Telegram'));
     assert.match(telegram.childNodes[1].textContent, /Indisponível/);
@@ -123,6 +129,7 @@ test('Minha assinatura troca os dois preços juntos e envia somente o ID do plan
     assert.deepEqual(destinos, ['https://checkout.stripe.com/fixture']);
 
     const semAutorizacao = await mais.renderMinhaAssinatura(async rota => ({ ...await api(rota), pode_aderir: false }));
+    assert.doesNotMatch(semAutorizacao.textContent, /assinatura será cancelada/);
     assert.ok(!todos(semAutorizacao).some(no => no.tagName === 'button' && no.textContent.startsWith('Escolher ')));
     const pendente = await mais.renderMinhaAssinatura(async rota => ({
       ...await api(rota), pendente: { estado: 'open', preco: 'plus-ano' },
@@ -448,9 +455,10 @@ test('Minha assinatura indica o preço vigente e abre a confirmação da troca p
       chamadas.push([rota, opcoes]);
       if (rota !== '/api/cobranca/minha-assinatura') return { url: 'https://billing.stripe.com/p/session/fixture' };
       return { atual: { plano: 'basico', moeda: 'brl', centavos: 1190, intervalo: 'month', intervalo_total: 1 },
-        oferta: { planos }, pode_aderir: false,
+        oferta: { planos, dias_de_teste: 3 }, pode_aderir: false,
         troca: { preco_atual: 'basico-mes', precos: ['basico-ano', 'plus-ano'] } };
     });
+    assert.doesNotMatch(pagina.textContent, /assinatura será cancelada/);
     const achar = predicado => todos(pagina).find(predicado);
     assert.equal(achar(no => no.tagName === 'button' && no.textContent === 'Seu plano atual').disabled, true);
     assert.equal(achar(no => no.tagName === 'button' && no.textContent === 'Trocar para Plus').disabled, true);
