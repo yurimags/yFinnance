@@ -13,7 +13,11 @@ export { consentimentoDoChat, marcarRespostaDoChat, mudarConsentimentoDoChat } f
 const INTERROGACAO = /[?¿]|\b(?:como|quanto[sa]?|quantas?|quais?|qual|compare|comparar|consulte|consultar|liste|mostre|ranking|maiores|menores|saldo|total|m[eé]dia|soma|top|quero saber|how|what|which|when|where|show|list|largest|smallest|balance|average|sum)\b/iu;
 const COMANDO_DE_REGISTRO = /^(?:por favor,? )?(?:lance|lançar|registre|registrar|anote) /iu;
 const DECLARACAO = /^(?:(?:hoje|ontem|anteontem|eu) )?(?:gastei|paguei|recebi|comprei|ganhei) /iu;
-const VALOR_SEGUIDO_DE_PERIODO = /^(?:r\$ *)?\d[\d.,]{0,14}(?: (?:real|reais))? (?:(?:(?:no|na|neste|nesta|nesse|nessa|por) )?(?:dia|semana|m[eê]s|ano)(?: (?:passad[oa]|anterior|atual))?|(?:last|this) (?:day|week|month|year))$/iu;
+const VALOR = /(?:r\$ *)?\d[\d.,]{0,14}(?: (?:real|reais))?/u;
+const VALOR_NA_PONTA = new RegExp('^' + VALOR.source + ' | ' + VALOR.source + '$', 'iu');
+const PERIODO = /^(?:(?:(?:no|na|n?est[ea]|n?ess[ea]|por) )?(?:(?:[uú]ltim[oa]|pr[oó]xim[oa]) )?(?:dia|semana|m[eê]s|ano)(?: (?:passad[oa]|anterior|atual|que vem))?|(?:last|this|next) (?:day|week|month|year))$/iu;
+const MES_EM_INGLES = /^(?:in |(?:in the )?month of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)$/iu;
+const MES_EM_PORTUGUES = /^(?:em |(?:no )?m[eê]s de )?(?:janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)$/iu;
 const ROTULO_SEGUIDO_DE_VALOR = /^(?:[\p{L}][\p{L}\p{M}'’-]* ){1,5}(?:r\$ *)?\d[\d.,]{0,14}(?: (?:reais?|pix|(?:no )?cr[eé]dito|(?:no )?d[eé]bito|dinheiro|boleto|ted|hoje|ontem|anteontem|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?))*$/iu;
 const VALOR_SEGUIDO_DE_ROTULO = /^(?:(?:hoje|ontem|anteontem|pix) )?(?:r\$ *)?\d[\d.,]{0,14} [\p{L}][\p{L}\p{M}'’-]*(?: [\p{L}][\p{L}\p{M}'’-]*){0,5}$/iu;
 
@@ -21,7 +25,8 @@ export function podePrepararPrevia(texto, dia) {
   // Guarda de escrita. O classificador de perguntas é o modelo, e a prévia
   // continua a usar somente os valores presentes no texto original.
   const frase = texto.replace(/\s+/g, ' ').trim();
-  if (INTERROGACAO.test(frase) || VALOR_SEGUIDO_DE_PERIODO.test(frase)) return false;
+  const rotulo = frase.replace(VALOR_NA_PONTA, '');
+  if (INTERROGACAO.test(frase) || PERIODO.test(rotulo) || MES_EM_PORTUGUES.test(rotulo) || MES_EM_INGLES.test(rotulo)) return false;
   if (COMANDO_DE_REGISTRO.test(frase)) return true;
   return (DECLARACAO.test(frase) || ROTULO_SEGUIDO_DE_VALOR.test(frase) || VALOR_SEGUIDO_DE_ROTULO.test(frase))
     && interpretar(texto, { hoje: dia }).valorCentavos !== null;

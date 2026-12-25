@@ -361,6 +361,7 @@ com um erro que fala de rede. **ADR-0064**.
 | `telegram-webhook.test.mjs` | segredo, idempotência e isolamento no webhook legado |
 | `meta-vinculo.test.mjs` | webhooks assinados, isolamento por canal, recuperação, prévia e confirmação |
 | `whatsapp-transporte.test.mjs` | configuração por ambiente, identidade BSUID, mídia, botões e estados de entrega da Cloud API simulada |
+| `chat-financeiro-previa.test.mjs` | mensagens ambíguas com valor e período em português e inglês, com controles de despesas válidas |
 | `telegram-vinculo.test.mjs` | sessão, vínculo, RLS, prévias e confirmação idempotente de comprovantes e faturas |
 | `consulta-gastos.test.mjs` | consultas de gastos somente leitura, agregados e recorte por destinatário |
 | `openrouter-toolcall.test.mjs` | contrato do modelo gratuito, privacidade da rota e validação da consulta |
