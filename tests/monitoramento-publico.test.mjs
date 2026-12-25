@@ -2,16 +2,51 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { verificarDisponibilidade } from '../infra/operacao/monitorar-publico.mjs';
 
+function oferta(teste = false) {
+  return {
+    teste, dias_de_teste: 3, google_disponivel: true, google_cadastro_disponivel: true,
+    planos: ['basico', 'plus'].flatMap((nivel, n) =>
+      [[1190, 3090, 5990, 11290], [1690, 4490, 8890, 15990]][n].map((centavos, i) => ({
+        nivel, centavos, moeda: 'brl', intervalo: i === 3 ? 'year' : 'month', intervalo_total: [1, 3, 6, 1][i],
+      }))),
+  };
+}
+
+test('os dois domínios exigem o catálogo completo e o modo Stripe do ambiente', async () => {
+  for (const ambiente of ['hml', 'prd']) {
+    const sandbox = ambiente === 'hml';
+    const origem = sandbox ? 'https://yfinnance-hml.ytech.app.br' : 'https://yfinnance.ytech.app.br';
+    const verificar = async corpo => {
+      const r = await verificarDisponibilidade({ ambiente, obter: async url => {
+        assert.equal(new URL(url).origin, origem);
+        return Response.json(url.endsWith('/saude') ? { ok: true } : corpo);
+      } });
+      return r.ok;
+    };
+    assert.equal(await verificar(oferta(sandbox)), true);
+    assert.equal(await verificar(oferta(!sandbox)), false);
+    for (const alterar of [
+      x => x.planos.pop(), x => x.planos[7] = x.planos[6], x => x.planos[0].centavos++,
+      x => x.planos[1].moeda = 'usd', x => x.dias_de_teste = 14, x => x.google_cadastro_disponivel = false,
+    ]) {
+      const corpo = oferta(sandbox);
+      alterar(corpo);
+      assert.equal(await verificar(corpo), false);
+    }
+  }
+  await assert.rejects(verificarDisponibilidade({ ambiente: 'constructor' }), /Ambiente/);
+});
+
 test('monitor exige saúde e oferta válidas, sem seguir redirects ou enviar credenciais', async () => {
   const chamadas = [];
   const r = await verificarDisponibilidade({ obter: async (url, opcoes) => {
     chamadas.push({ url, opcoes });
-    return new Response(JSON.stringify(url.endsWith('/saude') ? { ok: true } : { plano: { centavos: 1990, moeda: 'brl', intervalo: 'month', intervalo_total: 1 } }), { status: 200 });
+    return new Response(JSON.stringify(url.endsWith('/saude') ? { ok: true } : oferta()), { status: 200 });
   } });
   assert.equal(r.ok, true);
   assert.equal(chamadas.length, 2);
   for (const { url, opcoes } of chamadas) {
-    assert.equal(new URL(url).origin, 'https://yfinnance.vercel.app');
+    assert.equal(new URL(url).origin, 'https://yfinnance.ytech.app.br');
     assert.equal(opcoes.redirect, 'error');
     assert.equal(opcoes.credentials, 'omit');
     assert.deepEqual(Object.keys(opcoes.headers), ['Accept']);
@@ -45,7 +80,7 @@ test('latência acima do teto falha sem aumentar o timeout e sem repetir mutaç�
   let tempo = 0;
   const r = await verificarDisponibilidade({ agora: () => tempo, obter: async url => {
     tempo += 20001;
-    return new Response(JSON.stringify(url.endsWith('/saude') ? { ok: true } : { plano: { centavos: 1990, moeda: 'brl', intervalo: 'month', intervalo_total: 1 } }));
+    return new Response(JSON.stringify(url.endsWith('/saude') ? { ok: true } : oferta()));
   } });
   assert.equal(r.ok, false);
   assert.ok(r.verificacoes.every(v => v.motivo === 'latencia'));
