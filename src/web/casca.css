@@ -93,14 +93,14 @@ body.sem-casca .principal { margin-left: 0; }
 .acao.acao--google {
   padding-inline: 12px;
   gap: 10px;
-  border: 1px solid #747775;
-  background: #fff;
-  color: #1f1f1f;
+  border: 1px solid var(--google-borda);
+  background: var(--branco);
+  color: var(--google-texto);
   font: 500 14px/20px 'Google Sans', Arial, sans-serif;
   letter-spacing: normal;
 }
-.acao.acao--google:hover:not(:disabled) { border-color: #1f1f1f; }
-.acao.acao--google:disabled { opacity: 1; color: #595959; border-color: #b5b5b5; }
+.acao.acao--google:hover:not(:disabled) { border-color: var(--google-texto); }
+.acao.acao--google:disabled { opacity: 1; color: var(--google-texto-desativado); border-color: var(--google-borda-desativada); }
 .acao--google img { flex: none; object-fit: contain; }
 .instalacao-na-entrada { margin-block-start: 16px; }
 .acao--baixar-windows { padding-inline: 14px; text-align: center; }

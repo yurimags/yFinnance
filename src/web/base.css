@@ -24,6 +24,12 @@
   --linha: #e6e8ef;
   --linha-forte: #d3d7e2;
   --branco: #ffffff;
+
+  /* Botão Google sobre fundo branco em ambos os temas. */
+  --google-borda: #747775;
+  --google-texto: #1f1f1f;
+  --google-texto-desativado: #595959;
+  --google-borda-desativada: #b5b5b5;
   --meia-noite: #0c2279;
   --meia-noite-escuro: #091a5c;
   --meia-noite-claro: #e8ebf7;
