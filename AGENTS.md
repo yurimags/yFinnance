@@ -37,3 +37,13 @@ Ao receber `/graphify`, use a skill instalada em `~/.Codex/skills/graphify/SKILL
 ## Encerramento de execuções
 
 Ao concluir uma etapa, entregue um próximo prompt pronto para copiar com o estado verificado, os arquivos de referência, o escopo seguinte e as restrições em vigor. Se houver trabalho pendente na etapa atual, entregue o prompt para retomá-la. Aguarde um pedido do usuário para iniciar a próxima etapa.
+
+
+## Supervisão e substituição
+
+Em entregas com vários agentes, o coordenador informa a cada responsável a revisão, os arquivos, os critérios de aceite e o limite de custo. Mantenha custo adicional zero. Não ative serviços pagos, recargas ou operações com custo incerto.
+
+- Acione `yfinnance_supervisor` para verificar as mudanças e evidências de cada frente antes de integrar. Reserve a execução independente dos testes ao QA.
+- Encaminhe os resultados a `yfinnance_rh` para avaliar a atuação e recomendar manutenção, correção ou substituição. Se esses perfis ainda não estiverem carregados, atribua as funções a instâncias independentes com as instruções dos respectivos TOML.
+- Diante de risco de segurança, suspenda a frente de imediato. Em caso de falha persistente após devolutiva, encerre a atribuição anterior, preserve o diff e passe o escopo a outra instância qualificada. Não permita escrita concorrente. Compare os resultados na mesma base com o supervisor e o QA. Integre a substituição somente após melhoria demonstrada sem regressão.
+- Registre no relatório da entrega a revisão, a evidência de cada frente, o parecer, as pendências e o motivo de eventual troca. Preserve os critérios de HML e PRD.
