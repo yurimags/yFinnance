@@ -245,7 +245,10 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
   // A varredura executa as quatro mutações de Open Finance com o provedor fictício.
   // Os fluxos de vínculo, entrada web e resgate desktop usam o provedor OIDC
   // de teste e uma conta vinculada em google-oauth.test.mjs.
-  assert.equal(cob.total, 85, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
+  // Criar o cadastro também exige OIDC e uma oferta configurada. O teste
+  // google-oauth.test.mjs verifica que o corpo 200 contém apenas a URL Google.
+  assert.equal(cob.escritaTotal, 72, 'o inventário POST/PUT mudou');
+  assert.equal(cob.total, 86, 'o inventário não-GET mudou; recontar a cobertura antes de mexer no número');
   assert.equal(cob.cobertas, 51, `cobriu ${cob.cobertas} das ${cob.total} rotas não-GET, não 51`);
   assert.equal(cob.escritaCobertas, 41, `cobriu ${cob.escritaCobertas} das ${cob.escritaTotal} POST/PUT, não 41`);
   assert.equal(cob.exclusaoCobertas, 10, `cobriu ${cob.exclusaoCobertas} das ${cob.exclusaoTotal} DELETE, não 10`);
@@ -290,6 +293,7 @@ test('VARREDURA: NENHUMA resposta 2xx carrega a raiz do volume', async () => {
     'POST /api/cadastro/email',
     'POST /api/cadastro/email/confirmar',
     'POST /api/cadastro/entrar',
+    'POST /api/cadastro/google/criar',
     'POST /api/cadastro/google/desktop/resgatar',
     'POST /api/cadastro/google/iniciar',
     'POST /api/cobranca/adesao',
