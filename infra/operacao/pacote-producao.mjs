@@ -68,11 +68,24 @@ export function abrirPacote({diretorio,chaves}){
 export function extrairTabelasToc(toc){const t=toc.split('\n').map(l=>/ TABLE DATA (\S+) (\S+) \S+$/.exec(l)).filter(Boolean).map(m=>({schema:m[1],tabela:m[2]}));if(!t.length||t.some(t=>!schemaApp(t.schema)||!/^[_a-z][_a-z0-9]*$/.test(t.tabela))||new Set(t.map(t=>idTabela(t.schema,t.tabela))).size!==t.length)bad();for(const n of ['pgcrypto','unaccent'])if(!new RegExp('^\\d+;\\s+\\d+\\s+\\d+\\s+EXTENSION\\s+-\\s+'+n+'(?:\\s|$)','m').test(toc))bad();return t;}
 export function sqlFisico(schema,tabela,key){if(!schemaApp(schema)||!/^[_a-z][_a-z0-9]*$/.test(tabela)||!Buffer.isBuffer(key)||key.length!==32)bad();const k=literal(key.toString('hex'));return `select count(*)::text as n,encode(extensions.hmac(convert_to(coalesce(string_agg(j,E'\\n' order by j collate "C"),''),'UTF8'),decode(${k},'hex'),'sha256'),'hex') as h from(select encode(extensions.hmac(convert_to(to_jsonb(t)::text,'UTF8'),decode(${k},'hex'),'sha256'),'hex') as j from ${identificador(schema)}.${identificador(tabela)} t)x`;}
 export function sqlFinanceiro(schema,tipo,key){if(!schemaApp(schema)||!['saldos','faturas'].includes(tipo)||!Buffer.isBuffer(key)||key.length!==32)bad();const s=tipo==='saldos',cols=s?['conta_id','saldo_centavos']:['fatura_id','conta_id','total_centavos','total_pago_centavos'],id=s?'conta_id':'fatura_id',sum=s?'saldo_centavos':'total_centavos',k=literal(key.toString('hex'));return `select count(*)::text as n,encode(extensions.hmac(convert_to(coalesce(string_agg(j,E'\\n' order by o),''),'UTF8'),decode(${k},'hex'),'sha256'),'hex') as h,encode(extensions.hmac(convert_to(coalesce(sum(s)::text,'0'),'UTF8'),decode(${k},'hex'),'sha256'),'hex') as total_h from(select ${identificador(id)} as o,${sum}::numeric as s,jsonb_build_array(${cols.map(identificador).join(',')})::text as j from ${identificador(schema)}.${identificador('v_'+tipo)})x`;}
-export async function coletarResumos({consultar,noEscopo,tabelas,key}){
+// O pg_restore pode emitir GRANTs em ordem diferente. Somente a ordem das
+// entradas de relacl é irrelevante. Preserve a relação, o concedente, cada
+// privilégio, repetições e a distinção entre a ACL padrão (null) e a vazia.
+function resumirCatalogo(catalogo,key,esperado){
+ const legado=hmacObjeto(catalogo,key);
+ // Pacotes anteriores usavam a ordem física e continuam verificáveis quando
+ // a restauração reproduz exatamente seu catálogo original.
+ if(legado===esperado)return legado;
+ const ordenado=catalogo.map(linha=>({...linha,v:{...linha.v,
+  relations:linha.v.relations.map(r=>({...r,relacl:r.relacl===null?null:[...r.relacl].sort()})),
+ }}));
+ return hmacObjeto(ordenado,key);
+}
+export async function coletarResumos({consultar,noEscopo,tabelas,key,catalogoEsperado}){
  const fisicos=[];for(const t of tabelas){const r=(await consultar(sqlFisico(t.schema,t.tabela,key)))[0];fisicos.push({id:idTabela(t.schema,t.tabela),n:r.n,h:r.h});}fisicos.sort((a,b)=>a.id.localeCompare(b.id));
  const schemas=[...new Set(tabelas.map(t=>t.schema).filter(s=>s.startsWith('tenant_')))].sort();const financeiros=[];
  for(const schema of schemas)for(const tipo of ['saldos','faturas']){const present=(await consultar(`select exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname=${literal(schema)} and c.relname=${literal('v_'+tipo)} and c.relkind='v') as ok`))[0].ok;const meta={id:sha(schema),tipo,presente:present};if(present)Object.assign(meta,(await noEscopo(schema,sqlFinanceiro(schema,tipo,key)))[0]);financeiros.push(meta);}
- return {fisicos,financeiros,catalogoHmac:hmacObjeto(await consultar(SQL_CATALOGO),key),papeisHmac:hmacObjeto(await consultar(SQL_PAPEIS),key)};
+ return {fisicos,financeiros,catalogoHmac:resumirCatalogo(await consultar(SQL_CATALOGO),key,catalogoEsperado),papeisHmac:hmacObjeto(await consultar(SQL_PAPEIS),key)};
 }
 export const SQL_INVENTARIO=`select n.nspname as schema,c.relname as tabela,c.relrowsecurity as rls,c.relforcerowsecurity as force,c.relkind from pg_class c join pg_namespace n on n.oid=c.relnamespace where (n.nspname='registro' or left(n.nspname,7)='tenant_') and c.relkind in('r','p') order by n.nspname collate "C",c.relname collate "C"`;
 export const SQL_DATABASE=`select pg_get_userbyid(d.datdba) as owner,(select coalesce(jsonb_agg(jsonb_build_object('role',case when a.grantee=0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end,'privilege',a.privilege_type,'grantable',a.is_grantable) order by case when a.grantee=0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end,a.privilege_type),'[]'::jsonb) from aclexplode(coalesce(d.datacl,acldefault('d',d.datdba))) a) as acl from pg_database d where datname=current_database()`;

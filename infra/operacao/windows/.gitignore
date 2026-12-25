@@ -1,0 +1,6 @@
+*
+!.gitignore
+!backup.ps1
+!instalar-agenda.ps1
+!monitor.ps1
+!validar-pasta.ps1

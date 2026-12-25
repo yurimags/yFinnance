@@ -297,6 +297,34 @@ const keys={chaves:{'1':'a'.repeat(64)},atual:'1',indice:'b'.repeat(64)};
 const hash='c'.repeat(64);
 function fixture(){return {formato:'yf-prod-manifesto-1',id:'11111111-1111-4111-8111-111111111111',ref:'qogpfhaeqlgznkrwanjl',regiao:'sa-east-1',versaoDados:'1',banco:'postgres',servidorVersao:170006,criadoEm:'2026-12-07T00:00:00Z',snapshotSha256:hash,bootstrap:{nome:'supabase_admin',oid:10,super:true,login:true},database:{owner:'postgres',acl:[{role:'postgres',privilege:'CREATE',grantable:false},{role:'yf_provisionador',privilege:'CREATE',grantable:false}]},extensoes:[{nome:'pgcrypto',versao:'1.3',schema:'extensions'},{nome:'unaccent',versao:'1.1',schema:'extensions'}],tocSha256:hash,inventario:{schemas:2,tabelas:1,cifradas:1},resumos:{fisicos:[{id:hash,n:'2',h:hash}],financeiros:[],catalogoHmac:hash,papeisHmac:hash}};}
 async function temp(f){const d=fs.mkdtempSync(path.join(os.tmpdir(),'yf-r5-sintetico-'));try{return await f(d);}finally{assert.ok(path.resolve(d).startsWith(path.resolve(os.tmpdir())+path.sep)&&path.basename(d).startsWith('yf-r5-sintetico-'));fs.rmSync(d,{recursive:true,force:true});}}
+test('R5 verifica a ACL independentemente da ordem dos GRANTs sem descartar alterações',async()=>{
+ const {coletarResumos,hmacObjeto,SQL_CATALOGO,SQL_PAPEIS}=await mod();
+ const key=Buffer.alloc(32,7);
+ const a='admin=arwdDxt/admin', b='leitor=r/admin';
+ const catalogo=(relacl,owner='admin')=>[{v:{relations:[{nome:'contas',owner,relacl}],constraints:[],policies:[]}}];
+ async function resumir(rows,catalogoEsperado){
+  const consultar=async sql=>{
+   if(sql===SQL_CATALOGO)return rows;
+   assert.equal(sql,SQL_PAPEIS);
+   return [];
+  };
+  return (await coletarResumos({consultar,key,tabelas:[],catalogoEsperado})).catalogoHmac;
+ }
+ const original=catalogo([b,a]);
+ const atual=await resumir(original);
+ assert.deepEqual(original,catalogo([b,a]));
+ assert.equal(await resumir(catalogo([a,b]),atual),atual);
+ for(const acl of [[a],[a,b,b],[a,'leitor=rw/admin'],[a,'leitor=r/outro'],[a,'leitor=r*/admin']]){
+  assert.notEqual(await resumir(catalogo(acl),atual),atual);
+ }
+ assert.notEqual(await resumir(catalogo([b,a],'outro'),atual),atual);
+ assert.notEqual(await resumir(catalogo(null)),await resumir(catalogo([])));
+ const antigo=hmacObjeto(original,key);
+ assert.notEqual(antigo,atual);
+ assert.equal(await resumir(original,antigo),antigo);
+ assert.notEqual(await resumir(catalogo([a]),antigo),antigo);
+});
+
 test('R5 manifesto cifrado liga os dois arquivos e recusa mistura/adulteração antes de cliente',async()=>temp(async d=>{const m=await mod();const p=m.gravarPacote({diretorio:d,banco:Buffer.from('PGDMPsintetico'),papeis:Buffer.from('CREATE ROLE yf_runtime;'),manifesto:fixture(),chaves:keys});assert.equal(p.formato,'yf-prod-pacote-2');const r=m.abrirPacote({diretorio:d,chaves:keys});assert.equal(r.banco.toString(),'PGDMPsintetico');assert.equal(r.manifesto.bootstrap.nome,'supabase_admin');assert.equal(fs.readdirSync(d).length,4);const text=fs.readFileSync(path.join(d,'manifesto.yfbackup'),'utf8');assert.doesNotMatch(text,/supabase_admin|catalogoHmac|snapshotSha256/);const a=fs.readFileSync(path.join(d,'frota.yfbackup'));a[20]^=1;fs.writeFileSync(path.join(d,'frota.yfbackup'),a);assert.throws(()=>m.abrirPacote({diretorio:d,chaves:keys}));}));
 test('R5 material explicito versionado preserva rotação e não herda chave do ambiente',async()=>{const m=await mod();const old=process.env.YF_CHAVES_DADOS;process.env.YF_CHAVES_DADOS='segredo-sintetico-nao-usar';try{assert.deepEqual(m.materialDeRecuperacao({chaves:keys.chaves,atual:'1',indice:keys.indice}),keys);assert.throws(()=>m.materialDeRecuperacao({}));assert.throws(()=>m.materialDeRecuperacao({dados:keys.chaves['1'],indice:keys.chaves['1']}));}finally{if(old===undefined)delete process.env.YF_CHAVES_DADOS;else process.env.YF_CHAVES_DADOS=old;}});
 test('R5 manifesto rejeita alvo, bootstrap, ACL e segredos fora de contrato',async()=>{const m=await mod();assert.equal(m.validarManifesto(fixture()),true);for(const change of [{ref:'outro'},{regiao:'us-east-1'},{servidorVersao:180000},{bootstrap:{nome:'postgres',oid:20,super:true,login:true}},{database:{owner:'postgres',acl:[{role:'public',privilege:'SUPERUSER',grantable:true}]}},{DATABASE_URL:'postgres://segredo'},{email:'cliente-sintetico@example.invalid'}])assert.throws(()=>m.validarManifesto({...fixture(),...change}));});

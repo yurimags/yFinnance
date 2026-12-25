@@ -2,6 +2,14 @@
 
 Este runbook descreve procedimentos disponíveis. A existência dos comandos não comprova agendamento, notificação, cópia externa ou restauração. O resultado verificado de 07/12/2026 está em [operacao-canais.md](evidencias/lancamento-2026-12-07/operacao-canais.md).
 
+## Estado operacional em 25/12/2026
+
+A [agenda local e os alertas](evidencias/operacao-2026-12-25/monitoramento.md) e o [ensaio de recuperação](evidencias/operacao-2026-12-25/backup.md) substituem as pendências históricas de ativação no Windows. O [Telegram](evidencias/operacao-2026-12-25/telegram.md) tem verificação de transporte e limitações separadas. A proteção independente do computador continua pendente.
+
+Os [scripts Windows](../infra/operacao/windows) são modelos de implantação. Não rode a agenda de dentro do Git. A instalação ativa usa uma cópia em pasta privada, restrita à conta do operador e SYSTEM. A pasta contém os quatro scripts na raiz, Node 22 em `bin`, PowerShell 7 em `runtime`, os módulos de operação em `infra/operacao` e as dependências locais do projeto. A tarefa de monitor usa Windows PowerShell para acionar o histórico de notificações. O backup usa o contexto Docker Desktop local e a imagem PostgreSQL já disponível pelo digest verificado. Os recibos e os pacotes nunca entram no repositório.
+
+Para diagnosticar, confira o resultado e a próxima execução das tarefas com `Get-ScheduledTask -TaskName 'yFinnance-*' | Get-ScheduledTaskInfo`. O código zero indica conclusão bem-sucedida. Em caso de erro, consulte o último recibo no diretório privado, verifique espaço e disponibilidade do Docker e execute novamente a tarefa correspondente. Faça primeiro o backup, depois o ensaio de recuperação e por último o monitor. Cada tarefa deve terminar antes da seguinte. O ensaio usa apenas um destino descartável. Não promova um banco restaurado sem conferir as exclusões posteriores à cópia.
+
 ## Preparação do operador
 
 - Use credencial própria do operador, CA verificada e alvo explícito. Não reutilize `.env` de outro checkout. Não copie senhas para terminal, histórico, relatório ou conversa.
