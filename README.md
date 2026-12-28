@@ -1,5 +1,7 @@
 # yFinnance
 
+[Desenvolver pelo celular com o Codex Cloud](docs/DESENVOLVIMENTO-PELO-CELULAR.md)
+
 Controle financeiro pessoal, entregue como **SaaS hospedado**: uma função no
 Vercel, Postgres no Supabase, um schema por assinante, cobrança pelo Stripe.
 

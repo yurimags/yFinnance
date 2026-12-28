@@ -1,5 +1,13 @@
 # yFinnance
 
+## Desenvolvimento pelo Codex Cloud
+
+Para tarefas de implementação na nuvem, siga [o fluxo pelo celular](docs/DESENVOLVIMENTO-PELO-CELULAR.md). Respeite pedidos de somente leitura ou de trabalho sem publicação.
+
+- Confirme o remoto yurimags/yFinnance e a revisão. Comece uma tarefa nova em uma branch codex/ descritiva a partir da main atualizada. Na continuação, recupere a mesma branch e preserve alterações pendentes.
+- Ao concluir cada pedido com mudanças validadas, revise o diff, faça commit apenas dos arquivos da tarefa e envie a branch ao GitHub. Confirme que o hash remoto coincide com HEAD e informe link, branch, testes e pendências. Se houver divergência ou bloqueio, preserve o trabalho e informe o último hash confirmado.
+- Não force push, não envie diretamente à main e não faça deploy automático. Nunca publique credenciais, dados reais, backups ou arquivos de ambiente. Mantenha custo adicional zero.
+
 ## Homologação e fila de produção
 
 - Toda entrega do aplicativo passa primeiro por homologação (HML). Assim que o fluxo real passar nos testes e cumprir os critérios de aceite em HML, registre a entrega na fila de produção (PRD) com a revisão ou o hash do artefato, a evidência de aceite e as dependências de publicação. Se houver impedimento, mantenha o item na fila com o motivo e o próximo passo.
