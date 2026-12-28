@@ -224,6 +224,23 @@ function interpretarTextoLocal(texto, dia, idioma) {
   return null;
 }
 
+// A confirmação de uma prévia simples cria só uma transação. Exija uma
+// indicação de titularidade, pois TED e Pix também pagam terceiros.
+function transferenciaPropria({ texto, tipo }) {
+  if (!texto) return false;
+  const comando = comandoLancamento(texto)?.[1];
+  // Comando e legenda podem gerar prévia mesmo se terminarem em interrogação.
+  if (!comando && tipo === 'texto' && /[?¿]/u.test(texto)) return false;
+  const frase = (comando ?? texto).normalize('NFD')
+    .replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
+    .replace(/^(?:lance|lancar|registre|registrar|anote|record|log) /u, '')
+    .replace(/^(?:hoje |ontem |today |yesterday )?(?:eu |i )?(?:fiz (?:uma? )?|made a )?/u, '');
+  if (!/^(?:transferi|transferir|transfira|transferencia|pix|ted|transfer|transferred|moved|sent)\b/u.test(frase)) return false;
+  return /\bentre (?:as )?(?:minhas (?:proprias )?contas|contas proprias)\b/u.test(frase)
+    || /\b(?:para|pra) (?:a )?minha (?:outra conta|poupanca|conta (?:corrente|poupanca|bancaria|no banco))\b/u.test(frase)
+    || /\b(?:between my (?:own )?accounts|to my (?:other |own )?(?:checking |savings |bank )?account)\b/u.test(frase);
+}
+
 function botoesDeConsentimento(vinculo, consentiu = false) {
   const mensagens = mensagensDoChat(vinculo.idioma).chatIA;
   return [[{
@@ -310,6 +327,10 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
   if (!vinculo) return;
   if (!vinculo.assistenteAtivo) {
     await bot.responder(msg.chatId, mensagensDoChat(vinculo.idioma).assistentePausado, opcoes);
+    return;
+  }
+  if (transferenciaPropria(msg)) {
+    await bot.responder(msg.chatId, mensagensDoChat(vinculo.idioma).transferenciaPropria, opcoes);
     return;
   }
   if (msg.tipo === 'texto' && /^(?:oi|ol[aá]|opa|e\s+a[ií]|bom dia|boa tarde|boa noite|hi|hey|hello)[\s!?.…]*$/iu.test(msg.texto.trim())) {

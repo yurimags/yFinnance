@@ -21,7 +21,7 @@ function ofertaValida(corpo, ambiente) {
 const TETO_MS = 20000;
 const TETO_BYTES = 16384;
 
-async function lerJsonLimitado(resposta) {
+async function lerJsonLimitado(resposta, teto = TETO_BYTES) {
   const leitor = resposta.body?.getReader();
   if (!leitor) throw Error('corpo');
   const partes = [];
@@ -31,7 +31,7 @@ async function lerJsonLimitado(resposta) {
       const { done, value } = await leitor.read();
       if (done) break;
       bytes += value.length;
-      if (bytes > TETO_BYTES) throw Error('corpo');
+      if (bytes > teto) throw Error('corpo');
       partes.push(Buffer.from(value));
     }
     return JSON.parse(Buffer.concat(partes).toString('utf8'));
@@ -75,9 +75,52 @@ export async function verificarDisponibilidade({ ambiente = 'prd', obter = fetch
   return { instante: new Date().toISOString(), ambiente, origem, ok: verificacoes.every(v => v.ok), verificacoes };
 }
 
+// Três janelas de 15 minutos. Uma sonda manual ou a execução ainda em
+// curso não podem encobrir atraso ou falha da última sonda agendada.
+export function avaliarAgenda(dados, agora = Date.now()) {
+  const execucoes = dados.workflow_runs.filter(r =>
+    r.path === '.github/workflows/disponibilidade.yml' && r.head_branch === 'main'
+    && r.event === 'schedule' && r.status === 'completed');
+  if (!execucoes.length) return { ok: false, motivo: 'sem-historico' };
+  if (!Number.isFinite(agora) || execucoes.some(r => !Number.isFinite(Date.parse(r.created_at))
+    || Date.parse(r.created_at) > agora)) return { ok: false, motivo: 'relogio' };
+  const [ultima] = execucoes.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const idade = agora - Date.parse(ultima.created_at);
+  const motivo = ultima.conclusion !== 'success' ? 'falha' : idade > 45 * 60_000 ? 'atraso' : 'ok';
+  return { ok: motivo === 'ok', motivo, minutos: Math.floor(idade / 60_000) };
+}
+
+// Somente metadados públicos. Não usa token, não grava resposta e não altera
+// o JSON de saúde consumido pelo monitor Windows.
+async function conferirAgenda() {
+  try {
+    const resposta = await fetch('https://api.github.com/repos/yurimags/yFinnance/actions/workflows/disponibilidade.yml/runs?event=schedule&per_page=3', {
+      redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(8000),
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'yfinnance-disponibilidade' },
+    });
+    if (!resposta.ok) {
+      await resposta.body?.cancel();
+      throw Error('consulta');
+    }
+    return avaliarAgenda(await lerJsonLimitado(resposta, 256 * 1024));
+  } catch {
+    return { ok: false, motivo: 'consulta' };
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const resultado = await Promise.all(Object.keys(ORIGENS).map(ambiente =>
-    verificarDisponibilidade({ ambiente })));
-  process.stdout.write(JSON.stringify(resultado) + '\n');
-  process.exitCode = resultado.every(r => r.ok) ? 0 : 1;
+  if (process.argv[2] === '--agenda') {
+    const agenda = await conferirAgenda();
+    console.log(JSON.stringify(agenda));
+    process.exitCode = agenda.ok ? 0 : 1;
+  } else {
+    const resultado = await Promise.all(Object.keys(ORIGENS).map(ambiente =>
+      verificarDisponibilidade({ ambiente })));
+    process.stdout.write(JSON.stringify(resultado) + '\n');
+    process.exitCode = resultado.every(r => r.ok) ? 0 : 1;
+    if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_REPOSITORY === 'yurimags/yFinnance') {
+      const agenda = await conferirAgenda();
+      if (!agenda.ok) console.warn('::warning title=Agenda de disponibilidade::' + JSON.stringify(agenda));
+    }
+  }
 }

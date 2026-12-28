@@ -76,3 +76,11 @@ backups/
 *.yfnativo
 *.dump
 estado-assinado.json
+*.yfdiario
+*.dpapi
+*.key
+*.pfx
+*.p12
+pre-migracao-*.sql
+pre-restauracao-*.sql
+financas-*.sql

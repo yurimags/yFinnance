@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { verificarDisponibilidade } from '../infra/operacao/monitorar-publico.mjs';
+import { avaliarAgenda, verificarDisponibilidade } from '../infra/operacao/monitorar-publico.mjs';
 
 function oferta(teste = false) {
   return {
@@ -84,4 +84,21 @@ test('latência acima do teto falha sem aumentar o timeout e sem repetir mutaç�
   } });
   assert.equal(r.ok, false);
   assert.ok(r.verificacoes.every(v => v.motivo === 'latencia'));
+});
+
+test('agenda separa a última execução agendada de despachos manuais e execuções em curso', () => {
+  const agora = Date.parse('2026-12-28T18:00:00Z');
+  const run = (min, extra = {}) => ({
+    path: '.github/workflows/disponibilidade.yml', head_branch: 'main',
+    event: 'schedule', status: 'completed', conclusion: 'success',
+    created_at: new Date(agora - min * 60000).toISOString(), ...extra,
+  });
+  const avaliar = (...runs) => avaliarAgenda({ workflow_runs: runs }, agora);
+  assert.deepEqual(avaliar(run(45)), { ok: true, motivo: 'ok', minutos: 45 });
+  assert.equal(avaliar(run(46), run(1, { event: 'workflow_dispatch' }),
+    run(0, { status: 'in_progress' })).motivo, 'atraso');
+  assert.equal(avaliar(run(20), run(10, { conclusion: 'failure' })).motivo, 'falha');
+  assert.equal(avaliar(run(0, { head_branch: 'homologacao' }), run(1, { path: 'outro' })).motivo, 'sem-historico');
+  assert.equal(avaliar(run(-1)).motivo, 'relogio');
+  assert.equal(avaliar(run(1, { created_at: 'invalido' })).motivo, 'relogio');
 });

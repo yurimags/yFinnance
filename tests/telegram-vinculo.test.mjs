@@ -421,6 +421,26 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     { status: 200, corpo: { idioma: 'en-US' } });
 
 
+  for (const campos of [
+    { text: '/lancar transferência entre minhas contas 120,00' },
+    { text: '/lancar transferência entre minhas contas 120?' },
+    { text: 'Transferi 90 da minha conta corrente para minha poupança' },
+    { caption: 'Pix para minha conta no banco 80?', photo: [{ file_id: 'nao-baixar' }] },
+  ]) {
+    mensagens.delete(a.chat);
+    await mensagem(a, campos);
+    assert.match(mensagens.get(a.chat).text, /Não registrei a transferência/);
+  }
+  await mensagem(b, { text: 'I transferred $120 to my other account' });
+  assert.match(mensagens.get(b.chat).text, /did not record the transfer/);
+  for (const c of clientes) {
+    assert.equal(mensagens.get(c.chat).reply_markup, undefined);
+    assert.deepEqual(await pendencias(c), []);
+    assert.deepEqual(await lancamentos(c), []);
+  }
+  await mensagem(a, { text: 'Transferi 120 entre minhas contas?' });
+  assert.match(mensagens.get(a.chat).text, /indisponível/);
+
   const role = await a.db.um('select current_user as papel, rolbypassrls from pg_roles where rolname = current_user');
   assert.deepEqual(role, { papel: 'yf_runtime', rolbypassrls: false });
   await Promise.all(clientes.map((c, i) => mensagem(c, {
@@ -742,6 +762,9 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     await definirPlano(registro, a.tenant, 'plus');
     await confirmarConsentimento(a);
     const enviosAntesDosAtalhos = enviosDeTexto.length;
+    verificar(await perguntar(a, 'Fiz um Pix de 90 para minha outra conta'), 'Não registrei a transferência');
+    verificar(await perguntar(b, 'Transfer between my accounts 90'), 'did not record the transfer');
+    assert.equal(enviosDeTexto.length, enviosAntesDosAtalhos);
     const despesa = '10 reais no posto de gasolina';
     const abastecimento = await perguntar(a, despesa);
     assert.match(abastecimento.text, /^Prévia.*R\$ 10,00.*posto gasolina/is);
@@ -777,6 +800,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
     const reativar = await perguntar(b, 'How much did I spend yesterday?');
     assert.match(reativar.text, /Allow OpenRouter/);
     assert.equal(enviosDeTexto.length, chamadasAntesDaRevogacao);
+    assert.match((await perguntar(a, '/lancar TED para fornecedor 73,20')).text, /^Prévia/);
     assert.deepEqual(destinosInesperados, []);
   });
 });
