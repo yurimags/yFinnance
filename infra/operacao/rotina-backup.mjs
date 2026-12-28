@@ -98,6 +98,16 @@ export async function executarRotina({ config, url, chaves, obter, agora = new D
   const k = validarChaves(chaves);
   if (typeof obter !== 'function' || !Number.isFinite(+agora)) recusar();
   if (c.verificadores?.[k.atual] !== publicasDeMonitoramento(k)[k.atual]) recusar();
+  // A cópia pode rodar de uma instalação avulsa. Confira também outros
+  // checkouts e worktrees (.git pode ser arquivo), inclusive via junction.
+  const destino = caminhoRealProjetado(c.diretorio);
+  for (let pasta = destino; ; pasta = path.dirname(pasta)) {
+    const git = path.join(pasta, '.git');
+    // Alguns sandboxes montam .git vazio em /tmp para impedir sua criação.
+    const marca = fs.lstatSync(git, { throwIfNoEntry: false });
+    if (marca && (!marca.isDirectory() || fs.readdirSync(git).length > 0)) recusar();
+    if (pasta === path.dirname(pasta)) break;
+  }
   fs.mkdirSync(c.diretorio, { recursive: true, mode: 0o700 });
   const lock = path.join(c.diretorio, 'execucao.lock');
   const fd = fs.openSync(lock, 'wx', 0o600); // concorrente não altera estado de quem já executa.

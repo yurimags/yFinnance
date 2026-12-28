@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import pg from 'pg';
+import { poolDeExecucao } from './pool-execucao.mjs';
 import http from 'node:http';
 import { criarServidor, escutar, fecharTudo, ENDERECO } from '../src/app.mjs';
 import { criarResolvedor } from '../src/http/tenants.mjs';
-import { opcoesTlsPg } from '../src/core/tls-pg.mjs';
 import { abrir } from '../src/core/banco.mjs';
 import { criar as criarAssinante, definirPlano } from '../src/core/assinantes.mjs';
 import {
@@ -62,10 +61,7 @@ test('Vincula por sessão, revisa texto e comprovantes e confirma a fatura uma v
   await criarAssinante(s.ctx.registro, { tenant: s.db.__slug, email: 'titular-sintetico@example.test', estado: 'ativa' });
   const outro = await bancoMigrado();
   t.after(() => fecharBanco(outro));
-  const url = new URL(process.env.DATABASE_URL);
-  url.username = 'yf_runtime';
-  const pool = new pg.Pool({ connectionString: process.env.YF_DATABASE_URL_TESTE_EXECUCAO || url.href,
-    ssl: { rejectUnauthorized: false }, max: 3 });
+  const pool = await poolDeExecucao(3);
   t.after(() => pool.end());
   const runtime = abrir(s.db.schema, { pool });
   const registro = abrir(s.ctx.registro.schema, { pool });
@@ -234,7 +230,7 @@ test('Telegram de dois clientes mantém vínculos, consentimento de IA e lançam
   const base = await prepararDeTeste();
   t.after(() => fecharBanco(base.db));
 
-  const pool = new pg.Pool({ ...opcoesTlsPg(process.env.DATABASE_URL), options: '-c role=yf_runtime', max: 3 });
+  const pool = await poolDeExecucao(3);
   t.after(() => pool.end());
   const registro = abrir(registroProprio.schema, { pool });
   const clientes = [

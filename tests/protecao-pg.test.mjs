@@ -4,24 +4,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {randomBytes} from 'node:crypto';
-import pg from 'pg';
+import { poolDeExecucao } from './pool-execucao.mjs';
 import {abrir, transacao} from '../src/core/banco.mjs';
 import {prepararTenant} from '../src/app.mjs';
 import {criarSchema, dropSchema} from '../src/core/esquemas.mjs';
 import {criarBackup} from '../src/core/backup.mjs';
 import {restaurarTenant} from '../src/manutencao.mjs';
 import {abrirBackup} from '../src/core/chaves-dados.mjs';
-import {opcoesTlsPg} from '../src/core/tls-pg.mjs';
 
 const operador = new URL(process.env.DATABASE_URL);
 const execucaoLocal = operador.hostname === '127.0.0.1';
-operador.username = 'yf_runtime';
 const url = process.env.YF_DATABASE_URL_TESTE_EXECUCAO || (execucaoLocal ? operador.href : null);
 
 test('Migração, saldos, faturas e restauração com o papel de execução sob RLS', {
   skip: !url || !process.env.YF_CHAVES_DADOS,
 }, async () => {
-  const pool = new pg.Pool({...opcoesTlsPg(url), max:1});
+  const pool = await poolDeExecucao(1);
   const a = 't' + randomBytes(12).toString('hex');
   const b = 't' + randomBytes(12).toString('hex');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'yf-protecao-'));

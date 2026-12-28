@@ -451,3 +451,27 @@ test('reconciliação usa o cursor do snapshot, preserva slug reutilizado e exig
   assert.equal(ativos.get('novo-id'), 'slug-reutilizado');
   await assert.rejects(reconciliarExclusoes(parametros, { ...destino, ausenciaConfirmada: () => false }));
 });
+
+test('cópia portátil recusa checkout e worktree antes de criar pasta ou ler dados', async () => comRotina(async ({ m, config, dir }) => {
+  const repo = path.join(dir, 'repositorio');
+  const atalho = path.join(dir, 'atalho');
+  fs.mkdirSync(repo);
+  fs.symlinkSync(repo, atalho, 'junction');
+  let chamadas = 0;
+  const marcador = path.join(repo, '.git');
+  fs.writeFileSync(marcador, 'gitdir: outro');
+  for (const raiz of [repo, atalho]) {
+    const diretorio = path.join(raiz, 'privado', 'copias');
+    await assert.rejects(() => m.executarRotina({
+      config: { ...config, diretorio }, url: urlOperacao, chaves: chavesOperacao,
+      obter: async () => { chamadas++; return nativoSintetico; },
+    }), /recusada/);
+    assert.equal(fs.existsSync(path.join(repo, 'privado')), false);
+    if (raiz === repo) {
+      fs.unlinkSync(marcador);
+      fs.mkdirSync(marcador);
+      fs.writeFileSync(path.join(marcador, 'HEAD'), 'ref: refs/heads/main');
+    }
+  }
+  assert.equal(chamadas, 0);
+}));

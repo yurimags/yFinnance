@@ -70,3 +70,9 @@ backups/
 
 # Somente os exemplos inventados da galeria, nunca dados reais
 !infra/galeria/dados/
+
+# Cópias portáteis e recibos operacionais, inclusive fora de backups/
+*.yfbackup
+*.yfnativo
+*.dump
+estado-assinado.json
