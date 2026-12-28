@@ -129,6 +129,8 @@ test('DoD — nenhuma URL externa no código, fora das saídas declaradas', () =
   // Fase L saiu o resto — a migration 014 derrubou as tabelas de staging da
   // 009, e `importacao.mjs` não as consulta mais (ADR-0054).
   const permitidos = new Map([
+    // Constantes de comparação de origem da sonda. Não são chamadas HTTP.
+    ['src/http/checagem-entrega.mjs', /^https:\/\/yfinnance(?:-hml)?\.ytech\.app\.br$/],
     ['src/integracoes/telegram.mjs', /api\.telegram\.org/],
     ['src/integracoes/ia.mjs', /api\.anthropic\.com/],
     ['src/integracoes/meta-mensagens.mjs', /^https:\/\/(?:graph\.facebook\.com|wa\.me\/|ig\.me\/m\/)$/],

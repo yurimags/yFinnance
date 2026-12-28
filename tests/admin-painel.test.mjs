@@ -63,6 +63,16 @@ test('admin.html carrega a identidade Fintech premium e segue o tema do sistema'
   assert.ok(!/\son\w+=/.test(html), 'nenhum manipulador inline');
 });
 
+test('a ficha distingue a referência de lançamentos do limite aplicado ao criar contas', () => {
+  const js = ler('admin.js');
+  assert.match(js, /referência sem bloqueio/);
+  assert.match(js, /reference only, not enforced/);
+  const inicio = js.indexOf('function abrirTrocaDePlano(');
+  const troca = js.slice(inicio, js.indexOf('const motivo = texto(', inicio));
+  assert.match(troca, /p\.limites\.contas/);
+  assert.doesNotMatch(troca, /p\.limites\.transacoes/);
+});
+
 test('admin.js nomeia as colunas como a tabela espera e desativa pela rota existente', () => {
   const js = ler('admin.js');
   assert.ok(!/\{\s*(?:chave: '\w+', rotulo:|rotulo: '[^']*', render:)/.test(js), 'coluna de tabela com rotulo em vez de titulo');

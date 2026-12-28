@@ -112,12 +112,12 @@ export async function processar(db, msg, { hoje = hojeISO(), buscar } = {}) {
           extensoesAceitas: EXTENSOES_DE_ANEXO,
         });
         anexo = `arquivo:${guardado.arquivo_id}`;
-      } catch (e) {
+      } catch {
         // ⚠️ Guardar o anexo falhar NÃO derruba a mensagem. A legenda pode ser
         // tudo o que interessa ("almoço 32,90"), e perder o lançamento porque
         // a foto veio num formato inesperado seria trocar o essencial pelo
         // acessório. O log diz o que se perdeu.
-        log.aviso('assistente', `anexo de ${msg.origemMsgId} não foi guardado: ${e.message}`);
+        log.aviso('assistente', 'anexo não foi guardado');
       }
 
       if (ia.disponivel(cfg) && arquivo.tipoMime.startsWith('image/')) {
@@ -450,7 +450,7 @@ async function tratarUpdate(db, msg, { buscar } = {}) {
     await telegram.confirmarToque(msg.callbackId, null, { buscar }).catch(() => {});
     const r = await processarToque(db, msg);
     if (r) await telegram.editarMensagem(msg.chatId, msg.messageId, r.texto, { botoes: r.botoes, buscar });
-    log.info('assistente', `toque ${msg.dados} tratado`);
+    log.info('assistente', 'toque tratado');
     return { desfecho: 'toque', entradaId: null };
   }
 
@@ -480,7 +480,7 @@ async function tratarUpdate(db, msg, { buscar } = {}) {
     throw e;
   }
 
-  log.info('assistente', `mensagem ${msg.origemMsgId} → ${registro.situacao}`);
+  log.info('assistente', 'mensagem recebida');
   return { desfecho: 'recebida', entradaId };
 }
 
@@ -514,7 +514,7 @@ async function atenderWebhookTransacional(db, update, { buscar } = {}) {
   }
 
   if (!(await reservarUpdate(db, updateId))) {
-    log.info('assistente', `update ${updateId} repetido — ignorado`);
+    log.info('assistente', 'update repetido — ignorado');
     return { tratado: false, motivo: 'repetido', entradaId: null };
   }
 
@@ -539,7 +539,7 @@ async function atenderWebhookTransacional(db, update, { buscar } = {}) {
   const { chatId: chatPermitido } = telegram.credenciais();
   if (!chatPermitido || String(msg.remetente) !== String(chatPermitido)) {
     await anotarDesfecho(db, updateId, 'ignorado');
-    log.aviso('assistente', `update ${updateId} ignorado: remetente não é o chat configurado`);
+    log.aviso('assistente', 'update ignorado: chat não autorizado');
     return { tratado: false, motivo: 'remetente desconhecido', entradaId: null };
   }
 
@@ -552,7 +552,7 @@ async function atenderWebhookTransacional(db, update, { buscar } = {}) {
     // pendência e o que falhou foi a conversa. Sem ele, a trilha diria `erro`
     // sem apontar para o que de fato foi recebido — ver o bloco lá.
     await anotarDesfecho(db, updateId, 'erro', e.entradaId ?? null);
-    log.erro('assistente', `falha ao tratar update ${updateId}: ${e.message}`);
+    log.falha('assistente', 'falha ao tratar update', e);
     await telegram
       .responder(msg.chatId, '⚠️ Não consegui registrar. Confira a prévia no app e tente novamente.', { buscar, markdown: false })
       .catch(() => {});
@@ -599,7 +599,7 @@ export async function iniciarLaco(db, { aoErro = null } = {}) {
           // "não autorizado" confirmaria a um estranho que o bot é de alguém e
           // está ativo; não responder é indistinguível de um bot morto.
           if (String(msg.remetente) !== String(chatPermitido)) {
-            log.aviso('assistente', `mensagem ignorada: remetente ${msg.remetente} não é o chat configurado`);
+            log.aviso('assistente', 'mensagem ignorada: chat não autorizado');
             continue;
           }
 
@@ -610,7 +610,7 @@ export async function iniciarLaco(db, { aoErro = null } = {}) {
             // caminhos, que é a pior forma de ele existir.
             await tratarUpdate(db, msg);
           } catch (e) {
-            log.erro('assistente', `falha ao processar ${msg.origemMsgId ?? msg.dados}: ${e.message}`);
+            log.falha('assistente', 'falha ao processar mensagem', e);
             await telegram.responder(msg.chatId, '⚠️ Não consegui registrar. Confira a prévia no app e tente novamente.', { markdown: false }).catch(() => {});
           }
         }
@@ -618,7 +618,7 @@ export async function iniciarLaco(db, { aoErro = null } = {}) {
         if (!vivo) break;
         // `AbortError` no encerramento é esperado, não é falha.
         if (e.name !== 'AbortError') {
-          log.erro('assistente', `laço: ${e.message}`);
+          log.falha('assistente', 'falha no laço do Telegram', e);
           aoErro?.(e);
           await new Promise((r) => setTimeout(r, ESPERA_APOS_ERRO_MS));
         }

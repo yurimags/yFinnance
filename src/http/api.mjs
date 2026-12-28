@@ -999,10 +999,8 @@ rota('DELETE', '/api/assinante', async ({ ctx, corpo, usuario }) => {
   return excluirAssinante(ctx.tenant, { forcar: true, registro: registroBloqueado });
   }));
 
-  // ⚠️ O `tenant` sim, o e-mail NUNCA. O identificador é sorteado justamente
-  // para poder aparecer em log (ver `core/tenant.mjs` e a regra 15); `r.email`
-  // está no retorno da exclusão e para aqui.
-  log.aviso('assinante', `EXCLUÍDO a pedido do titular: ${r.tenant}`);
+  // O resultado da exclusão contém identificadores privados.
+  log.aviso('assinante', 'exclusão a pedido do titular');
 
   /**
    * O corpo é a única prova que o titular recebe, e por isso ele diz as três
@@ -1111,7 +1109,7 @@ rota('POST', '/api/stripe/webhook', async ({ ctx, corpo, req }) => {
    * mandou, e quem não consegue não pode aprender nada aqui. O que sai é o que
    * o Stripe usa — nada — mais o mínimo para um log de entrega ser legível.
    */
-  log.info('cobranca', `${r.tipo} ${r.id} -> ${r.novo ? (r.aplicado ? 'aplicado' : 'sem efeito') : 'repetido'}`);
+  log.info('cobranca', `evento Stripe ${r.novo ? (r.aplicado ? 'aplicado' : 'sem efeito') : 'repetido'}`);
   return { recebido: true, __status: 200 };
 }, { status: 200, corpoCru: true });
 
@@ -1213,10 +1211,8 @@ rota('POST', '/api/admin/login', async ({ ctx, corpo, req }) => {
     userAgent: req.headers['user-agent'] ?? '',
     ip: req.socket?.remoteAddress ?? '',
   });
-  // ⚠️ O e-mail do operador NÃO entra no log, pela mesma regra 15 que tirou o do
-  // titular na D.7. O id identifica dentro deste servidor e não identifica
-  // ninguém fora dele.
-  log.aviso('admin', `sessão aberta: admin #${a.admin_id}`);
+  // A identidade do operador fica na trilha restrita.
+  log.aviso('admin', 'sessão aberta');
   await auditoria.registrarAdmin(registro, {
     adminId: a.admin_id, adminEmail: a.email, acao: 'login', contexto: 'entrada no painel',
   });
@@ -1281,8 +1277,7 @@ rota('GET', '/api/admin/admins', async ({ ctx }) => {
  * A listagem não lê essa resposta e não há rota geral de consulta da senha.
  *
  * ⛔ E ela NÃO ENTRA EM LOG, nem o e-mail — regra 15, com portão automático em
- * `tests/observabilidade.test.mjs`. O `log.aviso` abaixo cita o id e mais nada,
- * exatamente como o do login.
+ * `tests/observabilidade.test.mjs`. Identificadores ficam na auditoria restrita.
  *
  * ⚠️ A trilha grava a CRIAÇÃO, não a senha. `antes: null` porque não havia nada,
  * e `depois` é o operador público — que por construção (`publico`) não tem hash.
@@ -1304,7 +1299,7 @@ rota('POST', '/api/admin/admins', async ({ ctx, corpo, admin }) => {
       depois: novo,
       contexto: `operador #${novo.admin_id} criado pelo painel`,
     });
-  log.aviso('admin', `operador criado: #${novo.admin_id} (por admin #${admin.admin_id})`);
+  log.aviso('admin', 'operador criado');
   return { admin: novo, senha_inicial: senhaInicial, __status: 201 };
   });
 }, { status: 201 });
@@ -1335,7 +1330,7 @@ rota('POST', '/api/admin/admins/:id/desativar', async ({ ctx, params, admin }) =
     return feito;
   });
 
-  log.aviso('admin', `operador desativado: #${r.depois.admin_id} (por admin #${admin.admin_id})`);
+  log.aviso('admin', 'operador desativado');
   return { admin: r.depois, sessoes_revogadas: r.sessoesRevogadas };
 }, { status: 200 });
 
@@ -1390,7 +1385,7 @@ rota('PUT', '/api/admin/assinantes/:tenant/plano', async ({ ctx, params, corpo, 
   const r = await comTrilha(registro, admin, { acao: 'plano', tenant, contexto: String(corpo?.motivo ?? '') },
     (b) => assinantes.definirPlano(b, tenant, corpo?.plano));
 
-  log.aviso('admin', `plano de ${r.depois.tenant}: ${r.antes.plano} -> ${r.depois.plano} (admin #${admin.admin_id})`);
+  log.aviso('admin', 'plano alterado');
   return {
     assinante: fichaDoAssinante(r.depois),
     mudou: auditoria.diferenca(fichaDoAssinante(r.antes), fichaDoAssinante(r.depois)),
@@ -1416,7 +1411,7 @@ rota('PUT', '/api/admin/assinantes/:tenant/licenca', async ({ ctx, params, corpo
   const r = await comTrilha(registro, admin, { acao: `licenca:${acao}`, tenant, contexto: String(corpo?.motivo ?? '') },
     (b) => assinantes.definirLicenca(b, tenant, { acao, dias: corpo?.dias }));
 
-  log.aviso('admin', `licença de ${r.depois.tenant}: ${acao} (admin #${admin.admin_id})`);
+  log.aviso('admin', 'licença alterada');
   return {
     assinante: fichaDoAssinante(r.depois),
     mudou: auditoria.diferenca(fichaDoAssinante(r.antes), fichaDoAssinante(r.depois)),
@@ -1430,7 +1425,7 @@ rota('POST', '/api/admin/assinantes/:tenant/suspender', async ({ ctx, params, co
   const r = await comCicloTenant(tenant, () => comTrilha(registro, admin, { acao: 'suspender', tenant, contexto: String(corpo?.motivo ?? '') },
     (b) => assinantes.suspender(b, tenant, { motivo: corpo?.motivo })));
 
-  log.aviso('admin', `SUSPENSO ${r.depois.tenant} (admin #${admin.admin_id})`);
+  log.aviso('admin', 'assinante suspenso');
   return { assinante: fichaDoAssinante(r.depois), __status: 200 };
 }, { status: 200 });
 
@@ -1440,7 +1435,7 @@ rota('POST', '/api/admin/assinantes/:tenant/reativar', async ({ ctx, params, cor
   const r = await comCicloTenant(tenant, () => comTrilha(registro, admin, { acao: 'reativar', tenant, contexto: String(corpo?.motivo ?? '') },
     (b) => assinantes.reativar(b, tenant)));
 
-  log.aviso('admin', `reativado ${r.depois.tenant} (admin #${admin.admin_id})`);
+  log.aviso('admin', 'assinante reativado');
   return { assinante: fichaDoAssinante(r.depois), __status: 200 };
 }, { status: 200 });
 
@@ -1487,7 +1482,7 @@ rota('PUT', '/api/admin/assinantes/:tenant/estado', async ({ ctx, params, corpo,
     },
   );
 
-  log.aviso('admin', `estado de ${r.depois.tenant} -> ${r.depois.estado} (admin #${admin.admin_id})`);
+  log.aviso('admin', 'estado do assinante alterado');
   return { assinante: fichaDoAssinante(r.depois), __status: 200 };
 }, { status: 200 });
 
@@ -1578,7 +1573,7 @@ rota('DELETE', '/api/admin/assinantes/:tenant', async ({ ctx, params, corpo, adm
 
   return excluirAssinante(tenant, { forcar: false, registro: registroBloqueado });
   }));
-  log.aviso('assinante', `EXCLUÍDO pelo painel: ${r.tenant} (admin #${admin.admin_id})`);
+  log.aviso('assinante', 'exclusão pelo painel');
 
   return {
     excluido: true,
@@ -1836,10 +1831,9 @@ rota('POST', '/api/auth/registrar', async ({ ctx, db, corpo, req }) => {
    * que não se faz — num servidor multi-assinante, o log acumularia o e-mail do
    * dono de cada cliente pagante.
    *
-   * O que fica é o que identifica a conta DENTRO deste servidor e não identifica
-   * ninguém fora dele: o id do usuário e, quando existe, o tenant.
+   * A correlação do pedido permite investigar falhas sem repetir IDs persistentes.
    */
-  log.info('auth', `conta criada: usuario #${s.usuario.usuario_id}${ctx.tenant ? ` (assinante ${ctx.tenant})` : ''}`);
+  log.info('auth', 'conta criada');
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
     __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro, caminho: ctx.caminhoAuth }),
@@ -1850,7 +1844,7 @@ rota('POST', '/api/auth/login', async ({ ctx, db, corpo, req }) => {
   const u = await auth.autenticar(db, { email: corpo?.email, senha: corpo?.senha });
   const s = await auth.abrirSessao(db, u, deOnde(req, ctx));
   await usoAdmin.registrarLogin(ctx.registro, ctx.assinante);
-  log.info('auth', `login: usuario #${s.usuario.usuario_id}${ctx.tenant ? ` (assinante ${ctx.tenant})` : ''}`);
+  log.info('auth', 'login');
   return {
     usuario: s.usuario, access: s.access.token, expira_em: s.access.expira_em,
     __cookie: cookieDeRefresh(s.refresh.token, { segundos: segundosDoRefresh, seguro: ctx.cookieSeguro, caminho: ctx.caminhoAuth }),

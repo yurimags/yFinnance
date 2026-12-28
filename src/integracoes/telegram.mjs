@@ -57,20 +57,29 @@ async function chamar(metodo, corpo = null, { sinal = null, buscar = globalThis.
   const { token } = credenciais();
   if (!token) throw new Error('TELEGRAM_BOT_TOKEN ausente no .env');
 
-  const resposta = await buscar(`${BASE}/bot${token}/${metodo}`, {
-    method: corpo ? 'POST' : 'GET',
-    signal: sinal ?? AbortSignal.timeout(8000),
-    redirect: 'error',
-    headers: corpo ? { 'content-type': 'application/json' } : {},
-    body: corpo ? JSON.stringify(corpo) : undefined,
-  });
+  // A URL contém o token e pode incluir file_id. Nem o erro original de rede
+  // nem o texto livre da Bot API podem chegar aos logs do webhook ou do laço.
+  const operacao = metodo.split('?')[0];
+  let resposta;
+  try {
+    resposta = await buscar(`${BASE}/bot${token}/${metodo}`, {
+      method: corpo ? 'POST' : 'GET',
+      signal: sinal ?? AbortSignal.timeout(8000),
+      redirect: 'error',
+      headers: corpo ? { 'content-type': 'application/json' } : {},
+      body: corpo ? JSON.stringify(corpo) : undefined,
+    });
+  } catch (erro) {
+    const tempo = erro?.name === 'TimeoutError';
+    throw new Error(`Telegram ${operacao}: ${tempo ? 'tempo esgotado' : 'falha de transporte'}`);
+  }
 
   const dados = await resposta.json().catch(() => null);
-  if (!dados?.ok) {
-    // A mensagem do Telegram é útil ("chat not found", "unauthorized") e vai
-    // inteira para o log: um erro de configuração que aparece como "falhou" faz
-    // perder meia hora.
-    throw new Error(`Telegram ${metodo}: ${dados?.description ?? `HTTP ${resposta.status}`}`);
+  if (!resposta.ok || dados?.ok !== true) {
+    // Uma reentrega pode repetir a edição que já removeu os botões.
+    if (operacao === 'editMessageText' && resposta.status === 400 && dados?.ok === false
+      && /^Bad Request: message is not modified(?:$|:)/i.test(dados.description)) return true;
+    throw new Error(`Telegram ${operacao}: HTTP ${resposta.status}`);
   }
   return dados.result;
 }
@@ -87,6 +96,9 @@ async function chamar(metodo, corpo = null, { sinal = null, buscar = globalThis.
  * Telegram reentrega as mesmas mensagens para sempre.
  */
 export async function receberAtualizacoes(offset, { sinal = null, buscar = globalThis.fetch } = {}) {
+  // O cancelamento do laço não substitui o limite de espera da rede.
+  const limite = AbortSignal.timeout(TEMPO_LIMITE_MS);
+  const prazo = sinal ? AbortSignal.any([sinal, limite]) : limite;
   return chamar('getUpdates', {
     offset: Number(offset) > 0 ? Number(offset) : undefined,
     timeout: 60,
@@ -97,7 +109,7 @@ export async function receberAtualizacoes(offset, { sinal = null, buscar = globa
     // `callback_query` entra porque a confirmação acontece NO CHAT, por botão
     // na própria mensagem: sem ele, o toque no botão não chega aqui.
     allowed_updates: ['message', 'callback_query'],
-  }, { sinal: sinal ?? AbortSignal.timeout(TEMPO_LIMITE_MS), buscar });
+  }, { sinal: prazo, buscar });
 }
 
 export async function responder(chatId, texto, { markdown = true, botoes = null, buscar = globalThis.fetch } = {}) {

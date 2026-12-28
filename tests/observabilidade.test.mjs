@@ -61,7 +61,7 @@ function chamadasDeLog() {
   const todas = [];
   for (const arquivo of arquivosDeCodigo()) {
     const texto = fs.readFileSync(arquivo, 'utf8');
-    for (const m of texto.matchAll(/log\.(info|aviso|erro|fatal|debug)\(([\s\S]{0,400}?)\);/g)) {
+    for (const m of texto.matchAll(/log\.(info|aviso|erro|falha|fatal|debug)\(([\s\S]{0,400}?)\);/g)) {
       todas.push({ arquivo: path.relative(RAIZ, arquivo), nivel: m[1], texto: m[2] });
     }
   }
@@ -90,7 +90,7 @@ test('LOG: o portão VÊ o defeito que ele existe para pegar', () => {
    * varredura a acuse.
    */
   const defeito = 'log.info(\'auth\', `conta criada: ${u.email}`);';
-  const capturadas = [...defeito.matchAll(/log\.(info|aviso|erro|fatal|debug)\(([\s\S]{0,400}?)\);/g)];
+  const capturadas = [...defeito.matchAll(/log\.(info|aviso|erro|falha|fatal|debug)\(([\s\S]{0,400}?)\);/g)];
   assert.equal(capturadas.length, 1, 'a expressão nem sequer reconhece uma chamada de log');
   assert.ok(
     PROIBIDOS.some((p) => new RegExp(`\\b${p}\\b`, 'i').test(capturadas[0][2])),
@@ -98,16 +98,19 @@ test('LOG: o portão VÊ o defeito que ele existe para pegar', () => {
   );
 });
 
-test('LOG: o webhook registra o evento e o tipo, e NADA do corpo', () => {
-  /**
-   * §5.7 pede que se confira isto antes de acrescentar campo. O que a linha
-   * imprime é `evt_…` e o tipo — identificadores do Stripe, não dados do
-   * titular. O corpo cru NUNCA entra: ele traz e-mail, `customer` e valores.
-   */
+test('LOG: o webhook registra somente o resultado do processamento', () => {
   const api = fs.readFileSync(path.join(RAIZ, 'src', 'http', 'api.mjs'), 'utf8');
   const linha = api.split('\n').find((l) => l.includes("log.info('cobranca'"));
   assert.ok(linha, 'a linha de log da cobrança sumiu; se foi movida, mova este portão junto');
   for (const proibido of ['corpo', 'evento.data', 'email']) {
     assert.ok(!linha.includes(proibido), `o log da cobrança passou a imprimir "${proibido}"`);
+  }
+});
+
+test('API não repete identificadores persistentes nos logs operacionais', () => {
+  const chamadas = chamadasDeLog().filter(c => c.arquivo === path.join('src', 'http', 'api.mjs'));
+  assert.ok(chamadas.length >= 12);
+  for (const chamada of chamadas) {
+    assert.doesNotMatch(chamada.texto, /\b(?:tenant|admin_id|usuario_id|r\.id|r\.tipo)\b/);
   }
 });

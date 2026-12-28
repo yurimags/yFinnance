@@ -280,8 +280,7 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
         || await consentimentoDoChat(atual.db, escopo) !== consentiu) return;
       const mensagens = mensagensDoChat(atual.idioma).chatIA;
       const texto = consentiu ? mensagens.autorizacaoConfirmada : mensagens.autorizacaoRevogada;
-      await bot.editarMensagem(msg.chatId, msg.messageId, texto, opcoes)
-        .catch((e) => { if (!e.message.includes('message is not modified')) throw e; });
+      await bot.editarMensagem(msg.chatId, msg.messageId, texto, opcoes);
       return;
     }
     const [, id, geracao] = /^c:(\d{1,15}):([A-Za-z0-9_-]{16})$/.exec(msg.dados) ?? [];
@@ -297,8 +296,7 @@ export async function atenderVinculado(ctx, update, { host, buscar, preparar }) 
     } catch (erro) {
       if (erro.status === 409) {
         const atual = await entrada.porId(vinculo.db, Number(id));
-        await bot.editarMensagem(msg.chatId, msg.messageId, textoDaPrevia(atual, vinculo.idioma), opcoes)
-          .catch((e) => { if (!e.message.includes('message is not modified')) throw e; });
+        await bot.editarMensagem(msg.chatId, msg.messageId, textoDaPrevia(atual, vinculo.idioma), opcoes);
         return;
       }
       if (!(erro instanceof ErroDeDominio)) throw erro;

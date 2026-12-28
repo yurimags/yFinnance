@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import pg from 'pg';
+import { poolDeExecucao } from './pool-execucao.mjs';
 import { configMeta, responderMeta, traduzirWebhook } from '../src/integracoes/meta-mensagens.mjs';
 import { DIR_MIGRATIONS, prepararTenant } from '../src/app.mjs';
 import { abrir, comEscopoNaTransacao, transacao } from '../src/core/banco.mjs';
@@ -50,16 +50,11 @@ test('Meta: vínculo por canal, assinatura no corpo cru, OCR, PDF, reentrega e c
   });
 
   const app = await servidorDeTeste({ comRegistro: true });
+  t.after(() => app.fechar());
   const outro = await bancoMigrado();
-  const url = new URL(process.env.DATABASE_URL);
-  url.username = 'yf_runtime';
-  const pool = new pg.Pool({ connectionString: process.env.YF_DATABASE_URL_TESTE_EXECUCAO || url.href,
-    ssl: { rejectUnauthorized: false }, max: 1 });
-  t.after(async () => {
-    await pool.end();
-    await app.fechar();
-    await fecharBanco(outro);
-  });
+  t.after(() => fecharBanco(outro));
+  const pool = await poolDeExecucao(1);
+  t.after(() => pool.end());
 
   await criarAssinante(app.ctx.registro, { tenant: app.db.__slug, email: 'meta@example.test', estado: 'ativa' });
   const db = abrir(app.db.schema, { pool });

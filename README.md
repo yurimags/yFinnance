@@ -2,8 +2,8 @@
 
 [Desenvolver pelo celular com o Codex Cloud](docs/DESENVOLVIMENTO-PELO-CELULAR.md)
 
-Controle financeiro pessoal, entregue como **SaaS hospedado**: uma função no
-Vercel, Postgres no Supabase, um schema por assinante, cobrança pelo Stripe.
+Controle financeiro pessoal, entregue como **SaaS hospedado**: uma função na
+Netlify, Postgres separado por ambiente, um schema por assinante, cobrança pelo Stripe.
 
 O servidor usa `pg` e bibliotecas de OCR local. A lista de destinos declarados
 inclui Postgres, Stripe, Telegram, Claude e OpenRouter.
@@ -27,8 +27,9 @@ Não há duplo clique. O produto é um deploy.
 npm ci                      # instala as dependências fixadas no lockfile
 npm run banco:preparar      # bootstrap + migrations, contra o alvo escolhido
 npm test                    # a suíte, contra um Postgres de verdade
-vercel deploy               # publica a função e a interface
 ```
+
+Para publicar, siga o [fluxo GitHub Actions e Netlify](docs/DESENVOLVIMENTO-PELO-CELULAR.md#publicação-depois-da-integração). Consulte o [plano de lançamento](docs/PLANO-MESTRE-YFINNANCE.md) antes de promover.
 
 `banco:preparar` usa `DATABASE_URL_SESSAO` em todos os passos, inclusive nas
 migrations do registro (ADR-0066). Confira host, banco, papel, ambiente e CA
@@ -360,6 +361,8 @@ com um erro que fala de rede. **ADR-0064**.
 | `stripe.test.mjs` | HMAC em tempo constante, janela de replay, rotação |
 | `troca-plano.test.mjs` | Troca pelo titular, preço na moeda da assinatura e confirmação no Portal Stripe |
 | `teto-monetario.test.mjs` | o teto de magnitude por lançamento, e a soma que não estoura |
+| `checagem-entrega.test.mjs` | sonda privada de entrega, origem canônica e verificação do banco |
+| `telegram-transporte.test.mjs` | falhas de rede, privacidade dos logs, edição repetida e limite de espera |
 | `telegram-webhook.test.mjs` | segredo, idempotência e isolamento no webhook legado |
 | `meta-vinculo.test.mjs` | webhooks assinados, isolamento por canal, recuperação, prévia e confirmação |
 | `whatsapp-transporte.test.mjs` | configuração por ambiente, identidade BSUID, mídia, botões e estados de entrega da Cloud API simulada |

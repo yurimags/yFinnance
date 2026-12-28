@@ -788,7 +788,7 @@ async function abrirFicha(tenant) {
   const licenca = pauta([
     linha(t('Plano', 'Plan'), rotuloPlano(a.plano, a.plano_rotulo)),
     linha(t('Limite de contas', 'Account limit'), limite(a.limites?.contas)),
-    linha(t('Limite de lançamentos', 'Entry limit'), limite(a.limites?.transacoes)),
+    linha(t('Lançamentos (referência sem bloqueio)', 'Entries (reference only, not enforced)'), limite(a.limites?.transacoes)),
     linha(t('Cortesia até', 'Complimentary access until'), quando(a.cortesia_ate)),
     linha(t('Vigência desde', 'Effective since'), quando(a.licenca_inicio)),
     linha(t('Vigência até', 'Effective until'), quando(a.licenca_fim) === '—' ? t('sem prazo', 'No expiration') : quando(a.licenca_fim)),
@@ -883,8 +883,8 @@ async function agir(a, acao, titulo, explicacao) {
 function abrirTrocaDePlano(a) {
   const escolha = selecao('plano', catalogo.planos.map((p) => ({
     valor: p.nome,
-    rotulo: t('{plano}: {contas} contas, {lancamentos} lançamentos', '{plano}: {contas} accounts, {lancamentos} entries', {
-      plano: rotuloPlano(p.nome, p.rotulo), contas: limite(p.limites.contas, '∞'), lancamentos: limite(p.limites.transacoes, '∞'),
+    rotulo: t('{plano} · {contas} contas', '{plano} · {contas} accounts', {
+      plano: rotuloPlano(p.nome, p.rotulo), contas: limite(p.limites.contas, '∞'),
     }),
   })), a.plano);
   const motivo = texto('motivo', '');
@@ -911,7 +911,7 @@ function abrirTrocaDePlano(a) {
           });
           fecharModal();
           await abrirFicha(a.tenant);
-          aviso(t('Plano trocado. O limite novo vale na próxima requisição do cliente.', 'Plan changed. The new limit applies on the customer’s next request.'));
+          aviso(t('Plano trocado. O novo limite vale ao criar contas. A cobrança no Stripe permanece igual.', 'Plan changed. The new limit applies when creating accounts. Stripe billing is unchanged.'));
         } catch (e) {
           aviso(e.message, 'erro');
         }
