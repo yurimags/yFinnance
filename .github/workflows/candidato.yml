@@ -1,0 +1,30 @@
+name: Candidato yFinnance
+on:
+  push:
+    branches: [main, homologacao]
+    paths:
+      - 'src/**'
+      - 'api/**'
+      - 'netlify/**'
+      - 'netlify.toml'
+      - 'package*.json'
+      - 'infra/entrega/**'
+      - '.github/workflows/candidato.yml'
+      - '.github/workflows/entrega.yml'
+
+permissions: {}
+jobs:
+  testes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: |
+          git init -q
+          git fetch -q --depth=1 https://github.com/yurimags/yFinnance.git "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/netlify-*.test.mjs tests/checagem-entrega.test.mjs tests/identidade.test.mjs tests/monitoramento-publico.test.mjs tests/renovacao-sessao.test.mjs

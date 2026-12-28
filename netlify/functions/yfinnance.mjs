@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import { INICIO_CADASTRO_GOOGLE, INICIO_GOOGLE_DESKTOP, INICIO_GOOGLE_WEB } from '../../src/http/google.mjs';
 import servir from '../../api/proxy.mjs';
 import {ambienteHospedado} from '../../src/core/ambiente-hospedado.mjs';
+import { checarEntrega } from '../../src/http/checagem-entrega.mjs';
 
 // NETLIFY/CONTEXT são variáveis do build, sem garantia no runtime. Só o Context
 // da plataforma identifica o deploy; nenhum header/URL do visitante decide isto.
@@ -67,6 +68,7 @@ export default async function handler(request, contexto) {
   let origensGoogle;
   try {
     configurarAmbienteNetlify(contexto);
+    if (new URL(request.url).pathname === '/api/interno/entrega') return checarEntrega(request);
     origensGoogle = origensDeRequisicaoGoogle(request, contexto);
     if (origensGoogle === undefined) throw Error('Origem da conexão indisponível');
   } catch {

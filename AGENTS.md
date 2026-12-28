@@ -6,7 +6,7 @@ Para tarefas de implementação na nuvem, siga [o fluxo pelo celular](docs/DESEN
 
 - Confirme o remoto yurimags/yFinnance e a revisão. Comece uma tarefa nova em uma branch codex/ descritiva a partir da main atualizada. Na continuação, recupere a mesma branch e preserve alterações pendentes.
 - Ao concluir cada pedido com mudanças validadas, revise o diff, faça commit apenas dos arquivos da tarefa e envie a branch ao GitHub. Confirme que o hash remoto coincide com HEAD e informe link, branch, testes e pendências. Se houver divergência ou bloqueio, preserve o trabalho e informe o último hash confirmado.
-- Não force push, não envie diretamente à main e não faça deploy automático. Nunca publique credenciais, dados reais, backups ou arquivos de ambiente. Mantenha custo adicional zero.
+- Não force push nem envie diretamente à main em tarefas de desenvolvimento. A publicação é automática pelo GitHub Actions após integração. A branch homologacao atualiza somente HML. A main exige aceite em HML antes de promover o mesmo pacote. Inclua testes do fluxo alterado e amplie o aceite funcional em infra/entrega/publicar.mjs quando necessário. Nunca publique credenciais, dados reais, backups ou arquivos de ambiente. Mantenha custo adicional zero.
 
 ## Homologação e fila de produção
 
