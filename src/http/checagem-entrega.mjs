@@ -54,7 +54,8 @@ export async function checarEntrega(request, env = process.env, conferir = confe
   const resposta = status => Response.json({ ok: status === 200 }, {
     status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
   });
-  if (env.CONTEXT !== 'production' || url.origin !== destino?.origem || url.search ||
+  if (env.CONTEXT !== 'production' || url.origin !== destino?.origem ||
+      url.pathname !== '/api/interno/entrega' || url.search ||
       request.method !== 'POST' || !formato.test(esperado) || !formato.test(recebido) ||
       !timingSafeEqual(Buffer.from(esperado), Buffer.from(recebido))) return resposta(404);
   try {

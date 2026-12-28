@@ -14,6 +14,8 @@ test('domínio, contexto, método e credencial inválidos nunca consultam o banc
   let consultas = 0;
   for (const [req, config] of [
     [pedido(origem, '')], [pedido(origem, 'b'.repeat(64))], [pedido(origem, chave, 'GET')],
+    [new Request(origem + '/api/saude', pedido())],
+    [new Request(origem + '/api/interno/entrega?extra=1', pedido())],
     [pedido('https://yfinnance.ytech.app.br')], [pedido(), { ...env, YF_VERIFICACAO_ENTREGA: undefined }],
     [pedido(), { ...env, CONTEXT: 'deploy-preview' }],
   ]) {

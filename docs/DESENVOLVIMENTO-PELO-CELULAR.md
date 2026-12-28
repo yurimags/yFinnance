@@ -24,3 +24,13 @@ Execute também os testes específicos da mudança. Após o envio, compare `git 
 O repositório é público. Use apenas dados sintéticos. A revisão e a integração na main seguem o processo de [AGENTS.md](../AGENTS.md). A publicação do aplicativo exige aceite em HML e promoção do mesmo artefato em PRD.
 
 O computador pessoal pode ficar desligado durante tarefas na nuvem. Agendamentos do Windows, como cópias de segurança locais, dependem da máquina ligada. Use apenas a cota incluída no plano, sem comprar créditos.
+
+## Publicação depois da integração
+
+- Use uma branch de tarefa e integre a mudança em [homologacao](https://github.com/yurimags/yFinnance/tree/homologacao) para publicar somente em [HML](https://yfinnance-hml.ytech.app.br). Para lançar, integre a revisão aprovada na [main](https://github.com/yurimags/yFinnance/tree/main).
+- A main também passa por HML. O GitHub Actions monta o pacote uma vez por execução, registra o aceite em HML e promove o mesmo ZIP para [produção](https://yfinnance.ytech.app.br). Os instaladores e a marcação do HTML são próprios de cada ambiente. A main pode substituir uma versão em teste em HML.
+- Acompanhe [Candidato yFinnance](https://github.com/yurimags/yFinnance/actions/workflows/candidato.yml) e [Entrega Netlify](https://github.com/yurimags/yFinnance/actions/workflows/entrega.yml). O segundo fluxo usa as ferramentas da main mesmo quando a origem é homologacao. Confira a origem, a revisão, o resumo e o recibo de aceite antes de anunciar publicação.
+- Mudanças só em documentação, testes ou branches de tarefa não publicam o site. Alterações de esquema, empacotamento, cabeçalhos, infraestrutura e instaladores exigem revisar as travas em `infra/entrega/` e nos workflows. Atualize o aceite com os testes do fluxo alterado.
+- Se os testes falharem, corrija a causa antes de reenviar. Se a validação após ativação falhar, o publicador tenta restaurar o deploy anterior do mesmo site. Confira na Netlify o ID ativo e compare com o recibo. Em caso de falha de comunicação, não presuma que a reversão terminou.
+- O ambiente GitHub `yf-entrega` é restrito à main. Mantenha a credencial Netlify e as duas chaves de verificação apenas nos cofres apropriados. Se a autorização expirar ou a cota livre ficar insuficiente, a publicação pode parar. Não habilite cobrança nem recarga.
+
